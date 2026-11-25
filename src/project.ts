@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { resolvePack } from "./catalog.ts";
+import { parseManifest, selectPack, type Manifest } from "./manifest.ts";
 
-type Manifest = { schema: 1; packs: Record<string, string> };
 type ManifestLocation = { path: string; label: "atlas.json" | ".atlas/atlas.json" };
 type Diagnostic = { ok: boolean; file: string; message: string };
 
@@ -13,6 +12,14 @@ const header = /^<!-- atlas-generated: sha256=([a-f0-9]{64}) -->\n/;
 function sha256(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
+
+function isManaged(guidance: string) {
+  const marker = header.exec(guidance);
+  return marker !== null && sha256(guidance.slice(marker[0].length)) === marker[1];
+}
+
+const editedGuidance = ".atlas/AGENTS.md has local edits or is unmanaged. Move it to a backup path, copy any intended instructions to your root AGENTS.md, then run atlas sync.";
+const writeLockMessage = "Atlas has a write lock. Wait for the active command to finish. If it was interrupted, confirm no Atlas process is writing, remove .atlas/.write-lock, then run atlas sync.";
 
 function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });
@@ -36,36 +43,11 @@ function replaceFile(path: string, value: string) {
   }
 }
 
-function parseManifest(raw: string, label: string): Manifest {
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    throw new Error(`${label} is not valid JSON.`);
-  }
-  if (!value || typeof value !== "object" || !("schema" in value) || value.schema !== 1 ||
-      !("packs" in value) || !value.packs || typeof value.packs !== "object" || Array.isArray(value.packs)) {
-    throw new Error(`${label} must have schema 1 and a packs object.`);
-  }
-  const unsupported = Object.keys(value).find((key) => key !== "schema" && key !== "packs");
-  if (unsupported !== undefined) {
-    throw new Error(`Unsupported manifest field "${unsupported}". Check ${label} or use a compatible Atlas build.`);
-  }
-  const pins: [string, string][] = [];
-  for (const [name, version] of Object.entries(value.packs)) {
-    if (!/^[a-z][a-z0-9-]*$/.test(name) || typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) {
-      throw new Error(`Invalid pack pin in ${label}: ${name}.`);
-    }
-    pins.push([name, version]);
-  }
-  return { schema: 1, packs: Object.fromEntries(pins) };
-}
-
-function render(manifest: Manifest, label: string) {
+function render(root: string, manifest: Manifest, label: string) {
   const packs = Object.entries(manifest.packs).sort(([left], [right]) => left.localeCompare(right, "en"));
-  const sections = packs.map(([name, version]) => {
-    const pack = resolvePack(name, version);
-    return `<!-- ${name}@${version} -->\n\n${pack.markdown.replaceAll("\r\n", "\n").trim()}`;
+  const sections = packs.map(([name, pin]) => {
+    const { pack } = selectPack(root, manifest.sources, name, pin);
+    return `<!-- ${name}@${pack.version} -->\n\n${pack.markdown.replaceAll("\r\n", "\n").trim()}`;
   });
   const body = [
     "# Atlas guidance",
@@ -76,6 +58,7 @@ function render(manifest: Manifest, label: string) {
 }
 
 export class Project {
+  readonly #root: string;
   readonly #directory: string;
   readonly #manifest: string;
   readonly #legacyManifest: string;
@@ -83,6 +66,7 @@ export class Project {
   readonly #router: string;
 
   constructor(root: string) {
+    this.#root = root;
     this.#directory = join(root, ".atlas");
     this.#manifest = join(root, "atlas.json");
     this.#legacyManifest = join(this.#directory, "atlas.json");
@@ -120,7 +104,7 @@ export class Project {
     try {
       mkdirSync(lock);
     } catch (error) {
-      if (stat(lock)) throw new Error("Another Atlas write is in progress. If interrupted, ensure no Atlas process is writing before removing .atlas/.write-lock.");
+      if (stat(lock)) throw new Error(writeLockMessage);
       throw error;
     }
     try {
@@ -131,13 +115,10 @@ export class Project {
   }
 
   #write(location: ManifestLocation, manifest: Manifest, writeManifest: boolean) {
-    const guidance = render(manifest, location.label);
+    const guidance = render(this.#root, manifest, location.label);
     const current = readOptional(this.#guidance)?.replaceAll("\r\n", "\n");
-    if (current !== undefined && current !== guidance) {
-      const marker = header.exec(current);
-      if (!marker || sha256(current.slice(marker[0].length)) !== marker[1]) {
-        throw new Error(".atlas/AGENTS.md has local edits or is unmanaged. Save its changes outside that file before regenerating.");
-      }
+    if (current !== undefined && current !== guidance && !isManaged(current)) {
+      throw new Error(editedGuidance);
     }
     const serialized = JSON.stringify(manifest, null, 2) + "\n";
     if (writeManifest && readOptional(location.path) !== serialized) replaceFile(location.path, serialized);
@@ -152,7 +133,7 @@ export class Project {
       if (routerEntry && !routerEntry.isFile()) throw new Error("AGENTS.md must be a regular file.");
       const location = this.#manifestLocation();
       const hasManifest = stat(location.path) !== undefined;
-      const manifest = hasManifest ? this.#readManifest(location) : { schema: 1, packs: { core: resolvePack("core").version } } as const;
+      const manifest = hasManifest ? this.#readManifest(location) : { schema: 1, packs: { core: selectPack(this.#root, undefined, "core").pack.version } } as const;
       this.#write(location, manifest, !hasManifest);
       if (!routerEntry) writeFileSync(this.#router, router, { flag: "wx" });
       return routerHasLink(readOptional(this.#router))
@@ -173,8 +154,9 @@ export class Project {
     return this.#withWriteLock(() => {
       const location = this.#manifestLocation();
       const manifest = this.#readManifest(location);
-      const pack = resolvePack(name, Object.hasOwn(manifest.packs, name) ? manifest.packs[name] : undefined);
-      this.#write(location, { schema: 1, packs: { ...manifest.packs, [name]: pack.version } }, true);
+      const existing = Object.hasOwn(manifest.packs, name) ? manifest.packs[name] : undefined;
+      const { pack, pin } = selectPack(this.#root, manifest.sources, name, existing);
+      this.#write(location, { ...manifest, packs: { ...manifest.packs, [name]: pin } }, true);
       return `Selected ${name}@${pack.version} and synced guidance.`;
     });
   }
@@ -184,14 +166,14 @@ export class Project {
       const location = this.#manifestLocation();
       const manifest = this.#readManifest(location);
       const updates: string[] = [];
-      const packs = Object.fromEntries(Object.entries(manifest.packs).map(([name, version]) => {
-        resolvePack(name, version);
-        const next = resolvePack(name).version;
-        if (version !== next) updates.push(`${name}: ${version} → ${next}`);
-        return [name, next];
+      const packs = Object.fromEntries(Object.entries(manifest.packs).map(([name, pin]) => {
+        const current = selectPack(this.#root, manifest.sources, name, pin).pack.version;
+        const next = selectPack(this.#root, manifest.sources, name);
+        if (current !== next.pack.version) updates.push(`${name}: ${current} → ${next.pack.version}`);
+        return [name, next.pin];
       }));
-      this.#write(location, { schema: 1, packs }, updates.length > 0);
-      return updates.length > 0 ? `Updated bundled pins:\n${updates.join("\n")}` : "Selected packs are current in this Atlas build.";
+      this.#write(location, { ...manifest, packs }, updates.length > 0);
+      return updates.length > 0 ? `Updated pack pins:\n${updates.join("\n")}` : "Selected packs are current in the configured sources.";
     });
   }
 
@@ -200,10 +182,13 @@ export class Project {
     let file = ".atlas";
     try {
       if (!this.#hasDirectory()) throw new Error("Missing .atlas directory. Run atlas init in the project root.");
+      if (stat(join(this.#directory, ".write-lock"))) {
+        diagnostics.push({ ok: false, file: ".atlas/.write-lock", message: writeLockMessage });
+      }
       file = "atlas.json";
       const location = this.#manifestLocation();
       file = location.label;
-      const expected = render(this.#readManifest(location), location.label);
+      const expected = render(this.#root, this.#readManifest(location), location.label);
       diagnostics.push({
         ok: true,
         file,
@@ -218,7 +203,9 @@ export class Project {
         file: ".atlas/AGENTS.md",
         message: current === expected
           ? "Generated guidance matches the pins."
-          : "Guidance is missing, stale or edited. Review local changes and run atlas sync.",
+          : current === undefined || isManaged(current)
+            ? "Generated guidance is missing or stale. Run atlas sync."
+            : editedGuidance,
       });
     } catch (error) {
       diagnostics.push({ ok: false, file, message: error instanceof Error ? error.message : String(error) });

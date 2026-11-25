@@ -4,9 +4,9 @@ import { version } from "../package.json";
 
 const commands = [
   { name: "init", usage: "init", description: "Set up Atlas in the current directory" },
-  { name: "add", usage: "add <pack>", description: "Select a bundled pack and sync guidance" },
+  { name: "add", usage: "add <pack>", description: "Select a bundled or local pack and sync guidance" },
   { name: "sync", usage: "sync", description: "Regenerate guidance from pinned versions" },
-  { name: "update", usage: "update", description: "Advance pins to the latest versions in this executable" },
+  { name: "update", usage: "update", description: "Advance pins to the latest available pack versions" },
   { name: "doctor", usage: "doctor [--json]", description: "Check pins, generated guidance and the root link" },
 ] as const;
 

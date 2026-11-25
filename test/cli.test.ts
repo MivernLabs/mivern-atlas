@@ -36,7 +36,7 @@ test("initializes, adds a pack, and deterministically restores guidance from pin
   expect(run(cwd, "sync").code).toBe(0);
   expect(readFileSync(target, "utf8")).toBe(generated);
   expect(run(cwd, "doctor").code).toBe(0);
-  expect(run(cwd, "update").stdout).toContain("current in this Atlas build");
+  expect(run(cwd, "update").stdout).toContain("current in the configured sources");
 });
 
 test("preserves authored instructions and detects local edits before changing pins", () => {
@@ -149,4 +149,58 @@ test("refuses to choose between root and legacy manifests", () => {
   expect(run(cwd, "doctor", "--json").code).toBe(1);
   expect(readFileSync(root, "utf8")).toBe(rootBefore);
   expect(readFileSync(legacy, "utf8")).toBe(legacyBefore);
+});
+
+test("two projects share a local catalog with independent pins and authored instructions", () => {
+  const workspace = fixture();
+  const pack = join(workspace, "handbook", "review");
+  mkdirSync(pack, { recursive: true });
+  writeFileSync(join(pack, "1.0.0.md"), "# Review v1\n");
+  function initProject(name: string) {
+    const cwd = join(workspace, name);
+    mkdirSync(cwd);
+    const authored = `# ${name}\n\n[Atlas](.atlas/AGENTS.md)\n`;
+    writeFileSync(join(cwd, "AGENTS.md"), authored);
+    expect(run(cwd, "init").code).toBe(0);
+    const manifest = join(cwd, "atlas.json");
+    const config = JSON.parse(readFileSync(manifest, "utf8"));
+    writeFileSync(manifest, JSON.stringify({ ...config, sources: { team: "../handbook" } }));
+    expect(run(cwd, "add", "team/review").code).toBe(0);
+    return { cwd, authored, manifest };
+  }
+  const first = initProject("first");
+  const second = initProject("second");
+  writeFileSync(join(pack, "2.0.0.md"), "# Review v2\n");
+  expect(run(first.cwd, "update").code).toBe(0);
+  expect(run(second.cwd, "sync").code).toBe(0);
+
+  for (const [project, version] of [[first, "2.0.0"], [second, "1.0.0"]] as const) {
+    const config = JSON.parse(readFileSync(project.manifest, "utf8"));
+    expect(config.packs["team/review"]).toMatchObject({ version, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    expect(readFileSync(join(project.cwd, ".atlas/AGENTS.md"), "utf8")).toContain(`team/review@${version}`);
+    expect(readFileSync(join(project.cwd, "AGENTS.md"), "utf8")).toBe(project.authored);
+    expect(run(project.cwd, "doctor", "--json").code).toBe(0);
+  }
+
+  const previous = readFileSync(second.manifest, "utf8");
+  writeFileSync(join(pack, "1.0.0.md"), "# Changed under the same version\n");
+  expect(run(second.cwd, "update").stderr).toContain("team/review@1.0.0 changed");
+  expect(run(second.cwd, "sync").code).toBe(1);
+  expect(readFileSync(second.manifest, "utf8")).toBe(previous);
+  expect(run(first.cwd, "doctor").code).toBe(0);
+});
+
+test("doctor explains lock recovery and distinguishes edited output from stale output", () => {
+  const cwd = fixture();
+  expect(run(cwd, "init").code).toBe(0);
+  const lock = join(cwd, ".atlas/.write-lock");
+  mkdirSync(lock);
+  const blocked = run(cwd, "doctor", "--json");
+  expect(blocked.code).toBe(1);
+  expect(blocked.stdout).toContain("confirm no Atlas process is writing");
+  rmSync(lock, { recursive: true });
+  writeFileSync(join(cwd, ".atlas/AGENTS.md"), "# Authored changes\n");
+  const edited = run(cwd, "doctor");
+  expect(edited.code).toBe(1);
+  expect(edited.stdout).toContain("Move it to a backup path");
 });

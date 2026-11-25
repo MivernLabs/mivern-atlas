@@ -6,7 +6,8 @@
   "packageManager": "bun@1.4.5",
   "scripts": {
     "atlas": "bun src/cli.ts",
-    "build": "bun build --compile ./src/cli.ts --outfile ./dist/atlas",
+    "build": "bun scripts/build.ts",
+    "smoke": "bun run build && bun scripts/smoke.ts",
     "check": "tsc --noEmit"
   },
   "devDependencies": {

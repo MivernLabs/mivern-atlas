@@ -10,7 +10,7 @@ Atlas uses the package manager workflow for Markdown guidance. `add` selects a p
 - Keep project decisions in authored project instructions. Published interfaces follow their compatibility policy. Internal consumers that can move together may move directly.
 - Keep user preferences separate from project-generated output. For model routing, use an explicit task choice, then personal preferences, then project model defaults. Projects can ask for independent or multi-model review. Report any part that available and authorized models could not fulfill.
 
-The first catalog contains original summaries of the reviewed shared and React rules. The CLI currently materializes project guidance from its bundled catalog. Personal profiles, independently distributed packs and task skill delivery are future product surfaces. Markdown packs are data and Atlas performs no pack script or hook execution.
+The bundled catalog contains original summaries of the reviewed shared and React rules. A project can also select pinned packs from relative local source directories. Keep local version files immutable. Atlas checks each pin's normalized content checksum before regenerating or updating. Personal profiles, network sources and task skill delivery remain future product surfaces. Markdown packs are data.
 
 ## File ownership and recovery
 
