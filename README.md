@@ -2,6 +2,8 @@
 
 Atlas manages versioned agent guidance. Select packs for a project, commit the pins and generated guidance, and keep local instructions in the project's own `AGENTS.md`.
 
+See the [package manager roadmap](docs/roadmap.md) for declarative pack sources, user and project skill installation, distribution, and agent tooling.
+
 ## Build and try it
 
 Build with Bun 1.4.5, the version pinned in `package.json`.
