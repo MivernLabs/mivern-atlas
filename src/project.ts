@@ -184,6 +184,11 @@ export class Project {
       const resolved = await this.#resolve(manifest, this.#readLock());
       this.#write(location, manifest, resolved, !hasManifest);
       if (!routerEntry) writeFileSync(this.#router, router, { flag: "wx" });
+      const claude = join(this.#root, "CLAUDE.md");
+      const claudeDirectory = join(this.#root, ".claude");
+      if (!stat(claude) && (!stat(claudeDirectory)?.isDirectory() || !stat(join(claudeDirectory, "CLAUDE.md")))) {
+        writeFileSync(claude, "@AGENTS.md\n", { flag: "wx" });
+      }
       return routerHasLink(readOptional(this.#router))
         ? "Atlas is initialized."
         : "Atlas is initialized. Add a Markdown link to .atlas/AGENTS.md in your existing root AGENTS.md.";

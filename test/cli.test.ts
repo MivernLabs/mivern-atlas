@@ -248,6 +248,24 @@ test("locks bundled exact versions and restores a missing lock without advancing
   expect(run(cwd, "doctor").code).toBe(0);
 });
 
+test("init adds the Claude bridge to existing projects and preserves authored Claude instructions", () => {
+  const cwd = fixture();
+  const path = join(cwd, "CLAUDE.md");
+  expect(run(cwd, "init").code).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe("@AGENTS.md\n");
+  rmSync(path);
+  expect(run(cwd, "init").code).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe("@AGENTS.md\n");
+  writeFileSync(path, "# Local Claude instructions\n");
+  expect(run(cwd, "init").code).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe("# Local Claude instructions\n");
+  rmSync(path);
+  mkdirSync(join(cwd, ".claude"));
+  writeFileSync(join(cwd, ".claude/CLAUDE.md"), "# Existing Claude project rules\n");
+  expect(run(cwd, "init").code).toBe(0);
+  expect(() => readFileSync(path)).toThrow();
+});
+
 test("installs a local descriptor directly or through its named source", () => {
   const cwd = fixture();
   const pack = join(cwd, "handbook", "review");

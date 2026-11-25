@@ -25,7 +25,7 @@ atlas doctor
 
 | Command | Behavior |
 |---|---|
-| `init` | Selects `core` in a new project and creates the root router if it is missing. If an authored `AGENTS.md` exists, add a Markdown link to `.atlas/AGENTS.md` yourself. |
+| `init` | Selects `core` in a new project and creates the root router if missing. It also creates `CLAUDE.md` with `@AGENTS.md` when neither project location already has Claude instructions. |
 | `add <pack>` | Selects a bundled or sourced pack, optionally with `@version`, or reads a local versioned JSON descriptor. Omitting the version for a selected pack keeps its pin. |
 | `source add <alias> <path-or-repo>` | Registers a local path or GitHub source. For GitHub, supply `--ref` and optionally `--path`. |
 | `sync [--offline]` | Recreates generated guidance from exact pins. Offline mode requires a verified cache entry for GitHub packs. |
@@ -35,6 +35,8 @@ atlas doctor
 Commit root `atlas.json`, `atlas.lock.json`, and `.atlas/AGENTS.md` together. The manifest records selections and sources. The lock records exact pack versions, rendered instruction digests and GitHub source commits. Atlas detects edits to generated output and stops before replacing it. The starter catalog bundles `core` and `react`. Bundled and local-directory operations work offline. See the [guidance authoring guide](docs/guidance.md).
 
 Projects initialized with the first build can still use `.atlas/atlas.json`. To migrate, move it to root `atlas.json` and run `atlas sync`. Atlas stops if both files exist so you can reconcile their pins.
+
+Rerun `atlas init` to add a missing Claude bridge to an existing project. If you already maintain `AGENTS.md`, add a Markdown link to `.atlas/AGENTS.md`. If you already maintain `CLAUDE.md`, you can add the `@AGENTS.md` import alongside your Claude-specific guidance. [Claude Code import guidance](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
 
 ## Use a GitHub pack
 

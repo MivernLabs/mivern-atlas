@@ -29,6 +29,7 @@ try {
   assert.equal(success("--version").trim(), version);
   assert.match(success("add", "--help"), /atlas add team\/review/);
   success("init");
+  assert.equal(readFileSync(join(project, "CLAUDE.md"), "utf8"), "@AGENTS.md\n");
   success("add", "react@1.0.0");
   const pack = join(temporary, "handbook", "review");
   mkdirSync(pack, { recursive: true });
