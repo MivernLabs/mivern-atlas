@@ -6,3 +6,4 @@ This handbook ports the reusable decisions from the Mivern Playbook investigatio
 - [Policy decisions](policy.md) records the reviewed defaults and their limits.
 - [Scope and agent delivery](scopes.md) describes user/project ownership and agent host work.
 - [Catalog and pilot](catalog.md) explains which packs exist and how to verify them on a real project.
+- [Coverage and examples](coverage.md) shows what travels in a reusable pack and what stays in authored instructions.

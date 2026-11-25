@@ -5,7 +5,7 @@ All packs are optional beyond the initial core selection created by `atlas init`
 | Pack | Scope |
 |---|---|
 | `core` | Shared engineering and verification defaults |
-| `react` | React lifecycle and UI responsibility. Version 1.1.0 adds the remote-data ownership skill. |
+| `react` | React lifecycle and UI responsibility. Version 1.2.0 adds a worked pagination reference to the remote-data ownership skill introduced in 1.1.0. |
 | `typescript`, `python`, `rust`, `rails` | Language and framework house profiles |
 | `hono-services`, `react-type-based`, `portable-library` | Optional application and library boundaries |
 | `engineering-workflows` | Four skills for native facility selection, boundary validation, complexity review and verification evidence |

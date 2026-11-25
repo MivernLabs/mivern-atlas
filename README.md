@@ -66,7 +66,7 @@ Run `atlas add team/review`. Atlas adds the selected version and its content che
 ## Install skills
 
 ```sh
-atlas skill add react@1.1.0 --scope project --host codex --host claude
+atlas skill add react@1.2.0 --scope project --host codex --host claude
 atlas skill add ./skills/review --scope user --host codex --dry-run
 atlas skill add https://github.com/example/handbook --ref <commit-sha> --path skills/review --scope user --host claude
 ```

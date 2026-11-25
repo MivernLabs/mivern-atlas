@@ -42,10 +42,12 @@ try {
   success("update");
   const diagnostics = JSON.parse(success("doctor", "--json"));
   assert.ok(diagnostics.length > 0 && diagnostics.every((item: { ok: boolean }) => item.ok));
-  assert.match(readFileSync(join(project, ".atlas/AGENTS.md"), "utf8"), /react@1\.1\.0/);
-  success("skill", "add", "react@1.1.0", "--scope", "project", "--host", "codex", "--host", "claude");
+  assert.match(readFileSync(join(project, ".atlas/AGENTS.md"), "utf8"), /react@1\.2\.0/);
+  success("skill", "add", "react@1.2.0", "--scope", "project", "--host", "codex", "--host", "claude");
   for (const host of [".agents", ".claude"]) {
-    assert.match(readFileSync(join(project, host, "skills", "remote-data-ownership", "SKILL.md"), "utf8"), /name: remote-data-ownership/);
+    const installed = join(project, host, "skills", "remote-data-ownership");
+    assert.match(readFileSync(join(installed, "SKILL.md"), "utf8"), /name: remote-data-ownership/);
+    assert.match(readFileSync(join(installed, "references", "pagination.md"), "utf8"), /cancelRefetch: false/);
   }
   rmSync(join(project, ".claude", "skills", "remote-data-ownership"), { recursive: true });
   assert.match(success("sync", "--offline", "--dry-run"), /install:/);

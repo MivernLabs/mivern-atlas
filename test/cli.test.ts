@@ -27,10 +27,10 @@ test("initializes, adds a pack, and deterministically restores guidance from pin
   expect(run(cwd, "init").code).toBe(0);
   expect(run(cwd, "add", "react").code).toBe(0);
   const manifest = JSON.parse(readFileSync(join(cwd, "atlas.json"), "utf8"));
-  expect(manifest.packs).toEqual({ core: "1.0.0", react: "1.1.0" });
+  expect(manifest.packs).toEqual({ core: "1.0.0", react: "1.2.0" });
   const target = join(cwd, ".atlas/AGENTS.md");
   const generated = readFileSync(target, "utf8");
-  expect(generated).toContain("<!-- react@1.1.0 -->");
+  expect(generated).toContain("<!-- react@1.2.0 -->");
   rmSync(target);
   expect(run(cwd, "doctor", "--json").code).toBe(1);
   expect(run(cwd, "sync").code).toBe(0);
@@ -80,7 +80,7 @@ test("accepts CRLF conversion of managed guidance", () => {
   writeFileSync(path, readFileSync(path, "utf8").replaceAll("\n", "\r\n"));
   expect(run(cwd, "doctor").code).toBe(0);
   expect(run(cwd, "add", "react").code).toBe(0);
-  expect(readFileSync(path, "utf8")).toContain("<!-- react@1.1.0 -->");
+  expect(readFileSync(path, "utf8")).toContain("<!-- react@1.2.0 -->");
 });
 
 test("refuses an unsupported manifest field without stripping it", () => {
@@ -128,7 +128,7 @@ test("supports the legacy manifest and preserves pins after moving it to the roo
   renameSync(root, legacy);
   expect(run(cwd, "add", "react").code).toBe(0);
   const pins = readFileSync(legacy, "utf8");
-  expect(JSON.parse(pins).packs.react).toBe("1.1.0");
+  expect(JSON.parse(pins).packs.react).toBe("1.2.0");
   expect(run(cwd, "doctor").stdout).toContain("move this file to root atlas.json");
   renameSync(legacy, root);
   expect(run(cwd, "sync").code).toBe(0);

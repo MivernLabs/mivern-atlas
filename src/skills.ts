@@ -111,7 +111,7 @@ async function loadSkill(root: string, request: string, options: Options): Promi
     const pack = resolvePack(name, version ?? (typeof pinned === "string" ? pinned : undefined));
     const entry = selectResource(bundledSkills.filter((skill) => skill.pack === pack.name && skill.version === pack.version), options.name);
     return {
-      source: `atlas:${name}/${entry.path}`, revision: pack.version,
+      source: `atlas:${name}/skills/${basename(entry.path)}`, revision: pack.version,
       files: entry.files.map((file) => ({ path: file.path, bytes: Buffer.from(file.data, "base64"), executable: file.executable })),
     };
   }

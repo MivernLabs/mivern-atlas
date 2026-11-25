@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "name": "react",
+  "version": "1.2.0",
+  "resources": [
+    { "kind": "instructions", "path": "1.0.0.md" },
+    { "kind": "skill", "path": "skills/1.2.0/remote-data-ownership" }
+  ]
+}

@@ -89,6 +89,21 @@ test("installs a pack skill while preserving the existing guidance pin", () => {
   expect(existsSync(join(cwd, ".agents", "skills", "remote-data-ownership", "SKILL.md"))).toBe(true);
 });
 
+test("upgrades a bundled skill whose resources are stored in a new version directory", () => {
+  const cwd = fixture();
+  const options = ["--scope", "project", "--host", "codex"];
+  const installed = join(cwd, ".agents", "skills", "remote-data-ownership");
+  const reference = join(installed, "references", "pagination.md");
+  expect(run(cwd, "skill", "add", "react@1.1.0", ...options).code).toBe(0);
+  expect(existsSync(reference)).toBe(false);
+
+  const upgrade = run(cwd, "skill", "add", "react@1.2.0", ...options);
+  expect(upgrade.code).toBe(0);
+  expect(upgrade.stdout).toContain("update:");
+  expect(readFileSync(join(installed, "SKILL.md"), "utf8")).toContain("references/pagination.md");
+  expect(readFileSync(reference, "utf8")).toContain("cancelRefetch: false");
+});
+
 test("rejects symlinked resources and host directories", () => {
   const cwd = fixture();
   const source = localSkill(cwd);
