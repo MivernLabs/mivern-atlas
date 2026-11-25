@@ -1,0 +1,16 @@
+{
+  "name": "mivern-atlas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "atlas": "bun src/cli.ts",
+    "build": "bun build --compile ./src/cli.ts --outfile ./dist/atlas",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
+}

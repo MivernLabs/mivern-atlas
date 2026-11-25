@@ -1,0 +1,97 @@
+import { parseArgs } from "node:util";
+import { Project } from "./project.ts";
+import { version } from "../package.json";
+
+const commands = [
+  { name: "init", usage: "init", description: "Set up Atlas in the current directory" },
+  { name: "add", usage: "add <pack>", description: "Select a bundled pack and sync guidance" },
+  { name: "sync", usage: "sync", description: "Regenerate guidance from pinned versions" },
+  { name: "update", usage: "update", description: "Advance pins to the latest versions in this executable" },
+  { name: "doctor", usage: "doctor [--json]", description: "Check pins, generated guidance and the root link" },
+] as const;
+
+function printHelp(command?: (typeof commands)[number]) {
+  console.log(`Mivern Atlas ${version} — versioned agent guidance\n`);
+  if (command) {
+    console.log(`Usage: atlas ${command.usage}\n\n${command.description}`);
+    return;
+  }
+  console.log("Usage: atlas <command> [options]\n");
+  for (const item of commands) console.log(`  ${item.usage.padEnd(17)} ${item.description}`);
+  console.log("\nOptions: -h, --help, -v, --version\nExample: atlas add react");
+}
+
+function usageError(message: string, command?: (typeof commands)[number]) {
+  console.error(`atlas ${version}: ${message} Run atlas${command ? ` ${command.name}` : ""} --help for usage.`);
+  process.exitCode = 2;
+}
+
+function readArguments() {
+  try {
+    return parseArgs({
+      args: Bun.argv.slice(2),
+      options: { help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, json: { type: "boolean" } },
+      allowPositionals: true,
+    });
+  } catch (error) {
+    usageError(error instanceof Error ? error.message : String(error));
+  }
+}
+
+function main() {
+  const args = readArguments();
+  if (!args) return;
+  const { values, positionals } = args;
+  const [name, pack] = positionals;
+  const command = commands.find((item) => item.name === name);
+  if (values.version) {
+    console.log(version);
+    return;
+  }
+  if (name !== undefined && !command) {
+    usageError(`Unknown command "${name}".`);
+    return;
+  }
+  if (values.json && command?.name !== "doctor") {
+    usageError("--json is supported by atlas doctor.", command);
+    return;
+  }
+  if (values.help || !command) {
+    printHelp(command);
+    return;
+  }
+  if (positionals.length !== (command.name === "add" ? 2 : 1)) {
+    usageError(`Usage: atlas ${command.usage}.`, command);
+    return;
+  }
+  const project = new Project(process.cwd());
+  switch (command.name) {
+    case "init":
+      console.log(project.init());
+      return;
+    case "add":
+      if (pack === undefined) return usageError("Missing pack.", command);
+      console.log(project.add(pack));
+      return;
+    case "sync":
+      console.log(project.sync());
+      return;
+    case "update":
+      console.log(project.update());
+      return;
+    case "doctor": {
+      const diagnostics = project.doctor();
+      if (values.json) console.log(JSON.stringify(diagnostics, null, 2));
+      else for (const item of diagnostics) console.log(`${item.ok ? "OK" : "FAIL"} ${item.file}: ${item.message}`);
+      process.exitCode = diagnostics.some((item) => !item.ok) ? 1 : 0;
+      return;
+    }
+  }
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(`atlas ${version}: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+}
