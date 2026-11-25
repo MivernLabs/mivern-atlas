@@ -15,7 +15,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function isResourcePath(path: string) {
+export function isResourcePath(path: string) {
   return path.split("/").every((segment) =>
     segment.length > 0 && segment.trim() === segment && !segment.endsWith(".") &&
     !/[\u0000-\u001f\u007f\\:*?"<>|%#]/.test(segment) && !reservedSegment.test(segment)

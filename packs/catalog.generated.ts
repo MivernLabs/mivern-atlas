@@ -3,8 +3,15 @@ import descriptor0 from "./core/1.0.0.json";
 import text0_0 from "./core/1.0.0.md" with { type: "text" };
 import descriptor1 from "./react/1.0.0.json";
 import text1_0 from "./react/1.0.0.md" with { type: "text" };
+import descriptor2 from "./react/1.1.0.json";
+import text2_0 from "./react/1.0.0.md" with { type: "text" };
 
 export const bundledDescriptors = [
   { label: "core/1.0.0.json", descriptor: descriptor0, instructions: { "1.0.0.md": text0_0 } },
   { label: "react/1.0.0.json", descriptor: descriptor1, instructions: { "1.0.0.md": text1_0 } },
+  { label: "react/1.1.0.json", descriptor: descriptor2, instructions: { "1.0.0.md": text2_0 } },
+] as const;
+
+export const bundledSkills = [
+  {"pack":"react","version":"1.1.0","path":"skills/remote-data-ownership","files":[{"path":"SKILL.md","data":"LS0tCm5hbWU6IHJlbW90ZS1kYXRhLW93bmVyc2hpcApkZXNjcmlwdGlvbjogSW1wbGVtZW50IG9yIHJldmlldyBSZWFjdCBzZXJ2ZXItZGF0YSBxdWVyaWVzLCBtdXRhdGlvbnMsIHBhZ2luYXRpb24gb3IgcG9sbGluZyB0aHJvdWdoIHRoZSBwcm9qZWN0J3MgZXhpc3RpbmcgcXVlcnkgY2xpZW50LgotLS0KCiMgR2l2ZSByZXF1ZXN0IGxpZmVjeWNsZSBvbmUgb3duZXIKCkZpbmQgdGhlIHNlbGVjdGVkIHF1ZXJ5IGNsaWVudCBhbmQgdHJhY2UgaG93IHRoZSBwcm9qZWN0IGRlZmluZXMgcXVlcnkga2V5cywgZmV0Y2hlcnMsIGNhY2hlIGFuZCBpbnZhbGlkYXRpb24uIEtlZXAgdGhlIGxpZmVjeWNsZSBpbiB0aGF0IGNsaWVudC4gQXBwbHkgZXhhbXBsZXMgdGhyb3VnaCB0aGUgc2VsZWN0ZWQgc3RhY2ssIHN1Y2ggYXMgVGFuU3RhY2sgUXVlcnkgb3IgQXBvbGxvLgoKS2VlcCBmaWx0ZXJzIGFuZCBvdGhlciBpbnRlcmFjdGlvbiBzdGF0ZSBuZWFyIHRoZSB2aWV3IG9yIGhvb2sgdGhhdCBvd25zIHRoZW0uIERlcml2ZSBkaXNwbGF5IHJvd3MgZnJvbSB0aGUgcXVlcnkgcmVzdWx0LiBVc2UgdGhlIGV4aXN0aW5nIHF1ZXJ5IGZvciBwYWdpbmF0aW9uIGFuZCBwb2xsaW5nLiBBIHNlcGFyYXRlIGVmZmVjdCwgdGltZXIgb3IgbWFudWFsIGFjY3VtdWxhdG9yIHRoYXQgbWFuYWdlcyB0aGUgc2FtZSBkYXRhIGNyZWF0ZXMgYSBzZWNvbmQgcmVxdWVzdCBsaWZlY3ljbGUuCgpXaGVuIGNoYW5naW5nIGEgdXNlci1mYWNpbmcgd2ViIGZsb3csIHN0YXJ0IHdpdGggYSBmYWlsaW5nIGVuZC10by1lbmQgc2NlbmFyaW8uIEV4ZXJjaXNlIHRoZSBiZWhhdmlvciB0aGF0IGNoYW5nZXMsIHN1Y2ggYXMgcmVxdWVzdGluZyB0aGUgbmV4dCBwYWdlLCBzd2l0Y2hpbmcgZmlsdGVycywgcmVmcmVzaGluZyBhZnRlciBhIG11dGF0aW9uIG9yIHJlY292ZXJpbmcgZnJvbSBhbiBlcnJvci4gRm9sbG93IHRoZSBwcm9qZWN0J3MgcmVxdWlyZWQgY2hlY2tzLgo=","executable":false}]},
 ] as const;

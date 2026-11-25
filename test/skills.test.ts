@@ -1,0 +1,104 @@
+import { afterEach, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+const fixtures: string[] = [];
+const instructions = "---\nname: review-check\ndescription: Review a bounded change.\n---\n\nReview the diff.\n";
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), "atlas-skill-test-"));
+  fixtures.push(root);
+  return root;
+}
+
+function run(cwd: string, ...args: string[]) {
+  const result = Bun.spawnSync([process.execPath, cli, ...args], { cwd });
+  return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+}
+
+function localSkill(root: string) {
+  const directory = join(root, "review-check");
+  mkdirSync(directory);
+  writeFileSync(join(directory, "SKILL.md"), instructions);
+  return directory;
+}
+
+afterEach(() => {
+  for (const root of fixtures.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+test("copies an entire skill without running scripts and leaves an unselected scope untouched", () => {
+  const cwd = fixture();
+  const home = fixture();
+  const source = localSkill(cwd);
+  mkdirSync(join(source, "assets"));
+  mkdirSync(join(source, "scripts"));
+  const data = Buffer.from([0, 255, 127]);
+  writeFileSync(join(source, "assets", "icon.bin"), data);
+  const script = join(source, "scripts", "verify");
+  writeFileSync(script, "#!/bin/sh\ntouch should-not-run\n");
+  chmodSync(script, 0o755);
+  const options = ["skill", "add", "./review-check", "--scope", "user", "--home", home, "--host", "codex", "--host", "claude"];
+  expect(run(cwd, ...options, "--dry-run").stdout).toContain("install:");
+  expect(existsSync(join(home, ".agents"))).toBe(false);
+  expect(run(cwd, ...options).code).toBe(0);
+  expect(existsSync(join(cwd, ".agents"))).toBe(false);
+  expect(existsSync(join(cwd, "should-not-run"))).toBe(false);
+  for (const host of [".agents", ".claude"]) {
+    const installed = join(home, host, "skills", "review-check");
+    expect(readFileSync(join(installed, "SKILL.md"), "utf8")).toBe(instructions);
+    expect(readFileSync(join(installed, "assets", "icon.bin"))).toEqual(data);
+    if (process.platform !== "win32") expect(statSync(join(installed, "scripts", "verify")).mode & 0o111).toBe(0o111);
+  }
+  expect(run(cwd, ...options).stdout).toContain("current:");
+});
+
+test("preflights both hosts and preserves unmanaged copies and local edits", () => {
+  const cwd = fixture();
+  const source = localSkill(cwd);
+  const existing = join(cwd, ".claude", "skills", "review-check");
+  mkdirSync(existing, { recursive: true });
+  writeFileSync(join(existing, "SKILL.md"), "# My own work\n");
+  const base = ["skill", "add", "./review-check", "--scope", "project", "--host", "codex"];
+  expect(run(cwd, ...base, "--host", "claude").stderr).toContain("unmanaged skill");
+  expect(existsSync(join(cwd, ".agents"))).toBe(false);
+  expect(readFileSync(join(existing, "SKILL.md"), "utf8")).toBe("# My own work\n");
+  expect(run(cwd, ...base).code).toBe(0);
+  const installed = join(cwd, ".agents", "skills", "review-check", "SKILL.md");
+  writeFileSync(join(source, "SKILL.md"), instructions + "\nUpstream improvement.\n");
+  expect(run(cwd, ...base).stdout).toContain("update:");
+  expect(readFileSync(installed, "utf8")).toContain("Upstream improvement.");
+  writeFileSync(installed, "# Local improvement\n");
+  expect(run(cwd, ...base).stderr).toContain("local edits");
+  expect(readFileSync(installed, "utf8")).toBe("# Local improvement\n");
+});
+
+test("installs a pack skill while preserving the existing guidance pin", () => {
+  const cwd = fixture();
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "add", "react@1.0.0").code).toBe(0);
+  const lockPath = join(cwd, "atlas.lock.json");
+  const lock = readFileSync(lockPath, "utf8");
+  const base = ["--scope", "project", "--host", "codex"];
+  expect(run(cwd, "skill", "add", "react", ...base).stderr).toContain("no skills at the selected version");
+  expect(run(cwd, "skill", "add", "react@1.1.0", ...base).code).toBe(0);
+  expect(readFileSync(lockPath, "utf8")).toBe(lock);
+  expect(existsSync(join(cwd, ".agents", "skills", "remote-data-ownership", "SKILL.md"))).toBe(true);
+});
+
+test("rejects symlinked resources and host directories", () => {
+  const cwd = fixture();
+  const source = localSkill(cwd);
+  const outside = fixture();
+  writeFileSync(join(outside, "private.txt"), "Outside the skill");
+  symlinkSync(join(outside, "private.txt"), join(source, "linked.txt"), "file");
+  const base = ["skill", "add", "./review-check", "--scope", "project", "--host", "codex"];
+  expect(run(cwd, ...base).stderr).toContain("regular file");
+  rmSync(join(source, "linked.txt"));
+  symlinkSync(outside, join(cwd, ".agents"), "dir");
+  expect(run(cwd, ...base).stderr).toContain("real directory");
+  expect(existsSync(join(outside, "skills"))).toBe(false);
+});

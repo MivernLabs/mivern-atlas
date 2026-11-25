@@ -60,6 +60,18 @@ Create a versioned Markdown file such as `../handbook/packs/review/1.0.0.md`, or
 
 Run `atlas add team/review`. Atlas adds the selected version and its content checksum to the manifest. Keep the source checkout available at the configured relative path. Pack directories and version files may be symlinks to real directories and files. Atlas checks the content at the resolved target against the pin. To change a pack, add a new version file and keep the old one available for existing pins. Run `atlas update` in each project when you want it to advance.
 
+## Install skills
+
+```sh
+atlas skill add react@1.1.0 --scope project --host codex --host claude
+atlas skill add ./skills/review --scope user --host codex --dry-run
+atlas skill add https://github.com/example/handbook --ref <commit-sha> --path skills/review --scope user --host claude
+```
+
+Use a bundled or configured pack name, a local skill directory, or a GitHub repository pinned by `--ref`. Use `--name` when a pack contains multiple skills. Atlas installs the complete folder under `.agents/skills/` for Codex or `.claude/skills/` for Claude. Project scope starts at the project root. User scope starts at your home directory, or at a directory supplied with `--home`. Open a fresh host session to check that it discovers the installed skill.
+
+Repeat the command to update a copy managed by Atlas. Atlas preserves an unmanaged or locally edited copy and reports the conflict. Pack versions and GitHub revisions must stay immutable. Installing a skill leaves project pack pins alone. Installations copy resources, including assets and scripts, without running them. Local executable bits are preserved. GitHub Contents downloads are installed as regular files without executable bits.
+
 ## Develop
 
 ```sh

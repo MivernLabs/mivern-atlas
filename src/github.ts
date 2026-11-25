@@ -281,7 +281,7 @@ function describe(segments: string[]) {
 }
 
 /** Reads a UTF-8 file at `path`, relative to the source path, from an exact commit. Symbolic links are refused. */
-export async function readGithubText(source: GithubSource, commit: string, path: string, fetcher: Fetch = fetch): Promise<string> {
+export async function readGithubFile(source: GithubSource, commit: string, path: string, fetcher: Fetch = fetch): Promise<Uint8Array> {
   const target = parseSource(source);
   const sha = parseCommit(commit);
   const segments = [...target.base, ...parsePath(path, "file path", false)];
@@ -309,10 +309,15 @@ export async function readGithubText(source: GithubSource, commit: string, path:
   if (bytes.length !== value.size || blob !== value.sha) {
     throw new Error(`Could not ${context}. The content does not match its Git object ID. Try again.`);
   }
+  return bytes;
+}
+
+export async function readGithubText(source: GithubSource, commit: string, path: string, fetcher: Fetch = fetch): Promise<string> {
+  const bytes = await readGithubFile(source, commit, path, fetcher);
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    throw new Error(`${full} in ${target.label} is not valid UTF-8 text.`);
+    throw new Error(`${path} in ${source.repo} is not valid UTF-8 text.`);
   }
 }
 
@@ -320,7 +325,7 @@ export async function readGithubText(source: GithubSource, commit: string, path:
  * Lists regular file names in `path`, relative to the source path ("" for the source root), at an exact commit.
  * Directories, symbolic links, submodules and names that are unsafe as path segments are omitted. Names are sorted.
  */
-export async function listGithubDirectory(source: GithubSource, commit: string, path: string, fetcher: Fetch = fetch): Promise<string[]> {
+export async function listGithubEntries(source: GithubSource, commit: string, path: string, fetcher: Fetch = fetch) {
   const target = parseSource(source);
   const sha = parseCommit(commit);
   const segments = [...target.base, ...parsePath(path, "directory path", true)];
@@ -338,16 +343,22 @@ export async function listGithubDirectory(source: GithubSource, commit: string, 
   }
   const prefix = segments.length === 0 ? "" : `${segments.join("/")}/`;
   const seen = new Set<string>();
-  const names: string[] = [];
+  const entries: { name: string; type: string }[] = [];
   for (const entry of value) {
     if (!record(entry) || typeof entry.name !== "string" || typeof entry.type !== "string" ||
         entry.name === "" || entry.name.includes("/") || entry.path !== prefix + entry.name || seen.has(entry.name)) {
       throw unexpected(context);
     }
     seen.add(entry.name);
-    if (entry.type === "file" && entry.name !== "." && entry.name !== ".." && !unsafeSegment.test(entry.name)) {
-      names.push(entry.name);
+    if (entry.name !== "." && entry.name !== ".." && !unsafeSegment.test(entry.name)) {
+      entries.push({ name: entry.name, type: entry.type });
     }
   }
-  return names.sort();
+  return entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+}
+
+export async function listGithubDirectory(source: GithubSource, commit: string, path: string, fetcher: Fetch = fetch): Promise<string[]> {
+  return (await listGithubEntries(source, commit, path, fetcher))
+    .filter((entry) => entry.type === "file")
+    .map((entry) => entry.name);
 }
