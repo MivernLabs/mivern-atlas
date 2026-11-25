@@ -4,7 +4,7 @@ import { version } from "../package.json";
 
 const commands = [
   { name: "init", usage: "init", description: "Set up Atlas in the current directory" },
-  { name: "add", usage: "add <pack>", description: "Select a bundled or local pack and sync guidance" },
+  { name: "add", usage: "add <pack>", description: "Select a bundled pack or a local source/name and sync guidance" },
   { name: "sync", usage: "sync", description: "Regenerate guidance from pinned versions" },
   { name: "update", usage: "update", description: "Advance pins to the latest available pack versions" },
   { name: "doctor", usage: "doctor [--json]", description: "Check pins, generated guidance and the root link" },
@@ -14,6 +14,7 @@ function printHelp(command?: (typeof commands)[number]) {
   console.log(`Mivern Atlas ${version} — versioned agent guidance\n`);
   if (command) {
     console.log(`Usage: atlas ${command.usage}\n\n${command.description}`);
+    if (command.name === "add") console.log("\nExamples:\n  atlas add react\n  atlas add team/review");
     return;
   }
   console.log("Usage: atlas <command> [options]\n");

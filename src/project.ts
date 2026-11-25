@@ -19,7 +19,7 @@ function isManaged(guidance: string) {
 }
 
 const editedGuidance = ".atlas/AGENTS.md has local edits or is unmanaged. Move it to a backup path, copy any intended instructions to your root AGENTS.md, then run atlas sync.";
-const writeLockMessage = "Atlas has a write lock. Wait for the active command to finish. If it was interrupted, confirm no Atlas process is writing, remove .atlas/.write-lock, then run atlas sync.";
+const writeLockMessage = "Atlas has a write lock. Wait for the active command to finish. If it was interrupted, confirm no Atlas process is writing, remove .atlas/.write-lock, then rerun your command.";
 
 function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });

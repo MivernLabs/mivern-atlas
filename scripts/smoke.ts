@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { version } from "../package.json";
@@ -10,23 +10,47 @@ try {
   const binary = join(temporary, `mivern-atlas${suffix}`);
   const project = join(temporary, "project");
   mkdirSync(project);
-  copyFileSync(`dist/atlas${suffix}`, binary);
+  const artifact = join(import.meta.dir, "..", "dist", `atlas${suffix}`);
+  if (!existsSync(artifact)) throw new Error("Missing compiled Atlas binary. Run bun run build first.");
+  copyFileSync(artifact, binary);
 
   function run(...args: string[]) {
     const result = Bun.spawnSync([binary, ...args], { cwd: project, env: { ...process.env, PATH: "" } });
-    assert.equal(result.exitCode, 0, `Atlas ${args.join(" ")} failed: ${result.stderr.toString()}`);
+    return result;
+  }
+
+  function success(...args: string[]) {
+    const result = run(...args);
+    const outcome = result.signalCode ?? `exit ${result.exitCode}`;
+    assert.equal(result.exitCode, 0, `Atlas ${args.join(" ")} failed (${outcome}): ${result.stderr.toString()}`);
     return result.stdout.toString();
   }
 
-  assert.equal(run("--version").trim(), version);
-  assert.match(run("add", "--help"), /atlas add <pack>/);
-  run("init");
-  run("add", "react");
-  run("sync");
-  run("update");
-  assert.match(run("doctor", "--json"), /"ok": true/);
+  assert.equal(success("--version").trim(), version);
+  assert.match(success("add", "--help"), /atlas add team\/review/);
+  success("init");
+  success("add", "react");
+  const pack = join(temporary, "handbook", "review");
+  mkdirSync(pack, { recursive: true });
+  writeFileSync(join(pack, "1.0.0.md"), "# Review guidance\n");
+  const manifestPath = join(project, "atlas.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest, sources: { team: "../handbook" } }));
+  success("add", "team/review");
+  success("sync");
+  success("update");
+  const diagnostics = JSON.parse(success("doctor", "--json"));
+  assert.ok(diagnostics.length > 0 && diagnostics.every((item: { ok: boolean }) => item.ok));
   assert.match(readFileSync(join(project, ".atlas/AGENTS.md"), "utf8"), /react@1\.0\.0/);
+  assert.match(readFileSync(join(project, ".atlas/AGENTS.md"), "utf8"), /team\/review@1\.0\.0/);
+  writeFileSync(join(pack, "1.0.0.md"), "# Unexpected edit\n");
+  const changed = run("doctor", "--json");
+  assert.equal(changed.exitCode, 1);
+  assert.match(changed.stdout.toString(), /team\/review@1\.0\.0 changed/);
   console.log("Standalone Atlas smoke test passed.");
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }
