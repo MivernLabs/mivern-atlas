@@ -45,7 +45,7 @@ Create a versioned Markdown file, such as `../handbook/packs/review/1.0.0.md`, r
 }
 ```
 
-Run `atlas add team/review`. Atlas adds the selected version and its content checksum to the manifest. Keep the source checkout available at the configured relative path. To change a pack, add a new version file and keep the old one available for existing pins. Run `atlas update` in each project when you want it to advance.
+Run `atlas add team/review`. Atlas adds the selected version and its content checksum to the manifest. Keep the source checkout available at the configured relative path. Pack directories and version files may be symlinks to real directories and files. Atlas checks the content at the resolved target against the pin. To change a pack, add a new version file and keep the old one available for existing pins. Run `atlas update` in each project when you want it to advance.
 
 ## Develop
 

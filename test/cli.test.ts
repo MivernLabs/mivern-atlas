@@ -204,3 +204,32 @@ test("doctor explains lock recovery and distinguishes edited output from stale o
   expect(edited.code).toBe(1);
   expect(edited.stdout).toContain("Move it to a backup path");
 });
+
+test("resolves symlinked local pack directories and version files while checking pins", () => {
+  const cwd = fixture();
+  const handbook = join(cwd, "handbook");
+  const content = join(cwd, "content");
+  mkdirSync(handbook);
+  mkdirSync(content);
+  writeFileSync(join(content, "1.0.0.md"), "# First\n");
+  symlinkSync(content, join(handbook, "review"), "dir");
+  expect(run(cwd, "init").code).toBe(0);
+  const manifest = join(cwd, "atlas.json");
+  writeFileSync(manifest, JSON.stringify({ schema: 1, sources: { team: "handbook" }, packs: {} }));
+  expect(run(cwd, "add", "team/review").code).toBe(0);
+  const next = join(cwd, "next.md");
+  writeFileSync(next, "# Second\n");
+  symlinkSync(next, join(content, "2.0.0.md"), "file");
+  expect(run(cwd, "update").stdout).toContain("1.0.0 → 2.0.0");
+  expect(run(cwd, "sync").code).toBe(0);
+  writeFileSync(next, "# Edited\n");
+  expect(run(cwd, "sync").stderr).toContain("team/review@2.0.0 changed");
+
+  const config = JSON.parse(readFileSync(manifest, "utf8"));
+  writeFileSync(manifest, JSON.stringify({ ...config, sources: { team: "next.md" } }));
+  const diagnosis = run(cwd, "doctor", "--json");
+  expect(diagnosis.code).toBe(1);
+  expect(diagnosis.stdout).toContain("Check sources.team");
+  expect(diagnosis.stdout).not.toContain("ENOTDIR");
+  expect(diagnosis.stdout).not.toContain(cwd);
+});
