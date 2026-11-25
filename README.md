@@ -29,7 +29,9 @@ atlas doctor
 | `update` | Advances known pins to the latest versions bundled in this executable and reports changed versions. Install a newer Atlas build to get newer catalog versions. |
 | `doctor [--json]` | Checks pins, generated output and the Markdown link from the root instructions. Returns a failing status when a check fails. |
 
-`.atlas/atlas.json` stores selected versions and `.atlas/AGENTS.md` holds the generated guidance. Atlas detects edits to generated output and stops before replacing it. Save project-specific edits in your authored root instructions before regenerating. The starter catalog bundles `core` and `react`; all commands run offline. See the [guidance authoring guide](docs/guidance.md) for policy boundaries and planned extensions.
+Root `atlas.json` stores selected versions and `.atlas/AGENTS.md` holds the generated guidance. Atlas detects edits to generated output and stops before replacing it. Save project-specific edits in your authored root instructions before regenerating. The starter catalog bundles `core` and `react`; all commands run offline. See the [guidance authoring guide](docs/guidance.md) for policy boundaries and planned extensions.
+
+Projects initialized with the first build can still use `.atlas/atlas.json`. To migrate, move it to root `atlas.json` and run `atlas sync`. Atlas stops if both files exist so you can reconcile their pins.
 
 ## Develop
 

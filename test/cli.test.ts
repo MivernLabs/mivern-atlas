@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +26,7 @@ test("initializes, adds a pack, and deterministically restores guidance from pin
   const cwd = fixture();
   expect(run(cwd, "init").code).toBe(0);
   expect(run(cwd, "add", "react").code).toBe(0);
-  const manifest = JSON.parse(readFileSync(join(cwd, ".atlas/atlas.json"), "utf8"));
+  const manifest = JSON.parse(readFileSync(join(cwd, "atlas.json"), "utf8"));
   expect(manifest.packs).toEqual({ core: "1.0.0", react: "1.0.0" });
   const target = join(cwd, ".atlas/AGENTS.md");
   const generated = readFileSync(target, "utf8");
@@ -43,7 +43,7 @@ test("preserves authored instructions and detects local edits before changing pi
   const cwd = fixture();
   const authored = join(cwd, "AGENTS.md");
   const guide = join(cwd, ".atlas/AGENTS.md");
-  const manifest = join(cwd, ".atlas/atlas.json");
+  const manifest = join(cwd, "atlas.json");
   writeFileSync(authored, "# Local policy\n");
   expect(run(cwd, "init").code).toBe(0);
   expect(readFileSync(authored, "utf8")).toBe("# Local policy\n");
@@ -58,7 +58,7 @@ test("preserves authored instructions and detects local edits before changing pi
 test("rejects an unavailable pin without silently downgrading it", () => {
   const cwd = fixture();
   expect(run(cwd, "init").code).toBe(0);
-  const path = join(cwd, ".atlas/atlas.json");
+  const path = join(cwd, "atlas.json");
   const pinned = '{"schema":1,"packs":{"core":"9.0.0"}}';
   writeFileSync(path, pinned);
   expect(run(cwd, "sync").stderr).toContain("core@9.0.0 is unavailable");
@@ -86,7 +86,7 @@ test("accepts CRLF conversion of managed guidance", () => {
 test("refuses an unsupported manifest field without stripping it", () => {
   const cwd = fixture();
   expect(run(cwd, "init").code).toBe(0);
-  const path = join(cwd, ".atlas/atlas.json");
+  const path = join(cwd, "atlas.json");
   const manifest = '{"schema":1,"packs":{"core":"1.0.0"},"localNote":"keep"}';
   writeFileSync(path, manifest);
   const result = run(cwd, "add", "react");
@@ -118,4 +118,35 @@ test("doctor preserves structured output for broken project paths", () => {
     { ok: false, file: ".atlas" },
     { ok: false, file: "AGENTS.md" },
   ]);
+});
+
+test("supports the legacy manifest and preserves pins after moving it to the root", () => {
+  const cwd = fixture();
+  expect(run(cwd, "init").code).toBe(0);
+  const root = join(cwd, "atlas.json");
+  const legacy = join(cwd, ".atlas/atlas.json");
+  renameSync(root, legacy);
+  expect(run(cwd, "add", "react").code).toBe(0);
+  const pins = readFileSync(legacy, "utf8");
+  expect(JSON.parse(pins).packs.react).toBe("1.0.0");
+  expect(run(cwd, "doctor").stdout).toContain("move this file to root atlas.json");
+  renameSync(legacy, root);
+  expect(run(cwd, "sync").code).toBe(0);
+  expect(readFileSync(root, "utf8")).toBe(pins);
+  expect(readFileSync(join(cwd, ".atlas/AGENTS.md"), "utf8")).toContain("Generated from atlas.json.");
+  expect(run(cwd, "doctor").code).toBe(0);
+});
+
+test("refuses to choose between root and legacy manifests", () => {
+  const cwd = fixture();
+  expect(run(cwd, "init").code).toBe(0);
+  const root = join(cwd, "atlas.json");
+  const legacy = join(cwd, ".atlas/atlas.json");
+  const rootBefore = readFileSync(root, "utf8");
+  const legacyBefore = '{"schema":1,"packs":{"react":"1.0.0"}}';
+  writeFileSync(legacy, legacyBefore);
+  expect(run(cwd, "add", "react").stderr).toContain("Both atlas.json and .atlas/atlas.json exist");
+  expect(run(cwd, "doctor", "--json").code).toBe(1);
+  expect(readFileSync(root, "utf8")).toBe(rootBefore);
+  expect(readFileSync(legacy, "utf8")).toBe(legacyBefore);
 });

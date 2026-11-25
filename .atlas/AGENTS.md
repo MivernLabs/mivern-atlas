@@ -1,7 +1,7 @@
-<!-- atlas-generated: sha256=ad8e8738463fc41a380ca99f585425ab8502591847c105e71536ff76ab6d8b24 -->
+<!-- atlas-generated: sha256=2eaec08067644c68edd45db1e75a08686cf3c25afee37bff7d07d48bf5735a3a -->
 # Atlas guidance
 
-Generated from .atlas/atlas.json. Put project-specific instructions in the root AGENTS.md.
+Generated from atlas.json. Put project-specific instructions in the root AGENTS.md.
 
 <!-- core@1.0.0 -->
 

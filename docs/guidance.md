@@ -14,4 +14,4 @@ The first catalog contains original summaries of the reviewed shared and React r
 
 ## File ownership and recovery
 
-Commit the exact selection and generated file together. The root `AGENTS.md` is authored content. Atlas creates it only when absent. The checksum on generated guidance detects accidental edits. Run `atlas sync` after an interrupted write to reconcile the generated file with the saved pins. If a process ended abruptly and left `.atlas/.write-lock`, verify no Atlas process is writing before removing that empty directory.
+Commit root `atlas.json` and generated `.atlas/AGENTS.md` together. The root `AGENTS.md` is authored content. Atlas creates it only when absent. The checksum on generated guidance detects accidental edits. Run `atlas sync` after an interrupted write to reconcile the generated file with the saved pins. If a process ended abruptly and left `.atlas/.write-lock`, verify no Atlas process is writing before removing that empty directory.
