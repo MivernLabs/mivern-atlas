@@ -65,7 +65,7 @@ function render(manifest: Manifest, label: string) {
   const packs = Object.entries(manifest.packs).sort(([left], [right]) => left.localeCompare(right, "en"));
   const sections = packs.map(([name, version]) => {
     const pack = resolvePack(name, version);
-    return `<!-- ${name}@${version} -->\n\n${pack.markdown.trim()}`;
+    return `<!-- ${name}@${version} -->\n\n${pack.markdown.replaceAll("\r\n", "\n").trim()}`;
   });
   const body = [
     "# Atlas guidance",

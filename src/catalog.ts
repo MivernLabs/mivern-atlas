@@ -3,16 +3,17 @@ import react from "../packs/react/1.0.0.md" with { type: "text" };
 
 export type Pack = { name: string; version: string; markdown: string };
 
-// Append new versions after older ones so existing projects can still sync.
+// Retain older versions so existing project pins can still sync.
 const packs: readonly Pack[] = [
   { name: "core", version: "1.0.0", markdown: core },
   { name: "react", version: "1.0.0", markdown: react },
 ];
 
 export function resolvePack(name: string, version?: string): Pack {
-  const pack = packs.findLast(
-    (candidate) => candidate.name === name && (version === undefined || candidate.version === version),
-  );
+  const candidates = packs.filter((candidate) => candidate.name === name);
+  const pack = version === undefined
+    ? candidates.sort((a, b) => Bun.semver.order(b.version, a.version))[0]
+    : candidates.find((candidate) => candidate.version === version);
   if (!pack) {
     throw new Error(
       version === undefined
