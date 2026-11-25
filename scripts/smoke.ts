@@ -47,6 +47,10 @@ try {
   for (const host of [".agents", ".claude"]) {
     assert.match(readFileSync(join(project, host, "skills", "remote-data-ownership", "SKILL.md"), "utf8"), /name: remote-data-ownership/);
   }
+  rmSync(join(project, ".claude", "skills", "remote-data-ownership"), { recursive: true });
+  assert.match(success("sync", "--offline", "--dry-run"), /install:/);
+  success("sync", "--offline");
+  assert.match(readFileSync(join(project, ".claude", "skills", "remote-data-ownership", "SKILL.md"), "utf8"), /name: remote-data-ownership/);
   assert.match(readFileSync(join(project, ".atlas/AGENTS.md"), "utf8"), /team\/review@1\.0\.0/);
   writeFileSync(join(pack, "1.0.0.md"), "# Unexpected edit\n");
   const changed = run("doctor", "--json");

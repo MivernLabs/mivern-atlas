@@ -1,0 +1,149 @@
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { guidanceDigest, readCachedPack, writeCachedPack } from "./lock.ts";
+import { isResourcePath } from "./descriptor.ts";
+
+export type SkillHost = "codex" | "claude";
+export type SkillScope = "project" | "user";
+export type SkillFile = { path: string; bytes: Uint8Array; executable: boolean };
+export type Skill = { files: SkillFile[]; source: string; revision?: string };
+export type SkillSelection = { request: string; hosts: SkillHost[]; ref?: string; path?: string; name?: string; from?: string };
+export type SkillPin = { source: string; revision?: string; sha256: string; cache: string; selection: string };
+type State = { selections: Record<string, SkillSelection>; pins: Record<string, SkillPin> };
+const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const sha = /^[a-f0-9]{64}$/;
+
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function readMap<T>(path: string, key: string, validate: (value: unknown) => value is T): Record<string, T> {
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (!info) return {};
+  if (!info.isFile()) throw new Error(`${path} must be a regular file.`);
+  let data: unknown;
+  try {
+    data = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    throw new Error(`${path} is not valid JSON.`);
+  }
+  if (!record(data) || data.schema !== 1 || Object.keys(data).length !== 2 || !record(data[key])) {
+    throw new Error(`${path} must contain schema 1 and a ${key} object.`);
+  }
+  const pairs: [string, T][] = [];
+  for (const [name, item] of Object.entries(data[key])) {
+    if (!skillName.test(name) || name.length > 64 || !validate(item)) throw new Error(`Invalid skill entry "${name}" in ${path}.`);
+    pairs.push([name, item]);
+  }
+  return Object.fromEntries(pairs);
+}
+
+function optionalText(value: unknown) {
+  return value === undefined || (typeof value === "string" && value.length > 0);
+}
+
+function selection(value: unknown): value is SkillSelection {
+  return record(value) && Object.keys(value).every((key) => ["request", "hosts", "ref", "path", "name", "from"].includes(key)) &&
+    typeof value.request === "string" && Boolean(value.request) &&
+    Array.isArray(value.hosts) && value.hosts.length > 0 && value.hosts.every((host) => host === "codex" || host === "claude") &&
+    optionalText(value.ref) && optionalText(value.path) && optionalText(value.name) && optionalText(value.from);
+}
+
+function pin(value: unknown): value is SkillPin {
+  return record(value) && Object.keys(value).every((key) => ["source", "revision", "sha256", "cache", "selection"].includes(key)) &&
+    typeof value.source === "string" && Boolean(value.source) && optionalText(value.revision) &&
+    typeof value.sha256 === "string" && sha.test(value.sha256) && typeof value.cache === "string" && sha.test(value.cache) &&
+    typeof value.selection === "string" && sha.test(value.selection);
+}
+
+export function selectionDigest({ request, ref, path, name, from }: SkillSelection) {
+  return guidanceDigest(JSON.stringify([request, ref, path, name, from]));
+}
+
+function writeJson(path: string, key: string, items: Record<string, unknown>) {
+  const sorted = Object.fromEntries(Object.keys(items).sort().map((name) => [name, items[name]]));
+  const directory = mkdtempSync(join(dirname(path), ".atlas-write-"));
+  try {
+    const file = join(directory, "new");
+    writeFileSync(file, JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + "\n");
+    renameSync(file, path);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+export class SkillState {
+  #directory: string;
+  #manifest: string;
+  #lock: string;
+  #cache: string;
+  constructor(root: string, scope: SkillScope) {
+    this.#directory = join(root, ".atlas");
+    const hidden = lstatSync(this.#directory, { throwIfNoEntry: false });
+    if (hidden && !hidden.isDirectory()) throw new Error(".atlas must be a real directory.");
+    const config = scope === "user" ? this.#directory : root;
+    this.#manifest = join(config, "atlas.skills.json");
+    this.#lock = join(config, "atlas.skills.lock.json");
+    this.#cache = join(this.#directory, "skill-cache");
+  }
+
+  read(): State {
+    return { selections: readMap(this.#manifest, "skills", selection), pins: readMap(this.#lock, "skills", pin) };
+  }
+
+  withWrite<T>(action: () => T): T {
+    mkdirSync(this.#directory, { recursive: true, mode: 0o700 });
+    const lock = join(this.#directory, ".skill-write-lock");
+    try {
+      mkdirSync(lock);
+    } catch (error) {
+      if (lstatSync(lock, { throwIfNoEntry: false })) {
+        throw new Error("Atlas has a skill write lock. If the install was interrupted, confirm no Atlas process is writing before removing .atlas/.skill-write-lock.");
+      }
+      throw error;
+    }
+    try {
+      return action();
+    } finally {
+      rmdirSync(lock);
+    }
+  }
+
+  write(state: State) {
+    writeJson(this.#lock, "skills", state.pins);
+    writeJson(this.#manifest, "skills", state.selections);
+  }
+
+  encode(skill: Skill, sha256: string, selection: SkillSelection) {
+    const text = JSON.stringify([...skill.files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+      .map(({ path, bytes, executable }) => [path, Buffer.from(bytes).toString("base64"), executable]));
+    const pin: SkillPin = {
+      source: skill.source, ...(skill.revision === undefined ? {} : { revision: skill.revision }),
+      sha256, cache: guidanceDigest(text), selection: selectionDigest(selection),
+    };
+    return { pin, text };
+  }
+
+  cache(pin: SkillPin, text: string) {
+    const info = lstatSync(this.#cache, { throwIfNoEntry: false });
+    if (info && !info.isDirectory()) throw new Error(".atlas/skill-cache must be a real directory.");
+    if (!info) mkdirSync(this.#cache, { mode: 0o700 });
+    const ignore = join(this.#cache, ".gitignore");
+    if (!lstatSync(ignore, { throwIfNoEntry: false })) writeFileSync(ignore, "*\n", { flag: "wx" });
+    writeCachedPack(this.#cache, { version: "1.0.0", source: pin.source, sha256: pin.cache }, text);
+  }
+
+  cached(pin: SkillPin): Skill | undefined {
+    const data = readCachedPack(this.#cache, { version: "1.0.0", source: pin.source, sha256: pin.cache });
+    if (data === undefined) return undefined;
+    const value: unknown = JSON.parse(data);
+    if (!Array.isArray(value) || value.length > 256) throw new Error("Invalid cached skill bundle.");
+    const files: SkillFile[] = value.map((item: unknown) => {
+      if (!Array.isArray(item) || item.length !== 3 || typeof item[0] !== "string" ||
+          !isResourcePath(item[0]) || item[0] === ".atlas-skill.json" || item[0].split("/").includes(".git") ||
+          typeof item[1] !== "string" || typeof item[2] !== "boolean") throw new Error("Invalid cached skill resource.");
+      return { path: item[0], bytes: Buffer.from(item[1], "base64"), executable: item[2] };
+    });
+    return { source: pin.source, revision: pin.revision, files };
+  }
+}

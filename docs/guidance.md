@@ -12,7 +12,7 @@ Atlas uses the package manager workflow for Markdown guidance. `add` selects a p
 
 The bundled catalog contains original summaries of the reviewed shared and React rules. Atlas also resolves local directories, direct descriptors and GitHub sources pinned to a commit. A descriptor at `packs/<name>/<version>.json` declares resources relative to its pack directory. Instruction resources materialize in descriptor order. Skill resources name directories containing `SKILL.md` and supporting files. Atlas installs them through `atlas skill add`. Run `bun scripts/generate-catalog.ts` after changing bundled descriptors or their skills and commit the generated index.
 
-Keep version files immutable. Atlas checks each pin's normalized instruction checksum before regenerating or updating. Each Atlas-installed skill owns a separate provenance and checksum marker. The command resolves the exact pack version or GitHub revision before installing it. User instruction profiles and declarative skill sync across fresh checkouts remain future surfaces.
+Keep version files immutable. Atlas checks each pin's normalized instruction checksum before regenerating or updating. Each Atlas-installed skill owns a separate provenance and checksum marker. The command records its selection and exact resource bundle in `atlas.skills.json` and `atlas.skills.lock.json`. Project files live at the project root. Personal files live under the user profile's `.atlas/`. User instruction profiles remain a separate milestone.
 
 ## File ownership and recovery
 

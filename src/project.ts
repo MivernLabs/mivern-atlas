@@ -148,7 +148,7 @@ export class Project {
     }
   }
 
-  #write(location: ManifestLocation, manifest: Manifest, resolved: Record<string, Selection>, writeManifest: boolean) {
+  #write(location: ManifestLocation, manifest: Manifest, resolved: Record<string, Selection>, writeManifest: boolean, dryRun = false) {
     const guidance = render(resolved, location.label);
     const current = readOptional(this.#guidance)?.replaceAll("\r\n", "\n");
     if (current !== undefined && current !== guidance && !isManaged(current)) {
@@ -156,6 +156,7 @@ export class Project {
     }
     const nextLock = serializeLockfile(lockSelections(resolved));
     const existingLock = readOptional(this.#lockfile);
+    if (dryRun) return current !== guidance || existingLock !== nextLock;
     const sourced = Object.values(resolved).filter((selection) => selection.lock.source !== "atlas");
     if (sourced.length > 0) {
       const entry = stat(this.#cache);
@@ -195,14 +196,15 @@ export class Project {
     });
   }
 
-  sync(offline = false) {
-    return this.#withWriteLock(async () => {
+  sync(offline = false, dryRun = false) {
+    const operation = async () => {
       const location = this.#manifestLocation();
       const manifest = this.#readManifest(location);
       const resolved = await this.#resolve(manifest, this.#readLock(), offline);
-      return this.#write(location, manifest, resolved, false)
-        ? "Synced guidance from pinned packs." : "Guidance is up to date.";
-    });
+      const changed = this.#write(location, manifest, resolved, false, dryRun);
+      return changed ? (dryRun ? "Would sync guidance from pinned packs." : "Synced guidance from pinned packs.") : "Guidance is up to date.";
+    };
+    return dryRun ? operation() : this.#withWriteLock(operation);
   }
 
   add(request: string) {

@@ -8,14 +8,12 @@ import { isResourcePath, parseDescriptor } from "./descriptor.ts";
 import { listGithubEntries, readGithubFile, readGithubText, resolveGithubCommit, type GithubSource } from "./github.ts";
 import { packRequest, parseManifest, selectPack } from "./manifest.ts";
 
-type SkillFile = { path: string; bytes: Uint8Array; executable: boolean };
-type Skill = { files: SkillFile[]; source: string; revision?: string };
-export type SkillScope = "user" | "project";
-export type SkillHost = "codex" | "claude";
+import { SkillState, selectionDigest, type Skill, type SkillFile, type SkillHost, type SkillScope, type SkillSelection, type SkillPin } from "./skill-state.ts";
+export type { SkillHost, SkillScope } from "./skill-state.ts";
 type Options = { scope: SkillScope; hosts: SkillHost[]; dryRun?: boolean; name?: string; ref?: string; path?: string; home?: string };
 const marker = ".atlas-skill.json";
 const maxFiles = 256;
-const maxBytes = 8 * 1024 * 1024;
+const maxBytes = 5 * 1024 * 1024;
 
 function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });
@@ -37,7 +35,7 @@ function collectLocal(directory: string, installed = false) {
         const info = stat(location);
         if (!info?.isFile()) throw new Error(`Skill resource "${path}" must be a regular file. Links are unsupported.`);
         bytes += info.size;
-        if (files.length >= maxFiles || bytes > maxBytes) throw new Error("Skill exceeds 256 files or 8 MiB.");
+        if (files.length >= maxFiles || bytes > maxBytes) throw new Error("Skill exceeds 256 files or 5 MiB.");
         files.push({ path, bytes: readFileSync(location), executable: process.platform !== "win32" && (info.mode & 0o111) !== 0 });
       }
     }
@@ -62,7 +60,7 @@ async function collectGithub(source: GithubSource, commit: string, directory: st
         if (files.length >= maxFiles) throw new Error("Skill exceeds 256 files.");
         const content = await readGithubFile(source, commit, location);
         bytes += content.length;
-        if (bytes > maxBytes) throw new Error("Skill exceeds 8 MiB.");
+        if (bytes > maxBytes) throw new Error("Skill exceeds 5 MiB.");
         files.push({ path, bytes: content, executable: false });
       } else {
         throw new Error(`GitHub skill resource "${path}" must be a regular file or directory. Links are unsupported.`);
@@ -202,15 +200,17 @@ function planTarget(base: string, name: string, skill: Skill, sha256: string) {
   return { target, action: unchanged && skill.revision === installed.revision ? "current" : "update" } as const;
 }
 
-export async function installSkill(root: string, request: string, options: Options) {
-  const skill = await loadSkill(root, request, options);
-  const name = skillName(skill.files);
-  const sha256 = digest(skill.files);
-  const scope = realpathSync(options.scope === "user" ? resolve(root, options.home ?? homedir()) : root);
-  const bases = [...new Set(options.hosts)].map((host) => join(scope, host === "codex" ? ".agents" : ".claude", "skills"));
-  const plan = bases.map((base) => planTarget(base, name, skill, sha256));
-  if (options.dryRun) return plan.map((item) => `${item.action}: ${item.target}`).join("\n");
+function scopeDirectory(root: string, scope: SkillScope, home?: string) {
+  return realpathSync(scope === "user" ? resolve(root, home ?? homedir()) : root);
+}
 
+function planInstall(scope: string, hosts: SkillHost[], name: string, skill: Skill, sha256: string) {
+  const bases = [...new Set(hosts)].map((host) => join(scope, host === "codex" ? ".agents" : ".claude", "skills"));
+  const plan = bases.map((base) => planTarget(base, name, skill, sha256));
+  return { bases, summary: plan.map((item) => `${item.action}: ${item.target}`).join("\n") };
+}
+
+function applyInstall(bases: string[], name: string, skill: Skill, sha256: string) {
   for (const base of bases) {
     verifyDestination(base, true);
     const item = planTarget(base, name, skill, sha256);
@@ -242,5 +242,95 @@ export async function installSkill(root: string, request: string, options: Optio
       rmSync(temp, { recursive: true, force: true });
     }
   }
-  return plan.map((item) => `${item.action}: ${item.target}`).join("\n");
+}
+
+function exactSelection(root: string, request: string, skill: Skill, options: Options): SkillSelection {
+  const selection: SkillSelection = { request, hosts: [...new Set(options.hosts)].sort() };
+  if (options.name !== undefined) selection.name = options.name;
+  if (options.path !== undefined) selection.path = options.path;
+  if (request.startsWith("https://")) {
+    selection.ref = skill.revision;
+  } else if (request.startsWith(".") || isAbsolute(request)) {
+    const absolute = resolve(root, request);
+    selection.request = options.scope === "user" ? absolute : "./" + relative(root, absolute).split(sep).join("/");
+  } else {
+    const { name } = packRequest(request);
+    selection.request = `${name}@${skill.revision?.split("@")[0]}`;
+    if (options.scope === "user" && name.includes("/")) selection.from = root;
+  }
+  return selection;
+}
+
+export async function installSkill(root: string, request: string, options: Options) {
+  const skill = await loadSkill(root, request, options);
+  const name = skillName(skill.files);
+  const sha256 = digest(skill.files);
+  const scope = scopeDirectory(root, options.scope, options.home);
+  const ledger = new SkillState(scope, options.scope);
+  const next = exactSelection(root, request, skill, options);
+
+  function plan() {
+    const state = ledger.read();
+    const previous = Object.hasOwn(state.selections, name) ? state.selections[name] : undefined;
+    const oldPin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
+    if (oldPin && oldPin.source !== skill.source) throw new Error(`Skill "${name}" is already declared from a different source.`);
+    if (oldPin && skill.revision !== undefined && oldPin.revision === skill.revision && oldPin.sha256 !== sha256) {
+      throw new Error(`Skill "${name}" changed under the locked revision. Restore the content or publish a new version.`);
+    }
+    const hosts = [...new Set([...(previous?.hosts ?? []), ...next.hosts])].sort();
+    return { state, hosts, ...planInstall(scope, hosts, name, skill, sha256) };
+  }
+
+  if (options.dryRun) return plan().summary;
+  return ledger.withWrite(() => {
+    const operation = plan();
+    const { pin, text } = ledger.encode(skill, sha256, next);
+    ledger.cache(pin, text);
+    applyInstall(operation.bases, name, skill, sha256);
+    ledger.write({
+      selections: { ...operation.state.selections, [name]: { ...next, hosts: operation.hosts } },
+      pins: { ...operation.state.pins, [name]: pin },
+    });
+    return operation.summary;
+  });
+}
+
+export async function prepareSkillSync(root: string, scopeType: SkillScope, home?: string, offline = false) {
+  const scope = scopeDirectory(root, scopeType, home);
+  const ledger = new SkillState(scope, scopeType);
+  const state = ledger.read();
+  const installs: ({ name: string; skill: Skill; sha256: string; pin: SkillPin; text: string } & ReturnType<typeof planInstall>)[] = [];
+  for (const [name, selection] of Object.entries(state.selections)) {
+    const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
+    if (!pin || pin.selection !== selectionDigest(selection)) {
+      throw new Error(`Missing or stale lock for skill "${name}". Rerun atlas skill add with its pinned source.`);
+    }
+    const cached = ledger.cached(pin);
+    if (!cached && offline && pin.source.startsWith("github:")) {
+      throw new Error(`No verified cached copy of skill "${name}". Run atlas sync online first.`);
+    }
+    const skill = cached ?? await loadSkill(scopeType === "user" ? selection.from ?? scope : root, selection.request, {
+      scope: scopeType, hosts: selection.hosts, name: selection.name, ref: selection.ref, path: selection.path,
+    });
+    const sha256 = digest(skill.files);
+    if (skillName(skill.files) !== name || skill.source !== pin.source || skill.revision !== pin.revision || sha256 !== pin.sha256) {
+      throw new Error(`Skill "${name}" differs from its lock. Restore the pinned source or rerun atlas skill add to select a new version.`);
+    }
+    const { pin: fetched, text } = ledger.encode(skill, sha256, selection);
+    if (fetched.cache !== pin.cache) throw new Error(`Skill "${name}" resources differ from the locked bundle.`);
+    installs.push({ name, skill, sha256, pin, text, ...planInstall(scope, selection.hosts, name, skill, sha256) });
+  }
+  return {
+    summary: installs.map((item) => item.summary).join("\n"),
+    apply() {
+      if (installs.length === 0) return;
+      ledger.withWrite(() => {
+        if (JSON.stringify(ledger.read()) !== JSON.stringify(state)) throw new Error("Skill selections changed during sync. Rerun the command.");
+        for (const item of installs) {
+          ledger.cache(item.pin, item.text);
+          applyInstall(item.bases, item.name, item.skill, item.sha256);
+        }
+      });
+    },
+  };
 }

@@ -102,3 +102,44 @@ test("rejects symlinked resources and host directories", () => {
   expect(run(cwd, ...base).stderr).toContain("real directory");
   expect(existsSync(join(outside, "skills"))).toBe(false);
 });
+
+test("a fresh checkout previews and restores declared skills from exact versions", () => {
+  const author = fixture();
+  const fresh = fixture();
+  expect(run(author, "init").code).toBe(0);
+  expect(run(author, "skill", "add", "react@1.1.0", "--scope", "project", "--host", "codex", "--host", "claude").code).toBe(0);
+  expect(run(fresh, "init").code).toBe(0);
+  for (const file of ["atlas.skills.json", "atlas.skills.lock.json"]) {
+    writeFileSync(join(fresh, file), readFileSync(join(author, file)));
+  }
+  const preview = run(fresh, "sync", "--offline", "--dry-run");
+  expect(preview.code).toBe(0);
+  expect(preview.stdout).toContain("install:");
+  expect(existsSync(join(fresh, ".agents"))).toBe(false);
+  expect(existsSync(join(fresh, ".atlas", "skill-cache"))).toBe(false);
+  expect(run(fresh, "sync", "--offline").code).toBe(0);
+  const folder = join(fresh, ".claude", "skills", "remote-data-ownership");
+  expect(readFileSync(join(folder, "SKILL.md"))).toEqual(
+    readFileSync(join(author, ".claude", "skills", "remote-data-ownership", "SKILL.md")),
+  );
+  rmSync(join(fresh, ".agents"), { recursive: true });
+  writeFileSync(join(folder, "SKILL.md"), "# My edits");
+  expect(run(fresh, "sync").stderr).toContain("local edits");
+  expect(existsSync(join(fresh, ".agents"))).toBe(false);
+});
+
+test("user selections sync from another project without modifying its files", () => {
+  const author = fixture();
+  const other = fixture();
+  const home = fixture();
+  const source = localSkill(author);
+  const scope = ["--scope", "user", "--home", home];
+  expect(run(author, "skill", "add", "./review-check", ...scope, "--host", "claude").code).toBe(0);
+  expect(existsSync(join(author, "atlas.skills.json"))).toBe(false);
+  expect(existsSync(join(home, ".atlas", "atlas.skills.lock.json"))).toBe(true);
+  rmSync(source, { recursive: true });
+  rmSync(join(home, ".claude"), { recursive: true });
+  expect(run(other, "sync", ...scope, "--offline").code).toBe(0);
+  expect(readFileSync(join(home, ".claude", "skills", "review-check", "SKILL.md"), "utf8")).toBe(instructions);
+  expect(existsSync(join(other, ".atlas"))).toBe(false);
+});

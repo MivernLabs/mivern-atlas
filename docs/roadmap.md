@@ -51,7 +51,7 @@ Prove this slice with one local catalog, one GitHub source pinned by commit, and
 
 ## 2. Install guidance and skills at project or user scope
 
-The CLI now installs a selected skill from a pack, local directory or pinned GitHub source into the requested scope and host locations. It records ownership at each destination and preserves conflicting files. The remaining work in this stage is declarative skill selection and sync, user instruction profiles, and host discovery verification.
+The CLI now records and restores selected skills from packs, local directories and pinned GitHub sources. It records ownership at each destination and preserves conflicting files. The remaining work in this stage is user instruction profiles and host discovery verification.
 
 Give projects and users separate manifests and locks. A project install changes only that project. A user install changes the selected user's host directories. Project output in CI remains independent of a developer's personal profile. Session explanations can show both. Model routing follows explicit task choice, personal choice, then project default. Project review requirements remain visible even when the user has fewer models available.
 

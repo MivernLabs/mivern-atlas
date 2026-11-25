@@ -3,6 +3,7 @@
 Atlas manages versioned agent guidance. Select packs for a project, commit the pins and generated guidance, and keep local instructions in the project's own `AGENTS.md`.
 
 See the [package manager roadmap](docs/roadmap.md) for declarative pack sources, user and project skill installation, distribution, and agent tooling.
+The [design handbook](docs/design/README.md) carries the reviewed decisions and examples from Mivern Playbook.
 
 ## Build and try it
 
@@ -28,7 +29,7 @@ atlas doctor
 | `init` | Selects `core` in a new project and creates the root router if missing. It also creates `CLAUDE.md` with `@AGENTS.md` when neither project location already has Claude instructions. |
 | `add <pack>` | Selects a bundled or sourced pack, optionally with `@version`, or reads a local versioned JSON descriptor. Omitting the version for a selected pack keeps its pin. |
 | `source add <alias> <path-or-repo>` | Registers a local path or GitHub source. For GitHub, supply `--ref` and optionally `--path`. |
-| `sync [--offline]` | Recreates generated guidance from exact pins. Offline mode requires a verified cache entry for GitHub packs. |
+| `sync [--scope project\|user] [--dry-run] [--offline]` | Restores project guidance and selected skills by default. User scope restores personal skills. Offline mode requires verified cached GitHub content. |
 | `update` | Advances known pins to the latest versions in their configured sources and reports changed versions. Bundled packs get newer versions through a newer Atlas build. |
 | `doctor [--json]` | Checks pins, generated output and the Markdown link from the root instructions. Returns a failing status when a check fails. |
 
@@ -73,6 +74,8 @@ atlas skill add https://github.com/example/handbook --ref <commit-sha> --path sk
 Use a bundled or configured pack name, a local skill directory, or a GitHub repository pinned by `--ref`. Use `--name` when a pack contains multiple skills. Atlas installs the complete folder under `.agents/skills/` for Codex or `.claude/skills/` for Claude. Project scope starts at the project root. User scope starts at your home directory, or at a directory supplied with `--home`. Open a fresh host session to check that it discovers the installed skill.
 
 Repeat the command to update a copy managed by Atlas. Atlas preserves an unmanaged or locally edited copy and reports the conflict. Pack versions and GitHub revisions must stay immutable. Installing a skill leaves project pack pins alone. Installations copy resources, including assets and scripts, without running them. Local executable bits are preserved. GitHub Contents downloads are installed as regular files without executable bits.
+
+Commit project `atlas.skills.json` and `atlas.skills.lock.json` to select the same skills in a fresh checkout. `atlas sync --dry-run` previews changes, and `atlas sync` restores project guidance and skills. Personal selections live in `~/.atlas/` and are restored independently with `atlas sync --scope user`. Use `--offline` to use verified cached GitHub bundles, or sync online to fill a cold cache.
 
 ## Develop
 
