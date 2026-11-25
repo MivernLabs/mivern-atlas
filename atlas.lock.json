@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "packs": {
+    "core": {
+      "version": "1.0.0",
+      "sha256": "cb26c69751fcc21bdcca06270861bf567f0b88be847071b8b62a44ce1be1aa41",
+      "source": "atlas"
+    }
+  }
+}

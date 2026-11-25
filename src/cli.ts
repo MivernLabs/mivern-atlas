@@ -4,8 +4,9 @@ import { version } from "../package.json";
 
 const commands = [
   { name: "init", usage: "init", description: "Set up Atlas in the current directory" },
-  { name: "add", usage: "add <pack>", description: "Select a bundled pack or a local source/name and sync guidance" },
-  { name: "sync", usage: "sync", description: "Regenerate guidance from pinned versions" },
+  { name: "add", usage: "add <pack>", description: "Select a bundled or sourced pack, optionally at @version, or a local descriptor" },
+  { name: "source", usage: "source add <alias> <path-or-repo> [--ref <revision>] [--path <dir>]", description: "Register a local catalog or a GitHub catalog pinned to a commit" },
+  { name: "sync", usage: "sync [--offline]", description: "Regenerate guidance from pinned content" },
   { name: "update", usage: "update", description: "Advance pins to the latest available pack versions" },
   { name: "doctor", usage: "doctor [--json]", description: "Check pins, generated guidance and the root link" },
 ] as const;
@@ -14,7 +15,7 @@ function printHelp(command?: (typeof commands)[number]) {
   console.log(`Mivern Atlas ${version} — versioned agent guidance\n`);
   if (command) {
     console.log(`Usage: atlas ${command.usage}\n\n${command.description}`);
-    if (command.name === "add") console.log("\nExamples:\n  atlas add react\n  atlas add team/review");
+    if (command.name === "add") console.log("\nExamples:\n  atlas add react@1.0.0\n  atlas add team/review\n  atlas add ./packs/react/1.0.0.json");
     return;
   }
   console.log("Usage: atlas <command> [options]\n");
@@ -31,7 +32,10 @@ function readArguments() {
   try {
     return parseArgs({
       args: Bun.argv.slice(2),
-      options: { help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, json: { type: "boolean" } },
+      options: {
+        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, json: { type: "boolean" },
+        offline: { type: "boolean" }, ref: { type: "string" }, path: { type: "string" },
+      },
       allowPositionals: true,
     });
   } catch (error) {
@@ -39,11 +43,11 @@ function readArguments() {
   }
 }
 
-function main() {
+async function main() {
   const args = readArguments();
   if (!args) return;
   const { values, positionals } = args;
-  const [name, pack] = positionals;
+  const [name, pack, alias, target] = positionals;
   const command = commands.find((item) => item.name === name);
   if (values.version) {
     console.log(version);
@@ -57,31 +61,39 @@ function main() {
     usageError("--json is supported by atlas doctor.", command);
     return;
   }
+  if (values.offline && command?.name !== "sync") return usageError("--offline is supported by atlas sync.", command);
+  if ((values.ref !== undefined || values.path !== undefined) && command?.name !== "source") {
+    return usageError("--ref and --path are supported by atlas source add.", command);
+  }
   if (values.help || !command) {
     printHelp(command);
     return;
   }
-  if (positionals.length !== (command.name === "add" ? 2 : 1)) {
+  if (positionals.length !== (command.name === "source" ? 4 : command.name === "add" ? 2 : 1)) {
     usageError(`Usage: atlas ${command.usage}.`, command);
     return;
   }
   const project = new Project(process.cwd());
   switch (command.name) {
     case "init":
-      console.log(project.init());
+      console.log(await project.init());
       return;
     case "add":
       if (pack === undefined) return usageError("Missing pack.", command);
-      console.log(project.add(pack));
+      console.log(await project.add(pack));
+      return;
+    case "source":
+      if (pack !== "add" || alias === undefined || target === undefined) return usageError("Expected source add.", command);
+      console.log(await project.addSource(alias, target, values.ref, values.path));
       return;
     case "sync":
-      console.log(project.sync());
+      console.log(await project.sync(values.offline));
       return;
     case "update":
-      console.log(project.update());
+      console.log(await project.update());
       return;
     case "doctor": {
-      const diagnostics = project.doctor();
+      const diagnostics = await project.doctor();
       if (values.json) console.log(JSON.stringify(diagnostics, null, 2));
       else for (const item of diagnostics) console.log(`${item.ok ? "OK" : "FAIL"} ${item.file}: ${item.message}`);
       process.exitCode = diagnostics.some((item) => !item.ok) ? 1 : 0;
@@ -91,7 +103,7 @@ function main() {
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(`atlas ${version}: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;

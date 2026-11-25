@@ -233,3 +233,92 @@ test("resolves symlinked local pack directories and version files while checking
   expect(diagnosis.stdout).not.toContain("ENOTDIR");
   expect(diagnosis.stdout).not.toContain(cwd);
 });
+
+test("locks bundled exact versions and restores a missing lock without advancing the pins", () => {
+  const cwd = fixture();
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "add", "react@1.0.0").code).toBe(0);
+  const path = join(cwd, "atlas.lock.json");
+  const lock = readFileSync(path, "utf8");
+  expect(JSON.parse(lock).packs.react).toMatchObject({ version: "1.0.0", source: "atlas" });
+  rmSync(path);
+  expect(run(cwd, "doctor", "--json").code).toBe(1);
+  expect(run(cwd, "sync", "--offline").code).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe(lock);
+  expect(run(cwd, "doctor").code).toBe(0);
+});
+
+test("installs a local descriptor directly or through its named source", () => {
+  const cwd = fixture();
+  const pack = join(cwd, "handbook", "review");
+  mkdirSync(pack, { recursive: true });
+  const content = join(pack, "rules.md");
+  writeFileSync(content, "# Use the reviewed flow\n");
+  writeFileSync(join(pack, "1.0.0.json"), JSON.stringify({
+    schema: 1, name: "review", version: "1.0.0",
+    resources: [{ kind: "instructions", path: "rules.md" }],
+  }));
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "source", "add", "team", "handbook").code).toBe(0);
+  expect(run(cwd, "add", "team/review@1.0.0").code).toBe(0);
+  expect(run(cwd, "add", "./handbook/review/1.0.0.json").code).toBe(0);
+  const lock = JSON.parse(readFileSync(join(cwd, "atlas.lock.json"), "utf8"));
+  expect(lock.packs["team/review"]).toMatchObject({ version: "1.0.0", source: "path:handbook" });
+  expect(readFileSync(join(cwd, ".atlas/AGENTS.md"), "utf8")).toContain("Use the reviewed flow");
+  expect(readFileSync(join(cwd, ".atlas/cache/.gitignore"), "utf8")).toBe("*\n");
+  writeFileSync(content, "# Edited behind an existing version\n");
+  expect(run(cwd, "sync").stderr).toContain("changed");
+});
+
+test("locks a GitHub pack to the resolved commit and reproduces it without network access", () => {
+  const cwd = fixture();
+  const sha = "a".repeat(40);
+  const preload = join(cwd, "mock-github.ts");
+  writeFileSync(preload, `
+    import { createHash } from "node:crypto";
+    globalThis.fetch = async (input) => {
+      if (process.env.ATLAS_DENY_NETWORK === "1") throw new Error("Unexpected network access");
+      const url = new URL(String(input));
+      const base = "/repos/example/handbook";
+      const commit = "${sha}";
+      if (url.origin !== "https://api.github.com") throw new Error("Unexpected origin");
+      if (url.pathname === base + "/git/ref/heads/main") {
+        return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: commit } });
+      }
+      const prefix = base + "/contents/";
+      if (!url.pathname.startsWith(prefix) || url.searchParams.get("ref") !== commit) {
+        throw new Error("Expected an exact commit on pack reads");
+      }
+      const path = url.pathname.slice(prefix.length);
+      const body = path === "packs/review/1.0.0.json"
+        ? JSON.stringify({ schema: 1, name: "review", version: "1.0.0", resources: [{ kind: "instructions", path: "rules.md" }] })
+        : path === "packs/review/rules.md" ? "# Review from the pinned commit" : undefined;
+      if (body === undefined) throw new Error("Unexpected path");
+      const bytes = Buffer.from(body);
+      const blob = createHash("sha1").update("blob " + bytes.length + "\\0").update(bytes).digest("hex");
+      return Response.json({ type: "file", path, size: bytes.length, sha: blob, encoding: "base64", content: bytes.toString("base64") });
+    };
+  `);
+  function github(offline: boolean, ...args: string[]) {
+    return Bun.spawnSync([process.execPath, "--preload", preload, cli, ...args], {
+      cwd, env: { ...process.env, ATLAS_DENY_NETWORK: offline ? "1" : "0" },
+    });
+  }
+  expect(run(cwd, "init").code).toBe(0);
+  expect(github(false, "source", "add", "team", "example/handbook", "--ref", "refs/heads/main", "--path", "packs").exitCode).toBe(0);
+  const added = github(false, "add", "team/review@1.0.0");
+  expect(added.stderr.toString()).toBe("");
+  expect(added.exitCode).toBe(0);
+  const target = join(cwd, ".atlas/AGENTS.md");
+  const output = readFileSync(target, "utf8");
+  const lock = JSON.parse(readFileSync(join(cwd, "atlas.lock.json"), "utf8"));
+  expect(lock.packs["team/review"]).toMatchObject({ version: "1.0.0", source: "github:example/handbook:packs", commit: sha });
+  rmSync(target);
+  expect(github(true, "sync", "--offline").exitCode).toBe(0);
+  expect(readFileSync(target, "utf8")).toBe(output);
+  expect(github(true, "doctor", "--json").exitCode).toBe(0);
+  rmSync(join(cwd, ".atlas/cache"), { recursive: true });
+  const cold = github(true, "sync", "--offline");
+  expect(cold.exitCode).toBe(1);
+  expect(cold.stderr.toString()).toContain("No verified cached copy");
+});

@@ -17,7 +17,7 @@ The build produces `dist/atlas`, a standalone executable for the build platform.
 
 ```sh
 atlas init
-atlas add react
+atlas add react@1.0.0
 atlas sync
 atlas update
 atlas doctor
@@ -26,18 +26,29 @@ atlas doctor
 | Command | Behavior |
 |---|---|
 | `init` | Selects `core` in a new project and creates the root router if it is missing. If an authored `AGENTS.md` exists, add a Markdown link to `.atlas/AGENTS.md` yourself. |
-| `add <pack>` | Selects a bundled pack or a local `source/name` pack and regenerates guidance. Adding an already selected pack keeps its pin. |
-| `sync` | Recreates generated guidance from exact pins. |
+| `add <pack>` | Selects a bundled or sourced pack, optionally with `@version`, or reads a local versioned JSON descriptor. Omitting the version for a selected pack keeps its pin. |
+| `source add <alias> <path-or-repo>` | Registers a local path or GitHub source. For GitHub, supply `--ref` and optionally `--path`. |
+| `sync [--offline]` | Recreates generated guidance from exact pins. Offline mode requires a verified cache entry for GitHub packs. |
 | `update` | Advances known pins to the latest versions in their configured sources and reports changed versions. Bundled packs get newer versions through a newer Atlas build. |
 | `doctor [--json]` | Checks pins, generated output and the Markdown link from the root instructions. Returns a failing status when a check fails. |
 
-Root `atlas.json` stores selected versions and `.atlas/AGENTS.md` holds the generated guidance. Atlas detects edits to generated output and stops before replacing it. The starter catalog bundles `core` and `react`. All commands run offline. See the [guidance authoring guide](docs/guidance.md) for policy boundaries and planned extensions.
+Commit root `atlas.json`, `atlas.lock.json`, and `.atlas/AGENTS.md` together. The manifest records selections and sources. The lock records exact pack versions, rendered instruction digests and GitHub source commits. Atlas detects edits to generated output and stops before replacing it. The starter catalog bundles `core` and `react`. Bundled and local-directory operations work offline. See the [guidance authoring guide](docs/guidance.md).
 
 Projects initialized with the first build can still use `.atlas/atlas.json`. To migrate, move it to root `atlas.json` and run `atlas sync`. Atlas stops if both files exist so you can reconcile their pins.
 
+## Use a GitHub pack
+
+```sh
+atlas source add team https://github.com/example/handbook --ref <commit-sha> --path packs
+atlas add team/review@1.0.0
+atlas sync --offline
+```
+
+The source may also start from a tag or branch. Atlas resolves that ref once and records the exact commit. The example reads `packs/review/1.0.0.json` and its instruction resources from that commit. Use `GH_TOKEN` or `GITHUB_TOKEN` with read access for private repositories. Atlas stores fetched guidance in a Git-ignored project cache. A cold cache requires an online sync. `update` can select newer pack files at the configured commit. Change the commit in `atlas.json` deliberately when adopting a newer source snapshot.
+
 ## Use a local pack
 
-Create a versioned Markdown file, such as `../handbook/packs/review/1.0.0.md`, relative to your project root. Add the source to `atlas.json` alongside your existing pins.
+Create a versioned Markdown file such as `../handbook/packs/review/1.0.0.md`, or a `1.0.0.json` descriptor with resources relative to the pack directory. Add the source to `atlas.json` alongside your existing pins or run `atlas source add team ../handbook/packs`. To select a descriptor directly, use `atlas add ../handbook/packs/review/1.0.0.json`.
 
 ```json
 {
