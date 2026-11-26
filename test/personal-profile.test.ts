@@ -186,10 +186,14 @@ test("migrates current-format absolute personal sources and skill paths inside t
   const skillLock = join(base, "atlas.skills.lock.json");
   const old = json(skillLock);
   Object.assign(old.skills["local-review"], { source: "path:" + source, selection: digest, paths: [
+    { requested: join(home, ".agents/skills/local-review"), destination: join(home, ".agents/skills/local-review") },
     { requested: join(home, ".kiro/skills/local-review"), destination: join(home, ".kiro/skills/local-review") },
     { requested: "/old-machine/.agents/skills/local-review", destination: "/old-machine/.agents/skills/local-review" },
   ] });
   put(skillLock, JSON.stringify(old));
+  const installed = join(home, ".agents/skills/local-review");
+  const marker = join(installed, ".atlas-skill.json");
+  put(marker, JSON.stringify({ ...json(marker), source: "path:" + source }) + "\n");
   rmSync(join(base, "skill-installs.json"));
   rmSync(join(base, "skill-cache"), { recursive: true });
   const result = run(["sync"]);
@@ -202,6 +206,12 @@ test("migrates current-format absolute personal sources and skill paths inside t
   expect(json(skillManifest).skills["local-review"].request).toBe("./.atlas/local-review");
   expect(json(skillLock).skills["local-review"].source).toBe("path:.atlas/local-review");
   expect(readFileSync(skillLock, "utf8")).not.toContain("paths");
+  const updated = localSkill + "\nA new version.\n";
+  put(join(source, "SKILL.md"), updated);
+  const upgrade = run(["skill", "add", source]);
+  expect(upgrade.stderr).toBe("");
+  expect(upgrade.stdout).toContain("update:");
+  expect(readFileSync(join(installed, "SKILL.md"), "utf8")).toBe(updated);
 });
 
 test.each([
@@ -281,4 +291,96 @@ test("migrates a legacy absolute catalog origin and can sync again from the migr
   expect(json(selectionsPath).skills["local-review"].from).toBe(".atlas/legacy-project");
   expect(json(lockPath).skills["local-review"].source).toBe("catalog:.atlas/legacy-project/catalog:local/skills/local-review");
   expect(run(["sync"]).code).toBe(0);
+});
+
+test("personal init seeds no packs and remove restores the empty profile without changing the project", () => {
+  const cwd = fixture();
+  const home = fixture();
+  mkdirSync(join(home, ".claude"));
+  const run = runner(cwd, home);
+  const profile = join(home, ".atlas");
+  const guidance = join(home, ".claude/CLAUDE.md");
+  expect(run(["init"]).code).toBe(0);
+  expect(json(join(profile, "atlas.json")).packs).toEqual({});
+  expect(json(join(profile, "atlas.lock.json")).packs).toEqual({});
+  const initial = readFileSync(guidance);
+  expect(initial.toString()).not.toContain("<!-- pack:");
+  expect(run(["add", "react"]).code).toBe(0);
+  expect(readFileSync(guidance, "utf8")).toContain("<!-- pack: react@1.0.0 -->");
+  expect(run(["remove", "react", "--path", "web"]).code).toBe(2);
+  expect(run(["remove", "react"]).code).toBe(0);
+  expect(json(join(profile, "atlas.json")).packs).toEqual({});
+  expect(json(join(profile, "atlas.lock.json")).packs).toEqual({});
+  expect(readFileSync(guidance)).toEqual(initial);
+  expect(readdirSync(cwd)).toEqual([]);
+});
+
+test("personal commands refuse .atlas linked to another project's state", () => {
+  const cwd = fixture();
+  const home = fixture();
+  const other = join(home, "independent-project");
+  const manifest = '{"schema":1,"packs":{}}\n';
+  put(join(other, "atlas.json"), manifest);
+  symlinkSync(other, join(home, ".atlas"), "dir");
+  const run = runner(cwd, home);
+  for (const args of [["init"], ["source", "add", "mine", "."], ["sync"]]) {
+    const result = run(args);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(".atlas must be a real directory");
+  }
+  expect(readFileSync(join(other, "atlas.json"), "utf8")).toBe(manifest);
+  expect(readdirSync(other)).toEqual(["atlas.json"]);
+});
+
+test("personal sync and doctor report a fixed-host skill when that host is absent", () => {
+  const cwd = fixture();
+  const home = fixture();
+  mkdirSync(join(home, ".claude"));
+  put(join(cwd, "local-review/SKILL.md"), localSkill);
+  const run = runner(cwd, home);
+  expect(run(["init"]).code).toBe(0);
+  expect(run(["skill", "add", "./local-review", "--host", "codex"]).code).toBe(0);
+  rmSync(join(home, ".agents"), { recursive: true });
+  const note = "Skipped local-review: its hosts (codex) are not active on this machine.";
+  for (const args of [["sync", "--dry-run"], ["sync"], ["doctor"]]) {
+    const result = run(args);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(note);
+  }
+  expect(existsSync(join(home, ".agents"))).toBe(false);
+});
+
+test("personal source registration and doctor warn about a catalog resolved outside the profile", () => {
+  const cwd = fixture();
+  const home = fixture();
+  const profile = join(home, ".atlas");
+  const catalog = join(cwd, "catalog");
+  const run = runner(cwd, home);
+  expect(run(["init"]).code).toBe(0);
+  put(join(catalog, "example/1.0.0.md"), "# External catalog\n");
+  symlinkSync(catalog, join(profile, "linked"), "dir");
+  const note = 'Source "outside" resolves outside ~/.atlas. This profile is not portable with this source.';
+  const added = run(["source", "add", "outside", join(profile, "linked")]);
+  expect(added.code).toBe(0);
+  expect(added.stdout).toContain(note);
+  const doctor = run(["doctor", "--json"]);
+  expect(doctor.code).toBe(0);
+  expect(JSON.parse(doctor.stdout)).toContainEqual(expect.objectContaining({ level: "warn", message: note }));
+});
+
+test("profile ignore maintenance preserves authored bytes and appends only missing rules", () => {
+  const cwd = fixture();
+  const home = fixture();
+  const run = runner(cwd, home);
+  expect(run(["init"]).code).toBe(0);
+  const ignore = join(home, ".atlas/.gitignore");
+  const generated = readFileSync(ignore, "utf8");
+  const authored = Buffer.from([35, 32, 255, 13, 10]);
+  const withMissingRule = Buffer.concat([authored, Buffer.from(generated.replace("/skill-installs.json\n", "") + "/local-only")]);
+  writeFileSync(ignore, withMissingRule);
+  expect(run(["sync"]).code).toBe(0);
+  const expected = Buffer.concat([withMissingRule, Buffer.from("\n/skill-installs.json\n")]);
+  expect(readFileSync(ignore)).toEqual(expected);
+  expect(run(["sync"]).code).toBe(0);
+  expect(readFileSync(ignore)).toEqual(expected);
 });

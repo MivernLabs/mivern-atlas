@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "skills": {
+    "review-check": {
+      "source": "path:review-check",
+      "sha256": "c0f1107eb2a0632140a4b622fc70d002b4c87e23bd758c923d955e7c85b8e09c",
+      "cache": "c8ff7fdb98fb3956d4b1335873de66a820a29034ca51b80d37d5688d588347b8",
+      "selection": "a66a9f8793095a81cc10255d527cd682a238029c784e4fdb19836e2ee2367657",
+      "paths": []
+    }
+  }
+}

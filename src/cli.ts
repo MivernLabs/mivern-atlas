@@ -9,6 +9,7 @@ const profileOptions = "[--scope <project|user>] [--home <dir>]";
 const commands = [
   { name: "init", usage: `init ${profileOptions}`, description: "Set up project or personal guidance" },
   { name: "add", usage: `add <pack> [--path <scope>] ${profileOptions}`, description: "Select a bundled or sourced pack, optionally at @version, or a local descriptor" },
+  { name: "remove", usage: `remove <pack> [--path <scope>] ${profileOptions}`, description: "Remove a pack selection and sync guidance" },
   { name: "scope", usage: "scope list | scope remove <path>", description: "List scoped packs and rules or remove a scope and its managed guidance" },
   { name: "source", usage: `source add <alias> <path-or-repo> [--ref <revision>] [--path <dir>] ${profileOptions}`, description: "Register a local catalog or a GitHub catalog pinned to a commit" },
   { name: "sync", usage: `sync ${profileOptions} [--offline] [--dry-run]`, description: "Restore root and scoped guidance and skills from pinned content" },
@@ -75,8 +76,8 @@ async function main() {
   if (values.ref !== undefined && command?.name !== "source" && command?.name !== "skill") {
     return usageError("--ref is supported by atlas source add and atlas skill add.", command);
   }
-  if (values.path !== undefined && command?.name !== "source" && command?.name !== "skill" && command?.name !== "add") {
-    return usageError("--path is supported by atlas add, atlas source add and atlas skill add.", command);
+  if (values.path !== undefined && command?.name !== "source" && command?.name !== "skill" && command?.name !== "add" && command?.name !== "remove") {
+    return usageError("--path is supported by atlas add, atlas remove, atlas source add and atlas skill add.", command);
   }
   if ((values.host !== undefined || values.name !== undefined) && command?.name !== "skill") {
     return usageError("--host and --name are supported by atlas skill add.", command);
@@ -94,7 +95,7 @@ async function main() {
     printHelp(command);
     return;
   }
-  const expectedArgs = command.name === "source" ? 4 : command.name === "skill" ? 3 : command.name === "add" ? 2 : 1;
+  const expectedArgs = command.name === "source" ? 4 : command.name === "skill" ? 3 : (command.name === "add" || command.name === "remove") ? 2 : 1;
   const validScopeArgs = (pack === "list" && positionals.length === 2) || (pack === "remove" && positionals.length === 3);
   if (command.name === "scope" ? !validScopeArgs : positionals.length !== expectedArgs) {
     usageError(`Usage: atlas ${command.usage}.`, command);
@@ -102,8 +103,8 @@ async function main() {
   }
   const scope = values.scope ?? "project";
   if (scope !== "project" && scope !== "user") return usageError("Pass --scope project or --scope user.", command);
-  if (scope === "user" && command.name === "add" && values.path !== undefined) {
-    return usageError("--path is only supported for adding project packs.", command);
+  if (scope === "user" && (command.name === "add" || command.name === "remove") && values.path !== undefined) {
+    return usageError("--path is only supported for project pack selections.", command);
   }
   if (values.home !== undefined && scope !== "user" && command.name !== "hosts") {
     return usageError("--home requires --scope user except when listing hosts.", command);
@@ -116,6 +117,9 @@ async function main() {
     case "add":
       if (pack === undefined) return usageError("Missing pack.", command);
       console.log(await project.add(pack, values.path));
+      return;
+    case "remove":
+      console.log(await project.remove(pack!, values.path));
       return;
     case "scope":
       console.log(pack === "list" ? project.listScopes() : await project.removeScope(alias!));

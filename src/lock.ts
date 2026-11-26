@@ -220,6 +220,21 @@ export function readCachedPack(directory: string, pin: LockedPack, limit = maxCa
   return readVerified(cachePath(directory, digest), digest, limit);
 }
 
+export function planCachedPackRemoval(directory: string, pin: LockedPack) {
+  if (readCachedPack(directory, pin) === undefined) return;
+  const path = cachePath(directory, pin.sha256);
+  const original = entry(path);
+  return () => {
+    if (readCachedPack(directory, pin) === undefined) return;
+    const current = entry(path);
+    if (!original || !current || current.dev !== original.dev || current.ino !== original.ino ||
+        current.birthtimeMs !== original.birthtimeMs) {
+      throw new Error(`The cached pack at ${path} changed during removal. Rerun the command.`);
+    }
+    unlinkSync(path);
+  };
+}
+
 /**
  * Stores Markdown under its digest. Refuses content that does not match the pin, never replaces an existing
  * entry (a matching one is kept; any other is reported and preserved), and publishes atomically via a hard link

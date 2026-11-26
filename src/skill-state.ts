@@ -1,10 +1,10 @@
 import { lstatSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+import { isAbsolute, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { guidanceDigest, readCachedPack, writeCachedPack } from "./lock.ts";
 import { isResourcePath } from "./descriptor.ts";
-import { inside, readOptional, replaceFile, writePath } from "./files.ts";
-import { validateProfileState } from "./destinations.ts";
-import { isHostId, type Scope } from "./host-targets.ts";
+import { fileIdentity, inside, readOptional, replaceFile, writePath } from "./files.ts";
+import { atlasDirectory, validateAtlasState } from "./destinations.ts";
+import { coverSkillDirs, isHostId, type Scope } from "./host-targets.ts";
 import type { HostId } from "./hosts.ts";
 
 export type SkillHost = HostId;
@@ -114,10 +114,10 @@ export function selectionDigest({ request, ref, path, name, from }: SkillSelecti
   return guidanceDigest(JSON.stringify([request, ref, path, name, from]));
 }
 
-function writeJson(path: string, key: string, items: Record<string, unknown>) {
+function writeJson(path: string, key: string, items: Record<string, unknown>, beforeRename: () => void) {
   const sorted = Object.fromEntries(Object.keys(items).sort().map((name) => [name, items[name]]));
   const next = JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + "\n";
-  if (readOptional(path) !== next) replaceFile(path, next);
+  if (readOptional(path) !== next) replaceFile(path, next, beforeRename);
 }
 
 export class SkillState {
@@ -130,9 +130,7 @@ export class SkillState {
   constructor(root: string, scope: SkillScope) {
     this.#root = root;
     this.#scope = scope;
-    this.#directory = writePath(root, join(root, ".atlas"), scope === "user");
-    const hidden = lstatSync(this.#directory, { throwIfNoEntry: false });
-    if (hidden && !hidden.isDirectory()) throw new Error(".atlas must be a real directory.");
+    this.#directory = atlasDirectory(root);
     const config = scope === "user" ? this.#directory : root;
     this.#manifest = join(config, "atlas.skills.json");
     this.#lock = join(config, "atlas.skills.lock.json");
@@ -146,22 +144,26 @@ export class SkillState {
     if (manifest === lock) throw new Error(`The skill manifest and lock resolve to the same file at ${manifest}.`);
     const selections = readMap(manifest, "skills", selection);
     const pins = readMap(lock, "skills", (value): value is SkillPin => pin(value, this.#scope === "user"));
-    if (this.#scope === "project") return { selections, pins };
     const routes = readMap(this.#routes, "skills",
       (value): value is InstallPath[] => Array.isArray(value) && value.every(installPath));
-    const legacyRoutes = Object.values(pins).some((pin) => pin.paths !== undefined);
+    const user = this.#scope === "user";
+    let legacyRoutes = false;
     let foreignRoutes = 0;
     for (const [name, pin] of Object.entries(pins)) {
-      if (Object.hasOwn(routes, name)) {
-        pin.paths = routes[name];
-      } else if (pin.paths) {
-        pin.paths = pin.paths.flatMap(({ requested, destination }) => {
-          const route = { requested: this.#localRoute(requested), destination: this.#localRoute(destination) };
-          if (installPath(route)) return [route];
-          foreignRoutes++;
-          return [];
-        });
+      const portable = pin.paths?.flatMap(({ requested, destination, ...receipt }) => {
+        if (user || Object.keys(receipt).length > 0) legacyRoutes = true;
+        const route = { requested: this.#localRoute(requested), destination: this.#localRoute(destination) };
+        if (installPath(route)) return [route];
+        foreignRoutes++;
+        return [];
+      });
+      const local = Object.hasOwn(routes, name) ? routes[name]! : undefined;
+      if (!local) {
+        pin.paths = portable;
+        continue;
       }
+      pin.paths = [...local, ...(portable ?? []).filter((route) =>
+        !local.some(({ requested, destination }) => route.requested === requested && route.destination === destination))];
     }
     return { selections, pins, legacyRoutes, foreignRoutes };
   }
@@ -171,14 +173,9 @@ export class SkillState {
     return inside(this.#root, path) ? savedPath(this.#root, path) : undefined;
   }
 
-  #validatePaths() {
-    if (this.#scope === "user") {
-      validateProfileState(this.#root);
-      if (writePath(this.#root, join(this.#root, ".atlas"), true) !== this.#directory) {
-        throw new Error("The personal state directory changed during reconciliation. Rerun the command.");
-      }
-    }
-  }
+  #validatePaths = () => {
+    validateAtlasState(this.#root, this.#scope === "user");
+  };
 
   get #routes() {
     return join(this.#directory, "skill-installs.json");
@@ -200,32 +197,35 @@ export class SkillState {
       }
       throw error;
     }
+    const identity = fileIdentity(lock);
     try {
       return await action();
     } finally {
-      rmdirSync(lock);
+      if (lstatSync(this.#directory, { throwIfNoEntry: false })?.isDirectory() && fileIdentity(lock) === identity) rmdirSync(lock);
     }
   }
 
-  writePins(pins: State["pins"]) {
+  writePins(pins: State["pins"], selections: State["selections"]) {
     this.#validatePaths();
-    const lock = writePath(this.#root, this.#lock, this.#scope === "user");
-    if (this.#scope === "project") {
-      writeJson(lock, "skills", pins);
-      return;
-    }
+    const user = this.#scope === "user";
+    const lock = writePath(this.#root, this.#lock, user);
     const local = Object.fromEntries(Object.entries(pins).flatMap(([name, { paths }]) =>
       paths === undefined ? [] : [[name, paths]]));
-    if (Object.keys(local).length > 0) writeJson(this.#routes, "skills", local);
-    const portable = Object.fromEntries(Object.entries(pins).map(([name, { paths: _, ...pin }]) => [name, pin]));
-    writeJson(lock, "skills", portable);
+    if (Object.keys(local).length > 0) writeJson(this.#routes, "skills", local, this.#validatePaths);
+    const portable = Object.fromEntries(Object.entries(pins).map(([name, { paths, ...pin }]) => {
+      if (user || paths === undefined) return [name, pin];
+      const dirs = Object.hasOwn(selections, name) ? coverSkillDirs(selections[name]!.hosts, "project") : [];
+      return [name, { ...pin, paths: paths.filter(({ requested }) => dirs.includes(dirname(requested)))
+        .map(({ requested, destination }) => ({ requested, destination })) }];
+    }));
+    writeJson(lock, "skills", portable, this.#validatePaths);
   }
 
   write(state: State) {
-    const manifest = writePath(this.#root, this.#manifest, this.#scope === "user");
-    this.writePins(state.pins);
     this.#validatePaths();
-    writeJson(manifest, "skills", state.selections);
+    const manifest = writePath(this.#root, this.#manifest, this.#scope === "user");
+    this.writePins(state.pins, state.selections);
+    writeJson(manifest, "skills", state.selections, this.#validatePaths);
   }
 
   encode(skill: Skill, sha256: string, selection: SkillSelection) {

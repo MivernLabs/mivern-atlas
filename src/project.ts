@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { createFile, fileIdentity, inside, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
-import { DestinationPlan, hostWritePath, planProfileIgnore, validateProfileState } from "./destinations.ts";
+import { createFile, fileIdentity, inside, physicalPath, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
+import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import {
   assertLegacyGuidance, codexConfig, geminiImport, hasClaudeImport, hasLegacyLink, planGuidance, personalRules,
   projectRules, removeScopedSection, renderGuidance, scopeClaudeBridge, scopeRules, sectionInsertion, sha256, type GuidanceTarget, type SectionInsertion,
@@ -15,7 +15,7 @@ import {
 } from "./manifest.ts";
 import { validateScopePath } from "./scope-path.ts";
 import { resolveGithubCommit } from "./github.ts";
-import { parseLockfile, readCachedPack, serializeLockfile, writeCachedPack, type Lockfile } from "./lock.ts";
+import { parseLockfile, planCachedPackRemoval, readCachedPack, serializeLockfile, writeCachedPack, type LockedPack, type Lockfile } from "./lock.ts";
 
 type FileWrite = {
   boundary?: string; path: string; destination: string; file: string; current: Buffer | undefined;
@@ -74,9 +74,7 @@ export class Project {
   }
 
   #hasDirectory() {
-    const entry = stat(this.#scope === "user" ? this.#destination(this.#directory) : this.#directory);
-    if (entry && !entry.isDirectory()) throw new Error(".atlas must be a real directory.");
-    return entry !== undefined;
+    return stat(atlasDirectory(this.#root)) !== undefined;
   }
 
   #manifestLocation(): ManifestLocation {
@@ -164,9 +162,9 @@ export class Project {
       section: packs ? renderGuidance(this.#root, packs, "project", { folder, nestedScopes }) : "" };
   }
 
-  #validateState() {
-    if (this.#scope === "user") validateProfileState(this.#root);
-  }
+  #validateState = () => {
+    validateAtlasState(this.#root, this.#scope === "user");
+  };
 
   async #withWriteLock<T>(action: () => Promise<T>): Promise<T> {
     this.#validateState();
@@ -180,10 +178,11 @@ export class Project {
       if (stat(lock)) throw new Error(this.#lockMessage);
       throw error;
     }
+    const identity = fileIdentity(lock);
     try {
       return await action();
     } finally {
-      rmdirSync(lock);
+      if (stat(this.#directory)?.isDirectory() && fileIdentity(lock) === identity) rmdirSync(lock);
     }
   }
 
@@ -241,10 +240,11 @@ export class Project {
 
   #writePlan(location: ManifestLocation, manifest: Manifest, resolved: PackGroups<Selection>, options: {
     writeManifest?: boolean; dryRun?: boolean; scaffold?: Scaffold; bridge?: Scaffold; destinations?: DestinationPlan; removeFolder?: string;
+    retiredPack?: LockedPack;
   } = {}) {
     const { writeManifest, dryRun, scaffold, bridge, removeFolder, destinations = new DestinationPlan(this.#root) } = options;
     this.#validateState();
-    const profileIgnore = this.#scope === "user" ? planProfileIgnore(this.#root) : undefined;
+    const stateIgnore = planStateIgnore(this.#root, this.#scope === "user");
     const legacy = this.#legacyGuidance();
     const folders = Object.keys(resolved.scopes ?? {});
     const section = renderGuidance(this.#root, resolved.packs, this.#scope, { scaffold, folders });
@@ -303,7 +303,13 @@ export class Project {
     }
 
     const lockPath = this.#destination(this.#lockfile);
-    const nextLock = serializeLockfile(lockSelections(resolved));
+    const nextPins = lockSelections(resolved);
+    const nextLock = serializeLockfile(nextPins);
+    const packGroups = [nextPins.packs, ...Object.values(nextPins.scopes ?? {}).map(({ packs }) => packs)];
+    const retired = options.retiredPack;
+    const retireCache = retired && retired.source !== "atlas" &&
+      !packGroups.some((packs) => Object.values(packs).some(({ sha256 }) => sha256 === retired.sha256));
+    const removeCached = retireCache ? planCachedPackRemoval(this.#cache, retired) : undefined;
     const lockChanged = readOptional(lockPath) !== nextLock;
     const manifestPath = this.#destination(location.path);
     if (manifestPath === lockPath) throw new Error(`The manifest and guidance lock resolve to the same file at ${manifestPath}.`);
@@ -327,11 +333,12 @@ export class Project {
     }
 
     return {
-      changed: profileIgnore !== undefined || writes.length > 0 || lockChanged || manifestChanged || legacy !== undefined,
+      changed: stateIgnore !== undefined || writes.length > 0 || lockChanged || manifestChanged || legacy !== undefined,
       messages,
       writes,
       apply: (beforeRename?: (path: string) => void) => {
         this.#validateState();
+        stateIgnore?.();
         const written: string[] = [];
         for (const { path, destination, file, current, value, boundary, folder, bridge, removeIdentity } of writes) {
           const checkCurrent = () => {
@@ -359,6 +366,7 @@ export class Project {
           const recorded = prior && prior.identity === identity ? prior : undefined;
           const beforePublish = () => {
             beforeRename?.(path);
+            this.#validateState();
             checkCurrent();
             if (folder !== undefined && fileIdentity(destination) !== identity) throw new Error(raceMessage(file, written));
           };
@@ -379,7 +387,7 @@ export class Project {
                 created: insertion ? current === undefined : recorded?.created ?? current === undefined,
                 insertion: insertion ?? recorded?.insertion,
               };
-              replaceFile(this.#destination(receiptsPath!), JSON.stringify(receipts, null, 2) + "\n");
+              replaceFile(this.#destination(receiptsPath!), JSON.stringify(receipts, null, 2) + "\n", this.#validateState);
             }
           }
           written.push(file);
@@ -401,14 +409,14 @@ export class Project {
         if (this.#destination(location.path) !== manifestPath || this.#destination(this.#lockfile) !== lockPath) {
           throw new Error("Atlas state paths changed during sync. Rerun the command.");
         }
-        if (manifestChanged) replaceFile(manifestPath, serialized);
-        if (lockChanged) replaceFile(lockPath, nextLock);
+        removeCached?.();
+        if (manifestChanged) replaceFile(manifestPath, serialized, this.#validateState);
+        if (lockChanged) replaceFile(lockPath, nextLock, this.#validateState);
         if (removeFolder !== undefined && (["AGENTS.md", "CLAUDE.md"].some((file) => Object.hasOwn(receipts, `${removeFolder}/${file}`)))) {
           delete receipts[`${removeFolder}/AGENTS.md`];
           delete receipts[`${removeFolder}/CLAUDE.md`];
-          replaceFile(this.#destination(receiptsPath!), JSON.stringify(receipts, null, 2) + "\n");
+          replaceFile(this.#destination(receiptsPath!), JSON.stringify(receipts, null, 2) + "\n", this.#validateState);
         }
-        profileIgnore?.();
       },
     };
   }
@@ -437,8 +445,8 @@ export class Project {
     const prepare = async () => {
       const location = this.#manifestLocation();
       const hasManifest = stat(location.path) !== undefined;
-      const manifest = hasManifest ? this.#readManifest(location)
-        : { schema: 1, packs: { core: (await selectPack(this.#root, undefined, "core")).pack.version } } as const;
+      const packs: Manifest["packs"] = this.#scope === "user" || hasManifest ? {} : { core: (await selectPack(this.#root, undefined, "core")).pack.version };
+      const manifest: Manifest = hasManifest ? this.#readManifest(location) : { schema: 1, packs };
       const resolved = await this.#resolve(manifest, this.#readLock());
       const name = this.#scope === "user" ? "personal.md" : "project.md";
       const path = join(this.#directory, "rules", name);
@@ -457,6 +465,7 @@ export class Project {
 
     if (!this.#hasDirectory()) {
       await prepare();
+      this.#validateState();
       mkdirSync(this.#directory, { recursive: true });
     }
     return this.#withWriteLock(async () => {
@@ -469,6 +478,7 @@ export class Project {
       const firstWrite = plan.writes[0];
       if (firstWrite) this.#beforeGuidanceRename?.(firstWrite.path);
       try {
+        this.#validateState();
         if (scaffold) createFile(this.#destination(scaffold.path), scaffold.value);
         if (bridge && (this.#claudeFiles().length > 0 ||
             !createFile(this.#hostDestination(bridge.path), bridge.value))) {
@@ -485,13 +495,18 @@ export class Project {
     });
   }
 
-  async sync(offline = false, dryRun = false) {
+  sync(offline = false, dryRun = false) {
+    return this.#sync({ offline, dryRun });
+  }
+
+  async #sync(options: { offline?: boolean; dryRun?: boolean; remove?: { name: string; folder?: string } }) {
+    const { offline, dryRun, remove } = options;
     this.#validateState();
     const noProfile = () => [
       "No personal guidance profile. Run atlas init --scope user.",
       ...this.#unsupported(this.#targetHosts({ schema: 1, packs: {} })),
     ].join("\n");
-    if (this.#scope === "user" && !this.#hasDirectory()) return noProfile();
+    if (this.#scope === "user" && !this.#hasDirectory() && !remove) return noProfile();
 
     const skills = await prepareSkillSync(this.#cwd, this.#scope, this.#homeOverride, offline);
     const operation = async () => {
@@ -499,14 +514,29 @@ export class Project {
       const location = this.#manifestLocation();
       let guidance: string;
       let applyGuidance: (() => void) | undefined;
-      if (this.#scope === "user" && !stat(location.path)) {
+      if (this.#scope === "user" && !stat(location.path) && !remove) {
         guidance = noProfile();
-        applyGuidance = planProfileIgnore(this.#root);
+        applyGuidance = planStateIgnore(this.#root, true);
       } else {
         const manifest = this.#readManifest(location);
-        const resolved = await this.#resolve(manifest, this.#readLock(), { offline });
-        const plan = this.#writePlan(location, manifest, resolved, { dryRun, destinations });
-        const status = plan.changed ? (dryRun ? "Would sync guidance from pinned packs." : "Synced guidance from pinned packs.") : "Guidance is up to date.";
+        const lock = this.#readLock();
+        let status: string;
+        let retiredPack: LockedPack | undefined;
+        if (remove) {
+          const { name, folder } = remove;
+          const packs = folder === undefined ? manifest.packs : manifest.scopes?.[folder]?.packs;
+          const label = folder === undefined ? "" : ` from ${folder}`;
+          if (!packs || !Object.hasOwn(packs, name)) throw new Error(`Pack "${name}" is not selected${label}.`);
+          delete packs[name];
+          const locked = folder === undefined ? lock?.packs : lock?.scopes?.[folder]?.packs;
+          if (locked && Object.hasOwn(locked, name)) retiredPack = locked[name];
+          status = `Removed ${name}${label} and synced guidance.`;
+        } else {
+          status = dryRun ? "Would sync guidance from pinned packs." : "Synced guidance from pinned packs.";
+        }
+        const resolved = await this.#resolve(manifest, lock, { offline });
+        const plan = this.#writePlan(location, manifest, resolved, { dryRun, destinations, writeManifest: remove !== undefined, retiredPack });
+        if (!plan.changed) status = "Guidance is up to date.";
         applyGuidance = () => plan.apply(this.#beforeGuidanceRename);
         guidance = [status, ...plan.messages].join("\n");
       }
@@ -561,6 +591,13 @@ export class Project {
     });
   }
 
+  remove(request: string, folder?: string) {
+    if (folder !== undefined) this.#validateProjectScope(folder);
+    const { name, version } = packRequest(request);
+    if (version !== undefined) throw new Error("Remove a pack by name without @version.");
+    return this.#sync({ remove: { name, folder } });
+  }
+
   #validateProjectScope(folder?: string) {
     if (this.#scope === "user") throw new Error("Per-path scopes are only supported in projects.");
     if (folder !== undefined) validateScopePath(folder);
@@ -605,25 +642,30 @@ export class Project {
         const file = this.#label(agents);
         const receipt = receipts[file];
         const identity = fileIdentity(destination);
-        const insertion = receipt?.identity === identity ? receipt?.insertion : undefined;
-        const sectionRemoved = removeScopedSection(current, file, folder, insertion);
-        const value = receipt?.created && receipt.identity === fileIdentity(destination) && sectionRemoved.length === 0
-          ? undefined : sectionRemoved;
+        const recorded = receipt?.identity === identity ? receipt : undefined;
+        const sectionRemoved = removeScopedSection(current, file, folder, recorded?.insertion);
+        const noCreationRecord = !recorded && sectionRemoved.toString("utf8").trim() === "";
+        const value = recorded?.created && sectionRemoved.length === 0 ? undefined : noCreationRecord ? current : sectionRemoved;
         if (value !== current) {
           destinations.add(agents, destination);
           writes.push({ path: agents, destination, file, current, value, folder, removeIdentity: value === undefined ? identity : undefined });
         }
-        messages.push(value === undefined ? `Deleted ${file}.` : `Kept ${file} with authored content.`);
+        if (noCreationRecord) messages.push(`${file}: no creation record on this machine; kept.`);
+        else messages.push(value === undefined ? `Deleted ${file}.` : `Kept ${file} with authored content.`);
       }
       for (const path of this.#claudeFiles(directory)) {
         const file = this.#label(path);
         const destination = this.#hostDestination(path);
         const current = readBytes(destination);
         const receipt = receipts[file];
-        if (receipt?.created && receipt.identity === fileIdentity(destination) && current?.equals(Buffer.from(scopeClaudeBridge))) {
+        const recorded = receipt?.identity === fileIdentity(destination) ? receipt : undefined;
+        const generated = current?.equals(Buffer.from(scopeClaudeBridge));
+        if (recorded?.created && generated) {
           destinations.add(path, destination);
-          writes.push({ path, destination, file, current, value: undefined, folder, removeIdentity: receipt.identity });
+          writes.push({ path, destination, file, current, value: undefined, folder, removeIdentity: recorded.identity });
           messages.push(`Deleted ${file}.`);
+        } else if (generated && !recorded) {
+          messages.push(`${file}: no creation record on this machine; kept.`);
         } else {
           messages.push(`Kept ${file} with authored content.`);
         }
@@ -631,6 +673,21 @@ export class Project {
     }
     const rules = join(".atlas", "scopes", folder);
     if (scopeRules(this.#root, folder, knownScopes).length) messages.push(`Kept authored rules in ${rules}.`);
+  }
+
+  #sourcePortability(alias: string, source: SourceSpec) {
+    if (this.#scope !== "user" || typeof source !== "string") return;
+    const path = resolve(this.#root, source);
+    let destination: string;
+    try {
+      destination = physicalPath(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      destination = path;
+    }
+    if (!inside(physicalPath(this.#directory), destination)) {
+      return `Source "${alias}" resolves outside ~/.atlas. This profile is not portable with this source.`;
+    }
   }
 
   addSource(alias: string, target: string, ref?: string, path?: string) {
@@ -655,11 +712,12 @@ export class Project {
           ? this.#personalSourcePath(resolve(this.#cwd, target))
           : target;
       }
+      const note = this.#sourcePortability(alias, source);
       const next = { ...manifest, sources: { ...manifest.sources, [alias]: source } };
       const resolved = await this.#resolve(next, this.#readLock());
       const { messages } = this.#write(location, next, resolved, true);
       const status = typeof source === "string" ? `Added source ${alias}.` : `Added source ${alias} at commit ${source.ref}.`;
-      return [status, ...messages].join("\n");
+      return [status, ...(note ? [note] : []), ...messages].join("\n");
     });
   }
 
@@ -864,6 +922,10 @@ export class Project {
       const scoped: NonNullable<PackGroups<Selection>["scopes"]> = Object.create(null);
       const folders = Object.keys(manifest.scopes ?? {});
       diagnostics.push(...this.#checkPackOverlap(manifest));
+      for (const [alias, source] of Object.entries(manifest.sources ?? {})) {
+        const note = this.#sourcePortability(alias, source);
+        if (note) diagnostics.push(diagnostic("warn", location.label, note));
+      }
       for (const folder of folders) {
         let packs: Record<string, Selection> | undefined;
         try {

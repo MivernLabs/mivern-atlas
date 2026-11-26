@@ -1,33 +1,45 @@
 import { join, relative, sep } from "node:path";
-import { inside, physicalPath, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
+import { inside, physicalPath, readBytes, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
 
-const localProfileEntries = ["cache/", "skill-cache/", ".write-lock/", ".skill-write-lock/", ".atlas-write-*/", "skill-transactions/", "skill-installs.json"];
-const profileIgnore = localProfileEntries.map((entry) => `/${entry}\n`).join("");
+const machineEntries = ["cache/", "skill-cache/", ".write-lock/", ".skill-write-lock/", ".atlas-write-*/", "skill-transactions/", "skill-installs.json", "scope-installs.json"];
 
-export function validateProfileState(root: string) {
+export function atlasDirectory(root: string) {
   const directory = join(root, ".atlas");
-  writePath(root, directory, true);
-  for (const entry of [...stateFiles, ".gitignore", ...localProfileEntries.filter((name) => !name.includes("*"))]) {
+  const info = stat(directory);
+  if (info && !info.isDirectory()) {
+    const reason = info.isSymbolicLink() ? " (found a symlink)" : "";
+    throw new UnsafeDestination(`Atlas state ${directory} must be a real directory${reason}.`);
+  }
+  return directory;
+}
+
+export function validateAtlasState(root: string, user: boolean) {
+  const directory = atlasDirectory(root);
+  const entries = user ? [...stateFiles, ...machineEntries] : machineEntries;
+  for (const entry of [".gitignore", ...entries.filter((name) => !name.includes("*"))]) {
     const path = join(directory, entry.replace(/\/$/, ""));
-    // State is addressed by its own name. Following a leaf link could overwrite
-    // a rule, another state file, or a host destination outside Atlas state.
+    // State names cannot alias a rule, another state file, or a host destination.
     if (stat(path)?.isSymbolicLink()) {
       throw new UnsafeDestination(`Atlas state ${path} uses a symlink. Replace it with its own file or directory before running Atlas.`);
     }
-    writePath(root, path, true);
+    writePath(root, path, user);
   }
 }
 
-export function planProfileIgnore(root: string) {
-  const path = writePath(root, join(root, ".atlas/.gitignore"), true);
-  const current = readOptional(path);
-  const value = current ?? "";
-  if (value.endsWith(profileIgnore) && (value.length === profileIgnore.length || value.at(-profileIgnore.length - 1) === "\n")) return;
-  const next = value + (value && !value.endsWith("\n") ? "\n" : "") + profileIgnore;
+export function planStateIgnore(root: string, user: boolean) {
+  const path = join(atlasDirectory(root), ".gitignore");
+  const current = readBytes(path);
+  const lines = new Set(current?.toString("utf8").split(/\r?\n/));
+  const missing = machineEntries.map((entry) => `/${entry}`).filter((line) => !lines.has(line));
+  if (missing.length === 0) return;
+  const separator = current?.length && current.at(-1) !== 10 ? "\n" : "";
+  const next = Buffer.concat([current ?? Buffer.alloc(0), Buffer.from(separator + missing.join("\n") + "\n")]);
   return () => {
-    validateProfileState(root);
+    validateAtlasState(root, user);
     replaceFile(path, next, () => {
-      if (writePath(root, join(root, ".atlas/.gitignore"), true) !== path || readOptional(path) !== current) {
+      validateAtlasState(root, user);
+      const latest = readBytes(path);
+      if (current === undefined ? latest !== undefined : !latest?.equals(current)) {
         throw new Error(`${path} changed during sync. Rerun the command.`);
       }
     });

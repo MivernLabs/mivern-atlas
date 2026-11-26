@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Project } from "../src/project.ts";
 import { bundledDescriptors } from "../packs/catalog.generated.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
@@ -80,7 +81,12 @@ test("rejects a symlink as the Atlas directory", () => {
   const cwd = fixture();
   const destination = fixture();
   symlinkSync(destination, join(cwd, ".atlas"), "dir");
-  expect(run(cwd, "init").stderr).toContain(".atlas must be a real directory.");
+  const result = run(cwd, "init");
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain(".atlas must be a real directory");
+  expect(result.stderr).toContain("symlink");
+  expect(readdirSync(destination)).toEqual([]);
+  expect(existsSync(join(cwd, "AGENTS.md"))).toBe(false);
 });
 
 test("accepts CRLF conversion of managed guidance", () => {
@@ -358,4 +364,61 @@ test.each(["root", "frontend"])("locks a GitHub pack for %s and reproduces it wi
   const cold = github(true, "sync", "--offline");
   expect(cold.exitCode).toBe(1);
   expect(cold.stderr.toString()).toContain("No verified cached copy");
+});
+
+test.each(["project", "user"] as const)("refuses a %s state symlink introduced before guidance publication", async (scope) => {
+  const cwd = fixture();
+  const root = scope === "project" ? cwd : fixture();
+  const elsewhere = fixture();
+  if (scope === "user") mkdirSync(join(root, ".codex"));
+  const original = new Project(cwd, scope, root);
+  await original.init();
+  const directory = join(root, ".atlas");
+  const guide = join(root, scope === "user" ? ".codex/AGENTS.md" : "AGENTS.md");
+  const bytes = readFileSync(guide);
+  const project = new Project(cwd, scope, root, () => {
+    renameSync(directory, join(root, ".saved-atlas"));
+    symlinkSync(elsewhere, directory, "dir");
+  });
+  await expect(project.add("react")).rejects.toThrow("must be a real directory");
+  expect(readFileSync(guide)).toEqual(bytes);
+  expect(readdirSync(elsewhere)).toEqual([]);
+});
+
+test("remove retires pack pins and cache only after the last root or scope selection", () => {
+  const cwd = fixture();
+  const atlas = (...args: string[]) => {
+    const result = run(cwd, ...args);
+    expect(result.stderr).toBe("");
+    expect(result.code).toBe(0);
+    return result.stdout;
+  };
+  atlas("init");
+  mkdirSync(join(cwd, "web"));
+  mkdirSync(join(cwd, "catalog/example"), { recursive: true });
+  writeFileSync(join(cwd, "catalog/example/1.0.0.md"), "# Example to remove\n");
+  atlas("source", "add", "team", "./catalog");
+  atlas("add", "team/example");
+  atlas("add", "team/example", "--path", "web");
+  const root = join(cwd, "AGENTS.md");
+  const scoped = join(cwd, "web/AGENTS.md");
+  const state = (file: string) => JSON.parse(readFileSync(join(cwd, file), "utf8"));
+  const lock = "atlas.lock.json";
+  const manifest = "atlas.json";
+  const cache = join(cwd, ".atlas/cache", state(lock).packs["team/example"].sha256 + ".md");
+
+  expect(atlas("remove", "team/example")).toContain("Removed team/example");
+  expect(state(manifest).packs["team/example"]).toBeUndefined();
+  expect(state(lock).packs["team/example"]).toBeUndefined();
+  expect(readFileSync(root, "utf8")).not.toContain("Example to remove");
+  expect(readFileSync(scoped, "utf8")).toContain("Example to remove");
+  expect(existsSync(cache)).toBe(true);
+
+  expect(atlas("remove", "team/example", "--path", "web")).toContain("Removed team/example from web");
+  expect(state(manifest).scopes.web.packs).toEqual({});
+  expect(state(lock).scopes.web.packs).toEqual({});
+  expect(readFileSync(scoped, "utf8")).not.toContain("Example to remove");
+  expect(existsSync(cache)).toBe(false);
+  expect(atlas("doctor")).not.toContain("FAIL");
+  expect(run(cwd, "remove", "team/example").stderr).toContain("is not selected");
 });

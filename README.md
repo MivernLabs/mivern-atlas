@@ -28,6 +28,7 @@ atlas doctor
 |---|---|
 | `init` | Selects `core` for a new profile, creates `.atlas/rules/project.md` when the rules directory is missing, and renders guidance. For projects, creates a Claude bridge when neither Claude instruction file exists. |
 | `add <pack> [--path <scope>]` | Selects a bundled or sourced pack, optionally with `@version`, or reads a local versioned JSON descriptor. Omitting the version for a selected pack keeps its pin. Use `--path` to select it for an existing project directory. |
+| `remove <pack> [--path <scope>] [--scope user]` | Removes a pack selection and its lock entry, then syncs. Retires its cached content when no selection needs it. |
 | `scope list` | Lists each project scope, its selected packs, and its authored rule files. |
 | `scope remove <scope>` | Removes a project scope, its lock entries, and its managed guidance. Reports preserved authored content. |
 | `source add <alias> <path-or-repo>` | Registers a source for the project, or for your personal profile with `--scope user`. For GitHub, supply `--ref` and optionally `--path`. |
@@ -69,7 +70,7 @@ Keep root rules flat under `.atlas/rules/`. Put scoped rules in `.atlas/scopes/<
 
 Doctor checks the scoped directories, sections, and Claude imports. It warns above 24,000 and 32,768 bytes per `AGENTS.md` and above 32,768 bytes for the root-to-scope chain. It also warns when a root or ancestor scope already selects a pack selected in a descendant scope. Missing scope directories fail doctor.
 
-Run `atlas scope remove apps/web` to remove the selection and managed section. Atlas deletes a file when it contains only its verified managed section or its generated Claude bridge. It keeps and reports files with authored content and leaves authored files under `.atlas/scopes/` in place.
+Run `atlas scope remove apps/web` to remove the selection and managed section. Atlas requires a local creation record to delete a file containing only its managed section or generated Claude bridge. A clone without those records keeps the generated files. Atlas preserves authored content and leaves files under `.atlas/scopes/` in place.
 
 ## Personal guidance
 
@@ -81,7 +82,7 @@ atlas sync --scope user --dry-run
 atlas doctor --scope user
 ```
 
-`init`, `add`, `sync`, `update`, and `doctor` accept `--scope user` and optional `--home <dir>`. The personal manifest, lock, rules and cache live under `~/.atlas/` or the supplied home. Add a `"hosts": ["codex", "claude"]` field to `~/.atlas/atlas.json` to pin the targets. With the field omitted, Atlas detects targets from executable names on PATH and host directories in the selected home each time it renders guidance. Use `atlas hosts --scope user --json` to inspect detection and the default skill covering set. See the [host matrix](docs/design/hosts.md) for global instruction paths, Gemini CLI setup, and host limitations.
+`init`, `add`, `remove`, `sync`, `update`, and `doctor` accept `--scope user` and optional `--home <dir>`. A new personal profile starts with no packs. The personal manifest, lock, rules and cache live under `~/.atlas/` or the supplied home. Add a `"hosts": ["codex", "claude"]` field to `~/.atlas/atlas.json` to pin the targets. With the field omitted, Atlas detects targets from executable names on PATH and host directories in the selected home each time it renders guidance. Use `atlas hosts --scope user --json` to inspect detection and the default skill covering set. See the [host matrix](docs/design/hosts.md) for global instruction paths, Gemini CLI setup, and host limitations.
 
 ### Clone a personal profile
 
@@ -133,7 +134,7 @@ Use a bundled or configured pack name, a local skill directory, or a GitHub repo
 
 Repeat the command to update a copy managed by Atlas. Atlas adopts an identical unmanaged copy in a selected destination and reports a conflict when an unmanaged copy differs or a managed copy was edited. Recorded adoptions can be updated and are kept when host targets change. Pack versions and GitHub revisions must stay immutable. Installing a skill leaves project pack pins alone. Installations copy up to 512 files and 16 MiB per skill, including assets and scripts, without running them. Local executable bits are preserved. GitHub Contents downloads are installed as regular files without executable bits.
 
-Commit project `atlas.skills.json` and `atlas.skills.lock.json` to select the same skills in a fresh checkout. `atlas sync --dry-run` previews changes, and `atlas sync` restores project guidance and skills. Personal selections live in `~/.atlas/` and are restored independently with `atlas sync --scope user`. Use `--offline` to use verified cached GitHub bundles, or sync online to fill a cold cache.
+Commit project `atlas.skills.json`, `atlas.skills.lock.json`, and `.atlas/.gitignore` to share the selections and ignore machine-local install records in a fresh checkout. `atlas sync --dry-run` previews changes, and `atlas sync` restores project guidance and skills. Personal selections live in `~/.atlas/` and are restored independently with `atlas sync --scope user`. Use `--offline` to use verified cached GitHub bundles, or sync online to fill a cold cache.
 
 ## Develop
 

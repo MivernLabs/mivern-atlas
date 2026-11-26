@@ -7,11 +7,11 @@ import { isResourcePath, parseDescriptor } from "./descriptor.ts";
 import { listGithubEntries, readGithubFile, readGithubText, resolveGithubCommit, type GithubSource } from "./github.ts";
 import { packRequest, parseManifest, selectPack } from "./manifest.ts";
 import { createFile, fileIdentity, inside, readBytes, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
-import { DestinationPlan, hostWritePath, planProfileIgnore, validateProfileState } from "./destinations.ts";
+import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import { allHosts, copilotHome, coverSkillDirs, detectHosts, legacyCodexSkillDirs, skillDirs, userHome } from "./host-targets.ts";
 
 import { hosts, type RegisteredHost } from "./hosts.ts";
-import { exchangeDirectories } from "./directory-exchange.ts";
+import { exchangeDirectories, renameDirectoryNoReplace } from "./directory-exchange.ts";
 import type { Diagnostic } from "./project.ts";
 import { SkillState, installPath, maxFiles, maxBytes, personalSelection, personalSkillSource, selectionDigest, skillLimitMessage, statePath, type InstallPath, type Skill, type SkillFile, type SkillHost, type SkillScope, type SkillSelection, type SkillPin } from "./skill-state.ts";
 export type { SkillHost, SkillScope } from "./skill-state.ts";
@@ -86,8 +86,14 @@ function selectResource<T extends { path: string }>(resources: readonly T[], nam
   return match;
 }
 
+function inactiveSkill(name: string, selection: SkillSelection, active?: SkillHost[]) {
+  if (active && selection.fixedHosts && !selection.hosts.some((host) => active.includes(host))) {
+    return `Skipped ${name}: its hosts (${selection.hosts.join(", ")}) are not active on this machine.`;
+  }
+}
+
 function personalManifest(home: string) {
-  validateProfileState(home);
+  validateAtlasState(home, true);
   const file = writePath(home, join(home, ".atlas/atlas.json"), true);
   const bytes = readBytes(file);
   return bytes && parseManifest(bytes.toString("utf8"), "~/.atlas/atlas.json", "user");
@@ -318,6 +324,7 @@ function skillRoute(root: string, scope: SkillScope, requested: string) {
 }
 
 function checkSkillRoute(root: string, scope: SkillScope, route: SkillRoute) {
+  atlasDirectory(root);
   try {
     if (skillRoute(root, scope, route.requested).destination === route.destination) return;
   } catch (error) {
@@ -360,8 +367,8 @@ function verifiedCopy(target: string, sha256: string | undefined, user: boolean)
   }
 }
 
-function transactionDirectory(root: string, scope: SkillScope) {
-  const state = writePath(root, join(root, ".atlas"), scope === "user");
+function transactionDirectory(root: string) {
+  const state = atlasDirectory(root);
   const path = join(state, "skill-transactions");
   writePath(root, path, false);
   if (stat(path) && !stat(path)?.isDirectory()) throw new Error(`${path} must be a real directory.`);
@@ -369,7 +376,7 @@ function transactionDirectory(root: string, scope: SkillScope) {
 }
 
 function transactionPaths(root: string, scope: SkillScope, route: SkillRoute, id: string) {
-  const directory = transactionDirectory(root, scope);
+  const directory = transactionDirectory(root);
   const staging = join(dirname(route.destination), `${stagingPrefix}${basename(route.destination)}.${id}`);
   return { record: join(directory, `${id}.json`), staging, backup: join(staging, "previous") };
 }
@@ -424,7 +431,7 @@ function readTransaction(file: string): SkillTransaction {
 }
 
 function transactionRecords(root: string, scope: SkillScope) {
-  const directory = transactionDirectory(root, scope);
+  const directory = transactionDirectory(root);
   if (!stat(directory)) return [];
   return readdirSync(directory).filter((name) => name.endsWith(".json")).map((name) => join(directory, name));
 }
@@ -505,7 +512,7 @@ function inspectTransaction(entry: Recovery, user: boolean): Recovery {
     if (stat(destination) || !children.includes("staged")) throw fail();
     return { ...entry, backup, published };
   }
-  if (!published && children.includes("staged") && (previous ? !matchesTree(destination, previous) : stat(destination))) throw fail();
+  if (!published && children.includes("staged") && previous && !matchesTree(destination, previous)) throw fail();
   if (published && !verifiedCopy(destination, publication.sha256, user)) throw fail();
   return { ...entry, published };
 }
@@ -531,7 +538,7 @@ function cleanTransaction(root: string, scope: SkillScope, entry: Recovery) {
   if (verified.backup) {
     checkSkillRoute(root, scope, route);
     if (stat(route.destination)) throw new Error(`${route.destination} appeared during skill recovery. Rerun the command.`);
-    renameSync(verified.backup, route.destination);
+    renameDirectoryNoReplace(verified.backup, route.destination);
   }
   if (stat(staging)) {
     transaction.cleaning = true;
@@ -575,14 +582,17 @@ type ObsoleteCopy = SkillRoute & { removable: boolean; skip?: string; keepRecord
 type CopyPin = Pick<SkillPin, "source" | "revision" | "sha256">;
 type InstallPlan = { items: InstallItem[]; obsolete: ObsoleteCopy[]; paths: InstallPath[]; summary: string; legacySource?: string; catalogRoot?: string };
 
-function checkObsolete(target: string, pin: CopyPin, user: boolean, legacySource?: string) {
+function checkObsolete(target: string, pin: CopyPin, home?: string, options: {
+  legacySource?: string; catalogRoot?: string;
+} = {}) {
   try {
-    const installed = ownershipAt(target, user);
-    return installed && (installed.source === pin.source || (legacySource !== undefined && installed.source === legacySource)) &&
-      installed.revision === pin.revision &&
-      installed.sha256 === pin.sha256 &&
-      readOptional(join(target, marker)) === markerText({ source: installed.source!, revision: installed.revision, sha256: pin.sha256 }) &&
-      verifiedCopy(target, pin.sha256, user);
+    const installed = ownershipAt(target, home !== undefined);
+    if (!installed?.source || installed.revision !== pin.revision || installed.sha256 !== pin.sha256) return false;
+    const source = home === undefined ? installed.source : personalSkillSource(home, installed.source);
+    const legacyCatalog = home && options.catalogRoot && personalSkillSource(home, installed.source, options.catalogRoot);
+    return (source === pin.source || legacyCatalog === pin.source || installed.source === options.legacySource) &&
+      readOptional(join(target, marker)) === markerText({ source: installed.source, revision: installed.revision, sha256: pin.sha256 }) &&
+      verifiedCopy(target, pin.sha256, home !== undefined);
   } catch (error) {
     if (error instanceof SyntaxError) return false;
     throw error;
@@ -605,7 +615,7 @@ function obsoleteRouteAvailable(root: string, scope: SkillScope, route: SkillRou
 function planInstall(options: {
   root: string; scope: SkillScope; selected: SkillHost[]; name: string; skill: Skill; sha256: string;
   previous: SkillPin | undefined; recoveries: Recovery[]; destinations: DestinationPlan; machineHosts?: SkillHost[];
-  legacySource?: string; catalogRoot?: string;
+  legacySource?: string; catalogRoot?: string; adoptRecorded?: boolean;
 }): InstallPlan {
   const { root, scope, selected, name, skill, sha256, previous, recoveries, destinations, machineHosts, legacySource, catalogRoot } = options;
   const user = scope === "user";
@@ -623,15 +633,20 @@ function planInstall(options: {
     const action = planTarget({
       target: route.destination, skill, sha256, home: user ? root : undefined, restored: recovery?.backup, legacySource, catalogRoot,
     });
-    const receipt = recorded.find((copy) => copy.destination === route.destination && copy.identity === identity);
+    const sameRoute = (copy: SkillRoute) => copy.requested === route.requested && copy.destination === route.destination;
+    const receipt = recorded.find((copy) => sameRoute(copy) && copy.identity !== undefined && copy.identity === identity);
     const recoveredCopy = recovery?.published ? recovery.transaction.publication : recovery?.adopted ? recovery.transaction.adoption : undefined;
     const lockedCopy = receipt?.identity === undefined ? undefined : copyPin(previous!, receipt);
-    const expected = recoveredCopy ?? lockedCopy;
-    const authorized = expected !== undefined && checkObsolete(existing, expected, user, legacySource);
+    // A portable lock can identify the exact copy to adopt, but cannot prove who created it.
+    // Older Atlas versions omitted routes for copies they adopted.
+    const adoptionPin = options.adoptRecorded && action === "current" && previous &&
+      (!previous.paths?.length || recorded.some(sameRoute)) && !recoveredCopy && !lockedCopy ? previous : undefined;
+    const expected = recoveredCopy ?? lockedCopy ?? adoptionPin;
+    const authorized = expected !== undefined && checkObsolete(existing, expected, user ? root : undefined, options);
     if (action === "update" && !authorized) {
       throw new Error(`Atlas did not record publishing or adopting ${route.destination}. Move the existing skill aside before installing this version.`);
     }
-    const adopted = action === "adopt" || (action !== "install" &&
+    const adopted = action === "adopt" || (adoptionPin !== undefined && authorized) || (action !== "install" &&
       (recovery?.transaction.publication?.adopted ?? (recovery?.adopted || receipt?.adopted || false)));
     const item = { ...route, action, adopted, identity: authorized ? identity : undefined, expected };
     if (action !== "current") {
@@ -657,7 +672,7 @@ function planInstall(options: {
   for (const { route, pin } of candidates.values()) {
     if (items.some(({ destination }) => destination === route.destination)) continue;
     const backup = recoveries.find((entry) => entry.route.destination === route.destination)?.backup;
-    const retired = planRetirement({ root, scope, route, pin, destinations, machineHosts, backup, legacySource });
+    const retired = planRetirement({ root, scope, route, pin, destinations, machineHosts, backup, legacySource, catalogRoot });
     if (!retired) continue;
     if (retired.keepRecord) {
       paths.push({ ...recordRoute(root, route), identity: route.identity, adopted: route.adopted, sha256: pin.sha256, revision: pin.revision });
@@ -681,9 +696,9 @@ function publicationCandidate(recovery: Recovery) {
 
 function planRetirement(options: {
   root: string; scope: SkillScope; route: SkillRoute & { adopted?: boolean; identity?: string }; pin: CopyPin;
-  destinations: DestinationPlan; machineHosts?: SkillHost[]; backup?: string; legacySource?: string;
+  destinations: DestinationPlan; machineHosts?: SkillHost[]; backup?: string; legacySource?: string; catalogRoot?: string;
 }): ObsoleteCopy | undefined {
-  const { root, scope, route, pin, destinations, machineHosts, backup, legacySource } = options;
+  const { root, scope, route, pin, destinations, machineHosts, backup } = options;
   if (machineHosts && !hostUsesRoute(root, route, machineHosts)) {
     // Copies for other machines confer no cleanup authority here.
     if (stat(route.destination)) destinations.add(route.requested, route.destination);
@@ -698,7 +713,7 @@ function planRetirement(options: {
   const sameDirectory = route.identity !== undefined && route.identity === fileIdentity(existing);
   if (route.adopted) return { ...route, removable: false, keepRecord: sameDirectory, skip: "it was adopted" };
 
-  const removable = sameDirectory && checkObsolete(existing, pin, scope === "user", legacySource) === true;
+  const removable = sameDirectory && checkObsolete(existing, pin, scope === "user" ? root : undefined, options) === true;
   return { ...route, removable, pin };
 }
 
@@ -706,6 +721,7 @@ type BeforeSkillPublish = (staged: string, target: string) => void;
 type PublicationHooks = {
   exchange?: typeof exchangeDirectories;
   rename?: (from: string, to: string) => void;
+  beforeNoReplace?: (target: string) => void;
   afterAdopt?: () => void;
 };
 
@@ -717,6 +733,10 @@ function applyInstall(options: {
   const user = scope === "user";
   const exchange = hooks?.exchange ?? exchangeDirectories;
   const rename = hooks?.rename ?? renameSync;
+  const publish = (from: string, to: string) => {
+    hooks?.beforeNoReplace?.(to);
+    (hooks?.rename ?? renameDirectoryNoReplace)(from, to);
+  };
   const copy = { source: skill.source, revision: skill.revision, sha256 };
   const ownership = markerText(copy);
   const completed: Journal[] = [];
@@ -734,7 +754,7 @@ function applyInstall(options: {
       });
       if (action !== item.action ||
           (item.identity !== undefined && (fileIdentity(item.destination) !== item.identity ||
-            !checkObsolete(item.destination, item.expected!, user, plan.legacySource)))) {
+            !checkObsolete(item.destination, item.expected!, user ? root : undefined, plan)))) {
         throw new Error(`Skill destination "${item.requested}" changed during installation. Rerun the command.`);
       }
     };
@@ -807,7 +827,7 @@ function applyInstall(options: {
         rename(item.destination, backup);
         moved = true;
       }
-      rename(staged, item.destination);
+      publish(staged, item.destination);
       moved = false;
       remember(transaction.publication.tree[0]!.identity);
       completed.push({ record, transaction });
@@ -817,7 +837,7 @@ function applyInstall(options: {
           throw new Error(`Skill destination ${item.destination} appeared during publication. Inspect the recorded backup at ${backup}.`);
         }
         inspectTransaction({ record, transaction, route: item, staging }, user);
-        rename(backup, item.destination);
+        publish(backup, item.destination);
       }
       if (transaction.identity) cleanTransaction(root, scope, { record, transaction, route: item, staging });
       else removeJournal(root, { record, transaction });
@@ -832,18 +852,18 @@ function obsoleteMessage(copy: ObsoleteCopy, dryRun: boolean) {
   return dryRun ? `Would remove obsolete skill copy ${copy.destination}` : `Removed obsolete skill copy at ${copy.destination}.`;
 }
 
-function removeObsolete(root: string, scope: SkillScope, plan: Pick<InstallPlan, "items" | "obsolete" | "legacySource">) {
+function removeObsolete(root: string, scope: SkillScope, plan: Pick<InstallPlan, "items" | "obsolete" | "legacySource" | "catalogRoot">) {
   for (const item of plan.items) checkSkillRoute(root, scope, item);
   return plan.obsolete.flatMap((copy) => {
     if (copy.skip) return [obsoleteMessage(copy, false)];
     checkSkillRoute(root, scope, copy);
     if (!stat(copy.destination)) return [];
     const removable = copy.removable && copy.identity === fileIdentity(copy.destination) &&
-      checkObsolete(copy.destination, copy.pin!, scope === "user", plan.legacySource) === true;
+      checkObsolete(copy.destination, copy.pin!, scope === "user" ? root : undefined, plan) === true;
     if (removable) {
       checkSkillRoute(root, scope, copy);
       const tree = snapshot(copy.destination);
-      if (!matchesTree(copy.destination, tree) || !checkObsolete(copy.destination, copy.pin!, scope === "user", plan.legacySource)) {
+      if (!matchesTree(copy.destination, tree) || !checkObsolete(copy.destination, copy.pin!, scope === "user" ? root : undefined, plan)) {
         return [obsoleteMessage({ ...copy, removable: false }, false)];
       }
       removeTree(copy.destination, tree);
@@ -873,6 +893,7 @@ function exactSelection(root: string, request: string, skill: Skill, options: Op
 export async function installSkill(root: string, request: string, options: Options, beforePublish?: BeforeSkillPublish, hooks?: PublicationHooks) {
   const scope = scopeDirectory(root, options.scope, options.home);
   const home = options.scope === "user" ? scope : undefined;
+  const ledger = new SkillState(scope, options.scope);
   const manifest = home === undefined ? undefined : personalManifest(home);
   const machineHosts = home === undefined ? undefined : manifest?.hosts ??
     detectHosts(home, process.env.PATH ?? "", root, options.home);
@@ -885,7 +906,6 @@ export async function installSkill(root: string, request: string, options: Optio
   const skill = await loadSkill(sourceRoot, request, options, home);
   const name = skillName(skill.files);
   const sha256 = digest(skill.files);
-  const ledger = new SkillState(scope, options.scope);
   const next = exactSelection(sourceRoot, request, skill, options, home !== undefined && options.hosts === undefined ? [] : hosts, home);
 
   function plan() {
@@ -919,7 +939,7 @@ export async function installSkill(root: string, request: string, options: Optio
   plan();
   return ledger.withWrite(() => {
     const { state, savedHosts, recoveries, install } = plan();
-    const ignore = home === undefined ? undefined : planProfileIgnore(home);
+    const ignore = planStateIgnore(scope, home !== undefined);
     const { pin, text } = ledger.encode(skill, sha256, next);
     ignore?.();
     const recovered = recoverSkills(scope, options.scope, recoveries);
@@ -975,11 +995,17 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
   const active = user ? manifest?.hosts ?? detectHosts(scope, process.env.PATH ?? "", root, home) : undefined;
   const state = migrateSkillState(raw, user ? scope : undefined, manifest !== undefined);
   const migrationMessage = raw.foreignRoutes ? "Skipped legacy skill paths outside this home." : "";
+  const skipped: { message: string; routes: SkillRoute[] }[] = [];
   const installs: { name: string; skill: Skill; sha256: string; pin: SkillPin; text: string; hosts: SkillHost[]; machineHosts?: SkillHost[]; catalogRoot?: string }[] = [];
   for (const [name, selection] of Object.entries(state.selections)) {
     const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
     if (!pin || pin.selection !== selectionDigest(selection)) {
       throw new Error(`Missing or stale lock for skill "${name}". Rerun atlas skill add with its pinned source.`);
+    }
+    const skip = inactiveSkill(name, selection, active);
+    if (skip) {
+      skipped.push({ message: skip, routes: (pin.paths ?? []).map((path) => decodeRoute(scope, scopeType, name, path)) });
+      continue;
     }
     const cached = ledger.cached(pin);
     if (!cached && offline && pin.source.startsWith("github:")) {
@@ -997,9 +1023,9 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
     if (fetched.cache !== pin.cache) throw new Error(`Skill "${name}" resources differ from the locked bundle.`);
     const selectionIsPortable = user && (manifest !== undefined || selection.hosts.length === 0);
     const selectedHosts = selectionIsPortable ? active! : selection.hosts;
-    const selected = selection.fixedHosts && manifest !== undefined
-      ? selectedHosts.filter((id) => selection.hosts.includes(id)) : selectedHosts;
-    installs.push({ name, skill, sha256, pin, text, hosts: selected, machineHosts: selectionIsPortable ? active : undefined, catalogRoot: user ? sourceRoot : undefined });
+    const selected = selection.fixedHosts && active
+      ? active.filter((id) => selection.hosts.includes(id)) : selectedHosts;
+    installs.push({ name, skill, sha256, pin, text, hosts: selected, machineHosts: selectionIsPortable || selection.fixedHosts ? active : undefined, catalogRoot: user ? sourceRoot : undefined });
   }
 
   function validate(destinations = new DestinationPlan(scope)) {
@@ -1007,11 +1033,16 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
       throw new Error("Skill selections changed during sync. Rerun the command.");
     }
     const recoveries = planRecovery(scope, scopeType, destinations);
+    for (const { routes } of skipped) {
+      for (const route of routes) {
+        if (stat(route.destination)) destinations.add(route.requested, route.destination);
+      }
+    }
     const copies = installs.map((item) => ({
       ...item, plan: planInstall({
         root: scope, scope: scopeType, selected: item.hosts, name: item.name, skill: item.skill,
         sha256: item.sha256, previous: item.pin, recoveries, destinations, machineHosts: item.machineHosts,
-        legacySource: raw.pins[item.name]?.source, catalogRoot: item.catalogRoot,
+        legacySource: raw.pins[item.name]?.source, catalogRoot: item.catalogRoot, adoptRecorded: true,
       }),
     }));
     const retiredPublications = recoveries.flatMap((entry) => {
@@ -1027,7 +1058,7 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
 
   return {
     preview(prepared: ReturnType<typeof validate>) {
-      return [migrationMessage, ...prepared.recoveries.map((entry) => recoveryMessage(entry, true)),
+      return [migrationMessage, ...skipped.map(({ message }) => message), ...prepared.recoveries.map((entry) => recoveryMessage(entry, true)),
         ...prepared.copies.flatMap(({ plan }) => [plan.summary, ...plan.obsolete.map((copy) => obsoleteMessage(copy, true))]),
         ...prepared.retiredPublications.map((copy) => obsoleteMessage(copy, true))].filter(Boolean).join("\n");
     },
@@ -1046,10 +1077,10 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
       const pins = { ...state.pins };
       for (const { name, pin, plan } of prepared.copies) pins[name] = { ...pin, paths: plan.paths };
       if (JSON.stringify(state.selections) !== JSON.stringify(raw.selections)) ledger.write({ selections: state.selections, pins });
-      else if (raw.legacyRoutes || JSON.stringify(pins) !== JSON.stringify(raw.pins)) ledger.writePins(pins);
+      else if (raw.legacyRoutes || JSON.stringify(pins) !== JSON.stringify(raw.pins)) ledger.writePins(pins, state.selections);
       finishTransactions(scope, completed, prepared.recoveries.filter(({ transaction, adopted }) =>
         !adopted || Object.hasOwn(state.selections, transaction.name)));
-      return [migrationMessage, ...recovered, ...prepared.copies.map(({ plan }) => plan.summary), ...obsolete].filter(Boolean).join("\n");
+      return [migrationMessage, ...skipped.map(({ message }) => message), ...recovered, ...prepared.copies.map(({ plan }) => plan.summary), ...obsolete].filter(Boolean).join("\n");
     },
   };
 }
@@ -1102,12 +1133,17 @@ export function skillDiagnostics(root: string, scope: SkillScope, selected: Skil
   for (const name of Object.keys(state.selections)) {
     const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
     const selection = state.selections[name]!;
+    const skip = inactiveSkill(name, selection, scope === "user" ? selected : undefined);
+    if (skip) {
+      diagnostics.push({ ok: true, level: "warn", file: "~/.atlas/atlas.skills.json", message: skip });
+      continue;
+    }
     const currentDirs = scope === "project" ? coverSkillDirs(selection.hosts, scope) : undefined;
     for (const path of pin?.paths ?? []) {
       if (path.adopted && currentDirs && !currentDirs.includes(dirname(path.requested))) continue;
       const route = decodeRoute(root, scope, name, path);
       const file = join(route.destination, "SKILL.md");
-      if (scope === "user" && (state.selections[name]?.hosts.length === 0 || profile) && !hostUsesRoute(root, route, selected)) {
+      if (scope === "user" && (selection.hosts.length === 0 || selection.fixedHosts || profile) && !hostUsesRoute(root, route, selected)) {
         diagnostics.push({ ok: true, level: "warn", file: label(file), message: "Skipped recorded skill path because no selected host on this machine uses it." });
         continue;
       }
@@ -1189,7 +1225,7 @@ function duplicateSkillDiagnostics(root: string, scope: SkillScope, selected: Sk
     const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
     const recorded = new Set(pin?.paths?.map((path) => join(root, path.destination)));
     const deliberate = pin !== undefined && [...copies.files].every((file) =>
-      recorded.has(dirname(file)) && checkObsolete(dirname(file), pin, scope === "user"));
+      recorded.has(dirname(file)) && checkObsolete(dirname(file), pin, scope === "user" ? root : undefined));
     const files = [...copies.files].map(label).sort();
     const message = `${copies.hosts.join(", ")} can read duplicate copies of skill "${name}" from ${files.join(", ")}.`;
     diagnostics.push({ ok: true, level: deliberate ? "info" : "warn", file: files[0]!, message });

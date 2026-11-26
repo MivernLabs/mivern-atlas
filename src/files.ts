@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, fsyncSync, linkSync, openSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, linkSync, openSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export function stat(path: string) {
@@ -109,11 +109,29 @@ function publishFile<T>(path: string, value: string | Uint8Array, publish: (file
   const directory = dirname(path);
   mkdirSync(directory, { recursive: true });
   const temporary = mkdtempSync(join(directory, ".atlas-write-"));
+  const temporaryIdentity = fileIdentity(temporary);
+  const file = join(temporary, "new");
+  let identity: string | undefined;
   try {
-    const file = join(temporary, "new");
-    writeFileSync(file, value, { mode: stat(path)?.mode ?? 0o666 });
+    const mode = stat(path)?.mode ?? 0o666;
+    const handle = openSync(file, "wx", mode);
+    try {
+      identity = fileIdentity(file);
+      writeFileSync(handle, value);
+    } finally {
+      closeSync(handle);
+    }
     return publish(file);
   } finally {
-    rmSync(temporary, { recursive: true, force: true });
+    if (fileIdentity(temporary) === temporaryIdentity) {
+      const latest = fileIdentity(file);
+      if (latest !== undefined && latest === identity) unlinkSync(file);
+      try {
+        rmdirSync(temporary);
+      } catch (error) {
+        if (!["ENOTEMPTY", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+        throw new Error(`Unexpected entries in temporary write directory ${temporary}. Inspect it for manual cleanup.`, { cause: error });
+      }
+    }
   }
 }

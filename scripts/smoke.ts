@@ -65,10 +65,13 @@ try {
   mkdirSync(join(home, ".codex"), { recursive: true });
   const user = ["--scope", "user", "--home", home];
   success("init", ...user);
-  assert.match(readFileSync(join(home, ".codex", "AGENTS.md"), "utf8"), /<!-- pack: core@1\.0\.0 -->/);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, ".atlas", "atlas.json"), "utf8")).packs, {});
+  assert.doesNotMatch(readFileSync(join(home, ".codex", "AGENTS.md"), "utf8"), /<!-- pack:/);
   assert.match(readFileSync(join(home, ".codex", "config.toml"), "utf8"), /^project_doc_max_bytes = 65536/m);
   assert.match(success("hosts", ...user, "--json"), /"id": "codex"/);
   success("doctor", ...user);
+  success("remove", "react");
+  assert.doesNotMatch(readFileSync(join(project, "AGENTS.md"), "utf8"), /<!-- pack: react@/);
   writeFileSync(join(pack, "1.0.0.md"), "# Unexpected edit\n");
   const changed = run("doctor", "--json");
   assert.equal(changed.exitCode, 1);
