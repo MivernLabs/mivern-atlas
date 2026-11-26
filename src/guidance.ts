@@ -10,7 +10,7 @@ const begin = /^<!-- atlas:begin sha256=([^ ]*) -->$/;
 const end = "<!-- atlas:end -->";
 
 const bom = Buffer.from([0xef, 0xbb, 0xbf]);
-const oldRouter = Buffer.from("# Project instructions\n\nRead [Atlas guidance](.atlas/AGENTS.md) for the selected packs.\n");
+const oldRouter = "# Project instructions\n\nRead [Atlas guidance](.atlas/AGENTS.md) for the selected packs.\n";
 
 export const personalRules = `# Personal rules
 <!-- Add instructions that apply to your work across projects. -->
@@ -108,7 +108,7 @@ function readSection(content: Buffer, file: string, user = false) {
   return { start, finish };
 }
 
-export type GuidanceTarget = { path: string; file: string; section: string; whole?: boolean };
+export type GuidanceTarget = { path: string; file: string; section: string; boundary?: string; whole?: boolean };
 
 function bomLength(bytes: Buffer) {
   return bytes.subarray(0, bom.length).equals(bom) ? bom.length : 0;
@@ -122,10 +122,11 @@ export function planGuidance({ file, section: expected, whole }: GuidanceTarget,
       (!location || location.start !== offset || !/^(?:\r?\n)?$/.test(current.subarray(location.finish).toString("latin1")))) {
     throw new Error(`${file} is reserved for Atlas guidance. Move local instructions to a separate rule file, then run atlas sync --scope user.`);
   }
-  const newline = current.includes("\r\n") ? "\r\n" : "\n";
+  const originalSection = location ? current.subarray(location.start, location.finish) : current;
+  const newline = /\r?\n/.exec(originalSection.toString("latin1"))?.[0] ?? "\n";
   const rendered = Buffer.from(expected.replaceAll("\n", newline));
-  const authored = current.subarray(0, location?.start ?? current.length);
-  const removeRouter = migrating && authored.equals(oldRouter);
+  const authored = current.subarray(offset, location?.start ?? current.length);
+  const removeRouter = migrating && normalize(authored.toString("latin1")) === oldRouter;
   const prefix = removeRouter ? current.subarray(0, offset) : current.subarray(0, location?.start ?? current.length);
   if (location) {
     if (!removeRouter && current.subarray(location.start, location.finish).equals(rendered)) return undefined;
@@ -152,7 +153,7 @@ export function hasLegacyLink(current: Buffer) {
 export function hasClaudeImport(markdown: string, nested: boolean) {
   const active = Bun.markdown.render(markdown, {
     code: () => " ", codespan: () => " ", html: () => " ", image: () => " ",
-    paragraph: (text) => text + "\n",
+    paragraph: (text) => text + "\n", heading: (text) => text + "\n",
   });
   const matches = active.matchAll(/(?:^|\s)@([^\s]+)/g);
   const expected = nested ? "../AGENTS.md" : "AGENTS.md";

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,7 +75,7 @@ test("adopts an identical unmanaged copy without rewriting its resources", () =>
   expect(run(cwd, ...args).stdout).toContain("current:");
 });
 
-test("default project installs use the covering set and warn about duplicates", () => {
+test("default project installs use the covering set and report deliberate duplicates once", () => {
   const cwd = fixture();
   localSkill(cwd);
   expect(run(cwd, "init").code).toBe(0);
@@ -91,7 +91,7 @@ test("default project installs use the covering set and warn about duplicates", 
   const doctor = run(cwd, "doctor");
   expect(doctor.code).toBe(0);
   expect(doctor.stdout.split("\n").filter((line) => line.includes('duplicate copies of skill "review-check"'))).toEqual([
-    'WARN .agents/skills/review-check/SKILL.md: Cursor, Copilot, Goose, Muse Code can read duplicate copies of skill "review-check" from .agents/skills/review-check/SKILL.md, .claude/skills/review-check/SKILL.md.',
+    'INFO .agents/skills/review-check/SKILL.md: Cursor, Copilot, Goose, Muse Code can read duplicate copies of skill "review-check" from .agents/skills/review-check/SKILL.md, .claude/skills/review-check/SKILL.md.',
   ]);
 });
 
@@ -298,16 +298,60 @@ test.each([false, true])("covering-set changes preserve edited copies when local
   }
 });
 
-test("sync publishes the new covering-set copy while preserving an unmanaged obsolete copy", () => {
+test("sync previews and removes only the recorded obsolete covering-set copy", () => {
   const cwd = fixture();
   localSkill(cwd);
   expect(run(cwd, "init").code).toBe(0);
   expect(run(cwd, "skill", "add", "./review-check", "--host", "claude").code).toBe(0);
   const obsolete = join(cwd, ".claude/skills/review-check");
-  rmSync(join(obsolete, ".atlas-skill.json"));
+  const userCopy = join(cwd, ".kiro/skills/review-check");
+  cpSync(obsolete, userCopy, { recursive: true });
   writeFileSync(join(cwd, "atlas.skills.json"), '{"schema":1,"skills":{"review-check":{"request":"./review-check","hosts":["codex"]}}}');
+  const preview = run(cwd, "sync", "--dry-run");
+  expect(preview.code).toBe(0);
+  expect(preview.stdout).toContain(`Would remove obsolete skill copy ${obsolete}`);
+  expect(preview.stdout).not.toContain(userCopy);
+  expect(existsSync(obsolete)).toBe(true);
+  expect(run(cwd, "sync").stdout).toContain(`Removed obsolete skill copy at ${obsolete}`);
+  expect(existsSync(obsolete)).toBe(false);
+  expect(readFileSync(join(userCopy, "SKILL.md"), "utf8")).toBe(instructions);
+  expect(readFileSync(join(cwd, ".agents/skills/review-check/SKILL.md"), "utf8")).toBe(instructions);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "codex").code).toBe(0);
+  expect(readFileSync(join(userCopy, "SKILL.md"), "utf8")).toBe(instructions);
+});
+
+test("keeps and reports a recorded obsolete copy with an added empty directory", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  const add = ["skill", "add", "./review-check", "--host", "opencode"];
+  expect(run(cwd, ...add).code).toBe(0);
+  const added = join(cwd, ".agents/skills/review-check/my-work/empty");
+  mkdirSync(added, { recursive: true });
+  const preview = run(cwd, ...add, "--host", "claude", "--dry-run");
+  expect(preview.stdout).not.toContain("Would remove obsolete");
+  const result = run(cwd, ...add, "--host", "claude");
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain("Left obsolete skill copy");
+  expect(existsSync(added)).toBe(true);
+  expect(readFileSync(join(cwd, ".claude/skills/review-check/SKILL.md"), "utf8")).toBe(instructions);
+});
+
+test("the first sync of a legacy skill lock records current paths without cleaning other copies", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "opencode").code).toBe(0);
+  const file = join(cwd, "atlas.skills.lock.json");
+  const lock = JSON.parse(readFileSync(file, "utf8"));
+  delete lock.skills["review-check"].paths;
+  writeFileSync(file, JSON.stringify(lock));
+  writeFileSync(join(cwd, "atlas.skills.json"), '{"schema":1,"skills":{"review-check":{"request":"./review-check","hosts":["claude"]}}}');
   expect(run(cwd, "sync").code).toBe(0);
-  expect(readFileSync(join(obsolete, "SKILL.md"), "utf8")).toBe(instructions);
+  expect(JSON.parse(readFileSync(file, "utf8")).skills["review-check"].paths).toEqual([
+    { requested: ".claude/skills/review-check", destination: ".claude/skills/review-check" },
+  ]);
+  expect(run(cwd, "sync").code).toBe(0);
   expect(readFileSync(join(cwd, ".agents/skills/review-check/SKILL.md"), "utf8")).toBe(instructions);
 });
 
@@ -341,30 +385,153 @@ test("skill updates stage inside skills and clean up after successful and failed
   expect(markdownOutsideSkills()).toEqual([]);
 });
 
-test("sync restores a preserved backup and cleans staging left by an interrupted skill update", () => {
+test("sync restores a recorded interrupted backup and doctor reports unrecorded and legacy staging", () => {
   const cwd = fixture();
-  localSkill(cwd);
+  const source = localSkill(cwd);
   expect(run(cwd, "init").code).toBe(0);
   expect(run(cwd, "skill", "add", "./review-check", "--host", "codex").code).toBe(0);
   const base = join(cwd, ".agents/skills");
   const target = join(base, "review-check");
-  const interrupted = join(base, ".atlas-staging-review-check.Gr43uQ");
-  const stale = join(base, ".atlas-staging-review-check.K89z1A");
-  mkdirSync(join(interrupted, "staged"), { recursive: true });
-  writeFileSync(join(interrupted, "staged", "SKILL.md"), "# Unpublished content\n");
-  renameSync(target, join(interrupted, "previous"));
-  mkdirSync(join(stale, "staged"), { recursive: true });
-  writeFileSync(join(stale, "staged", "SKILL.md"), "# Partial staging\n");
+  const records = join(cwd, ".atlas/skill-transactions");
+  writeFileSync(join(source, "SKILL.md"), instructions + "\nUpdated.\n");
+  const child = Bun.spawnSync([process.execPath, "-e", `
+    import { renameSync } from "node:fs";
+    import { basename } from "node:path";
+    import { installSkill } from ${JSON.stringify(new URL("../src/skills.ts", import.meta.url).pathname)};
+    await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
+      exchange: () => false,
+      rename(from, to) {
+        renameSync(from, to);
+        if (basename(to) === "previous") process.exit(75);
+      },
+    });
+  `], { cwd });
+  expect(child.exitCode).toBe(75);
+  expect(readdirSync(records)).toHaveLength(1);
+  expect(existsSync(target)).toBe(false);
+  const userNotes = join(base, ".atlas-staging-notes/personal.md");
+  const legacy = join(cwd, ".agents/.atlas-skill-K89z1A/SKILL.md");
+  for (const file of [userNotes, legacy]) {
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, "# Keep this\n");
+  }
+
+  const doctor = run(cwd, "doctor");
+  expect(doctor.code).toBe(1);
+  expect(doctor.stdout).toContain("FAIL .atlas/.skill-write-lock:");
+  expect(doctor.stdout).toContain('Skill "review-check" is missing from its recorded install path.');
+  expect(doctor.stdout).toMatch(/WARN .atlas\/skill-transactions\/.* needs manual review/);
+  expect(doctor.stdout).toContain("WARN .agents/skills/.atlas-staging-notes: Skill staging directory needs manual review.");
+  expect(doctor.stdout).toContain("WARN .agents/.atlas-skill-K89z1A: Skill staging directory needs manual review.");
+  rmSync(join(cwd, ".atlas/.skill-write-lock"), { recursive: true });
   const preview = run(cwd, "sync", "--dry-run");
   expect(preview.code).toBe(0);
   expect(preview.stdout).toContain("Would restore interrupted skill backup");
   expect(existsSync(target)).toBe(false);
-  const result = run(cwd, "sync");
-  expect(result.code).toBe(0);
-  expect(result.stdout).toContain("Restored interrupted skill backup");
-  expect(result.stdout).toContain("Cleaned stale skill staging directory");
+  const sync = run(cwd, "sync");
+  expect(sync.code).toBe(0);
+  expect(sync.stdout).toContain("Restored interrupted skill backup");
   expect(readFileSync(join(target, "SKILL.md"), "utf8")).toBe(instructions);
+  expect(readdirSync(records)).toEqual([]);
+  expect(readFileSync(userNotes, "utf8")).toBe("# Keep this\n");
+  expect(readFileSync(legacy, "utf8")).toBe("# Keep this\n");
+  expect(run(cwd, "doctor").code).toBe(0);
+});
+
+test("forces two-rename publication and restores the backup when the second rename fails", async () => {
+  const cwd = fixture();
+  const source = localSkill(cwd);
+  const options = { scope: "project" as const, hosts: ["codex" as const] };
+  await installSkill(cwd, "./review-check", options);
+  const base = join(cwd, ".agents/skills");
+  const installed = join(base, "review-check/SKILL.md");
+  const ledger = join(cwd, "atlas.skills.lock.json");
+  const before = readFileSync(ledger);
+  const updated = instructions + "\nUpdated.\n";
+  writeFileSync(join(source, "SKILL.md"), updated);
+  const renames: string[] = [];
+  let fail = true;
+  const hooks = {
+    exchange: () => false,
+    rename(from: string, to: string) {
+      renames.push(relative(base, from).split("/").at(-1)!);
+      if (from.endsWith("/staged") && fail) {
+        expect(existsSync(installed)).toBe(false);
+        throw new Error("Injected second rename failure");
+      }
+      renameSync(from, to);
+    },
+  };
+  await expect(installSkill(cwd, "./review-check", options, undefined, hooks)).rejects.toThrow("Injected second rename failure");
+  expect(renames.splice(0)).toEqual(["review-check", "staged", "previous"]);
+  expect(readFileSync(installed, "utf8")).toBe(instructions);
+  expect(readFileSync(ledger)).toEqual(before);
   expect(readdirSync(base)).toEqual(["review-check"]);
+  fail = false;
+  expect(await installSkill(cwd, "./review-check", options, undefined, hooks)).toContain("update:");
+  expect(renames).toEqual(["review-check", "staged"]);
+  expect(readFileSync(installed, "utf8")).toBe(updated);
+  expect(readdirSync(base)).toEqual(["review-check"]);
+});
+
+test("refuses a linked skill base that resolves to reserved .agents Markdown", () => {
+  const cwd = fixture();
+  const home = fixture();
+  localSkill(cwd);
+  mkdirSync(join(home, ".agents/shared"), { recursive: true });
+  mkdirSync(join(home, ".claude"));
+  symlinkSync("../.agents/shared", join(home, ".claude/skills"));
+  const result = run(cwd, "skill", "add", "./review-check", "--scope", "user", "--home", home, "--host", "claude");
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("Refusing reserved destination");
+  expect(readdirSync(join(home, ".agents/shared"))).toEqual([]);
+  expect(existsSync(join(home, ".atlas"))).toBe(false);
+});
+
+test("refuses to publish to a stale skill base when the user relinks it during staging", async () => {
+  const cwd = fixture();
+  const home = fixture();
+  localSkill(cwd);
+  const former = join(home, "former");
+  const next = join(home, "next");
+  const linked = join(home, ".claude/skills");
+  for (const dir of [former, next, join(home, ".claude")]) mkdirSync(dir);
+  symlinkSync(former, linked);
+  const options = { scope: "user" as const, hosts: ["claude" as const], home };
+  await expect(installSkill(cwd, "./review-check", options, () => {
+    rmSync(linked);
+    symlinkSync(next, linked);
+  })).rejects.toThrow("changed during reconciliation");
+  expect(readdirSync(former)).toEqual([]);
+  expect(readdirSync(next)).toEqual([]);
+  expect(await installSkill(cwd, "./review-check", options)).toContain("install:");
+  expect(readFileSync(join(next, "review-check/SKILL.md"), "utf8")).toBe(instructions);
+});
+
+test("refuses a hard-linked user skill file", () => {
+  const cwd = fixture();
+  const home = fixture();
+  localSkill(cwd);
+  const add = ["skill", "add", "./review-check", "--scope", "user", "--home", home, "--host", "claude"];
+  expect(run(cwd, ...add).code).toBe(0);
+  const installed = join(home, ".claude/skills/review-check/SKILL.md");
+  const other = join(home, "personal.md");
+  linkSync(installed, other);
+  const result = run(cwd, ...add);
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("multiple hard links");
+  expect(readFileSync(other, "utf8")).toBe(instructions);
+  expect(statSync(installed).nlink).toBe(2);
+});
+
+test("project doctor checks duplicates against each skill's own selected hosts", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "codex").code).toBe(0);
+  const other = join(cwd, ".claude/skills/review-check");
+  cpSync(join(cwd, ".agents/skills/review-check"), other, { recursive: true });
+  expect(run(cwd, "doctor").stdout).not.toContain("duplicate copies");
 });
 
 test("doctor groups declared names across selected hosts and warns separately on malformed metadata", () => {
@@ -396,6 +563,9 @@ test("doctor groups declared names across selected hosts and warns separately on
       message: 'Cursor, Muse Code can read duplicate copies of skill "review-check" from ~/.agents/skills/first/SKILL.md, ~/.claude/skills/second/SKILL.md.' },
   ]);
   select(["opencode", "amp"]);
+  const exempt = join(home, ".claude/skills/malformed");
+  mkdirSync(exempt);
+  writeFileSync(join(exempt, "SKILL.md"), "# Missing frontmatter\n");
   expect(warnings()).toEqual([]);
 });
 
@@ -448,4 +618,53 @@ test("migrates a main-format skills ledger and .atlas/AGENTS.md in one sync", ()
   }
   expect(existsSync(join(cwd, ".kiro"))).toBe(false);
   expect(readFileSync(join(cwd, "atlas.skills.json"), "utf8")).toBe(oldSelection);
+});
+
+test("sync rejects a guidance and skill destination in the same plan", () => {
+  const cwd = fixture();
+  const home = fixture();
+  localSkill(cwd);
+  const scope = ["--scope", "user", "--home", home];
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "codex", ...scope).code).toBe(0);
+  writeFileSync(join(home, ".atlas/atlas.json"), JSON.stringify({ schema: 1, packs: {}, hosts: ["claude"] }));
+  const skill = join(home, ".agents/skills/review-check/SKILL.md");
+  mkdirSync(join(home, ".claude"));
+  symlinkSync(skill, join(home, ".claude/CLAUDE.md"));
+  const result = run(cwd, "sync", ...scope);
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("Multiple planned destinations");
+  expect(readFileSync(skill, "utf8")).toBe(instructions);
+  expect(existsSync(join(home, ".atlas/atlas.lock.json"))).toBe(false);
+});
+
+test("rechecks the recorded obsolete route before cleanup and keeps the new publication recoverable", async () => {
+  const cwd = fixture();
+  const home = fixture();
+  localSkill(cwd);
+  const former = join(home, "former");
+  const next = join(home, "next");
+  const linked = join(home, ".agents/skills");
+  for (const dir of [former, next, join(home, ".agents")]) mkdirSync(dir);
+  symlinkSync(former, linked);
+  const old = { scope: "user" as const, hosts: ["opencode" as const], home };
+  const widened = { ...old, hosts: ["claude" as const] };
+  await installSkill(cwd, "./review-check", old);
+  await expect(installSkill(cwd, "./review-check", widened, () => {
+    rmSync(linked);
+    symlinkSync(next, linked);
+  })).rejects.toThrow("changed during reconciliation");
+  const obsolete = join(former, "review-check/SKILL.md");
+  const installed = join(home, ".claude/skills/review-check/SKILL.md");
+  expect(readFileSync(obsolete, "utf8")).toBe(instructions);
+  expect(readFileSync(installed, "utf8")).toBe(instructions);
+
+  rmSync(linked);
+  symlinkSync(former, linked);
+  expect(await installSkill(cwd, "./review-check", widened)).toContain("Recovered recorded skill publication");
+  expect(existsSync(obsolete)).toBe(false);
+  const state = JSON.parse(readFileSync(join(home, ".atlas/atlas.skills.lock.json"), "utf8"));
+  expect(state.skills["review-check"].paths).toEqual([
+    { requested: ".claude/skills/review-check", destination: ".claude/skills/review-check" },
+  ]);
+  expect(readdirSync(join(home, ".atlas/skill-transactions"))).toEqual([]);
 });

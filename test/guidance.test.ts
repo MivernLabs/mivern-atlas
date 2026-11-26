@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
+import { createFile } from "../src/files.ts";
 import { Project } from "../src/project.ts";
 
 const cli = join(import.meta.dir, "..", "src", "cli.ts");
@@ -511,7 +512,7 @@ test("init preserves scaffold and bridge files created by another writer after p
   await project.init();
   expect(readFileSync(scaffold, "utf8")).toBe("# Authored project rules\n");
   expect(readFileSync(bridge, "utf8")).toBe("# Authored Claude guide\n\n@AGENTS.md\n");
-  expect(runner(cwd)("sync").code).toBe(0);
+  expect(runner(cwd)("doctor").code).toBe(0);
   expect(readFileSync(join(cwd, "AGENTS.md"), "utf8")).toContain("# Authored project rules\n");
 });
 
@@ -593,4 +594,127 @@ test("migration removes an exact old router prefix and keeps the managed section
   expect(run("sync").code).toBe(0);
   expect(readFileSync(target, "utf8")).toBe(projectSection);
   expect(existsSync(join(cwd, ".atlas/AGENTS.md"))).toBe(false);
+});
+
+test("a Claude guide linked to the user manifest is rejected before reconciliation writes", () => {
+  const cwd = fixture();
+  const home = fixture();
+  emptyProfile(home, ["claude", "codex"]);
+  const manifest = join(home, ".atlas/atlas.json");
+  const original = readFileSync(manifest);
+  mkdirSync(join(home, ".claude"));
+  symlinkSync(manifest, join(home, ".claude/CLAUDE.md"));
+  const result = runner(cwd)("sync", "--scope", "user", "--home", home);
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("overlaps Atlas state");
+  expect(readFileSync(manifest)).toEqual(original);
+  expect(readdirSync(join(home, ".atlas"))).toEqual(["atlas.json"]);
+  expect(existsSync(join(home, ".codex"))).toBe(false);
+});
+
+test("refuses guidance aliased to .rules or to a second planned guide", () => {
+  const cwd = fixture();
+  const home = fixture();
+  emptyProfile(home, ["claude", "codex"]);
+  mkdirSync(join(home, ".codex"));
+  mkdirSync(join(home, ".claude"));
+  const linked = join(home, ".claude/CLAUDE.md");
+  const args = ["sync", "--scope", "user", "--home", home];
+  for (const [alias, message] of [
+    [".rules", "Refusing reserved destination"],
+    [".codex/AGENTS.md", "Multiple planned destinations"],
+  ] as const) {
+    const file = join(home, alias);
+    writeFileSync(file, "# My instructions\n");
+    symlinkSync(file, linked);
+    const result = runner(cwd)(...args);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(message);
+    expect(readFileSync(file, "utf8")).toBe("# My instructions\n");
+    expect(existsSync(join(home, ".codex/config.toml"))).toBe(false);
+    rmSync(linked);
+  }
+});
+
+test("rejected init leaves an absent Atlas directory absent", () => {
+  const cwd = fixture();
+  writeFileSync(join(cwd, "AGENTS.md"), "<!-- atlas:end -->\n");
+  expect(runner(cwd)("init").code).toBe(1);
+  expect(readdirSync(cwd)).toEqual(["AGENTS.md"]);
+});
+
+test.each(["EPERM", "ENOTSUP", "EXDEV"])("publishes a scaffold exclusively when hard linking fails with %s", (code) => {
+  const cwd = fixture();
+  const path = join(cwd, "project.md");
+  const unsupported = () => { throw Object.assign(new Error("Hard link unavailable"), { code }); };
+  expect(createFile(path, "# Project rules\n", unsupported)).toBe(true);
+  expect(createFile(path, "# Concurrent content\n", unsupported)).toBe(false);
+  expect(readFileSync(path, "utf8")).toBe("# Project rules\n");
+  expect(lstatSync(path).nlink).toBe(1);
+  expect(readdirSync(cwd)).toEqual(["project.md"]);
+});
+
+test("a concurrent invalid bridge makes init fail and asks the user to rerun", async () => {
+  const cwd = fixture();
+  const bridge = join(cwd, "CLAUDE.md");
+  const project = new Project(cwd, "project", undefined, () => {
+    writeFileSync(bridge, "# Authored Claude guide without the import\n");
+  });
+  await expect(project.init()).rejects.toThrow("Rerun atlas init");
+  expect(readFileSync(bridge, "utf8")).toBe("# Authored Claude guide without the import\n");
+  expect(existsSync(join(cwd, "AGENTS.md"))).toBe(false);
+});
+
+test("uses the first line ending when appending and the section's ending when replacing", () => {
+  const cwd = fixture();
+  emptyProfile(cwd);
+  const path = join(cwd, "AGENTS.md");
+  const run = runner(cwd);
+  const prefix = "# Authored\nMixed ending\r\n\r\n";
+  writeFileSync(path, prefix);
+  expect(run("sync").code).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe(prefix + projectSection);
+  const suffix = "\n# Keep this LF suffix\n";
+  writeFileSync(path, prefix + userSection.trimEnd().replaceAll("\n", "\r\n") + suffix);
+  expect(run("sync").code).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe(prefix + projectSection.trimEnd().replaceAll("\n", "\r\n") + suffix);
+});
+
+test("compares the old router after removing a BOM and normalizing CRLF", () => {
+  const cwd = fixture();
+  emptyProfile(cwd);
+  const old = join(cwd, ".atlas/AGENTS.md");
+  writeFileSync(old, "<!-- atlas-generated: sha256=ef58bf8aa06219558266480cacc1655b34d23e96cc4e71f18d6d2979336bce6f -->\n# Atlas guidance\n");
+  const target = join(cwd, "AGENTS.md");
+  const router = "# Project instructions\r\n\r\nRead [Atlas guidance](.atlas/AGENTS.md) for the selected packs.\r\n";
+  writeFileSync(target, "\uFEFF" + router);
+  expect(runner(cwd)("sync").code).toBe(0);
+  expect(readFileSync(target, "utf8")).toBe("\uFEFF" + projectSection.replaceAll("\n", "\r\n"));
+  expect(existsSync(old)).toBe(false);
+});
+
+test.each([
+  ["codex", "CODEX_HOME", "AGENTS.md"],
+  ["copilot", "COPILOT_HOME", "copilot-instructions.md"],
+] as const)("%s checks leaf symlinks against its override home", (host, variable, name) => {
+  const cwd = fixture();
+  const home = fixture();
+  emptyProfile(home, [host]);
+  const override = join(home, "host-override");
+  mkdirSync(override);
+  const outsideOverride = join(home, "other.md");
+  const insideOverride = join(override, "guide.md");
+  for (const file of [outsideOverride, insideOverride]) writeFileSync(file, "# User guide\n");
+  const requested = join(override, name);
+  const args = ["sync", "--scope", "user", "--home", home];
+  const run = runner(cwd, { [variable]: override });
+  symlinkSync(outsideOverride, requested);
+  expect(run(...args).code).toBe(1);
+  expect(readFileSync(outsideOverride, "utf8")).toBe("# User guide\n");
+  rmSync(requested);
+  symlinkSync(insideOverride, requested);
+  const result = run(...args);
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain(`${requested} -> ${insideOverride}`);
+  expect(readFileSync(insideOverride, "utf8")).toContain("<!-- atlas:begin");
 });

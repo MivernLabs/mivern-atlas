@@ -1,4 +1,4 @@
-import { linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, linkSync, openSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export function stat(path: string) {
@@ -53,7 +53,7 @@ export function writePath(root: string, path: string, user: boolean) {
     const link = leaf?.isSymbolicLink() ? ` -> ${resolve(dirname(path), readlinkSync(path))}` : "";
     throw new UnsafeDestination(`Cannot resolve ${path}${link}. Repair the linked destination before running Atlas.`, { cause: error });
   }
-  if (((inside(root, path) && destination !== path) || leaf?.isSymbolicLink()) && !inside(physicalPath(root), destination)) {
+  if (!inside(physicalPath(root), destination)) {
     throw new UnsafeDestination(`Refusing to write ${path} -> ${destination} outside the home. Move the destination inside the home or replace the link.`);
   }
   const entry = stat(destination);
@@ -70,24 +70,43 @@ export function replaceFile(path: string, value: string | Uint8Array, beforeRena
   });
 }
 
-export function createFile(path: string, value: string | Uint8Array) {
-  publishFile(path, value, (file) => {
+export function createFile(path: string, value: string | Uint8Array, link = linkSync) {
+  return publishFile(path, value, (file) => {
     try {
-      linkSync(file, path);
+      link(file, path);
+      return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const { code } = error as NodeJS.ErrnoException;
+      if (code === "EEXIST") return false;
+      if (code !== "EPERM" && code !== "ENOTSUP" && code !== "EXDEV") throw error;
+    }
+
+    // A rename would overwrite a concurrent winner. Reserve the final name exclusively.
+    let handle: number;
+    try {
+      handle = openSync(path, "wx");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+      throw error;
+    }
+    try {
+      writeFileSync(handle, value);
+      fsyncSync(handle);
+      return true;
+    } finally {
+      closeSync(handle);
     }
   });
 }
 
-function publishFile(path: string, value: string | Uint8Array, publish: (file: string) => void) {
+function publishFile<T>(path: string, value: string | Uint8Array, publish: (file: string) => T) {
   const directory = dirname(path);
   mkdirSync(directory, { recursive: true });
   const temporary = mkdtempSync(join(directory, ".atlas-write-"));
   try {
     const file = join(temporary, "new");
     writeFileSync(file, value, { mode: stat(path)?.mode ?? 0o666 });
-    publish(file);
+    return publish(file);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }

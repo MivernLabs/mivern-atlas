@@ -12,7 +12,7 @@ Atlas uses the package manager workflow for Markdown guidance. `add` selects a p
 
 The bundled catalog carries the reusable rules from the Mivern projects' instruction files, organized by responsibility. Atlas also resolves local directories, direct descriptors and GitHub sources pinned to a commit. A descriptor at `packs/<name>/<version>.json` declares resources relative to its pack directory. Instruction resources materialize in descriptor order. Skill resources name directories containing `SKILL.md` and supporting files. Atlas installs them through `atlas skill add`. Run `bun scripts/generate-catalog.ts` after changing bundled descriptors or their skills and commit the generated index.
 
-Keep version files immutable. Atlas checks each pin's normalized instruction checksum before regenerating or updating. Each Atlas-installed skill owns a separate provenance and checksum marker. The command records its selection and exact resource bundle in `atlas.skills.json` and `atlas.skills.lock.json`. Project files live at the project root. Personal files live under the user profile's `.atlas/`. User guidance uses a separate manifest and pack lock in the same profile directory.
+Keep version files immutable. Atlas checks each pin's normalized instruction checksum before regenerating or updating. Each installed skill has a separate provenance and checksum marker. Atlas records selections in `atlas.skills.json` and pins each resource bundle and its exact install paths in `atlas.skills.lock.json`. When a covering set changes, Atlas removes obsolete copies only from those recorded paths and only after verifying their complete contents. Project files live at the project root. Personal files live under the user profile's `.atlas/`. User guidance uses a separate manifest and pack lock in the same profile directory.
 
 ## File ownership and recovery
 
@@ -20,7 +20,7 @@ Commit root `atlas.json`, `atlas.lock.json`, `AGENTS.md`, and authored rules in 
 
 Atlas reads regular `.atlas/rules/*.md` files in filename order, followed by pinned packs in manifest order. The lock covers the packs. With a clean managed section, changing a rule only requires `atlas sync`. `atlas doctor` checks for stale guidance, a missing Claude bridge, and host size limits.
 
-Run `atlas sync` after an interrupted write to reconcile the lock and guidance with the saved pins. If a process ended abruptly and left `.atlas/.write-lock` or `.atlas/.skill-write-lock`, verify no Atlas process is writing before removing the empty lock directory. Sync recovers verified skill backups and clears stale skill staging directories.
+Run `atlas sync` after an interrupted write to reconcile the lock and guidance with the saved pins. If a process ended abruptly and left `.atlas/.write-lock` or `.atlas/.skill-write-lock`, verify no Atlas process is writing before removing the empty lock directory. Sync recovers verified skill backups using records under `.atlas/skill-transactions/`. Doctor warns about staging left by older versions and directories without a matching transaction record. Inspect those directories manually.
 
 ## Personal profiles
 

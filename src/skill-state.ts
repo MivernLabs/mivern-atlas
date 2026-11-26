@@ -1,5 +1,5 @@
 import { lstatSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, posix } from "node:path";
 import { guidanceDigest, readCachedPack, writeCachedPack } from "./lock.ts";
 import { isResourcePath } from "./descriptor.ts";
 import { replaceFile, writePath } from "./files.ts";
@@ -11,7 +11,8 @@ export type SkillScope = Scope;
 export type SkillFile = { path: string; bytes: Uint8Array; executable: boolean };
 export type Skill = { files: SkillFile[]; source: string; revision?: string };
 export type SkillSelection = { request: string; hosts: SkillHost[]; ref?: string; path?: string; name?: string; from?: string };
-export type SkillPin = { source: string; revision?: string; sha256: string; cache: string; selection: string };
+export type InstallPath = { requested: string; destination: string };
+export type SkillPin = { source: string; revision?: string; sha256: string; cache: string; selection: string; paths?: InstallPath[] };
 type State = { selections: Record<string, SkillSelection>; pins: Record<string, SkillPin> };
 const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const sha = /^[a-f0-9]{64}$/;
@@ -52,11 +53,22 @@ function selection(value: unknown): value is SkillSelection {
     optionalText(value.ref) && optionalText(value.path) && optionalText(value.name) && optionalText(value.from);
 }
 
+export function statePath(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && !/[\\\0:]/.test(value) &&
+    !isAbsolute(value) && value.split("/").every((part) => part !== "" && part !== "." && part !== "..") &&
+    posix.normalize(value) === value;
+}
+
+export function installPath(value: unknown): value is InstallPath {
+  return record(value) && Object.keys(value).length === 2 && statePath(value.requested) && statePath(value.destination);
+}
+
 function pin(value: unknown): value is SkillPin {
-  return record(value) && Object.keys(value).every((key) => ["source", "revision", "sha256", "cache", "selection"].includes(key)) &&
+  return record(value) && Object.keys(value).every((key) => ["source", "revision", "sha256", "cache", "selection", "paths"].includes(key)) &&
     typeof value.source === "string" && Boolean(value.source) && optionalText(value.revision) &&
     typeof value.sha256 === "string" && sha.test(value.sha256) && typeof value.cache === "string" && sha.test(value.cache) &&
-    typeof value.selection === "string" && sha.test(value.selection);
+    typeof value.selection === "string" && sha.test(value.selection) &&
+    (value.paths === undefined || (Array.isArray(value.paths) && value.paths.every(installPath)));
 }
 
 export function selectionDigest({ request, ref, path, name, from }: SkillSelection) {
@@ -78,8 +90,8 @@ export class SkillState {
   constructor(root: string, scope: SkillScope) {
     this.#root = root;
     this.#scope = scope;
-    this.#directory = join(root, ".atlas");
-    const hidden = lstatSync(scope === "user" ? writePath(root, this.#directory, true) : this.#directory, { throwIfNoEntry: false });
+    this.#directory = writePath(root, join(root, ".atlas"), scope === "user");
+    const hidden = lstatSync(this.#directory, { throwIfNoEntry: false });
     if (hidden && !hidden.isDirectory()) throw new Error(".atlas must be a real directory.");
     const config = scope === "user" ? this.#directory : root;
     this.#manifest = join(config, "atlas.skills.json");
@@ -90,12 +102,17 @@ export class SkillState {
   read(): State {
     const manifest = writePath(this.#root, this.#manifest, this.#scope === "user");
     const lock = writePath(this.#root, this.#lock, this.#scope === "user");
+    if (manifest === lock) throw new Error(`The skill manifest and lock resolve to the same file at ${manifest}.`);
     return { selections: readMap(manifest, "skills", selection), pins: readMap(lock, "skills", pin) };
+  }
+
+  get writeLock() {
+    return join(this.#directory, ".skill-write-lock");
   }
 
   async withWrite<T>(action: () => T | Promise<T>): Promise<T> {
     mkdirSync(this.#directory, { recursive: true, mode: 0o700 });
-    const lock = join(this.#directory, ".skill-write-lock");
+    const lock = this.writeLock;
     try {
       mkdirSync(lock);
     } catch (error) {
@@ -111,10 +128,14 @@ export class SkillState {
     }
   }
 
-  write(state: State) {
+  writePins(pins: State["pins"]) {
     const lock = writePath(this.#root, this.#lock, this.#scope === "user");
+    writeJson(lock, "skills", pins);
+  }
+
+  write(state: State) {
     const manifest = writePath(this.#root, this.#manifest, this.#scope === "user");
-    writeJson(lock, "skills", state.pins);
+    this.writePins(state.pins);
     writeJson(manifest, "skills", state.selections);
   }
 
