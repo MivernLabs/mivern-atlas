@@ -4,9 +4,11 @@ import {
   renameSync, unlinkSync, writeFileSync, type Stats,
 } from "node:fs";
 import { join } from "node:path";
+import type { PackGroups } from "./manifest.ts";
+import { validateScopePath } from "./scope-path.ts";
 
 export type LockedPack = { version: string; sha256: string; source: string; commit?: string };
-export type Lockfile = { schema: 1; packs: Record<string, LockedPack> };
+export type Lockfile = PackGroups<LockedPack> & { schema: 1 };
 
 const label = "atlas.lock.json";
 const segment = "[a-z][a-z0-9-]*";
@@ -60,8 +62,7 @@ function findDuplicateKey(raw: string): string | undefined {
   return undefined;
 }
 
-function validatePin(name: string, value: unknown): LockedPack {
-  const where = `packs.${name}`;
+function validatePin(where: string, value: unknown): LockedPack {
   if (!record(value)) throw new Error(`Invalid ${label}: ${where} must be an object with version, sha256 and source.`);
   const unsupported = Object.keys(value).find((key) => !["version", "sha256", "source", "commit"].includes(key));
   if (unsupported !== undefined) {
@@ -89,19 +90,34 @@ function validateLock(value: unknown): Lockfile {
   if (value.schema !== 1) {
     throw new Error(`Invalid ${label}: unsupported schema ${JSON.stringify(value.schema) ?? "(missing)"}. This Atlas build reads schema 1.`);
   }
-  const unsupported = Object.keys(value).find((key) => key !== "schema" && key !== "packs");
+  const unsupported = Object.keys(value).find((key) => key !== "schema" && key !== "packs" && key !== "scopes");
   if (unsupported !== undefined) {
     throw new Error(`Invalid ${label}: unsupported field "${unsupported}". Check the file or use a compatible Atlas build.`);
   }
-  if (!record(value.packs)) throw new Error(`Invalid ${label}: packs must be an object.`);
-  const packs: [string, LockedPack][] = [];
-  for (const [name, pin] of Object.entries(value.packs)) {
-    if (!packName.test(name)) {
-      throw new Error(`Invalid ${label}: pack name "${name}" is not allowed. Use name or source/name with lowercase letters, digits and hyphens.`);
-    }
-    packs.push([name, validatePin(name, pin)]);
+  const packs = validatePacks(value.packs, "packs");
+  let scopes: Lockfile["scopes"];
+  if (Object.hasOwn(value, "scopes")) {
+    if (!record(value.scopes)) throw new Error(`Invalid ${label}: scopes must be an object.`);
+    scopes = Object.fromEntries(Object.entries(value.scopes).map(([path, scope]) => {
+      validateScopePath(path);
+      const where = `scopes[${JSON.stringify(path)}]`;
+      if (!record(scope) || Object.keys(scope).length !== 1 || !Object.hasOwn(scope, "packs")) {
+        throw new Error(`Invalid ${label}: ${where} must contain only a packs object.`);
+      }
+      return [path, { packs: validatePacks(scope.packs, `${where}.packs`) }];
+    }));
   }
-  return { schema: 1, packs: Object.fromEntries(packs) };
+  return { schema: 1, packs, ...(scopes === undefined ? {} : { scopes }) };
+}
+
+function validatePacks(value: unknown, where: string) {
+  if (!record(value)) throw new Error(`Invalid ${label}: ${where} must be an object.`);
+  return Object.fromEntries(Object.entries(value).map(([name, pin]) => {
+    if (!packName.test(name)) {
+      throw new Error(`Invalid ${label}: pack name "${name}" is not allowed in ${where}. Use name or source/name with lowercase letters, digits and hyphens.`);
+    }
+    return [name, validatePin(`${where}.${name}`, pin)];
+  }));
 }
 
 export function parseLockfile(raw: string): Lockfile {
@@ -121,11 +137,11 @@ export function parseLockfile(raw: string): Lockfile {
 /** Canonical form: validated, packs sorted by code point, fixed field order, two-space indent, trailing newline. */
 export function serializeLockfile(lock: Lockfile): string {
   const valid = validateLock(lock);
-  const packs = Object.keys(valid.packs).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map((name) => {
-    const { version, sha256, source, commit } = valid.packs[name]!;
-    return [name, { version, sha256, source, ...(commit === undefined ? {} : { commit }) }] as const;
-  });
-  return JSON.stringify({ schema: 1, packs: Object.fromEntries(packs) }, null, 2) + "\n";
+  const sortedPacks = (packs: Lockfile["packs"]) =>
+    Object.fromEntries(Object.keys(packs).sort().map((name) => [name, packs[name]!]));
+  const paths = Object.keys(valid.scopes ?? {}).sort();
+  const scopes = Object.fromEntries(paths.map((path) => [path, { packs: sortedPacks(valid.scopes![path]!.packs) }]));
+  return JSON.stringify({ schema: 1, packs: sortedPacks(valid.packs), ...(paths.length ? { scopes } : {}) }, null, 2) + "\n";
 }
 
 // ---------------------------------------------------------------------------

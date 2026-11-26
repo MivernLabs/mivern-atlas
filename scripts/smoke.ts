@@ -31,6 +31,9 @@ try {
   success("init");
   assert.equal(readFileSync(join(project, "CLAUDE.md"), "utf8"), "@AGENTS.md\n");
   success("add", "react@1.0.0");
+  mkdirSync(join(project, "control-plane"));
+  success("add", "rails@1.0.0", "--path", "control-plane");
+  assert.match(success("scope", "list"), /^control-plane\n  Packs: rails@1\.0\.0\n  Rules: none$/m);
   const pack = join(temporary, "handbook", "review");
   mkdirSync(pack, { recursive: true });
   writeFileSync(join(pack, "1.0.0.md"), "# Review guidance\n");
@@ -42,7 +45,11 @@ try {
   success("update");
   const diagnostics = JSON.parse(success("doctor", "--json"));
   assert.ok(diagnostics.length > 0 && diagnostics.every((item: { ok: boolean }) => item.ok));
-  assert.match(readFileSync(join(project, "AGENTS.md"), "utf8"), /react@1\.0\.0/);
+  const rootGuidance = readFileSync(join(project, "AGENTS.md"), "utf8");
+  assert.match(rootGuidance, /react@1\.0\.0/);
+  assert.ok(rootGuidance.includes("Before editing files under `control-plane/`, read `control-plane/AGENTS.md`."));
+  assert.match(readFileSync(join(project, "control-plane", "AGENTS.md"), "utf8"), /<!-- pack: rails@1\.0\.0 -->/);
+  assert.equal(readFileSync(join(project, "control-plane", "CLAUDE.md"), "utf8"), "<!-- Atlas scope bridge -->\n@AGENTS.md\n");
   success("skill", "add", "react@1.0.0");
   for (const host of [".agents", ".claude", ".kiro"]) {
     const installed = join(project, host, "skills", "remote-data-ownership");

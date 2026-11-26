@@ -25,6 +25,8 @@ Host capabilities were checked on **2026-11-25** in the Mivern Playbook host rec
 
 Root `AGENTS.md` is the shared project entrypoint. Claude loads it by default only in the absence of a project `CLAUDE.md`. Atlas initializes a Claude bridge and checks the active import. Gemini CLI needs `AGENTS.md` added to `context.fileName` for project discovery. Atlas leaves project `GEMINI.md` to the user.
 
+Copilot, Cursor, Amp, Goose, Factory and Gemini CLI can load a scoped `AGENTS.md` when working in its folder. Claude Code loads the folder's `CLAUDE.md` on demand. Codex reads guidance from the project root down to the directory where the session started. Antigravity reads no subfolders. The root scope index directs agents to read the applicable file before editing.
+
 Antigravity combines global `AGENTS.md` and `GEMINI.md` and truncates files over 24,000 bytes. Atlas writes the full section into `~/.gemini/AGENTS.md`. When targeting Gemini CLI, it also writes an `@AGENTS.md` bridge in `~/.gemini/GEMINI.md`. Gemini CLI inlines the bare import. Antigravity's documented inline syntax uses a Markdown link with an `@` prefix. OpenCode prefers its own global file and falls back to Claude's only when its file is missing.
 
 Zed loads the first matching instructions file. `.rules`, `.cursorrules`, `.clinerules`, and `.github/copilot-instructions.md` take precedence over `AGENTS.md`. Atlas leaves those higher-priority paths alone. Junie scans Markdown under `.agents/` outside `skills/` as subagent definitions. Atlas writes Markdown under `.agents/` only as installed skill content.

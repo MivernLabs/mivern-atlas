@@ -5,12 +5,15 @@ import { materializeDescriptor, parseDescriptor } from "./descriptor.ts";
 import { listGithubDirectory, readGithubText, type GithubSource } from "./github.ts";
 import { guidanceDigest, readCachedPack, type LockedPack } from "./lock.ts";
 import { isHostId } from "./host-targets.ts";
+import { validateScopePath } from "./scope-path.ts";
 import type { HostId } from "./hosts.ts";
 
 export type SourceSpec = string | GithubSource;
 type SourcePaths = Record<string, SourceSpec>;
 export type Pin = string | { version: string; sha256: string };
-export type Manifest = { schema: 1; sources?: SourcePaths; hosts?: HostId[]; packs: Record<string, Pin> };
+export type PackGroup<T> = { packs: Record<string, T> };
+export type PackGroups<T> = PackGroup<T> & { scopes?: Record<string, PackGroup<T>> };
+export type Manifest = PackGroups<Pin> & { schema: 1; sources?: SourcePaths; hosts?: HostId[] };
 const segment = "[a-z][a-z0-9-]*";
 const identifier = new RegExp(`^${segment}$`);
 const qualified = new RegExp(`^(${segment})/(${segment})$`);
@@ -46,7 +49,7 @@ function sourceStat(path: string) {
   }
 }
 
-export function parseManifest(raw: string, label: string): Manifest {
+export function parseManifest(raw: string, label: string, profile: "project" | "user" = "project"): Manifest {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -56,7 +59,7 @@ export function parseManifest(raw: string, label: string): Manifest {
   if (!record(value) || value.schema !== 1 || !record(value.packs)) {
     throw new Error(`${label} must have schema 1 and a packs object.`);
   }
-  const unsupported = Object.keys(value).find((key) => !["schema", "packs", "sources", "hosts"].includes(key));
+  const unsupported = Object.keys(value).find((key) => !["schema", "packs", "sources", "hosts", "scopes"].includes(key));
   if (unsupported !== undefined) {
     throw new Error(`Unsupported manifest field "${unsupported}". Check ${label} or use a compatible Atlas build.`);
   }
@@ -80,8 +83,27 @@ export function parseManifest(raw: string, label: string): Manifest {
       throw new Error(`Invalid source "${name}" in ${label}. Use a relative directory or a GitHub repository with an exact commit SHA.`);
     }));
   }
+  const packs = parsePins(value.packs, label);
+  let scopes: Manifest["scopes"];
+  if (Object.hasOwn(value, "scopes")) {
+    if (profile === "user") throw new Error(`Per-path scopes are only supported in project manifests. Remove scopes from ${label}.`);
+    if (!record(value.scopes)) throw new Error(`Expected a scopes object in ${label}.`);
+    scopes = Object.fromEntries(Object.entries(value.scopes).map(([path, scope]) => {
+      validateScopePath(path);
+      const where = `${label} scopes[${JSON.stringify(path)}]`;
+      if (!record(scope) || Object.keys(scope).length !== 1 || !record(scope.packs)) {
+        throw new Error(`Expected ${where} to contain only a packs object.`);
+      }
+      return [path, { packs: parsePins(scope.packs, where) }];
+    }));
+  }
+  return { schema: 1, ...(sources === undefined ? {} : { sources }), ...(hosts === undefined ? {} : { hosts }),
+    packs, ...(scopes === undefined ? {} : { scopes }) };
+}
+
+function parsePins(value: Record<string, unknown>, label: string) {
   const pins: [string, Pin][] = [];
-  for (const [name, pin] of Object.entries(value.packs)) {
+  for (const [name, pin] of Object.entries(value)) {
     if (identifier.test(name) && typeof pin === "string" && versionPattern.test(pin)) {
       pins.push([name, pin]);
     } else if (qualified.test(name) && record(pin) && Object.keys(pin).length === 2 &&
@@ -92,7 +114,7 @@ export function parseManifest(raw: string, label: string): Manifest {
       throw new Error(`Invalid pack pin in ${label}: ${name}.`);
     }
   }
-  return { schema: 1, ...(sources === undefined ? {} : { sources }), ...(hosts === undefined ? {} : { hosts }), packs: Object.fromEntries(pins) };
+  return Object.fromEntries(pins);
 }
 
 export function isLocalSourcePath(path: string) {

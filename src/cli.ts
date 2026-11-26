@@ -8,11 +8,12 @@ const profileOptions = "[--scope <project|user>] [--home <dir>]";
 
 const commands = [
   { name: "init", usage: `init ${profileOptions}`, description: "Set up project or personal guidance" },
-  { name: "add", usage: `add <pack> ${profileOptions}`, description: "Select a bundled or sourced pack, optionally at @version, or a local descriptor" },
+  { name: "add", usage: `add <pack> [--path <scope>] ${profileOptions}`, description: "Select a bundled or sourced pack, optionally at @version, or a local descriptor" },
+  { name: "scope", usage: "scope list | scope remove <path>", description: "List scoped packs and rules or remove a scope and its managed guidance" },
   { name: "source", usage: "source add <alias> <path-or-repo> [--ref <revision>] [--path <dir>]", description: "Register a local catalog or a GitHub catalog pinned to a commit" },
-  { name: "sync", usage: `sync ${profileOptions} [--offline] [--dry-run]`, description: "Restore guidance and skills from pinned content" },
-  { name: "update", usage: `update ${profileOptions}`, description: "Advance pins to the latest available pack versions" },
-  { name: "doctor", usage: `doctor ${profileOptions} [--json]`, description: "Check pins, managed guidance and skill duplicates" },
+  { name: "sync", usage: `sync ${profileOptions} [--offline] [--dry-run]`, description: "Restore root and scoped guidance and skills from pinned content" },
+  { name: "update", usage: `update ${profileOptions}`, description: "Advance root and scoped pins to the latest available pack versions" },
+  { name: "doctor", usage: `doctor ${profileOptions} [--json]`, description: "Check pins, guidance and size budgets across scopes, and skill duplicates" },
   { name: "hosts", usage: `hosts ${profileOptions} [--json]`, description: "List host detection, instruction paths and skill destinations" },
   { name: "skill", usage: `skill add <source> ${profileOptions} [--host <id|all>] [--dry-run]`, description: "Install a skill from a pack, local directory or GitHub" },
 ] as const;
@@ -21,7 +22,8 @@ function printHelp(command?: (typeof commands)[number]) {
   console.log(`Mivern Atlas ${version} — versioned agent guidance\n`);
   if (command) {
     console.log(`Usage: atlas ${command.usage}\n\n${command.description}`);
-    if (command.name === "add") console.log("\nExamples:\n  atlas add react@1.0.0\n  atlas add team/review\n  atlas add ./packs/react/1.0.0.json");
+    if (command.name === "add") console.log("\nExamples:\n  atlas add react@1.0.0\n  atlas add rails --path control-plane\n  atlas add team/review\n  atlas add ./packs/react/1.0.0.json");
+    if (command.name === "scope") console.log("\nScope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes. Removal preserves authored guidance and rule files.");
     if (command.name === "skill") console.log("\nOptions: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to detected hosts. Run atlas hosts for supported IDs. Use --name for a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude");
     return;
   }
@@ -70,14 +72,20 @@ async function main() {
     return usageError("--json is supported by atlas doctor and atlas hosts.", command);
   }
   if (values.offline && command?.name !== "sync") return usageError("--offline is supported by atlas sync.", command);
-  if ((values.ref !== undefined || values.path !== undefined) && command?.name !== "source" && command?.name !== "skill") {
-    return usageError("--ref and --path are supported by atlas source add and atlas skill add.", command);
+  if (values.ref !== undefined && command?.name !== "source" && command?.name !== "skill") {
+    return usageError("--ref is supported by atlas source add and atlas skill add.", command);
+  }
+  if (values.path !== undefined && command?.name !== "source" && command?.name !== "skill" && command?.name !== "add") {
+    return usageError("--path is supported by atlas add, atlas source add and atlas skill add.", command);
   }
   if ((values.host !== undefined || values.name !== undefined) && command?.name !== "skill") {
     return usageError("--host and --name are supported by atlas skill add.", command);
   }
   if (values["dry-run"] && command?.name !== "skill" && command?.name !== "sync") {
     return usageError("--dry-run is supported by atlas sync and atlas skill add.", command);
+  }
+  if (command?.name === "scope" && (values.scope !== undefined || values.home !== undefined)) {
+    return usageError("Per-path scopes apply only to the current project.", command);
   }
   if ((values.scope !== undefined || values.home !== undefined) && (!command || command.name === "source")) {
     return usageError("--scope and --home apply to project and user profile commands.", command);
@@ -86,12 +94,17 @@ async function main() {
     printHelp(command);
     return;
   }
-  if (positionals.length !== (command.name === "source" ? 4 : command.name === "skill" ? 3 : command.name === "add" ? 2 : 1)) {
+  const expectedArgs = command.name === "source" ? 4 : command.name === "skill" ? 3 : command.name === "add" ? 2 : 1;
+  const validScopeArgs = (pack === "list" && positionals.length === 2) || (pack === "remove" && positionals.length === 3);
+  if (command.name === "scope" ? !validScopeArgs : positionals.length !== expectedArgs) {
     usageError(`Usage: atlas ${command.usage}.`, command);
     return;
   }
   const scope = values.scope ?? "project";
   if (scope !== "project" && scope !== "user") return usageError("Pass --scope project or --scope user.", command);
+  if (scope === "user" && command.name === "add" && values.path !== undefined) {
+    return usageError("--path is only supported for adding project packs.", command);
+  }
   if (values.home !== undefined && scope !== "user" && command.name !== "hosts") {
     return usageError("--home requires --scope user except when listing hosts.", command);
   }
@@ -102,7 +115,10 @@ async function main() {
       return;
     case "add":
       if (pack === undefined) return usageError("Missing pack.", command);
-      console.log(await project.add(pack));
+      console.log(await project.add(pack, values.path));
+      return;
+    case "scope":
+      console.log(pack === "list" ? project.listScopes() : await project.removeScope(alias!));
       return;
     case "source":
       if (pack !== "add" || alias === undefined || target === undefined) return usageError("Expected source add.", command);

@@ -22,6 +22,12 @@ Atlas reads regular `.atlas/rules/*.md` files in filename order, followed by pin
 
 Run `atlas sync` after an interrupted write to reconcile the lock and guidance with the saved pins. If a process ended abruptly and left `.atlas/.write-lock` or `.atlas/.skill-write-lock`, verify no Atlas process is writing before removing the empty lock directory. Sync recovers verified skill backups using records under `.atlas/skill-transactions/`. Doctor warns about staging left by older versions and directories without a matching transaction record. Inspect those directories manually.
 
+## Per-path project guidance
+
+Put instructions for a selected folder in `.atlas/scopes/<scope>/*.md`. The folder's rules take precedence over its pack rules when they conflict. Atlas reads only immediate Markdown files for each rule directory. In the scope rule tree, a directory matching a nested project directory belongs to that nested path. The root `.atlas/rules/` directory is flat.
+
+Scoped `AGENTS.md` uses the same checksummed markers and byte-preserving replacement as the root. A generated scoped `CLAUDE.md` carries an ownership comment and imports `@AGENTS.md`. To use your own Claude instructions, keep the import in the folder's `CLAUDE.md` or add `@../AGENTS.md` to its `.claude/CLAUDE.md`. When removing a scope, Atlas keeps a changed bridge and any authored text around the scoped section. Restore an edited managed section before removing it, just as for sync.
+
 ## Personal profiles
 
 `atlas init --scope user` creates the profile in `~/.atlas/` and scaffolds `~/.atlas/rules/personal.md`. Author preferences in `~/.atlas/rules/*.md`. Set `hosts` in `~/.atlas/atlas.json` to select explicit targets. When that field is absent, Atlas detects hosts at each sync. Paths in personal pack sources resolve from the selected home. Use `--home <dir>` to select a different home for the manifest, lock, cache, and host instructions. `CODEX_HOME` and `COPILOT_HOME` overrides outside an explicitly selected home are ignored for that invocation.

@@ -27,16 +27,49 @@ atlas doctor
 | Command | Behavior |
 |---|---|
 | `init` | Selects `core` for a new profile, creates `.atlas/rules/project.md` when the rules directory is missing, and renders guidance. For projects, creates a Claude bridge when neither Claude instruction file exists. |
-| `add <pack>` | Selects a bundled or sourced pack, optionally with `@version`, or reads a local versioned JSON descriptor. Omitting the version for a selected pack keeps its pin. |
+| `add <pack> [--path <scope>]` | Selects a bundled or sourced pack, optionally with `@version`, or reads a local versioned JSON descriptor. Omitting the version for a selected pack keeps its pin. Use `--path` to select it for an existing project directory. |
+| `scope list` | Lists each project scope, its selected packs, and its authored rule files. |
+| `scope remove <scope>` | Removes a project scope, its lock entries, and its managed guidance. Reports preserved authored content. |
 | `source add <alias> <path-or-repo>` | Registers a project source. For GitHub, supply `--ref` and optionally `--path`. |
-| `sync [--dry-run] [--offline]` | Restores managed guidance and selected skills. Offline mode uses verified cached GitHub content. |
-| `update` | Advances known pins to the latest versions in their configured sources and reports changed versions. Bundled packs get newer versions through a newer Atlas build. |
-| `doctor [--json]` | Checks pins, guidance drift, Claude's project bridge, size limits, and skill duplicates. Warnings keep exit status 0. |
+| `sync [--dry-run] [--offline]` | Restores root and scoped guidance and selected skills. Offline mode uses verified cached GitHub content. |
+| `update` | Advances root and scoped pins to the latest versions in their configured sources and reports changed versions. Bundled packs get newer versions through a newer Atlas build. |
+| `doctor [--json]` | Checks pins, guidance drift, Claude bridges, guidance size budgets, overlapping pack selections, and skill duplicates. Warnings keep exit status 0. |
 | `hosts [--scope project\|user] [--json] [--home <dir>]` | Lists all hosts, their detection status, instruction paths, and chosen skill directories, with notes and documentation. |
 
 Commit root `atlas.json`, `atlas.lock.json`, `AGENTS.md`, the Claude bridge, and authored files under `.atlas/rules/`. Atlas renders rules in filename order, then packs in manifest order. It checks the managed section's checksum before replacing it and preserves the surrounding text. See the [catalog](docs/design/catalog.md) and [guidance authoring guide](docs/guidance.md).
 
 Projects with a legacy `.atlas/atlas.json` can move it to root `atlas.json` and run `atlas sync`. Sync migrates a verified `.atlas/AGENTS.md` into the root file. Delete the old Markdown link from your authored guidance. For an existing Claude file, add `@AGENTS.md` in root `CLAUDE.md` or `@../AGENTS.md` in `.claude/CLAUDE.md`. [Claude Code import guidance](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
+
+## Per-path project guidance
+
+Use the root for shared rules and select stack-specific packs for the directories where they apply.
+
+```sh
+atlas add rails --path control-plane
+atlas add react --path apps/web
+atlas scope list
+atlas sync
+atlas doctor
+```
+
+The project manifest records each scope under `scopes`. Scope paths must name existing directories, use normalized paths relative to the project root, and have no leading or trailing slash, `.` or `..` components, or symlinks. Atlas reserves `.atlas`, `.agents`, `.claude`, `.git`, and `node_modules` anywhere in a scope path. Each scope uses the same pack pin format as the root and locks packs independently.
+
+```json
+{
+  "schema": 1,
+  "packs": { "core": "1.0.0" },
+  "scopes": {
+    "control-plane": { "packs": { "rails": "1.0.0" } },
+    "apps/web": { "packs": { "react": "1.0.0" } }
+  }
+}
+```
+
+Keep root rules flat under `.atlas/rules/`. Put scoped rules in `.atlas/scopes/<scope>/*.md`, such as `.atlas/scopes/apps/web/review.md`. Atlas renders each directory's authored rules in filename order before its packs. Authored rules take precedence where they contradict a pack rule. The root `AGENTS.md` indexes the scoped `AGENTS.md` files so sessions started outside a scope can find them. Atlas creates a scoped `CLAUDE.md` importing `@AGENTS.md` when neither supported Claude file exists. Commit the scoped rule files, `AGENTS.md`, and Claude bridge with the project manifest and lock.
+
+Doctor checks the scoped directories, sections, and Claude imports. It warns above 24,000 and 32,768 bytes per `AGENTS.md` and above 32,768 bytes for the root-to-scope chain. It also warns when a root or ancestor scope already selects a pack selected in a descendant scope. Missing scope directories fail doctor.
+
+Run `atlas scope remove apps/web` to remove the selection and managed section. Atlas deletes a file when it contains only its verified managed section or its generated Claude bridge. It keeps and reports files with authored content and leaves authored files under `.atlas/scopes/` in place.
 
 ## Personal guidance
 

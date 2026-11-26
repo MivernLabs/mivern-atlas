@@ -300,9 +300,10 @@ test("installs a local descriptor directly or through its named source", () => {
   expect(run(cwd, "sync").stderr).toContain("changed");
 });
 
-test("locks a GitHub pack to the resolved commit and reproduces it without network access", () => {
+test.each(["root", "frontend"])("locks a GitHub pack for %s and reproduces it without network access", (folder) => {
   const cwd = fixture();
-  const sha = "a".repeat(40);
+  const scoped = folder === "frontend";
+  const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   const preload = join(cwd, "mock-github.ts");
   writeFileSync(preload, `
     import { createHash } from "node:crypto";
@@ -336,16 +337,22 @@ test("locks a GitHub pack to the resolved commit and reproduces it without netwo
   }
   expect(run(cwd, "init").code).toBe(0);
   expect(github(false, "source", "add", "team", "example/handbook", "--ref", "refs/heads/main", "--path", "packs").exitCode).toBe(0);
-  const added = github(false, "add", "team/review@1.0.0");
+  if (scoped) mkdirSync(join(cwd, "frontend"));
+  const added = github(false, "add", "team/review@1.0.0", ...(scoped ? ["--path", "frontend"] : []));
   expect(added.stderr.toString()).toBe("");
   expect(added.exitCode).toBe(0);
-  const target = join(cwd, "AGENTS.md");
-  const output = readFileSync(target, "utf8");
+  const target = join(cwd, scoped ? "frontend/AGENTS.md" : "AGENTS.md");
+  const packSection = "<!-- pack: team/review@1.0.0 -->\n\n# Review from the pinned commit\n<!-- atlas:end -->\n";
+  expect(readFileSync(target, "utf8")).toEndWith(packSection);
   const lock = JSON.parse(readFileSync(join(cwd, "atlas.lock.json"), "utf8"));
-  expect(lock.packs["team/review"]).toMatchObject({ version: "1.0.0", source: "github:example/handbook:packs", commit: sha });
+  const packs = scoped ? lock.scopes.frontend.packs : lock.packs;
+  expect(packs["team/review"]).toEqual({
+    version: "1.0.0", source: "github:example/handbook:packs", commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    sha256: "d3f0be9d0d1d7d2f9b3e9c39388b0a53da6649bb0ca65298077a8fbdd81843bf",
+  });
   rmSync(target);
   expect(github(true, "sync", "--offline").exitCode).toBe(0);
-  expect(readFileSync(target, "utf8")).toBe(output);
+  expect(readFileSync(target, "utf8")).toEndWith(packSection);
   expect(github(true, "doctor", "--json").exitCode).toBe(0);
   rmSync(join(cwd, ".atlas/cache"), { recursive: true });
   const cold = github(true, "sync", "--offline");
