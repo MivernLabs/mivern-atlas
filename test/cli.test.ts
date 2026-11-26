@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const projects: string[] = [];
 
 function fixture() {
-  const cwd = mkdtempSync(join(tmpdir(), "atlas-project-"));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "atlas-project-")));
   projects.push(cwd);
   return cwd;
 }

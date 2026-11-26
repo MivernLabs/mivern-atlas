@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
@@ -11,7 +11,7 @@ const cli = join(import.meta.dir, "..", "src", "cli.ts");
 const fixtures: string[] = [];
 
 function fixture() {
-  const cwd = mkdtempSync(join(tmpdir(), "atlas-guidance-"));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "atlas-guidance-")));
   fixtures.push(cwd);
   return cwd;
 }

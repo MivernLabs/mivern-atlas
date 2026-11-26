@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -12,7 +12,7 @@ const guide = "# Remote pack from the pinned commit\n";
 const fixtures: string[] = [];
 
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "atlas-personal-test-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "atlas-personal-test-")));
   fixtures.push(root);
   return root;
 }

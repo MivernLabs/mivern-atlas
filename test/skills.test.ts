@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ const fixtures: string[] = [];
 const instructions = "---\nname: review-check\ndescription: Review a bounded change.\n---\n\nReview the diff.\n";
 
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "atlas-skill-test-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "atlas-skill-test-")));
   fixtures.push(root);
   return root;
 }

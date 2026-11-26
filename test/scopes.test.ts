@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseLockfile, serializeLockfile } from "../src/lock.ts";
@@ -10,7 +10,7 @@ const cli = join(import.meta.dir, "..", "src", "cli.ts");
 const fixtures: string[] = [];
 
 function fixture() {
-  const cwd = mkdtempSync(join(tmpdir(), "atlas-scopes-"));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "atlas-scopes-")));
   fixtures.push(cwd);
   mkdirSync(join(cwd, ".atlas"));
   writeFileSync(join(cwd, "CLAUDE.md"), "@AGENTS.md\n");

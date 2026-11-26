@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { allHosts, coverSkillDirs } from "../src/host-targets.ts";
@@ -14,7 +14,7 @@ test("uses the fewest skill directories and prefers shared directories", () => {
 });
 
 test("hosts JSON reports all registry entries using the given home and PATH", () => {
-  const home = mkdtempSync(join(tmpdir(), "atlas-hosts-"));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "atlas-hosts-")));
   try {
     const bin = join(home, "bin");
     mkdirSync(bin);
@@ -52,7 +52,7 @@ test("hosts JSON reports all registry entries using the given home and PATH", ()
 });
 
 test("detects Antigravity CLI and the supported Devin Desktop installation paths", () => {
-  const home = mkdtempSync(join(tmpdir(), "atlas-host-detection-"));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "atlas-host-detection-")));
   try {
     const bin = join(home, "bin");
     const cli = join(import.meta.dir, "..", "src", "cli.ts");

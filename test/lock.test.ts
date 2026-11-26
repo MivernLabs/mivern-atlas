@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ const lockModule = fileURLToPath(new URL("../src/lock.ts", import.meta.url));
 const directories: string[] = [];
 
 function workspace() {
-  const directory = mkdtempSync(join(tmpdir(), "atlas-lock-"));
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), "atlas-lock-")));
   directories.push(directory);
   return directory;
 }
