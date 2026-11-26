@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
-import { anchorPath, anchorRoute, inside, pathValue, samePlace, tryPhysicalPath } from "./paths.ts";
+import { anchorReadings, anchorRoute, exists, inside, pathValue, samePlace, tryPhysicalPath } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import {
   assertLegacyGuidance, codexConfig, geminiImport, hasClaudeImport, hasLegacyLink, planGuidance, personalRules,
@@ -108,9 +108,10 @@ export class Project {
     return this.#scope === "user" ? pathValue(this.#root) : this.#root;
   }
 
-  #sourceDirectory(source: string) {
+  // Every folder a source route may name. See anchorReadings.
+  #sourceDirectories(source: string) {
     const root = this.#sourceRoot;
-    return typeof root === "string" ? resolve(root, source) : anchorPath(root, source, true);
+    return typeof root === "string" ? [resolve(root, source)] : anchorReadings(root, source);
   }
 
   #personalSourcePath(path: string) {
@@ -580,11 +581,16 @@ export class Project {
       if (request.endsWith(".json")) {
         const direct = locateDirectPack(pathValue(this.#root), request, this.#cwd);
         const sources = { ...manifest.sources };
-        // A catalog already registered under another spelling of its folder is the same source.
+        // A direct add owns its generated local- source. Another spelling of the same
+        // folder reuses that source, preferring one that already selects the pack.
         const local = `local-${sha256(direct.path).slice(0, 12)}`;
-        const exact = Object.hasOwn(sources, local) && sources[local] === direct.path;
-        const known = exact ? local : Object.entries(sources).find(([, source]) => typeof source === "string" &&
-          samePlace(this.#sourceDirectory(source), this.#sourceDirectory(direct.path)))?.[0];
+        const [target] = this.#sourceDirectories(direct.path);
+        const generated = Object.entries(sources).filter(([alias, source]) => alias.startsWith("local-") &&
+          typeof source === "string" && this.#sourceDirectories(source).some((directory) => samePlace(directory, target!)))
+          .map(([alias]) => alias);
+        const group = folder === undefined ? manifest.packs : manifest.scopes?.[folder]?.packs ?? {};
+        const known = generated.find((alias) => Object.hasOwn(group, `${alias}/${direct.descriptor.name}`)) ??
+          (generated.includes(local) ? local : generated[0]);
         const alias = known ?? local;
         if (known === undefined) {
           if (Object.hasOwn(sources, alias)) throw new Error(`Source alias "${alias}" is already in use.`);
@@ -699,7 +705,8 @@ export class Project {
 
   #sourcePortability(alias: string, source: SourceSpec) {
     if (this.#scope !== "user" || typeof source !== "string") return;
-    const path = this.#sourceDirectory(source);
+    const directories = this.#sourceDirectories(source);
+    const path = directories.find(exists) ?? directories[0]!;
     const destination = tryPhysicalPath(path) ?? path;
     if (!inside(pathValue(this.#directory).resolved, destination)) {
       return `Source "${alias}" resolves outside ~/.atlas. This profile is not portable with this source.`;

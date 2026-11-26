@@ -65,8 +65,8 @@ function portable(route: string) {
 // starts with "..", and those steps climb whichever folder the anchor really is,
 // so it is stored and read relative to the resolved anchor. That matches what
 // Atlas has always done for skills. Guidance sources were once stored from the
-// written anchor, so a reader that allows it falls back to the written anchor
-// when only that reading exists.
+// written anchor, so such a source has a second reading from the written anchor.
+// Its reader picks the reading that holds the pinned content and refuses to guess.
 export function anchorRoute(anchor: PathValue, path: string) {
   if (inside(anchor.written, path)) return portable(relative(anchor.written, path));
   if (inside(anchor.resolved, path)) return portable(relative(anchor.resolved, path));
@@ -83,17 +83,24 @@ function leavesAnchor(route: string) {
 }
 
 // The folder a stored route is read from. See anchorRoute for the rule.
-export function anchorBase(anchor: PathValue, route: string, writtenFallback = false) {
-  if (!leavesAnchor(route)) return anchor.written;
-  if (writtenFallback && !exists(resolve(anchor.resolved, route)) && exists(resolve(anchor.written, route))) return anchor.written;
-  return anchor.resolved;
+export function anchorBase(anchor: PathValue, route: string) {
+  return leavesAnchor(route) ? anchor.resolved : anchor.written;
 }
 
-export function anchorPath(anchor: PathValue, route: string, writtenFallback = false) {
-  return resolve(anchorBase(anchor, route, writtenFallback), route);
+export function anchorPath(anchor: PathValue, route: string) {
+  return resolve(anchorBase(anchor, route), route);
 }
 
-function exists(path: string) {
+// Every place a guidance source route may name: the reading by the rule first,
+// then the written reading earlier versions used for routes that leave the anchor.
+export function anchorReadings(anchor: PathValue, route: string) {
+  const readings = [anchorPath(anchor, route)];
+  if (leavesAnchor(route)) readings.push(resolve(anchor.written, route));
+  return [...new Set(readings)];
+}
+
+// Whether a path exists. A path Atlas cannot reach counts as missing.
+export function exists(path: string) {
   try {
     return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
   } catch (error) {

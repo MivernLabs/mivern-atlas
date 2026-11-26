@@ -7,7 +7,7 @@ import { guidanceDigest, readCachedPack, type LockedPack } from "./lock.ts";
 import { isHostId } from "./host-targets.ts";
 import { validateScopePath } from "./scope-path.ts";
 import type { HostId } from "./hosts.ts";
-import { anchorPath, anchorRoute, type PathValue } from "./paths.ts";
+import { anchorReadings, anchorRoute, type PathValue } from "./paths.ts";
 
 export type SourceSpec = string | GithubSource;
 type SourcePaths = Record<string, SourceSpec>;
@@ -167,7 +167,8 @@ function readResource(directory: string, path: string) {
   return readFileSync(file, "utf8");
 }
 
-export type Selection = { pack: Pack; pin: Pin; lock: LockedPack };
+// The directory is set for a local pack and names the folder Atlas read it from.
+export type Selection = { pack: Pack; pin: Pin; lock: LockedPack; directory?: string };
 type ResolveOptions = { version?: string; locked?: LockedPack; cache?: string; offline?: boolean };
 
 export async function selectPack(
@@ -190,31 +191,11 @@ export async function selectPack(
   let markdown: string;
   let location: string;
   let commit: string | undefined;
+  let directory: string | undefined;
   if (typeof source === "string") {
     location = `path:${source}`;
-    // A personal source is a route from the home. See anchorRoute for how it is read.
-    const directory = join(typeof root === "string" ? resolve(root, source) : anchorPath(root, source, true), packName);
-    if (!sourceStat(directory)?.isDirectory()) {
-      throw new Error(`Cannot find a directory for local pack "${name}". Check sources.${alias} ("${source}") in atlas.json and ensure it contains a "${packName}" directory.`);
-    }
-    const files = readdirSync(directory, { withFileTypes: true })
-      .filter((file) => (file.isFile() || file.isSymbolicLink()) && /\.(json|md)$/.test(file.name))
-      .map((file) => file.name);
-    version ??= chooseVersion(files);
-    if (!version) throw new Error(`Local pack "${name}" has no versioned pack files.`);
-    const descriptorPath = join(directory, `${version}.json`);
-    if (files.includes(`${version}.json`)) {
-      if (!sourceStat(descriptorPath)?.isFile()) throw new Error(`Pack descriptor ${name}/${version}.json must be a regular file.`);
-      const descriptor = packDescriptor(readFileSync(descriptorPath, "utf8"), `${name}/${version}.json`, packName, version);
-      const base = realpathSync(directory);
-      markdown = materializeDescriptor(descriptor, (path) => readResource(base, path)).markdown;
-    } else {
-      const path = join(directory, `${version}.md`);
-      if (!sourceStat(path)?.isFile()) {
-        throw new Error(`Local pack ${name}@${version} must resolve to a regular Markdown file or descriptor. Check ${version}.md in the pack directory, including any link target.`);
-      }
-      markdown = readFileSync(path, "utf8");
-    }
+    const chosen = chooseLocalPack(root, source, name, alias, packName, version, pin?.sha256);
+    ({ version, markdown, directory } = chosen);
   } else {
     commit = source.ref;
     const repo = source.repo.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "").toLowerCase();
@@ -253,5 +234,50 @@ export async function selectPack(
     pack: { name, version, markdown },
     pin: { version, sha256 },
     lock: { version, source: location, sha256, ...(commit === undefined ? {} : { commit }) },
+    ...(directory === undefined ? {} : { directory }),
   };
+}
+
+function readLocalPack(directory: string, name: string, packName: string, requested?: string) {
+  const files = readdirSync(directory, { withFileTypes: true })
+    .filter((file) => (file.isFile() || file.isSymbolicLink()) && /\.(json|md)$/.test(file.name))
+    .map((file) => file.name);
+  const version = requested ?? chooseVersion(files);
+  if (!version) throw new Error(`Local pack "${name}" has no versioned pack files.`);
+  const descriptorPath = join(directory, `${version}.json`);
+  if (files.includes(`${version}.json`)) {
+    if (!sourceStat(descriptorPath)?.isFile()) throw new Error(`Pack descriptor ${name}/${version}.json must be a regular file.`);
+    const descriptor = packDescriptor(readFileSync(descriptorPath, "utf8"), `${name}/${version}.json`, packName, version);
+    const base = realpathSync(directory);
+    return { version, markdown: materializeDescriptor(descriptor, (path) => readResource(base, path)).markdown };
+  }
+  const path = join(directory, `${version}.md`);
+  if (!sourceStat(path)?.isFile()) {
+    throw new Error(`Local pack ${name}@${version} must resolve to a regular Markdown file or descriptor. Check ${version}.md in the pack directory, including any link target.`);
+  }
+  return { version, markdown: readFileSync(path, "utf8") };
+}
+
+// A personal source route that leaves the home can have two readings (see
+// anchorRoute). Use the one that holds the pack, and for a pin the one whose
+// content matches it. Two readings that disagree are refused, never guessed.
+function chooseLocalPack(root: string | PathValue, source: string, name: string, alias: string, packName: string, requested?: string, pinned?: string) {
+  const readings = (typeof root === "string" ? [resolve(root, source)] : anchorReadings(root, source))
+    .map((base) => join(base, packName)).filter((directory) => sourceStat(directory)?.isDirectory());
+  if (readings.length === 0) {
+    throw new Error(`Cannot find a directory for local pack "${name}". Check sources.${alias} ("${source}") in atlas.json and ensure it contains a "${packName}" directory.`);
+  }
+  if (readings.length === 1) return { directory: readings[0]!, ...readLocalPack(readings[0]!, name, packName, requested) };
+  const candidates = readings.flatMap((directory) => {
+    try {
+      const pack = readLocalPack(directory, name, packName, requested);
+      return [{ directory, ...pack, sha256: guidanceDigest(pack.markdown.replaceAll("\r\n", "\n").trim()) }];
+    } catch {
+      return [];
+    }
+  });
+  const matches = pinned === undefined ? candidates : candidates.filter(({ sha256 }) => sha256 === pinned);
+  const [first] = matches;
+  if (first && matches.every(({ version, sha256 }) => version === first.version && sha256 === first.sha256)) return first;
+  throw new Error(`Source "${alias}" ("${source}") can be read from ${readings.join(" or ")}, and ${pinned === undefined ? "they hold different packs" : "neither holds the pinned content"} for "${name}". Remove sources.${alias} from atlas.json and add it again with atlas source add so it names one folder.`);
 }

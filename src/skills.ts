@@ -147,8 +147,9 @@ async function loadSkill(root: string, request: string, options: Options, home?:
   const pinnedVersion = typeof pinned === "string" ? pinned : pinned?.version;
   const selected = version ?? pinnedVersion ?? (await selectPack(personal ?? root, manifest.sources, name)).pack.version;
   const descriptorPath = `${packName}/${selected}.json`;
-  // Personal catalogs are routes from the home. See anchorRoute for how they are read.
-  const catalog = typeof source !== "string" ? undefined : personal ? anchorPath(personal, source, true) : resolve(root, source);
+  // A personal catalog route can have two readings, so read the folder the pack selection chose.
+  const catalog = typeof source !== "string" ? undefined
+    : dirname((await selectPack(personal ?? root, manifest.sources, name, undefined, { version: selected })).directory!);
   const raw = typeof source === "string"
     ? readFileSync(join(catalog!, descriptorPath), "utf8")
     : await readGithubText(source, source.ref, descriptorPath);
@@ -944,9 +945,12 @@ export async function installSkill(root: string, request: string, options: Optio
     const oldPin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
     // The same folder or catalog reached through another spelling is the same source. It keeps its recorded spelling.
     const respelled = oldPin !== undefined && previous !== undefined && oldPin.source !== skill.source &&
-      sameSkillSource(oldPin.source, skill.source, (route) => home === undefined ? resolve(root, route) : anchorPath(home, route));
+      sameSkillSource(oldPin.source, skill.source, (route) => locateSource(root, scope, home !== undefined, route));
     const chosen = respelled ? { ...skill, source: oldPin.source } : skill;
-    const selection = respelled ? { ...next, request: previous.request, from: previous.from } : next;
+    // Keep the recorded request and origin, but take the newly requested pack version.
+    const request = !respelled ? next.request : isLocalRequest(previous.request) || previous.request.startsWith("https://")
+      ? previous.request : `${packRequest(previous.request).name}@${packRequest(next.request).version}`;
+    const selection = respelled ? { ...next, request, from: previous.from } : next;
     if (oldPin && oldPin.source !== chosen.source) throw new Error(`Skill "${name}" is already declared from a different source.`);
     if (oldPin && skill.revision !== undefined && oldPin.revision === skill.revision && oldPin.sha256 !== sha256) {
       throw new Error(`Skill "${name}" changed under the locked revision. Restore the content or publish a new version.`);
@@ -988,6 +992,12 @@ export async function installSkill(root: string, request: string, options: Optio
     finishTransactions(scope, completed, recoveries.filter((entry) => entry.transaction.name === name));
     return [...recovered, install.summary, ...obsolete].join("\n");
   });
+}
+
+// Where a recorded skill source route points. Personal routes follow anchorRoute,
+// and project routes are relative to the project.
+function locateSource(root: string, scope: PathValue, user: boolean, route: string) {
+  return user ? anchorPath(scope, route) : resolve(root, route);
 }
 
 function sameSkillSource(first: string, second: string, locate: (route: string) => string) {
@@ -1059,9 +1069,12 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
       throw new Error(`No verified cached copy of skill "${name}". Run atlas sync online first.`);
     }
     const sourceRoot = user ? selectionRoot(scope, selection) : root;
-    const skill = cached ?? await loadSkill(sourceRoot, selection.request, {
+    const loaded = cached ?? await loadSkill(sourceRoot, selection.request, {
       scope: scopeType, hosts: selection.hosts, name: selection.name, ref: selection.ref, path: selection.path,
     }, user ? scope : undefined);
+    // A source recorded under another spelling of the same place is the same source. Keep the recorded spelling.
+    const skill = loaded.source !== pin.source && sameSkillSource(pin.source, loaded.source, (route) => locateSource(root, scope, user, route))
+      ? { ...loaded, source: pin.source } : loaded;
     const sha256 = digest(skill.files);
     if (skillName(skill.files) !== name || skill.source !== pin.source || skill.revision !== pin.revision || sha256 !== pin.sha256) {
       throw new Error(`Skill "${name}" differs from its lock. Restore the pinned source or rerun atlas skill add to select a new version.`);
