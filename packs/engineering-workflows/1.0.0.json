@@ -26,6 +26,10 @@
     {
       "kind": "skill",
       "path": "skills/dependency-maintenance"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/project-bootstrap"
     }
   ]
 }

@@ -11,3 +11,5 @@ description: Choose between an existing implementation, supported platform or fr
 4. Choose the smallest implementation that meets the listed requirements. For a material departure from the selected stack or design, state the missing capability and the impact of changing ownership before making that choice.
 
 For example, an app can use its configured storage service for object transfer while keeping upload authorization in the application. A custom adapter needs a missing responsibility that the selected framework service actually cannot supply.
+
+For a replacement safeguard or speculative protection, show the concrete failure, evidence, likelihood, existing protection, added cost and smallest option. Fix routine corrections within the approved scope.

@@ -5,6 +5,13 @@ description: Run or assess project checks and preserve their actual process stat
 
 # Verify the actual result
 
-Use the project's required checks and identify the scenario each check covers. Run each checker directly or capture its complete output and original exit status. Filter or summarize the captured output after the check finishes. Avoid piping live checker output to a display filter, including with `pipefail` enabled.
+Apply `agent-workflow`'s verification policy. If a long log needs summarizing, capture it and preserve the checker's original exit status.
+
+```sh
+status=0
+project-check > .check.log 2>&1 || status=$?
+tail -n 20 .check.log
+exit "$status"
+```
 
 Report the executed command, result and material omissions. A timeout, truncated run or failure before checks start needs its own explanation. Where an E2E artifact helps, record the fixture, command, revision and observed outcome. Share only evidence appropriate for the audience and keep sensitive data out of attached artifacts.

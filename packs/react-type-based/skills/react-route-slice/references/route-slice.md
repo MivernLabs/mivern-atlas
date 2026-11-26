@@ -27,6 +27,7 @@ export function useRunList(scope: RunListScope, after: string | null) {
   const active = scope.view === "active"
   const { data, previousData, error, loading, refetch } = useQuery(runsQuery, {
     variables: { ...toRunVariables(scope), after },
+    notifyOnNetworkStatusChange: true,
     pollInterval: active ? 3000 : 0,
     skipPollAttempt: () => document.hidden,
   })
@@ -43,13 +44,20 @@ export function useRunList(scope: RunListScope, after: string | null) {
 
 ```tsx
 // pages/runs/runs-page.tsx — composes; does not fetch
-export function RunsPage({ scope, after }: RunsRouteProps) {
+export function RunsPage(props: RunsRouteProps) {
+  const { identityKey, scope, after } = props
+  const queryScope = JSON.stringify([identityKey, toRunVariables(scope), after])
+  return <ScopedRunsPage key={queryScope} {...props} />
+}
+
+function ScopedRunsPage({ scope, after }: RunsRouteProps) {
   const runs = useRunList(scope, after)
   if (runs.initialLoading) return <RunTableSkeleton />
   if (runs.error && !runs.page) return <LoadError onRetry={runs.refresh} />
   return (
     <>
       <RunFilters scope={scope} />
+      {runs.error && <LoadError onRetry={runs.refresh} />}
       <RunTable rows={runs.page?.nodes ?? []} refreshing={runs.refreshing} />
       {runs.page?.pageInfo.hasNextPage && <NextPageLink after={runs.page.pageInfo.endCursor} />}
     </>
@@ -57,7 +65,7 @@ export function RunsPage({ scope, after }: RunsRouteProps) {
 }
 ```
 
-The hook keeps the last page visible during a background refresh, so polling does not blank the table. Polling uses the library's own interval and hidden-tab skip. An effect is not needed for either.
+The keyed page resets Apollo hook state when identity or query variables change, before it can reuse `previousData`. Use plain query variables in a stable order for the key. The example assumes an immutable identity key for the active session. On identity change, the auth boundary clears the private client cache before mounting the next private session. In the same scope, keep the last page visible during refresh and show a retryable error if the refresh fails. The library owns the polling interval and hidden-tab skip.
 
 ## Avoid
 
@@ -86,14 +94,14 @@ Also avoid:
 - A 300-line page that mixes transport, state and markup, or a router file containing inline UI.
 - Replacing the client or remounting private views on focus or visibility. When identity changes, clear private caches deliberately instead.
 
-An effect may subscribe to a browser event and invalidate or refetch through the library. It must not become a second data layer.
+Use the `remote-data-ownership` skill for browser event subscriptions and server-data invalidation.
 
 ## Verification scenarios
 
 - Render the page with a pending first response. Expect the skeleton, then rows.
 - Trigger a background refresh. Expect existing rows to stay visible with a refresh indicator.
-- Return a failure with and without previous data. Expect a retryable error, and keep earlier rows when they exist.
+- Fail the initial load and then fail a poll after a successful load. Expect retry in both cases and keep same-scope rows visible after the failed poll.
 - Hide the tab while viewing active runs. Expect polling to pause and resume without a remount.
-- Change identity. Expect private rows to clear before the next account's data appears.
+- Change filters, cursor or identity while prior rows are visible. Expect the old rows to clear before the new scope resolves.
 
 Component tests cover rendering by state. Focus, visibility and identity changes need a real browser before you report them as verified. [Apollo polling](https://www.apollographql.com/docs/react/data/queries#polling), [TanStack Query options](https://tanstack.com/query/v5/docs/framework/react/guides/query-options).

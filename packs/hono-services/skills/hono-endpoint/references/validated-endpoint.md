@@ -12,7 +12,7 @@
 This illustration uses Zod with `@hono/zod-validator`. When the project already has a body reader that enforces limits and maps errors, use that reader with the same schema instead.
 
 ```ts
-// contracts/projects.ts — shared with the client when the project has one
+// contracts/projects.ts. shared with the client when the project has one
 export const createProjectRequest = z.object({
   name: z.string().trim().min(1).max(80),
   visibility: z.enum(["private", "team"]),
@@ -55,7 +55,7 @@ export async function createProject(
 }
 ```
 
-The response type comes from the shared schema, and `satisfies` checks the projection at compile time. The server does not parse its own response, because every field comes from a typed value.
+The response type comes from the shared schema, and `satisfies` checks this projection at compile time. This endpoint uses a typed result. An endpoint can run its own response schema when its contract calls for runtime parsing.
 
 ```ts
 // providers/catalog.ts — upstream JSON is unknown until the adapter decodes it once
@@ -82,7 +82,7 @@ app.post("/projects", async (c) => {
 })
 
 export async function createProject(c: Context, body: unknown) {
-  const input = createProjectRequest.parse(body)        // a second request owner
+  const input = createProjectRequest.parse(body)        // DTO validation belongs in the route, not the operation
   if (typeof input.name !== "string") throw new Error() // re-checks a typed value
   ...
 }
@@ -91,9 +91,9 @@ interface ProjectDto { id: string; name: string; visibility: string } // drifts 
 const toProjectDto = (p: Project): ProjectDto => ({ id: p.id, name: p.name, visibility: p.visibility })
 ```
 
-Also avoid running a schema over a value the code built itself. An HTML parser that extracts a title and URL and computes `rank` from a loop index already knows each field's type. Check for empty extracted fields with a plain condition and return the typed row. A schema there repeats facts that construction established.
+Trust values that typed internal code builds. An HTML parser that extracts a title and URL and computes `rank` from a loop index already knows each field's type. Check for empty extracted fields with a plain condition and return the typed row. A schema there repeats facts that construction established.
 
-Add a byte limit to an upstream read only after an observed failure, with a measured threshold and a named overflow result. Keep request-body limits on the incoming API separate. They protect against untrusted clients and belong to the request reader or to Hono's `bodyLimit` when that meets the project's contract.
+Use Hono `bodyLimit` and schema `.max()` under the native-first size rule in `core`. Use the project's distinct overflow result.
 
 ## Verification scenarios
 
@@ -102,4 +102,4 @@ Add a byte limit to an upstream read only after an observed failure, with a meas
 - Return a name conflict from the store. Expect the mapped status rather than a generic error.
 - Feed the adapter a malformed upstream payload and a payload with a non-HTTP URL. Expect a provider failure for the first and rejection of the second, without failing unrelated results.
 
-Exercise the route through the app's request entrypoint, such as `app.request()`, rather than calling the handler directly. Run the project's required checks. [Hono validation guide](https://hono.dev/docs/guides/validation), [Hono body limit middleware](https://hono.dev/docs/middleware/builtin/body-limit).
+Exercise the route through the app's request entrypoint, such as `app.request()`, rather than calling the handler directly. [Hono validation guide](https://hono.dev/docs/guides/validation), [Hono body limit middleware](https://hono.dev/docs/middleware/builtin/body-limit).

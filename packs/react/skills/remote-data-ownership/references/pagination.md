@@ -53,7 +53,7 @@ useEffect(() => {
 }, [filters, nextCursor])
 ```
 
-This gives a second path ownership of pagination and rendered rows. It also leaves stale-response handling to the effect. An effect for a browser subscription or UI-only observer is different. Have it trigger the existing query action.
+This effect takes over pagination and rendered rows and handles stale responses itself. Keep disabled queries where their enabled state represents a real prerequisite. When a browser subscription or UI-only observer needs a query action, use the action the library provides and document the interaction.
 
 ## Verification scenarios
 
