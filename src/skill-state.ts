@@ -1,10 +1,13 @@
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { lstatSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { guidanceDigest, readCachedPack, writeCachedPack } from "./lock.ts";
 import { isResourcePath } from "./descriptor.ts";
+import { replaceFile } from "./files.ts";
+import { isHostId, type Scope } from "./host-targets.ts";
+import type { HostId } from "./hosts.ts";
 
-export type SkillHost = "codex" | "claude";
-export type SkillScope = "project" | "user";
+export type SkillHost = HostId;
+export type SkillScope = Scope;
 export type SkillFile = { path: string; bytes: Uint8Array; executable: boolean };
 export type Skill = { files: SkillFile[]; source: string; revision?: string };
 export type SkillSelection = { request: string; hosts: SkillHost[]; ref?: string; path?: string; name?: string; from?: string };
@@ -45,7 +48,7 @@ function optionalText(value: unknown) {
 function selection(value: unknown): value is SkillSelection {
   return record(value) && Object.keys(value).every((key) => ["request", "hosts", "ref", "path", "name", "from"].includes(key)) &&
     typeof value.request === "string" && Boolean(value.request) &&
-    Array.isArray(value.hosts) && value.hosts.length > 0 && value.hosts.every((host) => host === "codex" || host === "claude") &&
+    Array.isArray(value.hosts) && value.hosts.length > 0 && value.hosts.every(isHostId) &&
     optionalText(value.ref) && optionalText(value.path) && optionalText(value.name) && optionalText(value.from);
 }
 
@@ -62,14 +65,7 @@ export function selectionDigest({ request, ref, path, name, from }: SkillSelecti
 
 function writeJson(path: string, key: string, items: Record<string, unknown>) {
   const sorted = Object.fromEntries(Object.keys(items).sort().map((name) => [name, items[name]]));
-  const directory = mkdtempSync(join(dirname(path), ".atlas-write-"));
-  try {
-    const file = join(directory, "new");
-    writeFileSync(file, JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + "\n");
-    renameSync(file, path);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  replaceFile(path, JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + "\n");
 }
 
 export class SkillState {

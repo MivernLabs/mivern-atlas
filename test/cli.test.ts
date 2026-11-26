@@ -28,8 +28,8 @@ test("selects every bundled pack and renders each one in the generated guidance"
   const names = bundledDescriptors.map(({ descriptor }) => descriptor.name);
   expect(run(cwd, "init").code).toBe(0);
   for (const name of names) expect(run(cwd, "add", name).code).toBe(0);
-  const generated = readFileSync(join(cwd, ".atlas/AGENTS.md"), "utf8");
-  for (const name of names) expect(generated).toContain(`<!-- ${name}@1.0.0 -->`);
+  const generated = readFileSync(join(cwd, "AGENTS.md"), "utf8");
+  for (const name of names) expect(generated).toContain(`<!-- pack: ${name}@1.0.0 -->`);
   expect(run(cwd, "doctor").code).toBe(0);
 });
 
@@ -39,9 +39,9 @@ test("initializes, adds a pack, and deterministically restores guidance from pin
   expect(run(cwd, "add", "react").code).toBe(0);
   const manifest = JSON.parse(readFileSync(join(cwd, "atlas.json"), "utf8"));
   expect(manifest.packs).toEqual({ core: "1.0.0", react: "1.0.0" });
-  const target = join(cwd, ".atlas/AGENTS.md");
+  const target = join(cwd, "AGENTS.md");
   const generated = readFileSync(target, "utf8");
-  expect(generated).toContain("<!-- react@1.0.0 -->");
+  expect(generated).toContain("<!-- pack: react@1.0.0 -->");
   rmSync(target);
   expect(run(cwd, "doctor", "--json").code).toBe(1);
   expect(run(cwd, "sync").code).toBe(0);
@@ -53,17 +53,16 @@ test("initializes, adds a pack, and deterministically restores guidance from pin
 test("preserves authored instructions and detects local edits before changing pins", () => {
   const cwd = fixture();
   const authored = join(cwd, "AGENTS.md");
-  const guide = join(cwd, ".atlas/AGENTS.md");
   const manifest = join(cwd, "atlas.json");
   writeFileSync(authored, "# Local policy\n");
   expect(run(cwd, "init").code).toBe(0);
-  expect(readFileSync(authored, "utf8")).toBe("# Local policy\n");
-  expect(run(cwd, "doctor").stdout).toContain("Add a Markdown link");
+  expect(readFileSync(authored, "utf8")).toStartWith("# Local policy\n\n<!-- atlas:begin");
+  expect(run(cwd, "doctor").code).toBe(0);
   const before = readFileSync(manifest, "utf8");
-  writeFileSync(guide, readFileSync(guide, "utf8") + "\nA local change.\n");
-  expect(run(cwd, "add", "react").stderr).toContain("local edits");
+  writeFileSync(authored, readFileSync(authored, "utf8").replace("<!-- atlas:end -->", "A local change.\n<!-- atlas:end -->"));
+  expect(run(cwd, "add", "react").stderr).toContain("The Atlas section in AGENTS.md was edited.");
   expect(readFileSync(manifest, "utf8")).toBe(before);
-  expect(readFileSync(guide, "utf8")).toContain("A local change.");
+  expect(readFileSync(authored, "utf8")).toContain("A local change.");
 });
 
 test("rejects an unavailable pin without silently downgrading it", () => {
@@ -87,11 +86,11 @@ test("rejects a symlink as the Atlas directory", () => {
 test("accepts CRLF conversion of managed guidance", () => {
   const cwd = fixture();
   expect(run(cwd, "init").code).toBe(0);
-  const path = join(cwd, ".atlas/AGENTS.md");
+  const path = join(cwd, "AGENTS.md");
   writeFileSync(path, readFileSync(path, "utf8").replaceAll("\n", "\r\n"));
   expect(run(cwd, "doctor").code).toBe(0);
   expect(run(cwd, "add", "react").code).toBe(0);
-  expect(readFileSync(path, "utf8")).toContain("<!-- react@1.0.0 -->");
+  expect(readFileSync(path, "utf8")).toContain("<!-- pack: react@1.0.0 -->");
 });
 
 test("refuses an unsupported manifest field without stripping it", () => {
@@ -128,6 +127,7 @@ test("doctor preserves structured output for broken project paths", () => {
   expect(diagnostics.map(({ ok, file }: { ok: boolean; file: string }) => ({ ok, file }))).toEqual([
     { ok: false, file: ".atlas" },
     { ok: false, file: "AGENTS.md" },
+    { ok: false, file: "CLAUDE.md" },
   ]);
 });
 
@@ -144,7 +144,7 @@ test("supports the legacy manifest and preserves pins after moving it to the roo
   renameSync(legacy, root);
   expect(run(cwd, "sync").code).toBe(0);
   expect(readFileSync(root, "utf8")).toBe(pins);
-  expect(readFileSync(join(cwd, ".atlas/AGENTS.md"), "utf8")).toContain("Generated from atlas.json.");
+  expect(readFileSync(join(cwd, "AGENTS.md"), "utf8")).toContain("the packs pinned in atlas.json.");
   expect(run(cwd, "doctor").code).toBe(0);
 });
 
@@ -170,7 +170,7 @@ test("two projects share a local catalog with independent pins and authored inst
   function initProject(name: string) {
     const cwd = join(workspace, name);
     mkdirSync(cwd);
-    const authored = `# ${name}\n\n[Atlas](.atlas/AGENTS.md)\n`;
+    const authored = `# ${name}\n`;
     writeFileSync(join(cwd, "AGENTS.md"), authored);
     expect(run(cwd, "init").code).toBe(0);
     const manifest = join(cwd, "atlas.json");
@@ -188,8 +188,8 @@ test("two projects share a local catalog with independent pins and authored inst
   for (const [project, version] of [[first, "2.0.0"], [second, "1.0.0"]] as const) {
     const config = JSON.parse(readFileSync(project.manifest, "utf8"));
     expect(config.packs["team/review"]).toMatchObject({ version, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
-    expect(readFileSync(join(project.cwd, ".atlas/AGENTS.md"), "utf8")).toContain(`team/review@${version}`);
-    expect(readFileSync(join(project.cwd, "AGENTS.md"), "utf8")).toBe(project.authored);
+    expect(readFileSync(join(project.cwd, "AGENTS.md"), "utf8")).toContain(`team/review@${version}`);
+    expect(readFileSync(join(project.cwd, "AGENTS.md"), "utf8")).toStartWith(project.authored + "\n<!-- atlas:begin");
     expect(run(project.cwd, "doctor", "--json").code).toBe(0);
   }
 
@@ -210,10 +210,11 @@ test("doctor explains lock recovery and distinguishes edited output from stale o
   expect(blocked.code).toBe(1);
   expect(blocked.stdout).toContain("confirm no Atlas process is writing");
   rmSync(lock, { recursive: true });
-  writeFileSync(join(cwd, ".atlas/AGENTS.md"), "# Authored changes\n");
+  const guidance = join(cwd, "AGENTS.md");
+  writeFileSync(guidance, readFileSync(guidance, "utf8").replace("<!-- atlas:end -->", "# Authored changes\n<!-- atlas:end -->"));
   const edited = run(cwd, "doctor");
   expect(edited.code).toBe(1);
-  expect(edited.stdout).toContain("Move it to a backup path");
+  expect(edited.stdout).toContain("Move those edits into .atlas/rules/*.md");
 });
 
 test("resolves symlinked local pack directories and version files while checking pins", () => {
@@ -293,7 +294,7 @@ test("installs a local descriptor directly or through its named source", () => {
   expect(run(cwd, "add", "./handbook/review/1.0.0.json").code).toBe(0);
   const lock = JSON.parse(readFileSync(join(cwd, "atlas.lock.json"), "utf8"));
   expect(lock.packs["team/review"]).toMatchObject({ version: "1.0.0", source: "path:handbook" });
-  expect(readFileSync(join(cwd, ".atlas/AGENTS.md"), "utf8")).toContain("Use the reviewed flow");
+  expect(readFileSync(join(cwd, "AGENTS.md"), "utf8")).toContain("Use the reviewed flow");
   expect(readFileSync(join(cwd, ".atlas/cache/.gitignore"), "utf8")).toBe("*\n");
   writeFileSync(content, "# Edited behind an existing version\n");
   expect(run(cwd, "sync").stderr).toContain("changed");
@@ -338,7 +339,7 @@ test("locks a GitHub pack to the resolved commit and reproduces it without netwo
   const added = github(false, "add", "team/review@1.0.0");
   expect(added.stderr.toString()).toBe("");
   expect(added.exitCode).toBe(0);
-  const target = join(cwd, ".atlas/AGENTS.md");
+  const target = join(cwd, "AGENTS.md");
   const output = readFileSync(target, "utf8");
   const lock = JSON.parse(readFileSync(join(cwd, "atlas.lock.json"), "utf8"));
   expect(lock.packs["team/review"]).toMatchObject({ version: "1.0.0", source: "github:example/handbook:packs", commit: sha });

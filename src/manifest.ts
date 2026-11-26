@@ -4,11 +4,13 @@ import { resolvePack, type Pack } from "./catalog.ts";
 import { materializeDescriptor, parseDescriptor } from "./descriptor.ts";
 import { listGithubDirectory, readGithubText, type GithubSource } from "./github.ts";
 import { guidanceDigest, readCachedPack, type LockedPack } from "./lock.ts";
+import { isHostId } from "./host-targets.ts";
+import type { HostId } from "./hosts.ts";
 
 export type SourceSpec = string | GithubSource;
 type SourcePaths = Record<string, SourceSpec>;
 export type Pin = string | { version: string; sha256: string };
-export type Manifest = { schema: 1; sources?: SourcePaths; packs: Record<string, Pin> };
+export type Manifest = { schema: 1; sources?: SourcePaths; hosts?: HostId[]; packs: Record<string, Pin> };
 const segment = "[a-z][a-z0-9-]*";
 const identifier = new RegExp(`^${segment}$`);
 const qualified = new RegExp(`^(${segment})/(${segment})$`);
@@ -54,11 +56,15 @@ export function parseManifest(raw: string, label: string): Manifest {
   if (!record(value) || value.schema !== 1 || !record(value.packs)) {
     throw new Error(`${label} must have schema 1 and a packs object.`);
   }
-  const unsupported = Object.keys(value).find((key) => !["schema", "packs", "sources"].includes(key));
+  const unsupported = Object.keys(value).find((key) => !["schema", "packs", "sources", "hosts"].includes(key));
   if (unsupported !== undefined) {
     throw new Error(`Unsupported manifest field "${unsupported}". Check ${label} or use a compatible Atlas build.`);
   }
 
+  const hosts = value.hosts;
+  if (hosts !== undefined && (!Array.isArray(hosts) || !hosts.every(isHostId))) {
+    throw new Error(`Expected hosts to be an array of Atlas host IDs in ${label}. Run atlas hosts for the supported IDs.`);
+  }
   let sources: SourcePaths | undefined;
   if (Object.hasOwn(value, "sources")) {
     if (!record(value.sources)) throw new Error(`Expected a sources object in ${label}.`);
@@ -86,7 +92,7 @@ export function parseManifest(raw: string, label: string): Manifest {
       throw new Error(`Invalid pack pin in ${label}: ${name}.`);
     }
   }
-  return { schema: 1, ...(sources === undefined ? {} : { sources }), packs: Object.fromEntries(pins) };
+  return { schema: 1, ...(sources === undefined ? {} : { sources }), ...(hosts === undefined ? {} : { hosts }), packs: Object.fromEntries(pins) };
 }
 
 export function isLocalSourcePath(path: string) {

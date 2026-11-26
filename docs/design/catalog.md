@@ -21,11 +21,11 @@ All packs are optional beyond the initial `core` selection created by `atlas ini
 | `ml-experiments` | Experiment reproducibility, data and evaluation integrity, large data and remote jobs | |
 | `engineering-workflows` | Short always-read pointer to the procedures | `native-facility-selection`, `boundary-validation`, `review-engineering-complexity`, `verify-change-evidence`, `dependency-maintenance` |
 
-Language and layout packs describe Mivern house conventions. Choose the actual stack before adding a profile. A project's `AGENTS.md` can replace a pack rule by naming it and stating the replacement.
+Language and layout packs describe Mivern house conventions. Choose the actual stack before adding a profile. A project's authored files in `.atlas/rules/` can replace a pack rule by naming it and stating the replacement.
 
 ## Selections for existing projects
 
-These selections cover the reusable guidance in each project's current `AGENTS.md`. What remains in that file is project-specific: its documents, workspace layout, exact commands, runtime pins, privacy and product policy, commit authority, review thresholds and model defaults.
+These selections cover the reusable guidance in each project's current `AGENTS.md`. The project-specific decisions belong in `.atlas/rules/`: its documents, workspace layout, exact commands, runtime pins, privacy and product policy, commit authority, review thresholds and model defaults.
 
 | Project | Packs |
 |---|---|

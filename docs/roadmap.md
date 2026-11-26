@@ -51,26 +51,11 @@ Prove this slice with one local catalog, one GitHub source pinned by commit, and
 
 ## 2. Install guidance and skills at project or user scope
 
-The CLI now records and restores selected skills from packs, local directories and pinned GitHub sources. It records ownership at each destination and preserves conflicting files. The remaining work in this stage is user instruction profiles and host discovery verification.
+Implemented. Projects and users have separate guidance manifests, pack locks, and skill selections. Atlas renders a managed section into root `AGENTS.md` for projects and each targeted host's global instruction file for personal profiles. The host registry records instruction paths, detection signals, skill directories, and compatibility notes. Project skills default to all hosts. Personal skills default to detected hosts. See the [host matrix](design/hosts.md).
 
-Give projects and users separate manifests and locks. A project install changes only that project. A user install changes the selected user's host directories. Project output in CI remains independent of a developer's personal profile. Session explanations can show both. Model routing follows explicit task choice, personal choice, then project default. Project review requirements remain visible even when the user has fewer models available.
+Skill installs copy the complete folder, record source and output ownership, adopt identical unmanaged copies, and report conflicts for edited or differing files. The CLI preserves references and assets, validates resource paths, and does not execute skill scripts during installation.
 
-Use host adapters for Codex and Claude Code. Their documented default skill locations are below. Offer explicit destination overrides for custom hosts and homes. [Host skill locations](https://developers.openai.com/api/reference/cli)
-
-| Host | Project skills | User skills |
-|---|---|---|
-| Codex | `.agents/skills/` | `~/.agents/skills/` |
-| Claude Code | `.claude/skills/` | `~/.claude/skills/` |
-
-```text
-atlas skill add team/remote-data-ownership --scope project --host codex --host claude
-atlas skill add ./skills/review --scope user --host codex
-atlas sync --scope project --dry-run
-```
-
-Atlas installs the complete skill folder and records its source revision and output ownership. A sync can replace a matching managed copy. A user-authored or modified copy needs a conflict report. Install only into the requested scope and host, preserve references and assets, validate archive paths, and never execute a skill's scripts during installation. Verify actual discovery in a fresh session before calling a host adapter supported.
-
-Use the Murmot pagination pilot to test the project adapter and a temporary home to test the user adapter. Exercise both with the same pack lock. Confirm separate local instructions survive and the React skill respects Murmot's query library.
+Fresh-session verification remains open for each host. Test project and user profile discovery independently, including instruction precedence, duplicate handling, and the React skill's behavior in the Murmot pagination pilot.
 
 ## 3. Release reproducible builds
 

@@ -1,16 +1,20 @@
 import { parseArgs } from "node:util";
 import { Project } from "./project.ts";
-import { installSkill, prepareSkillSync, type SkillHost } from "./skills.ts";
+import { installSkill, prepareSkillSync } from "./skills.ts";
+import { isHostId, listHosts } from "./host-targets.ts";
 import { version } from "../package.json";
 
+const profileOptions = "[--scope <project|user>] [--home <dir>]";
+
 const commands = [
-  { name: "init", usage: "init", description: "Set up Atlas in the current directory" },
-  { name: "add", usage: "add <pack>", description: "Select a bundled or sourced pack, optionally at @version, or a local descriptor" },
+  { name: "init", usage: `init ${profileOptions}`, description: "Set up project or personal guidance" },
+  { name: "add", usage: `add <pack> ${profileOptions}`, description: "Select a bundled or sourced pack, optionally at @version, or a local descriptor" },
   { name: "source", usage: "source add <alias> <path-or-repo> [--ref <revision>] [--path <dir>]", description: "Register a local catalog or a GitHub catalog pinned to a commit" },
-  { name: "sync", usage: "sync [--scope <project|user>] [--offline] [--dry-run]", description: "Restore guidance and skills from pinned content" },
-  { name: "update", usage: "update", description: "Advance pins to the latest available pack versions" },
-  { name: "doctor", usage: "doctor [--json]", description: "Check pins, generated guidance and the root link" },
-  { name: "skill", usage: "skill add <source> --scope <project|user> --host <codex|claude> [--dry-run]", description: "Install a skill from a pack, local directory or GitHub" },
+  { name: "sync", usage: `sync ${profileOptions} [--offline] [--dry-run]`, description: "Restore guidance and skills from pinned content" },
+  { name: "update", usage: `update ${profileOptions}`, description: "Advance pins to the latest available pack versions" },
+  { name: "doctor", usage: `doctor ${profileOptions} [--json]`, description: "Check pins, managed guidance and skill duplicates" },
+  { name: "hosts", usage: `hosts ${profileOptions} [--json]`, description: "List host detection, instruction paths and skill destinations" },
+  { name: "skill", usage: `skill add <source> ${profileOptions} [--host <id|all>] [--dry-run]`, description: "Install a skill from a pack, local directory or GitHub" },
 ] as const;
 
 function printHelp(command?: (typeof commands)[number]) {
@@ -18,7 +22,7 @@ function printHelp(command?: (typeof commands)[number]) {
   if (command) {
     console.log(`Usage: atlas ${command.usage}\n\n${command.description}`);
     if (command.name === "add") console.log("\nExamples:\n  atlas add react@1.0.0\n  atlas add team/review\n  atlas add ./packs/react/1.0.0.json");
-    if (command.name === "skill") console.log("\nOptions: repeat --host to install into both hosts. Use --name for a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.1.0 --scope project --host codex --host claude");
+    if (command.name === "skill") console.log("\nOptions: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to detected hosts. Run atlas hosts for supported IDs. Use --name for a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude");
     return;
   }
   console.log("Usage: atlas <command> [options]\n");
@@ -62,9 +66,8 @@ async function main() {
     usageError(`Unknown command "${name}".`);
     return;
   }
-  if (values.json && command?.name !== "doctor") {
-    usageError("--json is supported by atlas doctor.", command);
-    return;
+  if (values.json && command?.name !== "doctor" && command?.name !== "hosts") {
+    return usageError("--json is supported by atlas doctor and atlas hosts.", command);
   }
   if (values.offline && command?.name !== "sync") return usageError("--offline is supported by atlas sync.", command);
   if ((values.ref !== undefined || values.path !== undefined) && command?.name !== "source" && command?.name !== "skill") {
@@ -73,8 +76,11 @@ async function main() {
   if ((values.host !== undefined || values.name !== undefined) && command?.name !== "skill") {
     return usageError("--host and --name are supported by atlas skill add.", command);
   }
-  if ((values.scope !== undefined || values["dry-run"] || values.home !== undefined) && command?.name !== "skill" && command?.name !== "sync") {
-    return usageError("--scope, --dry-run and --home are supported by atlas sync and atlas skill add.", command);
+  if (values["dry-run"] && command?.name !== "skill" && command?.name !== "sync") {
+    return usageError("--dry-run is supported by atlas sync and atlas skill add.", command);
+  }
+  if ((values.scope !== undefined || values.home !== undefined) && (!command || command.name === "source")) {
+    return usageError("--scope and --home apply to project and user profile commands.", command);
   }
   if (values.help || !command) {
     printHelp(command);
@@ -84,7 +90,12 @@ async function main() {
     usageError(`Usage: atlas ${command.usage}.`, command);
     return;
   }
-  const project = new Project(process.cwd());
+  const scope = values.scope ?? "project";
+  if (scope !== "project" && scope !== "user") return usageError("Pass --scope project or --scope user.", command);
+  if (values.home !== undefined && scope !== "user" && command.name !== "hosts") {
+    return usageError("--home requires --scope user except when listing hosts.", command);
+  }
+  const project = new Project(process.cwd(), scope, values.home);
   switch (command.name) {
     case "init":
       console.log(await project.init());
@@ -97,24 +108,31 @@ async function main() {
       if (pack !== "add" || alias === undefined || target === undefined) return usageError("Expected source add.", command);
       console.log(await project.addSource(alias, target, values.ref, values.path));
       return;
+    case "hosts": {
+      const hosts = listHosts(scope, values.home);
+      if (values.json) console.log(JSON.stringify(hosts, null, 2));
+      else for (const host of hosts) {
+        console.log(`${host.id} (${host.name}, ${host.detected ? "detected" : "not detected"})\n  Instructions: ${host.instructionFile ?? "Unavailable"}\n  Skills: ${host.skillDirectory ?? "No destination selected"}\n  ${host.notes}\n  ${host.docs.join(" ")}`);
+      }
+      return;
+    }
     case "skill": {
       if (pack !== "add" || alias === undefined) return usageError("Expected skill add.", command);
-      const scope = values.scope;
-      if (scope !== "user" && scope !== "project") return usageError("Pass --scope project or --scope user.", command);
-      if (values.home !== undefined && scope !== "user") return usageError("--home requires --scope user.", command);
-      const hosts = values.host?.filter((host): host is SkillHost => host === "codex" || host === "claude") ?? [];
-      if (hosts.length === 0 || hosts.length !== values.host?.length) return usageError("Pass --host codex or --host claude.", command);
+      const requested = values.host ?? [];
+      if (!requested.every((host) => host === "all" || isHostId(host))) {
+        return usageError("Pass --host with a supported host ID or all. Run atlas hosts for the IDs.", command);
+      }
+      const hosts = requested.includes("all") ? "all" : values.host?.filter(isHostId);
       console.log(await installSkill(process.cwd(), alias, {
         scope, hosts, dryRun: values["dry-run"], name: values.name, ref: values.ref, path: values.path, home: values.home,
       }));
       return;
     }
     case "sync": {
-      const scope = values.scope ?? "project";
-      if (scope !== "project" && scope !== "user") return usageError("Pass --scope project or --scope user.", command);
-      if (values.home !== undefined && scope !== "user") return usageError("--home requires --scope user.", command);
       const skills = await prepareSkillSync(process.cwd(), scope, values.home, values.offline);
-      const guidance = scope === "project" ? await project.sync(values.offline, values["dry-run"]) : "";
+      // Personal skill selections also work without a user guidance profile.
+      const guidance = scope === "project" || project.hasManifest()
+        ? await project.sync(values.offline, values["dry-run"]) : "";
       if (!values["dry-run"]) skills.apply();
       console.log([guidance, skills.summary].filter(Boolean).join("\n") || "No user skills selected.");
       return;
@@ -125,7 +143,7 @@ async function main() {
     case "doctor": {
       const diagnostics = await project.doctor();
       if (values.json) console.log(JSON.stringify(diagnostics, null, 2));
-      else for (const item of diagnostics) console.log(`${item.ok ? "OK" : "FAIL"} ${item.file}: ${item.message}`);
+      else for (const item of diagnostics) console.log(`${item.level.toUpperCase()} ${item.file}: ${item.message}`);
       process.exitCode = diagnostics.some((item) => !item.ok) ? 1 : 0;
       return;
     }

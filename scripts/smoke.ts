@@ -42,9 +42,9 @@ try {
   success("update");
   const diagnostics = JSON.parse(success("doctor", "--json"));
   assert.ok(diagnostics.length > 0 && diagnostics.every((item: { ok: boolean }) => item.ok));
-  assert.match(readFileSync(join(project, ".atlas/AGENTS.md"), "utf8"), /react@1\.0\.0/);
-  success("skill", "add", "react@1.0.0", "--scope", "project", "--host", "codex", "--host", "claude");
-  for (const host of [".agents", ".claude"]) {
+  assert.match(readFileSync(join(project, "AGENTS.md"), "utf8"), /react@1\.0\.0/);
+  success("skill", "add", "react@1.0.0");
+  for (const host of [".agents", ".claude", ".kiro"]) {
     const installed = join(project, host, "skills", "remote-data-ownership");
     assert.match(readFileSync(join(installed, "SKILL.md"), "utf8"), /name: remote-data-ownership/);
     assert.match(readFileSync(join(installed, "references", "pagination.md"), "utf8"), /cancelRefetch: false/);
@@ -53,7 +53,15 @@ try {
   assert.match(success("sync", "--offline", "--dry-run"), /install:/);
   success("sync", "--offline");
   assert.match(readFileSync(join(project, ".claude", "skills", "remote-data-ownership", "SKILL.md"), "utf8"), /name: remote-data-ownership/);
-  assert.match(readFileSync(join(project, ".atlas/AGENTS.md"), "utf8"), /team\/review@1\.0\.0/);
+  assert.match(readFileSync(join(project, "AGENTS.md"), "utf8"), /team\/review@1\.0\.0/);
+  const home = join(temporary, "home");
+  mkdirSync(join(home, ".codex"), { recursive: true });
+  const user = ["--scope", "user", "--home", home];
+  success("init", ...user);
+  assert.match(readFileSync(join(home, ".codex", "AGENTS.md"), "utf8"), /<!-- pack: core@1\.0\.0 -->/);
+  assert.match(readFileSync(join(home, ".codex", "config.toml"), "utf8"), /^project_doc_max_bytes = 65536/m);
+  assert.match(success("hosts", ...user, "--json"), /"id": "codex"/);
+  success("doctor", ...user);
   writeFileSync(join(pack, "1.0.0.md"), "# Unexpected edit\n");
   const changed = run("doctor", "--json");
   assert.equal(changed.exitCode, 1);

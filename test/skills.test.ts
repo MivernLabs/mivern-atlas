@@ -15,7 +15,7 @@ function fixture() {
 }
 
 function run(cwd: string, ...args: string[]) {
-  const result = Bun.spawnSync([process.execPath, cli, ...args], { cwd });
+  const result = Bun.spawnSync([process.execPath, cli, ...args], { cwd, env: { ...process.env, PATH: "", CODEX_HOME: "" } });
   return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
 }
 
@@ -54,6 +54,66 @@ test("copies an entire skill without running scripts and leaves an unselected sc
     if (process.platform !== "win32") expect(statSync(join(installed, "scripts", "verify")).mode & 0o111).toBe(0o111);
   }
   expect(run(cwd, ...options).stdout).toContain("current:");
+});
+
+test("adopts an identical unmanaged copy without rewriting its resources", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  const home = fixture();
+  const base = join(home, ".claude", "skills");
+  mkdirSync(base, { recursive: true });
+  const installed = localSkill(base);
+  const original = statSync(join(installed, "SKILL.md"));
+  const args = ["skill", "add", "./review-check", "--scope", "user", "--home", home, "--host", "claude"];
+  expect(run(cwd, ...args, "--dry-run").stdout).toContain("adopt:");
+  expect(existsSync(join(installed, ".atlas-skill.json"))).toBe(false);
+  expect(run(cwd, ...args).stdout).toContain("adopt:");
+  expect(statSync(join(installed, "SKILL.md")).ino).toBe(original.ino);
+  expect(readFileSync(join(installed, ".atlas-skill.json"), "utf8")).toContain('"source":');
+  expect(run(cwd, ...args).stdout).toContain("current:");
+});
+
+test("default project installs use the covering set and warn about duplicates", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  const installed = run(cwd, "skill", "add", "./review-check");
+  expect(installed.code).toBe(0);
+  expect(installed.stdout.trim().split("\n")).toHaveLength(3);
+  for (const dir of [".agents", ".claude", ".kiro"]) {
+    expect(existsSync(join(cwd, dir, "skills", "review-check", "SKILL.md"))).toBe(true);
+  }
+  const explicit = run(cwd, "skill", "add", "./review-check", "--host", "all");
+  expect(explicit.code).toBe(0);
+  expect(explicit.stdout.trim().split("\n").every((line) => line.startsWith("current:"))).toBe(true);
+  const doctor = run(cwd, "doctor");
+  expect(doctor.code).toBe(0);
+  expect(doctor.stdout).toMatch(/WARN .*Cursor can read duplicate copies of skill "review-check"/);
+  expect(doctor.stdout).toMatch(/WARN .*Copilot can read duplicate copies/);
+  expect(doctor.stdout).toMatch(/WARN .*Goose can read duplicate copies/);
+  expect(doctor.stdout).toMatch(/WARN .*Muse Code can read duplicate copies/);
+});
+
+test("defaults user skills to detected hosts and reports legacy Codex duplicates", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  const home = fixture();
+  const legacy = join(home, ".codex", "skills");
+  mkdirSync(legacy, { recursive: true });
+  mkdirSync(join(home, ".kiro"));
+  localSkill(legacy);
+  const scope = ["--scope", "user", "--home", home];
+  expect(run(cwd, "init", ...scope).code).toBe(0);
+  const result = run(cwd, "skill", "add", "./review-check", ...scope);
+  expect(result.code).toBe(0);
+  expect(result.stdout.trim().split("\n")).toHaveLength(2);
+  expect(result.stdout).toContain(join(".agents", "skills"));
+  expect(result.stdout).toContain(join(".kiro", "skills"));
+  const doctor = run(cwd, "doctor", ...scope, "--json");
+  expect(doctor.code).toBe(0);
+  expect(JSON.parse(doctor.stdout)).toContainEqual(expect.objectContaining({
+    ok: true, level: "warn", message: expect.stringContaining('Codex can read duplicate copies of skill "review-check"'),
+  }));
 });
 
 test("preflights both hosts and preserves unmanaged copies and local edits", () => {

@@ -1,0 +1,49 @@
+import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { allHosts, coverSkillDirs } from "../src/host-targets.ts";
+
+test("uses the fewest skill directories and prefers shared directories", () => {
+  expect(coverSkillDirs(allHosts, "project")).toEqual([".agents/skills", ".claude/skills", ".kiro/skills"]);
+  expect(coverSkillDirs(["codex", "claude"], "project")).toEqual([".agents/skills", ".claude/skills"]);
+  expect(coverSkillDirs(["claude", "opencode"], "project")).toEqual([".claude/skills"]);
+  expect(coverSkillDirs(["opencode", "amp"], "user")).toEqual([".agents/skills"]);
+  expect(coverSkillDirs(["antigravity", "gemini"], "user")).toEqual([".agents/skills", ".gemini/config/skills"]);
+  expect(coverSkillDirs([], "user")).toEqual([]);
+});
+
+test("hosts JSON reports all registry entries using the given home and PATH", () => {
+  const home = mkdtempSync(join(tmpdir(), "atlas-hosts-"));
+  try {
+    const bin = join(home, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "opencode"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    mkdirSync(join(home, ".claude"));
+    mkdirSync(join(home, ".gemini")); // This alone detects neither Gemini CLI nor Antigravity.
+    const cli = join(import.meta.dir, "..", "src", "cli.ts");
+    const list = (scope: string) => Bun.spawnSync([process.execPath, cli, "hosts", "--scope", scope, "--home", home, "--json"], {
+      cwd: home, env: { ...process.env, PATH: bin, CODEX_HOME: "" },
+    });
+    const user = list("user");
+    expect(user.exitCode).toBe(0);
+    expect(user.stderr.toString()).toBe("");
+    const items = JSON.parse(user.stdout.toString());
+    expect(items.map(({ id }: { id: string }) => id)).toEqual(allHosts);
+    expect(items.filter(({ detected }: { detected: boolean }) => detected)).toEqual([
+      expect.objectContaining({ id: "claude", instructionFile: join(home, ".claude", "CLAUDE.md"), skillDirectory: ".claude/skills" }),
+      expect.objectContaining({ id: "opencode", instructionFile: join(home, ".config", "opencode", "AGENTS.md"), skillDirectory: ".claude/skills" }),
+    ]);
+    expect(items).toContainEqual(expect.objectContaining({
+      id: "cursor", detected: false, instructionFile: null, skillDirectory: null, checked: "2026-11-25",
+      notes: expect.any(String), docs: expect.arrayContaining([expect.stringMatching(/^https:\/\//)]),
+    }));
+    const project = list("project");
+    expect(project.exitCode).toBe(0);
+    expect(JSON.parse(project.stdout.toString())).toContainEqual(expect.objectContaining({
+      id: "kiro", detected: false, instructionFile: "AGENTS.md", skillDirectory: ".kiro/skills",
+    }));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
