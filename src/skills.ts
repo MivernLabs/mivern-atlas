@@ -7,7 +7,7 @@ import { isResourcePath, parseDescriptor } from "./descriptor.ts";
 import { listGithubEntries, readGithubFile, readGithubText, resolveGithubCommit, type GithubSource } from "./github.ts";
 import { packRequest, parseManifest, selectPack } from "./manifest.ts";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
-import { anchorRoute, displayPath, type PathValue } from "./paths.ts";
+import { anchorBase, anchorPath, anchorRoute, displayPath, samePlace, type PathValue } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import { allHosts, copilotHome, coverSkillDirs, detectHosts, legacyCodexSkillDirs, skillDirs, userHome } from "./host-targets.ts";
 
@@ -119,7 +119,7 @@ async function loadSkill(root: string, request: string, options: Options, home?:
     return { files: await collectGithub(source, commit, options.path), source: `github:${request}:${options.path}`, revision: commit };
   }
   if (options.ref !== undefined || options.path !== undefined) throw new Error("--ref and --path apply to direct GitHub skill sources.");
-  if (request.startsWith(".") || isAbsolute(request)) {
+  if (isLocalRequest(request)) {
     const path = resolve(root, request);
     // Keep the spelled folder names, including links, so later runs compute the same source.
     const sourcePath = home === undefined ? relative(root, path).split(sep).join("/") || "." : anchorRoute(home, path);
@@ -127,7 +127,8 @@ async function loadSkill(root: string, request: string, options: Options, home?:
   }
 
   const { name, version } = packRequest(request);
-  const manifest = home !== undefined && isHome(home, root) ? personalManifest(home) : readProjectManifest(root);
+  const personal = home !== undefined && isHome(home, root) ? home : undefined;
+  const manifest = personal ? personalManifest(personal) : readProjectManifest(root);
   const pinned = manifest && Object.hasOwn(manifest.packs, name) ? manifest.packs[name] : undefined;
   if (!name.includes("/")) {
     const pack = resolvePack(name, version ?? (typeof pinned === "string" ? pinned : undefined));
@@ -144,10 +145,12 @@ async function loadSkill(root: string, request: string, options: Options, home?:
   }
   const source = manifest.sources[alias]!;
   const pinnedVersion = typeof pinned === "string" ? pinned : pinned?.version;
-  const selected = version ?? pinnedVersion ?? (await selectPack(root, manifest.sources, name)).pack.version;
+  const selected = version ?? pinnedVersion ?? (await selectPack(personal ?? root, manifest.sources, name)).pack.version;
   const descriptorPath = `${packName}/${selected}.json`;
+  // Personal catalogs are routes from the home. See anchorRoute for how they are read.
+  const catalog = typeof source !== "string" ? undefined : personal ? anchorPath(personal, source, true) : resolve(root, source);
   const raw = typeof source === "string"
-    ? readFileSync(resolve(root, source, descriptorPath), "utf8")
+    ? readFileSync(join(catalog!, descriptorPath), "utf8")
     : await readGithubText(source, source.ref, descriptorPath);
   const descriptor = parseDescriptor(raw, descriptorPath);
   if (descriptor.name !== packName || descriptor.version !== selected) throw new Error(`Identity mismatch in ${descriptorPath}.`);
@@ -159,13 +162,13 @@ async function loadSkill(root: string, request: string, options: Options, home?:
       revision: `${selected}@${source.ref}`,
     };
   }
-  const pack = realpathSync(resolve(root, source, packName));
+  const pack = realpathSync(join(catalog!, packName));
   const directory = join(pack, skill.path);
   const relativeDirectory = relative(pack, realpathSync(directory));
   if (relativeDirectory === ".." || relativeDirectory.startsWith(`..${sep}`) || isAbsolute(relativeDirectory)) {
     throw new Error("Skill directory must be inside its pack directory.");
   }
-  const sourcePath = home === undefined ? source : anchorRoute(home, resolve(root, source));
+  const sourcePath = home === undefined ? source : anchorRoute(home, catalog!);
   return { files: collectLocal(directory), source: `catalog:${sourcePath}:${packName}/${skill.path}`, revision: selected };
 }
 
@@ -271,6 +274,17 @@ function scopeDirectory(root: string, scope: SkillScope, home?: string): PathVal
   }
   const written = userHome(home);
   return { written, resolved: realpathSync(written) };
+}
+
+// The folder a personal selection resolves from. Requests and origins are
+// routes from the home, read as anchorRoute describes.
+function selectionRoot(home: PathValue, selection: SkillSelection) {
+  if (selection.from !== undefined) return anchorPath(home, selection.from);
+  return isLocalRequest(selection.request) ? anchorBase(home, selection.request.replace(/^\.\//, "")) : home.written;
+}
+
+function isLocalRequest(request: string) {
+  return request.startsWith(".") || isAbsolute(request);
 }
 
 function isHome(home: PathValue, path: string) {
@@ -893,7 +907,7 @@ function exactSelection(root: string, request: string, skill: Skill, options: Op
   if (options.path !== undefined) selection.path = options.path;
   if (request.startsWith("https://")) {
     selection.ref = skill.revision;
-  } else if (request.startsWith(".") || isAbsolute(request)) {
+  } else if (isLocalRequest(request)) {
     const absolute = resolve(root, request);
     const route = home === undefined ? relative(root, absolute).split(sep).join("/") : anchorRoute(home, absolute);
     selection.request = "./" + (route === "." ? "" : route);
@@ -928,21 +942,27 @@ export async function installSkill(root: string, request: string, options: Optio
     const state = migrateSkillState(raw, home, manifest !== undefined);
     const previous = Object.hasOwn(state.selections, name) ? state.selections[name] : undefined;
     const oldPin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
-    if (oldPin && oldPin.source !== skill.source) throw new Error(`Skill "${name}" is already declared from a different source.`);
+    // The same folder or catalog reached through another spelling is the same source. It keeps its recorded spelling.
+    const respelled = oldPin !== undefined && previous !== undefined && oldPin.source !== skill.source &&
+      sameSkillSource(oldPin.source, skill.source, (route) => home === undefined ? resolve(root, route) : anchorPath(home, route));
+    const chosen = respelled ? { ...skill, source: oldPin.source } : skill;
+    const selection = respelled ? { ...next, request: previous.request, from: previous.from } : next;
+    if (oldPin && oldPin.source !== chosen.source) throw new Error(`Skill "${name}" is already declared from a different source.`);
     if (oldPin && skill.revision !== undefined && oldPin.revision === skill.revision && oldPin.sha256 !== sha256) {
       throw new Error(`Skill "${name}" changed under the locked revision. Restore the content or publish a new version.`);
     }
-    const savedHosts = next.hosts.length === 0 || previous?.hosts.length === 0
-      ? [] : [...new Set([...(previous?.hosts ?? []), ...next.hosts])].sort();
-    const selected = savedHosts.length === 0 ? [...new Set([...hosts, ...next.hosts])] : savedHosts;
+    const savedHosts = selection.hosts.length === 0 || previous?.hosts.length === 0
+      ? [] : [...new Set([...(previous?.hosts ?? []), ...selection.hosts])].sort();
+    const selected = savedHosts.length === 0 ? [...new Set([...hosts, ...selection.hosts])] : savedHosts;
     const destinations = new DestinationPlan(scope);
     const recoveries = planRecovery(scope, options.scope, destinations);
     const install = planInstall({
-      root: scope, scope: options.scope, selected, name, skill, sha256, previous: oldPin, recoveries, destinations,
-      machineHosts: home !== undefined && savedHosts.length === 0 ? machineHosts : undefined, legacySource: raw.pins[name]?.source, catalogRoot: home === undefined ? undefined : resolve(home.written, next.from ?? "."),
+      root: scope, scope: options.scope, selected, name, skill: chosen, sha256, previous: oldPin, recoveries, destinations,
+      machineHosts: home !== undefined && savedHosts.length === 0 ? machineHosts : undefined, legacySource: raw.pins[name]?.source,
+      catalogRoot: home === undefined ? undefined : selection.from === undefined ? home.written : anchorPath(home, selection.from),
     });
     reserveRecoveryTargets(recoveries, [install], destinations);
-    return { state, savedHosts, recoveries, install };
+    return { state, savedHosts, recoveries, install, chosen, selection };
   }
 
   if (options.dryRun) {
@@ -953,21 +973,33 @@ export async function installSkill(root: string, request: string, options: Optio
   // Validate host and state destinations before the write lock creates state.
   plan();
   return ledger.withWrite(() => {
-    const { state, savedHosts, recoveries, install } = plan();
+    const { state, savedHosts, recoveries, install, chosen, selection } = plan();
     const ignore = planStateIgnore(scope.resolved, home !== undefined);
-    const { pin, text } = ledger.encode(skill, sha256, next);
+    const { pin, text } = ledger.encode(chosen, sha256, selection);
     ignore?.();
     const recovered = recoverSkills(scope, options.scope, recoveries);
     ledger.cache(pin, text);
-    const completed = applyInstall({ root: scope, scope: options.scope, plan: install, name, skill, sha256, beforePublish, hooks });
+    const completed = applyInstall({ root: scope, scope: options.scope, plan: install, name, skill: chosen, sha256, beforePublish, hooks });
     const obsolete = removeObsolete(scope, options.scope, install);
     ledger.write({
-      selections: { ...state.selections, [name]: { ...next, hosts: savedHosts, fixedHosts: savedHosts.length > 0 ? next.fixedHosts : undefined } },
+      selections: { ...state.selections, [name]: { ...selection, hosts: savedHosts, fixedHosts: savedHosts.length > 0 ? selection.fixedHosts : undefined } },
       pins: { ...state.pins, [name]: { ...pin, paths: install.paths } },
     });
     finishTransactions(scope, completed, recoveries.filter((entry) => entry.transaction.name === name));
     return [...recovered, install.summary, ...obsolete].join("\n");
   });
+}
+
+function sameSkillSource(first: string, second: string, locate: (route: string) => string) {
+  const parse = (source: string) => {
+    if (source.startsWith("path:")) return { route: source.slice(5), rest: "path" };
+    if (!source.startsWith("catalog:")) return undefined;
+    const separator = source.lastIndexOf(":");
+    return { route: source.slice(8, separator), rest: `catalog${source.slice(separator)}` };
+  };
+  const one = parse(first);
+  const other = parse(second);
+  return one !== undefined && other !== undefined && one.rest === other.rest && samePlace(locate(one.route), locate(other.route));
 }
 
 function reserveRecoveryTargets(recoveries: Recovery[], installs: InstallPlan[], destinations: DestinationPlan) {
@@ -1026,7 +1058,7 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
     if (!cached && offline && pin.source.startsWith("github:")) {
       throw new Error(`No verified cached copy of skill "${name}". Run atlas sync online first.`);
     }
-    const sourceRoot = user ? resolve(scope.written, selection.from ?? ".") : root;
+    const sourceRoot = user ? selectionRoot(scope, selection) : root;
     const skill = cached ?? await loadSkill(sourceRoot, selection.request, {
       scope: scopeType, hosts: selection.hosts, name: selection.name, ref: selection.ref, path: selection.path,
     }, user ? scope : undefined);

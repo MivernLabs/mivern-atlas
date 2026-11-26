@@ -5,7 +5,7 @@ import { dirname, join, relative } from "node:path";
 
 import { createFile } from "../src/files.ts";
 import { Project } from "../src/project.ts";
-import { directory, homeDirectory, test } from "./support/homes.ts";
+import { directory, homeDirectory, homeTest, test } from "./support/homes.ts";
 
 const cli = join(import.meta.dir, "..", "src", "cli.ts");
 
@@ -172,7 +172,7 @@ test("doctor warns at both host size budgets based on file bytes", () => {
   expect(larger.stdout).toContain("32,768-byte");
 });
 
-test("user scope detects home directories and binaries and updates only managed guidance", () => {
+homeTest("user scope detects home directories and binaries and updates only managed guidance", () => {
   const cwd = fixture();
   const home = homeFixture();
   const bin = join(home, "bin");
@@ -224,7 +224,7 @@ test("user scope detects home directories and binaries and updates only managed 
   expect(existsSync(join(home, ".atlas", "atlas.lock.json"))).toBe(true);
 });
 
-test("explicit user hosts can select Gemini alone and skip detected hosts", () => {
+homeTest("explicit user hosts can select Gemini alone and skip detected hosts", () => {
   const cwd = fixture();
   const home = homeFixture();
   const run = runner(cwd);
@@ -242,7 +242,7 @@ test("explicit user hosts can select Gemini alone and skip detected hosts", () =
   expect(run("sync", ...args).stderr).toContain("Expected hosts to be an array of Atlas host IDs");
 });
 
-test("Codex config is inserted at top level and an existing smaller value stays untouched", () => {
+homeTest("Codex config is inserted at top level and an existing smaller value stays untouched", () => {
   const cwd = fixture();
   const home = homeFixture();
   const codex = join(home, "custom-codex");
@@ -269,7 +269,7 @@ test("Codex config is inserted at top level and an existing smaller value stays 
   expect(readFileSync(config, "utf8")).toBe(before);
 });
 
-test("user write preflights all guides and honors the scope write lock", () => {
+homeTest("user write preflights all guides and honors the scope write lock", () => {
   const cwd = fixture();
   const home = homeFixture();
   const run = runner(cwd);
@@ -333,7 +333,7 @@ test("project init refuses symlinked paths and doctor accepts a Claude link to A
   expect(run("doctor").code).toBe(0);
 });
 
-test("user sync follows in-home parent and leaf symlinks and reports both paths", () => {
+homeTest("user sync follows in-home parent and leaf symlinks and reports both paths", () => {
   const cwd = fixture();
   const home = homeFixture();
   const run = runner(cwd);
@@ -361,7 +361,7 @@ test("user sync follows in-home parent and leaf symlinks and reports both paths"
   expect(readFileSync(join(dotfiles, "config.toml"), "utf8")).toBe("project_doc_max_bytes = 65536\n");
 });
 
-test("user sync refuses escaping leaf symlinks and hard-linked instruction files", () => {
+homeTest("user sync refuses escaping leaf symlinks and hard-linked instruction files", () => {
   const cwd = fixture();
   const home = homeFixture();
   const run = runner(cwd);
@@ -397,7 +397,7 @@ test("project sync preserves an AGENTS.md edit injected immediately before renam
   expect(existsSync(join(cwd, "atlas.lock.json"))).toBe(false);
 });
 
-test.each([".claude/CLAUDE.md", ".codex/config.toml"])("user sync stops at an edit to %s and reports earlier writes", async (changed) => {
+homeTest.each([".claude/CLAUDE.md", ".codex/config.toml"])("user sync stops at an edit to %s and reports earlier writes", async (changed) => {
   const cwd = fixture();
   const home = homeFixture();
   emptyProfile(home, ["claude", "codex"]);
@@ -416,7 +416,7 @@ test.each([".claude/CLAUDE.md", ".codex/config.toml"])("user sync stops at an ed
   expect(existsSync(join(home, ".atlas/atlas.lock.json"))).toBe(false);
 });
 
-test("selects the active Codex override and Copilot home while ignoring external overrides", () => {
+homeTest("selects the active Codex override and Copilot home while ignoring external overrides", () => {
   const cwd = fixture();
   const home = homeFixture();
   const scope = ["--scope", "user", "--home", home];
@@ -450,7 +450,7 @@ test("selects the active Codex override and Copilot home while ignoring external
   expect(readFileSync(join(home, ".copilot/copilot-instructions.md"), "utf8")).toBe(userSection);
 });
 
-test("rejects forbidden instruction destinations through overrides and resolved links", () => {
+homeTest("rejects forbidden instruction destinations through overrides and resolved links", () => {
   const cwd = fixture();
   const home = homeFixture();
   const scope = ["--scope", "user", "--home", home];
@@ -466,7 +466,7 @@ test("rejects forbidden instruction destinations through overrides and resolved 
   expect(existsSync(join(home, ".codex/AGENTS.md"))).toBe(false);
 });
 
-test("user init scaffolds personal rules in an existing rules directory and renders the user line", () => {
+homeTest("user init scaffolds personal rules in an existing rules directory and renders the user line", () => {
   const cwd = fixture();
   const home = homeFixture();
   const scope = ["--scope", "user", "--home", home];
@@ -531,7 +531,7 @@ test("a verified fixed managed section accepts an offset-zero BOM and preserves 
   expect(run("doctor").code).toBe(0);
 });
 
-test("Codex config rejects invalid UTF-8, splices valid bytes, and warns on non-integers", () => {
+homeTest("Codex config rejects invalid UTF-8, splices valid bytes, and warns on non-integers", () => {
   const cwd = fixture();
   const home = homeFixture();
   const scope = ["--scope", "user", "--home", home];
@@ -564,7 +564,7 @@ test("Codex config rejects invalid UTF-8, splices valid bytes, and warns on non-
   }
 });
 
-test("user add resolves relative descriptor arguments from the working directory", () => {
+homeTest("user add resolves relative descriptor arguments from the working directory", () => {
   const cwd = fixture();
   const home = homeFixture();
   const elsewhere = fixture();
@@ -579,14 +579,15 @@ test("user add resolves relative descriptor arguments from the working directory
   }));
   expect(runner(cwd)("add", "./catalog/review/1.0.0.json", ...scope).code).toBe(0);
   const manifest = JSON.parse(readFileSync(join(home, ".atlas/atlas.json"), "utf8"));
-  expect(Object.values(manifest.sources)).toEqual([relative(home, join(cwd, "catalog"))]);
+  // A source outside the home is stored relative to the home's resolved path.
+  expect(Object.values(manifest.sources)).toEqual([relative(realpathSync(home), join(cwd, "catalog"))]);
   const file = join(home, ".claude/CLAUDE.md");
   rmSync(file);
   expect(runner(elsewhere)("sync", ...scope).code).toBe(0);
   expect(readFileSync(file, "utf8")).toContain("# User review rules\n");
 });
 
-test("user source add stores a local catalog relative to the home and renders its packs", () => {
+homeTest("user source add stores a local catalog relative to the home and renders its packs", () => {
   const cwd = fixture();
   const home = homeFixture();
   const elsewhere = fixture();
@@ -601,7 +602,7 @@ test("user source add stores a local catalog relative to the home and renders it
   }));
   expect(runner(cwd)("source", "add", "personal", "./personal/packs", ...scope).code).toBe(0);
   const manifest = JSON.parse(readFileSync(join(home, ".atlas/atlas.json"), "utf8"));
-  expect(manifest.sources).toEqual({ personal: relative(home, join(cwd, "personal", "packs")) });
+  expect(manifest.sources).toEqual({ personal: relative(realpathSync(home), join(cwd, "personal", "packs")) });
   expect(runner(elsewhere)("add", "personal/habits", ...scope).code).toBe(0);
   expect(readFileSync(join(home, ".codex/AGENTS.md"), "utf8")).toContain("# Personal habits\n");
   expect(existsSync(join(cwd, "atlas.json"))).toBe(false);
@@ -619,7 +620,7 @@ test("migration removes an exact old router prefix and keeps the managed section
   expect(existsSync(join(cwd, ".atlas/AGENTS.md"))).toBe(false);
 });
 
-test("a Claude guide linked to the user manifest is rejected before reconciliation writes", () => {
+homeTest("a Claude guide linked to the user manifest is rejected before reconciliation writes", () => {
   const cwd = fixture();
   const home = homeFixture();
   emptyProfile(home, ["claude", "codex"]);
@@ -635,7 +636,7 @@ test("a Claude guide linked to the user manifest is rejected before reconciliati
   expect(existsSync(join(home, ".codex"))).toBe(false);
 });
 
-test("refuses guidance aliased to .rules or to a second planned guide", () => {
+homeTest("refuses guidance aliased to .rules or to a second planned guide", () => {
   const cwd = fixture();
   const home = homeFixture();
   emptyProfile(home, ["claude", "codex"]);
@@ -716,7 +717,7 @@ test("compares the old router after removing a BOM and normalizing CRLF", () => 
   expect(existsSync(old)).toBe(false);
 });
 
-test.each([
+homeTest.each([
   ["codex", "CODEX_HOME", "AGENTS.md"],
   ["copilot", "COPILOT_HOME", "copilot-instructions.md"],
 ] as const)("%s resolves an in-home override against the personal home", (host, variable, name) => {

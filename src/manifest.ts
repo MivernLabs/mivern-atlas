@@ -7,7 +7,7 @@ import { guidanceDigest, readCachedPack, type LockedPack } from "./lock.ts";
 import { isHostId } from "./host-targets.ts";
 import { validateScopePath } from "./scope-path.ts";
 import type { HostId } from "./hosts.ts";
-import { anchorRoute, type PathValue } from "./paths.ts";
+import { anchorPath, anchorRoute, type PathValue } from "./paths.ts";
 
 export type SourceSpec = string | GithubSource;
 type SourcePaths = Record<string, SourceSpec>;
@@ -171,7 +171,7 @@ export type Selection = { pack: Pack; pin: Pin; lock: LockedPack };
 type ResolveOptions = { version?: string; locked?: LockedPack; cache?: string; offline?: boolean };
 
 export async function selectPack(
-  root: string, sources: SourcePaths | undefined, name: string, pin?: Pin, options: ResolveOptions = {},
+  root: string | PathValue, sources: SourcePaths | undefined, name: string, pin?: Pin, options: ResolveOptions = {},
 ): Promise<Selection> {
   const requested = typeof pin === "string" ? pin : pin?.version ?? options.version;
   if (identifier.test(name) && (pin === undefined || typeof pin === "string")) {
@@ -192,7 +192,8 @@ export async function selectPack(
   let commit: string | undefined;
   if (typeof source === "string") {
     location = `path:${source}`;
-    const directory = resolve(root, source, packName);
+    // A personal source is a route from the home. See anchorRoute for how it is read.
+    const directory = join(typeof root === "string" ? resolve(root, source) : anchorPath(root, source, true), packName);
     if (!sourceStat(directory)?.isDirectory()) {
       throw new Error(`Cannot find a directory for local pack "${name}". Check sources.${alias} ("${source}") in atlas.json and ensure it contains a "${packName}" directory.`);
     }

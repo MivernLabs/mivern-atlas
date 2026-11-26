@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { replaceFile } from "../src/files.ts";
 import { installSkill, prepareSkillSync } from "../src/skills.ts";
-import { directory, homeDirectory, test } from "./support/homes.ts";
+import { directory, homeDirectory, homeTest, test } from "./support/homes.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const instructions = "---\nname: review-check\ndescription: Review a bounded change.\n---\n\nReview the diff.\n";
@@ -30,7 +30,7 @@ function localSkill(root: string) {
   return directory;
 }
 
-test("copies an entire skill without running scripts and leaves an unselected scope untouched", () => {
+homeTest("copies an entire skill without running scripts and leaves an unselected scope untouched", () => {
   const cwd = fixture();
   const home = homeFixture();
   const source = localSkill(cwd);
@@ -56,7 +56,7 @@ test("copies an entire skill without running scripts and leaves an unselected sc
   expect(run(cwd, ...options).stdout).toContain("current:");
 });
 
-test("adopts an identical unmanaged copy without rewriting its resources", () => {
+homeTest("adopts an identical unmanaged copy without rewriting its resources", () => {
   const cwd = fixture();
   localSkill(cwd);
   const home = homeFixture();
@@ -93,7 +93,7 @@ test("default project installs use the covering set and report deliberate duplic
   ]);
 });
 
-test("defaults user skills to detected hosts and reports legacy Codex duplicates", () => {
+homeTest("defaults user skills to detected hosts and reports legacy Codex duplicates", () => {
   const cwd = fixture();
   localSkill(cwd);
   const home = homeFixture();
@@ -208,7 +208,7 @@ test("a fresh checkout previews and restores declared skills from exact versions
   expect(existsSync(join(fresh, ".agents"))).toBe(false);
 });
 
-test("user selections sync from another project without modifying its files", () => {
+homeTest("user selections sync from another project without modifying its files", () => {
   const author = fixture();
   const other = fixture();
   const home = homeFixture();
@@ -227,7 +227,7 @@ test("user selections sync from another project without modifying its files", ()
   expect(existsSync(join(other, ".atlas"))).toBe(false);
 });
 
-test.each(["project", "user"])("scope %s takes both locks before publishing guidance or skills", (scope) => {
+homeTest.each(["project", "user"])("scope %s takes both locks before publishing guidance or skills", (scope) => {
   const cwd = fixture();
   const root = scope === "user" ? homeFixture() : cwd;
   const args = scope === "user" ? ["--scope", "user", "--home", root] : [];
@@ -473,7 +473,7 @@ test("forces two-rename publication and restores the backup when the second rena
   expect(readdirSync(base)).toEqual(["review-check"]);
 });
 
-test("refuses a linked skill base that resolves to reserved .agents Markdown", () => {
+homeTest("refuses a linked skill base that resolves to reserved .agents Markdown", () => {
   const cwd = fixture();
   const home = homeFixture();
   localSkill(cwd);
@@ -487,7 +487,7 @@ test("refuses a linked skill base that resolves to reserved .agents Markdown", (
   expect(existsSync(join(home, ".atlas"))).toBe(false);
 });
 
-test("refuses to publish to a stale skill base when the user relinks it during staging", async () => {
+homeTest("refuses to publish to a stale skill base when the user relinks it during staging", async () => {
   const cwd = fixture();
   const home = homeFixture();
   localSkill(cwd);
@@ -507,7 +507,7 @@ test("refuses to publish to a stale skill base when the user relinks it during s
   expect(readFileSync(join(next, "review-check/SKILL.md"), "utf8")).toBe(instructions);
 });
 
-test("refuses a hard-linked user skill file", () => {
+homeTest("refuses a hard-linked user skill file", () => {
   const cwd = fixture();
   const home = homeFixture();
   localSkill(cwd);
@@ -533,7 +533,7 @@ test("project doctor checks duplicates against each skill's own selected hosts",
   expect(run(cwd, "doctor").stdout).not.toContain("duplicate copies");
 });
 
-test("doctor groups declared names across selected hosts and warns separately on malformed metadata", () => {
+homeTest("doctor groups declared names across selected hosts and warns separately on malformed metadata", () => {
   const cwd = fixture();
   const home = homeFixture();
   const args = ["--scope", "user", "--home", home];
@@ -621,7 +621,7 @@ test("migrates a main-format skills ledger and .atlas/AGENTS.md in one sync", ()
   expect(readFileSync(join(cwd, "atlas.skills.json"), "utf8")).toBe(oldSelection);
 });
 
-test("sync rejects a guidance and skill destination in the same plan", () => {
+homeTest("sync rejects a guidance and skill destination in the same plan", () => {
   const cwd = fixture();
   const home = homeFixture();
   localSkill(cwd);
@@ -638,7 +638,7 @@ test("sync rejects a guidance and skill destination in the same plan", () => {
   expect(existsSync(join(home, ".atlas/atlas.lock.json"))).toBe(false);
 });
 
-test("rechecks the recorded obsolete route before cleanup and keeps the new publication recoverable", async () => {
+homeTest("rechecks the recorded obsolete route before cleanup and keeps the new publication recoverable", async () => {
   const cwd = fixture();
   const home = homeFixture();
   localSkill(cwd);

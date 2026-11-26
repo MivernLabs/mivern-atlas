@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { directory, homeDirectory, test } from "./support/homes.ts";
+import { directory, homeDirectory, homeTest } from "./support/homes.ts";
 
 const cli = join(import.meta.dir, "../src/cli.ts");
 const homeCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -75,7 +75,7 @@ function githubMock(directory: string) {
   return script;
 }
 
-test("clones a personal profile through Git with new host detection and restores cached packs offline", () => {
+homeTest("clones a personal profile through Git with new host detection and restores cached packs offline", () => {
   const cwd = fixture();
   const homeA = join(homeFixture(), "old-home");
   const homeB = join(homeFixture(), "new-home");
@@ -164,7 +164,7 @@ test("clones a personal profile through Git with new host detection and restores
   expect(JSON.parse(doctor.stdout).every((item: { ok: boolean }) => item.ok)).toBe(true);
 });
 
-test("migrates current-format absolute personal sources and skill paths inside the home", () => {
+homeTest("migrates current-format absolute personal sources and skill paths inside the home", () => {
   const cwd = fixture();
   const home = homeFixture();
   const base = join(home, ".atlas");
@@ -211,7 +211,7 @@ test("migrates current-format absolute personal sources and skill paths inside t
   expect(readFileSync(join(installed, "SKILL.md"), "utf8")).toBe(updated);
 });
 
-test.each([
+homeTest.each([
   ["atlas.json", "rules/personal.md", ["source", "add", "other", "catalog"]],
   ["atlas.lock.json", "atlas.json", ["sync"]],
   ["atlas.skills.lock.json", "rules/personal.md", ["skill", "add", "./my-skill", "--host", "codex"]],
@@ -239,7 +239,7 @@ test.each([
   expect(existsSync(join(home, ".agents"))).toBe(false);
 });
 
-test("doctor warns about a missing guidance manifest for a home with only skills", () => {
+homeTest("doctor warns about a missing guidance manifest for a home with only skills", () => {
   const cwd = fixture();
   const home = homeFixture();
   put(join(cwd, "my-skill/SKILL.md"), localSkill);
@@ -252,7 +252,7 @@ test("doctor warns about a missing guidance manifest for a home with only skills
   }));
 });
 
-test("migrates a legacy absolute catalog origin and can sync again from the migrated state", () => {
+homeTest("migrates a legacy absolute catalog origin and can sync again from the migrated state", () => {
   const cwd = fixture();
   const home = homeFixture();
   const base = join(home, ".atlas");
@@ -290,7 +290,7 @@ test("migrates a legacy absolute catalog origin and can sync again from the migr
   expect(run(["sync"]).code).toBe(0);
 });
 
-test("personal init seeds no packs and remove restores the empty profile without changing the project", () => {
+homeTest("personal init seeds no packs and remove restores the empty profile without changing the project", () => {
   const cwd = fixture();
   const home = homeFixture();
   mkdirSync(join(home, ".claude"));
@@ -312,7 +312,7 @@ test("personal init seeds no packs and remove restores the empty profile without
   expect(readdirSync(cwd)).toEqual([]);
 });
 
-test("personal commands refuse .atlas linked to another project's state", () => {
+homeTest("personal commands refuse .atlas linked to another project's state", () => {
   const cwd = fixture();
   const home = homeFixture();
   const other = join(home, "independent-project");
@@ -329,7 +329,7 @@ test("personal commands refuse .atlas linked to another project's state", () => 
   expect(readdirSync(other)).toEqual(["atlas.json"]);
 });
 
-test("personal sync and doctor report a fixed-host skill when that host is absent", () => {
+homeTest("personal sync and doctor report a fixed-host skill when that host is absent", () => {
   const cwd = fixture();
   const home = homeFixture();
   mkdirSync(join(home, ".claude"));
@@ -347,7 +347,7 @@ test("personal sync and doctor report a fixed-host skill when that host is absen
   expect(existsSync(join(home, ".agents"))).toBe(false);
 });
 
-test("personal source registration and doctor warn about a catalog resolved outside the profile", () => {
+homeTest("personal source registration and doctor warn about a catalog resolved outside the profile", () => {
   const cwd = fixture();
   const home = homeFixture();
   const profile = join(home, ".atlas");
@@ -365,7 +365,7 @@ test("personal source registration and doctor warn about a catalog resolved outs
   expect(JSON.parse(doctor.stdout)).toContainEqual(expect.objectContaining({ level: "warn", message: note }));
 });
 
-test("profile ignore maintenance preserves authored bytes and appends only missing rules", () => {
+homeTest("profile ignore maintenance preserves authored bytes and appends only missing rules", () => {
   const cwd = fixture();
   const home = homeFixture();
   const run = runner(cwd, home);

@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { allHosts, coverSkillDirs } from "../src/host-targets.ts";
-import { homeDirectory, test } from "./support/homes.ts";
+import { homeDirectory, homeTest, test } from "./support/homes.ts";
 
 test("uses the fewest skill directories and prefers shared directories", () => {
   expect(coverSkillDirs(allHosts, "project")).toEqual([".agents/skills", ".claude/skills", ".kiro/skills"]);
@@ -13,7 +13,7 @@ test("uses the fewest skill directories and prefers shared directories", () => {
   expect(coverSkillDirs([], "user")).toEqual([]);
 });
 
-test("hosts JSON reports all registry entries using the given home and PATH", () => {
+homeTest("hosts JSON reports all registry entries using the given home and PATH", () => {
   const home = homeDirectory("atlas-hosts-");
   const bin = join(home, "bin");
   mkdirSync(bin);
@@ -47,7 +47,7 @@ test("hosts JSON reports all registry entries using the given home and PATH", ()
   }));
 });
 
-test("detects Antigravity CLI and the supported Devin Desktop installation paths", () => {
+homeTest("detects Antigravity CLI and the supported Devin Desktop installation paths", () => {
   const home = homeDirectory("atlas-host-detection-");
   const bin = join(home, "bin");
   const cli = join(import.meta.dir, "..", "src", "cli.ts");

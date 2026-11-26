@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
-import { anchorRoute, inside, pathValue, tryPhysicalPath } from "./paths.ts";
+import { anchorPath, anchorRoute, inside, pathValue, samePlace, tryPhysicalPath } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import {
   assertLegacyGuidance, codexConfig, geminiImport, hasClaudeImport, hasLegacyLink, planGuidance, personalRules,
@@ -103,6 +103,16 @@ export class Project {
     return manifest;
   }
 
+  // Personal sources are routes from the home. See anchorRoute for how they are stored and read.
+  get #sourceRoot() {
+    return this.#scope === "user" ? pathValue(this.#root) : this.#root;
+  }
+
+  #sourceDirectory(source: string) {
+    const root = this.#sourceRoot;
+    return typeof root === "string" ? resolve(root, source) : anchorPath(root, source, true);
+  }
+
   #personalSourcePath(path: string) {
     // The working directory is physical while the home keeps its spelling, so relate both forms.
     return anchorRoute(pathValue(this.#root), path);
@@ -119,7 +129,7 @@ export class Project {
     if (pin === undefined) throw new Error(`Missing selection for "${name}".`);
     const lockedPacks = folder === undefined ? lock?.packs : lock?.scopes?.[folder]?.packs;
     const locked = lockedPacks && Object.hasOwn(lockedPacks, name) ? lockedPacks[name] : undefined;
-    const current = await selectPack(this.#root, manifest.sources, name, pin, { locked, cache: this.#cache, offline });
+    const current = await selectPack(this.#sourceRoot, manifest.sources, name, pin, { locked, cache: this.#cache, offline });
     if (locked?.version === current.lock.version && locked.source === current.lock.source &&
         locked.commit === current.lock.commit && locked.sha256 !== current.lock.sha256) {
       throw new Error(`Checksum for ${name}@${current.lock.version} differs from atlas.lock.json${folder === undefined ? "" : ` for scope ${folder}`}. Restore the locked content.`);
@@ -233,7 +243,7 @@ export class Project {
 
   #overrideBoundary(host: "codex" | "copilot") {
     const home = host === "codex" ? codexHome(this.#root, this.#homeOverride) : copilotHome(this.#root, this.#homeOverride);
-    return inside(this.#root, home) ? undefined : home;
+    return inside(this.#root, home) || inside(pathValue(this.#root).resolved, home) ? undefined : home;
   }
 
   #hostDestination(path: string, boundary?: string) {
@@ -430,8 +440,12 @@ export class Project {
   }
 
   #unsupported(selected: RegisteredHost[]) {
-    const ignored = this.#scope === "user" ? ignoredHostHomes(this.#root, this.#homeOverride) : [];
+    const ignored = this.#scope === "user" ? this.#ignoredHostHomes(selected) : [];
     return [...ignored, ...selected.filter((host) => !host.userInstruction).map((host) => `${host.name}: unsupported, skipped.`)];
+  }
+
+  #ignoredHostHomes(selected: RegisteredHost[]) {
+    return ignoredHostHomes(this.#root, this.#homeOverride, selected.map(({ id }) => id));
   }
 
   #claudeFiles(base = this.#root) {
@@ -565,12 +579,17 @@ export class Project {
       let selection: { name: string; version?: string };
       if (request.endsWith(".json")) {
         const direct = locateDirectPack(pathValue(this.#root), request, this.#cwd);
-        const alias = `local-${sha256(direct.path).slice(0, 12)}`;
         const sources = { ...manifest.sources };
-        if (Object.hasOwn(sources, alias) && sources[alias] !== direct.path) {
-          throw new Error(`Source alias "${alias}" is already in use.`);
+        // A catalog already registered under another spelling of its folder is the same source.
+        const local = `local-${sha256(direct.path).slice(0, 12)}`;
+        const exact = Object.hasOwn(sources, local) && sources[local] === direct.path;
+        const known = exact ? local : Object.entries(sources).find(([, source]) => typeof source === "string" &&
+          samePlace(this.#sourceDirectory(source), this.#sourceDirectory(direct.path)))?.[0];
+        const alias = known ?? local;
+        if (known === undefined) {
+          if (Object.hasOwn(sources, alias)) throw new Error(`Source alias "${alias}" is already in use.`);
+          sources[alias] = direct.path;
         }
-        sources[alias] = direct.path;
         manifest = { ...manifest, sources };
         selection = { name: `${alias}/${direct.descriptor.name}`, version: direct.descriptor.version };
       } else {
@@ -583,7 +602,7 @@ export class Project {
       const existingVersion = typeof existing === "string" ? existing : existing?.version;
       const selected = existing !== undefined && (version === undefined || version === existingVersion)
         ? await this.#select(manifest, name, { lock, folder })
-        : await selectPack(this.#root, manifest.sources, name, undefined, { version });
+        : await selectPack(this.#sourceRoot, manifest.sources, name, undefined, { version });
       const nextPacks = { ...packs, [name]: selected.pin };
       const next = folder === undefined ? { ...manifest, packs: nextPacks }
         : { ...manifest, scopes: { ...scopes, [folder]: { packs: nextPacks } } };
@@ -680,7 +699,7 @@ export class Project {
 
   #sourcePortability(alias: string, source: SourceSpec) {
     if (this.#scope !== "user" || typeof source !== "string") return;
-    const path = resolve(this.#root, source);
+    const path = this.#sourceDirectory(source);
     const destination = tryPhysicalPath(path) ?? path;
     if (!inside(pathValue(this.#directory).resolved, destination)) {
       return `Source "${alias}" resolves outside ~/.atlas. This profile is not portable with this source.`;
@@ -727,7 +746,7 @@ export class Project {
       const updatePacks = async (packs: Record<string, Selection>, folder?: string) => {
         const releases: [string, Selection][] = [];
         for (const [name, selected] of Object.entries(packs)) {
-          const next = await selectPack(this.#root, manifest.sources, name);
+          const next = await selectPack(this.#sourceRoot, manifest.sources, name);
           if (selected.pack.version !== next.pack.version) {
             const label = folder === undefined ? name : `${folder}: ${name}`;
             updates.push(`${label}: ${selected.pack.version} → ${next.pack.version}`);
@@ -869,7 +888,7 @@ export class Project {
     for (const host of hosts) {
       if (!host.userInstruction) diagnostics.push(diagnostic("warn", host.id, `${host.name} is unsupported for user guidance. ${host.notes}`));
     }
-    for (const message of ignoredHostHomes(this.#root, this.#homeOverride)) diagnostics.push(diagnostic("warn", "hosts", message));
+    diagnostics.push(...this.#ignoredHostHomes(hosts).map((message) => diagnostic("warn", "hosts", message)));
     const path = this.#codexPath(hosts);
     if (path !== undefined) {
       const file = this.#label(path);
@@ -898,6 +917,8 @@ export class Project {
       if (stat(writeLock)) diagnostics.push(diagnostic("fail", this.#label(writeLock), this.#lockMessage));
       if (this.#scope === "user" && !stat(this.#manifest)) {
         diagnostics.push(diagnostic("warn", this.#label(this.#manifest), "No personal guidance profile. Run atlas init --scope user."));
+        const detected = this.#targetHosts({ schema: 1, packs: {} });
+        diagnostics.push(...this.#ignoredHostHomes(detected).map((message) => diagnostic("warn", "hosts", message)));
         return [...diagnostics, ...this.#checkSkills(selected)];
       }
       if (!this.#hasDirectory()) throw new Error(`Missing .atlas directory. Run ${this.#initCommand}.`);

@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { anchorRoute, contains, pathValue } from "../src/paths.ts";
 import { directory, removeFixtures } from "./support/homes.ts";
@@ -158,6 +159,7 @@ test("a skill added through a linked folder keeps its spelled source in both sco
   const add = ["skill", "add", "./shared/review-check", "--host", "codex"];
   expect(run(...add).code).toBe(0);
   expect(json(join(project, "atlas.skills.lock.json")).skills["review-check"].source).toBe("path:shared/review-check");
+  rmSync(join(project, ".atlas/skill-cache"), { recursive: true });
   expect(run("sync").code).toBe(0);
   expect(run(...add).stdout).toContain("current:");
 
@@ -172,6 +174,8 @@ test("a skill added through a linked folder keeps its spelled source in both sco
   const state = join(real, ".atlas");
   expect(json(join(state, "atlas.skills.json")).skills["review-check"].request).toBe("./work/shared/review-check");
   expect(json(join(state, "atlas.skills.lock.json")).skills["review-check"].source).toBe("path:work/shared/review-check");
+  // Without the cache, sync reads the skill again from its recorded source.
+  rmSync(join(state, "skill-cache"), { recursive: true });
   const synced = runner(project)("sync", ...scope);
   expect(synced.stderr).toBe("");
   expect(synced.code).toBe(0);
@@ -230,4 +234,223 @@ test("a source added from the real home path is stored relative to the linked ho
   const doctor = run("doctor", ...scope);
   expect(doctor.stderr).toBe("");
   expect(doctor.code).toBe(0);
+});
+
+const root = process.getuid?.() === 0;
+
+function selectionDigest(request: string, from?: string) {
+  return createHash("sha256").update(JSON.stringify([request, null, null, null, from ?? null])).digest("hex");
+}
+
+// Rewrite a personal skill record the way an earlier Atlas stored it.
+function recordSkill(state: string, installed: string, name: string, selection: { request: string; from?: string }, source: string) {
+  const selections = json(join(state, "atlas.skills.json"));
+  selections.skills[name] = { ...selections.skills[name], ...selection };
+  writeFileSync(join(state, "atlas.skills.json"), JSON.stringify(selections));
+  const lock = json(join(state, "atlas.skills.lock.json"));
+  Object.assign(lock.skills[name], { source, selection: selectionDigest(selection.request, selection.from) });
+  writeFileSync(join(state, "atlas.skills.lock.json"), JSON.stringify(lock));
+  const marker = join(installed, ".atlas-skill.json");
+  writeFileSync(marker, JSON.stringify({ ...json(marker), source }) + "\n");
+  rmSync(join(state, "skill-cache"), { recursive: true });
+}
+
+test("skill sources stored from the resolved home read back without the cache", () => {
+  const base = directory("atlas-depth-");
+  const real = join(base, "real/h");
+  const link = join(base, "links/deeper/h");
+  mkdirSync(real, { recursive: true });
+  mkdirSync(dirname(link), { recursive: true });
+  symlinkSync(real, link, "dir");
+  const shared = join(base, "real/shared");
+  skill(shared);
+  const scope = ["--scope", "user", "--home", link];
+  const state = join(real, ".atlas");
+  const installed = join(real, ".agents/skills/review-check");
+  profile(link, ["codex"]);
+  expect(runner(shared)("skill", "add", "./review-check", ...scope, "--host", "codex").code).toBe(0);
+  // Earlier versions stored routes that leave the home relative to its resolved path.
+  recordSkill(state, installed, "review-check", { request: "./../shared/review-check" }, "path:../shared/review-check");
+  const synced = runner(base)("sync", ...scope);
+  expect(synced.stderr).toBe("");
+  expect(synced.code).toBe(0);
+  const again = runner(shared)("skill", "add", "./review-check", ...scope, "--host", "codex");
+  expect(again.stderr).toBe("");
+  expect(again.stdout).toContain("current:");
+
+  const project = join(base, "real/project");
+  mkdirSync(join(project, "catalog/local/skills"), { recursive: true });
+  writeFileSync(join(project, "atlas.json"), JSON.stringify({ schema: 1, packs: {}, sources: { team: "catalog" } }));
+  writeFileSync(join(project, "catalog/local/1.0.0.json"), JSON.stringify({
+    schema: 1, name: "local", version: "1.0.0", resources: [{ kind: "skill", path: "skills/local-review" }],
+  }));
+  mkdirSync(join(project, "catalog/local/skills/local-review"));
+  writeFileSync(join(project, "catalog/local/skills/local-review/SKILL.md"), "---\nname: local-review\ndescription: Catalog fixture.\n---\n\nBody.\n");
+  expect(runner(project)("skill", "add", "team/local@1.0.0", ...scope, "--host", "codex").code).toBe(0);
+  recordSkill(state, join(real, ".agents/skills/local-review"), "local-review",
+    { request: "team/local@1.0.0", from: "../project" }, "catalog:../project/catalog:local/skills/local-review");
+  const catalog = runner(base)("sync", ...scope);
+  expect(catalog.stderr).toBe("");
+  expect(catalog.code).toBe(0);
+});
+
+test("a local skill added under one spelling of the home syncs under another", () => {
+  const base = directory("atlas-spelling-");
+  const real = join(base, "homes/actual/me");
+  const link = join(base, "links/me");
+  mkdirSync(real, { recursive: true });
+  mkdirSync(dirname(link), { recursive: true });
+  symlinkSync(real, link, "dir");
+  const sibling = join(base, "homes/actual/sibling");
+  skill(sibling);
+  profile(link, ["codex"]);
+  expect(runner(sibling)("skill", "add", "./review-check", "--scope", "user", "--home", link, "--host", "codex").code).toBe(0);
+  for (const home of [real, link]) {
+    rmSync(join(real, ".atlas/skill-cache"), { recursive: true, force: true });
+    const synced = runner(base)("sync", "--scope", "user", "--home", home);
+    expect(synced.stderr).toBe("");
+    expect(synced.code).toBe(0);
+  }
+  // The route leaves the home, so it is stored from the home's resolved path.
+  expect(json(join(real, ".atlas/atlas.skills.json")).skills["review-check"].request).toBe("./../sibling/review-check");
+});
+
+test("re-adding a pack descriptor through another spelling keeps one source", () => {
+  const { link } = linkedHome();
+  const cwd = directory("atlas-cwd-");
+  const pack = join(cwd, "catalog/review");
+  mkdirSync(pack, { recursive: true });
+  writeFileSync(join(pack, "rules.md"), "# Review rules\n");
+  writeFileSync(join(pack, "1.0.0.json"), JSON.stringify({
+    schema: 1, name: "review", version: "1.0.0", resources: [{ kind: "instructions", path: "rules.md" }],
+  }));
+  const alias = join(directory("atlas-alias-"), "checkout");
+  symlinkSync(cwd, alias, "dir");
+  profile(link, ["codex"]);
+  const scope = ["--scope", "user", "--home", link];
+  const run = runner(cwd);
+  for (const descriptor of ["./catalog/review/1.0.0.json", "./catalog/review/1.0.0.json", join(alias, "catalog/review/1.0.0.json")]) {
+    const added = run("add", descriptor, ...scope);
+    expect(added.stderr).toBe("");
+    expect(added.code).toBe(0);
+  }
+  const manifest = json(join(link, ".atlas/atlas.json"));
+  expect(Object.keys(manifest.sources)).toHaveLength(1);
+  expect(Object.keys(manifest.packs)).toHaveLength(1);
+  expect(readFileSync(join(link, ".codex/AGENTS.md"), "utf8").split("# Review rules").length).toBe(2);
+});
+
+test("a host home spelled through the real path of a linked home is used", () => {
+  const { real, link } = linkedHome();
+  const cwd = directory("atlas-cwd-");
+  skill(cwd);
+  const codex = join(real, "dotfiles/codex");
+  mkdirSync(codex, { recursive: true });
+  const run = runner(cwd, { CODEX_HOME: codex });
+  const scope = ["--scope", "user", "--home", link];
+  const added = run("skill", "add", "./review-check", ...scope);
+  expect(added.stderr).toBe("");
+  expect(added.stdout).toContain("install:");
+  profile(link, ["codex"]);
+  expect(run("sync", ...scope).code).toBe(0);
+  expect(readFileSync(join(codex, "AGENTS.md"), "utf8")).toContain("<!-- atlas:begin");
+  expect(existsSync(join(real, ".codex/AGENTS.md"))).toBe(false);
+});
+
+test.skipIf(root)("a host home under a folder Atlas may not search is ignored", () => {
+  const home = directory("atlas-plain-home-");
+  const cwd = directory("atlas-cwd-");
+  const locked = directory("atlas-locked-");
+  mkdirSync(join(locked, "copilot"));
+  profile(home, ["codex"]);
+  chmodSync(locked, 0);
+  try {
+    const run = runner(cwd, { COPILOT_HOME: join(locked, "copilot"), CODEX_HOME: join(locked, "codex") });
+    for (const args of [["sync", "--dry-run"], ["sync"], ["doctor"]]) {
+      const result = run(...args, "--scope", "user", "--home", home);
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      expect(result.stdout).not.toContain("COPILOT_HOME");
+    }
+    expect(readFileSync(join(home, ".codex/AGENTS.md"), "utf8")).toContain("<!-- atlas:begin");
+  } finally {
+    chmodSync(locked, 0o755);
+  }
+});
+
+test.skipIf(root)("a foreign legacy skill route under a folder Atlas may not search is skipped", () => {
+  const home = directory("atlas-plain-home-");
+  const cwd = directory("atlas-cwd-");
+  const locked = directory("atlas-locked-");
+  skill(cwd);
+  const run = runner(cwd);
+  const scope = ["--scope", "user", "--home", home];
+  expect(run("skill", "add", "./review-check", ...scope, "--host", "codex").code).toBe(0);
+  const lockPath = join(home, ".atlas/atlas.skills.lock.json");
+  const lock = json(lockPath);
+  const old = join(locked, "old-home/.agents/skills/review-check");
+  lock.skills["review-check"].paths = [{ requested: old, destination: old }];
+  writeFileSync(lockPath, JSON.stringify(lock));
+  rmSync(join(home, ".atlas/skill-installs.json"));
+  chmodSync(locked, 0);
+  try {
+    for (const args of [["sync", "--dry-run"], ["sync"]]) {
+      const result = run(...args, ...scope);
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain("Skipped legacy skill paths outside this home.");
+    }
+  } finally {
+    chmodSync(locked, 0o755);
+  }
+});
+
+test("the same skill folder reached through a linked parent and its real path is one source", () => {
+  const project = directory("atlas-project-");
+  skill(join(project, "real-shared"));
+  symlinkSync("real-shared", join(project, "shared"), "dir");
+  const run = runner(project);
+  expect(run("init").code).toBe(0);
+  expect(run("skill", "add", "./shared/review-check", "--host", "codex").code).toBe(0);
+  const again = run("skill", "add", "./real-shared/review-check", "--host", "codex");
+  expect(again.stderr).toBe("");
+  expect(again.stdout).toContain("current:");
+  expect(json(join(project, "atlas.skills.lock.json")).skills["review-check"].source).toBe("path:shared/review-check");
+  expect(json(join(project, "atlas.skills.json")).skills["review-check"].request).toBe("./shared/review-check");
+
+  const { real, link } = linkedHome();
+  skill(join(real, "work/real-shared"));
+  symlinkSync("real-shared", join(real, "work/shared"), "dir");
+  const user = runner(join(real, "work"));
+  const scope = ["--scope", "user", "--home", link, "--host", "codex"];
+  expect(user("skill", "add", "./shared/review-check", ...scope).code).toBe(0);
+  const respelled = runner(real)("skill", "add", join(link, "work/real-shared/review-check"), ...scope);
+  expect(respelled.stderr).toBe("");
+  expect(respelled.stdout).toContain("current:");
+  expect(json(join(real, ".atlas/atlas.skills.lock.json")).skills["review-check"].source).toBe("path:work/shared/review-check");
+});
+
+test("ignored host home warnings name only selected or detected hosts, with or without a profile", () => {
+  const home = directory("atlas-plain-home-");
+  const cwd = directory("atlas-cwd-");
+  const outside = directory("atlas-outside-");
+  symlinkSync(join(outside, "missing"), join(outside, "dangling"));
+  const dangling = join(outside, "dangling");
+  const run = runner(cwd, { CODEX_HOME: dangling, COPILOT_HOME: dangling });
+  const scope = ["--scope", "user", "--home", home];
+  mkdirSync(join(home, ".codex"));
+  const doctor = run("doctor", ...scope, "--json");
+  expect(doctor.code).toBe(0);
+  const messages = JSON.parse(doctor.stdout).map((item: { message: string }) => item.message).join("\n");
+  expect(messages).toContain("Ignored CODEX_HOME");
+  expect(messages).not.toContain("COPILOT_HOME");
+  const preview = run("sync", ...scope, "--dry-run");
+  expect(preview.stdout).toContain("Ignored CODEX_HOME");
+  expect(preview.stdout).not.toContain("COPILOT_HOME");
+
+  profile(home, ["codex"]);
+  const synced = run("sync", ...scope);
+  expect(synced.code).toBe(0);
+  expect(synced.stdout).toContain("Ignored CODEX_HOME");
+  expect(synced.stdout).not.toContain("COPILOT_HOME");
 });

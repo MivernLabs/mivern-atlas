@@ -25,12 +25,13 @@ function configuredHome(home: string, override: string | undefined, variable: "C
   if (!configured) return { location: defaultHome };
   const location = resolve(override === undefined ? process.cwd() : home, configured);
   if (override === undefined) return { location };
-  // Check the spelled forms first, so an outside override is ignored even when it cannot be resolved.
-  if (!inside(home, location)) {
+  // The spelled override may sit under either form of the home. Check the
+  // spelling first, so an outside override is ignored even when it cannot be resolved.
+  const root = tryPathValue(home);
+  if (!inside(home, location) && (root === undefined || !inside(root.resolved, location))) {
     const reason = tryPathValue(location) === undefined ? "cannot be resolved and is outside" : undefined;
     return { location: defaultHome, ignored: reason && `Ignored ${variable} ${location} because it ${reason} the selected home.` };
   }
-  const root = tryPathValue(home);
   const target = tryPathValue(location);
   // An unresolvable override inside the home stays selected, so writes through it are refused.
   if (root === undefined || target === undefined) return { location };
@@ -38,10 +39,10 @@ function configuredHome(home: string, override: string | undefined, variable: "C
   return contains(root, target) ? { location } : { location: defaultHome };
 }
 
-// Overrides that Atlas ignored because they cannot be resolved, for reports.
-export function ignoredHostHomes(home: string, override?: string) {
-  return [configuredHome(home, override, "CODEX_HOME", ".codex"), configuredHome(home, override, "COPILOT_HOME", ".copilot")]
-    .flatMap(({ ignored }) => ignored === undefined ? [] : [ignored]);
+// Overrides Atlas ignored because they cannot be resolved, for the given hosts.
+export function ignoredHostHomes(home: string, override: string | undefined, ids: readonly HostId[]) {
+  const homes = [["codex", configuredHome(home, override, "CODEX_HOME", ".codex")], ["copilot", configuredHome(home, override, "COPILOT_HOME", ".copilot")]] as const;
+  return homes.flatMap(([id, { ignored }]) => ignored === undefined || !ids.includes(id) ? [] : [ignored]);
 }
 
 export function codexHome(home: string, override?: string) {

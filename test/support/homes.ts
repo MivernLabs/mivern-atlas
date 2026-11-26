@@ -3,47 +3,54 @@ import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-// Suites that import `test` from here run each case twice: once with homes at
-// their real path and once with homes reached through a symlink. The linked run
-// creates its own link, so it also covers Linux, where the temp folder is real.
+// Suites import `test` and `homeTest` from here. `test` runs a case once with
+// real paths. `homeTest` runs it twice: once with homes at their real path and
+// once with homes reached through a symlink. The linked run creates its own
+// link, so it also covers Linux, where the temp folder is real.
 type Mode = "real" | "linked";
-const modes: Mode[] = ["real", "linked"];
 let mode: Mode = "real";
 const created: string[] = [];
 
 type Body = () => void | Promise<unknown>;
 type Options = number | { timeout?: number };
 
-function register(name: string, body: Body, options?: Options) {
-  for (const each of modes) {
-    bunTest(`${name} [${each} home]`, async () => {
-      mode = each;
-      try {
-        return await body();
-      } finally {
-        mode = "real";
-        removeFixtures();
-      }
-    }, options);
+function variants(modes: Mode[]) {
+  const label = (name: string, each: Mode) => modes.length === 1 ? name : `${name} [${each} home]`;
+
+  function register(name: string, body: Body, options?: Options) {
+    for (const each of modes) {
+      bunTest(label(name, each), async () => {
+        mode = each;
+        try {
+          return await body();
+        } finally {
+          mode = "real";
+          removeFixtures();
+        }
+      }, options);
+    }
   }
+
+  // Like bun's test.each: a case that is an array spreads into arguments, and
+  // %s, %d, %i or %p in the name takes each argument in order.
+  const each = ((cases: readonly unknown[]) => (name: string, body: (...args: unknown[]) => void | Promise<unknown>, options?: Options) => {
+    for (const item of cases) {
+      const args = Array.isArray(item) ? item : [item];
+      const named = args.reduce<string>((text, value) => text.replace(/%[sdip]/, String(value)), name);
+      register(named, () => body(...args), options);
+    }
+  }) as unknown as typeof bunTest.each;
+
+  const skipIf = (condition: boolean) => (name: string, body: Body, options?: Options) => {
+    if (!condition) return register(name, body, options);
+    for (const each of modes) bunTest.skip(label(name, each), body, options);
+  };
+
+  return Object.assign(register, { each, skipIf });
 }
 
-// Like bun's test.each: a case that is an array spreads into arguments, and
-// %s, %d, %i or %p in the name takes each argument in order.
-const each = ((cases: readonly unknown[]) => (name: string, body: (...args: unknown[]) => void | Promise<unknown>, options?: Options) => {
-  for (const item of cases) {
-    const args = Array.isArray(item) ? item : [item];
-    const label = args.reduce<string>((text, value) => text.replace(/%[sdip]/, String(value)), name);
-    register(label, () => body(...args), options);
-  }
-}) as unknown as typeof bunTest.each;
-
-const skipIf = (condition: boolean) => (name: string, body: Body, options?: Options) => {
-  if (!condition) return register(name, body, options);
-  for (const each of modes) bunTest.skip(`${name} [${each} home]`, body, options);
-};
-
-export const test = Object.assign(register, { each, skipIf });
+export const test = variants(["real"]);
+export const homeTest = variants(["real", "linked"]);
 
 // A directory at its real path, for project roots and sources.
 export function directory(prefix: string) {
