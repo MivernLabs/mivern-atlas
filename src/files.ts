@@ -1,5 +1,5 @@
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });
@@ -16,14 +16,78 @@ export function readOptional(path: string) {
   return readBytes(path)?.toString("utf8");
 }
 
-export function replaceFile(path: string, value: string | Uint8Array) {
+export function inside(root: string, path: string) {
+  const route = relative(root, path);
+  return !isAbsolute(route) && route !== ".." && !route.startsWith(`..${sep}`);
+}
+
+// Resolve existing ancestors even when the instruction file doesn't exist yet.
+export function physicalPath(path: string): string {
+  const entry = stat(path);
+  if (entry) return realpathSync(path);
+  const parent = dirname(path);
+  return parent === path ? path : join(physicalPath(parent), relative(parent, path));
+}
+
+export class UnsafeDestination extends Error {}
+
+export function writePath(root: string, path: string, user: boolean) {
+  if (!user) {
+    if (!inside(root, path)) throw new UnsafeDestination(`Project destination ${path} is outside the project.`);
+    let current = root;
+    for (const component of relative(root, path).split(sep)) {
+      current = join(current, component);
+      if (stat(current)?.isSymbolicLink()) {
+        throw new UnsafeDestination(`Project destination ${path} uses symlink ${current}. Replace the link before running Atlas.`);
+      }
+    }
+    return path;
+  }
+
+  const leaf = stat(path);
+  let destination: string;
+  try {
+    destination = physicalPath(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" && (error as NodeJS.ErrnoException).code !== "ELOOP") throw error;
+    const link = leaf?.isSymbolicLink() ? ` -> ${resolve(dirname(path), readlinkSync(path))}` : "";
+    throw new UnsafeDestination(`Cannot resolve ${path}${link}. Repair the linked destination before running Atlas.`, { cause: error });
+  }
+  if (((inside(root, path) && destination !== path) || leaf?.isSymbolicLink()) && !inside(physicalPath(root), destination)) {
+    throw new UnsafeDestination(`Refusing to write ${path} -> ${destination} outside the home. Move the destination inside the home or replace the link.`);
+  }
+  const entry = stat(destination);
+  if (entry?.isFile() && entry.nlink > 1) {
+    throw new UnsafeDestination(`Refusing to write ${path}${destination === path ? "" : ` -> ${destination}`} because it has multiple hard links. Replace it with a standalone file.`);
+  }
+  return destination;
+}
+
+export function replaceFile(path: string, value: string | Uint8Array, beforeRename?: () => void) {
+  publishFile(path, value, (file) => {
+    beforeRename?.();
+    renameSync(file, path);
+  });
+}
+
+export function createFile(path: string, value: string | Uint8Array) {
+  publishFile(path, value, (file) => {
+    try {
+      linkSync(file, path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  });
+}
+
+function publishFile(path: string, value: string | Uint8Array, publish: (file: string) => void) {
   const directory = dirname(path);
   mkdirSync(directory, { recursive: true });
   const temporary = mkdtempSync(join(directory, ".atlas-write-"));
   try {
     const file = join(temporary, "new");
     writeFileSync(file, value, { mode: stat(path)?.mode ?? 0o666 });
-    renameSync(file, path);
+    publish(file);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }

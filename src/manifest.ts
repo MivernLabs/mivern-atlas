@@ -104,8 +104,8 @@ export function isGithubSubdir(path: string) {
   return path.split("/").every((part) => /^[a-z0-9_.-]+$/i.test(part) && part !== "." && part !== "..");
 }
 
-export function locateDirectPack(root: string, path: string) {
-  const file = resolve(root, path);
+export function locateDirectPack(root: string, path: string, cwd = root) {
+  const file = resolve(cwd, path);
   if (!sourceStat(file)?.isFile()) throw new Error(`Pack descriptor "${path}" must be a regular file.`);
   const descriptor = parseDescriptor(readFileSync(file, "utf8"), path);
   const directory = dirname(file);

@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { Project } from "./project.ts";
-import { installSkill, prepareSkillSync } from "./skills.ts";
+import { installSkill } from "./skills.ts";
 import { isHostId, listHosts } from "./host-targets.ts";
 import { version } from "../package.json";
 
@@ -128,15 +128,9 @@ async function main() {
       }));
       return;
     }
-    case "sync": {
-      const skills = await prepareSkillSync(process.cwd(), scope, values.home, values.offline);
-      // Personal skill selections also work without a user guidance profile.
-      const guidance = scope === "project" || project.hasManifest()
-        ? await project.sync(values.offline, values["dry-run"]) : "";
-      if (!values["dry-run"]) skills.apply();
-      console.log([guidance, skills.summary].filter(Boolean).join("\n") || "No user skills selected.");
+    case "sync":
+      console.log(await project.sync(values.offline, values["dry-run"]));
       return;
-    }
     case "update":
       console.log(await project.update());
       return;

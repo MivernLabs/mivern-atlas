@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "no
 import { join } from "node:path";
 import { guidanceDigest, readCachedPack, writeCachedPack } from "./lock.ts";
 import { isResourcePath } from "./descriptor.ts";
-import { replaceFile } from "./files.ts";
+import { replaceFile, writePath } from "./files.ts";
 import { isHostId, type Scope } from "./host-targets.ts";
 import type { HostId } from "./hosts.ts";
 
@@ -69,13 +69,17 @@ function writeJson(path: string, key: string, items: Record<string, unknown>) {
 }
 
 export class SkillState {
+  #root: string;
+  #scope: SkillScope;
   #directory: string;
   #manifest: string;
   #lock: string;
   #cache: string;
   constructor(root: string, scope: SkillScope) {
+    this.#root = root;
+    this.#scope = scope;
     this.#directory = join(root, ".atlas");
-    const hidden = lstatSync(this.#directory, { throwIfNoEntry: false });
+    const hidden = lstatSync(scope === "user" ? writePath(root, this.#directory, true) : this.#directory, { throwIfNoEntry: false });
     if (hidden && !hidden.isDirectory()) throw new Error(".atlas must be a real directory.");
     const config = scope === "user" ? this.#directory : root;
     this.#manifest = join(config, "atlas.skills.json");
@@ -84,10 +88,12 @@ export class SkillState {
   }
 
   read(): State {
-    return { selections: readMap(this.#manifest, "skills", selection), pins: readMap(this.#lock, "skills", pin) };
+    const manifest = writePath(this.#root, this.#manifest, this.#scope === "user");
+    const lock = writePath(this.#root, this.#lock, this.#scope === "user");
+    return { selections: readMap(manifest, "skills", selection), pins: readMap(lock, "skills", pin) };
   }
 
-  withWrite<T>(action: () => T): T {
+  async withWrite<T>(action: () => T | Promise<T>): Promise<T> {
     mkdirSync(this.#directory, { recursive: true, mode: 0o700 });
     const lock = join(this.#directory, ".skill-write-lock");
     try {
@@ -99,15 +105,17 @@ export class SkillState {
       throw error;
     }
     try {
-      return action();
+      return await action();
     } finally {
       rmdirSync(lock);
     }
   }
 
   write(state: State) {
-    writeJson(this.#lock, "skills", state.pins);
-    writeJson(this.#manifest, "skills", state.selections);
+    const lock = writePath(this.#root, this.#lock, this.#scope === "user");
+    const manifest = writePath(this.#root, this.#manifest, this.#scope === "user");
+    writeJson(lock, "skills", state.pins);
+    writeJson(manifest, "skills", state.selections);
   }
 
   encode(skill: Skill, sha256: string, selection: SkillSelection) {

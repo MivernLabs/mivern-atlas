@@ -1,17 +1,19 @@
-import { mkdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, sep } from "node:path";
-import { readBytes, readOptional, replaceFile, stat } from "./files.ts";
-import { assertLegacyGuidance, codexConfig, geminiImport, hasClaudeImport, hasLegacyLink, planGuidance, projectRules, renderGuidance, sha256, type GuidanceTarget } from "./guidance.ts";
-import { codexHome, detectHosts, registry, userHome, userInstruction, type Scope } from "./host-targets.ts";
-import type { RegisteredHost } from "./hosts.ts";
-import { duplicateSkillDiagnostics } from "./skills.ts";
+import { mkdirSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { createFile, inside, physicalPath, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
+import { assertLegacyGuidance, codexConfig, geminiImport, hasClaudeImport, hasLegacyLink, planGuidance, personalRules, projectRules, renderGuidance, sha256, type GuidanceTarget } from "./guidance.ts";
+import { allHosts, codexHome, detectHosts, userHome, userInstruction, type Scope } from "./host-targets.ts";
+import { hosts, type RegisteredHost } from "./hosts.ts";
+import { duplicateSkillDiagnostics, prepareSkillSync } from "./skills.ts";
 import {
   isGithubSubdir, isLocalSourcePath, isSourceAlias, locateDirectPack, packRequest, parseManifest,
   selectPack, type Manifest, type Selection, type SourceSpec,
 } from "./manifest.ts";
 import { resolveGithubCommit } from "./github.ts";
-import { parseLockfile, serializeLockfile, writeCachedPack, type Lockfile } from "./lock.ts";
+import { parseLockfile, readCachedPack, serializeLockfile, writeCachedPack, type Lockfile } from "./lock.ts";
 
+type FileWrite = { path: string; destination: string; file: string; current: Buffer | undefined; value: string | Buffer };
+type Scaffold = { name: string; path: string; value: string };
 type ManifestLocation = { path: string; label: string };
 export type Diagnostic = { ok: boolean; file: string; message: string; level: "ok" | "warn" | "fail" };
 
@@ -24,6 +26,8 @@ function errorMessage(error: unknown) {
 }
 
 export class Project {
+  readonly #cwd: string;
+  readonly #beforeGuidanceRename?: (path: string) => void;
   readonly #root: string;
   readonly #directory: string;
   readonly #manifest: string;
@@ -32,10 +36,12 @@ export class Project {
   readonly #scope: Scope;
   readonly #homeOverride?: string;
 
-  constructor(root: string, scope: Scope = "project", home?: string) {
+  constructor(root: string, scope: Scope = "project", home?: string, beforeGuidanceRename?: (path: string) => void) {
+    this.#cwd = resolve(root);
+    this.#beforeGuidanceRename = beforeGuidanceRename;
     this.#scope = scope;
     this.#homeOverride = home;
-    this.#root = scope === "user" ? userHome(home) : root;
+    this.#root = scope === "user" ? userHome(home) : this.#cwd;
     this.#directory = join(this.#root, ".atlas");
     const config = scope === "user" ? this.#directory : this.#root;
     this.#manifest = join(config, "atlas.json");
@@ -57,12 +63,8 @@ export class Project {
     return `Atlas has a write lock. Wait for the active command to finish. If it was interrupted, confirm no Atlas process is writing, remove ${this.#label(join(this.#directory, ".write-lock"))}, then rerun your command.`;
   }
 
-  hasManifest() {
-    return this.#hasDirectory() && stat(this.#manifestLocation().path) !== undefined;
-  }
-
   #hasDirectory() {
-    const entry = stat(this.#directory);
+    const entry = stat(this.#scope === "user" ? this.#destination(this.#directory) : this.#directory);
     if (entry && !entry.isDirectory()) throw new Error(".atlas must be a real directory.");
     return entry !== undefined;
   }
@@ -79,13 +81,13 @@ export class Project {
   }
 
   #readManifest(location: ManifestLocation) {
-    const raw = readOptional(location.path);
+    const raw = readOptional(this.#destination(location.path));
     if (raw === undefined) throw new Error(`Missing ${location.label}. Run ${this.#initCommand}.`);
     return parseManifest(raw, location.label);
   }
 
   #readLock(): Lockfile | undefined {
-    const raw = readOptional(this.#lockfile);
+    const raw = readOptional(this.#destination(this.#lockfile));
     return raw === undefined ? undefined : parseLockfile(raw);
   }
 
@@ -130,8 +132,8 @@ export class Project {
 
   #targetHosts(manifest: Manifest) {
     if (this.#scope === "project") return [];
-    const ids = manifest.hosts ?? detectHosts(this.#root, process.env.PATH ?? "", process.cwd(), this.#homeOverride);
-    return registry.filter(({ id }) => ids.includes(id));
+    const ids = manifest.hosts ?? detectHosts(this.#root, process.env.PATH ?? "", this.#cwd, this.#homeOverride);
+    return (hosts as readonly RegisteredHost[]).filter(({ id }) => ids.includes(id));
   }
 
   #targets(hosts: RegisteredHost[], section: string): GuidanceTarget[] {
@@ -158,49 +160,151 @@ export class Project {
   #legacyGuidance() {
     if (this.#scope === "user") return undefined;
     const path = join(this.#directory, "AGENTS.md");
-    const current = readOptional(path);
+    const current = readBytes(path);
     if (current === undefined) return undefined;
-    assertLegacyGuidance(current);
-    return path;
+    assertLegacyGuidance(current.toString("utf8"));
+    return { path, current };
   }
 
-  #write(location: ManifestLocation, manifest: Manifest, resolved: Record<string, Selection>, writeManifest: boolean, dryRun = false) {
+  #destination(path: string, instruction = false) {
+    const destination = writePath(this.#root, path, this.#scope === "user");
+    if (instruction && this.#scope === "user") {
+      const routes = [path, destination];
+      const agents = join(this.#root, ".agents");
+      if (stat(agents)?.isSymbolicLink()) {
+        try {
+          const alias = physicalPath(agents);
+          if (inside(alias, destination)) routes.push(join(agents, relative(alias, destination)));
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT" && (error as NodeJS.ErrnoException).code !== "ELOOP") throw error;
+        }
+      }
+      if (routes.some(forbiddenAgentMarkdown)) {
+        throw new Error(`Refusing instruction destination ${path} -> ${destination}. Choose a path outside .agents/, which treats Markdown as subagent definitions.`);
+      }
+    }
+    return destination;
+  }
+
+  #writePlan(location: ManifestLocation, manifest: Manifest, resolved: Record<string, Selection>, options: {
+    writeManifest?: boolean; dryRun?: boolean; scaffold?: Scaffold; bridge?: Scaffold;
+  } = {}) {
+    const { writeManifest, dryRun, scaffold, bridge } = options;
     const legacy = this.#legacyGuidance();
-    const section = renderGuidance(this.#directory, resolved);
+    const section = renderGuidance(this.#directory, resolved, this.#scope, scaffold);
     const hosts = this.#targetHosts(manifest);
-    const writes = this.#targets(hosts, section).flatMap((target) => {
-      const value = planGuidance(target, this.#scope === "user");
-      return value === undefined ? [] : [{ path: target.path, value }];
-    });
+    const messages = this.#unsupported(hosts);
+    const writes: FileWrite[] = [];
+    const destinations = new Map<string, string>();
+
+    for (const target of this.#targets(hosts, section)) {
+      const destination = this.#destination(target.path, true);
+      const current = readBytes(destination);
+      const value = planGuidance(target, current, this.#scope, legacy !== undefined);
+      const route = destination === target.path ? target.file : `${target.path} -> ${destination}`;
+      const planned = destinations.get(destination);
+      if (planned !== undefined && planned !== target.section) {
+        throw new Error(`Multiple instruction destinations resolve to ${destination} with different guidance. Give each host its own file before running Atlas.`);
+      }
+      if (planned === undefined && value !== undefined) {
+        writes.push({ path: target.path, destination, file: target.file, current, value });
+      }
+      destinations.set(destination, target.section);
+      if (this.#scope === "user" && (value !== undefined || destination !== target.path)) {
+        messages.push(value === undefined ? `Current: ${route}` : `${dryRun ? "Would write" : "Wrote"} ${route}.`);
+      }
+    }
+
     const configPath = this.#codexPath(hosts);
-    const config = configPath === undefined ? undefined : codexConfig(readOptional(configPath));
+    if (configPath !== undefined) {
+      const destination = this.#destination(configPath);
+      const file = this.#label(configPath);
+      const current = readBytes(destination);
+      if (destinations.has(destination)) {
+        throw new Error(`${file} resolves to instruction destination ${destination}. Give Codex settings their own file before running Atlas.`);
+      }
+      const config = codexConfig(current, file);
+      const route = destination === configPath ? file : `${configPath} -> ${destination}`;
+      if (config.replacement !== undefined) {
+        messages.push(`${dryRun ? "Would set" : "Set"} project_doc_max_bytes = 65536 in ${route}.`);
+        writes.push({ path: configPath, destination, file, current, value: config.replacement });
+      } else if (destination !== configPath) {
+        messages.push(`Current: ${route}`);
+      }
+    }
+
+    const lockPath = this.#destination(this.#lockfile);
     const nextLock = serializeLockfile(lockSelections(resolved));
-    const existingLock = readOptional(this.#lockfile);
-    const messages = [];
+    const lockChanged = readOptional(lockPath) !== nextLock;
+    const manifestPath = this.#destination(location.path);
+    const serialized = JSON.stringify(manifest, null, 2) + "\n";
+    const manifestChanged = writeManifest && readOptional(manifestPath) !== serialized;
     if (legacy) messages.push(dryRun ? "Would move guidance from .atlas/AGENTS.md into AGENTS.md."
       : "Guidance moved from .atlas/AGENTS.md into AGENTS.md.");
-    if (configPath !== undefined && config?.replacement !== undefined) {
-      messages.push(`${dryRun ? "Would set" : "Set"} project_doc_max_bytes = 65536 in ${this.#label(configPath)}.`);
-    }
-    const changed = writes.length > 0 || existingLock !== nextLock || messages.length > 0;
-    if (dryRun) return { changed, messages };
 
     const sourced = Object.values(resolved).filter((selection) => selection.lock.source !== "atlas");
     if (sourced.length > 0) {
+      this.#destination(this.#cache);
       const entry = stat(this.#cache);
       if (entry && !entry.isDirectory()) throw new Error(".atlas/cache must be a real directory.");
-      if (!entry) mkdirSync(this.#cache, { mode: 0o700 });
-      const ignore = join(this.#cache, ".gitignore");
-      if (!stat(ignore)) writeFileSync(ignore, "*\n", { flag: "wx" });
-      for (const selection of sourced) writeCachedPack(this.#cache, selection.lock, selection.pack.markdown);
+      readBytes(this.#destination(join(this.#cache, ".gitignore")));
+      for (const selection of sourced) readCachedPack(this.#cache, selection.lock);
     }
-    const serialized = JSON.stringify(manifest, null, 2) + "\n";
-    if (writeManifest && readOptional(location.path) !== serialized) replaceFile(location.path, serialized);
-    if (existingLock !== nextLock) replaceFile(this.#lockfile, nextLock);
-    for (const { path, value } of writes) replaceFile(path, value);
-    if (configPath !== undefined && config?.replacement !== undefined) replaceFile(configPath, config.replacement);
-    if (legacy) rmSync(legacy);
-    return { changed, messages };
+
+    return {
+      changed: writes.length > 0 || lockChanged || manifestChanged || legacy !== undefined,
+      messages,
+      apply: () => {
+        const written: string[] = [];
+        for (const { path, destination, file, current, value } of writes) {
+          const checkCurrent = () => {
+            let unchanged = false;
+            try {
+              if (this.#destination(path, path !== configPath) === destination) {
+                const latest = readBytes(destination);
+                unchanged = current === undefined ? latest === undefined : latest !== undefined && current.equals(latest);
+              }
+            } catch (error) {
+              throw new Error(raceMessage(file, written), { cause: error });
+            }
+            if (!unchanged) throw new Error(raceMessage(file, written));
+          };
+          checkCurrent();
+          replaceFile(destination, value, () => {
+            this.#beforeGuidanceRename?.(path);
+            checkCurrent();
+          });
+          written.push(file);
+        }
+        if (legacy) {
+          const { path, current } = legacy;
+          if (!readBytes(this.#destination(path))?.equals(current)) {
+            throw new Error(raceMessage(this.#label(path), written));
+          }
+          rmSync(path);
+        }
+        if (scaffold) createFile(this.#destination(scaffold.path), scaffold.value);
+        if (bridge) createFile(this.#destination(bridge.path), bridge.value);
+        if (sourced.length > 0) {
+          mkdirSync(this.#cache, { recursive: true, mode: 0o700 });
+          const ignore = join(this.#cache, ".gitignore");
+          if (!stat(ignore)) writeFileSync(ignore, "*\n", { flag: "wx" });
+          for (const selection of sourced) writeCachedPack(this.#cache, selection.lock, selection.pack.markdown);
+        }
+        if (manifestChanged) replaceFile(manifestPath, serialized);
+        if (lockChanged) replaceFile(lockPath, nextLock);
+      },
+    };
+  }
+
+  #write(location: ManifestLocation, manifest: Manifest, resolved: Record<string, Selection>, writeManifest: boolean) {
+    const plan = this.#writePlan(location, manifest, resolved, { writeManifest });
+    plan.apply();
+    return plan;
+  }
+
+  #unsupported(selected: RegisteredHost[]) {
+    return selected.filter((host) => !host.userInstruction).map((host) => `${host.name}: unsupported, skipped.`);
   }
 
   #claudeFiles() {
@@ -221,30 +325,54 @@ export class Project {
       const manifest = hasManifest ? this.#readManifest(location)
         : { schema: 1, packs: { core: (await selectPack(this.#root, undefined, "core")).pack.version } } as const;
       const resolved = await this.#resolve(manifest, this.#readLock());
-      const rules = join(this.#directory, "rules");
-      if (!stat(rules)) {
-        mkdirSync(rules);
-        writeFileSync(join(rules, "project.md"), projectRules, { flag: "wx" });
-      }
-      const { messages } = this.#write(location, manifest, resolved, !hasManifest);
+      const name = this.#scope === "user" ? "personal.md" : "project.md";
+      const path = join(this.#directory, "rules", name);
+      const scaffold = stat(path) ? undefined : { name, path, value: this.#scope === "user" ? personalRules : projectRules };
+      if (scaffold) this.#destination(path);
+
+      let bridge: Scaffold | undefined;
       if (this.#scope === "project" && this.#claudeFiles().length === 0) {
-        writeFileSync(join(this.#root, "CLAUDE.md"), "@AGENTS.md\n", { flag: "wx" });
+        this.#destination(join(this.#root, ".claude", "CLAUDE.md"));
+        const path = join(this.#root, "CLAUDE.md");
+        this.#destination(path);
+        bridge = { name: "CLAUDE.md", path, value: "@AGENTS.md\n" };
       }
-      return ["Atlas is initialized.", ...messages].join("\n");
+
+      const plan = this.#writePlan(location, manifest, resolved, { writeManifest: !hasManifest, scaffold, bridge });
+      plan.apply();
+      return ["Atlas is initialized.", ...plan.messages].join("\n");
     });
   }
 
-  sync(offline = false, dryRun = false) {
+  async sync(offline = false, dryRun = false) {
+    const noProfile = () => [
+      "No personal guidance profile. Run atlas init --scope user.",
+      ...this.#unsupported(this.#targetHosts({ schema: 1, packs: {} })),
+    ].join("\n");
+    if (this.#scope === "user" && !this.#hasDirectory()) return noProfile();
+
+    const skills = await prepareSkillSync(this.#cwd, this.#scope, this.#homeOverride, offline);
     const operation = async () => {
-      if (!this.#hasDirectory()) throw new Error(`Missing .atlas directory. Run ${this.#initCommand}.`);
       const location = this.#manifestLocation();
-      const manifest = this.#readManifest(location);
-      const resolved = await this.#resolve(manifest, this.#readLock(), offline);
-      const { changed, messages } = this.#write(location, manifest, resolved, false, dryRun);
-      const status = changed ? (dryRun ? "Would sync guidance from pinned packs." : "Synced guidance from pinned packs.") : "Guidance is up to date.";
-      return [status, ...messages].join("\n");
+      let guidance: string;
+      let applyGuidance: (() => void) | undefined;
+      if (this.#scope === "user" && !stat(location.path)) {
+        guidance = noProfile();
+      } else {
+        const manifest = this.#readManifest(location);
+        const resolved = await this.#resolve(manifest, this.#readLock(), offline);
+        const plan = this.#writePlan(location, manifest, resolved, { dryRun });
+        const status = plan.changed ? (dryRun ? "Would sync guidance from pinned packs." : "Synced guidance from pinned packs.") : "Guidance is up to date.";
+        applyGuidance = plan.apply;
+        guidance = [status, ...plan.messages].join("\n");
+      }
+      if (dryRun) return [guidance, skills.summary].filter(Boolean).join("\n");
+      const preparedSkills = skills.validate();
+      applyGuidance?.();
+      return [guidance, skills.apply(preparedSkills)].filter(Boolean).join("\n");
     };
-    return dryRun ? operation() : this.#withWriteLock(operation);
+
+    return dryRun ? operation() : this.#withWriteLock(() => skills.withWrite(operation));
   }
 
   add(request: string) {
@@ -254,7 +382,7 @@ export class Project {
       const lock = this.#readLock();
       let selection: { name: string; version?: string };
       if (request.endsWith(".json")) {
-        const direct = locateDirectPack(this.#root, request);
+        const direct = locateDirectPack(this.#root, request, this.#cwd);
         const alias = `local-${sha256(direct.path).slice(0, 12)}`;
         const sources = { ...manifest.sources };
         if (Object.hasOwn(sources, alias) && sources[alias] !== direct.path) {
@@ -325,29 +453,31 @@ export class Project {
     });
   }
 
-  #checkTarget(target: GuidanceTarget) {
+  #checkTarget(target: GuidanceTarget, checkSection = true) {
+    const diagnostics: Diagnostic[] = [];
     try {
-      const drift = planGuidance(target, this.#scope === "user") !== undefined;
-      return drift ? diagnostic("fail", target.file, `Generated guidance is missing or stale. Run atlas sync${this.#scope === "user" ? " --scope user" : ""}.`)
-        : diagnostic("ok", target.file, "Generated guidance matches the rules and pins.");
+      const current = readBytes(this.#destination(target.path, true));
+      if (checkSection) {
+        const drift = planGuidance(target, current, this.#scope) !== undefined;
+        diagnostics.push(drift ? diagnostic("fail", target.file, `Generated guidance is missing or stale. Run atlas sync${this.#scope === "user" ? " --scope user" : ""}.`)
+          : diagnostic("ok", target.file, "Generated guidance matches the rules and pins."));
+      }
+      if (this.#scope === "project") {
+        const bytes = current?.length ?? 0;
+        if (bytes > 24000) diagnostics.push(diagnostic("warn", target.file, `${bytes} bytes exceeds Antigravity's 24,000-byte per-file limit. Antigravity truncates the file.`));
+        if (bytes > 32768) diagnostics.push(diagnostic("warn", target.file, `${bytes} bytes exceeds Codex's 32,768-byte default project_doc_max_bytes budget, which also counts nested AGENTS.md files on the current path.`));
+        if (current && hasLegacyLink(current)) {
+          diagnostics.push(diagnostic("warn", target.file, "Remove the old link to .atlas/AGENTS.md. Atlas now renders guidance directly in AGENTS.md."));
+        }
+      }
     } catch (error) {
-      return diagnostic("fail", target.file, errorMessage(error));
+      diagnostics.push(diagnostic("fail", target.file, errorMessage(error)));
     }
+    return diagnostics;
   }
 
   #checkProjectFiles() {
     const diagnostics: Diagnostic[] = [];
-    try {
-      const current = readBytes(join(this.#root, "AGENTS.md"));
-      const bytes = current?.length ?? 0;
-      if (bytes > 24000) diagnostics.push(diagnostic("warn", "AGENTS.md", `${bytes} bytes exceeds Antigravity's 24,000-byte per-file limit. Antigravity truncates the file.`));
-      if (bytes > 32768) diagnostics.push(diagnostic("warn", "AGENTS.md", `${bytes} bytes exceeds Codex's 32,768-byte default project_doc_max_bytes budget, which also counts nested AGENTS.md files on the current path.`));
-      if (current && hasLegacyLink(current)) {
-        diagnostics.push(diagnostic("warn", "AGENTS.md", "Remove the old link to .atlas/AGENTS.md. Atlas now renders guidance directly in AGENTS.md."));
-      }
-    } catch (error) {
-      diagnostics.push(diagnostic("fail", "AGENTS.md", errorMessage(error)));
-    }
     const legacy = join(this.#directory, "AGENTS.md");
     if (stat(this.#directory)?.isDirectory()) {
       try {
@@ -358,7 +488,12 @@ export class Project {
     }
     try {
       const files = this.#claudeFiles();
-      const bridge = files.find((path) => hasClaudeImport(readOptional(path) ?? "", this.#label(path) !== "CLAUDE.md"));
+      const bridge = files.find((path) => {
+        if (stat(path)?.isSymbolicLink()) {
+          return realpathSync(path) === join(realpathSync(this.#root), "AGENTS.md");
+        }
+        return hasClaudeImport(readOptional(path) ?? "", this.#label(path) !== "CLAUDE.md");
+      });
       diagnostics.push(bridge ? diagnostic("ok", this.#label(bridge), "Imports root AGENTS.md.")
         : diagnostic("fail", files[0] ? this.#label(files[0]) : "CLAUDE.md",
           "Add @AGENTS.md to root CLAUDE.md, or @../AGENTS.md to .claude/CLAUDE.md. Without an import, Claude Code reads AGENTS.md only when no CLAUDE.md exists."));
@@ -378,8 +513,9 @@ export class Project {
     if (path !== undefined) {
       const file = this.#label(path);
       try {
-        const config = codexConfig(readOptional(path));
-        if (config.bytes === undefined) diagnostics.push(diagnostic("warn", file, "Run atlas sync --scope user to set project_doc_max_bytes = 65536."));
+        const config = codexConfig(readBytes(this.#destination(path)), file);
+        if (config.invalid) diagnostics.push(diagnostic("warn", file, "project_doc_max_bytes must be a nonnegative integer."));
+        else if (config.bytes === undefined) diagnostics.push(diagnostic("warn", file, "Run atlas sync --scope user to set project_doc_max_bytes = 65536."));
         else if (config.bytes < 65536) diagnostics.push(diagnostic("warn", file, `project_doc_max_bytes is ${config.bytes}. Increase it to at least 65536 to allow more guidance.`));
         else diagnostics.push(diagnostic("ok", file, "project_doc_max_bytes allows at least 65536 bytes."));
       } catch (error) {
@@ -392,7 +528,10 @@ export class Project {
   async doctor(): Promise<Diagnostic[]> {
     const diagnostics: Diagnostic[] = [];
     let file = this.#label(this.#directory);
+    let selected = this.#scope === "project" ? allHosts : [];
+    let projectSection: string | undefined;
     try {
+      if (this.#scope === "user") selected = this.#targetHosts({ schema: 1, packs: {} }).map(({ id }) => id);
       if (!this.#hasDirectory()) throw new Error(`Missing .atlas directory. Run ${this.#initCommand}.`);
       const writeLock = join(this.#directory, ".write-lock");
       if (stat(writeLock)) diagnostics.push(diagnostic("fail", this.#label(writeLock), this.#lockMessage));
@@ -403,6 +542,8 @@ export class Project {
       const lock = this.#readLock();
       file = location.label;
       const manifest = this.#readManifest(location);
+      const hosts = this.#targetHosts(manifest);
+      selected = manifest.hosts ?? (this.#scope === "user" ? hosts.map(({ id }) => id) : allHosts);
       const resolved = await this.#resolve(manifest, lock, true);
       const available = "All pinned packs are available.";
       diagnostics.push(diagnostic("ok", file, file === ".atlas/atlas.json"
@@ -411,24 +552,37 @@ export class Project {
       diagnostics.push(lockMatches ? diagnostic("ok", lockFile, "Lock matches the selected packs.")
         : diagnostic("fail", lockFile, `Lock is missing or stale. Run atlas sync${this.#scope === "user" ? " --scope user" : ""}.`));
       file = this.#label(join(this.#directory, "rules"));
-      const section = renderGuidance(this.#directory, resolved);
-      const hosts = this.#targetHosts(manifest);
-      diagnostics.push(...this.#targets(hosts, section).map((target) => this.#checkTarget(target)));
-      if (this.#scope === "user") diagnostics.push(...this.#checkUserHosts(hosts));
+      const section = renderGuidance(this.#directory, resolved, this.#scope);
+      if (this.#scope === "project") {
+        projectSection = section;
+      } else {
+        diagnostics.push(...this.#targets(hosts, section).flatMap((target) => this.#checkTarget(target)));
+        diagnostics.push(...this.#checkUserHosts(hosts));
+      }
     } catch (error) {
       diagnostics.push(diagnostic("fail", file, errorMessage(error)));
     }
     if (this.#scope === "project") {
-      diagnostics.push(...this.#checkProjectFiles().filter((item) =>
-        !diagnostics.some(({ file, message }) => file === item.file && message === item.message)));
+      const [target] = this.#targets([], projectSection ?? "");
+      diagnostics.push(...this.#checkTarget(target!, projectSection !== undefined), ...this.#checkProjectFiles());
     }
     try {
-      diagnostics.push(...duplicateSkillDiagnostics(this.#root, this.#scope, this.#homeOverride));
+      diagnostics.push(...duplicateSkillDiagnostics(this.#root, this.#scope, selected, this.#homeOverride));
     } catch (error) {
       diagnostics.push(diagnostic("fail", "skills", errorMessage(error)));
     }
     return diagnostics;
   }
+}
+
+function forbiddenAgentMarkdown(path: string) {
+  if (!/\.md$/i.test(path)) return false;
+  const parts = path.split(sep);
+  return parts.some((part, index) => part.toLowerCase() === ".agents" && parts[index + 1]?.toLowerCase() !== "skills");
+}
+
+function raceMessage(file: string, written: string[]) {
+  return `${file} changed during sync. Rerun the command. Already written: ${written.length ? written.join(", ") : "none"}.`;
 }
 
 function lockSelections(resolved: Record<string, Selection>): Lockfile {

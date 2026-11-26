@@ -39,7 +39,7 @@ export const hosts = [
   {
     id: "antigravity", name: "Antigravity", checked,
     docs: ["https://antigravity.google/docs/rules", "https://antigravity.google/docs/skills"],
-    detection: { binaries: ["agy"], paths: [".gemini/config", ".gemini/antigravity"] },
+    detection: { binaries: ["agy"], paths: [".gemini/config", ".gemini/antigravity", ".gemini/antigravity-cli"] },
     projectSkillDirs: [".agents/skills"], userInstruction: ".gemini/AGENTS.md", userSkillDirs: [".gemini/config/skills"],
     additionalSkillDirs: { user: [".gemini/skills", ".gemini/antigravity/skills", ".gemini/antigravity-cli/skills"] },
     notes: "Truncates instruction files over 24,000 bytes and combines AGENTS.md with GEMINI.md.",
@@ -86,7 +86,7 @@ export const hosts = [
   {
     id: "devin", name: "Devin Desktop", checked,
     docs: ["https://docs.devin.ai/desktop/cascade/memories", "https://docs.devin.ai/desktop/cascade/skills"],
-    detection: { binaries: ["devin"], paths: [".devin"] },
+    detection: { binaries: ["devin", "devin-desktop", "windsurf"], paths: [".devin", ".codeium/windsurf"] },
     projectSkillDirs: [".agents/skills"], userInstruction: ".devin/global_rules.md", userSkillDirs: [".agents/skills"],
     additionalSkillDirs: { project: [".devin/skills", ".windsurf/skills"], user: [".config/devin/skills", ".codeium/windsurf/skills"] },
     notes: "Uses shared skills alongside legacy Windsurf paths.",

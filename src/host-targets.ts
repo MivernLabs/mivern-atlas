@@ -1,10 +1,12 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { hosts, type HostId, type RegisteredHost } from "./hosts.ts";
 
+import { inside, physicalPath } from "./files.ts";
+
 export type Scope = "project" | "user";
-export const registry: readonly RegisteredHost[] = hosts;
+
 export const allHosts = hosts.map(({ id }) => id);
 
 export function isHostId(value: unknown): value is HostId {
@@ -15,22 +17,31 @@ export function userHome(home?: string) {
   return resolve(home ?? homedir());
 }
 
-export function codexHome(home: string, override?: string) {
-  const defaultHome = join(home, ".codex");
-  const configured = process.env.CODEX_HOME;
+function configuredHome(home: string, override: string | undefined, variable: "CODEX_HOME" | "COPILOT_HOME", fallback: string) {
+  const defaultHome = join(home, fallback);
+  const configured = process.env[variable];
   if (!configured) return defaultHome;
   const location = resolve(override === undefined ? process.cwd() : home, configured);
-  const fromHome = relative(home, location);
-  return override !== undefined && (isAbsolute(fromHome) || fromHome === ".." || fromHome.startsWith(`..${sep}`))
-    ? defaultHome
-    : location;
+  if (override !== undefined && !inside(home, location)) return defaultHome;
+  // Existing override links can also point outside a disposable --home.
+  if (override !== undefined && !inside(physicalPath(home), physicalPath(location))) return defaultHome;
+  return location;
+}
+
+export function codexHome(home: string, override?: string) {
+  return configuredHome(home, override, "CODEX_HOME", ".codex");
+}
+
+export function copilotHome(home: string, override?: string) {
+  return configuredHome(home, override, "COPILOT_HOME", ".copilot");
 }
 
 export function detectHosts(home: string, path: string, cwd = process.cwd(), override?: string): HostId[] {
-  return registry.filter(({ id, detection }) =>
+  return (hosts as readonly RegisteredHost[]).filter(({ id, detection }) =>
     detection.binaries?.some((bin) => path !== "" && Bun.which(bin, { PATH: path, cwd })) ||
     detection.paths?.some((dir) => isDirectory(join(home, dir))) ||
-    (id === "codex" && isDirectory(codexHome(home, override)))
+    (id === "codex" && isDirectory(codexHome(home, override))) ||
+    (id === "copilot" && isDirectory(copilotHome(home, override)))
   ).map(({ id }) => id);
 }
 
@@ -43,7 +54,7 @@ export function skillDirs(host: RegisteredHost, scope: Scope) {
 }
 
 export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
-  const choices = registry.filter(({ id }) => ids.includes(id)).map((host) => skillDirs(host, scope));
+  const choices = hosts.filter(({ id }) => ids.includes(id)).map((host) => skillDirs(host, scope));
   const dirs = [...new Set([".agents/skills", ".claude/skills", ...choices.flat()])]
     .filter((dir) => choices.some((options) => options.includes(dir)));
   // Each scope has only a handful of candidate directories. Try combinations
@@ -63,7 +74,13 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
 }
 
 export function userInstruction(host: RegisteredHost, home: string, override?: string) {
-  if (host.id === "codex") return join(codexHome(home, override), "AGENTS.md");
+  if (host.id === "codex") {
+    const directory = codexHome(home, override);
+    const preferred = join(directory, "AGENTS.override.md");
+    const entry = statSync(preferred, { throwIfNoEntry: false });
+    return entry && (!entry.isFile() || entry.size > 0) ? preferred : join(directory, "AGENTS.md");
+  }
+  if (host.id === "copilot") return join(copilotHome(home, override), "copilot-instructions.md");
   return host.userInstruction === undefined ? undefined : join(home, host.userInstruction);
 }
 
@@ -73,14 +90,14 @@ export function listHosts(scope: Scope, override?: string, path = process.env.PA
   const covering = coverSkillDirs(scope === "project" ? allHosts : detected, scope);
   const claudeInDotDir = !statSync(join(cwd, "CLAUDE.md"), { throwIfNoEntry: false }) &&
     isDirectory(join(cwd, ".claude")) && statSync(join(cwd, ".claude", "CLAUDE.md"), { throwIfNoEntry: false })?.isFile();
-  return registry.map((host) => ({
+  return (hosts as readonly RegisteredHost[]).map((host) => ({
     id: host.id, name: host.name, checked: host.checked, detected: detected.includes(host.id),
     instructionFile: scope === "user" ? userInstruction(host, home, override) ?? null
       : host.id === "claude" ? (claudeInDotDir ? ".claude/CLAUDE.md" : "CLAUDE.md")
       : host.id === "gemini" ? "GEMINI.md" : "AGENTS.md",
     skillDirectory: scope === "user" && !detected.includes(host.id) ? null
       : skillDirs(host, scope).find((dir) => covering.includes(dir)) ?? null,
-    notes: host.notes, docs: host.docs,
+    notes: scope === "user" && !host.userInstruction ? `Unsupported, skipped. ${host.notes}` : host.notes, docs: host.docs,
   }));
 }
 

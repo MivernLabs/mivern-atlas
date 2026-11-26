@@ -29,7 +29,10 @@ test("hosts JSON reports all registry entries using the given home and PATH", ()
     expect(user.exitCode).toBe(0);
     expect(user.stderr.toString()).toBe("");
     const items = JSON.parse(user.stdout.toString());
-    expect(items.map(({ id }: { id: string }) => id)).toEqual(allHosts);
+    expect(items.map(({ id }: { id: string }) => id)).toEqual([
+      "codex", "claude", "opencode", "antigravity", "gemini", "cursor", "copilot", "zed",
+      "junie", "devin", "amp", "kiro", "goose", "factory", "cline", "muse",
+    ]);
     expect(items.filter(({ detected }: { detected: boolean }) => detected)).toEqual([
       expect.objectContaining({ id: "claude", instructionFile: join(home, ".claude", "CLAUDE.md"), skillDirectory: ".claude/skills" }),
       expect.objectContaining({ id: "opencode", instructionFile: join(home, ".config", "opencode", "AGENTS.md"), skillDirectory: ".claude/skills" }),
@@ -43,6 +46,35 @@ test("hosts JSON reports all registry entries using the given home and PATH", ()
     expect(JSON.parse(project.stdout.toString())).toContainEqual(expect.objectContaining({
       id: "kiro", detected: false, instructionFile: "AGENTS.md", skillDirectory: ".kiro/skills",
     }));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("detects Antigravity CLI and the supported Devin Desktop installation paths", () => {
+  const home = mkdtempSync(join(tmpdir(), "atlas-host-detection-"));
+  try {
+    const bin = join(home, "bin");
+    const cli = join(import.meta.dir, "..", "src", "cli.ts");
+    const detect = () => {
+      const result = Bun.spawnSync([process.execPath, cli, "hosts", "--scope", "user", "--home", home, "--json"], {
+        cwd: home, env: { ...process.env, PATH: bin, CODEX_HOME: "", COPILOT_HOME: "" },
+      });
+      expect(result.exitCode).toBe(0);
+      return JSON.parse(result.stdout.toString()).filter((item: { detected: boolean }) => item.detected)
+        .map((item: { id: string }) => item.id);
+    };
+    mkdirSync(bin);
+    mkdirSync(join(home, ".gemini/antigravity-cli"), { recursive: true });
+    expect(detect()).toEqual(["antigravity"]);
+    for (const executable of ["devin-desktop", "windsurf"]) {
+      const path = join(bin, executable);
+      writeFileSync(path, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      expect(detect()).toEqual(["antigravity", "devin"]);
+      rmSync(path);
+    }
+    mkdirSync(join(home, ".codeium/windsurf"), { recursive: true });
+    expect(detect()).toEqual(["antigravity", "devin"]);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

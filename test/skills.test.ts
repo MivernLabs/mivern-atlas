@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { installSkill, prepareSkillSync } from "../src/skills.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const fixtures: string[] = [];
@@ -15,7 +17,7 @@ function fixture() {
 }
 
 function run(cwd: string, ...args: string[]) {
-  const result = Bun.spawnSync([process.execPath, cli, ...args], { cwd, env: { ...process.env, PATH: "", CODEX_HOME: "" } });
+  const result = Bun.spawnSync([process.execPath, cli, ...args], { cwd, env: { ...process.env, PATH: "", CODEX_HOME: "", COPILOT_HOME: "" } });
   return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
 }
 
@@ -88,10 +90,9 @@ test("default project installs use the covering set and warn about duplicates", 
   expect(explicit.stdout.trim().split("\n").every((line) => line.startsWith("current:"))).toBe(true);
   const doctor = run(cwd, "doctor");
   expect(doctor.code).toBe(0);
-  expect(doctor.stdout).toMatch(/WARN .*Cursor can read duplicate copies of skill "review-check"/);
-  expect(doctor.stdout).toMatch(/WARN .*Copilot can read duplicate copies/);
-  expect(doctor.stdout).toMatch(/WARN .*Goose can read duplicate copies/);
-  expect(doctor.stdout).toMatch(/WARN .*Muse Code can read duplicate copies/);
+  expect(doctor.stdout.split("\n").filter((line) => line.includes('duplicate copies of skill "review-check"'))).toEqual([
+    'WARN .agents/skills/review-check/SKILL.md: Cursor, Copilot, Goose, Muse Code can read duplicate copies of skill "review-check" from .agents/skills/review-check/SKILL.md, .claude/skills/review-check/SKILL.md.',
+  ]);
 });
 
 test("defaults user skills to detected hosts and reports legacy Codex duplicates", () => {
@@ -180,7 +181,7 @@ test("rejects symlinked resources and host directories", () => {
   expect(run(cwd, ...base).stderr).toContain("regular file");
   rmSync(join(source, "linked.txt"));
   symlinkSync(outside, join(cwd, ".agents"), "dir");
-  expect(run(cwd, ...base).stderr).toContain("real directory");
+  expect(run(cwd, ...base).stderr).toContain("uses symlink");
   expect(existsSync(join(outside, "skills"))).toBe(false);
 });
 
@@ -220,7 +221,231 @@ test("user selections sync from another project without modifying its files", ()
   expect(existsSync(join(home, ".atlas", "atlas.skills.lock.json"))).toBe(true);
   rmSync(source, { recursive: true });
   rmSync(join(home, ".claude"), { recursive: true });
-  expect(run(other, "sync", ...scope, "--offline").code).toBe(0);
+  const result = run(other, "sync", ...scope, "--offline");
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain("No personal guidance profile. Run atlas init --scope user.");
+  expect(existsSync(join(home, ".atlas/atlas.json"))).toBe(false);
   expect(readFileSync(join(home, ".claude", "skills", "review-check", "SKILL.md"), "utf8")).toBe(instructions);
   expect(existsSync(join(other, ".atlas"))).toBe(false);
+});
+
+test.each(["project", "user"])("scope %s takes both locks before publishing guidance or skills", (scope) => {
+  const cwd = fixture();
+  const root = scope === "user" ? fixture() : cwd;
+  const args = scope === "user" ? ["--scope", "user", "--home", root] : [];
+  if (scope === "user") mkdirSync(join(root, ".codex"));
+  expect(run(cwd, "init", ...args).code).toBe(0);
+  localSkill(cwd);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "codex", ...args).code).toBe(0);
+  const installed = join(root, ".agents/skills/review-check");
+  rmSync(installed, { recursive: true });
+  const guide = join(root, scope === "user" ? ".codex/AGENTS.md" : "AGENTS.md");
+  writeFileSync(guide, "# Unchanged while locked\n");
+  for (const name of [".skill-write-lock", ".write-lock"]) {
+    const lock = join(root, ".atlas", name);
+    mkdirSync(lock);
+    const result = run(cwd, "sync", ...args);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("write lock");
+    expect(readFileSync(guide, "utf8")).toBe("# Unchanged while locked\n");
+    expect(existsSync(installed)).toBe(false);
+    rmSync(lock, { recursive: true });
+  }
+  expect(run(cwd, "sync", ...args).code).toBe(0);
+  expect(readFileSync(join(installed, "SKILL.md"), "utf8")).toBe(instructions);
+});
+
+test("revalidates a prepared skill plan against the ledger under the lock", async () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "codex").code).toBe(0);
+  const prepared = await prepareSkillSync(cwd, "project");
+  const installed = join(cwd, ".agents/skills/review-check");
+  rmSync(installed, { recursive: true });
+  const changed = '{"schema":1,"skills":{}}\n';
+  const ledger = join(cwd, "atlas.skills.json");
+  writeFileSync(ledger, changed);
+  await expect(prepared.withWrite(async () => prepared.apply(prepared.validate())))
+    .rejects.toThrow("Skill selections changed during sync. Rerun the command.");
+  expect(readFileSync(ledger, "utf8")).toBe(changed);
+  expect(existsSync(installed)).toBe(false);
+});
+
+test.each([false, true])("covering-set changes preserve edited copies when local edits are %p", (edited) => {
+  const cwd = fixture();
+  localSkill(cwd);
+  const command = ["skill", "add", "./review-check", "--host", "opencode"];
+  expect(run(cwd, ...command).code).toBe(0);
+  const old = join(cwd, ".agents/skills/review-check/SKILL.md");
+  const next = join(cwd, ".claude/skills/review-check/SKILL.md");
+  const oldContent = edited ? "# Local work\n" : instructions;
+  writeFileSync(old, oldContent);
+  mkdirSync(join(next, ".."), { recursive: true });
+  writeFileSync(next, "# Unmanaged\n");
+  expect(run(cwd, ...command, "--host", "claude").code).toBe(1);
+  expect(readFileSync(old, "utf8")).toBe(oldContent);
+  expect(readFileSync(next, "utf8")).toBe("# Unmanaged\n");
+  rmSync(join(next, ".."), { recursive: true });
+  const result = run(cwd, ...command, "--host", "claude");
+  expect(result.code).toBe(0);
+  expect(readFileSync(next, "utf8")).toBe(instructions);
+  if (edited) {
+    expect(readFileSync(old, "utf8")).toBe("# Local work\n");
+    expect(result.stdout).toContain("because it has local edits");
+  } else {
+    expect(existsSync(old)).toBe(false);
+    expect(result.stdout).toContain("Removed obsolete skill copy");
+  }
+});
+
+test("sync publishes the new covering-set copy while preserving an unmanaged obsolete copy", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "claude").code).toBe(0);
+  const obsolete = join(cwd, ".claude/skills/review-check");
+  rmSync(join(obsolete, ".atlas-skill.json"));
+  writeFileSync(join(cwd, "atlas.skills.json"), '{"schema":1,"skills":{"review-check":{"request":"./review-check","hosts":["codex"]}}}');
+  expect(run(cwd, "sync").code).toBe(0);
+  expect(readFileSync(join(obsolete, "SKILL.md"), "utf8")).toBe(instructions);
+  expect(readFileSync(join(cwd, ".agents/skills/review-check/SKILL.md"), "utf8")).toBe(instructions);
+});
+
+test("skill updates stage inside skills and clean up after successful and failed publication", async () => {
+  const cwd = fixture();
+  const source = localSkill(cwd);
+  const base = join(cwd, ".agents/skills");
+  const installed = join(base, "review-check/SKILL.md");
+  const installOptions = { scope: "project" as const, hosts: ["codex" as const] };
+  await installSkill(cwd, "./review-check", installOptions);
+  const updated = instructions + "\nNew instructions.\n";
+  writeFileSync(join(source, "SKILL.md"), updated);
+  const markdownOutsideSkills = () => readdirSync(join(cwd, ".agents"), { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(".md") && !path.startsWith("skills/"));
+  expect(markdownOutsideSkills()).toEqual([]);
+
+  await expect(installSkill(cwd, "./review-check", installOptions, (staged) => {
+    expect(relative(base, staged)).toMatch(/^\.atlas-staging-review-check\.[^/]+\/staged$/);
+    expect(markdownOutsideSkills()).toEqual([]);
+    expect(readFileSync(join(staged, "SKILL.md"), "utf8")).toBe(updated);
+    expect(readFileSync(installed, "utf8")).toBe(instructions);
+    throw new Error("Injected publish failure");
+  })).rejects.toThrow("Injected publish failure");
+  expect(readFileSync(installed, "utf8")).toBe(instructions);
+  expect(readdirSync(base)).toEqual(["review-check"]);
+  expect(markdownOutsideSkills()).toEqual([]);
+
+  expect(await installSkill(cwd, "./review-check", installOptions)).toContain("update:");
+  expect(readFileSync(installed, "utf8")).toBe(updated);
+  expect(readdirSync(base)).toEqual(["review-check"]);
+  expect(markdownOutsideSkills()).toEqual([]);
+});
+
+test("sync restores a preserved backup and cleans staging left by an interrupted skill update", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "codex").code).toBe(0);
+  const base = join(cwd, ".agents/skills");
+  const target = join(base, "review-check");
+  const interrupted = join(base, ".atlas-staging-review-check.Gr43uQ");
+  const stale = join(base, ".atlas-staging-review-check.K89z1A");
+  mkdirSync(join(interrupted, "staged"), { recursive: true });
+  writeFileSync(join(interrupted, "staged", "SKILL.md"), "# Unpublished content\n");
+  renameSync(target, join(interrupted, "previous"));
+  mkdirSync(join(stale, "staged"), { recursive: true });
+  writeFileSync(join(stale, "staged", "SKILL.md"), "# Partial staging\n");
+  const preview = run(cwd, "sync", "--dry-run");
+  expect(preview.code).toBe(0);
+  expect(preview.stdout).toContain("Would restore interrupted skill backup");
+  expect(existsSync(target)).toBe(false);
+  const result = run(cwd, "sync");
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain("Restored interrupted skill backup");
+  expect(result.stdout).toContain("Cleaned stale skill staging directory");
+  expect(readFileSync(join(target, "SKILL.md"), "utf8")).toBe(instructions);
+  expect(readdirSync(base)).toEqual(["review-check"]);
+});
+
+test("doctor groups declared names across selected hosts and warns separately on malformed metadata", () => {
+  const cwd = fixture();
+  const home = fixture();
+  const args = ["--scope", "user", "--home", home];
+  mkdirSync(join(home, ".atlas"));
+  const manifest = join(home, ".atlas/atlas.json");
+  const select = (hosts: string[]) => writeFileSync(manifest, JSON.stringify({ schema: 1, hosts, packs: {} }));
+  select(["cursor", "muse", "opencode", "amp"]);
+  for (const path of [".agents/skills/first", ".claude/skills/second", ".codex/skills/broken"]) {
+    mkdirSync(join(home, path), { recursive: true });
+    writeFileSync(join(home, path, "SKILL.md"), path.endsWith("broken") ? "# Missing frontmatter\n" : instructions);
+  }
+  expect(run(cwd, "sync", ...args).code).toBe(0);
+  const sync = run(cwd, "sync", ...args);
+  expect(sync.code).toBe(0);
+  expect(sync.stdout).toContain("Cursor: unsupported, skipped.");
+  expect(sync.stdout).toContain("Muse Code: unsupported, skipped.");
+  const warnings = () => {
+    const result = run(cwd, "doctor", ...args, "--json");
+    expect(result.code).toBe(0);
+    return JSON.parse(result.stdout).filter((item: { message: string }) => /duplicate copies|Malformed skill metadata/.test(item.message));
+  };
+  expect(warnings()).toEqual([
+    { ok: true, level: "warn", file: "~/.codex/skills/broken/SKILL.md",
+      message: "Malformed skill metadata. SKILL.md must start with YAML frontmatter." },
+    { ok: true, level: "warn", file: "~/.agents/skills/first/SKILL.md",
+      message: 'Cursor, Muse Code can read duplicate copies of skill "review-check" from ~/.agents/skills/first/SKILL.md, ~/.claude/skills/second/SKILL.md.' },
+  ]);
+  select(["opencode", "amp"]);
+  expect(warnings()).toEqual([]);
+});
+
+test.skipIf(process.getuid?.() === 0)("unmanaged inspection reports an unexpected filesystem error with its cause", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  const base = join(cwd, ".agents/skills");
+  mkdirSync(base, { recursive: true });
+  const installed = join(localSkill(base), "SKILL.md");
+  chmodSync(installed, 0);
+  try {
+    const result = run(cwd, "skill", "add", "./review-check", "--host", "codex");
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("Cannot check unmanaged skill");
+    expect(result.stderr).toMatch(/EACCES|Permission denied/);
+    expect(existsSync(join(base, "review-check/.atlas-skill.json"))).toBe(false);
+  } finally {
+    chmodSync(installed, 0o644);
+  }
+  expect(readFileSync(installed, "utf8")).toBe(instructions);
+});
+
+test("migrates a main-format skills ledger and .atlas/AGENTS.md in one sync", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  mkdirSync(join(cwd, ".atlas"));
+  writeFileSync(join(cwd, "atlas.json"), '{"schema":1,"packs":{}}\n');
+  const oldSelection = '{"schema":1,"skills":{"review-check":{"request":"./review-check","hosts":["claude","codex"]}}}\n';
+  writeFileSync(join(cwd, "atlas.skills.json"), oldSelection);
+  writeFileSync(join(cwd, "atlas.skills.lock.json"), JSON.stringify({ schema: 1, skills: {
+    "review-check": {
+      source: "path:review-check",
+      sha256: "ea37f6321ce0844da8a6e72360a7865ea5ae388993c510cd96cc1b974c61a104",
+      cache: "f2393d2ddf589ade4c46b1387c69f3fd76ba0090cb8e160a408af82d39e7d2d9",
+      selection: "a66a9f8793095a81cc10255d527cd682a238029c784e4fdb19836e2ee2367657",
+    },
+  } }));
+  const oldGuidance = join(cwd, ".atlas/AGENTS.md");
+  writeFileSync(oldGuidance, "<!-- atlas-generated: sha256=d7f37ce24d3d1c4ab95e85e5ea386c6adda0e6aaec20e28f158632116c3dcdac -->\n# Atlas guidance\n\nGenerated from atlas.json. Put project-specific instructions in the root AGENTS.md.\n");
+  writeFileSync(join(cwd, "AGENTS.md"), "# Project instructions\n\nRead [Atlas guidance](.atlas/AGENTS.md) for the selected packs.\n");
+  expect(run(cwd, "sync", "--offline").code).toBe(0);
+  expect(existsSync(oldGuidance)).toBe(false);
+  expect(readFileSync(join(cwd, "AGENTS.md"), "utf8")).toBe(
+    "<!-- atlas:begin sha256=48d6f17b20016485529eca5f6155cb686afa918a00d49ad00f6c8f8271b31cb5 -->\n" +
+    "Generated by Atlas from .atlas/rules and the packs pinned in atlas.json. Edit those, then run atlas sync.\n" +
+    "<!-- atlas:end -->\n",
+  );
+  for (const path of [".agents", ".claude"]) {
+    expect(readFileSync(join(cwd, path, "skills/review-check/SKILL.md"), "utf8")).toBe(instructions);
+  }
+  expect(existsSync(join(cwd, ".kiro"))).toBe(false);
+  expect(readFileSync(join(cwd, "atlas.skills.json"), "utf8")).toBe(oldSelection);
 });

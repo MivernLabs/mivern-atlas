@@ -6,9 +6,12 @@ import { resolvePack } from "./catalog.ts";
 import { isResourcePath, parseDescriptor } from "./descriptor.ts";
 import { listGithubEntries, readGithubFile, readGithubText, resolveGithubCommit, type GithubSource } from "./github.ts";
 import { packRequest, parseManifest, selectPack } from "./manifest.ts";
-import { replaceFile, stat } from "./files.ts";
-import { allHosts, coverSkillDirs, detectHosts, legacyCodexSkillDirs, registry, skillDirs, userHome } from "./host-targets.ts";
+import { inside, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
+import { allHosts, copilotHome, coverSkillDirs, detectHosts, legacyCodexSkillDirs, skillDirs, userHome } from "./host-targets.ts";
 
+import { hosts, type RegisteredHost } from "./hosts.ts";
+import { exchangeDirectories } from "./directory-exchange.ts";
+import type { Diagnostic } from "./project.ts";
 import { SkillState, selectionDigest, type Skill, type SkillFile, type SkillHost, type SkillScope, type SkillSelection, type SkillPin } from "./skill-state.ts";
 export type { SkillHost, SkillScope } from "./skill-state.ts";
 type Options = { scope: SkillScope; hosts?: SkillHost[] | "all"; dryRun?: boolean; name?: string; ref?: string; path?: string; home?: string };
@@ -16,7 +19,10 @@ const marker = ".atlas-skill.json";
 const maxFiles = 256;
 const maxBytes = 5 * 1024 * 1024;
 
-function collectLocal(directory: string, installed = false) {
+class UnsupportedSkillResource extends Error {}
+class HardLinkedResource extends UnsupportedSkillResource {}
+
+function collectLocal(directory: string, installed = false, user = false) {
   const files: SkillFile[] = [];
   let bytes = 0;
   function visit(dir: string, prefix = "") {
@@ -24,15 +30,16 @@ function collectLocal(directory: string, installed = false) {
       const path = prefix + entry.name;
       if (installed && path === marker) continue;
       if (!isResourcePath(path) || path === marker || entry.name === ".git") {
-        throw new Error(`Invalid skill resource "${path}".`);
+        throw new UnsupportedSkillResource(`Invalid skill resource "${path}".`);
       }
       const location = join(dir, entry.name);
       if (entry.isDirectory()) visit(location, path + "/");
       else {
         const info = stat(location);
-        if (!info?.isFile()) throw new Error(`Skill resource "${path}" must be a regular file. Links are unsupported.`);
+        if (!info?.isFile()) throw new UnsupportedSkillResource(`Skill resource "${path}" must be a regular file. Links are unsupported.`);
+        if (user && info.nlink > 1) throw new HardLinkedResource(`Skill resource "${location}" has multiple hard links. Replace it with a standalone file.`);
         bytes += info.size;
-        if (files.length >= maxFiles || bytes > maxBytes) throw new Error("Skill exceeds 256 files or 5 MiB.");
+        if (files.length >= maxFiles || bytes > maxBytes) throw new UnsupportedSkillResource("Skill exceeds 256 files or 5 MiB.");
         files.push({ path, bytes: readFileSync(location), executable: process.platform !== "win32" && (info.mode & 0o111) !== 0 });
       }
     }
@@ -146,7 +153,11 @@ async function loadSkill(root: string, request: string, options: Options): Promi
 function skillName(files: SkillFile[]) {
   const root = files.find((file) => file.path === "SKILL.md");
   if (!root) throw new Error("The skill directory is missing SKILL.md.");
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(root.bytes).replaceAll("\r\n", "\n");
+  return declaredSkillName(root.bytes);
+}
+
+function declaredSkillName(bytes: Uint8Array) {
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replaceAll("\r\n", "\n");
   const frontmatter = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text)?.[1];
   if (frontmatter === undefined) throw new Error("SKILL.md must start with YAML frontmatter.");
   const value = Bun.YAML.parse(frontmatter);
@@ -162,7 +173,7 @@ function digest(files: SkillFile[]) {
   const paths = new Set<string>();
   const hash = createHash("sha256");
   for (const file of [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)) {
-    if (paths.has(file.path.toLowerCase())) throw new Error(`Skill has conflicting resource paths at "${file.path}".`);
+    if (paths.has(file.path.toLowerCase())) throw new UnsupportedSkillResource(`Skill has conflicting resource paths at "${file.path}".`);
     paths.add(file.path.toLowerCase());
     hash.update(JSON.stringify([file.path, process.platform !== "win32" && file.executable, file.bytes.length]) + "\n");
     hash.update(file.bytes);
@@ -170,34 +181,36 @@ function digest(files: SkillFile[]) {
   return hash.digest("hex");
 }
 
-function verifyDestination(scope: string, base: string, create = false) {
-  let directory = scope;
-  for (const component of relative(scope, base).split(sep)) {
-    directory = join(directory, component);
-    const entry = stat(directory);
-    if (entry && !entry.isDirectory()) throw new Error(`Skill destination "${directory}" must be a real directory.`);
-    if (!entry && create) mkdirSync(directory);
-  }
+function destinationBase(scope: string, scopeType: SkillScope, base: string) {
+  const destination = writePath(scope, base, scopeType === "user");
+  const entry = stat(destination);
+  if (entry && !entry.isDirectory()) throw new Error(`Skill destination "${base}" must be a real directory.`);
+  return destination;
 }
 
-function planTarget(base: string, name: string, skill: Skill, sha256: string) {
+function planTarget(base: string, name: string, skill: Skill, sha256: string, user: boolean, restored?: string) {
   const target = join(base, name);
-  const entry = stat(target);
+  const existing = restored ?? target;
+  const entry = stat(existing);
   if (!entry) return { target, action: "install" } as const;
-  const ownership = entry.isDirectory() ? stat(join(target, marker)) : undefined;
+  const ownership = entry.isDirectory() ? stat(join(existing, marker)) : undefined;
   if (!ownership?.isFile()) {
     if (entry.isDirectory() && !ownership) {
       try {
-        if (digest(collectLocal(target)) === sha256) return { target, action: "adopt" } as const;
-      } catch {
-        // An unmanaged directory may contain resources Atlas cannot install.
+        if (digest(collectLocal(existing, false, user)) === sha256) return { target, action: "adopt" } as const;
+      } catch (error) {
+        if (!(error instanceof UnsupportedSkillResource)) {
+          throw new Error(`Cannot check unmanaged skill "${target}": ${errorMessage(error)}`, { cause: error });
+        }
+        if (user && error instanceof HardLinkedResource) throw error;
       }
     }
     throw new Error(`An unmanaged skill exists at "${target}". Move it aside before installing with Atlas.`);
   }
-  const installed = JSON.parse(readFileSync(join(target, marker), "utf8"));
+  if (user && ownership.nlink > 1) throw new Error(`Skill ownership file at "${target}" has multiple hard links. Replace it with a standalone file.`);
+  const installed = JSON.parse(readFileSync(join(existing, marker), "utf8"));
   if (installed?.source !== skill.source) throw new Error(`"${target}" belongs to a different skill source.`);
-  if (installed.sha256 !== digest(collectLocal(target, true))) {
+  if (installed.sha256 !== digest(collectLocal(existing, true, user))) {
     throw new Error(`"${target}" has local edits. Back it up before reinstalling.`);
   }
   const unchanged = installed.sha256 === sha256;
@@ -207,30 +220,137 @@ function planTarget(base: string, name: string, skill: Skill, sha256: string) {
   return { target, action: unchanged && skill.revision === installed.revision ? "current" : "update" } as const;
 }
 
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function scopeDirectory(root: string, scope: SkillScope, home?: string) {
   return realpathSync(scope === "user" ? userHome(home) : root);
 }
 
-function planInstall(scope: string, scopeType: SkillScope, hosts: SkillHost[], name: string, skill: Skill, sha256: string) {
-  const bases = coverSkillDirs(hosts, scopeType).map((dir) => join(scope, dir));
-  const plan = bases.map((base) => {
-    verifyDestination(scope, base);
-    return planTarget(base, name, skill, sha256);
-  });
-  return { bases, summary: plan.map((item) => `${item.action}: ${item.target}`).join("\n") };
+function knownBases(scope: string, scopeType: SkillScope) {
+  const bases = new Set<string>();
+  for (const dir of new Set(hosts.flatMap((host) => [...skillDirs(host, scopeType)]))) {
+    const path = join(scope, dir);
+    let entry;
+    try {
+      entry = stat(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOTDIR") throw error;
+      continue;
+    }
+    if (!entry?.isDirectory() && !(scopeType === "user" && entry?.isSymbolicLink())) continue;
+    // Other hosts can have their own linked directories. Only inspect the
+    // directories Atlas can safely manage in this scope.
+    let base: string;
+    try {
+      base = destinationBase(scope, scopeType, path);
+    } catch (error) {
+      if (!(error instanceof UnsafeDestination)) throw error;
+      continue;
+    }
+    bases.add(base);
+  }
+  return [...bases];
 }
 
-function applyInstall(scope: string, bases: string[], name: string, skill: Skill, sha256: string) {
+const stagingPrefix = ".atlas-staging-";
+const stagingName = /^\.atlas-staging-([a-z0-9]+(?:-[a-z0-9]+)*)\.[a-zA-Z0-9]+$/;
+
+type Recovery = { staging: string; backup?: string; target?: string };
+
+function ownershipAt(target: string) {
+  const path = join(target, marker);
+  if (!stat(target)?.isDirectory() || !stat(path)?.isFile()) return undefined;
+  return JSON.parse(readFileSync(path, "utf8")) as { source?: string; sha256?: string } | null;
+}
+
+function verifiedCopy(target: string, sha256: string | undefined, user: boolean) {
+  if (!sha256 || !/^[a-f0-9]{64}$/.test(sha256)) return false;
+  try {
+    return digest(collectLocal(target, true, user)) === sha256;
+  } catch (error) {
+    if (error instanceof UnsupportedSkillResource) return false;
+    throw error;
+  }
+}
+
+function planRecovery(bases: string[], user: boolean) {
+  const entries: Recovery[] = [];
+  for (const base of bases) {
+    for (const entry of readdirSync(base, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.startsWith(stagingPrefix)) continue;
+      const staging = join(base, entry.name);
+      const backup = join(staging, "previous");
+      if (!stat(backup)) {
+        entries.push({ staging });
+        continue;
+      }
+      const name = stagingName.exec(entry.name)?.[1];
+      const installed = ownershipAt(backup);
+      if (!name || !installed?.source || !verifiedCopy(backup, installed.sha256, user)) {
+        throw new Error(`Cannot verify interrupted skill backup ${backup}. Move it aside before running Atlas.`);
+      }
+      const target = join(base, name);
+      if (stat(target)) {
+        const published = ownershipAt(target);
+        if (published?.source !== installed.source || !verifiedCopy(target, published.sha256, user)) {
+          throw new Error(`Cannot clean interrupted skill backup ${backup}. Inspect it alongside ${target} and move the backup aside.`);
+        }
+        entries.push({ staging });
+      } else {
+        if (entries.some((entry) => entry.target === target)) {
+          throw new Error(`Multiple interrupted backups exist for ${target}. Restore the intended copy before running Atlas.`);
+        }
+        entries.push({ staging, backup, target });
+      }
+    }
+  }
+  return entries;
+}
+
+function recoveryMessage({ staging, target }: Recovery, dryRun: boolean) {
+  return target ? `${dryRun ? "Would restore" : "Restored"} interrupted skill backup to ${target}.`
+    : `${dryRun ? "Would clean" : "Cleaned"} stale skill staging directory ${staging}.`;
+}
+
+function recoverSkills(recoveries: Recovery[]) {
+  return recoveries.map((entry) => {
+    if (entry.backup && entry.target) {
+      if (stat(entry.target)) throw new Error(`${entry.target} appeared during skill recovery. Rerun the command.`);
+      renameSync(entry.backup, entry.target);
+    }
+    rmSync(entry.staging, { recursive: true });
+    return recoveryMessage(entry, false);
+  });
+}
+
+function planInstall(scope: string, scopeType: SkillScope, selected: SkillHost[], name: string, skill: Skill, sha256: string, recoveries: Recovery[]) {
+  const dirs = coverSkillDirs(selected, scopeType);
+  const bases = dirs.map((dir) => destinationBase(scope, scopeType, join(scope, dir)));
+  const summary = bases.map((base, index) => {
+    const requested = join(scope, dirs[index]!);
+    const target = join(base, name);
+    const backup = recoveries.find((entry) => entry.target === target)?.backup;
+    const { action } = planTarget(base, name, skill, sha256, scopeType === "user", backup);
+    return `${action}: ${requested === base ? target : `${join(requested, name)} -> ${target}`}`;
+  }).join("\n");
+  return { bases: [...new Set(bases)], summary };
+}
+
+type BeforeSkillPublish = (staged: string, target: string) => void;
+
+function applyInstall(scopeType: SkillScope, bases: string[], name: string, skill: Skill, sha256: string, beforePublish?: BeforeSkillPublish) {
   const ownership = JSON.stringify({ source: skill.source, revision: skill.revision, sha256 }) + "\n";
   for (const base of bases) {
-    verifyDestination(scope, base, true);
-    const item = planTarget(base, name, skill, sha256);
+    mkdirSync(base, { recursive: true });
+    const item = planTarget(base, name, skill, sha256, scopeType === "user");
     if (item.action === "current") continue;
     if (item.action === "adopt") {
       replaceFile(join(item.target, marker), ownership);
       continue;
     }
-    const temp = mkdtempSync(join(dirname(base), ".atlas-skill-"));
+    const temp = mkdtempSync(join(base, `${stagingPrefix}${name}.`));
     const staged = join(temp, "staged");
     const backup = join(temp, "previous");
     let moved = false;
@@ -243,10 +363,12 @@ function applyInstall(scope: string, bases: string[], name: string, skill: Skill
         if (process.platform !== "win32" && file.executable) chmodSync(target, 0o755);
       }
       writeFileSync(join(staged, marker), ownership);
-      if (planTarget(base, name, skill, sha256).action !== item.action) {
+      beforePublish?.(staged, item.target);
+      if (planTarget(base, name, skill, sha256, scopeType === "user").action !== item.action) {
         throw new Error(`Skill destination "${item.target}" changed during installation. Rerun the command.`);
       }
       if (item.action === "update") {
+        if (exchangeDirectories(staged, item.target)) continue;
         renameSync(item.target, backup);
         moved = true;
       }
@@ -257,6 +379,30 @@ function applyInstall(scope: string, bases: string[], name: string, skill: Skill
       rmSync(temp, { recursive: true, force: true });
     }
   }
+}
+
+function removeObsolete(bases: string[], selected: string[], name: string, source: string, user: boolean) {
+  const messages = [];
+  for (const base of bases) {
+    if (selected.includes(base)) continue;
+    const target = join(base, name);
+    let installed;
+    try {
+      installed = ownershipAt(target);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      messages.push(`Left obsolete skill copy at ${target} because its Atlas metadata has local edits.`);
+      continue;
+    }
+    if (installed?.source !== source) continue;
+    if (!verifiedCopy(target, installed.sha256, user)) {
+      messages.push(`Left obsolete skill copy at ${target} because it has local edits.`);
+      continue;
+    }
+    rmSync(target, { recursive: true });
+    messages.push(`Removed obsolete skill copy at ${target}.`);
+  }
+  return messages;
 }
 
 function exactSelection(root: string, request: string, skill: Skill, options: Options, hosts: SkillHost[]): SkillSelection {
@@ -276,7 +422,7 @@ function exactSelection(root: string, request: string, skill: Skill, options: Op
   return selection;
 }
 
-export async function installSkill(root: string, request: string, options: Options) {
+export async function installSkill(root: string, request: string, options: Options, beforePublish?: BeforeSkillPublish) {
   const scope = scopeDirectory(root, options.scope, options.home);
   const hosts = options.hosts === "all" ? allHosts : options.hosts ??
     (options.scope === "project" ? allHosts : detectHosts(userHome(options.home), process.env.PATH ?? "", root, options.home));
@@ -295,21 +441,28 @@ export async function installSkill(root: string, request: string, options: Optio
     if (oldPin && skill.revision !== undefined && oldPin.revision === skill.revision && oldPin.sha256 !== sha256) {
       throw new Error(`Skill "${name}" changed under the locked revision. Restore the content or publish a new version.`);
     }
-    const hosts = [...new Set([...(previous?.hosts ?? []), ...next.hosts])].sort();
-    return { state, hosts, ...planInstall(scope, options.scope, hosts, name, skill, sha256) };
+    const selected = [...new Set([...(previous?.hosts ?? []), ...next.hosts])].sort();
+    const existing = knownBases(scope, options.scope);
+    const recoveries = planRecovery(existing, options.scope === "user");
+    return { state, selected, existing, recoveries, ...planInstall(scope, options.scope, selected, name, skill, sha256, recoveries) };
   }
 
-  if (options.dryRun) return plan().summary;
+  if (options.dryRun) {
+    const operation = plan();
+    return [...operation.recoveries.map((entry) => recoveryMessage(entry, true)), operation.summary].join("\n");
+  }
   return ledger.withWrite(() => {
     const operation = plan();
     const { pin, text } = ledger.encode(skill, sha256, next);
+    const recovered = recoverSkills(operation.recoveries);
     ledger.cache(pin, text);
-    applyInstall(scope, operation.bases, name, skill, sha256);
+    applyInstall(options.scope, operation.bases, name, skill, sha256, beforePublish);
+    const obsolete = removeObsolete(operation.existing, operation.bases, name, skill.source, options.scope === "user");
     ledger.write({
-      selections: { ...operation.state.selections, [name]: { ...next, hosts: operation.hosts } },
+      selections: { ...operation.state.selections, [name]: { ...next, hosts: operation.selected } },
       pins: { ...operation.state.pins, [name]: pin },
     });
-    return operation.summary;
+    return [...recovered, operation.summary, ...obsolete].join("\n");
   });
 }
 
@@ -317,7 +470,7 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
   const scope = scopeDirectory(root, scopeType, home);
   const ledger = new SkillState(scope, scopeType);
   const state = ledger.read();
-  const installs: ({ name: string; skill: Skill; sha256: string; pin: SkillPin; text: string } & ReturnType<typeof planInstall>)[] = [];
+  const installs: { name: string; skill: Skill; sha256: string; pin: SkillPin; text: string; hosts: SkillHost[] }[] = [];
   for (const [name, selection] of Object.entries(state.selections)) {
     const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
     if (!pin || pin.selection !== selectionDigest(selection)) {
@@ -336,54 +489,110 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
     }
     const { pin: fetched, text } = ledger.encode(skill, sha256, selection);
     if (fetched.cache !== pin.cache) throw new Error(`Skill "${name}" resources differ from the locked bundle.`);
-    installs.push({ name, skill, sha256, pin, text, ...planInstall(scope, scopeType, selection.hosts, name, skill, sha256) });
+    installs.push({ name, skill, sha256, pin, text, hosts: selection.hosts });
   }
+
+  function plan() {
+    const existing = knownBases(scope, scopeType);
+    const recoveries = planRecovery(existing, scopeType === "user");
+    const copies = installs.map((item) => ({
+      ...item, ...planInstall(scope, scopeType, item.hosts, item.name, item.skill, item.sha256, recoveries),
+    }));
+    return { existing, recoveries, copies };
+  }
+
+  function validate() {
+    if (JSON.stringify(ledger.read()) !== JSON.stringify(state)) {
+      throw new Error("Skill selections changed during sync. Rerun the command.");
+    }
+    return plan();
+  }
+
   return {
-    summary: installs.map((item) => item.summary).join("\n"),
-    apply() {
-      if (installs.length === 0) return;
-      ledger.withWrite(() => {
-        if (JSON.stringify(ledger.read()) !== JSON.stringify(state)) throw new Error("Skill selections changed during sync. Rerun the command.");
-        for (const item of installs) {
-          ledger.cache(item.pin, item.text);
-          applyInstall(scope, item.bases, item.name, item.skill, item.sha256);
-        }
-      });
+    get summary() {
+      const preview = plan();
+      return [...preview.recoveries.map((entry) => recoveryMessage(entry, true)),
+        ...preview.copies.map((item) => item.summary)].join("\n");
+    },
+    withWrite<T>(action: () => Promise<T>) {
+      return ledger.withWrite(action);
+    },
+    validate,
+    apply(prepared: ReturnType<typeof plan>) {
+      const recovered = recoverSkills(prepared.recoveries);
+      for (const item of prepared.copies) {
+        ledger.cache(item.pin, item.text);
+        applyInstall(scopeType, item.bases, item.name, item.skill, item.sha256);
+      }
+      const obsolete = prepared.copies.flatMap((item) =>
+        removeObsolete(prepared.existing, item.bases, item.name, item.skill.source, scopeType === "user"));
+      return [...recovered, ...prepared.copies.map((item) => item.summary), ...obsolete].join("\n");
     },
   };
 }
 
-export function duplicateSkillDiagnostics(root: string, scope: SkillScope, home?: string) {
-  const diagnostics: { ok: true; level: "warn"; file: string; message: string }[] = [];
-  const scanned = new Map<string, string[]>();
+export function duplicateSkillDiagnostics(root: string, scope: SkillScope, selected: SkillHost[], home?: string): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  const scanned = new Map<string, { name: string; file: string }[]>();
+  const duplicates = new Map<string, { hosts: string[]; files: Set<string> }>();
+  const label = (file: string) => inside(root, file) ? (scope === "user" ? "~/" : "") + relative(root, file) : file;
+
   function names(path: string) {
-    const cached = scanned.get(path);
+    if (!stat(path)) return [];
+    const physical = realpathSync(path);
+    const cached = scanned.get(physical);
     if (cached) return cached;
-    const found = stat(path)?.isDirectory() ? readdirSync(path, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && stat(join(path, entry.name, "SKILL.md"))?.isFile())
-      .map(({ name }) => name).sort() : [];
-    scanned.set(path, found);
+    const found = [];
+    if (stat(physical)?.isDirectory()) {
+      for (const entry of readdirSync(path, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name.startsWith(stagingPrefix)) continue;
+        const file = join(path, entry.name, "SKILL.md");
+        const info = stat(file);
+        if (!info) continue;
+        if (!info.isFile()) {
+          diagnostics.push({ ok: true, level: "warn", file: label(file), message: "Malformed skill metadata. SKILL.md must be a regular file." });
+          continue;
+        }
+        const bytes = readFileSync(file);
+        try {
+          found.push({ name: declaredSkillName(bytes), file: label(file) });
+        } catch (error) {
+          diagnostics.push({ ok: true, level: "warn", file: label(file), message: `Malformed skill metadata. ${errorMessage(error)}` });
+        }
+      }
+    }
+    scanned.set(physical, found);
     return found;
   }
 
-  for (const host of registry) {
+  for (const host of hosts as readonly RegisteredHost[]) {
+    if (!selected.includes(host.id)) continue;
     const paths = [
       ...[...skillDirs(host, scope), ...(host.additionalSkillDirs?.[scope] ?? [])].map((dir) => join(root, dir)),
       ...(host.id === "codex" && scope === "user" ? legacyCodexSkillDirs(root, home) : []),
+      ...(host.id === "copilot" && scope === "user" ? [join(copilotHome(root, home), "skills")] : []),
     ];
-    const byName = new Map<string, string[]>();
+    const byName = new Map<string, Set<string>>();
     for (const path of new Set(paths)) {
-      for (const name of names(path)) {
-        const locations = byName.get(name) ?? [];
-        locations.push(path);
-        byName.set(name, locations);
+      for (const { name, file } of names(path)) {
+        const files = byName.get(name) ?? new Set<string>();
+        files.add(file);
+        byName.set(name, files);
       }
     }
-    for (const [name, locations] of byName) {
-      if (locations.length < 2) continue;
-      diagnostics.push({ ok: true, level: "warn", file: locations[0]!,
-        message: `${host.name} can read duplicate copies of skill "${name}" from ${locations.join(", ")}.` });
+    if (host.id === "amp" || host.id === "opencode") continue;
+    for (const [name, files] of byName) {
+      if (files.size < 2) continue;
+      const copies = duplicates.get(name) ?? { hosts: [], files: new Set<string>() };
+      copies.hosts.push(host.name);
+      for (const file of files) copies.files.add(file);
+      duplicates.set(name, copies);
     }
+  }
+  for (const [name, copies] of duplicates) {
+    const [file, ...otherFiles] = [...copies.files].sort();
+    diagnostics.push({ ok: true, level: "warn", file: file!,
+      message: `${copies.hosts.join(", ")} can read duplicate copies of skill "${name}" from ${[file, ...otherFiles].join(", ")}.` });
   }
   return diagnostics;
 }
