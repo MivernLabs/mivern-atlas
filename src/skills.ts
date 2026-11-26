@@ -147,11 +147,10 @@ async function loadSkill(root: string, request: string, options: Options, home?:
   const pinnedVersion = typeof pinned === "string" ? pinned : pinned?.version;
   const selected = version ?? pinnedVersion ?? (await selectPack(personal ?? root, manifest.sources, name)).pack.version;
   const descriptorPath = `${packName}/${selected}.json`;
-  // A personal catalog route can have two readings, so read the folder the pack selection chose.
-  const catalog = typeof source !== "string" ? undefined
-    : dirname((await selectPack(personal ?? root, manifest.sources, name, undefined, { version: selected })).directory!);
+  // A personal catalog is a route from the home. See anchorRoute for how it is read.
+  const catalog = (spec: string) => personal ? anchorPath(personal, spec) : resolve(root, spec);
   const raw = typeof source === "string"
-    ? readFileSync(join(catalog!, descriptorPath), "utf8")
+    ? readFileSync(join(catalog(source), descriptorPath), "utf8")
     : await readGithubText(source, source.ref, descriptorPath);
   const descriptor = parseDescriptor(raw, descriptorPath);
   if (descriptor.name !== packName || descriptor.version !== selected) throw new Error(`Identity mismatch in ${descriptorPath}.`);
@@ -163,13 +162,13 @@ async function loadSkill(root: string, request: string, options: Options, home?:
       revision: `${selected}@${source.ref}`,
     };
   }
-  const pack = realpathSync(join(catalog!, packName));
+  const pack = realpathSync(join(catalog(source), packName));
   const directory = join(pack, skill.path);
   const relativeDirectory = relative(pack, realpathSync(directory));
   if (relativeDirectory === ".." || relativeDirectory.startsWith(`..${sep}`) || isAbsolute(relativeDirectory)) {
     throw new Error("Skill directory must be inside its pack directory.");
   }
-  const sourcePath = home === undefined ? source : anchorRoute(home, catalog!);
+  const sourcePath = home === undefined ? source : anchorRoute(home, catalog(source));
   return { files: collectLocal(directory), source: `catalog:${sourcePath}:${packName}/${skill.path}`, revision: selected };
 }
 
@@ -321,7 +320,7 @@ type Recovery = Journal & {
 
 function relativePath(root: PathValue, path: string) {
   const stored = anchorRoute(root, path);
-  if (!statePath(stored)) throw new UnsafeDestination(`Cannot record skill destination ${path} inside ${root}.`);
+  if (!statePath(stored)) throw new UnsafeDestination(`Cannot record skill destination ${path} inside ${root.written}.`);
   return stored;
 }
 
@@ -937,21 +936,19 @@ export async function installSkill(root: string, request: string, options: Optio
   const name = skillName(skill.files);
   const sha256 = digest(skill.files);
   const next = exactSelection(sourceRoot, request, skill, options, home !== undefined && options.hosts === undefined ? [] : hosts, home);
+  const respelling = await recordedSpelling(migrateSkillState(ledger.read(), home, manifest !== undefined), {
+    name, skill, next, options, root, scope, home,
+  });
 
   function plan() {
     const raw = ledger.read();
     const state = migrateSkillState(raw, home, manifest !== undefined);
     const previous = Object.hasOwn(state.selections, name) ? state.selections[name] : undefined;
     const oldPin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
-    // The same folder or catalog reached through another spelling is the same source. It keeps its recorded spelling.
-    const respelled = oldPin !== undefined && previous !== undefined && oldPin.source !== skill.source &&
-      sameSkillSource(oldPin.source, skill.source, (route) => locateSource(root, scope, home !== undefined, route));
-    const chosen = respelled ? { ...skill, source: oldPin.source } : skill;
-    // Keep the recorded request and origin, but take the newly requested pack version.
-    const request = !respelled ? next.request : isLocalRequest(previous.request) || previous.request.startsWith("https://")
-      ? previous.request : `${packRequest(previous.request).name}@${packRequest(next.request).version}`;
-    const selection = respelled ? { ...next, request, from: previous.from } : next;
-    if (oldPin && oldPin.source !== chosen.source) throw new Error(`Skill "${name}" is already declared from a different source.`);
+    const respelled = respelling !== undefined && oldPin?.source === respelling.recorded;
+    const chosen = respelled ? { ...skill, source: respelling.source } : skill;
+    const selection = respelled ? respelling.selection : next;
+    if (oldPin && oldPin.source !== chosen.source && !respelled) throw new Error(`Skill "${name}" is already declared from a different source.`);
     if (oldPin && skill.revision !== undefined && oldPin.revision === skill.revision && oldPin.sha256 !== sha256) {
       throw new Error(`Skill "${name}" changed under the locked revision. Restore the content or publish a new version.`);
     }
@@ -992,6 +989,32 @@ export async function installSkill(root: string, request: string, options: Optio
     finishTransactions(scope, completed, recoveries.filter((entry) => entry.transaction.name === name));
     return [...recovered, install.summary, ...obsolete].join("\n");
   });
+}
+
+// The same folder or catalog reached through another spelling is the same
+// source. A local request keeps its recorded spelling. A pack request keeps its
+// recorded source name and origin, at the new version, only while they still
+// reach the same place. Otherwise Atlas records the new request.
+async function recordedSpelling(state: ReturnType<SkillState["read"]>, options: {
+  name: string; skill: Skill; next: SkillSelection; options: Options; root: string; scope: PathValue; home?: PathValue;
+}) {
+  const { name, skill, next, root, scope, home } = options;
+  const previous = Object.hasOwn(state.selections, name) ? state.selections[name] : undefined;
+  const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
+  const locate = (route: string) => locateSource(root, scope, home !== undefined, route);
+  if (!previous || !pin || pin.source === skill.source || !sameSkillSource(pin.source, skill.source, locate)) return undefined;
+  if (isLocalRequest(previous.request)) {
+    return { recorded: pin.source, source: pin.source, selection: { ...next, request: previous.request, from: previous.from } };
+  }
+  const request = `${packRequest(previous.request).name}@${packRequest(next.request).version}`;
+  const kept = { ...next, request, from: previous.from };
+  try {
+    const reached = await loadSkill(home ? selectionRoot(home, kept) : root, request, options.options, home);
+    if (sameSkillSource(reached.source, skill.source, locate)) return { recorded: pin.source, source: reached.source, selection: kept };
+  } catch {
+    // The recorded source name or origin is gone, so the new request is recorded instead.
+  }
+  return { recorded: pin.source, source: skill.source, selection: next };
 }
 
 // Where a recorded skill source route points. Personal routes follow anchorRoute,

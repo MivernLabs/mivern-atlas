@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
-import { anchorReadings, anchorRoute, exists, inside, pathValue, samePlace, tryPhysicalPath } from "./paths.ts";
+import { anchorPath, anchorRoute, inside, pathValue, samePlace, tryPhysicalPath, writtenReading } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import {
   assertLegacyGuidance, codexConfig, geminiImport, hasClaudeImport, hasLegacyLink, planGuidance, personalRules,
@@ -108,10 +108,17 @@ export class Project {
     return this.#scope === "user" ? pathValue(this.#root) : this.#root;
   }
 
-  // Every folder a source route may name. See anchorReadings.
-  #sourceDirectories(source: string) {
+  #sourceDirectory(source: string) {
     const root = this.#sourceRoot;
-    return typeof root === "string" ? [resolve(root, source)] : anchorReadings(root, source);
+    return typeof root === "string" ? resolve(root, source) : anchorPath(root, source);
+  }
+
+  // Adding a source again under its name is allowed only to store an older
+  // route the way Atlas reads it now (see legacySourceRoute in manifest.ts).
+  #repairsLegacyRoute(existing: SourceSpec, source: SourceSpec) {
+    if (this.#scope !== "user" || typeof existing !== "string" || typeof source !== "string") return false;
+    const written = writtenReading(pathValue(this.#root), existing);
+    return written !== undefined && samePlace(written, this.#sourceDirectory(source));
   }
 
   #personalSourcePath(path: string) {
@@ -582,19 +589,21 @@ export class Project {
         const direct = locateDirectPack(pathValue(this.#root), request, this.#cwd);
         const sources = { ...manifest.sources };
         // A direct add owns its generated local- source. Another spelling of the same
-        // folder reuses that source, preferring one that already selects the pack.
-        const local = `local-${sha256(direct.path).slice(0, 12)}`;
-        const [target] = this.#sourceDirectories(direct.path);
-        const generated = Object.entries(sources).filter(([alias, source]) => alias.startsWith("local-") &&
-          typeof source === "string" && this.#sourceDirectories(source).some((directory) => samePlace(directory, target!)))
-          .map(([alias]) => alias);
-        const group = folder === undefined ? manifest.packs : manifest.scopes?.[folder]?.packs ?? {};
-        const known = generated.find((alias) => Object.hasOwn(group, `${alias}/${direct.descriptor.name}`)) ??
-          (generated.includes(local) ? local : generated[0]);
-        const alias = known ?? local;
-        if (known === undefined) {
-          if (Object.hasOwn(sources, alias)) throw new Error(`Source alias "${alias}" is already in use.`);
-          sources[alias] = direct.path;
+        // folder reuses such a source when it does not pin different content for the pack.
+        let alias = `local-${sha256(direct.path).slice(0, 12)}`;
+        if (!Object.hasOwn(sources, alias) || sources[alias] !== direct.path) {
+          const pack = direct.descriptor.name;
+          const added = await selectPack(this.#sourceRoot, { [alias]: direct.path }, `${alias}/${pack}`, undefined, { version: direct.descriptor.version });
+          const target = this.#sourceDirectory(direct.path);
+          const group = folder === undefined ? manifest.packs : manifest.scopes?.[folder]?.packs ?? {};
+          const pinned = (name: string) => Object.hasOwn(group, `${name}/${pack}`) ? group[`${name}/${pack}`] : undefined;
+          const reusable = Object.entries(sources).filter(([name, source]) => /^local-[a-f0-9]{12}$/.test(name) &&
+            typeof source === "string" && samePlace(this.#sourceDirectory(source), target)).map(([name]) => name)
+            .filter((name) => { const pin = pinned(name); return pin === undefined || (typeof pin !== "string" && pin.sha256 === added.lock.sha256); });
+          const known = reusable.find((name) => pinned(name) !== undefined) ?? reusable[0];
+          if (known !== undefined) alias = known;
+          else if (Object.hasOwn(sources, alias)) throw new Error(`Source alias "${alias}" is already in use.`);
+          else sources[alias] = direct.path;
         }
         manifest = { ...manifest, sources };
         selection = { name: `${alias}/${direct.descriptor.name}`, version: direct.descriptor.version };
@@ -705,8 +714,7 @@ export class Project {
 
   #sourcePortability(alias: string, source: SourceSpec) {
     if (this.#scope !== "user" || typeof source !== "string") return;
-    const directories = this.#sourceDirectories(source);
-    const path = directories.find(exists) ?? directories[0]!;
+    const path = this.#sourceDirectory(source);
     const destination = tryPhysicalPath(path) ?? path;
     if (!inside(pathValue(this.#directory).resolved, destination)) {
       return `Source "${alias}" resolves outside ~/.atlas. This profile is not portable with this source.`;
@@ -718,9 +726,7 @@ export class Project {
       if (!isSourceAlias(alias)) throw new Error("Source aliases use lowercase letters, digits and hyphens.");
       const location = this.#manifestLocation();
       const manifest = this.#readManifest(location);
-      if (manifest.sources && Object.hasOwn(manifest.sources, alias)) {
-        throw new Error(`Source "${alias}" already exists in atlas.json.`);
-      }
+      const existing = manifest.sources && Object.hasOwn(manifest.sources, alias) ? manifest.sources[alias] : undefined;
       let source: SourceSpec;
       if (ref !== undefined || path !== undefined || target.startsWith("https://")) {
         if (!ref) throw new Error("Pass --ref with a GitHub commit, tag or branch.");
@@ -734,6 +740,9 @@ export class Project {
         source = this.#scope === "user"
           ? this.#personalSourcePath(resolve(this.#cwd, target))
           : target;
+      }
+      if (existing !== undefined && !this.#repairsLegacyRoute(existing, source)) {
+        throw new Error(`Source "${alias}" already exists in atlas.json.`);
       }
       const note = this.#sourcePortability(alias, source);
       const next = { ...manifest, sources: { ...manifest.sources, [alias]: source } };

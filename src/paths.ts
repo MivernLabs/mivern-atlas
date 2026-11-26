@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 // A location in the two forms Atlas needs. The written form keeps the spelling
@@ -63,10 +63,10 @@ function portable(route: string) {
 // path, read from the written anchor so messages keep the user's spelling, and
 // it names the same place from either form. A route that leaves the anchor
 // starts with "..", and those steps climb whichever folder the anchor really is,
-// so it is stored and read relative to the resolved anchor. That matches what
-// Atlas has always done for skills. Guidance sources were once stored from the
-// written anchor, so such a source has a second reading from the written anchor.
-// Its reader picks the reading that holds the pinned content and refuses to guess.
+// so it has one reading: relative to the resolved anchor. That matches what
+// Atlas has always done for skills. Older versions read guidance sources from
+// the written anchor instead, and writtenReading finds such a route so its
+// reader can report it. Atlas never reads from that reading.
 export function anchorRoute(anchor: PathValue, path: string) {
   if (inside(anchor.written, path)) return portable(relative(anchor.written, path));
   if (inside(anchor.resolved, path)) return portable(relative(anchor.resolved, path));
@@ -91,18 +91,18 @@ export function anchorPath(anchor: PathValue, route: string) {
   return resolve(anchorBase(anchor, route), route);
 }
 
-// Every place a guidance source route may name: the reading by the rule first,
-// then the written reading earlier versions used for routes that leave the anchor.
-export function anchorReadings(anchor: PathValue, route: string) {
-  const readings = [anchorPath(anchor, route)];
-  if (leavesAnchor(route)) readings.push(resolve(anchor.written, route));
-  return [...new Set(readings)];
+// Where older versions read a guidance source route that leaves the anchor,
+// when that differs from the one reading Atlas uses now.
+export function writtenReading(anchor: PathValue, route: string) {
+  if (!leavesAnchor(route)) return undefined;
+  const written = resolve(anchor.written, route);
+  return written === anchorPath(anchor, route) ? undefined : written;
 }
 
-// Whether a path exists. A path Atlas cannot reach counts as missing.
-export function exists(path: string) {
+// Whether a folder exists. A folder Atlas cannot reach counts as missing.
+export function isFolder(path: string) {
   try {
-    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+    return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
   } catch (error) {
     if (isUnresolvable(error)) return false;
     throw error;

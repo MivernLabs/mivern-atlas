@@ -513,79 +513,175 @@ test("skill sources an earlier version recorded through the home link read back 
   }
 });
 
-test("a guidance source with two readings uses the folder holding the pinned pack and never guesses", () => {
-  const base = directory("atlas-readings-");
+// A home behind a link at a different depth than its real folder.
+function deepHome(prefix: string) {
+  const base = directory(prefix);
   const real = join(base, "real/h");
   const link = join(base, "links/deeper/h");
   mkdirSync(real, { recursive: true });
   mkdirSync(dirname(link), { recursive: true });
   symlinkSync(real, link, "dir");
-  // Earlier versions read "../x/catalog" from the written home, here links/deeper/x/catalog.
+  return { base, real, link };
+}
+
+function habits(catalog: string, text: string) {
+  mkdirSync(join(catalog, "habits"), { recursive: true });
+  writeFileSync(join(catalog, "habits/1.0.0.md"), text);
+}
+
+test("a guidance source an earlier version stored from the linked home stops with a repair command that works", () => {
+  const { base, real, link } = deepHome("atlas-written-reading-");
+  const catalog = join(base, "links/catalog");
+  habits(catalog, "# Linked catalog habits\n");
+  profile(link, ["codex"]);
+  const manifestPath = join(real, ".atlas/atlas.json");
+  // Earlier versions stored the route relative to the written home and read it from there.
+  expect(relative(link, catalog)).toBe("../../catalog");
+  writeFileSync(manifestPath, JSON.stringify({ ...json(manifestPath), sources: { personal: "../../catalog" },
+    packs: { "personal/habits": { version: "1.0.0", sha256: createHash("sha256").update("# Linked catalog habits").digest("hex") } } }));
+  const before = readFileSync(manifestPath, "utf8");
+  const run = runner(base);
+  const scope = ["--scope", "user", "--home", link];
+  let command: string[] = [];
+  for (const args of [["sync"], ["sync", "--dry-run"], ["add", "personal/habits"], ["update"], ["doctor"]]) {
+    const result = run(...args, ...scope);
+    expect(result.code).toBe(1);
+    const output = result.stderr + result.stdout;
+    expect(output).toContain(`An older Atlas stored sources.personal ("../../catalog") relative to the linked home ${link}`);
+    command = /Run atlas (source add .+?) to store it/.exec(output)![1]!.split(" ");
+    expect(readFileSync(manifestPath, "utf8")).toBe(before);
+  }
+  expect(command).toEqual(["source", "add", "personal", catalog, "--scope", "user", "--home", link]);
+  const repaired = run(...command);
+  expect(repaired.stderr).toBe("");
+  expect(repaired.code).toBe(0);
+  expect(json(manifestPath).sources).toEqual({ personal: relative(real, catalog) });
+  expect(readFileSync(join(real, ".codex/AGENTS.md"), "utf8")).toContain("# Linked catalog habits");
+  const synced = run("sync", ...scope);
+  expect(synced.stderr).toBe("");
+  expect(synced.code).toBe(0);
+  expect(run("doctor", ...scope).code).toBe(0);
+});
+
+test("a guidance source route that leaves the home has one reading", () => {
+  const { base, real, link } = deepHome("atlas-one-reading-");
+  // "../x/catalog" reads from real/x/catalog. An older Atlas read links/deeper/x/catalog.
   const written = join(base, "links/deeper/x/catalog");
   const resolved = join(base, "real/x/catalog");
-  mkdirSync(join(written, "habits"), { recursive: true });
-  writeFileSync(join(written, "habits/1.0.0.md"), "# Written habits\n");
+  habits(written, "# Written habits\n");
   profile(link, ["codex"]);
   const manifestPath = join(real, ".atlas/atlas.json");
   writeFileSync(manifestPath, JSON.stringify({ ...json(manifestPath), sources: { personal: "../x/catalog" } }));
   const run = runner(base);
   const scope = ["--scope", "user", "--home", link];
-  expect(run("add", "personal/habits", ...scope).code).toBe(0);
-  const guidance = join(real, ".codex/AGENTS.md");
 
-  // The resolved reading exists but holds another pack.
+  // The resolved reading holds another pack, so Atlas reports the older route instead of reading the other folder.
   mkdirSync(join(resolved, "other"), { recursive: true });
   writeFileSync(join(resolved, "other/1.0.0.md"), "# Other\n");
-  rmSync(guidance);
-  const unrelated = run("sync", ...scope);
-  expect(unrelated.stderr).toBe("");
-  expect(readFileSync(guidance, "utf8")).toContain("# Written habits");
+  const unrelated = run("add", "personal/habits", ...scope);
+  expect(unrelated.code).toBe(1);
+  expect(unrelated.stderr).toContain("An older Atlas stored sources.personal");
 
-  // Both readings hold the pack. The pin picks the written one.
-  mkdirSync(join(resolved, "habits"));
-  writeFileSync(join(resolved, "habits/1.0.0.md"), "# Resolved habits\n");
-  rmSync(guidance);
-  const pinned = run("sync", ...scope);
-  expect(pinned.stderr).toBe("");
-  expect(readFileSync(guidance, "utf8")).toContain("# Written habits");
-
-  // Without a pin to decide, update refuses and leaves the profile alone.
-  const before = readFileSync(manifestPath, "utf8");
+  // When the resolved reading holds the pack, Atlas reads only that folder.
+  habits(resolved, "# Resolved habits\n");
+  expect(run("add", "personal/habits", ...scope).code).toBe(0);
+  const guidance = readFileSync(join(real, ".codex/AGENTS.md"), "utf8");
+  expect(guidance).toContain("# Resolved habits");
+  expect(guidance).not.toContain("# Written habits");
   const update = run("update", ...scope);
-  expect(update.code).toBe(1);
-  expect(update.stderr).toContain(`can be read from ${join(resolved, "habits")} or ${join(written, "habits")}`);
-  expect(update.stderr).toContain("add it again with atlas source add");
-  expect(readFileSync(manifestPath, "utf8")).toBe(before);
-
-  // Neither reading matches the pin.
-  writeFileSync(join(written, "habits/1.0.0.md"), "# Edited habits\n");
-  const neither = run("sync", ...scope);
-  expect(neither.code).toBe(1);
-  expect(neither.stderr).toContain("neither holds the pinned content");
-  expect(readFileSync(manifestPath, "utf8")).toBe(before);
+  expect(update.stderr).toBe("");
+  expect(update.code).toBe(0);
 });
 
-test("a guidance source an earlier version stored from the linked home still renders", () => {
-  const base = directory("atlas-written-reading-");
-  const real = join(base, "real/h");
-  const link = join(base, "links/deeper/h");
-  mkdirSync(real, { recursive: true });
-  mkdirSync(dirname(link), { recursive: true });
-  symlinkSync(real, link, "dir");
-  const catalog = join(base, "links/catalog");
-  mkdirSync(join(catalog, "habits"), { recursive: true });
-  writeFileSync(join(catalog, "habits/1.0.0.md"), "# Linked catalog habits\n");
+test.skipIf(root)("a permission error on the older reading does not abort a command", () => {
+  const { base, real, link } = deepHome("atlas-locked-reading-");
+  const locked = join(base, "links/deeper/x");
+  habits(join(locked, "catalog"), "# Written habits\n");
   profile(link, ["codex"]);
   const manifestPath = join(real, ".atlas/atlas.json");
-  // Earlier versions stored the route relative to the written home.
-  writeFileSync(manifestPath, JSON.stringify({ ...json(manifestPath), sources: { personal: relative(link, catalog) } }));
-  expect(relative(link, catalog)).toBe("../../catalog");
-  const run = runner(base);
-  const scope = ["--scope", "user", "--home", link];
-  const added = run("add", "personal/habits", ...scope);
+  writeFileSync(manifestPath, JSON.stringify({ ...json(manifestPath), sources: { personal: "../x/catalog" } }));
+  chmodSync(locked, 0);
+  try {
+    const result = runner(base)("add", "personal/habits", "--scope", "user", "--home", link);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Cannot find a directory for local pack "personal/habits"');
+    expect(result.stderr).not.toContain("EACCES");
+  } finally {
+    chmodSync(locked, 0o755);
+  }
+});
+
+test("a catalog skill installs from a pack whose guidance resource is missing", () => {
+  const project = directory("atlas-project-");
+  catalogPack(join(project, "catalog"), "notes", "1.0.0", [
+    { kind: "instructions", path: "missing.md" }, { kind: "skill", path: "skills/notes-check" },
+  ]);
+  mkdirSync(join(project, "catalog/notes/skills/notes-check"), { recursive: true });
+  writeFileSync(join(project, "catalog/notes/skills/notes-check/SKILL.md"), "---\nname: notes-check\ndescription: Notes.\n---\n\nBody.\n");
+  const run = runner(project);
+  expect(run("init").code).toBe(0);
+  writeFileSync(join(project, "atlas.json"), JSON.stringify({ ...json(join(project, "atlas.json")), sources: { team: "catalog" } }));
+  const added = run("skill", "add", "team/notes@1.0.0", "--host", "codex");
   expect(added.stderr).toBe("");
-  expect(readFileSync(join(real, ".codex/AGENTS.md"), "utf8")).toContain("# Linked catalog habits");
-  expect(run("doctor", ...scope).code).toBe(0);
+  expect(added.code).toBe(0);
+  expect(existsSync(join(project, ".agents/skills/notes-check/SKILL.md"))).toBe(true);
+});
+
+test("a renamed catalog source records the new request", () => {
+  const project = directory("atlas-project-");
+  const catalog = join(project, "catalog");
+  for (const version of ["1.0.0", "2.0.0"]) catalogPack(catalog, "notes", version, [{ kind: "skill", path: "skills/notes-check" }]);
+  mkdirSync(join(catalog, "notes/skills/notes-check"), { recursive: true });
+  const notes = (version: string) => writeFileSync(join(catalog, "notes/skills/notes-check/SKILL.md"),
+    `---\nname: notes-check\ndescription: Version ${version}.\n---\n\nBody.\n`);
+  notes("1.0.0");
+  const run = runner(project);
+  expect(run("init").code).toBe(0);
+  const manifest = json(join(project, "atlas.json"));
+  writeFileSync(join(project, "atlas.json"), JSON.stringify({ ...manifest, sources: { first: "catalog" } }));
+  expect(run("skill", "add", "first/notes@1.0.0", "--host", "codex").code).toBe(0);
+  writeFileSync(join(project, "atlas.json"), JSON.stringify({ ...manifest, sources: { second: "./catalog" } }));
+  notes("2.0.0");
+  const updated = run("skill", "add", "second/notes@2.0.0", "--host", "codex");
+  expect(updated.stderr).toBe("");
+  expect(updated.stdout).toContain("update:");
+  expect(json(join(project, "atlas.skills.json")).skills["notes-check"].request).toBe("second/notes@2.0.0");
+  rmSync(join(project, ".atlas/skill-cache"), { recursive: true });
+  const synced = run("sync");
+  expect(synced.stderr).toBe("");
+  expect(synced.code).toBe(0);
+});
+
+test("a direct pack add reuses a generated source only for the same pinned content", () => {
+  const project = directory("atlas-project-");
+  catalogPack(join(project, "catalog"), "notes", "1.0.0", [{ kind: "instructions", path: "rules.md" }]);
+  writeFileSync(join(project, "catalog/notes/rules.md"), "# Notes rules\n");
+  const run = runner(project);
+  expect(run("init").code).toBe(0);
+  writeFileSync(join(project, "atlas.json"), JSON.stringify({ ...json(join(project, "atlas.json")), sources: { "local-team": "catalog" } }));
+  expect(run("add", "./catalog/notes/1.0.0.json").code).toBe(0);
+  const packs = Object.keys(json(join(project, "atlas.json")).packs);
+  expect(packs).toContainEqual(expect.stringMatching(/^local-[a-f0-9]{12}\/notes$/));
+  expect(packs).not.toContain("local-team/notes");
+
+  const { real, link } = linkedHome();
+  const cwd = directory("atlas-cwd-");
+  const catalog = join(cwd, "catalog");
+  catalogPack(catalog, "notes", "1.0.0", [{ kind: "instructions", path: "rules-1.md" }]);
+  writeFileSync(join(catalog, "notes/rules-1.md"), "# Notes one\n");
+  const alias = join(directory("atlas-alias-"), "checkout");
+  symlinkSync(cwd, alias, "dir");
+  profile(link, ["codex"]);
+  const scope = ["--scope", "user", "--home", link];
+  const user = runner(cwd);
+  expect(user("add", "./catalog/notes/1.0.0.json", ...scope).code).toBe(0);
+  expect(user("add", join(alias, "catalog/notes/1.0.0.json"), ...scope).code).toBe(0);
+  expect(Object.keys(json(join(real, ".atlas/atlas.json")).sources)).toHaveLength(1);
+  // The generated source pins other content for the pack, so a new version through another spelling gets its own source.
+  catalogPack(catalog, "notes", "2.0.0", [{ kind: "instructions", path: "rules-2.md" }]);
+  writeFileSync(join(catalog, "notes/rules-2.md"), "# Notes two\n");
+  expect(user("add", join(alias, "catalog/notes/2.0.0.json"), ...scope).code).toBe(0);
+  expect(Object.keys(json(join(real, ".atlas/atlas.json")).sources)).toHaveLength(2);
 });
 
 test("an equivalent skill source keeps its recorded name and takes the new pack version", () => {
