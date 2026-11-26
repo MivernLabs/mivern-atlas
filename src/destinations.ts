@@ -1,5 +1,38 @@
 import { join, relative, sep } from "node:path";
-import { inside, physicalPath, stat, UnsafeDestination, writePath } from "./files.ts";
+import { inside, physicalPath, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
+
+const localProfileEntries = ["cache/", "skill-cache/", ".write-lock/", ".skill-write-lock/", ".atlas-write-*/", "skill-transactions/", "skill-installs.json"];
+const profileIgnore = localProfileEntries.map((entry) => `/${entry}\n`).join("");
+
+export function validateProfileState(root: string) {
+  const directory = join(root, ".atlas");
+  writePath(root, directory, true);
+  for (const entry of [...stateFiles, ".gitignore", ...localProfileEntries.filter((name) => !name.includes("*"))]) {
+    const path = join(directory, entry.replace(/\/$/, ""));
+    // State is addressed by its own name. Following a leaf link could overwrite
+    // a rule, another state file, or a host destination outside Atlas state.
+    if (stat(path)?.isSymbolicLink()) {
+      throw new UnsafeDestination(`Atlas state ${path} uses a symlink. Replace it with its own file or directory before running Atlas.`);
+    }
+    writePath(root, path, true);
+  }
+}
+
+export function planProfileIgnore(root: string) {
+  const path = writePath(root, join(root, ".atlas/.gitignore"), true);
+  const current = readOptional(path);
+  const value = current ?? "";
+  if (value.endsWith(profileIgnore) && (value.length === profileIgnore.length || value.at(-profileIgnore.length - 1) === "\n")) return;
+  const next = value + (value && !value.endsWith("\n") ? "\n" : "") + profileIgnore;
+  return () => {
+    validateProfileState(root);
+    replaceFile(path, next, () => {
+      if (writePath(root, join(root, ".atlas/.gitignore"), true) !== path || readOptional(path) !== current) {
+        throw new Error(`${path} changed during sync. Rerun the command.`);
+      }
+    });
+  };
+}
 
 const stateFiles = ["atlas.json", "atlas.lock.json", "atlas.skills.json", "atlas.skills.lock.json"];
 const reservedFiles = [".rules", ".cursorrules", ".clinerules", ".github/copilot-instructions.md"];

@@ -179,7 +179,7 @@ function cacheDirectory(directory: string) {
 }
 
 /** Reads and verifies one cache file. Returns undefined only when it is absent; anything unexpected throws and is left untouched. */
-function readVerified(path: string, digest: string): string | undefined {
+function readVerified(path: string, digest: string, limit: number): string | undefined {
   const stats = entry(path);
   if (!stats) return undefined;
   const unexpected = `The cached file ${path} is not what its digest promises`;
@@ -197,7 +197,7 @@ function readVerified(path: string, digest: string): string | undefined {
     if (!opened.isFile() || opened.dev !== stats.dev || opened.ino !== stats.ino) {
       throw new Error(`${unexpected}: it changed while being read. Rerun your command.`);
     }
-    if (opened.size > maxCacheBytes) throw new Error(`${unexpected}: it is larger than ${maxCacheBytes} bytes. Move it aside and rerun your command.`);
+    if (opened.size > limit) throw new Error(`${unexpected}: it is larger than ${limit} bytes. Move it aside and rerun your command.`);
     let text: string;
     try {
       text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(fd));
@@ -214,10 +214,10 @@ function readVerified(path: string, digest: string): string | undefined {
 }
 
 /** Returns verified Markdown for the pin, or undefined when it is not cached. Throws on corrupt, edited or unsafe entries. */
-export function readCachedPack(directory: string, pin: LockedPack): string | undefined {
+export function readCachedPack(directory: string, pin: LockedPack, limit = maxCacheBytes): string | undefined {
   const digest = validDigest(pin);
   if (!cacheDirectory(directory)) return undefined;
-  return readVerified(cachePath(directory, digest), digest);
+  return readVerified(cachePath(directory, digest), digest, limit);
 }
 
 /**
@@ -225,20 +225,20 @@ export function readCachedPack(directory: string, pin: LockedPack): string | und
  * entry (a matching one is kept; any other is reported and preserved), and publishes atomically via a hard link
  * so concurrent commands cannot expose partial content or overwrite each other.
  */
-export function writeCachedPack(directory: string, pin: LockedPack, markdown: string): void {
+export function writeCachedPack(directory: string, pin: LockedPack, markdown: string, limit = maxCacheBytes): void {
   const digest = validDigest(pin);
   if (guidanceDigest(markdown) !== digest) {
     throw new Error(`Refusing to cache pack content that does not match its pinned sha256 ${digest}. Check that the source still publishes the pinned version.`);
   }
   const data = Buffer.from(markdown.replaceAll("\r\n", "\n").trim() + "\n", "utf8");
-  if (data.length > maxCacheBytes) throw new Error(`Refusing to cache pack content larger than ${maxCacheBytes} bytes.`);
+  if (data.length > limit) throw new Error(`Refusing to cache pack content larger than ${limit} bytes.`);
 
   if (!cacheDirectory(directory)) {
     mkdirSync(directory, { recursive: true });
     cacheDirectory(directory);
   }
   const target = cachePath(directory, digest);
-  if (readVerified(target, digest) !== undefined) return;
+  if (readVerified(target, digest, limit) !== undefined) return;
 
   const temporary = join(directory, `.tmp-${process.pid}-${randomBytes(8).toString("hex")}`);
   const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o644);
@@ -254,13 +254,13 @@ export function writeCachedPack(directory: string, pin: LockedPack, markdown: st
     } catch (error) {
       if (errorCode(error) === "EEXIST") {
         // Another command published first. Accept it only if it verifies; otherwise this throws and preserves it.
-        if (readVerified(target, digest) !== undefined) return;
+        if (readVerified(target, digest, limit) !== undefined) return;
         throw error;
       }
       if (!["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS"].includes(errorCode(error) ?? "")) throw error;
       // Filesystems without hard links: rename is still atomic; the content is digest-verified and re-checked here.
       if (entry(target)) {
-        if (readVerified(target, digest) !== undefined) return;
+        if (readVerified(target, digest, limit) !== undefined) return;
       } else {
         renameSync(temporary, target);
       }

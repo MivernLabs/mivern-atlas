@@ -2,3 +2,4 @@
 /node_modules/
 /.atlas/cache/
 /.tmp/
+/.atlas/scope-installs.json

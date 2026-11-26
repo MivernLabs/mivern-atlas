@@ -83,6 +83,20 @@ atlas doctor --scope user
 
 `init`, `add`, `sync`, `update`, and `doctor` accept `--scope user` and optional `--home <dir>`. The personal manifest, lock, rules and cache live under `~/.atlas/` or the supplied home. Add a `"hosts": ["codex", "claude"]` field to `~/.atlas/atlas.json` to pin the targets. With the field omitted, Atlas detects targets from executable names on PATH and host directories in the selected home each time it renders guidance. Use `atlas hosts --scope user --json` to inspect detection and the default skill covering set. See the [host matrix](docs/design/hosts.md) for global instruction paths, Gemini CLI setup, and host limitations.
 
+### Clone a personal profile
+
+Keep a profile repository at `~/.atlas`. On a new machine, clone it there and run an online sync to populate the GitHub caches.
+
+```sh
+git clone <profile-repo> ~/.atlas
+atlas sync --scope user
+atlas doctor --scope user
+```
+
+Commit `.gitignore`, `atlas.json`, `atlas.lock.json`, `atlas.skills.json`, `atlas.skills.lock.json`, `rules/`, and any local catalog or skill directories the profile uses. Atlas adds ignore entries for its caches, write locks, temporary files, skill install receipts, and recovery records. Host guidance and installed skills live outside the profile repository.
+
+Keep local sources under `~/.atlas` for a self-contained clone. For example, `atlas source add mine "$HOME/.atlas/packs" --scope user` stores `.atlas/packs`, relative to the home directory. Existing relative sources outside the profile still require the same relative layout. Atlas detects hosts again after cloning unless the profile manifest pins them. Sync reports old install routes for absent hosts and leaves those copies alone.
+
 ## Use a GitHub pack
 
 ```sh
@@ -117,7 +131,7 @@ atlas skill add https://github.com/example/handbook --ref <commit-sha> --path sk
 
 Use a bundled or configured pack name, a local skill directory, or a GitHub repository pinned by `--ref`. Use `--name` when a pack contains multiple skills. Atlas installs the complete folder into the fewest directories that cover the requested hosts. Project scope defaults to all hosts and uses `.agents/skills/`, `.claude/skills/`, and `.kiro/skills/`. User scope defaults to detected hosts in the selected home. Repeat `--host <id>` to select specific hosts, or use `--host all` to select every host. Open a fresh host session to check that it discovers the installed skill.
 
-Repeat the command to update a copy managed by Atlas. Atlas adopts an identical unmanaged copy in a selected destination and reports a conflict when an unmanaged copy differs or a managed copy was edited. Pack versions and GitHub revisions must stay immutable. Installing a skill leaves project pack pins alone. Installations copy resources, including assets and scripts, without running them. Local executable bits are preserved. GitHub Contents downloads are installed as regular files without executable bits.
+Repeat the command to update a copy managed by Atlas. Atlas adopts an identical unmanaged copy in a selected destination and reports a conflict when an unmanaged copy differs or a managed copy was edited. Recorded adoptions can be updated and are kept when host targets change. Pack versions and GitHub revisions must stay immutable. Installing a skill leaves project pack pins alone. Installations copy up to 512 files and 16 MiB per skill, including assets and scripts, without running them. Local executable bits are preserved. GitHub Contents downloads are installed as regular files without executable bits.
 
 Commit project `atlas.skills.json` and `atlas.skills.lock.json` to select the same skills in a fresh checkout. `atlas sync --dry-run` previews changes, and `atlas sync` restores project guidance and skills. Personal selections live in `~/.atlas/` and are restored independently with `atlas sync --scope user`. Use `--offline` to use verified cached GitHub bundles, or sync online to fill a cold cache.
 

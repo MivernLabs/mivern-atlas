@@ -1,8 +1,9 @@
 import { lstatSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, posix } from "node:path";
+import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { guidanceDigest, readCachedPack, writeCachedPack } from "./lock.ts";
 import { isResourcePath } from "./descriptor.ts";
-import { replaceFile, writePath } from "./files.ts";
+import { inside, readOptional, replaceFile, writePath } from "./files.ts";
+import { validateProfileState } from "./destinations.ts";
 import { isHostId, type Scope } from "./host-targets.ts";
 import type { HostId } from "./hosts.ts";
 
@@ -10,10 +11,17 @@ export type SkillHost = HostId;
 export type SkillScope = Scope;
 export type SkillFile = { path: string; bytes: Uint8Array; executable: boolean };
 export type Skill = { files: SkillFile[]; source: string; revision?: string };
-export type SkillSelection = { request: string; hosts: SkillHost[]; ref?: string; path?: string; name?: string; from?: string };
-export type InstallPath = { requested: string; destination: string };
+export type SkillSelection = { request: string; hosts: SkillHost[]; fixedHosts?: true; ref?: string; path?: string; name?: string; from?: string };
+export type InstallPath = { requested: string; destination: string; adopted?: boolean; identity?: string; sha256?: string; revision?: string };
 export type SkillPin = { source: string; revision?: string; sha256: string; cache: string; selection: string; paths?: InstallPath[] };
-type State = { selections: Record<string, SkillSelection>; pins: Record<string, SkillPin> };
+type State = {
+  selections: Record<string, SkillSelection>; pins: Record<string, SkillPin>; legacyRoutes?: boolean; foreignRoutes?: number;
+};
+export const maxFiles = 512;
+export const maxBytes = 16 * 1024 * 1024;
+export const skillLimitMessage = "Skill exceeds 512 files or 16 MiB.";
+// Base64 expansion, per-resource padding and JSON metadata.
+const maxBundleBytes = Math.ceil(maxBytes / 3) * 4 + maxFiles * 8192;
 const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const sha = /^[a-f0-9]{64}$/;
 
@@ -47,9 +55,9 @@ function optionalText(value: unknown) {
 }
 
 function selection(value: unknown): value is SkillSelection {
-  return record(value) && Object.keys(value).every((key) => ["request", "hosts", "ref", "path", "name", "from"].includes(key)) &&
+  return record(value) && Object.keys(value).every((key) => ["request", "hosts", "fixedHosts", "ref", "path", "name", "from"].includes(key)) &&
     typeof value.request === "string" && Boolean(value.request) &&
-    Array.isArray(value.hosts) && value.hosts.length > 0 && value.hosts.every(isHostId) &&
+    Array.isArray(value.hosts) && value.hosts.every(isHostId) && (value.fixedHosts === undefined || value.fixedHosts === true) &&
     optionalText(value.ref) && optionalText(value.path) && optionalText(value.name) && optionalText(value.from);
 }
 
@@ -60,15 +68,46 @@ export function statePath(value: unknown): value is string {
 }
 
 export function installPath(value: unknown): value is InstallPath {
-  return record(value) && Object.keys(value).length === 2 && statePath(value.requested) && statePath(value.destination);
+  return record(value) && Object.keys(value).every((key) => ["requested", "destination", "adopted", "identity", "sha256", "revision"].includes(key)) &&
+    statePath(value.requested) && statePath(value.destination) &&
+    (value.adopted === undefined || typeof value.adopted === "boolean") && optionalText(value.identity) &&
+    (value.sha256 === undefined || (typeof value.sha256 === "string" && sha.test(value.sha256))) && optionalText(value.revision);
 }
 
-function pin(value: unknown): value is SkillPin {
+function legacyInstallPath(value: unknown): value is InstallPath {
+  const route = (path: unknown) => statePath(path) || (typeof path === "string" && isAbsolute(path) && !/[\x00-\x1f]/.test(path));
+  return record(value) && Object.keys(value).length === 2 && route(value.requested) && route(value.destination);
+}
+
+function pin(value: unknown, personal: boolean): value is SkillPin {
   return record(value) && Object.keys(value).every((key) => ["source", "revision", "sha256", "cache", "selection", "paths"].includes(key)) &&
     typeof value.source === "string" && Boolean(value.source) && optionalText(value.revision) &&
     typeof value.sha256 === "string" && sha.test(value.sha256) && typeof value.cache === "string" && sha.test(value.cache) &&
     typeof value.selection === "string" && sha.test(value.selection) &&
-    (value.paths === undefined || (Array.isArray(value.paths) && value.paths.every(installPath)));
+    (value.paths === undefined || (Array.isArray(value.paths) && value.paths.every((path) => installPath(path) || (personal && legacyInstallPath(path)))));
+}
+
+function savedPath(home: string, path: string) {
+  return relative(home, path).split(sep).join("/") || ".";
+}
+
+export function personalSkillSource(home: string, source: string, from?: string) {
+  if (source.startsWith("path:") && isAbsolute(source.slice(5))) return `path:${savedPath(home, source.slice(5))}`;
+  if (source.startsWith("catalog:")) {
+    const separator = source.lastIndexOf(":");
+    const catalog = source.slice(8, separator);
+    if (isAbsolute(catalog) || (from && isAbsolute(from))) {
+      return `catalog:${savedPath(home, resolve(from ?? home, catalog))}${source.slice(separator)}`;
+    }
+  }
+  return source;
+}
+
+export function personalSelection(home: string, selected: SkillSelection): SkillSelection {
+  const selection = { ...selected };
+  if (isAbsolute(selection.request)) selection.request = "./" + savedPath(home, selection.request);
+  if (selection.from && isAbsolute(selection.from)) selection.from = savedPath(home, selection.from);
+  return selection;
 }
 
 export function selectionDigest({ request, ref, path, name, from }: SkillSelection) {
@@ -77,7 +116,8 @@ export function selectionDigest({ request, ref, path, name, from }: SkillSelecti
 
 function writeJson(path: string, key: string, items: Record<string, unknown>) {
   const sorted = Object.fromEntries(Object.keys(items).sort().map((name) => [name, items[name]]));
-  replaceFile(path, JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + "\n");
+  const next = JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + "\n";
+  if (readOptional(path) !== next) replaceFile(path, next);
 }
 
 export class SkillState {
@@ -100,10 +140,48 @@ export class SkillState {
   }
 
   read(): State {
+    this.#validatePaths();
     const manifest = writePath(this.#root, this.#manifest, this.#scope === "user");
     const lock = writePath(this.#root, this.#lock, this.#scope === "user");
     if (manifest === lock) throw new Error(`The skill manifest and lock resolve to the same file at ${manifest}.`);
-    return { selections: readMap(manifest, "skills", selection), pins: readMap(lock, "skills", pin) };
+    const selections = readMap(manifest, "skills", selection);
+    const pins = readMap(lock, "skills", (value): value is SkillPin => pin(value, this.#scope === "user"));
+    if (this.#scope === "project") return { selections, pins };
+    const routes = readMap(this.#routes, "skills",
+      (value): value is InstallPath[] => Array.isArray(value) && value.every(installPath));
+    const legacyRoutes = Object.values(pins).some((pin) => pin.paths !== undefined);
+    let foreignRoutes = 0;
+    for (const [name, pin] of Object.entries(pins)) {
+      if (Object.hasOwn(routes, name)) {
+        pin.paths = routes[name];
+      } else if (pin.paths) {
+        pin.paths = pin.paths.flatMap(({ requested, destination }) => {
+          const route = { requested: this.#localRoute(requested), destination: this.#localRoute(destination) };
+          if (installPath(route)) return [route];
+          foreignRoutes++;
+          return [];
+        });
+      }
+    }
+    return { selections, pins, legacyRoutes, foreignRoutes };
+  }
+
+  #localRoute(path: string) {
+    if (!isAbsolute(path)) return path;
+    return inside(this.#root, path) ? savedPath(this.#root, path) : undefined;
+  }
+
+  #validatePaths() {
+    if (this.#scope === "user") {
+      validateProfileState(this.#root);
+      if (writePath(this.#root, join(this.#root, ".atlas"), true) !== this.#directory) {
+        throw new Error("The personal state directory changed during reconciliation. Rerun the command.");
+      }
+    }
+  }
+
+  get #routes() {
+    return join(this.#directory, "skill-installs.json");
   }
 
   get writeLock() {
@@ -111,6 +189,7 @@ export class SkillState {
   }
 
   async withWrite<T>(action: () => T | Promise<T>): Promise<T> {
+    this.#validatePaths();
     mkdirSync(this.#directory, { recursive: true, mode: 0o700 });
     const lock = this.writeLock;
     try {
@@ -129,13 +208,23 @@ export class SkillState {
   }
 
   writePins(pins: State["pins"]) {
+    this.#validatePaths();
     const lock = writePath(this.#root, this.#lock, this.#scope === "user");
-    writeJson(lock, "skills", pins);
+    if (this.#scope === "project") {
+      writeJson(lock, "skills", pins);
+      return;
+    }
+    const local = Object.fromEntries(Object.entries(pins).flatMap(([name, { paths }]) =>
+      paths === undefined ? [] : [[name, paths]]));
+    if (Object.keys(local).length > 0) writeJson(this.#routes, "skills", local);
+    const portable = Object.fromEntries(Object.entries(pins).map(([name, { paths: _, ...pin }]) => [name, pin]));
+    writeJson(lock, "skills", portable);
   }
 
   write(state: State) {
     const manifest = writePath(this.#root, this.#manifest, this.#scope === "user");
     this.writePins(state.pins);
+    this.#validatePaths();
     writeJson(manifest, "skills", state.selections);
   }
 
@@ -150,25 +239,27 @@ export class SkillState {
   }
 
   cache(pin: SkillPin, text: string) {
+    this.#validatePaths();
     const info = lstatSync(this.#cache, { throwIfNoEntry: false });
     if (info && !info.isDirectory()) throw new Error(".atlas/skill-cache must be a real directory.");
     if (!info) mkdirSync(this.#cache, { mode: 0o700 });
     const ignore = join(this.#cache, ".gitignore");
     if (!lstatSync(ignore, { throwIfNoEntry: false })) writeFileSync(ignore, "*\n", { flag: "wx" });
-    writeCachedPack(this.#cache, { version: "1.0.0", source: pin.source, sha256: pin.cache }, text);
+    writeCachedPack(this.#cache, { version: "1.0.0", source: pin.source, sha256: pin.cache }, text, maxBundleBytes);
   }
 
   cached(pin: SkillPin): Skill | undefined {
-    const data = readCachedPack(this.#cache, { version: "1.0.0", source: pin.source, sha256: pin.cache });
+    const data = readCachedPack(this.#cache, { version: "1.0.0", source: pin.source, sha256: pin.cache }, maxBundleBytes);
     if (data === undefined) return undefined;
     const value: unknown = JSON.parse(data);
-    if (!Array.isArray(value) || value.length > 256) throw new Error("Invalid cached skill bundle.");
+    if (!Array.isArray(value) || value.length > maxFiles) throw new Error("Invalid cached skill bundle.");
     const files: SkillFile[] = value.map((item: unknown) => {
       if (!Array.isArray(item) || item.length !== 3 || typeof item[0] !== "string" ||
           !isResourcePath(item[0]) || item[0] === ".atlas-skill.json" || item[0].split("/").includes(".git") ||
           typeof item[1] !== "string" || typeof item[2] !== "boolean") throw new Error("Invalid cached skill resource.");
       return { path: item[0], bytes: Buffer.from(item[1], "base64"), executable: item[2] };
     });
+    if (files.reduce((bytes, file) => bytes + file.bytes.length, 0) > maxBytes) throw new Error(skillLimitMessage);
     return { source: pin.source, revision: pin.revision, files };
   }
 }

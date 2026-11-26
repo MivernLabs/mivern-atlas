@@ -349,7 +349,7 @@ test("the first sync of a legacy skill lock records current paths without cleani
   writeFileSync(join(cwd, "atlas.skills.json"), '{"schema":1,"skills":{"review-check":{"request":"./review-check","hosts":["claude"]}}}');
   expect(run(cwd, "sync").code).toBe(0);
   expect(JSON.parse(readFileSync(file, "utf8")).skills["review-check"].paths).toEqual([
-    { requested: ".claude/skills/review-check", destination: ".claude/skills/review-check" },
+    expect.objectContaining({ requested: ".claude/skills/review-check", destination: ".claude/skills/review-check" }),
   ]);
   expect(run(cwd, "sync").code).toBe(0);
   expect(readFileSync(join(cwd, ".agents/skills/review-check/SKILL.md"), "utf8")).toBe(instructions);
@@ -664,9 +664,192 @@ test("rechecks the recorded obsolete route before cleanup and keeps the new publ
   symlinkSync(former, linked);
   expect(await installSkill(cwd, "./review-check", widened)).toContain("Recovered recorded skill publication");
   expect(existsSync(obsolete)).toBe(false);
-  const state = JSON.parse(readFileSync(join(home, ".atlas/atlas.skills.lock.json"), "utf8"));
-  expect(state.skills["review-check"].paths).toEqual([
-    { requested: ".claude/skills/review-check", destination: ".claude/skills/review-check" },
+  const state = JSON.parse(readFileSync(join(home, ".atlas/skill-installs.json"), "utf8"));
+  expect(state.skills["review-check"]).toEqual([
+    expect.objectContaining({ requested: ".claude/skills/review-check", destination: ".claude/skills/review-check" }),
   ]);
   expect(readdirSync(join(home, ".atlas/skill-transactions"))).toEqual([]);
+});
+
+function selectProjectHosts(cwd: string, hosts: string[]) {
+  const path = join(cwd, "atlas.skills.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  manifest.skills["review-check"].hosts = hosts;
+  writeFileSync(path, JSON.stringify(manifest));
+}
+
+test("a legacy ledger records an identical new route as adoption and leaves it on host changes", () => {
+  const cwd = fixture();
+  localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "codex").code).toBe(0);
+  const lockPath = join(cwd, "atlas.skills.lock.json");
+  const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+  delete lock.skills["review-check"].paths;
+  writeFileSync(lockPath, JSON.stringify(lock));
+  const base = join(cwd, ".claude/skills");
+  mkdirSync(base, { recursive: true });
+  const authored = localSkill(base);
+
+  selectProjectHosts(cwd, ["claude"]);
+  const adopted = run(cwd, "sync");
+  expect(adopted.code).toBe(0);
+  expect(adopted.stdout).toContain("adopt:");
+  selectProjectHosts(cwd, ["codex"]);
+  const switched = run(cwd, "sync");
+  expect(switched.code).toBe(0);
+  expect(switched.stdout).toContain("because it was adopted");
+  expect(readFileSync(join(authored, "SKILL.md"), "utf8")).toBe(instructions);
+});
+
+test("a matching marker without a publication or adoption record does not permit an update", () => {
+  const cwd = fixture();
+  const source = localSkill(cwd);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "codex").code).toBe(0);
+  const lockPath = join(cwd, "atlas.skills.lock.json");
+  const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+  delete lock.skills["review-check"].paths;
+  writeFileSync(lockPath, JSON.stringify(lock));
+  writeFileSync(join(source, "SKILL.md"), instructions + "\nNew version.\n");
+  const result = run(cwd, "skill", "add", "./review-check", "--host", "codex");
+  expect(result.stderr).toContain("did not record publishing or adopting");
+  expect(readFileSync(join(cwd, ".agents/skills/review-check/SKILL.md"), "utf8")).toBe(instructions);
+});
+
+test.each([false, true])("an adopted skill can update without becoming removable (interrupted: %s)", async (interrupted) => {
+  const cwd = fixture();
+  const source = localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  const base = join(cwd, ".claude/skills");
+  mkdirSync(base, { recursive: true });
+  const authored = localSkill(base);
+  const options = { scope: "project" as const, hosts: ["claude" as const] };
+  if (interrupted) {
+    await expect(installSkill(cwd, "./review-check", options, undefined, {
+      afterAdopt() { throw new Error("Interrupted after writing the adoption marker"); },
+    })).rejects.toThrow("Interrupted after writing the adoption marker");
+    expect(existsSync(join(authored, ".atlas-skill.json"))).toBe(true);
+    expect(existsSync(join(cwd, "atlas.skills.lock.json"))).toBe(false);
+    expect(run(cwd, "sync").code).toBe(0);
+  } else {
+    expect(await installSkill(cwd, "./review-check", options)).toContain("adopt:");
+  }
+
+  const updated = instructions + "\nUpdated after adoption.\n";
+  writeFileSync(join(source, "SKILL.md"), updated);
+  expect(await installSkill(cwd, "./review-check", options)).toContain("update:");
+  expect(readdirSync(join(cwd, ".atlas/skill-transactions"))).toEqual([]);
+  selectProjectHosts(cwd, ["codex"]);
+  expect(run(cwd, "sync").stdout).toContain("because it was adopted");
+  expect(readFileSync(join(authored, "SKILL.md"), "utf8")).toBe(updated);
+});
+
+function interruptUpdate(cwd: string, host: string, phase: "backup" | "publication") {
+  const child = Bun.spawnSync([process.execPath, "-e", `
+    import { renameSync } from "node:fs";
+    import { basename } from "node:path";
+    import { installSkill } from ${JSON.stringify(new URL("../src/skills.ts", import.meta.url).pathname)};
+    await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: [${JSON.stringify(host)}] }, undefined, {
+      exchange: () => false,
+      rename(from, to) {
+        renameSync(from, to);
+        if (${phase === "backup" ? 'basename(to) === "previous"' : 'basename(from) === "staged"'}) process.exit(75);
+      },
+    });
+  `], { cwd });
+  expect(child.exitCode).toBe(75);
+  rmSync(join(cwd, ".atlas/.skill-write-lock"), { recursive: true });
+}
+
+test.each(["keep.txt", "staged/SKILL.md", "previous/SKILL.md"])("recovery preserves an unexpected or modified transaction entry at %s", (changed) => {
+  const cwd = fixture();
+  const source = localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "codex").code).toBe(0);
+  writeFileSync(join(source, "SKILL.md"), instructions + "\nUpdated.\n");
+  interruptUpdate(cwd, "codex", "backup");
+  const base = join(cwd, ".agents/skills");
+  const staging = join(base, readdirSync(base).find((name) => name.startsWith(".atlas-staging-"))!);
+  writeFileSync(join(staging, changed), "Keep for manual recovery.\n");
+  const result = run(cwd, "sync");
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("for manual recovery");
+  expect(readFileSync(join(staging, changed), "utf8")).toBe("Keep for manual recovery.\n");
+  expect(existsSync(join(staging, "previous/.atlas-skill.json"))).toBe(true);
+  expect(existsSync(join(staging, "staged/.atlas-skill.json"))).toBe(true);
+  expect(readdirSync(join(cwd, ".atlas/skill-transactions"))).toHaveLength(1);
+});
+
+test("sync retires a verified publication journal after the covering set changes", () => {
+  const cwd = fixture();
+  const source = localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "claude").code).toBe(0);
+  const updated = instructions + "\nUpdated.\n";
+  writeFileSync(join(source, "SKILL.md"), updated);
+  interruptUpdate(cwd, "claude", "publication");
+  const former = join(cwd, ".claude/skills/review-check");
+  expect(readFileSync(join(former, "SKILL.md"), "utf8")).toBe(updated);
+  selectProjectHosts(cwd, ["codex"]);
+  const result = run(cwd, "sync");
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain("Recovered recorded skill publication");
+  expect(result.stdout).toContain("Removed obsolete skill copy");
+  expect(existsSync(former)).toBe(false);
+  expect(readdirSync(join(cwd, ".atlas/skill-transactions"))).toEqual([]);
+  expect(run(cwd, "doctor").code).toBe(0);
+});
+
+test("sync reports and drops a linked obsolete route while preserving its target", () => {
+  const cwd = fixture();
+  const other = fixture();
+  localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "claude").code).toBe(0);
+  const linked = join(cwd, ".claude/skills/review-check");
+  const authored = localSkill(other);
+  rmSync(linked, { recursive: true });
+  symlinkSync(authored, linked);
+  selectProjectHosts(cwd, ["codex"]);
+  const result = run(cwd, "sync");
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain("because its recorded route changed");
+  expect(readFileSync(join(linked, "SKILL.md"), "utf8")).toBe(instructions);
+  expect(run(cwd, "sync").stdout).not.toContain("its recorded route changed");
+});
+
+test("enforces the 512-file and 16 MiB bundle limits and restores an at-limit cache", () => {
+  const cwd = fixture();
+  const source = localSkill(cwd);
+  for (let index = 0; index < 510; index++) writeFileSync(join(source, `entry-${index}.txt`), "");
+  const asset = join(source, "font.bin");
+  const assetBytes = 16 * 1024 * 1024 - Buffer.byteLength(instructions);
+  writeFileSync(asset, Buffer.alloc(assetBytes));
+  expect(run(cwd, "init").code).toBe(0);
+  const add = ["skill", "add", "./review-check", "--host", "codex"];
+  expect(run(cwd, ...add).code).toBe(0);
+  const installed = join(cwd, ".agents/skills/review-check");
+  rmSync(installed, { recursive: true });
+  expect(run(cwd, "sync", "--offline").code).toBe(0);
+  expect(statSync(join(installed, "font.bin")).size).toBe(assetBytes);
+  writeFileSync(asset, Buffer.alloc(assetBytes + 1));
+  expect(run(cwd, ...add).stderr).toContain("Skill exceeds 512 files or 16 MiB.");
+  writeFileSync(asset, "");
+  writeFileSync(join(source, "one-too-many"), "");
+  expect(run(cwd, ...add).stderr).toContain("Skill exceeds 512 files or 16 MiB.");
+});
+
+test("sync retires a verified publication from an interrupted update of a deselected skill", () => {
+  const cwd = fixture();
+  const source = localSkill(cwd);
+  expect(run(cwd, "init").code).toBe(0);
+  expect(run(cwd, "skill", "add", "./review-check", "--host", "claude").code).toBe(0);
+  writeFileSync(join(source, "SKILL.md"), instructions + "\nUpdated.\n");
+  interruptUpdate(cwd, "claude", "publication");
+  writeFileSync(join(cwd, "atlas.skills.json"), '{"schema":1,"skills":{}}');
+  const result = run(cwd, "sync");
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain("Removed obsolete skill copy");
+  expect(existsSync(join(cwd, ".claude/skills/review-check"))).toBe(false);
+  expect(readdirSync(join(cwd, ".atlas/skill-transactions"))).toEqual([]);
 });

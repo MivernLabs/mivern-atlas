@@ -721,7 +721,7 @@ test("compares the old router after removing a BOM and normalizing CRLF", () => 
 test.each([
   ["codex", "CODEX_HOME", "AGENTS.md"],
   ["copilot", "COPILOT_HOME", "copilot-instructions.md"],
-] as const)("%s checks leaf symlinks against its override home", (host, variable, name) => {
+] as const)("%s resolves an in-home override against the personal home", (host, variable, name) => {
   const cwd = fixture();
   const home = fixture();
   emptyProfile(home, [host]);
@@ -734,8 +734,17 @@ test.each([
   const args = ["sync", "--scope", "user", "--home", home];
   const run = runner(cwd, { [variable]: override });
   symlinkSync(outsideOverride, requested);
+  const sibling = run(...args);
+  expect(sibling.code).toBe(0);
+  expect(sibling.stdout).toContain(`${requested} -> ${outsideOverride}`);
+  expect(readFileSync(outsideOverride, "utf8")).toContain("<!-- atlas:begin");
+  rmSync(requested);
+
+  const outsideHome = join(cwd, "outside.md");
+  writeFileSync(outsideHome, "# Outside the selected home\n");
+  symlinkSync(outsideHome, requested);
   expect(run(...args).code).toBe(1);
-  expect(readFileSync(outsideOverride, "utf8")).toBe("# User guide\n");
+  expect(readFileSync(outsideHome, "utf8")).toBe("# Outside the selected home\n");
   rmSync(requested);
   symlinkSync(insideOverride, requested);
   const result = run(...args);

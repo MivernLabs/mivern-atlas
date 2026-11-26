@@ -73,13 +73,14 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
   return dirs;
 }
 
+export function activeCodexInstructions(directory: string) {
+  const preferred = join(directory, "AGENTS.override.md");
+  const entry = statSync(preferred, { throwIfNoEntry: false });
+  return entry && (!entry.isFile() || entry.size > 0) ? preferred : join(directory, "AGENTS.md");
+}
+
 export function userInstruction(host: RegisteredHost, home: string, override?: string) {
-  if (host.id === "codex") {
-    const directory = codexHome(home, override);
-    const preferred = join(directory, "AGENTS.override.md");
-    const entry = statSync(preferred, { throwIfNoEntry: false });
-    return entry && (!entry.isFile() || entry.size > 0) ? preferred : join(directory, "AGENTS.md");
-  }
+  if (host.id === "codex") return activeCodexInstructions(codexHome(home, override));
   if (host.id === "copilot") return join(copilotHome(home, override), "copilot-instructions.md");
   return host.userInstruction === undefined ? undefined : join(home, host.userInstruction);
 }

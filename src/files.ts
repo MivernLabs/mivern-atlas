@@ -1,8 +1,14 @@
+import { createHash } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, openSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });
+}
+
+export function fileIdentity(path: string) {
+  const info = stat(path);
+  return info ? createHash("sha256").update(`${info.dev}:${info.ino}:${info.birthtimeMs}`).digest("hex") : undefined;
 }
 
 export function readBytes(path: string): Buffer | undefined {

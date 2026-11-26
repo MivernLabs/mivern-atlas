@@ -73,7 +73,7 @@ export function parseManifest(raw: string, label: string, profile: "project" | "
     if (!record(value.sources)) throw new Error(`Expected a sources object in ${label}.`);
     sources = Object.fromEntries(Object.entries(value.sources).map(([name, spec]): [string, SourceSpec] => {
       if (!isSourceAlias(name)) throw new Error(`Invalid source alias "${name}" in ${label}.`);
-      if (typeof spec === "string" && isLocalSourcePath(spec)) return [name, spec];
+      if (typeof spec === "string" && (isLocalSourcePath(spec) || (profile === "user" && isAbsolute(spec) && !/[\x00-\x1f]/.test(spec)))) return [name, spec];
       if (record(spec) && Object.keys(spec).every(key => ["repo", "ref", "path"].includes(key)) &&
           typeof spec.repo === "string" && githubRepo.test(spec.repo) &&
           typeof spec.ref === "string" && commitPattern.test(spec.ref) &&
@@ -88,8 +88,13 @@ export function parseManifest(raw: string, label: string, profile: "project" | "
   if (Object.hasOwn(value, "scopes")) {
     if (profile === "user") throw new Error(`Per-path scopes are only supported in project manifests. Remove scopes from ${label}.`);
     if (!record(value.scopes)) throw new Error(`Expected a scopes object in ${label}.`);
+    const canonical = new Map<string, string>();
     scopes = Object.fromEntries(Object.entries(value.scopes).map(([path, scope]) => {
       validateScopePath(path);
+      const key = path.toLowerCase();
+      const previous = canonical.get(key);
+      if (previous !== undefined) throw new Error(`Scope "${path}" differs only in case from "${previous}". Use one spelling.`);
+      canonical.set(key, path);
       const where = `${label} scopes[${JSON.stringify(path)}]`;
       if (!record(scope) || Object.keys(scope).length !== 1 || !record(scope.packs)) {
         throw new Error(`Expected ${where} to contain only a packs object.`);
