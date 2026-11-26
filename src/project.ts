@@ -1,12 +1,13 @@
 import { mkdirSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { createFile, fileIdentity, inside, physicalPath, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
+import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
+import { anchorRoute, inside, pathValue, tryPhysicalPath } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import {
   assertLegacyGuidance, codexConfig, geminiImport, hasClaudeImport, hasLegacyLink, planGuidance, personalRules,
   projectRules, removeScopedSection, renderGuidance, scopeClaudeBridge, scopeRules, sectionInsertion, sha256, type GuidanceTarget, type SectionInsertion,
 } from "./guidance.ts";
-import { activeCodexInstructions, allHosts, codexHome, copilotHome, detectHosts, userHome, userInstruction, type Scope } from "./host-targets.ts";
+import { activeCodexInstructions, allHosts, codexHome, copilotHome, detectHosts, ignoredHostHomes, userHome, userInstruction, type Scope } from "./host-targets.ts";
 import { hosts, type RegisteredHost } from "./hosts.ts";
 import { prepareSkillSync, skillDiagnostics } from "./skills.ts";
 import {
@@ -103,7 +104,8 @@ export class Project {
   }
 
   #personalSourcePath(path: string) {
-    return relative(this.#root, path).split(sep).join("/") || ".";
+    // The working directory is physical while the home keeps its spelling, so relate both forms.
+    return anchorRoute(pathValue(this.#root), path);
   }
 
   #readLock(): Lockfile | undefined {
@@ -428,7 +430,8 @@ export class Project {
   }
 
   #unsupported(selected: RegisteredHost[]) {
-    return selected.filter((host) => !host.userInstruction).map((host) => `${host.name}: unsupported, skipped.`);
+    const ignored = this.#scope === "user" ? ignoredHostHomes(this.#root, this.#homeOverride) : [];
+    return [...ignored, ...selected.filter((host) => !host.userInstruction).map((host) => `${host.name}: unsupported, skipped.`)];
   }
 
   #claudeFiles(base = this.#root) {
@@ -561,7 +564,7 @@ export class Project {
       const lock = this.#readLock();
       let selection: { name: string; version?: string };
       if (request.endsWith(".json")) {
-        const direct = locateDirectPack(this.#root, request, this.#cwd);
+        const direct = locateDirectPack(pathValue(this.#root), request, this.#cwd);
         const alias = `local-${sha256(direct.path).slice(0, 12)}`;
         const sources = { ...manifest.sources };
         if (Object.hasOwn(sources, alias) && sources[alias] !== direct.path) {
@@ -678,14 +681,8 @@ export class Project {
   #sourcePortability(alias: string, source: SourceSpec) {
     if (this.#scope !== "user" || typeof source !== "string") return;
     const path = resolve(this.#root, source);
-    let destination: string;
-    try {
-      destination = physicalPath(path);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      destination = path;
-    }
-    if (!inside(physicalPath(this.#directory), destination)) {
+    const destination = tryPhysicalPath(path) ?? path;
+    if (!inside(pathValue(this.#directory).resolved, destination)) {
       return `Source "${alias}" resolves outside ~/.atlas. This profile is not portable with this source.`;
     }
   }
@@ -872,6 +869,7 @@ export class Project {
     for (const host of hosts) {
       if (!host.userInstruction) diagnostics.push(diagnostic("warn", host.id, `${host.name} is unsupported for user guidance. ${host.notes}`));
     }
+    for (const message of ignoredHostHomes(this.#root, this.#homeOverride)) diagnostics.push(diagnostic("warn", "hosts", message));
     const path = this.#codexPath(hosts);
     if (path !== undefined) {
       const file = this.#label(path);

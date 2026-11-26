@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { hosts, type HostId, type RegisteredHost } from "./hosts.ts";
 
-import { inside, physicalPath } from "./files.ts";
+import { contains, inside, isUnresolvable, tryPathValue } from "./paths.ts";
 
 export type Scope = "project" | "user";
 
@@ -17,23 +17,39 @@ export function userHome(home?: string) {
   return resolve(home ?? homedir());
 }
 
-function configuredHome(home: string, override: string | undefined, variable: "CODEX_HOME" | "COPILOT_HOME", fallback: string) {
+type HostHome = { location: string; ignored?: string };
+
+function configuredHome(home: string, override: string | undefined, variable: "CODEX_HOME" | "COPILOT_HOME", fallback: string): HostHome {
   const defaultHome = join(home, fallback);
   const configured = process.env[variable];
-  if (!configured) return defaultHome;
+  if (!configured) return { location: defaultHome };
   const location = resolve(override === undefined ? process.cwd() : home, configured);
-  if (override !== undefined && !inside(home, location)) return defaultHome;
+  if (override === undefined) return { location };
+  // Check the spelled forms first, so an outside override is ignored even when it cannot be resolved.
+  if (!inside(home, location)) {
+    const reason = tryPathValue(location) === undefined ? "cannot be resolved and is outside" : undefined;
+    return { location: defaultHome, ignored: reason && `Ignored ${variable} ${location} because it ${reason} the selected home.` };
+  }
+  const root = tryPathValue(home);
+  const target = tryPathValue(location);
+  // An unresolvable override inside the home stays selected, so writes through it are refused.
+  if (root === undefined || target === undefined) return { location };
   // Existing override links can also point outside a disposable --home.
-  if (override !== undefined && !inside(physicalPath(home), physicalPath(location))) return defaultHome;
-  return location;
+  return contains(root, target) ? { location } : { location: defaultHome };
+}
+
+// Overrides that Atlas ignored because they cannot be resolved, for reports.
+export function ignoredHostHomes(home: string, override?: string) {
+  return [configuredHome(home, override, "CODEX_HOME", ".codex"), configuredHome(home, override, "COPILOT_HOME", ".copilot")]
+    .flatMap(({ ignored }) => ignored === undefined ? [] : [ignored]);
 }
 
 export function codexHome(home: string, override?: string) {
-  return configuredHome(home, override, "CODEX_HOME", ".codex");
+  return configuredHome(home, override, "CODEX_HOME", ".codex").location;
 }
 
 export function copilotHome(home: string, override?: string) {
-  return configuredHome(home, override, "COPILOT_HOME", ".copilot");
+  return configuredHome(home, override, "COPILOT_HOME", ".copilot").location;
 }
 
 export function detectHosts(home: string, path: string, cwd = process.cwd(), override?: string): HostId[] {
@@ -45,8 +61,17 @@ export function detectHosts(home: string, path: string, cwd = process.cwd(), ove
   ).map(({ id }) => id);
 }
 
+function followedStat(path: string) {
+  try {
+    return statSync(path, { throwIfNoEntry: false });
+  } catch (error) {
+    if (isUnresolvable(error)) return undefined;
+    throw error;
+  }
+}
+
 function isDirectory(path: string) {
-  return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  return followedStat(path)?.isDirectory() ?? false;
 }
 
 export function skillDirs(host: RegisteredHost, scope: Scope) {
@@ -75,7 +100,7 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
 
 export function activeCodexInstructions(directory: string) {
   const preferred = join(directory, "AGENTS.override.md");
-  const entry = statSync(preferred, { throwIfNoEntry: false });
+  const entry = followedStat(preferred);
   return entry && (!entry.isFile() || entry.size > 0) ? preferred : join(directory, "AGENTS.md");
 }
 

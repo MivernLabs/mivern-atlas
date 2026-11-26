@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { closeSync, fsyncSync, linkSync, openSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { closeSync, fsyncSync, linkSync, openSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { contains, inside, isUnresolvable, pathValue, physicalPath, type PathValue } from "./paths.ts";
 
 export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });
@@ -22,26 +23,15 @@ export function readOptional(path: string) {
   return readBytes(path)?.toString("utf8");
 }
 
-export function inside(root: string, path: string) {
-  const route = relative(root, path);
-  return !isAbsolute(route) && route !== ".." && !route.startsWith(`..${sep}`);
-}
-
-// Resolve existing ancestors even when the instruction file doesn't exist yet.
-export function physicalPath(path: string): string {
-  const entry = stat(path);
-  if (entry) return realpathSync(path);
-  const parent = dirname(path);
-  return parent === path ? path : join(physicalPath(parent), relative(parent, path));
-}
-
 export class UnsafeDestination extends Error {}
 
-export function writePath(root: string, path: string, user: boolean) {
+export function writePath(root: string | PathValue, path: string, user: boolean) {
   if (!user) {
-    if (!inside(root, path)) throw new UnsafeDestination(`Project destination ${path} is outside the project.`);
-    let current = root;
-    for (const component of relative(root, path).split(sep)) {
+    // Project paths may be spelled from either form of the root, and no link may follow it.
+    const base = (typeof root === "string" ? [root] : [root.written, root.resolved]).find((form) => inside(form, path));
+    if (base === undefined) throw new UnsafeDestination(`Project destination ${path} is outside the project.`);
+    let current = base;
+    for (const component of relative(base, path).split(sep)) {
       current = join(current, component);
       if (stat(current)?.isSymbolicLink()) {
         throw new UnsafeDestination(`Project destination ${path} uses symlink ${current}. Replace the link before running Atlas.`);
@@ -50,16 +40,19 @@ export function writePath(root: string, path: string, user: boolean) {
     return path;
   }
 
-  const leaf = stat(path);
+  let leaf;
   let destination: string;
   try {
+    leaf = stat(path);
     destination = physicalPath(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT" && (error as NodeJS.ErrnoException).code !== "ELOOP") throw error;
+    if (!isUnresolvable(error)) throw error;
     const link = leaf?.isSymbolicLink() ? ` -> ${resolve(dirname(path), readlinkSync(path))}` : "";
     throw new UnsafeDestination(`Cannot resolve ${path}${link}. Repair the linked destination before running Atlas.`, { cause: error });
   }
-  if (!inside(physicalPath(root), destination)) {
+  const home = typeof root === "string" ? pathValue(root) : root;
+  // Both forms must stay in the home: the spelled path and the place it resolves to.
+  if (!contains(home, { written: path, resolved: destination })) {
     throw new UnsafeDestination(`Refusing to write ${path} -> ${destination} outside the home. Move the destination inside the home or replace the link.`);
   }
   const entry = stat(destination);

@@ -1,5 +1,6 @@
 import { join, relative, sep } from "node:path";
-import { inside, physicalPath, readBytes, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
+import { readBytes, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
+import { inside, tryPhysicalPath, type PathValue } from "./paths.ts";
 
 const machineEntries = ["cache/", "skill-cache/", ".write-lock/", ".skill-write-lock/", ".atlas-write-*/", "skill-transactions/", "skill-installs.json", "scope-installs.json"];
 
@@ -61,16 +62,15 @@ export class DestinationPlan {
   readonly #state: string[];
   readonly #paths: string[] = [];
 
-  constructor(root: string) {
-    const atlas = join(root, ".atlas");
-    const configured = [atlas, ...[root, atlas].flatMap((base) => stateFiles.map((name) => join(base, name)))];
+  constructor(root: string | PathValue) {
+    const roots = typeof root === "string" ? [root] : [...new Set([root.written, root.resolved])];
+    const configured = roots.flatMap((base) => {
+      const atlas = join(base, ".atlas");
+      return [atlas, ...[base, atlas].flatMap((folder) => stateFiles.map((name) => join(folder, name)))];
+    });
     this.#state = configured.flatMap((path) => {
-      try {
-        return [path, physicalPath(path)];
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT" && (error as NodeJS.ErrnoException).code !== "ELOOP") throw error;
-        return [path];
-      }
+      const physical = tryPhysicalPath(path);
+      return physical === undefined ? [path] : [path, physical];
     });
   }
 
@@ -85,17 +85,16 @@ export class DestinationPlan {
   }
 }
 
-export function hostWritePath(root: string, requested: string, user: boolean, boundary = root) {
+export function hostWritePath(root: string | PathValue, requested: string, user: boolean, boundary: string | PathValue = root) {
   const destination = writePath(boundary, requested, user);
+  // Neither the spelled path nor the resolved one may pass through a reserved folder.
   const paths = [requested, destination];
-  const agents = join(root, ".agents");
-  if (user && stat(agents)?.isSymbolicLink()) {
-    try {
-      const physical = physicalPath(agents);
-      if (inside(physical, destination)) paths.push(join(agents, relative(physical, destination)));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT" && (error as NodeJS.ErrnoException).code !== "ELOOP") throw error;
-    }
+  const roots = typeof root === "string" ? [root] : [root.written, root.resolved];
+  for (const agents of new Set(roots.map((base) => join(base, ".agents")))) {
+    if (!user || !stat(agents)?.isSymbolicLink()) continue;
+    // A linked .agents folder hides its name from the resolved path, so spell that path through it.
+    const physical = tryPhysicalPath(agents);
+    if (physical !== undefined && inside(physical, destination)) paths.push(join(agents, relative(physical, destination)));
   }
 
   for (const path of paths) {

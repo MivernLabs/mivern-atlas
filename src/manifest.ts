@@ -7,6 +7,7 @@ import { guidanceDigest, readCachedPack, type LockedPack } from "./lock.ts";
 import { isHostId } from "./host-targets.ts";
 import { validateScopePath } from "./scope-path.ts";
 import type { HostId } from "./hosts.ts";
+import { anchorRoute, type PathValue } from "./paths.ts";
 
 export type SourceSpec = string | GithubSource;
 type SourcePaths = Record<string, SourceSpec>;
@@ -131,7 +132,7 @@ export function isGithubSubdir(path: string) {
   return path.split("/").every((part) => /^[a-z0-9_.-]+$/i.test(part) && part !== "." && part !== "..");
 }
 
-export function locateDirectPack(root: string, path: string, cwd = root) {
+export function locateDirectPack(root: PathValue, path: string, cwd: string) {
   const file = resolve(cwd, path);
   if (!sourceStat(file)?.isFile()) throw new Error(`Pack descriptor "${path}" must be a regular file.`);
   const descriptor = parseDescriptor(readFileSync(file, "utf8"), path);
@@ -139,7 +140,8 @@ export function locateDirectPack(root: string, path: string, cwd = root) {
   if (basename(directory) !== descriptor.name || basename(file) !== `${descriptor.version}.json`) {
     throw new Error("Use a versioned descriptor at <catalog>/<pack>/<version>.json.");
   }
-  return { path: relative(root, dirname(directory)).split(sep).join("/") || ".", descriptor };
+  // The working directory is physical and the root keeps its spelling, so relate both forms.
+  return { path: anchorRoute(root, dirname(directory)), descriptor };
 }
 
 function chooseVersion(files: string[]) {

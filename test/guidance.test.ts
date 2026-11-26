@@ -1,19 +1,20 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
 import { createFile } from "../src/files.ts";
 import { Project } from "../src/project.ts";
+import { directory, homeDirectory, test } from "./support/homes.ts";
 
 const cli = join(import.meta.dir, "..", "src", "cli.ts");
-const fixtures: string[] = [];
 
 function fixture() {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "atlas-guidance-")));
-  fixtures.push(cwd);
-  return cwd;
+  return directory("atlas-guidance-");
+}
+
+function homeFixture() {
+  return homeDirectory("atlas-guidance-home-");
 }
 
 function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
@@ -24,10 +25,6 @@ function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
     return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
   };
 }
-
-afterEach(() => {
-  for (const cwd of fixtures.splice(0)) rmSync(cwd, { recursive: true, force: true });
-});
 
 test("appends guidance and replaces only the managed bytes", () => {
   const cwd = fixture();
@@ -177,7 +174,7 @@ test("doctor warns at both host size budgets based on file bytes", () => {
 
 test("user scope detects home directories and binaries and updates only managed guidance", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const bin = join(home, "bin");
   const run = runner(cwd, { PATH: bin, CODEX_HOME: join(cwd, ".outside-home") });
   const args = ["--scope", "user", "--home", home];
@@ -229,7 +226,7 @@ test("user scope detects home directories and binaries and updates only managed 
 
 test("explicit user hosts can select Gemini alone and skip detected hosts", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const run = runner(cwd);
   const args = ["--scope", "user", "--home", home];
   mkdirSync(join(home, ".atlas"));
@@ -247,7 +244,7 @@ test("explicit user hosts can select Gemini alone and skip detected hosts", () =
 
 test("Codex config is inserted at top level and an existing smaller value stays untouched", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const codex = join(home, "custom-codex");
   const run = runner(cwd, { CODEX_HOME: codex });
   const args = ["--scope", "user", "--home", home];
@@ -274,7 +271,7 @@ test("Codex config is inserted at top level and an existing smaller value stays 
 
 test("user write preflights all guides and honors the scope write lock", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const run = runner(cwd);
   const args = ["--scope", "user", "--home", home];
   mkdirSync(join(home, ".codex"));
@@ -338,7 +335,7 @@ test("project init refuses symlinked paths and doctor accepts a Claude link to A
 
 test("user sync follows in-home parent and leaf symlinks and reports both paths", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const run = runner(cwd);
   const scope = ["--scope", "user", "--home", home];
   emptyProfile(home, ["codex"]);
@@ -349,7 +346,8 @@ test("user sync follows in-home parent and leaf symlinks and reports both paths"
   symlinkSync("dotfiles", join(home, ".codex"));
   symlinkSync("private.md", join(dotfiles, "AGENTS.md"));
   writeFileSync(physical, "# Authored\n");
-  const route = `${linked} -> ${physical}`;
+  // The report names the spelled path and the resolved file Atlas writes.
+  const route = `${linked} -> ${realpathSync(physical)}`;
   const preview = run("sync", ...scope, "--dry-run");
   expect(preview.code).toBe(0);
   expect(preview.stdout).toContain(route);
@@ -357,7 +355,7 @@ test("user sync follows in-home parent and leaf symlinks and reports both paths"
   const synced = run("sync", ...scope);
   expect(synced.code).toBe(0);
   expect(synced.stdout).toContain(route);
-  expect(synced.stdout).toContain(`${join(home, ".codex/config.toml")} -> ${join(dotfiles, "config.toml")}`);
+  expect(synced.stdout).toContain(`${join(home, ".codex/config.toml")} -> ${join(realpathSync(dotfiles), "config.toml")}`);
   expect(lstatSync(linked).isSymbolicLink()).toBe(true);
   expect(readFileSync(physical, "utf8")).toBe("# Authored\n\n" + userSection);
   expect(readFileSync(join(dotfiles, "config.toml"), "utf8")).toBe("project_doc_max_bytes = 65536\n");
@@ -365,7 +363,7 @@ test("user sync follows in-home parent and leaf symlinks and reports both paths"
 
 test("user sync refuses escaping leaf symlinks and hard-linked instruction files", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const run = runner(cwd);
   const scope = ["--scope", "user", "--home", home];
   emptyProfile(home, ["claude"]);
@@ -401,7 +399,7 @@ test("project sync preserves an AGENTS.md edit injected immediately before renam
 
 test.each([".claude/CLAUDE.md", ".codex/config.toml"])("user sync stops at an edit to %s and reports earlier writes", async (changed) => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   emptyProfile(home, ["claude", "codex"]);
   for (const dir of [".claude", ".codex"]) mkdirSync(join(home, dir));
   const target = join(home, changed);
@@ -420,7 +418,7 @@ test.each([".claude/CLAUDE.md", ".codex/config.toml"])("user sync stops at an ed
 
 test("selects the active Codex override and Copilot home while ignoring external overrides", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const scope = ["--scope", "user", "--home", home];
   emptyProfile(home, ["codex", "copilot"]);
   mkdirSync(join(home, "codex"));
@@ -454,7 +452,7 @@ test("selects the active Codex override and Copilot home while ignoring external
 
 test("rejects forbidden instruction destinations through overrides and resolved links", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const scope = ["--scope", "user", "--home", home];
   emptyProfile(home, ["codex", "copilot"]);
   const direct = runner(cwd, { CODEX_HOME: ".agents/codex" });
@@ -470,7 +468,7 @@ test("rejects forbidden instruction destinations through overrides and resolved 
 
 test("user init scaffolds personal rules in an existing rules directory and renders the user line", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const scope = ["--scope", "user", "--home", home];
   const rules = join(home, ".atlas/rules");
   mkdirSync(rules, { recursive: true });
@@ -535,7 +533,7 @@ test("a verified fixed managed section accepts an offset-zero BOM and preserves 
 
 test("Codex config rejects invalid UTF-8, splices valid bytes, and warns on non-integers", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const scope = ["--scope", "user", "--home", home];
   emptyProfile(home, ["codex"]);
   mkdirSync(join(home, ".codex"));
@@ -568,7 +566,7 @@ test("Codex config rejects invalid UTF-8, splices valid bytes, and warns on non-
 
 test("user add resolves relative descriptor arguments from the working directory", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const elsewhere = fixture();
   const scope = ["--scope", "user", "--home", home];
   emptyProfile(home, ["claude"]);
@@ -590,7 +588,7 @@ test("user add resolves relative descriptor arguments from the working directory
 
 test("user source add stores a local catalog relative to the home and renders its packs", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const elsewhere = fixture();
   const scope = ["--scope", "user", "--home", home];
   emptyProfile(home, ["codex"]);
@@ -623,7 +621,7 @@ test("migration removes an exact old router prefix and keeps the managed section
 
 test("a Claude guide linked to the user manifest is rejected before reconciliation writes", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   emptyProfile(home, ["claude", "codex"]);
   const manifest = join(home, ".atlas/atlas.json");
   const original = readFileSync(manifest);
@@ -639,7 +637,7 @@ test("a Claude guide linked to the user manifest is rejected before reconciliati
 
 test("refuses guidance aliased to .rules or to a second planned guide", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   emptyProfile(home, ["claude", "codex"]);
   mkdirSync(join(home, ".codex"));
   mkdirSync(join(home, ".claude"));
@@ -723,7 +721,7 @@ test.each([
   ["copilot", "COPILOT_HOME", "copilot-instructions.md"],
 ] as const)("%s resolves an in-home override against the personal home", (host, variable, name) => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   emptyProfile(home, [host]);
   const override = join(home, "host-override");
   mkdirSync(override);
@@ -736,7 +734,7 @@ test.each([
   symlinkSync(outsideOverride, requested);
   const sibling = run(...args);
   expect(sibling.code).toBe(0);
-  expect(sibling.stdout).toContain(`${requested} -> ${outsideOverride}`);
+  expect(sibling.stdout).toContain(`${requested} -> ${realpathSync(outsideOverride)}`);
   expect(readFileSync(outsideOverride, "utf8")).toContain("<!-- atlas:begin");
   rmSync(requested);
 
@@ -749,6 +747,6 @@ test.each([
   symlinkSync(insideOverride, requested);
   const result = run(...args);
   expect(result.code).toBe(0);
-  expect(result.stdout).toContain(`${requested} -> ${insideOverride}`);
+  expect(result.stdout).toContain(`${requested} -> ${realpathSync(insideOverride)}`);
   expect(readFileSync(insideOverride, "utf8")).toContain("<!-- atlas:begin");
 });

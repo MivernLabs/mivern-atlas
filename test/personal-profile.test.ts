@@ -1,25 +1,22 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { directory, homeDirectory, test } from "./support/homes.ts";
 
 const cli = join(import.meta.dir, "../src/cli.ts");
 const homeCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const localSkill = "---\nname: local-review\ndescription: Local fixture.\n---\n\nLocal skill body.\n";
 const remoteSkill = "---\nname: remote-review\ndescription: GitHub fixture.\n---\n\nRemote skill body.\n";
 const guide = "# Remote pack from the pinned commit\n";
-const fixtures: string[] = [];
 
 function fixture() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "atlas-personal-test-")));
-  fixtures.push(root);
-  return root;
+  return directory("atlas-personal-test-");
 }
 
-afterEach(() => {
-  for (const root of fixtures.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+function homeFixture() {
+  return homeDirectory("atlas-personal-test-home-");
+}
 
 function put(path: string, value: string) {
   mkdirSync(dirname(path), { recursive: true });
@@ -80,8 +77,8 @@ function githubMock(directory: string) {
 
 test("clones a personal profile through Git with new host detection and restores cached packs offline", () => {
   const cwd = fixture();
-  const homeA = join(fixture(), "old-home");
-  const homeB = join(fixture(), "new-home");
+  const homeA = join(homeFixture(), "old-home");
+  const homeB = join(homeFixture(), "new-home");
   const profileA = join(homeA, ".atlas");
   const profileB = join(homeB, ".atlas");
   mkdirSync(join(homeA, ".codex"), { recursive: true });
@@ -169,7 +166,7 @@ test("clones a personal profile through Git with new host detection and restores
 
 test("migrates current-format absolute personal sources and skill paths inside the home", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const base = join(home, ".atlas");
   mkdirSync(join(home, ".codex"));
   const run = runner(cwd, home);
@@ -221,7 +218,7 @@ test.each([
   ["atlas.skills.json", "atlas.lock.json", ["add", "react"]],
 ] as const)("rejects a personal %s link to %s before changing any destinations", (state, linked, args) => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const base = join(home, ".atlas");
   mkdirSync(join(home, ".codex"));
   const run = runner(cwd, home);
@@ -244,7 +241,7 @@ test.each([
 
 test("doctor warns about a missing guidance manifest for a home with only skills", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   put(join(cwd, "my-skill/SKILL.md"), localSkill);
   const run = runner(cwd, home);
   expect(run(["skill", "add", "./my-skill", "--host", "claude"]).code).toBe(0);
@@ -257,7 +254,7 @@ test("doctor warns about a missing guidance manifest for a home with only skills
 
 test("migrates a legacy absolute catalog origin and can sync again from the migrated state", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const base = join(home, ".atlas");
   const formerProject = join(base, "legacy-project");
   const catalog = join(formerProject, "catalog");
@@ -295,7 +292,7 @@ test("migrates a legacy absolute catalog origin and can sync again from the migr
 
 test("personal init seeds no packs and remove restores the empty profile without changing the project", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   mkdirSync(join(home, ".claude"));
   const run = runner(cwd, home);
   const profile = join(home, ".atlas");
@@ -317,7 +314,7 @@ test("personal init seeds no packs and remove restores the empty profile without
 
 test("personal commands refuse .atlas linked to another project's state", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const other = join(home, "independent-project");
   const manifest = '{"schema":1,"packs":{}}\n';
   put(join(other, "atlas.json"), manifest);
@@ -334,7 +331,7 @@ test("personal commands refuse .atlas linked to another project's state", () => 
 
 test("personal sync and doctor report a fixed-host skill when that host is absent", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   mkdirSync(join(home, ".claude"));
   put(join(cwd, "local-review/SKILL.md"), localSkill);
   const run = runner(cwd, home);
@@ -352,7 +349,7 @@ test("personal sync and doctor report a fixed-host skill when that host is absen
 
 test("personal source registration and doctor warn about a catalog resolved outside the profile", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const profile = join(home, ".atlas");
   const catalog = join(cwd, "catalog");
   const run = runner(cwd, home);
@@ -370,7 +367,7 @@ test("personal source registration and doctor warn about a catalog resolved outs
 
 test("profile ignore maintenance preserves authored bytes and appends only missing rules", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const run = runner(cwd, home);
   expect(run(["init"]).code).toBe(0);
   const ignore = join(home, ".atlas/.gitignore");

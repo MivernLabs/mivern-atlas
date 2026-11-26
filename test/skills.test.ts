@@ -1,20 +1,21 @@
-import { afterEach, expect, test } from "bun:test";
-import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect } from "bun:test";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { replaceFile } from "../src/files.ts";
 import { installSkill, prepareSkillSync } from "../src/skills.ts";
+import { directory, homeDirectory, test } from "./support/homes.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
-const fixtures: string[] = [];
 const instructions = "---\nname: review-check\ndescription: Review a bounded change.\n---\n\nReview the diff.\n";
 
 function fixture() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "atlas-skill-test-")));
-  fixtures.push(root);
-  return root;
+  return directory("atlas-skill-test-");
+}
+
+function homeFixture() {
+  return homeDirectory("atlas-skill-test-home-");
 }
 
 function run(cwd: string, ...args: string[]) {
@@ -29,13 +30,9 @@ function localSkill(root: string) {
   return directory;
 }
 
-afterEach(() => {
-  for (const root of fixtures.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 test("copies an entire skill without running scripts and leaves an unselected scope untouched", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const source = localSkill(cwd);
   mkdirSync(join(source, "assets"));
   mkdirSync(join(source, "scripts"));
@@ -62,7 +59,7 @@ test("copies an entire skill without running scripts and leaves an unselected sc
 test("adopts an identical unmanaged copy without rewriting its resources", () => {
   const cwd = fixture();
   localSkill(cwd);
-  const home = fixture();
+  const home = homeFixture();
   const base = join(home, ".claude", "skills");
   mkdirSync(base, { recursive: true });
   const installed = localSkill(base);
@@ -99,7 +96,7 @@ test("default project installs use the covering set and report deliberate duplic
 test("defaults user skills to detected hosts and reports legacy Codex duplicates", () => {
   const cwd = fixture();
   localSkill(cwd);
-  const home = fixture();
+  const home = homeFixture();
   const legacy = join(home, ".codex", "skills");
   mkdirSync(legacy, { recursive: true });
   mkdirSync(join(home, ".kiro"));
@@ -214,7 +211,7 @@ test("a fresh checkout previews and restores declared skills from exact versions
 test("user selections sync from another project without modifying its files", () => {
   const author = fixture();
   const other = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const source = localSkill(author);
   const scope = ["--scope", "user", "--home", home];
   expect(run(author, "skill", "add", "./review-check", ...scope, "--host", "claude").code).toBe(0);
@@ -232,7 +229,7 @@ test("user selections sync from another project without modifying its files", ()
 
 test.each(["project", "user"])("scope %s takes both locks before publishing guidance or skills", (scope) => {
   const cwd = fixture();
-  const root = scope === "user" ? fixture() : cwd;
+  const root = scope === "user" ? homeFixture() : cwd;
   const args = scope === "user" ? ["--scope", "user", "--home", root] : [];
   if (scope === "user") mkdirSync(join(root, ".codex"));
   expect(run(cwd, "init", ...args).code).toBe(0);
@@ -478,7 +475,7 @@ test("forces two-rename publication and restores the backup when the second rena
 
 test("refuses a linked skill base that resolves to reserved .agents Markdown", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   localSkill(cwd);
   mkdirSync(join(home, ".agents/shared"), { recursive: true });
   mkdirSync(join(home, ".claude"));
@@ -492,7 +489,7 @@ test("refuses a linked skill base that resolves to reserved .agents Markdown", (
 
 test("refuses to publish to a stale skill base when the user relinks it during staging", async () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   localSkill(cwd);
   const former = join(home, "former");
   const next = join(home, "next");
@@ -512,7 +509,7 @@ test("refuses to publish to a stale skill base when the user relinks it during s
 
 test("refuses a hard-linked user skill file", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   localSkill(cwd);
   const add = ["skill", "add", "./review-check", "--scope", "user", "--home", home, "--host", "claude"];
   expect(run(cwd, ...add).code).toBe(0);
@@ -538,7 +535,7 @@ test("project doctor checks duplicates against each skill's own selected hosts",
 
 test("doctor groups declared names across selected hosts and warns separately on malformed metadata", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   const args = ["--scope", "user", "--home", home];
   mkdirSync(join(home, ".atlas"));
   const manifest = join(home, ".atlas/atlas.json");
@@ -626,7 +623,7 @@ test("migrates a main-format skills ledger and .atlas/AGENTS.md in one sync", ()
 
 test("sync rejects a guidance and skill destination in the same plan", () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   localSkill(cwd);
   const scope = ["--scope", "user", "--home", home];
   expect(run(cwd, "skill", "add", "./review-check", "--host", "codex", ...scope).code).toBe(0);
@@ -643,7 +640,7 @@ test("sync rejects a guidance and skill destination in the same plan", () => {
 
 test("rechecks the recorded obsolete route before cleanup and keeps the new publication recoverable", async () => {
   const cwd = fixture();
-  const home = fixture();
+  const home = homeFixture();
   localSkill(cwd);
   const former = join(home, "former");
   const next = join(home, "next");

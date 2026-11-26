@@ -1,8 +1,9 @@
 import { lstatSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
-import { isAbsolute, dirname, join, posix, relative, resolve, sep } from "node:path";
+import { isAbsolute, dirname, join, posix, resolve } from "node:path";
 import { guidanceDigest, readCachedPack, writeCachedPack } from "./lock.ts";
 import { isResourcePath } from "./descriptor.ts";
-import { fileIdentity, inside, readOptional, replaceFile, writePath } from "./files.ts";
+import { fileIdentity, readOptional, replaceFile, writePath } from "./files.ts";
+import { anchorRoute, tryPhysicalPath, type PathValue } from "./paths.ts";
 import { atlasDirectory, validateAtlasState } from "./destinations.ts";
 import { coverSkillDirs, isHostId, type Scope } from "./host-targets.ts";
 import type { HostId } from "./hosts.ts";
@@ -87,26 +88,22 @@ function pin(value: unknown, personal: boolean): value is SkillPin {
     (value.paths === undefined || (Array.isArray(value.paths) && value.paths.every((path) => installPath(path) || (personal && legacyInstallPath(path)))));
 }
 
-function savedPath(home: string, path: string) {
-  return relative(home, path).split(sep).join("/") || ".";
-}
-
-export function personalSkillSource(home: string, source: string, from?: string) {
-  if (source.startsWith("path:") && isAbsolute(source.slice(5))) return `path:${savedPath(home, source.slice(5))}`;
+export function personalSkillSource(home: PathValue, source: string, from?: string) {
+  if (source.startsWith("path:") && isAbsolute(source.slice(5))) return `path:${anchorRoute(home, source.slice(5))}`;
   if (source.startsWith("catalog:")) {
     const separator = source.lastIndexOf(":");
     const catalog = source.slice(8, separator);
     if (isAbsolute(catalog) || (from && isAbsolute(from))) {
-      return `catalog:${savedPath(home, resolve(from ?? home, catalog))}${source.slice(separator)}`;
+      return `catalog:${anchorRoute(home, resolve(from ?? home.written, catalog))}${source.slice(separator)}`;
     }
   }
   return source;
 }
 
-export function personalSelection(home: string, selected: SkillSelection): SkillSelection {
+export function personalSelection(home: PathValue, selected: SkillSelection): SkillSelection {
   const selection = { ...selected };
-  if (isAbsolute(selection.request)) selection.request = "./" + savedPath(home, selection.request);
-  if (selection.from && isAbsolute(selection.from)) selection.from = savedPath(home, selection.from);
+  if (isAbsolute(selection.request)) selection.request = "./" + anchorRoute(home, selection.request);
+  if (selection.from && isAbsolute(selection.from)) selection.from = anchorRoute(home, selection.from);
   return selection;
 }
 
@@ -121,17 +118,17 @@ function writeJson(path: string, key: string, items: Record<string, unknown>, be
 }
 
 export class SkillState {
-  #root: string;
+  #root: PathValue;
   #scope: SkillScope;
   #directory: string;
   #manifest: string;
   #lock: string;
   #cache: string;
-  constructor(root: string, scope: SkillScope) {
+  constructor(root: PathValue, scope: SkillScope) {
     this.#root = root;
     this.#scope = scope;
-    this.#directory = atlasDirectory(root);
-    const config = scope === "user" ? this.#directory : root;
+    this.#directory = atlasDirectory(root.resolved);
+    const config = scope === "user" ? this.#directory : root.resolved;
     this.#manifest = join(config, "atlas.skills.json");
     this.#lock = join(config, "atlas.skills.lock.json");
     this.#cache = join(this.#directory, "skill-cache");
@@ -152,7 +149,7 @@ export class SkillState {
     for (const [name, pin] of Object.entries(pins)) {
       const portable = pin.paths?.flatMap(({ requested, destination, ...receipt }) => {
         if (user || Object.keys(receipt).length > 0) legacyRoutes = true;
-        const route = { requested: this.#localRoute(requested), destination: this.#localRoute(destination) };
+        const route = { requested: this.#localRoute(requested), destination: this.#localRoute(destination, true) };
         if (installPath(route)) return [route];
         foreignRoutes++;
         return [];
@@ -168,13 +165,17 @@ export class SkillState {
     return { selections, pins, legacyRoutes, foreignRoutes };
   }
 
-  #localRoute(path: string) {
+  // Legacy records hold absolute paths, possibly spelled through another form of
+  // the home. A host route keeps its recorded spelling below the home so it still
+  // names a host folder. A destination names the place Atlas wrote, so it is resolved.
+  #localRoute(path: string, destination = false) {
     if (!isAbsolute(path)) return path;
-    return inside(this.#root, path) ? savedPath(this.#root, path) : undefined;
+    const route = anchorRoute(this.#root, destination ? tryPhysicalPath(path) ?? path : path);
+    return statePath(route) ? route : undefined;
   }
 
   #validatePaths = () => {
-    validateAtlasState(this.#root, this.#scope === "user");
+    validateAtlasState(this.#root.resolved, this.#scope === "user");
   };
 
   get #routes() {

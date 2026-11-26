@@ -6,7 +6,8 @@ import { resolvePack } from "./catalog.ts";
 import { isResourcePath, parseDescriptor } from "./descriptor.ts";
 import { listGithubEntries, readGithubFile, readGithubText, resolveGithubCommit, type GithubSource } from "./github.ts";
 import { packRequest, parseManifest, selectPack } from "./manifest.ts";
-import { createFile, fileIdentity, inside, readBytes, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
+import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
+import { anchorRoute, displayPath, type PathValue } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import { allHosts, copilotHome, coverSkillDirs, detectHosts, legacyCodexSkillDirs, skillDirs, userHome } from "./host-targets.ts";
 
@@ -92,9 +93,9 @@ function inactiveSkill(name: string, selection: SkillSelection, active?: SkillHo
   }
 }
 
-function personalManifest(home: string) {
-  validateAtlasState(home, true);
-  const file = writePath(home, join(home, ".atlas/atlas.json"), true);
+function personalManifest(home: PathValue) {
+  validateAtlasState(home.resolved, true);
+  const file = writePath(home, join(home.resolved, ".atlas/atlas.json"), true);
   const bytes = readBytes(file);
   return bytes && parseManifest(bytes.toString("utf8"), "~/.atlas/atlas.json", "user");
 }
@@ -108,7 +109,7 @@ function readProjectManifest(root: string) {
   return parseManifest(readFileSync(file, "utf8"), "atlas.json");
 }
 
-async function loadSkill(root: string, request: string, options: Options, home?: string): Promise<Skill> {
+async function loadSkill(root: string, request: string, options: Options, home?: PathValue): Promise<Skill> {
   if (request.startsWith("https://")) {
     if (!options.ref || !options.path || !isResourcePath(options.path)) {
       throw new Error("For a GitHub skill, provide --ref and --path to its skill directory.");
@@ -120,12 +121,13 @@ async function loadSkill(root: string, request: string, options: Options, home?:
   if (options.ref !== undefined || options.path !== undefined) throw new Error("--ref and --path apply to direct GitHub skill sources.");
   if (request.startsWith(".") || isAbsolute(request)) {
     const path = resolve(root, request);
-    const sourcePath = relative(home ?? root, path).split(sep).join("/") || ".";
+    // Keep the spelled folder names, including links, so later runs compute the same source.
+    const sourcePath = home === undefined ? relative(root, path).split(sep).join("/") || "." : anchorRoute(home, path);
     return { files: collectLocal(path), source: `path:${sourcePath}` };
   }
 
   const { name, version } = packRequest(request);
-  const manifest = home === root ? personalManifest(home) : readProjectManifest(root);
+  const manifest = home !== undefined && isHome(home, root) ? personalManifest(home) : readProjectManifest(root);
   const pinned = manifest && Object.hasOwn(manifest.packs, name) ? manifest.packs[name] : undefined;
   if (!name.includes("/")) {
     const pack = resolvePack(name, version ?? (typeof pinned === "string" ? pinned : undefined));
@@ -163,7 +165,7 @@ async function loadSkill(root: string, request: string, options: Options, home?:
   if (relativeDirectory === ".." || relativeDirectory.startsWith(`..${sep}`) || isAbsolute(relativeDirectory)) {
     throw new Error("Skill directory must be inside its pack directory.");
   }
-  const sourcePath = home === undefined ? source : relative(home, resolve(root, source)).split(sep).join("/") || ".";
+  const sourcePath = home === undefined ? source : anchorRoute(home, resolve(root, source));
   return { files: collectLocal(directory), source: `catalog:${sourcePath}:${packName}/${skill.path}`, revision: selected };
 }
 
@@ -205,12 +207,12 @@ function verifiedUnmarked(directory: string, sha256: string, user: boolean) {
   return digest(collectLocal(directory, "adopt", user)) === sha256;
 }
 
-function hostUsesRoute(root: string, route: SkillRoute, ids: SkillHost[]) {
+function hostUsesRoute(root: PathValue, route: SkillRoute, ids: SkillHost[]) {
   return hosts.some((host) => ids.includes(host.id) &&
-    skillDirs(host, "user").some((dir) => join(root, dir) === dirname(route.requested)));
+    skillDirs(host, "user").some((dir) => join(root.written, dir) === dirname(route.requested)));
 }
 
-function destinationBase(scope: string, scopeType: SkillScope, base: string) {
+function destinationBase(scope: PathValue, scopeType: SkillScope, base: string) {
   const destination = writePath(scope, base, scopeType === "user");
   const entry = stat(destination);
   if (entry && !entry.isDirectory()) throw new Error(`Skill destination "${base}" must be a real directory.`);
@@ -218,7 +220,7 @@ function destinationBase(scope: string, scopeType: SkillScope, base: string) {
 }
 
 function planTarget(options: {
-  target: string; skill: Skill; sha256: string; home?: string; restored?: string; legacySource?: string; catalogRoot?: string;
+  target: string; skill: Skill; sha256: string; home?: PathValue; restored?: string; legacySource?: string; catalogRoot?: string;
 }): InstallItem["action"] {
   const { target, skill, sha256, home, restored, legacySource, catalogRoot } = options;
   const user = home !== undefined;
@@ -259,8 +261,20 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-function scopeDirectory(root: string, scope: SkillScope, home?: string) {
-  return realpathSync(scope === "user" ? userHome(home) : root);
+// Host routes keep the home's spelling. Destinations, staging and state use its resolved form.
+// Project writes refuse links below the root and keep the spelled path, so a
+// project uses its resolved root for both forms.
+function scopeDirectory(root: string, scope: SkillScope, home?: string): PathValue {
+  if (scope === "project") {
+    const resolved = realpathSync(root);
+    return { written: resolved, resolved };
+  }
+  const written = userHome(home);
+  return { written, resolved: realpathSync(written) };
+}
+
+function isHome(home: PathValue, path: string) {
+  return path === home.written || path === home.resolved;
 }
 
 const stagingPrefix = ".atlas-staging-";
@@ -290,30 +304,30 @@ type Recovery = Journal & {
   adopted?: boolean;
 };
 
-function relativePath(root: string, path: string) {
-  const stored = relative(root, path).split(sep).join("/");
+function relativePath(root: PathValue, path: string) {
+  const stored = anchorRoute(root, path);
   if (!statePath(stored)) throw new UnsafeDestination(`Cannot record skill destination ${path} inside ${root}.`);
   return stored;
 }
 
-function recordRoute(root: string, route: SkillRoute): InstallPath {
+function recordRoute(root: PathValue, route: SkillRoute): InstallPath {
   return { requested: relativePath(root, route.requested), destination: relativePath(root, route.destination) };
 }
 
-function requestedBases(root: string, scope: SkillScope) {
-  return [...new Set(hosts.flatMap((host) => [...skillDirs(host, scope)]))].map((dir) => join(root, dir));
+function requestedBases(root: PathValue, scope: SkillScope) {
+  return [...new Set(hosts.flatMap((host) => [...skillDirs(host, scope)]))].map((dir) => join(root.written, dir));
 }
 
-function decodeRoute(root: string, scope: SkillScope, name: string, route: InstallPath): SkillRoute {
-  const requested = join(root, route.requested);
-  const destination = join(root, route.destination);
+function decodeRoute(root: PathValue, scope: SkillScope, name: string, route: InstallPath): SkillRoute {
+  const requested = join(root.written, route.requested);
+  const destination = join(root.resolved, route.destination);
   if (basename(requested) !== name || basename(destination) !== name || !requestedBases(root, scope).includes(dirname(requested))) {
     throw new Error(`Invalid recorded path for skill "${name}": ${requested} -> ${destination}.`);
   }
   return { requested, destination };
 }
 
-function skillRoute(root: string, scope: SkillScope, requested: string) {
+function skillRoute(root: PathValue, scope: SkillScope, requested: string) {
   const base = dirname(requested);
   const resolved = destinationBase(root, scope, base);
   const destination = join(resolved, basename(requested));
@@ -323,8 +337,8 @@ function skillRoute(root: string, scope: SkillScope, requested: string) {
   return { requested, destination };
 }
 
-function checkSkillRoute(root: string, scope: SkillScope, route: SkillRoute) {
-  atlasDirectory(root);
+function checkSkillRoute(root: PathValue, scope: SkillScope, route: SkillRoute) {
+  atlasDirectory(root.resolved);
   try {
     if (skillRoute(root, scope, route.requested).destination === route.destination) return;
   } catch (error) {
@@ -333,7 +347,7 @@ function checkSkillRoute(root: string, scope: SkillScope, route: SkillRoute) {
   throw new Error(`Skill destination "${route.requested}" changed during reconciliation. Rerun the command.`);
 }
 
-function skillDestination(root: string, scope: SkillScope, route: SkillRoute, files: string[]) {
+function skillDestination(root: PathValue, scope: SkillScope, route: SkillRoute, files: string[]) {
   const user = scope === "user";
   for (const file of files) {
     const requested = join(route.requested, file);
@@ -367,15 +381,15 @@ function verifiedCopy(target: string, sha256: string | undefined, user: boolean)
   }
 }
 
-function transactionDirectory(root: string) {
-  const state = atlasDirectory(root);
+function transactionDirectory(root: PathValue) {
+  const state = atlasDirectory(root.resolved);
   const path = join(state, "skill-transactions");
   writePath(root, path, false);
   if (stat(path) && !stat(path)?.isDirectory()) throw new Error(`${path} must be a real directory.`);
   return path;
 }
 
-function transactionPaths(root: string, scope: SkillScope, route: SkillRoute, id: string) {
+function transactionPaths(root: PathValue, scope: SkillScope, route: SkillRoute, id: string) {
   const directory = transactionDirectory(root);
   const staging = join(dirname(route.destination), `${stagingPrefix}${basename(route.destination)}.${id}`);
   return { record: join(directory, `${id}.json`), staging, backup: join(staging, "previous") };
@@ -430,7 +444,7 @@ function readTransaction(file: string): SkillTransaction {
   return data;
 }
 
-function transactionRecords(root: string, scope: SkillScope) {
+function transactionRecords(root: PathValue, scope: SkillScope) {
   const directory = transactionDirectory(root);
   if (!stat(directory)) return [];
   return readdirSync(directory).filter((name) => name.endsWith(".json")).map((name) => join(directory, name));
@@ -440,7 +454,7 @@ function stageRoute(route: SkillRoute, stage: string): SkillRoute {
   return { requested: join(dirname(route.requested), basename(stage)), destination: stage };
 }
 
-function planRecovery(root: string, scope: SkillScope, destinations: DestinationPlan) {
+function planRecovery(root: PathValue, scope: SkillScope, destinations: DestinationPlan) {
   const user = scope === "user";
   const recoveries: Recovery[] = [];
   for (const record of transactionRecords(root, scope)) {
@@ -449,7 +463,7 @@ function planRecovery(root: string, scope: SkillScope, destinations: Destination
     const transaction = readTransaction(record);
     const route = decodeRoute(root, scope, transaction.name, transaction.route);
     const { staging, backup } = transactionPaths(root, scope, route, id);
-    if (join(root, transaction.staging) !== staging || join(root, transaction.backup) !== backup) {
+    if (join(root.resolved, transaction.staging) !== staging || join(root.resolved, transaction.backup) !== backup) {
       throw new Error(`Unexpected paths in skill transaction ${record}. Inspect it before running Atlas.`);
     }
     checkSkillRoute(root, scope, route);
@@ -530,7 +544,7 @@ function removeTree(path: string, tree: Tree) {
   }
 }
 
-function cleanTransaction(root: string, scope: SkillScope, entry: Recovery) {
+function cleanTransaction(root: PathValue, scope: SkillScope, entry: Recovery) {
   writePath(root, entry.staging, false);
   checkJournal(root, entry);
   const verified = inspectTransaction({ ...entry, backup: undefined, published: undefined, adopted: undefined }, scope === "user");
@@ -555,7 +569,7 @@ function cleanTransaction(root: string, scope: SkillScope, entry: Recovery) {
   if (!verified.published && !verified.adopted) removeJournal(root, entry);
 }
 
-function checkJournal(root: string, { record, transaction }: Journal) {
+function checkJournal(root: PathValue, { record, transaction }: Journal) {
   const path = writePath(root, record, false);
   if (JSON.stringify(readTransaction(path)) !== JSON.stringify(transaction)) {
     throw new Error(`Skill transaction ${record} changed. Inspect it before running Atlas.`);
@@ -563,11 +577,11 @@ function checkJournal(root: string, { record, transaction }: Journal) {
   return path;
 }
 
-function removeJournal(root: string, entry: Journal) {
+function removeJournal(root: PathValue, entry: Journal) {
   rmSync(checkJournal(root, entry));
 }
 
-function recoverSkills(root: string, scope: SkillScope, recoveries: Recovery[]) {
+function recoverSkills(root: PathValue, scope: SkillScope, recoveries: Recovery[]) {
   return recoveries.map((entry) => {
     checkSkillRoute(root, scope, entry.route);
     cleanTransaction(root, scope, entry);
@@ -582,7 +596,7 @@ type ObsoleteCopy = SkillRoute & { removable: boolean; skip?: string; keepRecord
 type CopyPin = Pick<SkillPin, "source" | "revision" | "sha256">;
 type InstallPlan = { items: InstallItem[]; obsolete: ObsoleteCopy[]; paths: InstallPath[]; summary: string; legacySource?: string; catalogRoot?: string };
 
-function checkObsolete(target: string, pin: CopyPin, home?: string, options: {
+function checkObsolete(target: string, pin: CopyPin, home?: PathValue, options: {
   legacySource?: string; catalogRoot?: string;
 } = {}) {
   try {
@@ -603,7 +617,7 @@ function copyPin(pin: SkillPin, receipt: InstallPath): CopyPin {
   return receipt.sha256 === undefined ? pin : { source: pin.source, sha256: receipt.sha256, revision: receipt.revision };
 }
 
-function obsoleteRouteAvailable(root: string, scope: SkillScope, route: SkillRoute) {
+function obsoleteRouteAvailable(root: PathValue, scope: SkillScope, route: SkillRoute) {
   try {
     return skillRoute(root, scope, route.requested).destination === route.destination;
   } catch (error) {
@@ -613,7 +627,7 @@ function obsoleteRouteAvailable(root: string, scope: SkillScope, route: SkillRou
 }
 
 function planInstall(options: {
-  root: string; scope: SkillScope; selected: SkillHost[]; name: string; skill: Skill; sha256: string;
+  root: PathValue; scope: SkillScope; selected: SkillHost[]; name: string; skill: Skill; sha256: string;
   previous: SkillPin | undefined; recoveries: Recovery[]; destinations: DestinationPlan; machineHosts?: SkillHost[];
   legacySource?: string; catalogRoot?: string; adoptRecorded?: boolean;
 }): InstallPlan {
@@ -624,7 +638,7 @@ function planInstall(options: {
   const paths: InstallPath[] = [];
   const resources = [...skill.files.map((file) => file.path), marker];
   for (const dir of coverSkillDirs(selected, scope)) {
-    const route = skillRoute(root, scope, join(root, dir, name));
+    const route = skillRoute(root, scope, join(root.written, dir, name));
     destinations.add(route.requested, route.destination);
     skillDestination(root, scope, route, resources);
     const recovery = recoveries.find((entry) => entry.route.destination === route.destination);
@@ -695,7 +709,7 @@ function publicationCandidate(recovery: Recovery) {
 }
 
 function planRetirement(options: {
-  root: string; scope: SkillScope; route: SkillRoute & { adopted?: boolean; identity?: string }; pin: CopyPin;
+  root: PathValue; scope: SkillScope; route: SkillRoute & { adopted?: boolean; identity?: string }; pin: CopyPin;
   destinations: DestinationPlan; machineHosts?: SkillHost[]; backup?: string; legacySource?: string; catalogRoot?: string;
 }): ObsoleteCopy | undefined {
   const { root, scope, route, pin, destinations, machineHosts, backup } = options;
@@ -726,7 +740,7 @@ type PublicationHooks = {
 };
 
 function applyInstall(options: {
-  root: string; scope: SkillScope; plan: InstallPlan; name: string; skill: Skill; sha256: string;
+  root: PathValue; scope: SkillScope; plan: InstallPlan; name: string; skill: Skill; sha256: string;
   beforePublish?: BeforeSkillPublish; hooks?: PublicationHooks;
 }) {
   const { root, scope, plan, name, skill, sha256, beforePublish, hooks } = options;
@@ -852,7 +866,7 @@ function obsoleteMessage(copy: ObsoleteCopy, dryRun: boolean) {
   return dryRun ? `Would remove obsolete skill copy ${copy.destination}` : `Removed obsolete skill copy at ${copy.destination}.`;
 }
 
-function removeObsolete(root: string, scope: SkillScope, plan: Pick<InstallPlan, "items" | "obsolete" | "legacySource" | "catalogRoot">) {
+function removeObsolete(root: PathValue, scope: SkillScope, plan: Pick<InstallPlan, "items" | "obsolete" | "legacySource" | "catalogRoot">) {
   for (const item of plan.items) checkSkillRoute(root, scope, item);
   return plan.obsolete.flatMap((copy) => {
     if (copy.skip) return [obsoleteMessage(copy, false)];
@@ -872,7 +886,7 @@ function removeObsolete(root: string, scope: SkillScope, plan: Pick<InstallPlan,
   });
 }
 
-function exactSelection(root: string, request: string, skill: Skill, options: Options, hosts: SkillHost[], home?: string): SkillSelection {
+function exactSelection(root: string, request: string, skill: Skill, options: Options, hosts: SkillHost[], home?: PathValue): SkillSelection {
   const selection: SkillSelection = { request, hosts: [...new Set(hosts)].sort() };
   if (home !== undefined && options.hosts !== undefined) selection.fixedHosts = true;
   if (options.name !== undefined) selection.name = options.name;
@@ -881,11 +895,12 @@ function exactSelection(root: string, request: string, skill: Skill, options: Op
     selection.ref = skill.revision;
   } else if (request.startsWith(".") || isAbsolute(request)) {
     const absolute = resolve(root, request);
-    selection.request = "./" + relative(home ?? root, absolute).split(sep).join("/");
+    const route = home === undefined ? relative(root, absolute).split(sep).join("/") : anchorRoute(home, absolute);
+    selection.request = "./" + (route === "." ? "" : route);
   } else {
     const { name } = packRequest(request);
     selection.request = `${name}@${skill.revision?.split("@")[0]}`;
-    if (home !== undefined && home !== root && name.includes("/")) selection.from = relative(home, root).split(sep).join("/");
+    if (home !== undefined && !isHome(home, root) && name.includes("/")) selection.from = anchorRoute(home, root);
   }
   return selection;
 }
@@ -896,13 +911,13 @@ export async function installSkill(root: string, request: string, options: Optio
   const ledger = new SkillState(scope, options.scope);
   const manifest = home === undefined ? undefined : personalManifest(home);
   const machineHosts = home === undefined ? undefined : manifest?.hosts ??
-    detectHosts(home, process.env.PATH ?? "", root, options.home);
+    detectHosts(home.written, process.env.PATH ?? "", root, options.home);
   const hosts = options.hosts === "all" ? allHosts : options.hosts ??
     (machineHosts ?? allHosts);
   if (hosts.length === 0) throw new Error("No user hosts detected. Run atlas hosts --scope user or select a host with --host.");
   const catalog = manifest?.sources && !request.startsWith(".") && !isAbsolute(request) &&
     !request.startsWith("https://") && Object.hasOwn(manifest.sources, request.split("/")[0]!);
-  const sourceRoot = catalog ? home! : root;
+  const sourceRoot = catalog ? home!.written : root;
   const skill = await loadSkill(sourceRoot, request, options, home);
   const name = skillName(skill.files);
   const sha256 = digest(skill.files);
@@ -924,7 +939,7 @@ export async function installSkill(root: string, request: string, options: Optio
     const recoveries = planRecovery(scope, options.scope, destinations);
     const install = planInstall({
       root: scope, scope: options.scope, selected, name, skill, sha256, previous: oldPin, recoveries, destinations,
-      machineHosts: home !== undefined && savedHosts.length === 0 ? machineHosts : undefined, legacySource: raw.pins[name]?.source, catalogRoot: home === undefined ? undefined : resolve(home, next.from ?? "."),
+      machineHosts: home !== undefined && savedHosts.length === 0 ? machineHosts : undefined, legacySource: raw.pins[name]?.source, catalogRoot: home === undefined ? undefined : resolve(home.written, next.from ?? "."),
     });
     reserveRecoveryTargets(recoveries, [install], destinations);
     return { state, savedHosts, recoveries, install };
@@ -939,7 +954,7 @@ export async function installSkill(root: string, request: string, options: Optio
   plan();
   return ledger.withWrite(() => {
     const { state, savedHosts, recoveries, install } = plan();
-    const ignore = planStateIgnore(scope, home !== undefined);
+    const ignore = planStateIgnore(scope.resolved, home !== undefined);
     const { pin, text } = ledger.encode(skill, sha256, next);
     ignore?.();
     const recovered = recoverSkills(scope, options.scope, recoveries);
@@ -962,14 +977,14 @@ function reserveRecoveryTargets(recoveries: Recovery[], installs: InstallPlan[],
   }
 }
 
-function finishTransactions(root: string, completed: Journal[], recoveries: Recovery[]) {
+function finishTransactions(root: PathValue, completed: Journal[], recoveries: Recovery[]) {
   for (const entry of recoveries) {
     if (entry.published || entry.adopted) completed.push(entry);
   }
   for (const journal of completed) removeJournal(root, journal);
 }
 
-function migrateSkillState(raw: ReturnType<SkillState["read"]>, home?: string, hasProfile = false) {
+function migrateSkillState(raw: ReturnType<SkillState["read"]>, home?: PathValue, hasProfile = false) {
   if (home === undefined) return raw;
   const selections = { ...raw.selections };
   const pins = { ...raw.pins };
@@ -992,7 +1007,7 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
   const raw = ledger.read();
   const user = scopeType === "user";
   const manifest = user ? personalManifest(scope) : undefined;
-  const active = user ? manifest?.hosts ?? detectHosts(scope, process.env.PATH ?? "", root, home) : undefined;
+  const active = user ? manifest?.hosts ?? detectHosts(scope.written, process.env.PATH ?? "", root, home) : undefined;
   const state = migrateSkillState(raw, user ? scope : undefined, manifest !== undefined);
   const migrationMessage = raw.foreignRoutes ? "Skipped legacy skill paths outside this home." : "";
   const skipped: { message: string; routes: SkillRoute[] }[] = [];
@@ -1011,7 +1026,7 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
     if (!cached && offline && pin.source.startsWith("github:")) {
       throw new Error(`No verified cached copy of skill "${name}". Run atlas sync online first.`);
     }
-    const sourceRoot = user ? resolve(scope, selection.from ?? ".") : root;
+    const sourceRoot = user ? resolve(scope.written, selection.from ?? ".") : root;
     const skill = cached ?? await loadSkill(sourceRoot, selection.request, {
       scope: scopeType, hosts: selection.hosts, name: selection.name, ref: selection.ref, path: selection.path,
     }, user ? scope : undefined);
@@ -1085,11 +1100,11 @@ export async function prepareSkillSync(root: string, scopeType: SkillScope, home
   };
 }
 
-export function skillDiagnostics(root: string, scope: SkillScope, selected: SkillHost[], home?: string): Diagnostic[] {
-  root = realpathSync(root);
+export function skillDiagnostics(directory: string, scope: SkillScope, selected: SkillHost[], home?: string): Diagnostic[] {
+  const root = scopeDirectory(directory, scope, scope === "user" ? directory : undefined);
   const ledger = new SkillState(root, scope);
   const diagnostics: Diagnostic[] = [];
-  const label = (file: string) => inside(root, file) ? (scope === "user" ? "~/" : "") + relative(root, file) : file;
+  const label = (file: string) => displayPath(root, file, scope === "user" ? "~/" : "");
   if (stat(ledger.writeLock)) {
     diagnostics.push({ ok: false, level: "fail", file: label(ledger.writeLock),
       message: "Atlas has a skill write lock. Confirm no Atlas process is writing before removing the lock." });
@@ -1099,7 +1114,7 @@ export function skillDiagnostics(root: string, scope: SkillScope, selected: Skil
       message: "Recorded skill transaction needs manual review if sync cannot recover it." });
   }
   const bases = [...requestedBases(root, scope),
-    ...(scope === "user" ? [...legacyCodexSkillDirs(root, home), join(copilotHome(root, home), "skills")] : [])];
+    ...(scope === "user" ? [...legacyCodexSkillDirs(root.written, home), join(copilotHome(root.written, home), "skills")] : [])];
   const stagingLocations = [
     ...bases.map((base) => ({ base, prefix: stagingPrefix })),
     ...[...new Set(bases.map(dirname))].flatMap((base) => [
@@ -1159,11 +1174,11 @@ export function skillDiagnostics(root: string, scope: SkillScope, selected: Skil
   return [...diagnostics, ...duplicateSkillDiagnostics(root, scope, selected, state, home)];
 }
 
-function duplicateSkillDiagnostics(root: string, scope: SkillScope, selected: SkillHost[], state: ReturnType<SkillState["read"]>, home?: string): Diagnostic[] {
+function duplicateSkillDiagnostics(root: PathValue, scope: SkillScope, selected: SkillHost[], state: ReturnType<SkillState["read"]>, home?: string): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const scanned = new Map<string, { name: string; file: string }[]>();
   const duplicates = new Map<string, { hosts: string[]; files: Set<string> }>();
-  const label = (file: string) => inside(root, file) ? (scope === "user" ? "~/" : "") + relative(root, file) : file;
+  const label = (file: string) => displayPath(root, file, scope === "user" ? "~/" : "");
 
   function names(path: string) {
     if (!stat(path)) return [];
@@ -1199,9 +1214,9 @@ function duplicateSkillDiagnostics(root: string, scope: SkillScope, selected: Sk
   for (const host of hosts as readonly RegisteredHost[]) {
     if (!active.has(host.id) || host.id === "amp" || host.id === "opencode") continue;
     const paths = [
-      ...[...skillDirs(host, scope), ...(host.additionalSkillDirs?.[scope] ?? [])].map((dir) => join(root, dir)),
-      ...(host.id === "codex" && scope === "user" ? legacyCodexSkillDirs(root, home) : []),
-      ...(host.id === "copilot" && scope === "user" ? [join(copilotHome(root, home), "skills")] : []),
+      ...[...skillDirs(host, scope), ...(host.additionalSkillDirs?.[scope] ?? [])].map((dir) => join(root.written, dir)),
+      ...(host.id === "codex" && scope === "user" ? legacyCodexSkillDirs(root.written, home) : []),
+      ...(host.id === "copilot" && scope === "user" ? [join(copilotHome(root.written, home), "skills")] : []),
     ];
     const byName = new Map<string, Set<string>>();
     for (const path of new Set(paths)) {
@@ -1223,7 +1238,7 @@ function duplicateSkillDiagnostics(root: string, scope: SkillScope, selected: Sk
   }
   for (const [name, copies] of duplicates) {
     const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
-    const recorded = new Set(pin?.paths?.map((path) => join(root, path.destination)));
+    const recorded = new Set(pin?.paths?.map((path) => join(root.resolved, path.destination)));
     const deliberate = pin !== undefined && [...copies.files].every((file) =>
       recorded.has(dirname(file)) && checkObsolete(dirname(file), pin, scope === "user" ? root : undefined));
     const files = [...copies.files].map(label).sort();
