@@ -588,6 +588,27 @@ test("user add resolves relative descriptor arguments from the working directory
   expect(readFileSync(file, "utf8")).toContain("# User review rules\n");
 });
 
+test("user source add stores a local catalog relative to the home and renders its packs", () => {
+  const cwd = fixture();
+  const home = fixture();
+  const elsewhere = fixture();
+  const scope = ["--scope", "user", "--home", home];
+  emptyProfile(home, ["codex"]);
+  const pack = join(cwd, "personal", "packs", "habits");
+  mkdirSync(pack, { recursive: true });
+  writeFileSync(join(pack, "1.0.0.md"), "# Personal habits\n");
+  writeFileSync(join(pack, "1.0.0.json"), JSON.stringify({
+    schema: 1, name: "habits", version: "1.0.0",
+    resources: [{ kind: "instructions", path: "1.0.0.md" }],
+  }));
+  expect(runner(cwd)("source", "add", "personal", "./personal/packs", ...scope).code).toBe(0);
+  const manifest = JSON.parse(readFileSync(join(home, ".atlas/atlas.json"), "utf8"));
+  expect(manifest.sources).toEqual({ personal: relative(home, join(cwd, "personal", "packs")) });
+  expect(runner(elsewhere)("add", "personal/habits", ...scope).code).toBe(0);
+  expect(readFileSync(join(home, ".codex/AGENTS.md"), "utf8")).toContain("# Personal habits\n");
+  expect(existsSync(join(cwd, "atlas.json"))).toBe(false);
+});
+
 test("migration removes an exact old router prefix and keeps the managed section", () => {
   const cwd = fixture();
   emptyProfile(cwd);

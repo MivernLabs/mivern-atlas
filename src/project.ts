@@ -586,7 +586,10 @@ export class Project {
           ...(path === undefined ? {} : { path }) };
       } else {
         if (!isLocalSourcePath(target)) throw new Error("Use a relative local source path or an HTTPS GitHub repository.");
-        source = target;
+        // User-scope sources resolve from the home directory, so store the path the user typed relative to it.
+        source = this.#scope === "user"
+          ? relative(this.#root, resolve(this.#cwd, target)).split(sep).join("/") || "."
+          : target;
       }
       const next = { ...manifest, sources: { ...manifest.sources, [alias]: source } };
       const resolved = await this.#resolve(next, this.#readLock());

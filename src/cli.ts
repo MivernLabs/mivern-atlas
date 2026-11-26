@@ -10,7 +10,7 @@ const commands = [
   { name: "init", usage: `init ${profileOptions}`, description: "Set up project or personal guidance" },
   { name: "add", usage: `add <pack> [--path <scope>] ${profileOptions}`, description: "Select a bundled or sourced pack, optionally at @version, or a local descriptor" },
   { name: "scope", usage: "scope list | scope remove <path>", description: "List scoped packs and rules or remove a scope and its managed guidance" },
-  { name: "source", usage: "source add <alias> <path-or-repo> [--ref <revision>] [--path <dir>]", description: "Register a local catalog or a GitHub catalog pinned to a commit" },
+  { name: "source", usage: `source add <alias> <path-or-repo> [--ref <revision>] [--path <dir>] ${profileOptions}`, description: "Register a local catalog or a GitHub catalog pinned to a commit" },
   { name: "sync", usage: `sync ${profileOptions} [--offline] [--dry-run]`, description: "Restore root and scoped guidance and skills from pinned content" },
   { name: "update", usage: `update ${profileOptions}`, description: "Advance root and scoped pins to the latest available pack versions" },
   { name: "doctor", usage: `doctor ${profileOptions} [--json]`, description: "Check pins, guidance and size budgets across scopes, and skill duplicates" },
@@ -87,7 +87,7 @@ async function main() {
   if (command?.name === "scope" && (values.scope !== undefined || values.home !== undefined)) {
     return usageError("Per-path scopes apply only to the current project.", command);
   }
-  if ((values.scope !== undefined || values.home !== undefined) && (!command || command.name === "source")) {
+  if ((values.scope !== undefined || values.home !== undefined) && !command) {
     return usageError("--scope and --home apply to project and user profile commands.", command);
   }
   if (values.help || !command) {

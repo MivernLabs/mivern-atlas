@@ -30,7 +30,7 @@ atlas doctor
 | `add <pack> [--path <scope>]` | Selects a bundled or sourced pack, optionally with `@version`, or reads a local versioned JSON descriptor. Omitting the version for a selected pack keeps its pin. Use `--path` to select it for an existing project directory. |
 | `scope list` | Lists each project scope, its selected packs, and its authored rule files. |
 | `scope remove <scope>` | Removes a project scope, its lock entries, and its managed guidance. Reports preserved authored content. |
-| `source add <alias> <path-or-repo>` | Registers a project source. For GitHub, supply `--ref` and optionally `--path`. |
+| `source add <alias> <path-or-repo>` | Registers a source for the project, or for your personal profile with `--scope user`. For GitHub, supply `--ref` and optionally `--path`. |
 | `sync [--dry-run] [--offline]` | Restores root and scoped guidance and selected skills. Offline mode uses verified cached GitHub content. |
 | `update` | Advances root and scoped pins to the latest versions in their configured sources and reports changed versions. Bundled packs get newer versions through a newer Atlas build. |
 | `doctor [--json]` | Checks pins, guidance drift, Claude bridges, guidance size budgets, overlapping pack selections, and skill duplicates. Warnings keep exit status 0. |
