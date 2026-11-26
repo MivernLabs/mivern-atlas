@@ -6,6 +6,10 @@
     {
       "kind": "instructions",
       "path": "1.0.0.md"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/active-storage-uploads"
     }
   ]
 }

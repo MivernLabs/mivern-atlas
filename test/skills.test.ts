@@ -83,25 +83,31 @@ test("installs a pack skill while preserving the existing guidance pin", () => {
   const lockPath = join(cwd, "atlas.lock.json");
   const lock = readFileSync(lockPath, "utf8");
   const base = ["--scope", "project", "--host", "codex"];
-  expect(run(cwd, "skill", "add", "react", ...base).stderr).toContain("no skills at the selected version");
-  expect(run(cwd, "skill", "add", "react@1.1.0", ...base).code).toBe(0);
+  expect(run(cwd, "skill", "add", "core", ...base).stderr).toContain("no skills at the selected version");
+  expect(run(cwd, "skill", "add", "react", ...base).code).toBe(0);
   expect(readFileSync(lockPath, "utf8")).toBe(lock);
   expect(existsSync(join(cwd, ".agents", "skills", "remote-data-ownership", "SKILL.md"))).toBe(true);
 });
 
-test("upgrades a bundled skill whose resources are stored in a new version directory", () => {
-  const cwd = fixture();
-  const options = ["--scope", "project", "--host", "codex"];
-  const installed = join(cwd, ".agents", "skills", "remote-data-ownership");
-  const reference = join(installed, "references", "pagination.md");
-  expect(run(cwd, "skill", "add", "react@1.1.0", ...options).code).toBe(0);
-  expect(existsSync(reference)).toBe(false);
-
-  const upgrade = run(cwd, "skill", "add", "react@1.2.0", ...options);
-  expect(upgrade.code).toBe(0);
-  expect(upgrade.stdout).toContain("update:");
-  expect(readFileSync(join(installed, "SKILL.md"), "utf8")).toContain("references/pagination.md");
-  expect(readFileSync(reference, "utf8")).toContain("cancelRefetch: false");
+test("installs each bundled worked example with its reference and source provenance", () => {
+  const examples = [
+    ["react", "remote-data-ownership", "pagination.md", "cancelRefetch: false"],
+    ["hono-services", "hono-endpoint", "validated-endpoint.md", "satisfies ProjectResponse"],
+    ["rails", "active-storage-uploads", "s3-configuration.md", "if_none_match"],
+    ["react-type-based", "react-route-slice", "route-slice.md", "skipPollAttempt"],
+  ] as const;
+  for (const [pack, name, reference, marker] of examples) {
+    const cwd = fixture();
+    const result = run(cwd, "skill", "add", pack, "--scope", "project", "--host", "codex", "--host", "claude");
+    expect(result.code).toBe(0);
+    for (const host of [".agents", ".claude"]) {
+      const installed = join(cwd, host, "skills", name);
+      expect(readFileSync(join(installed, "SKILL.md"), "utf8")).toContain(`references/${reference}`);
+      expect(readFileSync(join(installed, "references", reference), "utf8")).toContain(marker);
+    }
+    const lock = JSON.parse(readFileSync(join(cwd, "atlas.skills.lock.json"), "utf8"));
+    expect(JSON.stringify(lock)).toContain(`atlas:${pack}/skills/${name}`);
+  }
 });
 
 test("rejects symlinked resources and host directories", () => {
@@ -122,7 +128,7 @@ test("a fresh checkout previews and restores declared skills from exact versions
   const author = fixture();
   const fresh = fixture();
   expect(run(author, "init").code).toBe(0);
-  expect(run(author, "skill", "add", "react@1.1.0", "--scope", "project", "--host", "codex", "--host", "claude").code).toBe(0);
+  expect(run(author, "skill", "add", "react@1.0.0", "--scope", "project", "--host", "codex", "--host", "claude").code).toBe(0);
   expect(run(fresh, "init").code).toBe(0);
   for (const file of ["atlas.skills.json", "atlas.skills.lock.json"]) {
     writeFileSync(join(fresh, file), readFileSync(join(author, file)));

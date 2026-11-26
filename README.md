@@ -33,7 +33,7 @@ atlas doctor
 | `update` | Advances known pins to the latest versions in their configured sources and reports changed versions. Bundled packs get newer versions through a newer Atlas build. |
 | `doctor [--json]` | Checks pins, generated output and the Markdown link from the root instructions. Returns a failing status when a check fails. |
 
-Commit root `atlas.json`, `atlas.lock.json`, and `.atlas/AGENTS.md` together. The manifest records selections and sources. The lock records exact pack versions, rendered instruction digests and GitHub source commits. Atlas detects edits to generated output and stops before replacing it. The starter catalog bundles `core` and `react`. Bundled and local-directory operations work offline. See the [guidance authoring guide](docs/guidance.md).
+Commit root `atlas.json`, `atlas.lock.json`, and `.atlas/AGENTS.md` together. The manifest records selections and sources. The lock records exact pack versions, rendered instruction digests and GitHub source commits. Atlas detects edits to generated output and stops before replacing it. The bundled catalog covers shared engineering, agent workflow, languages, frameworks and layouts. See the [catalog](docs/design/catalog.md). Bundled and local-directory operations work offline. See the [guidance authoring guide](docs/guidance.md).
 
 Projects initialized with the first build can still use `.atlas/atlas.json`. To migrate, move it to root `atlas.json` and run `atlas sync`. Atlas stops if both files exist so you can reconcile their pins.
 
@@ -66,7 +66,7 @@ Run `atlas add team/review`. Atlas adds the selected version and its content che
 ## Install skills
 
 ```sh
-atlas skill add react@1.2.0 --scope project --host codex --host claude
+atlas skill add react@1.0.0 --scope project --host codex --host claude
 atlas skill add ./skills/review --scope user --host codex --dry-run
 atlas skill add https://github.com/example/handbook --ref <commit-sha> --path skills/review --scope user --host claude
 ```

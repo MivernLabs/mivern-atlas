@@ -3,7 +3,7 @@
   "packs": {
     "core": {
       "version": "1.0.0",
-      "sha256": "cb26c69751fcc21bdcca06270861bf567f0b88be847071b8b62a44ce1be1aa41",
+      "sha256": "954fb91d402627445a97b2a650b029c68e859516084e7c3849d91064244f2203",
       "source": "atlas"
     }
   }

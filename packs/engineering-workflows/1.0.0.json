@@ -22,6 +22,10 @@
     {
       "kind": "skill",
       "path": "skills/verify-change-evidence"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/dependency-maintenance"
     }
   ]
 }

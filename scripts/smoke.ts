@@ -42,8 +42,8 @@ try {
   success("update");
   const diagnostics = JSON.parse(success("doctor", "--json"));
   assert.ok(diagnostics.length > 0 && diagnostics.every((item: { ok: boolean }) => item.ok));
-  assert.match(readFileSync(join(project, ".atlas/AGENTS.md"), "utf8"), /react@1\.2\.0/);
-  success("skill", "add", "react@1.2.0", "--scope", "project", "--host", "codex", "--host", "claude");
+  assert.match(readFileSync(join(project, ".atlas/AGENTS.md"), "utf8"), /react@1\.0\.0/);
+  success("skill", "add", "react@1.0.0", "--scope", "project", "--host", "codex", "--host", "claude");
   for (const host of [".agents", ".claude"]) {
     const installed = join(project, host, "skills", "remote-data-ownership");
     assert.match(readFileSync(join(installed, "SKILL.md"), "utf8"), /name: remote-data-ownership/);

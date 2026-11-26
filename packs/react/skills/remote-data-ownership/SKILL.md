@@ -5,8 +5,8 @@ description: Implement or review React server-data queries, mutations, paginatio
 
 # Give request lifecycle one owner
 
-Find the selected query client and trace how the project defines query keys, fetchers, cache and invalidation. Keep the lifecycle in that client. Apply examples through the selected stack, such as TanStack Query or Apollo.
+Find the selected query client and trace keys, fetchers, cache and invalidation. Keep the lifecycle in that client. Apply examples through the selected stack. Keep transient UI state close to its owner and derive displayed data from the query result.
 
-Keep filters and other interaction state near the view or hook that owns them. Derive display rows from the query result. Use the existing query for pagination and polling. A separate effect, timer or manual accumulator that manages the same data creates a second request lifecycle.
+For a pagination change, read [pagination.md](references/pagination.md). It illustrates one owner for request keys, cancellation, continuation, rendering and regression evidence. Use the host project's actual helpers and test runner.
 
-When changing a user-facing web flow, start with a failing end-to-end scenario. Exercise the behavior that changes, such as requesting the next page, switching filters, refreshing after a mutation or recovering from an error. Follow the project's required checks.
+For a user-facing flow, start with a failing end-to-end scenario where the project provides the necessary harness. When it lacks that harness, report the gap and use the closest meaningful existing verification. Exercise the changed behavior, including retry or stale responses when relevant.

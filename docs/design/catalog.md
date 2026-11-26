@@ -1,14 +1,40 @@
 # Catalog and pilot
 
-All packs are optional beyond the initial core selection created by `atlas init`. Language and layout packs describe Mivern house conventions. Choose the actual stack before adding a profile.
+All packs are optional beyond the initial `core` selection created by `atlas init`. Add `agent-workflow` to any project where agents commit, delegate or report checks.
 
-| Pack | Scope |
+| Pack | Scope | Skills |
+|---|---|---|
+| `core` | Change scope, design and ownership, control flow, errors and resources, readability, secrets and security, tests | |
+| `agent-workflow` | Task authority, documents, reference material, verification and reporting, handoff, delegation and review, model-routing mechanics, Git and attribution | |
+| `typescript` | Contracts, evidence instead of assertions, class and function units, runtime pins | |
+| `python` | Typed contracts, structure, errors and tests | |
+| `rust` | Types, errors and panics, unsafe code, lints and dependencies | |
+| `rust-no-std` | Freestanding targets, hardware access, ABI layout, host feature isolation | |
+| `rails` | Framework roles, data and concurrency, native configuration and storage | `active-storage-uploads` |
+| `ruby-sorbet` | Sigil floors, signatures, generated RBIs, unknown values | |
+| `graphql-api` | Schema organization and public contract integrity | |
+| `react` | Remote data ownership, components and hooks, accessibility, copy and safety | `remote-data-ownership` |
+| `react-type-based` | Exclusive type-based React layout | `react-route-slice` |
+| `component-library` | Published UI library and its consumers | |
+| `hono-services` | Hono routes, services, contracts and upstream calls | `hono-endpoint` |
+| `portable-library` | Multi-runtime SDK and library boundaries | |
+| `ml-experiments` | Experiment reproducibility, data and evaluation integrity, large data and remote jobs | |
+| `engineering-workflows` | Short always-read pointer to the procedures | `native-facility-selection`, `boundary-validation`, `review-engineering-complexity`, `verify-change-evidence`, `dependency-maintenance` |
+
+Language and layout packs describe Mivern house conventions. Choose the actual stack before adding a profile. A project's `AGENTS.md` can replace a pack rule by naming it and stating the replacement.
+
+## Selections for existing projects
+
+These selections cover the reusable guidance in each project's current `AGENTS.md`. What remains in that file is project-specific: its documents, workspace layout, exact commands, runtime pins, privacy and product policy, commit authority, review thresholds and model defaults.
+
+| Project | Packs |
 |---|---|
-| `core` | Shared engineering and verification defaults |
-| `react` | React lifecycle and UI responsibility. Version 1.2.0 adds a worked pagination reference to the remote-data ownership skill introduced in 1.1.0. |
-| `typescript`, `python`, `rust`, `rails` | Language and framework house profiles |
-| `hono-services`, `react-type-based`, `portable-library` | Optional application and library boundaries |
-| `engineering-workflows` | Four skills for native facility selection, boundary validation, complexity review and verification evidence |
+| Murmot | `core`, `agent-workflow`, `typescript`, `hono-services`, `portable-library`, `react`, `engineering-workflows` |
+| Mivern Code | `core`, `agent-workflow`, `typescript`, `portable-library`, `engineering-workflows` |
+| Mivern Fabric | `core`, `agent-workflow`, `rails`, `ruby-sorbet`, `graphql-api`, `typescript`, `react`, `react-type-based`, `python`, `component-library`, `engineering-workflows` |
+| Mivern Prism | `core`, `agent-workflow`, `typescript`, `react`, `component-library` |
+| Mivern Embed | `core`, `agent-workflow`, `python`, `ml-experiments`, `engineering-workflows` |
+| Axiom | `core`, `agent-workflow`, `rust`, `rust-no-std` |
 
 Select one workflow skill explicitly when a pack contains several:
 
