@@ -20,3 +20,23 @@ test("bundled pack and skill Markdown has no trailing whitespace", () => {
 
   expect(offending).toEqual([]);
 });
+
+function latestPackMarkdown(): string[] {
+  return readdirSync(packs, { withFileTypes: true }).filter((entry) => entry.isDirectory()).flatMap(({ name }) => {
+    const versions = readdirSync(join(packs, name)).filter((file) => file.endsWith(".json")).map((file) => file.slice(0, -5));
+    const latest = versions.sort((a, b) => Bun.semver.order(b, a))[0];
+    return latest === undefined ? [] : [join(packs, name, `${latest}.md`)];
+  });
+}
+
+// Ruff formats Python code blocks in Markdown, so projects that run `ruff format --check` reject unformatted examples.
+// Released versions stay frozen because locks pin their digests; fix an example in a new version.
+test("Python examples in the latest pack versions pass ruff format", () => {
+  const offending = latestPackMarkdown().filter((file) => readFileSync(file, "utf8").includes("```python")).flatMap((file) => {
+    const result = Bun.spawnSync(["uvx", "--from", "ruff==0.17.2", "ruff", "format", "--check", "--diff", file]);
+    if (result.exitCode === 0) return [];
+    return [`${relative(packs, file)}\n${result.stdout.toString()}${result.stderr.toString()}`];
+  });
+
+  expect(offending).toEqual([]);
+}, 120_000);

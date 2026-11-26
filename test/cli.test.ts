@@ -26,11 +26,16 @@ afterEach(() => {
 
 test("selects every bundled pack and renders each one in the generated guidance", () => {
   const cwd = fixture();
-  const names = bundledDescriptors.map(({ descriptor }) => descriptor.name);
+  // `add` selects the newest bundled version of each pack.
+  const latest = new Map<string, string>();
+  for (const { descriptor: { name, version } } of bundledDescriptors) {
+    const current = latest.get(name);
+    if (current === undefined || Bun.semver.order(version, current) > 0) latest.set(name, version);
+  }
   expect(run(cwd, "init").code).toBe(0);
-  for (const name of names) expect(run(cwd, "add", name).code).toBe(0);
+  for (const name of latest.keys()) expect(run(cwd, "add", name).code).toBe(0);
   const generated = readFileSync(join(cwd, "AGENTS.md"), "utf8");
-  for (const name of names) expect(generated).toContain(`<!-- pack: ${name}@1.0.0 -->`);
+  for (const [name, version] of latest) expect(generated).toContain(`<!-- pack: ${name}@${version} -->`);
   expect(run(cwd, "doctor").code).toBe(0);
 });
 

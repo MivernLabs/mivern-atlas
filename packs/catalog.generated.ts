@@ -21,28 +21,32 @@ import descriptor9 from "./hono-services/1.0.0.json";
 import text9_0 from "./hono-services/1.0.0.md" with { type: "text" };
 import descriptor10 from "./ml-experiments/1.0.0.json";
 import text10_0 from "./ml-experiments/1.0.0.md" with { type: "text" };
-import descriptor11 from "./portable-library/1.0.0.json";
-import text11_0 from "./portable-library/1.0.0.md" with { type: "text" };
-import descriptor12 from "./python/1.0.0.json";
-import text12_0 from "./python/1.0.0.md" with { type: "text" };
-import descriptor13 from "./rails/1.0.0.json";
-import text13_0 from "./rails/1.0.0.md" with { type: "text" };
-import descriptor14 from "./react/1.0.0.json";
-import text14_0 from "./react/1.0.0.md" with { type: "text" };
-import descriptor15 from "./react-type-based/1.0.0.json";
-import text15_0 from "./react-type-based/1.0.0.md" with { type: "text" };
-import descriptor16 from "./ruby-sorbet/1.0.0.json";
-import text16_0 from "./ruby-sorbet/1.0.0.md" with { type: "text" };
-import descriptor17 from "./rust/1.0.0.json";
-import text17_0 from "./rust/1.0.0.md" with { type: "text" };
-import descriptor18 from "./rust-no-std/1.0.0.json";
-import text18_0 from "./rust-no-std/1.0.0.md" with { type: "text" };
-import descriptor19 from "./typescript/1.0.0.json";
-import text19_0 from "./typescript/1.0.0.md" with { type: "text" };
-import descriptor20 from "./typescript-classes/1.0.0.json";
-import text20_0 from "./typescript-classes/1.0.0.md" with { type: "text" };
-import descriptor21 from "./zod/1.0.0.json";
-import text21_0 from "./zod/1.0.0.md" with { type: "text" };
+import descriptor11 from "./ml-experiments/1.0.1.json";
+import text11_0 from "./ml-experiments/1.0.1.md" with { type: "text" };
+import descriptor12 from "./portable-library/1.0.0.json";
+import text12_0 from "./portable-library/1.0.0.md" with { type: "text" };
+import descriptor13 from "./python/1.0.0.json";
+import text13_0 from "./python/1.0.0.md" with { type: "text" };
+import descriptor14 from "./python/1.0.1.json";
+import text14_0 from "./python/1.0.1.md" with { type: "text" };
+import descriptor15 from "./rails/1.0.0.json";
+import text15_0 from "./rails/1.0.0.md" with { type: "text" };
+import descriptor16 from "./react/1.0.0.json";
+import text16_0 from "./react/1.0.0.md" with { type: "text" };
+import descriptor17 from "./react-type-based/1.0.0.json";
+import text17_0 from "./react-type-based/1.0.0.md" with { type: "text" };
+import descriptor18 from "./ruby-sorbet/1.0.0.json";
+import text18_0 from "./ruby-sorbet/1.0.0.md" with { type: "text" };
+import descriptor19 from "./rust/1.0.0.json";
+import text19_0 from "./rust/1.0.0.md" with { type: "text" };
+import descriptor20 from "./rust-no-std/1.0.0.json";
+import text20_0 from "./rust-no-std/1.0.0.md" with { type: "text" };
+import descriptor21 from "./typescript/1.0.0.json";
+import text21_0 from "./typescript/1.0.0.md" with { type: "text" };
+import descriptor22 from "./typescript-classes/1.0.0.json";
+import text22_0 from "./typescript-classes/1.0.0.md" with { type: "text" };
+import descriptor23 from "./zod/1.0.0.json";
+import text23_0 from "./zod/1.0.0.md" with { type: "text" };
 
 export const bundledDescriptors = [
   { label: "agent-workflow/1.0.0.json", descriptor: descriptor0, instructions: { "1.0.0.md": text0_0 } },
@@ -56,17 +60,19 @@ export const bundledDescriptors = [
   { label: "graphql-api/1.0.0.json", descriptor: descriptor8, instructions: { "1.0.0.md": text8_0 } },
   { label: "hono-services/1.0.0.json", descriptor: descriptor9, instructions: { "1.0.0.md": text9_0 } },
   { label: "ml-experiments/1.0.0.json", descriptor: descriptor10, instructions: { "1.0.0.md": text10_0 } },
-  { label: "portable-library/1.0.0.json", descriptor: descriptor11, instructions: { "1.0.0.md": text11_0 } },
-  { label: "python/1.0.0.json", descriptor: descriptor12, instructions: { "1.0.0.md": text12_0 } },
-  { label: "rails/1.0.0.json", descriptor: descriptor13, instructions: { "1.0.0.md": text13_0 } },
-  { label: "react/1.0.0.json", descriptor: descriptor14, instructions: { "1.0.0.md": text14_0 } },
-  { label: "react-type-based/1.0.0.json", descriptor: descriptor15, instructions: { "1.0.0.md": text15_0 } },
-  { label: "ruby-sorbet/1.0.0.json", descriptor: descriptor16, instructions: { "1.0.0.md": text16_0 } },
-  { label: "rust/1.0.0.json", descriptor: descriptor17, instructions: { "1.0.0.md": text17_0 } },
-  { label: "rust-no-std/1.0.0.json", descriptor: descriptor18, instructions: { "1.0.0.md": text18_0 } },
-  { label: "typescript/1.0.0.json", descriptor: descriptor19, instructions: { "1.0.0.md": text19_0 } },
-  { label: "typescript-classes/1.0.0.json", descriptor: descriptor20, instructions: { "1.0.0.md": text20_0 } },
-  { label: "zod/1.0.0.json", descriptor: descriptor21, instructions: { "1.0.0.md": text21_0 } },
+  { label: "ml-experiments/1.0.1.json", descriptor: descriptor11, instructions: { "1.0.1.md": text11_0 } },
+  { label: "portable-library/1.0.0.json", descriptor: descriptor12, instructions: { "1.0.0.md": text12_0 } },
+  { label: "python/1.0.0.json", descriptor: descriptor13, instructions: { "1.0.0.md": text13_0 } },
+  { label: "python/1.0.1.json", descriptor: descriptor14, instructions: { "1.0.1.md": text14_0 } },
+  { label: "rails/1.0.0.json", descriptor: descriptor15, instructions: { "1.0.0.md": text15_0 } },
+  { label: "react/1.0.0.json", descriptor: descriptor16, instructions: { "1.0.0.md": text16_0 } },
+  { label: "react-type-based/1.0.0.json", descriptor: descriptor17, instructions: { "1.0.0.md": text17_0 } },
+  { label: "ruby-sorbet/1.0.0.json", descriptor: descriptor18, instructions: { "1.0.0.md": text18_0 } },
+  { label: "rust/1.0.0.json", descriptor: descriptor19, instructions: { "1.0.0.md": text19_0 } },
+  { label: "rust-no-std/1.0.0.json", descriptor: descriptor20, instructions: { "1.0.0.md": text20_0 } },
+  { label: "typescript/1.0.0.json", descriptor: descriptor21, instructions: { "1.0.0.md": text21_0 } },
+  { label: "typescript-classes/1.0.0.json", descriptor: descriptor22, instructions: { "1.0.0.md": text22_0 } },
+  { label: "zod/1.0.0.json", descriptor: descriptor23, instructions: { "1.0.0.md": text23_0 } },
 ] as const;
 
 export const bundledSkills = [

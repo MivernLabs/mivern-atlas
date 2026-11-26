@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "name": "python",
+  "version": "1.0.1",
+  "resources": [
+    {
+      "kind": "instructions",
+      "path": "1.0.1.md"
+    }
+  ]
+}
