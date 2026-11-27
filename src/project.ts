@@ -43,7 +43,7 @@ import {
   sectionInsertion,
   type GuidanceTarget,
   type SectionInsertion,
-} from './guidance.ts'
+} from './guidance/index.ts'
 import {
   activeCodexInstructions,
   allHosts,

@@ -1,0 +1,116 @@
+import { type Scope } from '../hosts/index.ts'
+import { writePath, stat } from '../files/index.ts'
+import { join } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+
+export const personalRules = `# Personal rules
+<!-- Add instructions that apply to your work across projects. -->
+`
+
+export const projectRules = `# Project rules
+<!-- Describe project-specific guidance for coding agents. -->
+
+## Sources of truth
+<!-- List the documents and files that govern this project. -->
+
+## Working commands and validation
+<!-- List the install command, targeted checks, and what CI runs. Agents run targeted checks and CI runs the full suite. -->
+
+## Authority and Git
+<!-- State who can approve changes and what Git operations agents may perform. -->
+
+## Replaced pack rules
+<!-- Name each pack rule this project replaces and state the replacement. -->
+`
+
+export function rulesLabel(scope: Scope, folder?: string) {
+  if (folder !== undefined) return `.atlas/scopes/${folder}`
+  return scope === 'user' ? '~/.atlas/rules' : '.atlas/rules'
+}
+
+export function scopeRules(
+  root: string,
+  folder: string,
+  nestedScopes: readonly string[] = [],
+) {
+  const label = rulesLabel('project', folder)
+  const directory = writePath(root, join(root, label), false)
+  const projectFolder = writePath(root, join(root, folder), false)
+  return readRules(directory, label, undefined, {
+    projectFolder,
+    nestedScopes: nestedScopes
+      .filter((path) => path.startsWith(folder + '/'))
+      .map((path) => path.slice(folder.length + 1).split('/')[0]!),
+  })
+}
+
+function containsScopeRules(directory: string): boolean {
+  let found = false
+  for (const name of readdirSync(directory)) {
+    const path = join(directory, name)
+    const info = stat(path)
+    if (info?.isSymbolicLink())
+      throw new Error(
+        `Expected a regular file at ${path}. Links are unsupported.`,
+      )
+    if (info?.isDirectory()) {
+      if (containsScopeRules(path)) found = true
+    } else if (name.endsWith('.md')) {
+      if (!info?.isFile() || info.nlink !== 1)
+        throw new Error(
+          `Expected a regular file with a single link at ${path}.`,
+        )
+      found = true
+    }
+  }
+  return found
+}
+
+export function readRules(
+  directory: string,
+  label: string,
+  scaffold?: { name: string; value: string },
+  scope?: { projectFolder: string; nestedScopes: string[] },
+) {
+  const entry = stat(directory)
+  if (entry && !entry.isDirectory())
+    throw new Error(`${label} must be a real directory. Links are unsupported.`)
+  const names = entry ? readdirSync(directory).sort() : []
+  const rules = new Map<string, string>()
+  for (const name of names) {
+    const path = join(directory, name)
+    const info = stat(path)
+    if (info?.isDirectory()) {
+      // A nested project folder can have its own rule directory in the same tree.
+      if (
+        scope &&
+        (scope.nestedScopes.includes(name) ||
+          stat(join(scope.projectFolder, name))?.isDirectory() ||
+          containsScopeRules(path))
+      )
+        continue
+      throw new Error(
+        `Expected a regular file at ${path}. Rule directories are flat. Use .atlas/scopes/<path>/ for a project's per-path rules.`,
+      )
+    }
+    if (info?.isSymbolicLink())
+      throw new Error(
+        `Expected a regular file at ${path}. Links are unsupported.`,
+      )
+    if (!name.endsWith('.md')) continue
+    if (!info?.isFile())
+      throw new Error(
+        `Expected a regular file at ${path}. Links are unsupported.`,
+      )
+    if (info.nlink > 1)
+      throw new Error(
+        `Rule ${path} must have a single link. Hard links are unsupported.`,
+      )
+    rules.set(name, readFileSync(path, 'utf8'))
+  }
+  if (scaffold && !rules.has(scaffold.name))
+    rules.set(scaffold.name, scaffold.value)
+  return [...rules.keys()]
+    .sort()
+    .map((name) => ({ file: `${label}/${name}`, text: rules.get(name)! }))
+}

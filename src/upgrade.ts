@@ -7,7 +7,7 @@ import {
   samePlace,
   type PathValue,
 } from './files/index.ts'
-import { sha256 } from './guidance.ts'
+import { sha256 } from './guidance/index.ts'
 
 // A schema 1 personal manifest may hold absolute sources. Earlier versions read
 // them as routes relative to the home as written, and schema 2 stores them as
