@@ -31,7 +31,7 @@ import {
   readGithubText,
   resolveGithubCommit,
   type GithubSource,
-} from './github.ts'
+} from './github/index.ts'
 import {
   packRequest,
   parseManifest,

@@ -1,0 +1,151 @@
+import { type Target, type Token } from './source.ts'
+
+export type Fetch = typeof fetch
+
+const api = 'https://api.github.com'
+
+const timeoutSeconds = 20
+
+const maxResponseBytes = 4 * 1024 * 1024
+
+const maxRedirects = 3
+
+export function privateHint(target: Target) {
+  return target.token
+    ? ` Check that the token in ${target.token.name} can read ${target.label}.`
+    : ' If the repository is private, set GH_TOKEN or GITHUB_TOKEN to a token with read access.'
+}
+
+function statusError(
+  response: Response,
+  context: string,
+  token: Token | undefined,
+) {
+  const { status, headers } = response
+  if (status === 401) {
+    return token
+      ? `Could not ${context}. GitHub rejected the token in ${token.name}. Refresh it, or unset it for public repositories.`
+      : `Could not ${context}. GitHub requires authentication. Set GH_TOKEN or GITHUB_TOKEN.`
+  }
+  if (
+    (status === 403 || status === 429) &&
+    (headers.get('x-ratelimit-remaining') === '0' || headers.has('retry-after'))
+  ) {
+    const reset = Number(headers.get('x-ratelimit-reset'))
+    const when =
+      Number.isSafeInteger(reset) && reset > 0
+        ? ` It resets at ${new Date(reset * 1000).toISOString()}.`
+        : ''
+    const advice = token
+      ? 'Wait and try again.'
+      : 'Set GH_TOKEN or GITHUB_TOKEN for a higher limit, or wait and try again.'
+    return `Could not ${context}. The GitHub API rate limit was reached.${when} ${advice}`
+  }
+  if (status === 403) {
+    return `Could not ${context}. GitHub denied access (HTTP 403).${token ? ` Check that the token in ${token.name} has read access.` : ' Set GH_TOKEN or GITHUB_TOKEN if the repository is private.'}`
+  }
+  if (status >= 500)
+    return `Could not ${context}. GitHub returned HTTP ${status}. Try again later.`
+  return `Could not ${context}. GitHub returned unexpected HTTP ${status}.`
+}
+
+/** An actionable failure raised inside the request loop, distinct from fetch and stream errors. */
+class TransportError extends Error {}
+
+async function readLimited(response: Response, context: string) {
+  const tooLarge = new TransportError(
+    `Could not ${context}. The GitHub response exceeds ${maxResponseBytes / 1024 / 1024} MiB.`,
+  )
+  if (Number(response.headers.get('content-length')) > maxResponseBytes) {
+    await response.body?.cancel()
+    throw tooLarge
+  }
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > maxResponseBytes) {
+      await reader.cancel()
+      throw tooLarge
+    }
+    chunks.push(value)
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks))
+}
+
+/** Requests a GitHub API route. Returns undefined for HTTP 404 and throws actionable errors otherwise. */
+export async function getJson(
+  fetcher: Fetch,
+  target: Target,
+  route: string,
+  context: string,
+): Promise<unknown> {
+  const signal = AbortSignal.timeout(timeoutSeconds * 1000)
+  let url = new URL(`${target.route}${route}`, api)
+  try {
+    for (let hop = 0; ; hop++) {
+      const headers = new Headers({
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'mivern-atlas',
+        'X-GitHub-Api-Version': '2022-11-28',
+      })
+      // The token is only ever attached to the fixed GitHub API origin; redirects elsewhere are refused below.
+      if (target.token && url.origin === api)
+        headers.set('Authorization', `Bearer ${target.token.value}`)
+      const response = await fetcher(url.href, {
+        headers,
+        redirect: 'manual',
+        signal,
+      })
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        await response.body?.cancel()
+        let next: URL | undefined
+        try {
+          next = new URL(response.headers.get('location') ?? '', url)
+        } catch {
+          next = undefined
+        }
+        if (!next || next.origin !== api || hop >= maxRedirects) {
+          throw new TransportError(
+            `Could not ${context}. GitHub sent an unexpected redirect, so Atlas stopped the request.`,
+          )
+        }
+        url = next
+        continue
+      }
+      if (response.status === 404) {
+        await response.body?.cancel()
+        return undefined
+      }
+      if (!response.ok) {
+        await response.body?.cancel()
+        throw new TransportError(statusError(response, context, target.token))
+      }
+      const text = await readLimited(response, context)
+      try {
+        return JSON.parse(text)
+      } catch {
+        throw new TransportError(
+          `Could not ${context}. GitHub returned a response that is not valid JSON.`,
+        )
+      }
+    }
+  } catch (error) {
+    if (error instanceof TransportError) throw new Error(error.message)
+    if (
+      signal.aborted ||
+      (error instanceof Error && error.name === 'TimeoutError')
+    ) {
+      throw new Error(
+        `Could not ${context}. GitHub did not respond within ${timeoutSeconds} seconds. Check your network and try again.`,
+      )
+    }
+    throw new Error(
+      `Could not ${context}. Cannot reach api.github.com. Check your network connection and proxy settings.`,
+    )
+  }
+}

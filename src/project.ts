@@ -84,7 +84,7 @@ import {
   type SourceSpec,
 } from './manifest.ts'
 import { validateScopePath } from './scope-path.ts'
-import { resolveGithubCommit } from './github.ts'
+import { resolveGithubCommit } from './github/index.ts'
 import {
   parseLockfile,
   planCachedPackRemoval,

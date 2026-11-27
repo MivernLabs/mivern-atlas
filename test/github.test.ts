@@ -5,7 +5,7 @@ import {
   readGithubText,
   resolveGithubCommit,
   type GithubSource,
-} from '../src/github.ts'
+} from '../src/github/index.ts'
 
 type Call = {
   url: string

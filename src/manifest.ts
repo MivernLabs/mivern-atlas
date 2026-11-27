@@ -20,7 +20,7 @@ import {
   listGithubDirectory,
   readGithubText,
   type GithubSource,
-} from './github.ts'
+} from './github/index.ts'
 import { guidanceDigest, readCachedPack, type LockedPack } from './lock.ts'
 import { isHostId, type HostId } from './hosts/index.ts'
 import { validateScopePath } from './scope-path.ts'
