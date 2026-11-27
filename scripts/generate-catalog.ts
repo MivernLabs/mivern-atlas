@@ -6,6 +6,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
+// Import the descriptor file directly. The catalog index loads the generated
+// catalog that this script writes, so importing it here would read a stale or
+// missing file.
 import { isResourcePath, parseDescriptor } from '../src/catalog/descriptor.ts'
 
 const root = join(import.meta.dir, '../packs')

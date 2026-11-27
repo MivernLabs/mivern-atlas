@@ -91,7 +91,7 @@ function portable(route: string) {
 // resolved form and resolves nothing else. A link in the home's own spelling
 // drops out, while a link the target names, such as current -> v1, stays in the
 // route. Without links in that prefix the result equals relative(anchor, target).
-// Schema 1 files are read as earlier versions meant them (see manifest.ts).
+// Schema 1 files are read as earlier versions meant them (see src/manifest/parse.ts).
 export function anchorRoute(anchor: PathValue, path: string): string {
   if (inside(anchor.written, path))
     return portable(relative(anchor.written, path))
