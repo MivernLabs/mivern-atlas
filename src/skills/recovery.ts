@@ -1,12 +1,11 @@
 import { join, dirname, basename } from 'node:path'
-import { readdirSync, rmdirSync } from 'node:fs'
+import { rmdirSync } from 'node:fs'
 import {
   portablePath,
   type PathValue,
   type DestinationPlan,
   stat,
   fileIdentity,
-  readBytes,
   writePath,
   renameDirectoryNoReplace,
   replaceFile,
@@ -27,9 +26,8 @@ import {
   skillDestination,
 } from './routes.ts'
 import { type SkillScope } from './state/index.ts'
-import { matchesTree, snapshot, removeTree } from './transaction-tree.ts'
-import { marker } from './resources.ts'
-import { markerText, verifiedCopy } from './ownership.ts'
+import { remainingTree, removeTree } from './transaction-tree.ts'
+import { inspectTransaction } from './inspect-transaction.ts'
 
 export type Recovery = Journal & {
   route: SkillRoute
@@ -121,105 +119,11 @@ export function recoveryMessage(
     : `${dryRun ? 'Would clean' : 'Cleaned'} recorded skill staging at ${portablePath(staging)}.`
 }
 
-export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
-  const { record, transaction, staging, route } = entry
-  const { destination } = route
-
-  const fail = () =>
-    new Error(
-      `Unexpected or modified content in skill transaction ${portablePath(record)}. Inspect ${portablePath(staging)} and ${portablePath(destination)} for manual recovery.`,
-    )
-
-  if (transaction.adoption) {
-    if (stat(staging)) throw fail()
-
-    const { tree, source, sha256, revision } = transaction.adoption
-
-    if (matchesTree(destination, tree)) return entry
-    if (fileIdentity(destination) !== tree[0]?.identity) throw fail()
-
-    const ownership = readBytes(join(destination, marker))
-    const actual = snapshot(destination).filter(({ path }) => path !== marker)
-
-    if (
-      !ownership?.equals(
-        Buffer.from(markerText({ source, revision, sha256 })),
-      ) ||
-      JSON.stringify(actual) !== JSON.stringify(tree)
-    )
-      throw fail()
-
-    return { ...entry, adopted: true }
-  }
-
-  const { publication, previous, identity } = transaction
-
-  const published =
-    publication !== undefined && matchesTree(destination, publication.tree)
-
-  if (
-    publication &&
-    fileIdentity(destination) === publication.tree[0]?.identity &&
-    !published
-  )
-    throw fail()
-
-  if (!stat(staging)) {
-    if (publication && !transaction.cleaning) throw fail()
-
-    return { ...entry, published }
-  }
-
-  if (!stat(staging)?.isDirectory() || fileIdentity(staging) !== identity)
-    throw fail()
-
-  const staged = join(staging, 'staged')
-  const backup = join(staging, 'previous')
-  const children = readdirSync(staging)
-
-  if (children.some((name) => name !== 'staged' && name !== 'previous'))
-    throw fail()
-  if (
-    children.includes('staged') &&
-    !matchesTree(staged, published ? previous : publication?.tree)
-  )
-    throw fail()
-  if (children.includes('previous') && !matchesTree(backup, previous))
-    throw fail()
-  if (children.includes('previous') && children.includes('staged') && published)
-    throw fail()
-  if (
-    publication &&
-    !transaction.cleaning &&
-    (!published
-      ? !children.includes('staged')
-      : previous && children.length === 0)
-  )
-    throw fail()
-
-  if (children.includes('previous') && !published) {
-    if (stat(destination) || !children.includes('staged')) throw fail()
-
-    return { ...entry, backup, published }
-  }
-
-  if (
-    !published &&
-    children.includes('staged') &&
-    previous &&
-    !matchesTree(destination, previous)
-  )
-    throw fail()
-  if (published && !verifiedCopy(destination, publication.sha256, user))
-    throw fail()
-
-  return { ...entry, published }
-}
-
 export function cleanTransaction(
   root: PathValue,
   scope: SkillScope,
   entry: Recovery,
+  afterRemove?: (file: string) => void,
 ): void {
   writePath(root, entry.staging, false)
   checkJournal(root, entry)
@@ -254,15 +158,20 @@ export function cleanTransaction(
       )
     }
 
+    const stagedTree = verified.published
+      ? transaction.previous
+      : transaction.publication?.tree
+
+    // inspectTransaction verified what remains, including after an
+    // interrupted cleanup, so removal skips entries already gone.
     if (stat(staged))
-      removeTree(
-        staged,
-        (verified.published
-          ? transaction.previous
-          : transaction.publication?.tree)!,
-      )
+      removeTree(staged, remainingTree(staged, stagedTree!), afterRemove)
     if (verified.published && stat(backup))
-      removeTree(backup, transaction.previous!)
+      removeTree(
+        backup,
+        remainingTree(backup, transaction.previous!),
+        afterRemove,
+      )
 
     rmdirSync(staging)
   }

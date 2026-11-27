@@ -29,7 +29,8 @@ import {
 import { checkObsolete } from './retire.ts'
 import { snapshot, matchesTree } from './transaction-tree.ts'
 import { marker } from './resources.ts'
-import { inspectTransaction, cleanTransaction } from './recovery.ts'
+import { cleanTransaction } from './recovery.ts'
+import { inspectTransaction } from './inspect-transaction.ts'
 
 export type BeforeSkillPublish = (staged: string, target: string) => void
 
@@ -38,6 +39,7 @@ export type PublicationHooks = {
   rename?: (from: string, to: string) => void
   beforeNoReplace?: (target: string) => void
   afterAdopt?: () => void
+  afterRemove?: (file: string) => void
 }
 
 export function applyInstall(options: {
@@ -256,12 +258,12 @@ export function applyInstall(options: {
       }
 
       if (transaction.identity)
-        cleanTransaction(root, scope, {
-          record,
-          transaction,
-          route: item,
-          staging,
-        })
+        cleanTransaction(
+          root,
+          scope,
+          { record, transaction, route: item, staging },
+          hooks?.afterRemove,
+        )
       else removeJournal(root, { record, transaction })
     }
   }
