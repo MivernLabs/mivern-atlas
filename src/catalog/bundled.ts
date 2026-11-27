@@ -5,6 +5,8 @@ import {
   type Pack,
 } from './descriptor.ts'
 
+export { bundledSkills } from '../../packs/catalog.generated.ts'
+
 const packs = bundledDescriptors.map(({ label, descriptor, instructions }) => {
   const texts: Readonly<Record<string, string>> = instructions
   return materializeDescriptor(

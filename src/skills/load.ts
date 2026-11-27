@@ -2,6 +2,7 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { basename, join, resolve, relative, sep, isAbsolute } from 'node:path'
 import { type PathValue, stat, anchorRoute } from '../files/index.ts'
 import {
+  bundledSkills,
   isResourcePath,
   resolvePack,
   parseDescriptor,
@@ -13,7 +14,6 @@ import {
   skillSources,
   selectPack,
 } from '../manifest/index.ts'
-import { bundledSkills } from '../../packs/catalog.generated.ts'
 import { collectGithub, collectLocal } from './resources.ts'
 import { personalManifest, isLocalRequest, isHome } from './sources.ts'
 import { type SkillScope, type SkillHost, type Skill } from './state/index.ts'

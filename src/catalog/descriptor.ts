@@ -1,3 +1,5 @@
+import { record } from '../json/index.ts'
+
 export type Pack = { name: string; version: string; markdown: string }
 
 export type PackDescriptor = {
@@ -11,11 +13,7 @@ const identifier = /^[a-z][a-z0-9-]*$/
 const exactVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const reservedSegment = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\.|$)/i
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-export function isResourcePath(path: string) {
+export function isResourcePath(path: string): boolean {
   return path
     .split('/')
     .every(
@@ -36,7 +34,7 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
     throw new Error(`Invalid pack descriptor ${label}. Expected JSON.`)
   }
   if (
-    !isRecord(value) ||
+    !record(value) ||
     value.schema !== 1 ||
     Object.keys(value).length !== 4 ||
     typeof value.name !== 'string' ||
@@ -55,7 +53,7 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
   const paths = new Set<string>()
   for (const resource of value.resources as unknown[]) {
     if (
-      !isRecord(resource) ||
+      !record(resource) ||
       Object.keys(resource).length !== 2 ||
       (resource.kind !== 'instructions' && resource.kind !== 'skill') ||
       typeof resource.path !== 'string' ||

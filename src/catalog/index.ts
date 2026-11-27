@@ -1,4 +1,4 @@
-export { resolvePack } from './bundled.ts'
+export { resolvePack, bundledSkills } from './bundled.ts'
 export {
   type Pack,
   type PackDescriptor,
