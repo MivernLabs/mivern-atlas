@@ -1,0 +1,29 @@
+import { mkdirSync, symlinkSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { afterEach, test, expect } from 'bun:test'
+import { removeFixtures, directory } from '../support/homes.ts'
+import { linkedHome } from '../support/linked-home.ts'
+import { pathValue, anchorRoute, contains } from '../../src/files/index.ts'
+
+afterEach(removeFixtures)
+
+test('path values relate a physical path to a home spelled through a link', () => {
+  const { real, link } = linkedHome()
+  const outside = directory('atlas-outside-')
+  mkdirSync(join(real, 'work/real-shared'), { recursive: true })
+  symlinkSync('real-shared', join(real, 'work/shared'), 'dir')
+  symlinkSync(outside, join(real, 'escape'), 'dir')
+  const home = pathValue(link)
+  expect(home).toEqual({ written: link, resolved: real })
+  expect(anchorRoute(home, join(link, 'work/shared'))).toBe('work/shared')
+  expect(anchorRoute(home, join(real, 'work/shared'))).toBe('work/shared')
+  const alias = join(directory('atlas-alias-'), 'me')
+  symlinkSync(real, alias, 'dir')
+  // Another link to the home is a different spelling. Like main, Atlas relates it to the home's real path.
+  expect(anchorRoute(home, join(alias, '.agents/skills/review-check'))).toBe(
+    relative(real, join(alias, '.agents/skills/review-check')),
+  )
+  expect(contains(home, pathValue(join(link, 'work/shared')))).toBe(true)
+  expect(contains(home, pathValue(join(link, 'escape')))).toBe(false)
+  expect(contains(home, pathValue(join(alias, 'work')))).toBe(false)
+})
