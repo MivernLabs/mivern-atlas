@@ -85,8 +85,15 @@ export function contains(root: PathValue, path: PathValue): boolean {
   )
 }
 
+// Atlas shows and stores paths with "/" on every platform, as git does, and
+// reads a path the user types on Windows with either separator. Paths passed to
+// filesystem calls keep the native form.
+export function portablePath(path: string): string {
+  return sep === '/' ? path : path.replaceAll(sep, '/')
+}
+
 function portable(route: string) {
-  return route.split(sep).join('/') || '.'
+  return portablePath(route) || '.'
 }
 
 // Stored routes follow one rule in schema 2 files. A route inside the anchor is
@@ -108,7 +115,7 @@ export function anchorRoute(anchor: PathValue, path: string): string {
   const shared = sharedPrefix(anchor.written, path)
 
   // A target on another drive shares nothing with the anchor and stays absolute, as before.
-  if (shared === undefined) return path
+  if (shared === undefined) return portablePath(path)
 
   const base = tryPhysicalPath(shared) ?? shared
 
@@ -137,7 +144,7 @@ export function sharedPrefix(
 
 // Whether a stored route leaves its anchor, after normalizing steps such as "./../x".
 export function leavesAnchor(route: string): boolean {
-  const normalized = posix.normalize(route.split(sep).join('/'))
+  const normalized = posix.normalize(portablePath(route))
 
   return normalized === '..' || normalized.startsWith('../')
 }
@@ -169,9 +176,7 @@ export function displayPath(
 ): string {
   const base = [root.written, root.resolved].find((form) => inside(form, path))
 
-  return base === undefined
-    ? path
-    : prefix + relative(base, path).split(sep).join('/')
+  return portablePath(base === undefined ? path : prefix + relative(base, path))
 }
 
 // Quote a path for a command line the user can paste.

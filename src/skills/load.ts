@@ -1,6 +1,11 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { basename, join, resolve, relative, sep, isAbsolute } from 'node:path'
-import { type PathValue, stat, anchorRoute } from '../files/index.ts'
+import {
+  type PathValue,
+  stat,
+  anchorRoute,
+  portablePath,
+} from '../files/index.ts'
 import {
   bundledSkills,
   isResourcePath,
@@ -104,7 +109,7 @@ export async function loadSkill(
     // Keep the spelled folder names, including links, so later runs compute the same source.
     const sourcePath =
       home === undefined
-        ? relative(root, path).split(sep).join('/') || '.'
+        ? portablePath(relative(root, path)) || '.'
         : anchorRoute(home, path)
 
     return { files: collectLocal(path), source: `path:${sourcePath}` }

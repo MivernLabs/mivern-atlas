@@ -233,7 +233,7 @@ export function planScopeRemoval(
     }
   }
 
-  const rules = join('.atlas', 'scopes', folder)
+  const rules = `.atlas/scopes/${folder}`
 
   if (scopeRules(context.root, folder, knownScopes).length)
     messages.push(`Kept authored rules in ${rules}.`)

@@ -1,4 +1,4 @@
-import { join, resolve, relative, sep, isAbsolute } from 'node:path'
+import { join, resolve, relative, isAbsolute } from 'node:path'
 import {
   type PathValue,
   validateAtlasState,
@@ -6,6 +6,7 @@ import {
   readBytes,
   anchorRoute,
   localRequest,
+  portablePath,
   anchorPath,
   samePlace,
 } from '../files/index.ts'
@@ -78,7 +79,7 @@ export function exactSelection(
 
     const route =
       home === undefined
-        ? relative(root, absolute).split(sep).join('/')
+        ? portablePath(relative(root, absolute))
         : anchorRoute(home, absolute)
 
     selection.request = localRequest(route)

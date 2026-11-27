@@ -1,7 +1,13 @@
 import { resolve, join } from 'node:path'
 import { homedir } from 'node:os'
 import { statSync } from 'node:fs'
-import { tryPathValue, inside, pathValue, contains } from '../files/index.ts'
+import {
+  tryPathValue,
+  inside,
+  pathValue,
+  contains,
+  portablePath,
+} from '../files/index.ts'
 import { hosts, type HostId, type RegisteredHost } from './registry.ts'
 
 export type Scope = 'project' | 'user'
@@ -53,7 +59,7 @@ function configuredHome(
       location: defaultHome,
       ignored:
         reason &&
-        `Ignored ${variable} ${location} because it ${reason} the selected home.`,
+        `Ignored ${variable} ${portablePath(location)} because it ${reason} the selected home.`,
     }
   }
 

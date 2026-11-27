@@ -1,6 +1,6 @@
 import { resolve, join, relative, isAbsolute, sep } from 'node:path'
 import { type Scope, userHome } from '../hosts/index.ts'
-import { shellWord, writePath } from '../files/index.ts'
+import { portablePath, shellWord, writePath } from '../files/index.ts'
 
 export type ProjectContext = {
   readonly cwd: string
@@ -39,13 +39,14 @@ export function createProject(
 }
 
 export function label(context: ProjectContext, path: string): string {
-  const label = relative(context.root, path)
+  const route = relative(context.root, path)
 
-  if (context.scope === 'project') return label
+  if (context.scope === 'project') return portablePath(route)
 
-  return isAbsolute(label) || label === '..' || label.startsWith(`..${sep}`)
-    ? path
-    : `~/${label.split(sep).join('/')}`
+  const outside =
+    isAbsolute(route) || route === '..' || route.startsWith(`..${sep}`)
+
+  return portablePath(outside ? path : `~/${route}`)
 }
 
 export function initCommand(context: ProjectContext): string {
@@ -56,7 +57,7 @@ export function initCommand(context: ProjectContext): string {
 
 export function scopeFlags(context: ProjectContext): string {
   return context.scope === 'user'
-    ? ` --scope user${context.homeOverride === undefined ? '' : ` --home ${shellWord(context.homeOverride)}`}`
+    ? ` --scope user${context.homeOverride === undefined ? '' : ` --home ${shellWord(portablePath(context.homeOverride))}`}`
     : ''
 }
 

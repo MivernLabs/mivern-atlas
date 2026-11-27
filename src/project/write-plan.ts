@@ -9,6 +9,7 @@ import {
 import {
   DestinationPlan,
   planStateIgnore,
+  portablePath,
   readBytes,
   readOptional,
   stat,
@@ -126,7 +127,7 @@ export function writePlan(
     const route =
       destination === target.path
         ? target.file
-        : `${target.path} -> ${destination}`
+        : portablePath(`${target.path} -> ${destination}`)
 
     if (value !== undefined) {
       writes.push({

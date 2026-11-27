@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util'
+import { portablePath } from '../files/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { commands, printHelp, usageError, type Command } from './usage.ts'
 
@@ -184,5 +185,18 @@ export function validateArguments(args: Arguments): Invocation | undefined {
     )
   }
 
-  return { command, values, positionals, scope }
+  // A user on Windows may type a scope or repository path with backslashes.
+  // Atlas validates, stores and shows it with "/".
+  const typed = {
+    values:
+      values.path === undefined
+        ? values
+        : { ...values, path: portablePath(values.path) },
+    positionals:
+      command.name === 'scope'
+        ? positionals.map((value) => portablePath(value))
+        : positionals,
+  }
+
+  return { command, ...typed, scope }
 }

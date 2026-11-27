@@ -8,6 +8,7 @@ import {
 } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
+import { shellWord } from '../../src/files/index.ts'
 import { homesSupport, schemaSupport } from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
@@ -34,7 +35,7 @@ function syncedAfterConversion(
 }
 
 test('after an upgrade a direct source keeps its name, and add and remove work with it', () => {
-  const { base, real, state, scope } = layout5(main5.direct)
+  const { base, real, link, state, scope } = layout5(main5.direct)
 
   put(
     join(base, 'links/deeper/x/direct/plans/2.0.0.json'),
@@ -68,7 +69,7 @@ test('after an upgrade a direct source keeps its name, and add and remove work w
 
   expect(added.stdout).toContain(
     `Pack plans is now selected from both local-518e08c8dd1a and ${twin}, which name the same folder. ` +
-      `Run atlas remove local-518e08c8dd1a/plans ${scope.join(' ')} to keep only the new source.`,
+      `Run atlas remove local-518e08c8dd1a/plans --scope user --home ${shellWord(link.split(sep).join('/'))} to keep only the new source.`,
   )
 
   expect(

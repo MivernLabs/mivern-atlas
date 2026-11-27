@@ -14,6 +14,7 @@ export {
   anchorPath,
   samePlace,
   displayPath,
+  portablePath,
   shellWord,
   localRequest,
 } from './paths.ts'

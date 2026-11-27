@@ -17,6 +17,7 @@ import {
 import {
   inside,
   pathValue,
+  portablePath,
   hostWritePath,
   stat,
   readBytes,
@@ -181,7 +182,9 @@ export function planCodexConfig(
     const config = codexConfig(current, file)
 
     const route =
-      destination === configPath ? file : `${configPath} -> ${destination}`
+      destination === configPath
+        ? file
+        : portablePath(`${configPath} -> ${destination}`)
 
     if (config.replacement !== undefined) {
       messages.push(

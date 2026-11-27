@@ -1,7 +1,8 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { isAbsolute, relative, resolve } from 'node:path'
 import {
   anchorRoute,
   leavesAnchor,
+  portablePath,
   pathValue,
   samePlace,
   type PathValue,
@@ -27,7 +28,7 @@ export function manifestRoutes(
 
     sources[alias] =
       manifest.schema === 1
-        ? relative(root, source).split(sep).join('/') || '.'
+        ? portablePath(relative(root, source)) || '.'
         : storedRoute(anchorRoute(pathValue(root), source))
   }
 
