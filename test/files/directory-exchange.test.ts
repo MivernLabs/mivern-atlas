@@ -65,3 +65,23 @@ test.skipIf(!nativePlatform)(
     expect(readFileSync(join(second, 'name.txt'), 'utf8')).toBe(names[1]!)
   },
 )
+
+test.skipIf(process.platform !== 'win32')(
+  'native no-replace rename moves a directory with a Windows path over 260 characters',
+  () => {
+    const base = directory('atlas-long-rename-')
+    const parent = join(base, 'a'.repeat(140), 'b'.repeat(140))
+    const first = join(parent, 'first')
+    const second = join(parent, 'second')
+
+    mkdirSync(first, { recursive: true })
+    writeFileSync(join(first, 'name.txt'), 'content')
+
+    expect(first.length).toBeGreaterThan(260)
+    expect(second.length).toBeGreaterThan(260)
+    expect(atomicNoReplaceAvailable()).toBe(true)
+    renameDirectoryNoReplace(first, second)
+    expect(readFileSync(join(second, 'name.txt'), 'utf8')).toBe('content')
+    expect(readdirSync(parent)).toEqual(['second'])
+  },
+)

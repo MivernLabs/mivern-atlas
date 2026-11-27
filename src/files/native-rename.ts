@@ -1,5 +1,6 @@
 import { lstatSync } from 'node:fs'
 import { constants } from 'node:os'
+import { win32 } from 'node:path'
 import { dlopen, read, type Pointer } from 'bun:ffi'
 
 // What a flagged rename did. "unsupported" means the platform or file system
@@ -131,7 +132,8 @@ function windowsRenames(): NativeRenames {
     GetLastError: { args: [], returns: 'u32' },
   })
 
-  const wide = (path: string) => Buffer.from(path + '\0', 'utf16le')
+  const wide = (path: string) =>
+    Buffer.from(win32.toNamespacedPath(win32.resolve(path)) + '\0', 'utf16le')
 
   return {
     noReplace(first, second) {
