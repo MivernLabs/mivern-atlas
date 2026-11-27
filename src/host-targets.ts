@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { hosts, type HostId, type RegisteredHost } from './hosts.ts'
 
-import { contains, inside, pathValue, tryPathValue } from './paths.ts'
+import { contains, inside, pathValue, tryPathValue } from './files/index.ts'
 
 export type Scope = 'project' | 'user'
 

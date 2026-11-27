@@ -6,7 +6,7 @@ import {
   pathValue,
   samePlace,
   type PathValue,
-} from './paths.ts'
+} from './files/index.ts'
 import { sha256 } from './guidance.ts'
 
 // A schema 1 personal manifest may hold absolute sources. Earlier versions read

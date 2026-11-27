@@ -5,7 +5,7 @@ import {
   stat,
   UnsafeDestination,
   writePath,
-} from './files.ts'
+} from './writes.ts'
 import { inside, tryPhysicalPath, type PathValue } from './paths.ts'
 
 const machineEntries = [

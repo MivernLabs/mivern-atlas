@@ -12,7 +12,7 @@ import {
 import { dirname, join, relative } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 
-import { anchorRoute, contains, pathValue } from '../src/paths.ts'
+import { anchorRoute, contains, pathValue } from '../src/files/index.ts'
 import { directory, removeFixtures } from './support/homes.ts'
 
 // Each case here builds its own linked home, so it runs the same way on every

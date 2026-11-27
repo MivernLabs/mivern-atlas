@@ -942,7 +942,7 @@ test('a --home that is a broken link gets the usual message', () => {
 
 test('the shared prefix stops at a drive root when two Windows paths share nothing', async () => {
   const { win32 } = await import('node:path')
-  const { sharedPrefix } = await import('../src/paths.ts')
+  const { sharedPrefix } = await import('../src/files/index.ts')
   expect(sharedPrefix('C:\\Users\\me', 'D:\\catalog', win32)).toBeUndefined()
   expect(sharedPrefix('C:\\Users\\me', 'C:\\catalog', win32)).toBe('C:\\')
   expect(sharedPrefix('C:\\Users\\me', 'C:\\Users\\shared', win32)).toBe(
@@ -1052,7 +1052,7 @@ test('skill add of a bundled pack ignores a source alias with the same name', ()
 
 test('a local skill request on another Windows drive stays absolute', async () => {
   const { win32 } = await import('node:path')
-  const { localRequest } = await import('../src/paths.ts')
+  const { localRequest } = await import('../src/files/index.ts')
   expect(localRequest('D:\\skills\\review-check', win32)).toBe(
     'D:\\skills\\review-check',
   )

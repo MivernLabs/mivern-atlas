@@ -47,8 +47,6 @@ import {
   stat,
   UnsafeDestination,
   writePath,
-} from './files.ts'
-import {
   anchorBase,
   anchorPath,
   anchorRoute,
@@ -56,14 +54,14 @@ import {
   localRequest,
   samePlace,
   type PathValue,
-} from './paths.ts'
-import {
   atlasDirectory,
   DestinationPlan,
   hostWritePath,
   planStateIgnore,
   validateAtlasState,
-} from './destinations.ts'
+  exchangeDirectories,
+  renameDirectoryNoReplace,
+} from './files/index.ts'
 import {
   allHosts,
   copilotHome,
@@ -74,10 +72,6 @@ import {
   userHome,
 } from './host-targets.ts'
 import { hosts, type RegisteredHost } from './hosts.ts'
-import {
-  exchangeDirectories,
-  renameDirectoryNoReplace,
-} from './directory-exchange.ts'
 import { type Diagnostic } from './project.ts'
 import {
   SkillState,

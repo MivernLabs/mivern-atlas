@@ -14,8 +14,6 @@ import {
   replaceFile,
   stat,
   writePath,
-} from './files.ts'
-import {
   anchorPath,
   anchorRoute,
   inside,
@@ -23,14 +21,12 @@ import {
   physicalPath,
   shellWord,
   type PathValue,
-} from './paths.ts'
-import {
   atlasDirectory,
   DestinationPlan,
   hostWritePath,
   planStateIgnore,
   validateAtlasState,
-} from './destinations.ts'
+} from './files/index.ts'
 import {
   assertLegacyGuidance,
   codexConfig,

@@ -17,7 +17,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect } from 'bun:test'
 
-import { replaceFile } from '../src/files.ts'
+import { replaceFile } from '../src/files/index.ts'
 import { installSkill, prepareSkillSync } from '../src/skills.ts'
 import { directory, homeDirectory, homeTest, test } from './support/homes.ts'
 

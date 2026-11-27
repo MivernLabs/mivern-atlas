@@ -25,7 +25,7 @@ import { guidanceDigest, readCachedPack, type LockedPack } from './lock.ts'
 import { isHostId } from './host-targets.ts'
 import { validateScopePath } from './scope-path.ts'
 import { type HostId } from './hosts.ts'
-import { anchorPath, anchorRoute, type PathValue } from './paths.ts'
+import { anchorPath, anchorRoute, type PathValue } from './files/index.ts'
 
 // A schema 2 source can name one folder for guidance packs and another for
 // skills. The upgrade writes it for a schema 1 source whose guidance pins and

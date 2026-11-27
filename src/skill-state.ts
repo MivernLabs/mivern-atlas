@@ -9,9 +9,17 @@ import {
 import { isAbsolute, dirname, join, posix, resolve } from 'node:path'
 import { guidanceDigest, readCachedPack, writeCachedPack } from './lock.ts'
 import { isResourcePath } from './catalog/index.ts'
-import { fileIdentity, readOptional, replaceFile, writePath } from './files.ts'
-import { anchorRoute, tryPhysicalPath, type PathValue } from './paths.ts'
-import { atlasDirectory, validateAtlasState } from './destinations.ts'
+import {
+  fileIdentity,
+  readOptional,
+  replaceFile,
+  writePath,
+  anchorRoute,
+  tryPhysicalPath,
+  type PathValue,
+  atlasDirectory,
+  validateAtlasState,
+} from './files/index.ts'
 import { coverSkillDirs, isHostId, type Scope } from './host-targets.ts'
 import { type HostId } from './hosts.ts'
 

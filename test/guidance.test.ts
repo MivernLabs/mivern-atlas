@@ -14,7 +14,7 @@ import {
 import { dirname, join, relative } from 'node:path'
 import { expect } from 'bun:test'
 
-import { createFile } from '../src/files.ts'
+import { createFile } from '../src/files/index.ts'
 import { Project } from '../src/project.ts'
 import { directory, homeDirectory, homeTest, test } from './support/homes.ts'
 
