@@ -1,4 +1,4 @@
-import { type Selection } from '../manifest.ts'
+import { type Selection } from '../manifest/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { rulesLabel, readRules, scopeRules } from './rules.ts'
 import { join } from 'node:path'

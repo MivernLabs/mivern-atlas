@@ -1,0 +1,86 @@
+import { type GithubSource } from '../github/index.ts'
+import { identifier } from './parse.ts'
+import { isAbsolute, win32, resolve, dirname, basename } from 'node:path'
+import { type PathValue, anchorRoute } from '../files/index.ts'
+import { sourceStat } from './select.ts'
+import { parseDescriptor } from '../catalog/index.ts'
+import { readFileSync } from 'node:fs'
+
+// A schema 2 source can name one folder for guidance packs and another for
+// skills. The upgrade writes it for a schema 1 source whose guidance pins and
+// skills read different folders, so both keep reading what they read before.
+export type SplitSource = { guidance: string; skills: string }
+
+export type SourceSpec = string | GithubSource | SplitSource
+
+export function isSplitSource(
+  source: SourceSpec | undefined,
+): source is SplitSource {
+  return typeof source === 'object' && source !== null && 'guidance' in source
+}
+
+// The sources as skills read them: a split source becomes its skills route.
+export function skillSources(sources: SourcePaths | undefined) {
+  return sources === undefined
+    ? undefined
+    : Object.fromEntries(
+        Object.entries(sources).map(([alias, source]) => [
+          alias,
+          isSplitSource(source) ? source.skills : source,
+        ]),
+      )
+}
+
+export type SourcePaths = Record<string, SourceSpec>
+
+export function isSourceAlias(name: string) {
+  return identifier.test(name)
+}
+
+export function isLocalSourcePath(path: string) {
+  return (
+    Boolean(path.trim()) &&
+    !/[\x00-\x1f]/.test(path) &&
+    !isAbsolute(path) &&
+    !win32.isAbsolute(path) &&
+    !/^[a-z]+:/i.test(path)
+  )
+}
+
+// A relative route as Atlas stores it in atlas.json. A route the parser would
+// read as something else, such as a folder named "a:b" that looks like a
+// scheme, gets a "./" prefix. Absolute routes stay as they are.
+export function storedRoute(route: string) {
+  if (isLocalSourcePath(route) || isAbsolute(route) || win32.isAbsolute(route))
+    return route
+  return isLocalSourcePath(`./${route}`) ? `./${route}` : route
+}
+
+export function isGithubSubdir(path: string) {
+  return path
+    .split('/')
+    .every(
+      (part) => /^[a-z0-9_.-]+$/i.test(part) && part !== '.' && part !== '..',
+    )
+}
+
+export function locateDirectPack(root: PathValue, path: string, cwd: string) {
+  const file = resolve(cwd, path)
+  if (!sourceStat(file)?.isFile())
+    throw new Error(`Pack descriptor "${path}" must be a regular file.`)
+  const descriptor = parseDescriptor(readFileSync(file, 'utf8'), path)
+  const directory = dirname(file)
+  if (
+    basename(directory) !== descriptor.name ||
+    basename(file) !== `${descriptor.version}.json`
+  ) {
+    throw new Error(
+      'Use a versioned descriptor at <catalog>/<pack>/<version>.json.',
+    )
+  }
+  // The working directory is physical and the root keeps its spelling, so relate both forms.
+  return {
+    path: storedRoute(anchorRoute(root, dirname(directory))),
+    descriptor,
+  }
+}

@@ -37,7 +37,7 @@ import {
   parseManifest,
   selectPack,
   skillSources,
-} from './manifest.ts'
+} from './manifest/index.ts'
 import {
   createFile,
   fileIdentity,

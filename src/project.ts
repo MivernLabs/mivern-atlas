@@ -64,8 +64,10 @@ import {
   skillsUseSource,
   withSkillWriteLock,
 } from './skills.ts'
-import { generatedAlias, manifestRoutes, planUpgrade } from './upgrade.ts'
 import {
+  generatedAlias,
+  manifestRoutes,
+  planUpgrade,
   isGithubSubdir,
   isLocalSourcePath,
   isSourceAlias,
@@ -82,7 +84,7 @@ import {
   type Pin,
   type Selection,
   type SourceSpec,
-} from './manifest.ts'
+} from './manifest/index.ts'
 import { validateScopePath } from './scope-path.ts'
 import { resolveGithubCommit } from './github/index.ts'
 import {

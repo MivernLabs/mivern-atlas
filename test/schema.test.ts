@@ -13,7 +13,7 @@ import { dirname, join, relative } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 
 import { version } from '../package.json'
-import { parseManifest } from '../src/manifest.ts'
+import { parseManifest } from '../src/manifest/index.ts'
 import { directory, removeFixtures } from './support/homes.ts'
 
 const cli = join(import.meta.dir, '..', 'src', 'cli.ts')

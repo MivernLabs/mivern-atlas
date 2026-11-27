@@ -1,13 +1,14 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import { manifestSchema, storedRoute, type Manifest } from './manifest.ts'
+import { manifestSchema, type Manifest } from './parse.ts'
+import { storedRoute } from './sources.ts'
 import {
   anchorRoute,
   leavesAnchor,
   pathValue,
   samePlace,
   type PathValue,
-} from './files/index.ts'
-import { sha256 } from './guidance/index.ts'
+} from '../files/index.ts'
+import { sha256 } from '../guidance/index.ts'
 
 // A schema 1 personal manifest may hold absolute sources. Earlier versions read
 // them as routes relative to the home as written, and schema 2 stores them as
