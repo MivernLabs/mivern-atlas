@@ -83,6 +83,7 @@ test('sync previews and removes only the recorded obsolete covering-set copy', (
   expect(preview.stdout).toContain(
     `install: ${shownPath(join(cwd, '.agents/skills/review-check'))}`,
   )
+
   expect(preview.stdout).not.toContain(shownPath(userCopy))
   expect(existsSync(obsolete)).toBe(true)
 
