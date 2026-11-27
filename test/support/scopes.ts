@@ -1,16 +1,17 @@
-import { join, dirname } from 'node:path'
 import {
+  rmSync,
   realpathSync,
   mkdtempSync,
   mkdirSync,
   writeFileSync,
   readFileSync,
 } from 'node:fs'
+import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 
 export const cli = join(import.meta.dir, '../../src/main.ts')
 
-export const fixtures: string[] = []
+const fixtures: string[] = []
 
 export function fixture() {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-scopes-')))
@@ -46,4 +47,9 @@ export function success(cwd: string, ...args: string[]) {
   const result = run(cwd, ...args)
   if (result.code !== 0) throw new Error(result.stderr || result.stdout)
   return result.stdout
+}
+
+export function removeFixtures(): void {
+  for (const cwd of fixtures.splice(0))
+    rmSync(cwd, { recursive: true, force: true })
 }

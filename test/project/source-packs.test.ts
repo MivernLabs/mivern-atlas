@@ -8,12 +8,9 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { projects, fixture, run, cli } from '../support/cli.ts'
+import { removeFixtures, fixture, run, cli } from '../support/cli.ts'
 
-afterEach(() => {
-  for (const cwd of projects.splice(0))
-    rmSync(cwd, { recursive: true, force: true })
-})
+afterEach(removeFixtures)
 
 test('two projects share a local catalog with independent pins and authored instructions', () => {
   const workspace = fixture()

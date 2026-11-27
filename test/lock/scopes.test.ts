@@ -1,12 +1,8 @@
-import { rmSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { fixtures } from '../support/scopes.ts'
+import { removeFixtures } from '../support/scopes.ts'
 import { parseLockfile, serializeLockfile } from '../../src/lock/index.ts'
 
-afterEach(() => {
-  for (const cwd of fixtures.splice(0))
-    rmSync(cwd, { recursive: true, force: true })
-})
+afterEach(removeFixtures)
 
 test('keeps unscoped lock bytes and records independent scope versions', () => {
   const old = `{

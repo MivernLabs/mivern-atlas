@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, test, expect } from 'bun:test'
 import {
-  saved,
+  clearTokens,
+  restoreTokens,
   github,
   repoRoute,
   commit,
@@ -15,17 +16,8 @@ import {
 
 const tagObject = 'c'.repeat(40)
 
-beforeEach(() => {
-  delete process.env.GH_TOKEN
-  delete process.env.GITHUB_TOKEN
-})
-
-afterEach(() => {
-  for (const [name, value] of Object.entries(saved)) {
-    if (value === undefined) delete process.env[name]
-    else process.env[name] = value
-  }
-})
+beforeEach(clearTokens)
+afterEach(restoreTokens)
 
 test('resolves a branch from owner/repo and canonical URL forms through the GitHub API', async () => {
   for (const repo of [

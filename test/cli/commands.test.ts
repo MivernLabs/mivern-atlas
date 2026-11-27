@@ -1,12 +1,9 @@
-import { rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { projects, fixture, run } from '../support/cli.ts'
+import { removeFixtures, fixture, run } from '../support/cli.ts'
 
-afterEach(() => {
-  for (const cwd of projects.splice(0))
-    rmSync(cwd, { recursive: true, force: true })
-})
+afterEach(removeFixtures)
 
 test('supports contextual help and distinguishes usage errors', () => {
   const cwd = fixture()

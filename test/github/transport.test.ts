@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, test, expect } from 'bun:test'
 import {
-  saved,
+  clearTokens,
+  restoreTokens,
   github,
   repoRoute,
   commit,
@@ -9,17 +10,8 @@ import {
 } from '../support/github.ts'
 import { resolveGithubCommit } from '../../src/github/index.ts'
 
-beforeEach(() => {
-  delete process.env.GH_TOKEN
-  delete process.env.GITHUB_TOKEN
-})
-
-afterEach(() => {
-  for (const [name, value] of Object.entries(saved)) {
-    if (value === undefined) delete process.env[name]
-    else process.env[name] = value
-  }
-})
+beforeEach(clearTokens)
+afterEach(restoreTokens)
 
 test('sends GH_TOKEN before GITHUB_TOKEN only to the GitHub API origin', async () => {
   process.env.GH_TOKEN = 'gh-token'

@@ -1,7 +1,6 @@
-import { rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, test, expect } from 'bun:test'
-import { directories, commit, failure } from '../support/lock.ts'
+import { removeFixtures, commit, failure } from '../support/lock.ts'
 import {
   type Lockfile,
   serializeLockfile,
@@ -9,10 +8,7 @@ import {
   guidanceDigest,
 } from '../../src/lock/index.ts'
 
-afterEach(() => {
-  for (const directory of directories.splice(0))
-    rmSync(directory, { recursive: true, force: true })
-})
+afterEach(removeFixtures)
 
 const digestA = 'a'.repeat(64)
 

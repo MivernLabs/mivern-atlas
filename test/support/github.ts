@@ -15,7 +15,7 @@ export const other = 'b'.repeat(40)
 
 export const repoRoute = 'https://api.github.com/repos/mivern/handbook'
 
-export const saved = {
+const saved = {
   GH_TOKEN: process.env.GH_TOKEN,
   GITHUB_TOKEN: process.env.GITHUB_TOKEN,
 }
@@ -41,3 +41,15 @@ export function github(routes: Record<string, Handler | unknown>) {
 }
 
 export const source: GithubSource = { repo: 'mivern/handbook', ref: 'main' }
+
+export function clearTokens(): void {
+  delete process.env.GH_TOKEN
+  delete process.env.GITHUB_TOKEN
+}
+
+export function restoreTokens(): void {
+  for (const [name, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  }
+}

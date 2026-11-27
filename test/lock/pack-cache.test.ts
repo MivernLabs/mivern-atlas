@@ -1,8 +1,5 @@
 import { fileURLToPath } from 'node:url'
 import {
-  realpathSync,
-  mkdtempSync,
-  rmSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -13,10 +10,15 @@ import {
   statSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, test, expect } from 'bun:test'
-import { directories, commit, failure } from '../support/lock.ts'
+import {
+  removeFixtures,
+  commit,
+  failure,
+  workspace,
+  pinFor,
+} from '../support/lock.ts'
 import {
   type LockedPack,
   guidanceDigest,
@@ -28,24 +30,7 @@ const lockModule = fileURLToPath(
   new URL('../../src/lock/index.ts', import.meta.url),
 )
 
-function workspace() {
-  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-lock-')))
-  directories.push(directory)
-  return directory
-}
-
-afterEach(() => {
-  for (const directory of directories.splice(0))
-    rmSync(directory, { recursive: true, force: true })
-})
-
-function pinFor(markdown: string): LockedPack {
-  return {
-    version: '1.0.0',
-    sha256: guidanceDigest(markdown),
-    source: 'local:packs',
-  }
-}
+afterEach(removeFixtures)
 
 describe('verified content cache', () => {
   const markdown = '# React rules\n\nPrefer server state libraries.\n'

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { beforeEach, afterEach, test, expect } from 'bun:test'
 import {
-  saved,
+  clearTokens,
+  restoreTokens,
   source,
   github,
   repoRoute,
@@ -10,17 +11,8 @@ import {
 } from '../support/github.ts'
 import { readGithubText, listGithubDirectory } from '../../src/github/index.ts'
 
-beforeEach(() => {
-  delete process.env.GH_TOKEN
-  delete process.env.GITHUB_TOKEN
-})
-
-afterEach(() => {
-  for (const [name, value] of Object.entries(saved)) {
-    if (value === undefined) delete process.env[name]
-    else process.env[name] = value
-  }
-})
+beforeEach(clearTokens)
+afterEach(restoreTokens)
 
 function blob(text: string, path: string) {
   const bytes = Buffer.from(text)

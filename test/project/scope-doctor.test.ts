@@ -2,7 +2,7 @@ import { rmSync, mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import {
-  fixtures,
+  removeFixtures,
   fixture,
   put,
   success,
@@ -10,10 +10,7 @@ import {
   run,
 } from '../support/scopes.ts'
 
-afterEach(() => {
-  for (const cwd of fixtures.splice(0))
-    rmSync(cwd, { recursive: true, force: true })
-})
+afterEach(removeFixtures)
 
 test('doctor warns about file and chain sizes and overlapping packs and fails for a missing scope', () => {
   const cwd = fixture()

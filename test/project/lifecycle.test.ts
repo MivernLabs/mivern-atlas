@@ -10,14 +10,11 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { projects, fixture, run } from '../support/cli.ts'
+import { removeFixtures, fixture, run } from '../support/cli.ts'
 import { bundledDescriptors } from '../../packs/catalog.generated.ts'
 import { createProject, initProject, addPack } from '../../src/project/index.ts'
 
-afterEach(() => {
-  for (const cwd of projects.splice(0))
-    rmSync(cwd, { recursive: true, force: true })
-})
+afterEach(removeFixtures)
 
 test('selects every bundled pack and renders each one in the generated guidance', () => {
   const cwd = fixture()

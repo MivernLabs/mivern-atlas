@@ -2,7 +2,7 @@ import { rmSync, existsSync, mkdirSync, symlinkSync, linkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import {
-  fixtures,
+  removeFixtures,
   fixture,
   put,
   success,
@@ -11,10 +11,7 @@ import {
 } from '../support/scopes.ts'
 import { createProject, syncProject } from '../../src/project/index.ts'
 
-afterEach(() => {
-  for (const cwd of fixtures.splice(0))
-    rmSync(cwd, { recursive: true, force: true })
-})
+afterEach(removeFixtures)
 
 test('syncs and checks a monorepo with a shared root and separate Rails and React scopes', () => {
   const cwd = fixture()

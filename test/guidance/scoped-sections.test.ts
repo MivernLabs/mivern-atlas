@@ -1,12 +1,15 @@
-import { rmSync, mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { fixtures, fixture, put, success, read } from '../support/scopes.ts'
+import {
+  removeFixtures,
+  fixture,
+  put,
+  success,
+  read,
+} from '../support/scopes.ts'
 
-afterEach(() => {
-  for (const cwd of fixtures.splice(0))
-    rmSync(cwd, { recursive: true, force: true })
-})
+afterEach(removeFixtures)
 
 test('creates, appends and replaces a scoped section while preserving BOM, line endings and authored bytes', () => {
   const cwd = fixture()

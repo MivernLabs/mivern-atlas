@@ -1,5 +1,4 @@
 import {
-  rmSync,
   mkdirSync,
   existsSync,
   readFileSync,
@@ -9,7 +8,7 @@ import {
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import {
-  fixtures,
+  removeFixtures,
   fixture,
   put,
   success,
@@ -17,10 +16,7 @@ import {
   read,
 } from '../support/scopes.ts'
 
-afterEach(() => {
-  for (const cwd of fixtures.splice(0))
-    rmSync(cwd, { recursive: true, force: true })
-})
+afterEach(removeFixtures)
 
 test('adds, lists and removes project scopes with explicit output ownership', () => {
   const cwd = fixture()

@@ -1,13 +1,9 @@
-import { rmSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { fixtures } from '../support/scopes.ts'
+import { removeFixtures } from '../support/scopes.ts'
 import { parseManifest } from '../../src/manifest/index.ts'
 import { parseLockfile } from '../../src/lock/index.ts'
 
-afterEach(() => {
-  for (const cwd of fixtures.splice(0))
-    rmSync(cwd, { recursive: true, force: true })
-})
+afterEach(removeFixtures)
 
 test('reads project scope pins in the same forms as root pins', () => {
   const raw =

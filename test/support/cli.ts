@@ -1,11 +1,11 @@
+import { rmSync, realpathSync, mkdtempSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { realpathSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
 export const cli = fileURLToPath(new URL('../../src/main.ts', import.meta.url))
 
-export const projects: string[] = []
+const projects: string[] = []
 
 export function fixture() {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-project-')))
@@ -20,4 +20,9 @@ export function run(cwd: string, ...args: string[]) {
     stdout: result.stdout.toString(),
     stderr: result.stderr.toString(),
   }
+}
+
+export function removeFixtures(): void {
+  for (const cwd of projects.splice(0))
+    rmSync(cwd, { recursive: true, force: true })
 }
