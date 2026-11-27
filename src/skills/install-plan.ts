@@ -251,7 +251,7 @@ export function planInstall(options: {
   const summary = items
     .map(
       ({ requested, destination, action }) =>
-        `${action}: ${requested === destination ? destination : `${requested} -> ${destination}`}`,
+        `${action}: ${requested === destination ? portablePath(destination) : `${portablePath(requested)} -> ${portablePath(destination)}`}`,
     )
     .join('\n')
 

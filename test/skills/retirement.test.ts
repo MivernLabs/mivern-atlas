@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { installSkill } from '../../src/skills/index.ts'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, skillsSupport, shownPath } from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 
@@ -77,14 +77,17 @@ test('sync previews and removes only the recorded obsolete covering-set copy', (
   expect(preview.code).toBe(0)
 
   expect(preview.stdout).toContain(
-    `Would remove obsolete skill copy ${obsolete}`,
+    `Would remove obsolete skill copy ${shownPath(obsolete)}`,
   )
 
-  expect(preview.stdout).not.toContain(userCopy)
+  expect(preview.stdout).toContain(
+    `install: ${shownPath(join(cwd, '.agents/skills/review-check'))}`,
+  )
+  expect(preview.stdout).not.toContain(shownPath(userCopy))
   expect(existsSync(obsolete)).toBe(true)
 
   expect(run(cwd, 'sync').stdout).toContain(
-    `Removed obsolete skill copy at ${obsolete}`,
+    `Removed obsolete skill copy at ${shownPath(obsolete)}`,
   )
 
   expect(existsSync(obsolete)).toBe(false)
