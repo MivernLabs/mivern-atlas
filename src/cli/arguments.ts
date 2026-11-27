@@ -2,23 +2,33 @@ import { parseArgs } from 'node:util'
 import { type Scope } from '../hosts/index.ts'
 import { commands, printHelp, usageError, type Command } from './usage.ts'
 
-export function readArguments() {
+const parseOptions = {
+  help: { type: 'boolean', short: 'h' },
+  version: { type: 'boolean', short: 'v' },
+  json: { type: 'boolean' },
+  offline: { type: 'boolean' },
+  ref: { type: 'string' },
+  path: { type: 'string' },
+  scope: { type: 'string' },
+  host: { type: 'string', multiple: true },
+  'dry-run': { type: 'boolean' },
+  name: { type: 'string' },
+  home: { type: 'string' },
+} as const
+
+type ParsedArguments = ReturnType<
+  typeof parseArgs<{
+    args: string[]
+    options: typeof parseOptions
+    allowPositionals: true
+  }>
+>
+
+export function readArguments(): ParsedArguments | undefined {
   try {
     return parseArgs({
       args: Bun.argv.slice(2),
-      options: {
-        help: { type: 'boolean', short: 'h' },
-        version: { type: 'boolean', short: 'v' },
-        json: { type: 'boolean' },
-        offline: { type: 'boolean' },
-        ref: { type: 'string' },
-        path: { type: 'string' },
-        scope: { type: 'string' },
-        host: { type: 'string', multiple: true },
-        'dry-run': { type: 'boolean' },
-        name: { type: 'string' },
-        home: { type: 'string' },
-      },
+      options: parseOptions,
       allowPositionals: true,
     })
   } catch (error) {
@@ -26,7 +36,7 @@ export function readArguments() {
   }
 }
 
-type Arguments = NonNullable<ReturnType<typeof readArguments>>
+type Arguments = ParsedArguments
 
 export type Invocation = {
   command: Command
