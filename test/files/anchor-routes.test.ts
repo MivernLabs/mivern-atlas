@@ -1,5 +1,5 @@
 import { mkdirSync, symlinkSync, writeFileSync, rmSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import { homesSupport, schemaSupport } from '../support/index.ts'
 
@@ -7,6 +7,10 @@ const { removeFixtures, directory } = homesSupport
 const { put, runner, read } = schemaSupport
 
 afterEach(removeFixtures)
+
+function relativeRoute(from: string, to: string): string {
+  return relative(from, to).split(sep).join('/')
+}
 
 test("routes that leave the home swap only the prefix shared with the home's spelling", () => {
   // Silverblue keeps homes in var/home and links home to it.
@@ -27,12 +31,12 @@ test("routes that leave the home swap only the prefix shared with the home's spe
     [
       join(other, 'h'),
       join(other, 'other/hl/.atlas/catalog'),
-      relative(join(other, 'h'), join(other, 'other/hl/.atlas/catalog')),
+      relativeRoute(join(other, 'h'), join(other, 'other/hl/.atlas/catalog')),
     ],
     [
       join(other, 'h'),
       join(other, 'current/.atlas/catalog'),
-      relative(join(other, 'h'), join(other, 'current/.atlas/catalog')),
+      relativeRoute(join(other, 'h'), join(other, 'current/.atlas/catalog')),
     ],
   ]
 
@@ -48,9 +52,9 @@ test("routes that leave the home swap only the prefix shared with the home's spe
   put(join(parent, 'links/other/habits/1.0.0.md'), '# Other\n')
   const deepHome = join(parent, 'links/deep/h')
   const deepTarget = join(parent, 'links/other')
-  const swapped = relative(join(parent, 'real/a/b/h'), deepTarget)
+  const swapped = relativeRoute(join(parent, 'real/a/b/h'), deepTarget)
   expect(swapped).toBe('../../../../links/other')
-  expect(swapped).not.toBe(relative(deepHome, deepTarget))
+  expect(swapped).not.toBe(relativeRoute(deepHome, deepTarget))
   cases.push([deepHome, deepTarget, swapped])
 
   for (const [home, target, expected] of cases) {

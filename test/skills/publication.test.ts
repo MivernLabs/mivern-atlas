@@ -1,4 +1,4 @@
-import { join, relative } from 'node:path'
+import { basename, sep, join, relative } from 'node:path'
 import {
   writeFileSync,
   readdirSync,
@@ -37,13 +37,15 @@ test('skill updates stage inside skills and clean up after successful and failed
     readdirSync(join(cwd, '.agents'), {
       recursive: true,
       encoding: 'utf8',
-    }).filter((path) => path.endsWith('.md') && !path.startsWith('skills/'))
+    }).filter(
+      (path) => path.endsWith('.md') && !path.startsWith(`skills${sep}`),
+    )
 
   expect(markdownOutsideSkills()).toEqual([])
 
   await expect(
     installSkill(cwd, './review-check', installOptions, (staged) => {
-      expect(relative(base, staged)).toMatch(
+      expect(relative(base, staged).split(sep).join('/')).toMatch(
         /^\.atlas-staging-review-check\.[^/]+\/staged$/,
       )
 
@@ -84,9 +86,9 @@ test('forces two-rename publication and restores the backup when the second rena
   const hooks = {
     exchange: () => false,
     rename(from: string, to: string) {
-      renames.push(relative(base, from).split('/').at(-1)!)
+      renames.push(basename(from))
 
-      if (from.endsWith('/staged') && fail) {
+      if (basename(from) === 'staged' && fail) {
         expect(existsSync(installed)).toBe(false)
         throw new Error('Injected second rename failure')
       }

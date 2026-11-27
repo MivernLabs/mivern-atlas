@@ -169,7 +169,9 @@ export function displayPath(
 ): string {
   const base = [root.written, root.resolved].find((form) => inside(form, path))
 
-  return base === undefined ? path : prefix + relative(base, path)
+  return base === undefined
+    ? path
+    : prefix + relative(base, path).split(sep).join('/')
 }
 
 // Quote a path for a command line the user can paste.

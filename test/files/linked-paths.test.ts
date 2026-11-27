@@ -1,5 +1,5 @@
 import { mkdirSync, symlinkSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import { pathValue, anchorRoute, contains } from '../../src/files/index.ts'
 import { homesSupport, linkedHomeSupport } from '../support/index.ts'
@@ -24,7 +24,9 @@ test('path values relate a physical path to a home spelled through a link', () =
 
   // Another link to the home is a different spelling. Like main, Atlas relates it to the home's real path.
   expect(anchorRoute(home, join(alias, '.agents/skills/review-check'))).toBe(
-    relative(real, join(alias, '.agents/skills/review-check')),
+    relative(real, join(alias, '.agents/skills/review-check'))
+      .split(sep)
+      .join('/'),
   )
 
   expect(contains(home, pathValue(join(link, 'work/shared')))).toBe(true)

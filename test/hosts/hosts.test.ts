@@ -1,8 +1,8 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { allHosts, coverSkillDirs } from '../../src/hosts/index.ts'
-import { homesSupport } from '../support/index.ts'
+import { addHostBinary, homesSupport } from '../support/index.ts'
 
 const { homeDirectory, homeTest, test } = homesSupport
 
@@ -40,7 +40,7 @@ homeTest(
     const home = homeDirectory('atlas-hosts-')
     const bin = join(home, 'bin')
     mkdirSync(bin)
-    writeFileSync(join(bin, 'opencode'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    addHostBinary(bin, 'opencode')
     mkdirSync(join(home, '.claude'))
     mkdirSync(join(home, '.gemini')) // This alone detects neither Gemini CLI nor Antigravity.
     const cli = join(import.meta.dir, '../../src/main.ts')
@@ -165,8 +165,7 @@ homeTest(
     expect(detect()).toEqual(['antigravity'])
 
     for (const executable of ['devin-desktop', 'windsurf']) {
-      const path = join(bin, executable)
-      writeFileSync(path, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+      const path = addHostBinary(bin, executable)
       expect(detect()).toEqual(['antigravity', 'devin'])
       rmSync(path)
     }

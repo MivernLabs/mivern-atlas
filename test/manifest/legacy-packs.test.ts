@@ -6,7 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
 } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { homesSupport, schemaSupport } from '../support/index.ts'
 
@@ -214,7 +214,7 @@ test.each(['project', 'user'])(
     // main stored the route as typed in a project and relative to the home as written in a profile.
     const expected =
       scopeName === 'user'
-        ? relative(home, join(base, 'current'))
+        ? relative(home, join(base, 'current')).split(sep).join('/')
         : '../current'
 
     expect(JSON.parse(read(manifestPath)).sources.team).toBe(expected)

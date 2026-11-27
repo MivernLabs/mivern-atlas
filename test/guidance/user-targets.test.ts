@@ -9,7 +9,11 @@ import {
   rmSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { guidanceSupport, homesSupport } from '../support/index.ts'
+import {
+  addHostBinary,
+  guidanceSupport,
+  homesSupport,
+} from '../support/index.ts'
 
 const { fixture, homeFixture, runner, emptyProfile, userSection } =
   guidanceSupport
@@ -30,8 +34,8 @@ homeTest(
 
     const args = ['--scope', 'user', '--home', home]
     mkdirSync(bin)
-    writeFileSync(join(bin, 'gemini'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-    writeFileSync(join(bin, 'cursor'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    addHostBinary(bin, 'gemini')
+    addHostBinary(bin, 'cursor')
 
     const existing = [
       '.codex/AGENTS.md',

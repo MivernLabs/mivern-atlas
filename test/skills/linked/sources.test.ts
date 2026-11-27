@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { join, dirname, relative } from 'node:path'
+import { join, dirname, relative, sep } from 'node:path'
 import {
   writeFileSync,
   rmSync,
@@ -186,6 +186,9 @@ test('skill sources an earlier version recorded through the home link read back 
 
     // Earlier versions related the path as given to the home's resolved path.
     const route = relative(real, join(folder, 'review-check'))
+      .split(sep)
+      .join('/')
+
     expect(route.startsWith('../')).toBe(true)
 
     recordSkill(
@@ -240,7 +243,7 @@ test('skill sources an earlier version recorded through the home link read back 
       run('skill', 'add', 'team/local@1.0.0', ...scope, '--host', 'codex').code,
     ).toBe(0)
 
-    const source = `catalog:${relative(real, catalog)}:local/skills/local-review`
+    const source = `catalog:${relative(real, catalog).split(sep).join('/')}:local/skills/local-review`
 
     recordSkill(
       state,

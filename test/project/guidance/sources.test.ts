@@ -1,4 +1,4 @@
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import {
   mkdirSync,
   writeFileSync,
@@ -45,7 +45,7 @@ homeTest(
 
     // A source outside the home is stored relative to the home's resolved path.
     expect(Object.values(manifest.sources)).toEqual([
-      relative(realpathSync(home), join(cwd, 'catalog')),
+      relative(realpathSync(home), join(cwd, 'catalog')).split(sep).join('/'),
     ])
 
     const file = join(home, '.claude/CLAUDE.md')
@@ -87,7 +87,9 @@ homeTest(
     )
 
     expect(manifest.sources).toEqual({
-      personal: relative(realpathSync(home), join(cwd, 'personal', 'packs')),
+      personal: relative(realpathSync(home), join(cwd, 'personal', 'packs'))
+        .split(sep)
+        .join('/'),
     })
 
     expect(runner(elsewhere)('add', 'personal/habits', ...scope).code).toBe(0)
