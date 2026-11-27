@@ -8,8 +8,8 @@ import {
   success,
   read,
   run,
-} from '../support/scopes.ts'
-import { createProject, syncProject } from '../../src/project/index.ts'
+} from '../../support/scopes.ts'
+import { createProject, syncProject } from '../../../src/project/index.ts'
 
 afterEach(removeFixtures)
 

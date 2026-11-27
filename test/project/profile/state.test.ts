@@ -16,8 +16,8 @@ import {
   put,
   localSkill,
   json,
-} from '../support/personal-profile.ts'
-import { homeTest } from '../support/homes.ts'
+} from '../../support/personal-profile.ts'
+import { homeTest } from '../../support/homes.ts'
 
 homeTest.each([
   ['atlas.json', 'rules/personal.md', ['source', 'add', 'other', 'catalog']],

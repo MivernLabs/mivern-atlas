@@ -8,14 +8,14 @@ import {
   existsSync,
 } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, directory } from '../support/homes.ts'
+import { removeFixtures, directory } from '../../support/homes.ts'
 import {
   json,
   skill,
   profile,
   runner,
   catalogPack,
-} from '../support/linked-home.ts'
+} from '../../support/linked-home.ts'
 
 afterEach(removeFixtures)
 

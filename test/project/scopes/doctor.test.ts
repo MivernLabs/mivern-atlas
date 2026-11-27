@@ -8,7 +8,7 @@ import {
   success,
   read,
   run,
-} from '../support/scopes.ts'
+} from '../../support/scopes.ts'
 
 afterEach(removeFixtures)
 

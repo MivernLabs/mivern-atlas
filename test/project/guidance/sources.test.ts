@@ -13,8 +13,8 @@ import {
   homeFixture,
   emptyProfile,
   runner,
-} from '../support/guidance.ts'
-import { homeTest } from '../support/homes.ts'
+} from '../../support/guidance.ts'
+import { homeTest } from '../../support/homes.ts'
 
 homeTest(
   'user add resolves relative descriptor arguments from the working directory',

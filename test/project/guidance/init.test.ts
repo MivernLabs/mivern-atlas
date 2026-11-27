@@ -14,9 +14,9 @@ import {
   runner,
   userGenerated,
   projectGenerated,
-} from '../support/guidance.ts'
-import { homeTest, test } from '../support/homes.ts'
-import { createProject, initProject } from '../../src/project/index.ts'
+} from '../../support/guidance.ts'
+import { homeTest, test } from '../../support/homes.ts'
+import { createProject, initProject } from '../../../src/project/index.ts'
 
 homeTest(
   'user init scaffolds personal rules in an existing rules directory and renders the user line',

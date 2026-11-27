@@ -9,8 +9,8 @@ import {
   put,
   localSkill,
   json,
-} from '../support/personal-profile.ts'
-import { homeTest } from '../support/homes.ts'
+} from '../../support/personal-profile.ts'
+import { homeTest } from '../../support/homes.ts'
 
 homeTest(
   'migrates current-format absolute personal sources and skill paths inside the home',

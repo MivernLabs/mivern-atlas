@@ -15,8 +15,8 @@ import {
   runner,
   localSkill,
   json,
-} from '../support/personal-profile.ts'
-import { homeTest } from '../support/homes.ts'
+} from '../../support/personal-profile.ts'
+import { homeTest } from '../../support/homes.ts'
 
 const homeCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 

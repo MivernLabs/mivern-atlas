@@ -8,7 +8,7 @@ import {
 } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, directory } from '../support/homes.ts'
+import { removeFixtures, directory } from '../../support/homes.ts'
 import {
   linkedHome,
   skill,
@@ -16,7 +16,7 @@ import {
   json,
   profile,
   root,
-} from '../support/linked-home.ts'
+} from '../../support/linked-home.ts'
 
 afterEach(removeFixtures)
 

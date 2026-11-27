@@ -18,9 +18,9 @@ import {
   runner,
   emptyProfile,
   userSection,
-} from '../support/guidance.ts'
-import { homeTest, test } from '../support/homes.ts'
-import { createProject, syncProject } from '../../src/project/index.ts'
+} from '../../support/guidance.ts'
+import { homeTest, test } from '../../support/homes.ts'
+import { createProject, syncProject } from '../../../src/project/index.ts'
 
 homeTest(
   'user write preflights all guides and honors the scope write lock',
