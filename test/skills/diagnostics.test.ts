@@ -70,8 +70,8 @@ homeTest(
     const result = run(cwd, 'skill', 'add', './review-check', ...scope)
     expect(result.code).toBe(0)
     expect(result.stdout.trim().split('\n')).toHaveLength(2)
-    expect(result.stdout).toContain(join('.agents', 'skills'))
-    expect(result.stdout).toContain(join('.kiro', 'skills'))
+    expect(result.stdout).toContain('.agents/skills')
+    expect(result.stdout).toContain('.kiro/skills')
     const doctor = run(cwd, 'doctor', ...scope, '--json')
     expect(doctor.code).toBe(0)
 
