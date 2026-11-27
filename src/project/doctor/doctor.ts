@@ -4,15 +4,12 @@ import { allHosts } from '../../hosts/index.ts'
 import {
   type ProjectContext,
   label,
-  validateState,
-  lockMessage,
-  hasDirectory,
   initCommand,
-  manifestLocation,
-  readLock,
-  readManifest,
   scopeFlags,
-} from '../project.ts'
+} from '../context.ts'
+import { validateState, lockMessage, hasDirectory } from '../write-lock.ts'
+import { manifestLocation, readManifest } from '../manifest-file.ts'
+import { readLock } from '../lockfile.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { stat } from '../../files/index.ts'
 import { type Lockfile, serializeLockfile } from '../../lock/index.ts'

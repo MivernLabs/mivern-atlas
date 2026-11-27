@@ -23,7 +23,7 @@ import {
   type DestinationPlan,
 } from '../files/index.ts'
 import { type FileWrite } from './write-plan.ts'
-import { type ProjectContext, label } from './project.ts'
+import { type ProjectContext, label } from './context.ts'
 
 export function targetHosts(
   context: ProjectContext,

@@ -1,4 +1,4 @@
-import { type ProjectContext, destination } from '../project.ts'
+import { type ProjectContext, destination } from '../context.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type RegisteredHost } from '../../hosts/index.ts'
 import { stat } from '../../files/index.ts'

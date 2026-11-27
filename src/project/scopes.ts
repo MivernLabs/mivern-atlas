@@ -15,16 +15,14 @@ import {
   readOptional,
 } from '../files/index.ts'
 import { type Selection, validateScopePath } from '../manifest/index.ts'
+import { type ProjectContext, destination, label } from './context.ts'
 import {
-  type ProjectContext,
-  destination,
-  label,
   readManifest,
   manifestLocation,
-  withUpgradeLock,
   manifestForWrite,
-  readLock,
-} from './project.ts'
+} from './manifest-file.ts'
+import { withUpgradeLock } from './write-lock.ts'
+import { readLock } from './lockfile.ts'
 import { resolveSelections } from './selection.ts'
 import { writePlan, type FileWrite } from './write-plan.ts'
 import { hostDestination, claudeFiles } from './host-targets.ts'

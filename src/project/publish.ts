@@ -13,12 +13,12 @@ import { type planCachedPackRemoval, writeCachedPack } from '../lock/index.ts'
 import { sectionInsertion } from '../guidance/index.ts'
 import {
   type ProjectContext,
-  type ManifestLocation,
-  type legacyGuidance,
-  validateState,
   destination as projectDestination,
   label,
-} from './project.ts'
+} from './context.ts'
+import { type ManifestLocation } from './manifest-file.ts'
+import { type LegacyGuidance } from './legacy-guidance.ts'
+import { validateState } from './write-lock.ts'
 import { type FileWrite } from './write-plan.ts'
 import { type ScopeReceipts, scopeDirectory } from './scopes.ts'
 import { hostDestination, claudeFiles } from './host-targets.ts'
@@ -36,7 +36,7 @@ export function publishWrites(
     receipts: ScopeReceipts
     receiptsPath?: string
     removeFolder?: string
-    legacy: ReturnType<typeof legacyGuidance>
+    legacy: LegacyGuidance | undefined
     sourced: Selection[]
     manifestPath: string
     lockPath: string

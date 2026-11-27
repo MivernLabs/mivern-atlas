@@ -25,14 +25,10 @@ import {
   planGuidance,
   scopeClaudeBridge,
 } from '../guidance/index.ts'
-import {
-  type ProjectContext,
-  type ManifestLocation,
-  validateState,
-  legacyGuidance,
-  destination,
-  label,
-} from './project.ts'
+import { type ProjectContext, destination, label } from './context.ts'
+import { type ManifestLocation } from './manifest-file.ts'
+import { validateState } from './write-lock.ts'
+import { legacyGuidance } from './legacy-guidance.ts'
 import { type Scaffold } from './init.ts'
 import {
   targetHosts,

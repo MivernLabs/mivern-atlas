@@ -5,7 +5,7 @@ import {
   type PackGroups,
 } from '../manifest/index.ts'
 import { type Lockfile } from '../lock/index.ts'
-import { type ProjectContext } from './project.ts'
+import { type ProjectContext } from './context.ts'
 import { sourceRoot } from './sources.ts'
 
 export async function selectPinnedPack(

@@ -4,16 +4,10 @@ import { stat, createFile } from '../files/index.ts'
 import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
 import { personalRules, projectRules } from '../guidance/index.ts'
 import { errorMessage } from '../errors/index.ts'
-import {
-  type ProjectContext,
-  manifestLocation,
-  manifestForWrite,
-  readLock,
-  destination,
-  hasDirectory,
-  validateState,
-  withUpgradeLock,
-} from './project.ts'
+import { type ProjectContext, destination } from './context.ts'
+import { manifestLocation, manifestForWrite } from './manifest-file.ts'
+import { readLock } from './lockfile.ts'
+import { hasDirectory, validateState, withUpgradeLock } from './write-lock.ts'
 import { resolveSelections } from './selection.ts'
 import { claudeFiles, hostDestination } from './host-targets.ts'
 import { writePlan } from './write-plan.ts'

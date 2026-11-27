@@ -1,17 +1,15 @@
 import { prepareSkillSync } from '../skills/index.ts'
 import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
 import { type LockedPack } from '../lock/index.ts'
+import { type ProjectContext } from './context.ts'
+import { validateState, hasDirectory, withWriteLock } from './write-lock.ts'
 import {
-  type ProjectContext,
-  validateState,
-  hasDirectory,
   manifestLocation,
   rawManifest,
   manifestForWrite,
   readManifest,
-  readLock,
-  withWriteLock,
-} from './project.ts'
+} from './manifest-file.ts'
+import { readLock } from './lockfile.ts'
 import { unsupported, targetHosts } from './host-targets.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { resolveSelections } from './selection.ts'

@@ -19,13 +19,10 @@ import {
 } from '../manifest/index.ts'
 import { skillsUseSource } from '../skills/index.ts'
 import { resolveGithubCommit } from '../github/index.ts'
-import {
-  type ProjectContext,
-  withUpgradeLock,
-  manifestLocation,
-  manifestForWrite,
-  readLock,
-} from './project.ts'
+import { type ProjectContext } from './context.ts'
+import { withUpgradeLock } from './write-lock.ts'
+import { manifestLocation, manifestForWrite } from './manifest-file.ts'
+import { readLock } from './lockfile.ts'
 import { resolveSelections } from './selection.ts'
 import { write } from './write-plan.ts'
 

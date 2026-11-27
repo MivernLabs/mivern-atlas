@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { type ProjectContext, label } from '../project.ts'
+import { type ProjectContext, label } from '../context.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type Selection, type Manifest } from '../../manifest/index.ts'
 import { type GuidanceTarget, renderGuidance } from '../../guidance/index.ts'

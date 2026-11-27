@@ -1,4 +1,4 @@
-export { type ProjectContext, createProject } from './project.ts'
+export { type ProjectContext, createProject } from './context.ts'
 export { initProject } from './init.ts'
 export { syncProject } from './sync.ts'
 export { addPack, removePack, updatePacks } from './packs.ts'
