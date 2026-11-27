@@ -20,8 +20,12 @@ import {
   atlasDirectory,
   validateAtlasState,
 } from './files/index.ts'
-import { coverSkillDirs, isHostId, type Scope } from './host-targets.ts'
-import { type HostId } from './hosts.ts'
+import {
+  coverSkillDirs,
+  isHostId,
+  type Scope,
+  type HostId,
+} from './hosts/index.ts'
 
 export type SkillHost = HostId
 export type SkillScope = Scope

@@ -70,8 +70,9 @@ import {
   legacyCodexSkillDirs,
   skillDirs,
   userHome,
-} from './host-targets.ts'
-import { hosts, type RegisteredHost } from './hosts.ts'
+  hosts,
+  type RegisteredHost,
+} from './hosts/index.ts'
 import { type Diagnostic } from './project.ts'
 import {
   SkillState,

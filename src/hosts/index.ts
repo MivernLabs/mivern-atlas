@@ -1,0 +1,16 @@
+export { hosts, type HostId, type RegisteredHost } from './registry.ts'
+export {
+  type Scope,
+  allHosts,
+  isHostId,
+  userHome,
+  ignoredHostHomes,
+  codexHome,
+  copilotHome,
+  skillDirs,
+  coverSkillDirs,
+  activeCodexInstructions,
+  userInstruction,
+  legacyCodexSkillDirs,
+} from './targets.ts'
+export { detectHosts, listHosts } from './detect.ts'

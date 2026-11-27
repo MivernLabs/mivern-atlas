@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { allHosts, coverSkillDirs } from '../src/host-targets.ts'
+import { allHosts, coverSkillDirs } from '../src/hosts/index.ts'
 import { homeDirectory, homeTest, test } from './support/homes.ts'
 
 test('uses the fewest skill directories and prefers shared directories', () => {

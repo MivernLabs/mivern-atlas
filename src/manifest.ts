@@ -22,9 +22,8 @@ import {
   type GithubSource,
 } from './github.ts'
 import { guidanceDigest, readCachedPack, type LockedPack } from './lock.ts'
-import { isHostId } from './host-targets.ts'
+import { isHostId, type HostId } from './hosts/index.ts'
 import { validateScopePath } from './scope-path.ts'
-import { type HostId } from './hosts.ts'
 import { anchorPath, anchorRoute, type PathValue } from './files/index.ts'
 
 // A schema 2 source can name one folder for guidance packs and another for

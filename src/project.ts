@@ -54,8 +54,9 @@ import {
   userHome,
   userInstruction,
   type Scope,
-} from './host-targets.ts'
-import { hosts, type RegisteredHost } from './hosts.ts'
+  hosts,
+  type RegisteredHost,
+} from './hosts/index.ts'
 import {
   prepareSkillSync,
   skillDiagnostics,

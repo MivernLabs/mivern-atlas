@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { stat, writePath } from './files/index.ts'
-import { type Scope } from './host-targets.ts'
+import { type Scope } from './hosts/index.ts'
 import { type Selection } from './manifest.ts'
 
 const oldHeader = /^<!-- atlas-generated: sha256=([a-f0-9]{64}) -->\n/

@@ -7,7 +7,7 @@ import {
   isHostId,
   listHosts,
   userHome,
-} from './host-targets.ts'
+} from './hosts/index.ts'
 
 const profileOptions = '[--scope <project|user>] [--home <dir>]'
 

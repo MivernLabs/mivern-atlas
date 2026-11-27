@@ -1,3 +1,4 @@
+// Keep the complete host registry together so the host IDs derive from one table.
 const checked = '2026-11-25'
 
 type Host = {
