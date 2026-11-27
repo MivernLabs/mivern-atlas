@@ -32,7 +32,7 @@ function failure(
     )
 
   return new Error(
-    `Cannot ${operation} skill directories ${portablePath(first)} and ${portablePath(second)} (${outcome.error}).`,
+    `Cannot ${operation} skill directories ${portablePath(first)} and ${portablePath(second)}. ${outcome.error}`,
   )
 }
 

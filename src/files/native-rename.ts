@@ -14,12 +14,27 @@ export type NativeRenames = {
   noReplace: (first: string, second: string) => RenameOutcome
 }
 
-type FlaggedRename = (first: Buffer, second: Buffer, flag: number) => number
+// What a flagged rename call returned. A failed call carries the errno that
+// a second FFI call read after it.
+export type RenameStatus = 'renamed' | { errno: number }
+
+type FlaggedRename = (
+  first: Buffer,
+  second: Buffer,
+  flag: number,
+) => RenameStatus
 
 const cString = (path: string) => Buffer.from(path + '\0')
 
-function posixOutcome(errno: number): RenameOutcome {
-  if (errno === 0) return 'renamed'
+export function posixOutcome(status: RenameStatus): RenameOutcome {
+  if (status === 'renamed') return 'renamed'
+
+  const { errno } = status
+
+  // A failed call that left errno at 0 gives no reason, and the rename did
+  // not happen.
+  if (errno === 0)
+    return { error: 'The rename failed and the system gave no error code.' }
 
   const { ENOSYS, EINVAL, ENOTSUP, EOPNOTSUPP, EEXIST, ENOTEMPTY } =
     constants.errno
@@ -28,7 +43,7 @@ function posixOutcome(errno: number): RenameOutcome {
     return 'unsupported'
   if (errno === EEXIST || errno === ENOTEMPTY) return 'exists'
 
-  return { error: `errno ${errno}` }
+  return { error: `The system reported errno ${errno}.` }
 }
 
 function posixRenames(
@@ -52,8 +67,8 @@ function darwinRenames(): NativeRenames {
 
   const rename: FlaggedRename = (first, second, flag) =>
     symbols.renamex_np(first, second, flag) === 0
-      ? 0
-      : read.i32(symbols.__error() as Pointer)
+      ? 'renamed'
+      : { errno: read.i32(symbols.__error() as Pointer) }
 
   return posixRenames(rename, { exchange: 2, noReplace: 4 }) // RENAME_SWAP, RENAME_EXCL
 }
@@ -82,8 +97,8 @@ function wrapperRename(): FlaggedRename {
 
   return (first, second, flag) =>
     symbols.renameat2(atFdcwd, first, atFdcwd, second, flag) === 0
-      ? 0
-      : read.i32(symbols.__errno_location() as Pointer)
+      ? 'renamed'
+      : { errno: read.i32(symbols.__errno_location() as Pointer) }
 }
 
 function syscallRename(number: number): FlaggedRename {
@@ -97,30 +112,49 @@ function syscallRename(number: number): FlaggedRename {
 
   return (first, second, flag) =>
     Number(symbols.syscall(number, atFdcwd, first, atFdcwd, second, flag)) === 0
-      ? 0
-      : read.i32(symbols.__errno_location() as Pointer)
+      ? 'renamed'
+      : { errno: read.i32(symbols.__errno_location() as Pointer) }
+}
+
+const linuxFlags = { exchange: 2, noReplace: 1 } // RENAME_EXCHANGE, RENAME_NOREPLACE
+
+// The renameat2 path that musl without a wrapper takes. glibc also exports
+// syscall(), so tests bind it directly on any Linux. Undefined on an
+// architecture without a known syscall number.
+export function syscallRenames(): NativeRenames | undefined {
+  const number = renameat2Syscall[process.arch]
+
+  return number === undefined
+    ? undefined
+    : posixRenames(syscallRename(number), linuxFlags)
 }
 
 function linuxRenames(): NativeRenames {
-  let rename: FlaggedRename
-
   try {
-    rename = wrapperRename()
+    return posixRenames(wrapperRename(), linuxFlags)
   } catch (error) {
-    const number = renameat2Syscall[process.arch]
+    const renames = syscallRenames()
 
-    if (number === undefined) throw error
+    if (renames === undefined) throw error
 
-    rename = syscallRename(number)
+    return renames
   }
-
-  return posixRenames(rename, { exchange: 2, noReplace: 1 }) // RENAME_EXCHANGE, RENAME_NOREPLACE
 }
 
 const windowsErrors = {
   accessDenied: 5,
+  sharingViolation: 32,
   fileExists: 80,
   alreadyExists: 183,
+}
+
+export function windowsRenameError(code: number): string {
+  if (code === windowsErrors.accessDenied)
+    return 'Windows denied access (error 5). A program such as an editor or antivirus may hold a file in the folder. Close it and run the command again.'
+  if (code === windowsErrors.sharingViolation)
+    return 'The folder is in use by another program (Windows error 32). Close it and run the command again.'
+
+  return `Windows reported error ${code}.`
 }
 
 // MoveFileExW without MOVEFILE_REPLACE_EXISTING refuses an existing
@@ -149,7 +183,7 @@ function windowsRenames(): NativeRenames {
         (code === windowsErrors.accessDenied &&
           lstatSync(second, { throwIfNoEntry: false }) !== undefined)
 
-      return exists ? 'exists' : { error: `Windows error ${code}` }
+      return exists ? 'exists' : { error: windowsRenameError(code) }
     },
   }
 }
