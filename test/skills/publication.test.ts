@@ -18,6 +18,9 @@ import { homesSupport, skillsSupport } from '../support/index.ts'
 const { test, homeTest } = homesSupport
 const { fixture, localSkill, instructions, homeFixture, run } = skillsSupport
 
+// The release targets each bind a native no-replace rename.
+const nativePlatform = ['darwin', 'linux', 'win32'].includes(process.platform)
+
 test('skill updates stage inside skills and clean up after successful and failed publication', async () => {
   const cwd = fixture()
   const source = localSkill(cwd)
@@ -149,7 +152,7 @@ homeTest(
   },
 )
 
-test.skipIf(process.platform !== 'darwin')(
+test.skipIf(!nativePlatform)(
   'native no-replace skill publication keeps a late empty destination',
   async () => {
     const cwd = fixture()
@@ -180,7 +183,7 @@ test.skipIf(process.platform !== 'darwin')(
   },
 )
 
-test.skipIf(process.platform !== 'darwin')(
+test.skipIf(!nativePlatform)(
   'native backup restoration leaves a late destination and retains the backup',
   async () => {
     const cwd = fixture()

@@ -1,92 +1,66 @@
-import { renameSync } from 'node:fs'
-import { constants } from 'node:os'
-import { dlopen, read, type Pointer } from 'bun:ffi'
+import { lstatSync, renameSync } from 'node:fs'
+import {
+  type NativeRenames,
+  type RenameOutcome,
+  bindNativeRenames,
+} from './native-rename.ts'
 
-type NativeRename = (first: Buffer, second: Buffer, flag: number) => number
-let nativeRename: NativeRename | null | undefined
+let native: NativeRenames | null | undefined
 
-function bindRename(): NativeRename | null {
-  try {
-    if (process.platform === 'darwin') {
-      const { symbols } = dlopen('/usr/lib/libSystem.B.dylib', {
-        renamex_np: { args: ['ptr', 'ptr', 'u32'], returns: 'i32' },
-        __error: { args: [], returns: 'ptr' },
-      })
+function nativeRenames(): NativeRenames | null {
+  if (native === undefined) native = bindNativeRenames() ?? null
 
-      return (first, second, flag) =>
-        symbols.renamex_np(first, second, flag) === 0
-          ? 0
-          : read.i32(symbols.__error() as Pointer)
-    }
-
-    if (process.platform === 'linux') {
-      const { symbols } = dlopen('libc.so.6', {
-        renameat2: {
-          args: ['i32', 'ptr', 'i32', 'ptr', 'u32'],
-          returns: 'i32',
-        },
-        __errno_location: { args: [], returns: 'ptr' },
-      })
-
-      const atFdcwd = -100
-
-      return (first, second, flag) =>
-        symbols.renameat2(atFdcwd, first, atFdcwd, second, flag) === 0
-          ? 0
-          : read.i32(symbols.__errno_location() as Pointer)
-    }
-  } catch {
-    // The runtime or C library may not expose the platform’s flagged rename API.
-  }
-
-  return null
+  return native
 }
 
-function flaggedRename(
+// Whether this system offers an atomic rename that refuses an existing
+// destination. Doctor reports when it does not.
+export function atomicNoReplaceAvailable(): boolean {
+  return nativeRenames() !== null
+}
+
+function failure(
+  operation: string,
   first: string,
   second: string,
-  flag: number,
-  operation: string,
+  outcome: Exclude<RenameOutcome, 'renamed' | 'unsupported'>,
 ) {
-  if (nativeRename === undefined) nativeRename = bindRename()
-  if (!nativeRename) return false
-
-  const errno = nativeRename(
-    Buffer.from(first + '\0'),
-    Buffer.from(second + '\0'),
-    flag,
-  )
-
-  if (errno === 0) return true
-
-  const { ENOSYS, EINVAL, ENOTSUP, EOPNOTSUPP, EEXIST, ENOTEMPTY } =
-    constants.errno
-
-  if ([ENOSYS, EINVAL, ENOTSUP, EOPNOTSUPP].includes(errno)) return false
-  if (errno === EEXIST || errno === ENOTEMPTY)
-    throw new Error(
+  if (outcome === 'exists')
+    return new Error(
       `Skill destination ${second} already exists. Kept the existing destination.`,
     )
 
-  throw new Error(
-    `Cannot ${operation} skill directories ${first} and ${second} (errno ${errno}).`,
+  return new Error(
+    `Cannot ${operation} skill directories ${first} and ${second} (${outcome.error}).`,
   )
 }
 
+// Swaps two directories atomically. Returns false where the platform or file
+// system cannot, and the caller then uses its journaled two-step swap.
 export function exchangeDirectories(first: string, second: string): boolean {
-  return flaggedRename(
-    first,
-    second,
-    2 /* RENAME_SWAP / RENAME_EXCHANGE */,
-    'exchange',
-  )
+  const outcome = nativeRenames()?.exchange?.(first, second) ?? 'unsupported'
+
+  if (outcome === 'renamed') return true
+  if (outcome === 'unsupported') return false
+
+  throw failure('exchange', first, second, outcome)
 }
 
 export function renameDirectoryNoReplace(first: string, second: string): void {
-  const flag =
-    process.platform === 'darwin'
-      ? 4 /* RENAME_EXCL */
-      : 1 /* RENAME_NOREPLACE */
+  const outcome = nativeRenames()?.noReplace(first, second) ?? 'unsupported'
 
-  if (!flaggedRename(first, second, flag, 'rename')) renameSync(first, second)
+  if (outcome === 'renamed') return
+  if (outcome === 'unsupported') return checkedRename(first, second)
+
+  throw failure('rename', first, second, outcome)
+}
+
+// Without an atomic no-replace rename, Atlas checks the destination first. A
+// destination created after the check survives unless it is an empty folder,
+// because rename refuses to replace a file or a folder with content.
+function checkedRename(first: string, second: string) {
+  if (lstatSync(second, { throwIfNoEntry: false }))
+    throw failure('rename', first, second, 'exists')
+
+  renameSync(first, second)
 }

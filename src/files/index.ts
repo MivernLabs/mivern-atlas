@@ -36,6 +36,7 @@ export {
   hostWritePath,
 } from './destinations.ts'
 export {
+  atomicNoReplaceAvailable,
   exchangeDirectories,
   renameDirectoryNoReplace,
 } from './directory-exchange.ts'
