@@ -1,6 +1,7 @@
 import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { version } from '../../package.json'
+import { sha256File } from './checksum'
 import {
   binaryName,
   npmOs,
@@ -20,13 +21,11 @@ const metadata = {
   publishConfig: { registry: 'https://npm.pkg.github.com' },
 }
 
-export function generatePackages(
+export async function generatePackages(
   binaries: string,
   selected: readonly ReleaseTarget[],
-): string[] {
-  const output = 'dist/npm'
-  const platformDirectories = []
-
+  output: string,
+): Promise<void> {
   for (const target of selected) {
     const name = `atlas-${targetName(target)}`
     const directory = join(output, name)
@@ -41,23 +40,24 @@ export function generatePackages(
       os: [npmOs(target)],
       cpu: [target.cpu],
       libc: target.libc ? [target.libc] : undefined,
-      files: [binary],
+      files: [binary, 'LICENSE'],
+      atlasBinarySha256: await sha256File(join(directory, binary)),
     })
-
-    platformDirectories.push(directory)
   }
 
   const main = join(output, 'atlas')
   const launcher = 'atlas.mjs'
+  const launcherFiles = [launcher, 'libc.mjs']
   mkdirSync(main, { recursive: true })
-  copyFileSync(join(import.meta.dir, launcher), join(main, launcher))
+  for (const file of launcherFiles)
+    copyFileSync(join(import.meta.dir, file), join(main, file))
   chmodSync(join(main, launcher), 0o755)
 
   writeManifest(main, {
     name: packageName,
     bin: { atlas: launcher, 'mivern-atlas': launcher },
     engines: { node: '>=22' },
-    files: [launcher],
+    files: [...launcherFiles, 'LICENSE'],
     optionalDependencies: Object.fromEntries(
       targets.map((target) => [
         `${packageName}-${targetName(target)}`,
@@ -65,14 +65,17 @@ export function generatePackages(
       ]),
     ),
   })
-
-  return [...platformDirectories, main]
 }
 
 function writeManifest(
   directory: string,
   fields: Record<string, unknown>,
 ): void {
+  copyFileSync(
+    join(import.meta.dir, '../../LICENSE'),
+    join(directory, 'LICENSE'),
+  )
+
   writeFileSync(
     join(directory, 'package.json'),
     JSON.stringify({ ...metadata, ...fields }, null, 2) + '\n',

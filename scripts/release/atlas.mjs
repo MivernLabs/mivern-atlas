@@ -2,26 +2,39 @@
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { constants } from 'node:os'
+import { linuxLibc } from './libc.mjs'
 
 const resolvePackage = createRequire(import.meta.url).resolve
 
-function launch() {
-  const { platform, arch, report } = process
-  const os = platform === 'win32' ? 'windows' : platform
-
-  const musl =
-    platform === 'linux' && !report.getReport().header.glibcVersionRuntime
-
-  const target = `${os}-${arch}${musl ? '-musl' : ''}`
-  const expected = `@mivernlabs/atlas-${target}`
-  const binary = `atlas-${target}${platform === 'win32' ? '.exe' : ''}`
-  let path
-
+function findBinary(target, extension) {
   try {
-    path = resolvePackage(`${expected}/${binary}`)
-  } catch {
+    return resolvePackage(
+      `@mivernlabs/atlas-${target}/atlas-${target}${extension}`,
+    )
+  } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error
+
+    return undefined
+  }
+}
+
+function launch() {
+  const { platform, arch } = process
+  const os = platform === 'win32' ? 'windows' : platform
+  const base = `${os}-${arch}`
+  const extension = platform === 'win32' ? '.exe' : ''
+  const musl = platform === 'linux' && linuxLibc() === 'musl'
+  const target = musl ? `${base}-musl` : base
+  const expected = `@mivernlabs/atlas-${target}`
+  const alternate = musl ? base : `${base}-musl`
+
+  const path =
+    findBinary(target, extension) ??
+    (platform === 'linux' ? findBinary(alternate, extension) : undefined)
+
+  if (!path) {
     process.stderr.write(
-      `Atlas could not find ${expected} for ${target}. Install Atlas with optional dependencies enabled on a supported platform.\n`,
+      `Atlas could not find ${expected}. npm silently skips optional dependencies when it cannot access the registry. Set @mivernlabs:registry=https://npm.pkg.github.com in .npmrc, authenticate with a token that has read:packages access, and reinstall with optional dependencies enabled.\n`,
     )
 
     process.exitCode = 1
@@ -30,11 +43,11 @@ function launch() {
   }
 
   const child = spawn(path, process.argv.slice(2), { stdio: 'inherit' })
+  const signals = platform === 'win32' ? [] : ['SIGTERM', 'SIGHUP']
 
-  const signals =
-    platform === 'win32'
-      ? ['SIGINT', 'SIGBREAK']
-      : ['SIGINT', 'SIGTERM', 'SIGHUP']
+  // A terminal sends Ctrl+C to the child and launcher in the same process group.
+  const ignoreInterrupt = () => {}
+  process.on('SIGINT', ignoreInterrupt)
 
   function forward(signal) {
     if (child.pid) child.kill(signal)
@@ -43,15 +56,14 @@ function launch() {
   for (const signal of signals) process.on(signal, forward)
 
   function stopForwarding() {
+    process.removeListener('SIGINT', ignoreInterrupt)
     for (const signal of signals) process.removeListener(signal, forward)
   }
 
   child.once('error', (error) => {
     stopForwarding()
 
-    process.stderr.write(
-      `Atlas could not start ${expected}. ${error.message}\n`,
-    )
+    process.stderr.write(`Atlas could not start ${path}. ${error.message}\n`)
 
     process.exitCode = 1
   })

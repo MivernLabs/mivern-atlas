@@ -5,8 +5,15 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
+
+env:
+  RELEASE_NODE_VERSION: '22.22.0'
 
 jobs:
   plan:
@@ -20,6 +27,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0 # Fetch origin/main for the tag ancestry check.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -28,6 +36,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-notes
+          overwrite: true
           path: dist/release-notes.md
           if-no-files-found: error
 
@@ -55,25 +64,33 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: ${{ !matrix.musl }}
+        with:
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
       - name: Compile binary
         shell: bash
         run: bun scripts/release/build.ts "$TARGET"
       - name: Smoke-test binary
         if: ${{ !matrix.musl }}
         shell: bash
-        run: node scripts/release/smoke.mjs "dist/release/$BINARY" "$VERSION"
+        run: |
+          node scripts/release/smoke.mjs "dist/release/$BINARY" "$VERSION"
+          node scripts/release/install-check.mjs dist/npm "$TARGET" "$VERSION"
       - name: Smoke-test binary on Alpine
         if: ${{ matrix.musl }}
         shell: bash
         run: |
           docker run --rm --network none \
-            -v "$PWD/dist/release:/release:ro" \
-            -v "$PWD/scripts/release/smoke.mjs:/smoke.mjs:ro" \
+            -v "$PWD/dist:/dist:ro" \
+            -v "$PWD/scripts/release:/scripts:ro" \
             node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a \
-            node /smoke.mjs "/release/$BINARY" "$VERSION"
+            sh -ec 'node /scripts/smoke.mjs "/dist/release/$1" "$2"; node /scripts/install-check.mjs /dist/npm "$3" "$2"' \
+            atlas-smoke "$BINARY" "$VERSION" "$TARGET"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: binary-${{ matrix.name }}
+          overwrite: true
           path: dist/release/${{ matrix.binary }}
           if-no-files-found: error
           compression-level: 0
@@ -95,97 +112,114 @@ jobs:
           pattern: binary-*
           path: dist/release
           merge-multiple: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
       - run: bun scripts/release/prepare.ts
-      - name: Pack tarballs
+      - name: Pack and verify release assets
         run: |
-          mkdir -p dist/tarballs
-          npm pack --pack-destination dist/tarballs ./dist/npm/*
+          npm pack --pack-destination dist/release ./dist/npm/*
+          cp LICENSE dist/release/
+          (
+            cd dist/release
+            sha256sum --check SHA256SUMS
+            printf '%s\n' "$GITHUB_SHA" > BUILD_COMMIT
+            sha256sum -- BUILD_COMMIT LICENSE SHA256SUMS atlas-* *.tgz > RELEASE_ASSET_SHA256SUMS
+          )
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: npm-packages
+          name: release-assets
           overwrite: true
-          path: dist/tarballs/*.tgz
+          path: dist/release/*
           if-no-files-found: error
           compression-level: 0
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: release-checksums
-          overwrite: true
-          path: dist/release/SHA256SUMS
-          if-no-files-found: error
 
-  publish:
-    name: Publish to GitHub Packages
+  draft:
+    name: Save verified assets on the draft release
     if: ${{ github.event_name == 'push' }}
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      packages: write
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: npm-packages
-          path: dist/tarballs
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '22'
-          registry-url: https://npm.pkg.github.com
-          scope: '@mivernlabs'
-      - name: Publish platform packages, then the launcher
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          publish() {
-            local tarball="$1" name version integrity existing
-            if npm publish "$tarball"; then
-              return
-            fi
-
-            name=$(tar -xOf "$tarball" package/package.json | jq -er .name)
-            version=$(tar -xOf "$tarball" package/package.json | jq -er .version)
-            integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
-            existing=$(npm view "$name@$version" dist.integrity)
-
-            if [[ "$existing" != "$integrity" ]]; then
-              return 1
-            fi
-
-            echo "$name@$version already has the same tarball."
-          }
-
-          for tarball in dist/tarballs/mivernlabs-atlas-[a-z]*.tgz; do
-            publish "$tarball"
-          done
-          publish dist/tarballs/mivernlabs-atlas-[0-9]*.tgz
-
-  release:
-    name: Create GitHub Release
-    needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: binary-*
-          path: dist/release
-          merge-multiple: true
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: release-checksums
+          name: release-assets
           path: dist/release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-notes
           path: dist
-      - name: Verify and upload release assets
+      - run: bash scripts/release/draft.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: draft-tarballs
+          overwrite: true
+          path: dist/draft/*.tgz
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Preflight and publish to GitHub Packages
+    needs: draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: draft-tarballs
+          path: dist/tarballs
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
+          registry-url: https://npm.pkg.github.com
+          scope: '@mivernlabs'
+      - name: Verify the tag still points to the built commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: |
-          (cd dist/release && sha256sum -c SHA256SUMS)
-          gh release create "$TAG" --verify-tag --notes-file dist/release-notes.md dist/release/*
+        run: bash scripts/release/verify-tag.sh
+      - name: Publish platform packages, then the launcher
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bun scripts/release/publish.ts
+
+  release:
+    name: Publish the draft release
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: |
+          bash scripts/release/verify-tag.sh
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          if [[ "$draft" == true ]]; then
+            gh release edit "$TAG" --draft=false
+          fi

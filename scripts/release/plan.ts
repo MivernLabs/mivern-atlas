@@ -1,26 +1,31 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { version } from '../../package.json'
+import { releaseNotes } from './changelog'
 import { binaryName, targetName, targets } from './targets'
+
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
+  throw new Error('Release versions must be plain X.Y.Z.')
 
 const tag = `v${version}`
 
-if (
-  process.env.GITHUB_EVENT_NAME === 'push' &&
-  process.env.GITHUB_REF !== `refs/tags/${tag}`
-) {
-  throw new Error(
-    `Expected tag ${tag} from package.json. Got ${process.env.GITHUB_REF}.`,
+if (process.env.GITHUB_EVENT_NAME === 'push') {
+  if (process.env.GITHUB_REF !== `refs/tags/${tag}`)
+    throw new Error(
+      `Expected tag ${tag} from package.json. Got ${process.env.GITHUB_REF}.`,
+    )
+
+  const ancestry = Bun.spawnSync(
+    ['git', 'merge-base', '--is-ancestor', 'HEAD', 'refs/remotes/origin/main'],
+    { stderr: 'inherit' },
   )
+
+  if (!ancestry.success)
+    throw new Error(
+      `The commit tagged ${tag} must be an ancestor of origin/main.`,
+    )
 }
 
-const changelog = readFileSync('CHANGELOG.md', 'utf8')
-const sections = changelog.split(/^## /m)
-
-const section = sections.find(
-  (entry) => entry.split(/\r?\n/, 1)[0] === `[${version}]`,
-)
-
-const notes = section?.split(/\r?\n/).slice(1).join('\n').trim()
+const notes = releaseNotes(readFileSync('CHANGELOG.md', 'utf8'), version)
 
 if (!notes)
   throw new Error(

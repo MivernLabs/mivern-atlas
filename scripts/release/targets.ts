@@ -20,6 +20,12 @@ export function targetName({ os, cpu, libc }: ReleaseTarget): string {
   return `${os}-${cpu}${libc === 'musl' ? '-musl' : ''}`
 }
 
+export function compileTarget(target: ReleaseTarget): string {
+  const variant = target.cpu === 'x64' ? '-baseline' : ''
+
+  return targetName(target) + variant
+}
+
 export function binaryName(target: ReleaseTarget): string {
   const extension = target.os === 'windows' ? '.exe' : ''
 

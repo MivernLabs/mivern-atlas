@@ -5,6 +5,22 @@ Atlas manages versioned agent guidance and skills for projects and personal prof
 See the [package manager roadmap](docs/roadmap.md) for declarative pack sources, user and project skill installation, distribution, and agent tooling.
 The [design handbook](docs/design/README.md) carries the reviewed decisions and examples from Mivern Playbook.
 
+## Install Atlas
+
+The npm launcher requires Node.js 22 or newer. The packages are private to the MivernLabs organization. Add these lines to your `.npmrc` and set `NODE_AUTH_TOKEN` to a token with `read:packages` and access to the packages.
+
+```ini
+@mivernlabs:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+```sh
+npm install -g @mivernlabs/atlas
+atlas --version
+```
+
+You can also download a standalone binary for your OS and architecture. Choose the musl build on Alpine Linux. Compare the download's SHA-256 digest with the matching entry in `SHA256SUMS` before running it. [GitHub Releases](https://github.com/MivernLabs/mivern-atlas/releases)
+
 ## Build and try it
 
 Build with Bun 1.4.5, the version pinned in `package.json`.
