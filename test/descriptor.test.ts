@@ -1,53 +1,101 @@
-import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { resolvePack } from "../src/catalog.ts";
-import { materializeDescriptor, parseDescriptor } from "../src/descriptor.ts";
+import { readFileSync } from 'node:fs'
+import { expect, test } from 'bun:test'
+import { resolvePack } from '../src/catalog.ts'
+import { materializeDescriptor, parseDescriptor } from '../src/descriptor.ts'
 
 const example = {
   schema: 1,
-  name: "review",
-  version: "1.2.0",
+  name: 'review',
+  version: '1.2.0',
   resources: [
-    { kind: "instructions", path: "1.2.0/rules.md" },
-    { kind: "skill", path: "1.2.0/skills/review" },
-    { kind: "instructions", path: "1.2.0/checks.md" },
+    { kind: 'instructions', path: '1.2.0/rules.md' },
+    { kind: 'skill', path: '1.2.0/skills/review' },
+    { kind: 'instructions', path: '1.2.0/checks.md' },
   ],
-};
+}
 
-test("materializes declarative instructions in order and leaves skill resources for host installation", () => {
-  const descriptor = parseDescriptor(JSON.stringify(example), "review/1.2.0.json");
-  const reads: string[] = [];
+test('materializes declarative instructions in order and leaves skill resources for host installation', () => {
+  const descriptor = parseDescriptor(
+    JSON.stringify(example),
+    'review/1.2.0.json',
+  )
+  const reads: string[] = []
   const pack = materializeDescriptor(descriptor, (path) => {
-    reads.push(path);
-    return path === "1.2.0/rules.md" ? "# Review" : "# Checks";
-  });
-  expect(reads).toEqual(["1.2.0/rules.md", "1.2.0/checks.md"]);
-  expect(pack).toEqual({ name: "review", version: "1.2.0", markdown: "# Review\n\n# Checks" });
-  expect(descriptor.resources[1]).toEqual({ kind: "skill", path: "1.2.0/skills/review" });
-});
+    reads.push(path)
+    return path === '1.2.0/rules.md' ? '# Review' : '# Checks'
+  })
+  expect(reads).toEqual(['1.2.0/rules.md', '1.2.0/checks.md'])
+  expect(pack).toEqual({
+    name: 'review',
+    version: '1.2.0',
+    markdown: '# Review\n\n# Checks',
+  })
+  expect(descriptor.resources[1]).toEqual({
+    kind: 'skill',
+    path: '1.2.0/skills/review',
+  })
+})
 
-test("rejects resource paths that could address a different file on a supported platform", () => {
-  for (const path of ["../rules.md", "rules/../checks.md", "/rules.md", "C:/rules.md", "rules\\checks.md",
-    "rules//checks.md", "rules/./checks.md", "NUL.md", "rules /checks.md", "rules/%2e%2e/checks.md", "rules.txt"]) {
-    expect(() => parseDescriptor(
-      JSON.stringify({ ...example, resources: [{ kind: "instructions", path }] }),
-      "review/1.2.0.json",
-    )).toThrow("safe relative path");
+test('rejects resource paths that could address a different file on a supported platform', () => {
+  for (const path of [
+    '../rules.md',
+    'rules/../checks.md',
+    '/rules.md',
+    'C:/rules.md',
+    'rules\\checks.md',
+    'rules//checks.md',
+    'rules/./checks.md',
+    'NUL.md',
+    'rules /checks.md',
+    'rules/%2e%2e/checks.md',
+    'rules.txt',
+  ]) {
+    expect(() =>
+      parseDescriptor(
+        JSON.stringify({
+          ...example,
+          resources: [{ kind: 'instructions', path }],
+        }),
+        'review/1.2.0.json',
+      ),
+    ).toThrow('safe relative path')
   }
-});
+})
 
-test("rejects unsupported schema, version ranges, and case-folded path collisions", () => {
-  expect(() => parseDescriptor(JSON.stringify({ ...example, schema: 2 }), "v2.json")).toThrow("schema 1");
-  expect(() => parseDescriptor(JSON.stringify({ ...example, version: "^1.2.0" }), "range.json")).toThrow("exact stable version");
-  expect(() => parseDescriptor(JSON.stringify({
-    ...example,
-    resources: [{ kind: "instructions", path: "rules.md" }, { kind: "instructions", path: "Rules.md" }],
-  }), "duplicate.json")).toThrow("Duplicate resource path");
-});
+test('rejects unsupported schema, version ranges, and case-folded path collisions', () => {
+  expect(() =>
+    parseDescriptor(JSON.stringify({ ...example, schema: 2 }), 'v2.json'),
+  ).toThrow('schema 1')
+  expect(() =>
+    parseDescriptor(
+      JSON.stringify({ ...example, version: '^1.2.0' }),
+      'range.json',
+    ),
+  ).toThrow('exact stable version')
+  expect(() =>
+    parseDescriptor(
+      JSON.stringify({
+        ...example,
+        resources: [
+          { kind: 'instructions', path: 'rules.md' },
+          { kind: 'instructions', path: 'Rules.md' },
+        ],
+      }),
+      'duplicate.json',
+    ),
+  ).toThrow('Duplicate resource path')
+})
 
-test("bundled declarative packs preserve the previous version and instruction text", () => {
-  for (const name of ["core", "react"]) {
-    const original = readFileSync(new URL(`../packs/${name}/1.0.0.md`, import.meta.url), "utf8");
-    expect(resolvePack(name, "1.0.0")).toEqual({ name, version: "1.0.0", markdown: original });
+test('bundled declarative packs preserve the previous version and instruction text', () => {
+  for (const name of ['core', 'react']) {
+    const original = readFileSync(
+      new URL(`../packs/${name}/1.0.0.md`, import.meta.url),
+      'utf8',
+    )
+    expect(resolvePack(name, '1.0.0')).toEqual({
+      name,
+      version: '1.0.0',
+      markdown: original,
+    })
   }
-});
+})

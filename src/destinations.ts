@@ -1,111 +1,186 @@
-import { join, relative, sep } from "node:path";
-import { readBytes, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
-import { inside, tryPhysicalPath, type PathValue } from "./paths.ts";
+import { join, relative, sep } from 'node:path'
+import {
+  readBytes,
+  replaceFile,
+  stat,
+  UnsafeDestination,
+  writePath,
+} from './files.ts'
+import { inside, tryPhysicalPath, type PathValue } from './paths.ts'
 
-const machineEntries = ["cache/", "skill-cache/", ".write-lock/", ".skill-write-lock/", ".atlas-write-*/", "skill-transactions/", "skill-installs.json", "scope-installs.json"];
+const machineEntries = [
+  'cache/',
+  'skill-cache/',
+  '.write-lock/',
+  '.skill-write-lock/',
+  '.atlas-write-*/',
+  'skill-transactions/',
+  'skill-installs.json',
+  'scope-installs.json',
+]
 
 export function atlasDirectory(root: string) {
-  const directory = join(root, ".atlas");
-  const info = stat(directory);
+  const directory = join(root, '.atlas')
+  const info = stat(directory)
   if (info && !info.isDirectory()) {
-    const reason = info.isSymbolicLink() ? " (found a symlink)" : "";
-    throw new UnsafeDestination(`Atlas state ${directory} must be a real directory${reason}.`);
+    const reason = info.isSymbolicLink() ? ' (found a symlink)' : ''
+    throw new UnsafeDestination(
+      `Atlas state ${directory} must be a real directory${reason}.`,
+    )
   }
-  return directory;
+  return directory
 }
 
 export function validateAtlasState(root: string, user: boolean) {
-  const directory = atlasDirectory(root);
-  const entries = user ? [...stateFiles, ...machineEntries] : machineEntries;
-  for (const entry of [".gitignore", ...entries.filter((name) => !name.includes("*"))]) {
-    const path = join(directory, entry.replace(/\/$/, ""));
+  const directory = atlasDirectory(root)
+  const entries = user ? [...stateFiles, ...machineEntries] : machineEntries
+  for (const entry of [
+    '.gitignore',
+    ...entries.filter((name) => !name.includes('*')),
+  ]) {
+    const path = join(directory, entry.replace(/\/$/, ''))
     // State names cannot alias a rule, another state file, or a host destination.
     if (stat(path)?.isSymbolicLink()) {
-      throw new UnsafeDestination(`Atlas state ${path} uses a symlink. Replace it with its own file or directory before running Atlas.`);
+      throw new UnsafeDestination(
+        `Atlas state ${path} uses a symlink. Replace it with its own file or directory before running Atlas.`,
+      )
     }
-    writePath(root, path, user);
+    writePath(root, path, user)
   }
 }
 
 export function planStateIgnore(root: string, user: boolean) {
-  const path = join(atlasDirectory(root), ".gitignore");
-  const current = readBytes(path);
-  const lines = new Set(current?.toString("utf8").split(/\r?\n/));
-  const missing = machineEntries.map((entry) => `/${entry}`).filter((line) => !lines.has(line));
-  if (missing.length === 0) return;
-  const separator = current?.length && current.at(-1) !== 10 ? "\n" : "";
-  const next = Buffer.concat([current ?? Buffer.alloc(0), Buffer.from(separator + missing.join("\n") + "\n")]);
+  const path = join(atlasDirectory(root), '.gitignore')
+  const current = readBytes(path)
+  const lines = new Set(current?.toString('utf8').split(/\r?\n/))
+  const missing = machineEntries
+    .map((entry) => `/${entry}`)
+    .filter((line) => !lines.has(line))
+  if (missing.length === 0) return
+  const separator = current?.length && current.at(-1) !== 10 ? '\n' : ''
+  const next = Buffer.concat([
+    current ?? Buffer.alloc(0),
+    Buffer.from(separator + missing.join('\n') + '\n'),
+  ])
   return () => {
-    validateAtlasState(root, user);
+    validateAtlasState(root, user)
     replaceFile(path, next, () => {
-      validateAtlasState(root, user);
-      const latest = readBytes(path);
-      if (current === undefined ? latest !== undefined : !latest?.equals(current)) {
-        throw new Error(`${path} changed during sync. Rerun the command.`);
+      validateAtlasState(root, user)
+      const latest = readBytes(path)
+      if (
+        current === undefined ? latest !== undefined : !latest?.equals(current)
+      ) {
+        throw new Error(`${path} changed during sync. Rerun the command.`)
       }
-    });
-  };
+    })
+  }
 }
 
-const stateFiles = ["atlas.json", "atlas.lock.json", "atlas.skills.json", "atlas.skills.lock.json"];
-const reservedFiles = [".rules", ".cursorrules", ".clinerules", ".github/copilot-instructions.md"];
+const stateFiles = [
+  'atlas.json',
+  'atlas.lock.json',
+  'atlas.skills.json',
+  'atlas.skills.lock.json',
+]
+const reservedFiles = [
+  '.rules',
+  '.cursorrules',
+  '.clinerules',
+  '.github/copilot-instructions.md',
+]
 
 function pathKey(path: string) {
-  return process.platform === "darwin" || process.platform === "win32" ? path.toLowerCase() : path;
+  return process.platform === 'darwin' || process.platform === 'win32'
+    ? path.toLowerCase()
+    : path
 }
 
 function overlaps(first: string, second: string) {
-  return inside(pathKey(first), pathKey(second)) || inside(pathKey(second), pathKey(first));
+  return (
+    inside(pathKey(first), pathKey(second)) ||
+    inside(pathKey(second), pathKey(first))
+  )
 }
 
 export class DestinationPlan {
-  readonly #state: string[];
-  readonly #paths: string[] = [];
+  readonly #state: string[]
+  readonly #paths: string[] = []
 
   constructor(root: string | PathValue) {
-    const roots = typeof root === "string" ? [root] : [...new Set([root.written, root.resolved])];
+    const roots =
+      typeof root === 'string'
+        ? [root]
+        : [...new Set([root.written, root.resolved])]
     const configured = roots.flatMap((base) => {
-      const atlas = join(base, ".atlas");
-      return [atlas, ...[base, atlas].flatMap((folder) => stateFiles.map((name) => join(folder, name)))];
-    });
+      const atlas = join(base, '.atlas')
+      return [
+        atlas,
+        ...[base, atlas].flatMap((folder) =>
+          stateFiles.map((name) => join(folder, name)),
+        ),
+      ]
+    })
     this.#state = configured.flatMap((path) => {
-      const physical = tryPhysicalPath(path);
-      return physical === undefined ? [path] : [path, physical];
-    });
+      const physical = tryPhysicalPath(path)
+      return physical === undefined ? [path] : [path, physical]
+    })
   }
 
   add(requested: string, destination: string) {
-    if (this.#state.some((path) => overlaps(path, destination) || overlaps(path, requested))) {
-      throw new UnsafeDestination(`Destination ${requested} -> ${destination} overlaps Atlas state. Give the host its own path.`);
+    if (
+      this.#state.some(
+        (path) => overlaps(path, destination) || overlaps(path, requested),
+      )
+    ) {
+      throw new UnsafeDestination(
+        `Destination ${requested} -> ${destination} overlaps Atlas state. Give the host its own path.`,
+      )
     }
     if (this.#paths.some((path) => overlaps(path, destination))) {
-      throw new UnsafeDestination(`Multiple planned destinations overlap at ${destination}. Give each host destination its own path.`);
+      throw new UnsafeDestination(
+        `Multiple planned destinations overlap at ${destination}. Give each host destination its own path.`,
+      )
     }
-    this.#paths.push(destination);
+    this.#paths.push(destination)
   }
 }
 
-export function hostWritePath(root: string | PathValue, requested: string, user: boolean, boundary: string | PathValue = root) {
-  const destination = writePath(boundary, requested, user);
+export function hostWritePath(
+  root: string | PathValue,
+  requested: string,
+  user: boolean,
+  boundary: string | PathValue = root,
+) {
+  const destination = writePath(boundary, requested, user)
   // Neither the spelled path nor the resolved one may pass through a reserved folder.
-  const paths = [requested, destination];
-  const roots = typeof root === "string" ? [root] : [root.written, root.resolved];
-  for (const agents of new Set(roots.map((base) => join(base, ".agents")))) {
-    if (!user || !stat(agents)?.isSymbolicLink()) continue;
+  const paths = [requested, destination]
+  const roots =
+    typeof root === 'string' ? [root] : [root.written, root.resolved]
+  for (const agents of new Set(roots.map((base) => join(base, '.agents')))) {
+    if (!user || !stat(agents)?.isSymbolicLink()) continue
     // A linked .agents folder hides its name from the resolved path, so spell that path through it.
-    const physical = tryPhysicalPath(agents);
-    if (physical !== undefined && inside(physical, destination)) paths.push(join(agents, relative(physical, destination)));
+    const physical = tryPhysicalPath(agents)
+    if (physical !== undefined && inside(physical, destination))
+      paths.push(join(agents, relative(physical, destination)))
   }
 
   for (const path of paths) {
-    const parts = path.toLowerCase().split(sep);
-    const normalized = parts.join("/");
-    const agentMarkdown = /\.md$/i.test(path) &&
-      parts.some((part, index) => part === ".agents" && parts[index + 1] !== "skills");
-    const reserved = reservedFiles.some((file) => normalized.includes(`/${file}/`) || normalized.endsWith(`/${file}`));
+    const parts = path.toLowerCase().split(sep)
+    const normalized = parts.join('/')
+    const agentMarkdown =
+      /\.md$/i.test(path) &&
+      parts.some(
+        (part, index) => part === '.agents' && parts[index + 1] !== 'skills',
+      )
+    const reserved = reservedFiles.some(
+      (file) =>
+        normalized.includes(`/${file}/`) || normalized.endsWith(`/${file}`),
+    )
     if (agentMarkdown || reserved) {
-      throw new UnsafeDestination(`Refusing reserved destination ${requested} -> ${destination}. Choose a path outside reserved host instruction locations and .agents/ outside skills/.`);
+      throw new UnsafeDestination(
+        `Refusing reserved destination ${requested} -> ${destination}. Choose a path outside reserved host instruction locations and .agents/ outside skills/.`,
+      )
     }
   }
-  return destination;
+  return destination
 }
