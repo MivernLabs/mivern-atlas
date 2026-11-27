@@ -14,7 +14,7 @@ import {
   fileIdentity,
   readOptional,
 } from '../files/index.ts'
-import { type Selection } from '../manifest/index.ts'
+import { type Selection, validateScopePath } from '../manifest/index.ts'
 import {
   type ProjectContext,
   destination,
@@ -25,7 +25,6 @@ import {
   manifestForWrite,
   readLock,
 } from './project.ts'
-import { validateScopePath } from './scope-path.ts'
 import { resolveSelections } from './selection.ts'
 import { writePlan, type FileWrite } from './write-plan.ts'
 import { hostDestination, claudeFiles } from './host-targets.ts'

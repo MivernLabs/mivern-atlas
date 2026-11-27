@@ -1,7 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { record } from '../json/index.ts'
 import { type HostId, isHostId } from '../hosts/index.ts'
-import { validateScopePath } from '../project/index.ts'
+import { validateScopePath } from './scope-path.ts'
 import {
   identifier,
   qualified,

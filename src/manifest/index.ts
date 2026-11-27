@@ -19,3 +19,4 @@ export {
 export { packRequest, isSourceAlias } from './pack-name.ts'
 export { type Selection, selectPack } from './select.ts'
 export { manifestRoutes, generatedAlias, planUpgrade } from './upgrade.ts'
+export { validateScopePath } from './scope-path.ts'
