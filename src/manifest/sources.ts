@@ -2,7 +2,7 @@ import { isAbsolute, win32, resolve, dirname, basename } from 'node:path'
 import { readFileSync, statSync, type Stats } from 'node:fs'
 import { record } from '../json/index.ts'
 import { type GithubSource } from '../github/index.ts'
-import { type PathValue, anchorRoute } from '../files/index.ts'
+import { portablePath, type PathValue, anchorRoute } from '../files/index.ts'
 import { parseDescriptor } from '../catalog/index.ts'
 
 // A schema 2 source can name one folder for guidance packs and another for
@@ -64,9 +64,15 @@ export function locateDirectPack(root: PathValue, path: string, cwd: string) {
   const file = resolve(cwd, path)
 
   if (!sourceStat(file)?.isFile())
-    throw new Error(`Pack descriptor "${path}" must be a regular file.`)
+    throw new Error(
+      `Pack descriptor "${portablePath(path)}" must be a regular file.`,
+    )
 
-  const descriptor = parseDescriptor(readFileSync(file, 'utf8'), path)
+  const descriptor = parseDescriptor(
+    readFileSync(file, 'utf8'),
+    portablePath(path),
+  )
+
   const directory = dirname(file)
 
   if (

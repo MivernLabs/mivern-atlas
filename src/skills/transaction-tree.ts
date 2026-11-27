@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { stat, fileIdentity } from '../files/index.ts'
+import { portablePath, stat, fileIdentity } from '../files/index.ts'
 import { maxFiles, maxBytes, statePath } from './state/index.ts'
 
 type TreeEntry = {
@@ -23,7 +23,7 @@ export function snapshot(path: string): Tree {
 
     if (!info || (!info.isDirectory() && (!info.isFile() || info.nlink > 1))) {
       throw new Error(
-        `Unexpected entry ${file} in skill transaction. Inspect it before running Atlas.`,
+        `Unexpected entry ${portablePath(file)} in skill transaction. Inspect it before running Atlas.`,
       )
     }
 
@@ -40,7 +40,7 @@ export function snapshot(path: string): Tree {
       (++files > maxFiles + 1 || (bytes += info.size) > maxBytes + 4096)
     ) {
       throw new Error(
-        `Unexpected size of skill transaction at ${path}. Inspect it before running Atlas.`,
+        `Unexpected size of skill transaction at ${portablePath(path)}. Inspect it before running Atlas.`,
       )
     }
 
@@ -98,7 +98,7 @@ export function removeTree(path: string, tree: Tree): void {
             entry.digest))
     )
       throw new Error(
-        `Skill transaction entry ${file} changed. Inspect it for manual recovery.`,
+        `Skill transaction entry ${portablePath(file)} changed. Inspect it for manual recovery.`,
       )
     if (entry.digest === undefined) rmdirSync(file)
     else rmSync(file)

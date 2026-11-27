@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import {
+  portablePath,
   type PathValue,
   readOptional,
   UnsafeDestination,
@@ -185,13 +186,13 @@ export function planRetirement(options: {
 
 export function obsoleteMessage(copy: ObsoleteCopy, dryRun: boolean): string {
   if (copy.skip)
-    return `Left recorded skill copy at ${copy.destination} because ${copy.skip}.`
+    return `Left recorded skill copy at ${portablePath(copy.destination)} because ${copy.skip}.`
   if (!copy.removable)
-    return `Left obsolete skill copy at ${copy.destination} because it has local edits or its ownership could not be verified.`
+    return `Left obsolete skill copy at ${portablePath(copy.destination)} because it has local edits or its ownership could not be verified.`
 
   return dryRun
-    ? `Would remove obsolete skill copy ${copy.destination}`
-    : `Removed obsolete skill copy at ${copy.destination}.`
+    ? `Would remove obsolete skill copy ${portablePath(copy.destination)}`
+    : `Removed obsolete skill copy at ${portablePath(copy.destination)}.`
 }
 
 export function removeObsolete(

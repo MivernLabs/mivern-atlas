@@ -1,3 +1,4 @@
+import { portablePath } from '../files/index.ts'
 import { record } from '../json/index.ts'
 
 export type Pack = { name: string; version: string; markdown: string }
@@ -32,7 +33,9 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
   try {
     value = JSON.parse(raw)
   } catch {
-    throw new Error(`Invalid pack descriptor ${label}. Expected JSON.`)
+    throw new Error(
+      `Invalid pack descriptor ${portablePath(label)}. Expected JSON.`,
+    )
   }
 
   if (
@@ -47,7 +50,7 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
     value.resources.length === 0
   ) {
     throw new Error(
-      `Invalid pack descriptor ${label}. Expected schema 1, a lowercase pack name, an exact stable version and at least one resource.`,
+      `Invalid pack descriptor ${portablePath(label)}. Expected schema 1, a lowercase pack name, an exact stable version and at least one resource.`,
     )
   }
 
@@ -64,7 +67,7 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
       (resource.kind === 'instructions' && !resource.path.endsWith('.md'))
     ) {
       throw new Error(
-        `Invalid resource in pack descriptor ${label}. Use a safe relative path to an instructions Markdown file (.md) or skill directory.`,
+        `Invalid resource in pack descriptor ${portablePath(label)}. Use a safe relative path to an instructions Markdown file (.md) or skill directory.`,
       )
     }
 
@@ -72,7 +75,7 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
 
     if (paths.has(key)) {
       throw new Error(
-        `Duplicate resource path "${resource.path}" in pack descriptor ${label}.`,
+        `Duplicate resource path "${portablePath(resource.path)}" in pack descriptor ${portablePath(label)}.`,
       )
     }
 

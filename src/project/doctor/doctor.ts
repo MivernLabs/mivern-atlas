@@ -11,7 +11,7 @@ import { validateState, lockMessage, hasDirectory } from '../write-lock.ts'
 import { manifestLocation, readManifest } from '../manifest-file.ts'
 import { readLock } from '../lockfile.ts'
 import { errorMessage } from '../../errors/index.ts'
-import { stat } from '../../files/index.ts'
+import { portablePath, stat } from '../../files/index.ts'
 import { type Lockfile, serializeLockfile } from '../../lock/index.ts'
 import {
   type PackGroups,
@@ -140,7 +140,7 @@ export async function doctorProject(
         diagnostic(
           'info',
           location.label,
-          `Source ${alias} reads guidance packs from ${sourceDirectory(context, manifest, source.guidance)} and skills from ${sourceDirectory(context, manifest, source.skills)}.`,
+          `Source ${alias} reads guidance packs from ${portablePath(sourceDirectory(context, manifest, source.guidance))} and skills from ${portablePath(sourceDirectory(context, manifest, source.skills))}.`,
         ),
       )
     }

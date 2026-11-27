@@ -16,6 +16,7 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
+  portablePath,
   contains,
   inside,
   isUnresolvable,
@@ -42,7 +43,8 @@ export function readBytes(path: string): Buffer | undefined {
   const entry = stat(path)
 
   if (!entry) return undefined
-  if (!entry.isFile()) throw new Error(`Expected a regular file at ${path}.`)
+  if (!entry.isFile())
+    throw new Error(`Expected a regular file at ${portablePath(path)}.`)
 
   return readFileSync(path)
 }
@@ -66,7 +68,7 @@ export function writePath(
 
     if (base === undefined)
       throw new UnsafeDestination(
-        `Project destination ${path} is outside the project.`,
+        `Project destination ${portablePath(path)} is outside the project.`,
       )
 
     let current = base
@@ -76,7 +78,7 @@ export function writePath(
 
       if (stat(current)?.isSymbolicLink()) {
         throw new UnsafeDestination(
-          `Project destination ${path} uses symlink ${current}. Replace the link before running Atlas.`,
+          `Project destination ${portablePath(path)} uses symlink ${portablePath(current)}. Replace the link before running Atlas.`,
         )
       }
     }
@@ -94,11 +96,11 @@ export function writePath(
     if (!isUnresolvable(error)) throw error
 
     const link = leaf?.isSymbolicLink()
-      ? ` -> ${resolve(dirname(path), readlinkSync(path))}`
+      ? ` -> ${portablePath(resolve(dirname(path), readlinkSync(path)))}`
       : ''
 
     throw new UnsafeDestination(
-      `Cannot resolve ${path}${link}. Repair the linked destination before running Atlas.`,
+      `Cannot resolve ${portablePath(path)}${link}. Repair the linked destination before running Atlas.`,
       { cause: error },
     )
   }
@@ -108,7 +110,7 @@ export function writePath(
   // Both forms must stay in the home: the spelled path and the place it resolves to.
   if (!contains(home, { written: path, resolved: destination })) {
     throw new UnsafeDestination(
-      `Refusing to write ${path} -> ${destination} outside the home. Move the destination inside the home or replace the link.`,
+      `Refusing to write ${portablePath(path)} -> ${portablePath(destination)} outside the home. Move the destination inside the home or replace the link.`,
     )
   }
 
@@ -116,7 +118,7 @@ export function writePath(
 
   if (entry?.isFile() && entry.nlink > 1) {
     throw new UnsafeDestination(
-      `Refusing to write ${path}${destination === path ? '' : ` -> ${destination}`} because it has multiple hard links. Replace it with a standalone file.`,
+      `Refusing to write ${portablePath(path)}${destination === path ? '' : ` -> ${portablePath(destination)}`} because it has multiple hard links. Replace it with a standalone file.`,
     )
   }
 
@@ -215,7 +217,7 @@ function publishFile<T>(
           throw error
 
         throw new Error(
-          `Unexpected entries in temporary write directory ${temporary}. Inspect it for manual cleanup.`,
+          `Unexpected entries in temporary write directory ${portablePath(temporary)}. Inspect it for manual cleanup.`,
           { cause: error },
         )
       }

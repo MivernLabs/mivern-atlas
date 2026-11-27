@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { rmSync, existsSync, writeFileSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { homesSupport, schemaSupport } from '../support/index.ts'
+import { homesSupport, schemaSupport, shownPath } from '../support/index.ts'
 
 const { removeFixtures } = homesSupport
 
@@ -68,7 +68,7 @@ test('a 0.1.0 source that guidance and skills read from different folders upgrad
   expect(JSON.parse(doctor.stdout)).toContainEqual(
     expect.objectContaining({
       level: 'info',
-      message: `Source personal reads guidance packs from ${written} and skills from ${resolved}.`,
+      message: `Source personal reads guidance packs from ${shownPath(written)} and skills from ${shownPath(resolved)}.`,
     }),
   )
 

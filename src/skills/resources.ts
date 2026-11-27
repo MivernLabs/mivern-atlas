@@ -6,7 +6,7 @@ import {
   listGithubEntries,
   readGithubFile,
 } from '../github/index.ts'
-import { stat } from '../files/index.ts'
+import { portablePath, stat } from '../files/index.ts'
 import { isResourcePath } from '../catalog/index.ts'
 import {
   type SkillFile,
@@ -34,7 +34,7 @@ export function collectLocal(
 
     if (prefix && mode !== 'source' && entries.length === 0) {
       throw new UnsupportedSkillResource(
-        `Unexpected empty skill directory "${dir}".`,
+        `Unexpected empty skill directory "${portablePath(dir)}".`,
       )
     }
 
@@ -44,7 +44,9 @@ export function collectLocal(
       if (mode === 'installed' && path === marker) continue
 
       if (!isResourcePath(path) || path === marker || entry.name === '.git') {
-        throw new UnsupportedSkillResource(`Invalid skill resource "${path}".`)
+        throw new UnsupportedSkillResource(
+          `Invalid skill resource "${portablePath(path)}".`,
+        )
       }
 
       const location = join(dir, entry.name)
@@ -55,11 +57,11 @@ export function collectLocal(
 
         if (!info?.isFile())
           throw new UnsupportedSkillResource(
-            `Skill resource "${path}" must be a regular file. Links are unsupported.`,
+            `Skill resource "${portablePath(path)}" must be a regular file. Links are unsupported.`,
           )
         if (user && info.nlink > 1)
           throw new HardLinkedResource(
-            `Skill resource "${location}" has multiple hard links. Replace it with a standalone file.`,
+            `Skill resource "${portablePath(location)}" has multiple hard links. Replace it with a standalone file.`,
           )
 
         bytes += info.size
@@ -77,7 +79,9 @@ export function collectLocal(
   }
 
   if (!stat(directory)?.isDirectory())
-    throw new Error(`Skill directory "${directory}" must be a real directory.`)
+    throw new Error(
+      `Skill directory "${portablePath(directory)}" must be a real directory.`,
+    )
 
   visit(directory)
 

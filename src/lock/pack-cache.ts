@@ -15,6 +15,7 @@ import {
   renameSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { portablePath } from '../files/index.ts'
 import { record } from '../json/index.ts'
 import { type LockedPack, digestPattern } from './lockfile.ts'
 
@@ -67,7 +68,7 @@ function cacheDirectory(directory: string) {
 
   if (stats && !stats.isDirectory()) {
     throw new Error(
-      `The Atlas cache at ${directory} must be a real directory, not a symbolic link or file. Move it aside and rerun your command.`,
+      `The Atlas cache at ${portablePath(directory)} must be a real directory, not a symbolic link or file. Move it aside and rerun your command.`,
     )
   }
 
@@ -84,7 +85,7 @@ function readVerified(
 
   if (!stats) return undefined
 
-  const unexpected = `The cached file ${path} is not what its digest promises`
+  const unexpected = `The cached file ${portablePath(path)} is not what its digest promises`
 
   if (!stats.isFile())
     throw new Error(
@@ -179,7 +180,7 @@ export function planCachedPackRemoval(directory: string, pin: LockedPack) {
       current.birthtimeMs !== original.birthtimeMs
     ) {
       throw new Error(
-        `The cached pack at ${path} changed during removal. Rerun the command.`,
+        `The cached pack at ${portablePath(path)} changed during removal. Rerun the command.`,
       )
     }
 

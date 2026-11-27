@@ -1,6 +1,7 @@
 import { join, dirname, basename } from 'node:path'
 import { readdirSync, rmSync } from 'node:fs'
 import {
+  portablePath,
   type PathValue,
   atlasDirectory,
   writePath,
@@ -50,7 +51,7 @@ function transactionDirectory(root: PathValue) {
   writePath(root, path, false)
 
   if (stat(path) && !stat(path)?.isDirectory())
-    throw new Error(`${path} must be a real directory.`)
+    throw new Error(`${portablePath(path)} must be a real directory.`)
 
   return path
 }
@@ -98,7 +99,7 @@ export function readTransaction(file: string): SkillTransaction {
     )
   ) {
     throw new Error(
-      `Cannot verify skill transaction record ${file}. Inspect it before running Atlas.`,
+      `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
     )
   }
 
@@ -123,7 +124,7 @@ export function checkJournal(
 
   if (JSON.stringify(readTransaction(path)) !== JSON.stringify(transaction)) {
     throw new Error(
-      `Skill transaction ${record} changed. Inspect it before running Atlas.`,
+      `Skill transaction ${portablePath(record)} changed. Inspect it before running Atlas.`,
     )
   }
 

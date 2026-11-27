@@ -1,6 +1,7 @@
 import { join, dirname, basename } from 'node:path'
 import { readFileSync, realpathSync } from 'node:fs'
 import {
+  portablePath,
   type PathValue,
   writePath,
   stat,
@@ -55,7 +56,9 @@ function destinationBase(
   const entry = stat(destination)
 
   if (entry && !entry.isDirectory())
-    throw new Error(`Skill destination "${base}" must be a real directory.`)
+    throw new Error(
+      `Skill destination "${portablePath(base)}" must be a real directory.`,
+    )
 
   return destination
 }
@@ -90,7 +93,7 @@ export function planTarget(options: {
       } catch (error) {
         if (!(error instanceof UnsupportedSkillResource)) {
           throw new Error(
-            `Cannot check unmanaged skill "${target}": ${errorMessage(error)}`,
+            `Cannot check unmanaged skill "${portablePath(target)}": ${errorMessage(error)}`,
             { cause: error },
           )
         }
@@ -100,13 +103,13 @@ export function planTarget(options: {
     }
 
     throw new Error(
-      `An unmanaged skill exists at "${target}". Move it aside before installing with Atlas.`,
+      `An unmanaged skill exists at "${portablePath(target)}". Move it aside before installing with Atlas.`,
     )
   }
 
   if (user && ownership.nlink > 1)
     throw new Error(
-      `Skill ownership file at "${target}" has multiple hard links. Replace it with a standalone file.`,
+      `Skill ownership file at "${portablePath(target)}" has multiple hard links. Replace it with a standalone file.`,
     )
 
   const installed = JSON.parse(readFileSync(join(existing, marker), 'utf8'))
@@ -129,11 +132,13 @@ export function planTarget(options: {
       legacyCatalog !== skill.source &&
       (legacySource === undefined || installedSource !== legacySource))
   )
-    throw new Error(`"${target}" belongs to a different skill source.`)
+    throw new Error(
+      `"${portablePath(target)}" belongs to a different skill source.`,
+    )
 
   if (installed.sha256 !== digest(collectLocal(existing, 'installed', user))) {
     throw new Error(
-      `"${target}" has local edits. Back it up before reinstalling.`,
+      `"${portablePath(target)}" has local edits. Back it up before reinstalling.`,
     )
   }
 
@@ -193,7 +198,7 @@ export function relativePath(root: PathValue, path: string): string {
 
   if (!statePath(stored))
     throw new UnsafeDestination(
-      `Cannot record skill destination ${path} inside ${root.written}.`,
+      `Cannot record skill destination ${portablePath(path)} inside ${portablePath(root.written)}.`,
     )
 
   return stored
@@ -227,7 +232,7 @@ export function decodeRoute(
     !requestedBases(root, scope).includes(dirname(requested))
   ) {
     throw new Error(
-      `Invalid recorded path for skill "${name}": ${requested} -> ${destination}.`,
+      `Invalid recorded path for skill "${name}": ${portablePath(requested)} -> ${portablePath(destination)}.`,
     )
   }
 
@@ -245,7 +250,7 @@ export function skillRoute(
 
   if (stat(destination)?.isSymbolicLink()) {
     throw new UnsafeDestination(
-      `Skill destination "${requested}" must be a real directory. Replace the link before running Atlas.`,
+      `Skill destination "${portablePath(requested)}" must be a real directory. Replace the link before running Atlas.`,
     )
   }
 
@@ -266,13 +271,13 @@ export function checkSkillRoute(
       return
   } catch (error) {
     throw new Error(
-      `Skill destination "${route.requested}" changed during reconciliation. Rerun the command.`,
+      `Skill destination "${portablePath(route.requested)}" changed during reconciliation. Rerun the command.`,
       { cause: error },
     )
   }
 
   throw new Error(
-    `Skill destination "${route.requested}" changed during reconciliation. Rerun the command.`,
+    `Skill destination "${portablePath(route.requested)}" changed during reconciliation. Rerun the command.`,
   )
 }
 
@@ -292,7 +297,7 @@ export function skillDestination(
 
     if (resolved !== expected) {
       throw new UnsafeDestination(
-        `Skill resource ${requested} resolves to ${resolved} instead of ${expected}. Replace the link before running Atlas.`,
+        `Skill resource ${portablePath(requested)} resolves to ${portablePath(resolved)} instead of ${portablePath(expected)}. Replace the link before running Atlas.`,
       )
     }
   }

@@ -1,4 +1,5 @@
 import { lstatSync, renameSync } from 'node:fs'
+import { portablePath } from './paths.ts'
 import {
   type NativeRenames,
   type RenameOutcome,
@@ -27,11 +28,11 @@ function failure(
 ) {
   if (outcome === 'exists')
     return new Error(
-      `Skill destination ${second} already exists. Kept the existing destination.`,
+      `Skill destination ${portablePath(second)} already exists. Kept the existing destination.`,
     )
 
   return new Error(
-    `Cannot ${operation} skill directories ${first} and ${second} (${outcome.error}).`,
+    `Cannot ${operation} skill directories ${portablePath(first)} and ${portablePath(second)} (${outcome.error}).`,
   )
 }
 

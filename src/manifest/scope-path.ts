@@ -1,3 +1,4 @@
+import { portablePath } from '../files/index.ts'
 import { hosts, type RegisteredHost } from '../hosts/index.ts'
 
 const skillDirectories = [
@@ -40,7 +41,7 @@ export function validateScopePath(path: string): void {
     )
   ) {
     throw new Error(
-      `Invalid scope path ${JSON.stringify(path)}. Choose a directory outside host skill directories.`,
+      `Invalid scope path ${JSON.stringify(portablePath(path))}. Choose a directory outside host skill directories.`,
     )
   }
 
@@ -50,7 +51,7 @@ export function validateScopePath(path: string): void {
     /[\\\x00-\x1f\x7f\u2028\u2029]/.test(path)
   ) {
     throw new Error(
-      `Invalid scope path ${JSON.stringify(path)}. Use a normalized project-relative directory outside .atlas, .agents, .claude, .git and node_modules.`,
+      `Invalid scope path ${JSON.stringify(portablePath(path))}. Use a normalized project-relative directory outside .atlas, .agents, .claude, .git and node_modules.`,
     )
   }
 }

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
+  portablePath,
   type PathValue,
   type DestinationPlan,
   fileIdentity,
@@ -154,7 +155,7 @@ export function planInstall(options: {
 
     if (action === 'update' && !authorized) {
       throw new Error(
-        `Atlas did not record publishing or adopting ${route.destination}. Move the existing skill aside before installing this version.`,
+        `Atlas did not record publishing or adopting ${portablePath(route.destination)}. Move the existing skill aside before installing this version.`,
       )
     }
 

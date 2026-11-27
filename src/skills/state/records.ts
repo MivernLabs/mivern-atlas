@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync } from 'node:fs'
 import { isAbsolute, posix } from 'node:path'
+import { portablePath } from '../../files/index.ts'
 import { type HostId, type Scope, isHostId } from '../../hosts/index.ts'
 import { record } from '../../json/index.ts'
 import { guidanceDigest } from '../../lock/index.ts'
@@ -65,14 +66,15 @@ export function readMap<T>(
   const info = lstatSync(path, { throwIfNoEntry: false })
 
   if (!info) return {}
-  if (!info.isFile()) throw new Error(`${path} must be a regular file.`)
+  if (!info.isFile())
+    throw new Error(`${portablePath(path)} must be a regular file.`)
 
   let data: unknown
 
   try {
     data = JSON.parse(readFileSync(path, 'utf8'))
   } catch {
-    throw new Error(`${path} is not valid JSON.`)
+    throw new Error(`${portablePath(path)} is not valid JSON.`)
   }
 
   if (
@@ -81,14 +83,16 @@ export function readMap<T>(
     Object.keys(data).length !== 2 ||
     !record(data[key])
   ) {
-    throw new Error(`${path} must contain schema 1 and a ${key} object.`)
+    throw new Error(
+      `${portablePath(path)} must contain schema 1 and a ${key} object.`,
+    )
   }
 
   const pairs: [string, T][] = []
 
   for (const [name, item] of Object.entries(data[key])) {
     if (!skillName.test(name) || name.length > 64 || !validate(item))
-      throw new Error(`Invalid skill entry "${name}" in ${path}.`)
+      throw new Error(`Invalid skill entry "${name}" in ${portablePath(path)}.`)
 
     pairs.push([name, item])
   }

@@ -217,7 +217,7 @@ export function writePlan(
 
   if (manifestPath === lockPath)
     throw new Error(
-      `The manifest and guidance lock resolve to the same file at ${manifestPath}.`,
+      `The manifest and guidance lock resolve to the same file at ${portablePath(manifestPath)}.`,
     )
 
   const serialized = JSON.stringify(manifest, null, 2) + '\n'

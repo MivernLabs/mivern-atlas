@@ -1,6 +1,7 @@
 import { join, dirname, basename } from 'node:path'
 import { readdirSync, rmdirSync } from 'node:fs'
 import {
+  portablePath,
   type PathValue,
   type DestinationPlan,
   stat,
@@ -58,7 +59,7 @@ export function planRecovery(
 
     if (!transactionId.test(id))
       throw new Error(
-        `Invalid skill transaction name ${record}. Inspect it before running Atlas.`,
+        `Invalid skill transaction name ${portablePath(record)}. Inspect it before running Atlas.`,
       )
 
     const transaction = readTransaction(record)
@@ -70,7 +71,7 @@ export function planRecovery(
       join(root.resolved, transaction.backup) !== backup
     ) {
       throw new Error(
-        `Unexpected paths in skill transaction ${record}. Inspect it before running Atlas.`,
+        `Unexpected paths in skill transaction ${portablePath(record)}. Inspect it before running Atlas.`,
       )
     }
 
@@ -94,7 +95,7 @@ export function planRecovery(
       )
     ) {
       throw new Error(
-        `Multiple interrupted backups exist for ${route.destination}. Restore the intended copy before running Atlas.`,
+        `Multiple interrupted backups exist for ${portablePath(route.destination)}. Restore the intended copy before running Atlas.`,
       )
     }
 
@@ -109,15 +110,15 @@ export function recoveryMessage(
   dryRun: boolean,
 ): string {
   if (transaction.adoption) {
-    return `${dryRun ? 'Would verify' : 'Verified'} interrupted skill adoption at ${route.destination}. Rerun atlas skill add if the selection was not saved.`
+    return `${dryRun ? 'Would verify' : 'Verified'} interrupted skill adoption at ${portablePath(route.destination)}. Rerun atlas skill add if the selection was not saved.`
   }
 
   if (published)
-    return `${dryRun ? 'Would recover' : 'Recovered'} recorded skill publication at ${route.destination}.`
+    return `${dryRun ? 'Would recover' : 'Recovered'} recorded skill publication at ${portablePath(route.destination)}.`
 
   return backup
-    ? `${dryRun ? 'Would restore' : 'Restored'} interrupted skill backup to ${route.destination}.`
-    : `${dryRun ? 'Would clean' : 'Cleaned'} recorded skill staging at ${staging}.`
+    ? `${dryRun ? 'Would restore' : 'Restored'} interrupted skill backup to ${portablePath(route.destination)}.`
+    : `${dryRun ? 'Would clean' : 'Cleaned'} recorded skill staging at ${portablePath(staging)}.`
 }
 
 export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
@@ -126,7 +127,7 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
 
   const fail = () =>
     new Error(
-      `Unexpected or modified content in skill transaction ${record}. Inspect ${staging} and ${destination} for manual recovery.`,
+      `Unexpected or modified content in skill transaction ${portablePath(record)}. Inspect ${portablePath(staging)} and ${portablePath(destination)} for manual recovery.`,
     )
 
   if (transaction.adoption) {
@@ -235,7 +236,7 @@ export function cleanTransaction(
 
     if (stat(route.destination))
       throw new Error(
-        `${route.destination} appeared during skill recovery. Rerun the command.`,
+        `${portablePath(route.destination)} appeared during skill recovery. Rerun the command.`,
       )
 
     renameDirectoryNoReplace(verified.backup, route.destination)
@@ -249,7 +250,7 @@ export function cleanTransaction(
 
     if (fileIdentity(staging) !== transaction.identity) {
       throw new Error(
-        `Skill staging directory ${staging} changed. Inspect it for manual recovery.`,
+        `Skill staging directory ${portablePath(staging)} changed. Inspect it for manual recovery.`,
       )
     }
 

@@ -1,6 +1,7 @@
 import { renameSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+  portablePath,
   exchangeDirectories,
   type PathValue,
   renameDirectoryNoReplace,
@@ -102,7 +103,7 @@ export function applyInstall(options: {
             )))
       ) {
         throw new Error(
-          `Skill destination "${item.requested}" changed during installation. Rerun the command.`,
+          `Skill destination "${portablePath(item.requested)}" changed during installation. Rerun the command.`,
         )
       }
     }
@@ -135,7 +136,7 @@ export function applyInstall(options: {
       !createFile(record, JSON.stringify(transaction) + '\n')
     ) {
       throw new Error(
-        `Skill transaction path already exists at ${staging} or ${record}. Rerun the command.`,
+        `Skill transaction path already exists at ${portablePath(staging)} or ${portablePath(record)}. Rerun the command.`,
       )
     }
 
@@ -147,7 +148,7 @@ export function applyInstall(options: {
         !matchesTree(item.destination, transaction.adoption.tree)
       ) {
         throw new Error(
-          `Skill at ${item.requested} changed during adoption. Inspect ${record} before retrying.`,
+          `Skill at ${portablePath(item.requested)} changed during adoption. Inspect ${portablePath(record)} before retrying.`,
         )
       }
 
@@ -159,7 +160,7 @@ export function applyInstall(options: {
         !createFile(join(item.destination, marker), ownership)
       ) {
         throw new Error(
-          `Skill ownership at ${item.requested} changed during adoption. Inspect ${record} before retrying.`,
+          `Skill ownership at ${portablePath(item.requested)} changed during adoption. Inspect ${portablePath(record)} before retrying.`,
         )
       }
 
@@ -199,7 +200,7 @@ export function applyInstall(options: {
         readOptional(join(staged, marker)) !== ownership
       ) {
         throw new Error(
-          `Skill staging at ${staging} changed. Inspect ${record} before retrying.`,
+          `Skill staging at ${portablePath(staging)} changed. Inspect ${portablePath(record)} before retrying.`,
         )
       }
 
@@ -221,7 +222,7 @@ export function applyInstall(options: {
 
       if (!matchesTree(staged, transaction.publication.tree) || stat(backup)) {
         throw new Error(
-          `Skill staging at ${staging} changed during publication. Inspect its transaction before retrying.`,
+          `Skill staging at ${portablePath(staging)} changed during publication. Inspect its transaction before retrying.`,
         )
       }
 
@@ -246,7 +247,7 @@ export function applyInstall(options: {
       if (moved) {
         if (stat(item.destination)) {
           throw new Error(
-            `Skill destination ${item.destination} appeared during publication. Inspect the recorded backup at ${backup}.`,
+            `Skill destination ${portablePath(item.destination)} appeared during publication. Inspect the recorded backup at ${portablePath(backup)}.`,
           )
         }
 

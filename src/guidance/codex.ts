@@ -1,3 +1,4 @@
+import { portablePath } from '../files/index.ts'
 import { bomLength } from './sections.ts'
 
 export function codexConfig(raw: Buffer | undefined, file: string) {
@@ -11,7 +12,7 @@ export function codexConfig(raw: Buffer | undefined, file: string) {
     )
   } catch (error) {
     throw new Error(
-      `${file} is not valid UTF-8. Save it as UTF-8 before running Atlas.`,
+      `${portablePath(file)} is not valid UTF-8. Save it as UTF-8 before running Atlas.`,
       { cause: error },
     )
   }

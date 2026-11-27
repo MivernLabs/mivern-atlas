@@ -11,7 +11,7 @@ import {
   guidanceDigest,
   readCachedPack,
 } from '../lock/index.ts'
-import { type PathValue, anchorPath } from '../files/index.ts'
+import { portablePath, type PathValue, anchorPath } from '../files/index.ts'
 import { listGithubDirectory, readGithubText } from '../github/index.ts'
 import { type SourcePaths, isSplitSource, sourceStat } from './sources.ts'
 import { type Pin } from './parse.ts'
@@ -55,7 +55,7 @@ function readResource(directory: string, path: string) {
     !sourceStat(file)?.isFile()
   ) {
     throw new Error(
-      `Pack resource "${path}" must be a regular file inside its pack directory.`,
+      `Pack resource "${portablePath(path)}" must be a regular file inside its pack directory.`,
     )
   }
 
@@ -132,7 +132,7 @@ export async function selectPack(
 
     if (!sourceStat(directory)?.isDirectory()) {
       throw new Error(
-        `Cannot find a directory for local pack "${name}". Check sources.${alias} ("${source}") in atlas.json and ensure it contains a "${packName}" directory.`,
+        `Cannot find a directory for local pack "${name}". Check sources.${alias} ("${portablePath(source)}") in atlas.json and ensure it contains a "${packName}" directory.`,
       )
     }
 

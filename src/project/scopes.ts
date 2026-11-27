@@ -8,6 +8,7 @@ import {
   scopeClaudeBridge,
 } from '../guidance/index.ts'
 import {
+  portablePath,
   stat,
   type DestinationPlan,
   readBytes,
@@ -240,11 +241,13 @@ export function planScopeRemoval(
 }
 
 export function readScopeReceipts(path?: string): ScopeReceipts {
-  const raw = path === undefined ? undefined : readOptional(path)
+  if (path === undefined) return Object.create(null)
+
+  const raw = readOptional(path)
   const parsed = raw === undefined ? {} : JSON.parse(raw)
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-    throw new Error(`Invalid scope ownership records in ${path}.`)
+    throw new Error(`Invalid scope ownership records in ${portablePath(path)}.`)
 
   for (const receipt of Object.values(parsed) as ScopeReceipt[]) {
     if (
@@ -252,7 +255,9 @@ export function readScopeReceipts(path?: string): ScopeReceipts {
       !/^[a-f0-9]{64}$/.test(receipt.identity) ||
       typeof receipt.created !== 'boolean'
     ) {
-      throw new Error(`Invalid scope ownership record in ${path}.`)
+      throw new Error(
+        `Invalid scope ownership record in ${portablePath(path)}.`,
+      )
     }
 
     const { insertion } = receipt
@@ -264,7 +269,9 @@ export function readScopeReceipts(path?: string): ScopeReceipts {
         !/^(?:\r?\n){0,2}$/.test(insertion.gap) ||
         !/^(?:\r?\n)$/.test(insertion.newline))
     ) {
-      throw new Error(`Invalid scope insertion record in ${path}.`)
+      throw new Error(
+        `Invalid scope insertion record in ${portablePath(path)}.`,
+      )
     }
   }
 

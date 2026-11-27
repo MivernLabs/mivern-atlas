@@ -1,6 +1,7 @@
 import { join, isAbsolute, dirname } from 'node:path'
 import { mkdirSync, lstatSync, rmdirSync, writeFileSync } from 'node:fs'
 import {
+  portablePath,
   readOptional,
   replaceFile,
   type PathValue,
@@ -87,7 +88,7 @@ export class SkillState {
 
     if (manifest === lock)
       throw new Error(
-        `The skill manifest and lock resolve to the same file at ${manifest}.`,
+        `The skill manifest and lock resolve to the same file at ${portablePath(manifest)}.`,
       )
 
     const selections = readMap(manifest, 'skills', selection)

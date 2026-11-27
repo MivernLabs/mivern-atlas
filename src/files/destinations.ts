@@ -6,7 +6,12 @@ import {
   UnsafeDestination,
   writePath,
 } from './writes.ts'
-import { inside, tryPhysicalPath, type PathValue } from './paths.ts'
+import {
+  portablePath,
+  inside,
+  tryPhysicalPath,
+  type PathValue,
+} from './paths.ts'
 
 const machineEntries = [
   'cache/',
@@ -26,7 +31,7 @@ export function atlasDirectory(root: string): string {
   if (info && !info.isDirectory()) {
     const reason = info.isSymbolicLink() ? ' (found a symlink)' : ''
     throw new UnsafeDestination(
-      `Atlas state ${directory} must be a real directory${reason}.`,
+      `Atlas state ${portablePath(directory)} must be a real directory${reason}.`,
     )
   }
 
@@ -46,7 +51,7 @@ export function validateAtlasState(root: string, user: boolean): void {
     // State names cannot alias a rule, another state file, or a host destination.
     if (stat(path)?.isSymbolicLink()) {
       throw new UnsafeDestination(
-        `Atlas state ${path} uses a symlink. Replace it with its own file or directory before running Atlas.`,
+        `Atlas state ${portablePath(path)} uses a symlink. Replace it with its own file or directory before running Atlas.`,
       )
     }
 
@@ -82,7 +87,9 @@ export function planStateIgnore(root: string, user: boolean) {
       if (
         current === undefined ? latest !== undefined : !latest?.equals(current)
       ) {
-        throw new Error(`${path} changed during sync. Rerun the command.`)
+        throw new Error(
+          `${portablePath(path)} changed during sync. Rerun the command.`,
+        )
       }
     })
   }
@@ -150,13 +157,13 @@ export class DestinationPlan {
       )
     ) {
       throw new UnsafeDestination(
-        `Destination ${requested} -> ${destination} overlaps Atlas state. Give the host its own path.`,
+        `Destination ${portablePath(requested)} -> ${portablePath(destination)} overlaps Atlas state. Give the host its own path.`,
       )
     }
 
     if (this.#paths.some((path) => overlaps(path, destination))) {
       throw new UnsafeDestination(
-        `Multiple planned destinations overlap at ${destination}. Give each host destination its own path.`,
+        `Multiple planned destinations overlap at ${portablePath(destination)}. Give each host destination its own path.`,
       )
     }
 
@@ -204,7 +211,7 @@ export function hostWritePath(
 
     if (agentMarkdown || reserved) {
       throw new UnsafeDestination(
-        `Refusing reserved destination ${requested} -> ${destination}. Choose a path outside reserved host instruction locations and .agents/ outside skills/.`,
+        `Refusing reserved destination ${portablePath(requested)} -> ${portablePath(destination)}. Choose a path outside reserved host instruction locations and .agents/ outside skills/.`,
       )
     }
   }

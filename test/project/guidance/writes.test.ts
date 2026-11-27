@@ -117,7 +117,7 @@ homeTest(
     symlinkSync(outside, file)
     const refused = run('sync', ...scope)
     expect(refused.code).toBe(1)
-    expect(refused.stderr).toContain(`${file} -> ${outside}`)
+    expect(refused.stderr).toContain(shownPath(`${file} -> ${outside}`))
     expect(readFileSync(outside, 'utf8')).toBe('# Keep this\n')
     rmSync(file)
     linkSync(outside, file)

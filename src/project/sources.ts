@@ -1,5 +1,6 @@
 import { resolve, isAbsolute } from 'node:path'
 import {
+  portablePath,
   type PathValue,
   pathValue,
   anchorPath,
@@ -199,10 +200,10 @@ export function addSource(
         ? []
         : skillsKeep
           ? [
-              `Guidance packs now read source ${alias} from ${folder}. Skills keep reading ${sourceDirectory(context, next, (existing as SplitSource).skills)}, because skills still use it.`,
+              `Guidance packs now read source ${alias} from ${portablePath(folder)}. Skills keep reading ${portablePath(sourceDirectory(context, next, (existing as SplitSource).skills))}, because skills still use it.`,
             ]
           : [
-              `Guidance packs and skills now both read source ${alias} from ${folder}.`,
+              `Guidance packs and skills now both read source ${alias} from ${portablePath(folder)}.`,
             ]
 
     return [status, ...joined, ...(note ? [note] : []), ...messages].join('\n')

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { portablePath } from '../files/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { rulesLabel } from './rules.ts'
 
@@ -65,7 +66,9 @@ function readSection(
   const opening = first && begin.exec(first[0])
 
   if (markers.length !== 2 || !opening || last?.[0] !== end) {
-    throw new Error(`Duplicate or unbalanced Atlas section markers in ${file}.`)
+    throw new Error(
+      `Duplicate or unbalanced Atlas section markers in ${portablePath(file)}.`,
+    )
   }
 
   const start = first!.index + offset
@@ -79,7 +82,7 @@ function readSection(
     ) !== opening[1]
   ) {
     throw new Error(
-      `The Atlas section in ${file} was edited. Move those edits into ${rulesLabel(scope, folder)}/*.md, then run atlas sync${scope === 'user' ? ' --scope user' : ''}.`,
+      `The Atlas section in ${portablePath(file)} was edited. Move those edits into ${rulesLabel(scope, folder)}/*.md, then run atlas sync${scope === 'user' ? ' --scope user' : ''}.`,
     )
   }
 
@@ -119,7 +122,7 @@ export function planGuidance(
       ))
   ) {
     throw new Error(
-      `${file} is reserved for Atlas guidance. Move local instructions to a separate rule file, then run atlas sync --scope user.`,
+      `${portablePath(file)} is reserved for Atlas guidance. Move local instructions to a separate rule file, then run atlas sync --scope user.`,
     )
   }
 

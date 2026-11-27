@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { rmSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { homesSupport, schemaSupport } from '../support/index.ts'
+import { homesSupport, schemaSupport, shownPath } from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
 const { layout, main, put, runner, read, hash } = schemaSupport
@@ -25,7 +25,7 @@ test('source add on a split source that skills use moves only its guidance', () 
   expect(added.code).toBe(0)
 
   expect(added.stdout).toContain(
-    `Guidance packs now read source personal from ${join(base, 'links/deeper/x/other')}. Skills keep reading ${resolved}, because skills still use it.`,
+    `Guidance packs now read source personal from ${shownPath(join(base, 'links/deeper/x/other'))}. Skills keep reading ${shownPath(resolved)}, because skills still use it.`,
   )
 
   expect(JSON.parse(read(join(state, 'atlas.json'))).sources).toEqual({
@@ -66,7 +66,7 @@ test('source add replaces a split source that no skill uses with one folder', ()
   expect(added.code).toBe(0)
 
   expect(added.stdout).toContain(
-    `Guidance packs and skills now both read source personal from ${written}.`,
+    `Guidance packs and skills now both read source personal from ${shownPath(written)}.`,
   )
 
   expect(JSON.parse(read(join(state, 'atlas.json'))).sources).toEqual({

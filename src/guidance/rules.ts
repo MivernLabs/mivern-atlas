@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { readdirSync, readFileSync } from 'node:fs'
 import { type Scope } from '../hosts/index.ts'
-import { writePath, stat } from '../files/index.ts'
+import { portablePath, writePath, stat } from '../files/index.ts'
 
 export const personalRules = `# Personal rules
 <!-- Add instructions that apply to your work across projects. -->
@@ -55,7 +55,7 @@ function containsScopeRules(directory: string): boolean {
 
     if (info?.isSymbolicLink())
       throw new Error(
-        `Expected a regular file at ${path}. Links are unsupported.`,
+        `Expected a regular file at ${portablePath(path)}. Links are unsupported.`,
       )
 
     if (info?.isDirectory()) {
@@ -63,7 +63,7 @@ function containsScopeRules(directory: string): boolean {
     } else if (name.endsWith('.md')) {
       if (!info?.isFile() || info.nlink !== 1)
         throw new Error(
-          `Expected a regular file with a single link at ${path}.`,
+          `Expected a regular file with a single link at ${portablePath(path)}.`,
         )
 
       found = true
@@ -82,7 +82,9 @@ export function readRules(
   const entry = stat(directory)
 
   if (entry && !entry.isDirectory())
-    throw new Error(`${label} must be a real directory. Links are unsupported.`)
+    throw new Error(
+      `${portablePath(label)} must be a real directory. Links are unsupported.`,
+    )
 
   const names = entry ? readdirSync(directory).sort() : []
   const rules = new Map<string, string>()
@@ -102,22 +104,22 @@ export function readRules(
         continue
 
       throw new Error(
-        `Expected a regular file at ${path}. Rule directories are flat. Use .atlas/scopes/<path>/ for a project's per-path rules.`,
+        `Expected a regular file at ${portablePath(path)}. Rule directories are flat. Use .atlas/scopes/<path>/ for a project's per-path rules.`,
       )
     }
 
     if (info?.isSymbolicLink())
       throw new Error(
-        `Expected a regular file at ${path}. Links are unsupported.`,
+        `Expected a regular file at ${portablePath(path)}. Links are unsupported.`,
       )
     if (!name.endsWith('.md')) continue
     if (!info?.isFile())
       throw new Error(
-        `Expected a regular file at ${path}. Links are unsupported.`,
+        `Expected a regular file at ${portablePath(path)}. Links are unsupported.`,
       )
     if (info.nlink > 1)
       throw new Error(
-        `Rule ${path} must have a single link. Hard links are unsupported.`,
+        `Rule ${portablePath(path)} must have a single link. Hard links are unsupported.`,
       )
 
     rules.set(name, readFileSync(path, 'utf8'))
