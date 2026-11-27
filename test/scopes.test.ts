@@ -264,7 +264,7 @@ test("adds, lists and removes project scopes with explicit output ownership", ()
   expect(success(cwd, "add", "react", "--path", "frontend")).toContain("Selected react@1.0.0 for frontend and synced guidance.");
   success(cwd, "add", "rails", "--path", "backend");
   expect(success(cwd, "scope", "list")).toBe(
-    "frontend\n  Packs: react@1.0.0\n  Rules: none\nbackend\n  Packs: rails@1.0.0\n  Rules: .atlas/scopes/backend/a.md, .atlas/scopes/backend/z.md\n",
+    "frontend\n  Packs: react@1.0.0\n  Rules: none\nbackend\n  Packs: rails@1.1.0\n  Rules: .atlas/scopes/backend/a.md, .atlas/scopes/backend/z.md\n",
   );
 
   const removed = success(cwd, "scope", "remove", "frontend");

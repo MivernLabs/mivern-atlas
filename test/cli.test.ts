@@ -44,7 +44,7 @@ test("initializes, adds a pack, and deterministically restores guidance from pin
   expect(run(cwd, "init").code).toBe(0);
   expect(run(cwd, "add", "react").code).toBe(0);
   const manifest = JSON.parse(readFileSync(join(cwd, "atlas.json"), "utf8"));
-  expect(manifest.packs).toEqual({ core: "1.0.0", react: "1.0.0" });
+  expect(manifest.packs).toEqual({ core: "1.1.0", react: "1.0.0" });
   const target = join(cwd, "AGENTS.md");
   const generated = readFileSync(target, "utf8");
   expect(generated).toContain("<!-- pack: react@1.0.0 -->");

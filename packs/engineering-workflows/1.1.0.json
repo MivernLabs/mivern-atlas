@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "name": "engineering-workflows",
+  "version": "1.1.0",
+  "resources": [
+    {
+      "kind": "instructions",
+      "path": "1.1.0.md"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/native-facility-selection"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/boundary-validation"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/review-engineering-complexity"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/verify-change-evidence"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/dependency-maintenance"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/project-bootstrap"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/restructure-repository"
+    }
+  ]
+}

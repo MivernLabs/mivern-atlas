@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "name": "react-type-based",
+  "version": "1.1.0",
+  "resources": [
+    {
+      "kind": "instructions",
+      "path": "1.1.0.md"
+    },
+    {
+      "kind": "skill",
+      "path": "skills/react-route-slice"
+    }
+  ]
+}
