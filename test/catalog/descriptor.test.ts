@@ -4,7 +4,7 @@ import {
   resolvePack,
   materializeDescriptor,
   parseDescriptor,
-} from '../src/catalog/index.ts'
+} from '../../src/catalog/index.ts'
 
 const example = {
   schema: 1,
@@ -92,7 +92,7 @@ test('rejects unsupported schema, version ranges, and case-folded path collision
 test('bundled declarative packs preserve the previous version and instruction text', () => {
   for (const name of ['core', 'react']) {
     const original = readFileSync(
-      new URL(`../packs/${name}/1.0.0.md`, import.meta.url),
+      new URL(`../../packs/${name}/1.0.0.md`, import.meta.url),
       'utf8',
     )
     expect(resolvePack(name, '1.0.0')).toEqual({

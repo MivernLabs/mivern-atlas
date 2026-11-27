@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { expect, test } from 'bun:test'
 
-const packs = join(import.meta.dir, '..', 'packs')
+const packs = join(import.meta.dir, '../../packs')
 
 function markdownFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
