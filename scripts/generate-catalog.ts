@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
-import { isResourcePath, parseDescriptor } from '../src/descriptor.ts'
+import { isResourcePath, parseDescriptor } from '../src/catalog/descriptor.ts'
 
 const root = join(import.meta.dir, '../packs')
 const target = join(root, 'catalog.generated.ts')

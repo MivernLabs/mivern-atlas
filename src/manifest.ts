@@ -10,8 +10,12 @@ import {
   sep,
   win32,
 } from 'node:path'
-import { resolvePack, type Pack } from './catalog.ts'
-import { materializeDescriptor, parseDescriptor } from './descriptor.ts'
+import {
+  resolvePack,
+  type Pack,
+  materializeDescriptor,
+  parseDescriptor,
+} from './catalog/index.ts'
 import {
   listGithubDirectory,
   readGithubText,

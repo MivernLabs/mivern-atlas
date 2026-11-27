@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'bun:test'
-import { resolvePack } from '../src/catalog.ts'
-import { materializeDescriptor, parseDescriptor } from '../src/descriptor.ts'
+import {
+  resolvePack,
+  materializeDescriptor,
+  parseDescriptor,
+} from '../src/catalog/index.ts'
 
 const example = {
   schema: 1,

@@ -1,11 +1,9 @@
-import { bundledDescriptors } from '../packs/catalog.generated.ts'
+import { bundledDescriptors } from '../../packs/catalog.generated.ts'
 import {
   materializeDescriptor,
   parseDescriptor,
   type Pack,
 } from './descriptor.ts'
-
-export type { Pack } from './descriptor.ts'
 
 const packs = bundledDescriptors.map(({ label, descriptor, instructions }) => {
   const texts: Readonly<Record<string, string>> = instructions

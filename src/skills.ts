@@ -20,8 +20,11 @@ import {
   sep,
 } from 'node:path'
 import { bundledSkills } from '../packs/catalog.generated.ts'
-import { resolvePack } from './catalog.ts'
-import { isResourcePath, parseDescriptor } from './descriptor.ts'
+import {
+  resolvePack,
+  isResourcePath,
+  parseDescriptor,
+} from './catalog/index.ts'
 import {
   listGithubEntries,
   readGithubFile,
@@ -70,7 +73,6 @@ import {
   skillDirs,
   userHome,
 } from './host-targets.ts'
-
 import { hosts, type RegisteredHost } from './hosts.ts'
 import {
   exchangeDirectories,

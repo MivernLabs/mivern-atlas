@@ -8,7 +8,7 @@ import {
 } from 'node:fs'
 import { isAbsolute, dirname, join, posix, resolve } from 'node:path'
 import { guidanceDigest, readCachedPack, writeCachedPack } from './lock.ts'
-import { isResourcePath } from './descriptor.ts'
+import { isResourcePath } from './catalog/index.ts'
 import { fileIdentity, readOptional, replaceFile, writePath } from './files.ts'
 import { anchorRoute, tryPhysicalPath, type PathValue } from './paths.ts'
 import { atlasDirectory, validateAtlasState } from './destinations.ts'
