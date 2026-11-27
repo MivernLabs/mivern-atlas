@@ -2,7 +2,12 @@ import { join } from 'node:path'
 import { readFileSync, rmSync, mkdirSync, symlinkSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
 import { parseManifest } from '../../src/manifest/index.ts'
-import { homesSupport, schemaSupport, withoutAccess } from '../support/index.ts'
+import {
+  homesSupport,
+  schemaSupport,
+  withoutAccess,
+  deniedError,
+} from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
 const { layout, main, put, runner, root, habitsPin } = schemaSupport
@@ -103,7 +108,7 @@ test.skipIf(root)(
     withoutAccess(join(base, 'links/deeper/x'), () => {
       const refused = run('sync', ...scope)
       expect(refused.code).toBe(1)
-      expect(refused.stderr).toContain('EACCES')
+      expect(refused.stderr).toContain(deniedError.code)
     })
   },
 )

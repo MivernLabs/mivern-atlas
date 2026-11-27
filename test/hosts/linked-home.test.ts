@@ -6,11 +6,12 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import {
   homesSupport,
   linkedHomeSupport,
+  shownPath,
   withoutAccess,
 } from '../support/index.ts'
 
@@ -111,10 +112,12 @@ test('a dangling or looping host home outside an explicit home is ignored with a
     expect(synced.code).toBe(0)
 
     expect(synced.stdout).toContain(
-      `Ignored CODEX_HOME ${configured} because it cannot be resolved and is outside the selected home.`,
+      `Ignored CODEX_HOME ${shownPath(configured)} because it cannot be resolved and is outside the selected home.`,
     )
 
-    expect(synced.stdout).toContain(`Ignored COPILOT_HOME ${configured}`)
+    expect(synced.stdout).toContain(
+      `Ignored COPILOT_HOME ${shownPath(configured)}`,
+    )
 
     expect(readFileSync(join(real, '.codex/AGENTS.md'), 'utf8')).toContain(
       '<!-- atlas:begin',
@@ -213,6 +216,9 @@ test.skipIf(root)(
     const cwd = directory('atlas-cwd-')
     const locked = directory('atlas-locked-')
     mkdirSync(join(locked, 'copilot'))
+    // Every Windows user may traverse folders, so a missing CODEX_HOME there
+    // would resolve through its locked parent. An existing one cannot.
+    mkdirSync(join(locked, 'codex'))
     profile(home, ['codex'])
 
     withoutAccess(locked, () => {
@@ -228,7 +234,7 @@ test.skipIf(root)(
         expect(result.stdout).not.toContain('COPILOT_HOME')
 
         expect(result.stdout).toContain(
-          `Ignored CODEX_HOME ${join(locked, 'codex').split(sep).join('/')} because it cannot be resolved and is outside the selected home.`,
+          `Ignored CODEX_HOME ${shownPath(join(locked, 'codex'))} because it cannot be resolved and is outside the selected home.`,
         )
       }
 

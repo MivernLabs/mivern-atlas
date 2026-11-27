@@ -7,7 +7,12 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
+import {
+  homesSupport,
+  skillsSupport,
+  withoutAccess,
+  deniedError,
+} from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 const { fixture, localSkill, run, homeFixture, instructions } = skillsSupport
@@ -184,7 +189,10 @@ test.skipIf(process.getuid?.() === 0)(
 
       expect(result.code).toBe(1)
       expect(result.stderr).toContain('Cannot check unmanaged skill')
-      expect(result.stderr).toMatch(/EACCES|Permission denied/)
+
+      expect(result.stderr).toMatch(
+        new RegExp(`${deniedError.code}|Permission denied`),
+      )
 
       expect(existsSync(join(base, 'review-check/.atlas-skill.json'))).toBe(
         false,

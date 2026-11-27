@@ -2,7 +2,12 @@ import { join } from 'node:path'
 import { mkdirSync, symlinkSync, rmSync, existsSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
 import { version } from '../../package.json'
-import { homesSupport, schemaSupport, withoutAccess } from '../support/index.ts'
+import {
+  homesSupport,
+  schemaSupport,
+  withoutAccess,
+  deniedError,
+} from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
 const { put, runner, layout, main, read, root } = schemaSupport
@@ -95,7 +100,7 @@ test.skipIf(root)(
 
       // main (27b74bd) prints this line for the same state.
       expect(synced.stderr).toBe(
-        `atlas ${version}: EACCES: permission denied, lstat '${join(home, '.atlas/.gitignore')}'\n`,
+        `atlas ${version}: ${deniedError.text}, lstat '${join(home, '.atlas/.gitignore')}'\n`,
       )
     })
   },

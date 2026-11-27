@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { symlinkSync, mkdirSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { homesSupport, schemaSupport } from '../support/index.ts'
+import { homesSupport, schemaSupport, shownPath } from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
 const { put, runner } = schemaSupport
@@ -30,7 +30,7 @@ test('a looping CODEX_HOME stops commands without --home and is skipped with one
   mkdirSync(join(home, '.codex'))
 
   expect(run('sync', '--scope', 'user', '--home', home).stdout).toContain(
-    `Ignored CODEX_HOME ${loop}`,
+    `Ignored CODEX_HOME ${shownPath(loop)}`,
   )
 })
 
@@ -99,7 +99,7 @@ test('hosts warns about an ignored host home that cannot be resolved, and skill 
   expect(hosts.code).toBe(0)
 
   expect(hosts.stderr).toContain(
-    `Ignored CODEX_HOME ${join(outside, 'dangling')} because it cannot be resolved and is outside the selected home.`,
+    `Ignored CODEX_HOME ${shownPath(join(outside, 'dangling'))} because it cannot be resolved and is outside the selected home.`,
   )
 
   expect(() => JSON.parse(hosts.stdout)).not.toThrow()

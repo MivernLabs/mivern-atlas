@@ -13,7 +13,11 @@ import {
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { createProject, syncProject } from '../../../src/project/index.ts'
-import { guidanceSupport, homesSupport } from '../../support/index.ts'
+import {
+  guidanceSupport,
+  homesSupport,
+  shownPath,
+} from '../../support/index.ts'
 
 const { fixture, homeFixture, runner, emptyProfile, userSection } =
   guidanceSupport
@@ -74,7 +78,7 @@ homeTest(
     symlinkSync('private.md', join(dotfiles, 'AGENTS.md'))
     writeFileSync(physical, '# Authored\n')
     // The report names the spelled path and the resolved file Atlas writes.
-    const route = `${linked} -> ${realpathSync(physical)}`
+    const route = shownPath(`${linked} -> ${realpathSync(physical)}`)
     const preview = run('sync', ...scope, '--dry-run')
     expect(preview.code).toBe(0)
     expect(preview.stdout).toContain(route)
@@ -84,7 +88,9 @@ homeTest(
     expect(synced.stdout).toContain(route)
 
     expect(synced.stdout).toContain(
-      `${join(home, '.codex/config.toml')} -> ${join(realpathSync(dotfiles), 'config.toml')}`,
+      shownPath(
+        `${join(home, '.codex/config.toml')} -> ${join(realpathSync(dotfiles), 'config.toml')}`,
+      ),
     )
 
     expect(lstatSync(linked).isSymbolicLink()).toBe(true)

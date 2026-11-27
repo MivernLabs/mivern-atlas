@@ -13,6 +13,7 @@ import {
   addHostBinary,
   guidanceSupport,
   homesSupport,
+  shownPath,
 } from '../support/index.ts'
 
 const { fixture, homeFixture, runner, emptyProfile, userSection } =
@@ -262,7 +263,7 @@ homeTest.each([
     expect(sibling.code).toBe(0)
 
     expect(sibling.stdout).toContain(
-      `${requested} -> ${realpathSync(outsideOverride)}`,
+      shownPath(`${requested} -> ${realpathSync(outsideOverride)}`),
     )
 
     expect(readFileSync(outsideOverride, 'utf8')).toContain('<!-- atlas:begin')
@@ -283,7 +284,7 @@ homeTest.each([
     expect(result.code).toBe(0)
 
     expect(result.stdout).toContain(
-      `${requested} -> ${realpathSync(insideOverride)}`,
+      shownPath(`${requested} -> ${realpathSync(insideOverride)}`),
     )
 
     expect(readFileSync(insideOverride, 'utf8')).toContain('<!-- atlas:begin')

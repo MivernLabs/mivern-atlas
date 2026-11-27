@@ -1,5 +1,11 @@
 import { chmodSync, statSync } from 'node:fs'
 
+// The error Bun reports for a denied read. Windows maps ERROR_ACCESS_DENIED to EPERM.
+export const deniedError =
+  process.platform === 'win32'
+    ? { code: 'EPERM', text: 'EPERM: operation not permitted' }
+    : { code: 'EACCES', text: 'EACCES: permission denied' }
+
 // Runs `body` while the current user cannot read or search `path`, then
 // restores access. POSIX clears the mode bits. Windows ignores mode bits, so
 // on Windows the helper adds an ACL entry that denies the user full control.
