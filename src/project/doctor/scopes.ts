@@ -14,7 +14,7 @@ export function checkScope(
   folder: string,
   packs: Record<string, Selection> | undefined,
   nestedScopes: string[],
-) {
+): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   let target: GuidanceTarget
   try {
@@ -63,7 +63,7 @@ export function checkScope(
   return diagnostics
 }
 
-export function checkPackOverlap(manifest: Manifest) {
+export function checkPackOverlap(manifest: Manifest): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   const scopes = Object.entries(manifest.scopes ?? {})
   for (const [folder, { packs }] of scopes) {

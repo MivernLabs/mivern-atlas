@@ -12,7 +12,7 @@ export function isHostId(value: unknown): value is HostId {
   return allHosts.some((id) => id === value)
 }
 
-export function userHome(home?: string) {
+export function userHome(home?: string): string {
   return resolve(home ?? homedir())
 }
 
@@ -63,7 +63,7 @@ export function ignoredHostHomes(
   home: string,
   override: string | undefined,
   ids: readonly HostId[],
-) {
+): string[] {
   const homes = [
     ['codex', 'CODEX_HOME', '.codex'],
     ['copilot', 'COPILOT_HOME', '.copilot'],
@@ -76,11 +76,11 @@ export function ignoredHostHomes(
   })
 }
 
-export function codexHome(home: string, override?: string) {
+export function codexHome(home: string, override?: string): string {
   return configuredHome(home, override, 'CODEX_HOME', '.codex').location
 }
 
-export function copilotHome(home: string, override?: string) {
+export function copilotHome(home: string, override?: string): string {
   return configuredHome(home, override, 'COPILOT_HOME', '.copilot').location
 }
 
@@ -120,7 +120,7 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
   return dirs
 }
 
-export function activeCodexInstructions(directory: string) {
+export function activeCodexInstructions(directory: string): string {
   const preferred = join(directory, 'AGENTS.override.md')
   const entry = statSync(preferred, { throwIfNoEntry: false })
   return entry && (!entry.isFile() || entry.size > 0)
@@ -132,7 +132,7 @@ export function userInstruction(
   host: RegisteredHost,
   home: string,
   override?: string,
-) {
+): string | undefined {
   if (host.id === 'codex')
     return activeCodexInstructions(codexHome(home, override))
   if (host.id === 'copilot')
@@ -142,7 +142,10 @@ export function userInstruction(
     : join(home, host.userInstruction)
 }
 
-export function legacyCodexSkillDirs(home: string, override?: string) {
+export function legacyCodexSkillDirs(
+  home: string,
+  override?: string,
+): string[] {
   return [
     join(home, '.codex', 'skills'),
     join(codexHome(home, override), 'skills'),

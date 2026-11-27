@@ -10,7 +10,7 @@ const maxResponseBytes = 4 * 1024 * 1024
 
 const maxRedirects = 3
 
-export function privateHint(target: Target) {
+export function privateHint(target: Target): string {
   return target.token
     ? ` Check that the token in ${target.token.name} can read ${target.label}.`
     : ' If the repository is private, set GH_TOKEN or GITHUB_TOKEN to a token with read access.'

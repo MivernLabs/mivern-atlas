@@ -20,7 +20,7 @@ export function checkTarget(
   context: ProjectContext,
   target: GuidanceTarget,
   checkSection = true,
-) {
+): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   try {
     const current = readBytes(
@@ -76,7 +76,7 @@ export function checkTarget(
   return diagnostics
 }
 
-export function checkProjectFiles(context: ProjectContext) {
+export function checkProjectFiles(context: ProjectContext): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   const legacy = join(context.directory, 'AGENTS.md')
   if (stat(context.directory)?.isDirectory()) {
@@ -98,7 +98,10 @@ export function checkProjectFiles(context: ProjectContext) {
   return [...diagnostics, checkClaude(context, context.root)]
 }
 
-export function checkClaude(context: ProjectContext, directory: string) {
+export function checkClaude(
+  context: ProjectContext,
+  directory: string,
+): Diagnostic {
   const root = directory === context.root
   const agents = join(directory, 'AGENTS.md')
   const claude = join(directory, 'CLAUDE.md')

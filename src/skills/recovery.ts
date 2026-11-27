@@ -49,7 +49,7 @@ export function planRecovery(
   root: PathValue,
   scope: SkillScope,
   destinations: DestinationPlan,
-) {
+): Recovery[] {
   const user = scope === 'user'
   const recoveries: Recovery[] = []
   for (const record of transactionRecords(root)) {
@@ -97,7 +97,7 @@ export function planRecovery(
 export function recoveryMessage(
   { transaction, staging, route, backup, published }: Recovery,
   dryRun: boolean,
-) {
+): string {
   if (transaction.adoption) {
     return `${dryRun ? 'Would verify' : 'Verified'} interrupted skill adoption at ${route.destination}. Rerun atlas skill add if the selection was not saved.`
   }
@@ -189,7 +189,7 @@ export function cleanTransaction(
   root: PathValue,
   scope: SkillScope,
   entry: Recovery,
-) {
+): void {
   writePath(root, entry.staging, false)
   checkJournal(root, entry)
   const verified = inspectTransaction(
@@ -233,7 +233,7 @@ export function recoverSkills(
   root: PathValue,
   scope: SkillScope,
   recoveries: Recovery[],
-) {
+): string[] {
   return recoveries.map((entry) => {
     checkSkillRoute(root, scope, entry.route)
     cleanTransaction(root, scope, entry)

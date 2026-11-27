@@ -29,7 +29,7 @@ const repoPattern = /^[A-Za-z0-9._-]{1,100}$/
 
 export const unsafeSegment = /[\x00-\x1f\x7f\\]/
 
-export function quote(value: string) {
+export function quote(value: string): string {
   return JSON.stringify(value.length > 120 ? `${value.slice(0, 120)}…` : value)
 }
 
@@ -122,7 +122,7 @@ export function parsePath(
   return segments
 }
 
-export function parseCommit(input: unknown) {
+export function parseCommit(input: unknown): string {
   if (typeof input !== 'string' || !commitPattern.test(input)) {
     throw new Error(
       'Expected a full 40-character lowercase commit SHA. Resolve the ref with resolveGithubCommit first.',

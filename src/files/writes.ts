@@ -28,7 +28,7 @@ export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false })
 }
 
-export function fileIdentity(path: string) {
+export function fileIdentity(path: string): string | undefined {
   const info = stat(path)
   return info
     ? createHash('sha256')
@@ -44,7 +44,7 @@ export function readBytes(path: string): Buffer | undefined {
   return readFileSync(path)
 }
 
-export function readOptional(path: string) {
+export function readOptional(path: string): string | undefined {
   return readBytes(path)?.toString('utf8')
 }
 
@@ -54,7 +54,7 @@ export function writePath(
   root: string | PathValue,
   path: string,
   user: boolean,
-) {
+): string {
   if (!user) {
     // Project paths may be spelled from either form of the root, and no link may follow it.
     const base = (
@@ -111,7 +111,7 @@ export function replaceFile(
   path: string,
   value: string | Uint8Array,
   beforeRename?: () => void,
-) {
+): void {
   publishFile(path, value, (file) => {
     beforeRename?.()
     renameSync(file, path)
@@ -122,7 +122,7 @@ export function createFile(
   path: string,
   value: string | Uint8Array,
   link = linkSync,
-) {
+): boolean {
   return publishFile(path, value, (file) => {
     try {
       link(file, path)

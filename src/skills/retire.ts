@@ -44,7 +44,7 @@ export function checkObsolete(
     legacySource?: string
     catalogRoot?: string
   } = {},
-) {
+): boolean {
   try {
     const installed = ownershipAt(target, home !== undefined)
     if (
@@ -166,7 +166,7 @@ export function planRetirement(options: {
   return { ...route, removable, pin }
 }
 
-export function obsoleteMessage(copy: ObsoleteCopy, dryRun: boolean) {
+export function obsoleteMessage(copy: ObsoleteCopy, dryRun: boolean): string {
   if (copy.skip)
     return `Left recorded skill copy at ${copy.destination} because ${copy.skip}.`
   if (!copy.removable)
@@ -183,7 +183,7 @@ export function removeObsolete(
     InstallPlan,
     'items' | 'obsolete' | 'legacySource' | 'catalogRoot'
   >,
-) {
+): string[] {
   for (const item of plan.items) checkSkillRoute(root, scope, item)
   return plan.obsolete.flatMap((copy) => {
     if (copy.skip) return [obsoleteMessage(copy, false)]

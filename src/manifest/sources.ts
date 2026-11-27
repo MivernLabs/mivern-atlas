@@ -32,7 +32,7 @@ export function skillSources(sources: SourcePaths | undefined) {
 
 export type SourcePaths = Record<string, SourceSpec>
 
-export function isLocalSourcePath(path: string) {
+export function isLocalSourcePath(path: string): boolean {
   return (
     Boolean(path.trim()) &&
     !/[\x00-\x1f]/.test(path) &&
@@ -45,13 +45,13 @@ export function isLocalSourcePath(path: string) {
 // A relative route as Atlas stores it in atlas.json. A route the parser would
 // read as something else, such as a folder named "a:b" that looks like a
 // scheme, gets a "./" prefix. Absolute routes stay as they are.
-export function storedRoute(route: string) {
+export function storedRoute(route: string): string {
   if (isLocalSourcePath(route) || isAbsolute(route) || win32.isAbsolute(route))
     return route
   return isLocalSourcePath(`./${route}`) ? `./${route}` : route
 }
 
-export function isGithubSubdir(path: string) {
+export function isGithubSubdir(path: string): boolean {
   return path
     .split('/')
     .every(

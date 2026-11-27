@@ -7,7 +7,7 @@ import { type Diagnostic, diagnostic } from './diagnostic.ts'
 export function checkSkills(
   context: ProjectContext,
   selected: RegisteredHost['id'][],
-) {
+): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   try {
     const state = stat(

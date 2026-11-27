@@ -21,7 +21,7 @@ export function syncProject(
   context: ProjectContext,
   offline = false,
   dryRun = false,
-) {
+): Promise<string> {
   return reconcileProject(context, { offline, dryRun })
 }
 
@@ -32,7 +32,7 @@ export async function reconcileProject(
     dryRun?: boolean
     remove?: { name: string; folder?: string }
   },
-) {
+): Promise<string> {
   const { offline, dryRun, remove } = options
   validateState(context)
   const noProfile = () =>

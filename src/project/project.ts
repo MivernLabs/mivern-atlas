@@ -14,6 +14,7 @@ import {
 } from '../files/index.ts'
 import {
   parseManifest,
+  type Manifest,
   manifestRoutes,
   planUpgrade,
 } from '../manifest/index.ts'
@@ -23,7 +24,7 @@ import { assertLegacyGuidance } from '../guidance/index.ts'
 
 export type ManifestLocation = { path: string; label: string }
 
-export function errorMessage(error: unknown) {
+export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -62,7 +63,7 @@ export function createProject(
   }
 }
 
-export function label(context: ProjectContext, path: string) {
+export function label(context: ProjectContext, path: string): string {
   const label = relative(context.root, path)
   if (context.scope === 'project') return label
   return isAbsolute(label) || label === '..' || label.startsWith(`..${sep}`)
@@ -70,17 +71,17 @@ export function label(context: ProjectContext, path: string) {
     : `~/${label.split(sep).join('/')}`
 }
 
-export function initCommand(context: ProjectContext) {
+export function initCommand(context: ProjectContext): string {
   return context.scope === 'user'
     ? 'atlas init --scope user'
     : 'atlas init in the project root'
 }
 
-export function lockMessage(context: ProjectContext) {
+export function lockMessage(context: ProjectContext): string {
   return `Atlas has a write lock. Wait for the active command to finish. If it was interrupted, confirm no Atlas process is writing, remove ${label(context, join(context.directory, '.write-lock'))}, then rerun your command.`
 }
 
-export function hasDirectory(context: ProjectContext) {
+export function hasDirectory(context: ProjectContext): boolean {
   return stat(atlasDirectory(context.root)) !== undefined
 }
 
@@ -100,7 +101,7 @@ export function manifestLocation(context: ProjectContext): ManifestLocation {
 export function rawManifest(
   context: ProjectContext,
   location: ManifestLocation,
-) {
+): Manifest {
   const raw = readOptional(destination(context, location.path))
   if (raw === undefined)
     throw new Error(`Missing ${location.label}. Run ${initCommand(context)}.`)
@@ -110,7 +111,7 @@ export function rawManifest(
 export function readManifest(
   context: ProjectContext,
   location: ManifestLocation,
-) {
+): Manifest {
   return manifestRoutes(
     rawManifest(context, location),
     context.root,
@@ -128,7 +129,7 @@ function upgradePlan(context: ProjectContext, location: ManifestLocation) {
   )
 }
 
-export function scopeFlags(context: ProjectContext) {
+export function scopeFlags(context: ProjectContext): string {
   return context.scope === 'user'
     ? ` --scope user${context.homeOverride === undefined ? '' : ` --home ${shellWord(context.homeOverride)}`}`
     : ''
@@ -138,7 +139,7 @@ export function scopeFlags(context: ProjectContext) {
 export function manifestForWrite(
   context: ProjectContext,
   location: ManifestLocation,
-) {
+): Manifest {
   return upgradePlan(context, location).manifest
 }
 
@@ -148,7 +149,7 @@ export function manifestForWrite(
 export function withUpgradeLock<T>(
   context: ProjectContext,
   action: () => Promise<T>,
-) {
+): Promise<T> {
   return withWriteLock(context, () => {
     const location = manifestLocation(context)
     const upgrades =
@@ -210,6 +211,6 @@ export function legacyGuidance(context: ProjectContext) {
   return { path, current }
 }
 
-export function destination(context: ProjectContext, path: string) {
+export function destination(context: ProjectContext, path: string): string {
   return writePath(context.root, path, context.scope === 'user')
 }

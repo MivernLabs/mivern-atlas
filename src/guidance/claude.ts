@@ -1,6 +1,6 @@
 export const scopeClaudeBridge = '<!-- Atlas scope bridge -->\n@AGENTS.md\n'
 
-export function hasLegacyLink(current: Buffer) {
+export function hasLegacyLink(current: Buffer): boolean {
   // Section validation belongs to the guidance diagnostic.
   const authoredText = current
     .toString('latin1')
@@ -16,7 +16,7 @@ export function hasLegacyLink(current: Buffer) {
   return linked
 }
 
-export function hasClaudeImport(markdown: string, nested: boolean) {
+export function hasClaudeImport(markdown: string, nested: boolean): boolean {
   const active = Bun.markdown.render(markdown, {
     code: () => ' ',
     codespan: () => ' ',

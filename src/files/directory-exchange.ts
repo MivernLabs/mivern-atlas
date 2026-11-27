@@ -63,7 +63,7 @@ function flaggedRename(
   )
 }
 
-export function exchangeDirectories(first: string, second: string) {
+export function exchangeDirectories(first: string, second: string): boolean {
   return flaggedRename(
     first,
     second,
@@ -72,7 +72,7 @@ export function exchangeDirectories(first: string, second: string) {
   )
 }
 
-export function renameDirectoryNoReplace(first: string, second: string) {
+export function renameDirectoryNoReplace(first: string, second: string): void {
   const flag =
     process.platform === 'darwin'
       ? 4 /* RENAME_EXCL */

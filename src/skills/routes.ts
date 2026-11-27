@@ -35,7 +35,7 @@ export function hostUsesRoute(
   root: PathValue,
   route: SkillRoute,
   ids: SkillHost[],
-) {
+): boolean {
   return hosts.some(
     (host) =>
       ids.includes(host.id) &&
@@ -136,7 +136,7 @@ export function planTarget(options: {
     : 'update'
 }
 
-export function errorMessage(error: unknown) {
+export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -158,7 +158,10 @@ export function scopeDirectory(
 
 // The folder a personal selection resolves from. Requests and origins are
 // routes from the home, read as anchorRoute describes.
-export function selectionRoot(home: PathValue, selection: SkillSelection) {
+export function selectionRoot(
+  home: PathValue,
+  selection: SkillSelection,
+): string {
   if (selection.from !== undefined) return anchorPath(home, selection.from)
   return isLocalRequest(selection.request)
     ? anchorBase(home, selection.request.replace(/^\.\//, ''))
@@ -167,7 +170,7 @@ export function selectionRoot(home: PathValue, selection: SkillSelection) {
 
 export type SkillRoute = { requested: string; destination: string }
 
-export function relativePath(root: PathValue, path: string) {
+export function relativePath(root: PathValue, path: string): string {
   const stored = anchorRoute(root, path)
   if (!statePath(stored))
     throw new UnsafeDestination(
@@ -183,7 +186,7 @@ export function recordRoute(root: PathValue, route: SkillRoute): InstallPath {
   }
 }
 
-export function requestedBases(root: PathValue, scope: SkillScope) {
+export function requestedBases(root: PathValue, scope: SkillScope): string[] {
   return [...new Set(hosts.flatMap((host) => [...skillDirs(host, scope)]))].map(
     (dir) => join(root.written, dir),
   )
@@ -213,7 +216,7 @@ export function skillRoute(
   root: PathValue,
   scope: SkillScope,
   requested: string,
-) {
+): SkillRoute {
   const base = dirname(requested)
   const resolved = destinationBase(root, scope, base)
   const destination = join(resolved, basename(requested))
@@ -229,7 +232,7 @@ export function checkSkillRoute(
   root: PathValue,
   scope: SkillScope,
   route: SkillRoute,
-) {
+): void {
   atlasDirectory(root.resolved)
   try {
     if (
@@ -252,7 +255,7 @@ export function skillDestination(
   scope: SkillScope,
   route: SkillRoute,
   files: string[],
-) {
+): void {
   const user = scope === 'user'
   for (const file of files) {
     const requested = join(route.requested, file)

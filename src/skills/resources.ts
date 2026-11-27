@@ -25,7 +25,7 @@ export function collectLocal(
   directory: string,
   mode: 'source' | 'adopt' | 'installed' = 'source',
   user = false,
-) {
+): SkillFile[] {
   const files: SkillFile[] = []
   let bytes = 0
   function visit(dir: string, prefix = '') {
@@ -74,7 +74,7 @@ export async function collectGithub(
   source: GithubSource,
   commit: string,
   directory: string,
-) {
+): Promise<SkillFile[]> {
   const files: SkillFile[] = []
   let bytes = 0
   async function visit(dir: string, prefix = '') {
@@ -102,13 +102,13 @@ export async function collectGithub(
   return files
 }
 
-export function skillName(files: SkillFile[]) {
+export function skillName(files: SkillFile[]): string {
   const root = files.find((file) => file.path === 'SKILL.md')
   if (!root) throw new Error('The skill directory is missing SKILL.md.')
   return declaredSkillName(root.bytes)
 }
 
-export function declaredSkillName(bytes: Uint8Array) {
+export function declaredSkillName(bytes: Uint8Array): string {
   const text = new TextDecoder('utf-8', { fatal: true })
     .decode(bytes)
     .replaceAll('\r\n', '\n')
@@ -134,7 +134,7 @@ export function declaredSkillName(bytes: Uint8Array) {
   return value.name
 }
 
-export function digest(files: SkillFile[]) {
+export function digest(files: SkillFile[]): string {
   if (
     files.length > maxFiles ||
     files.reduce((bytes, file) => bytes + file.bytes.length, 0) > maxBytes

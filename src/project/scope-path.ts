@@ -19,7 +19,7 @@ const reserved = new Set([
   'node_modules',
 ])
 
-export function validateScopePath(path: string) {
+export function validateScopePath(path: string): void {
   const components = path.toLowerCase().split('/')
   const invalidPart = components.some(
     (part) =>

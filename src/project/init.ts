@@ -21,7 +21,7 @@ import { checkProjectFiles } from './doctor/index.ts'
 
 export type Scaffold = { name: string; path: string; value: string }
 
-export async function initProject(context: ProjectContext) {
+export async function initProject(context: ProjectContext): Promise<string> {
   const prepare = async () => {
     const location = manifestLocation(context)
     const hasManifest = stat(location.path) !== undefined

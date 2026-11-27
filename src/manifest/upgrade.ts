@@ -17,7 +17,7 @@ export function manifestRoutes(
   manifest: Manifest,
   root: string,
   user: boolean,
-) {
+): Manifest {
   if (!user || !manifest.sources) return manifest
   const sources = { ...manifest.sources }
   for (const [alias, source] of Object.entries(sources)) {
@@ -35,7 +35,7 @@ export function manifestRoutes(
 export function generatedAlias(
   route: string,
   taken: (name: string) => boolean,
-) {
+): string {
   for (let counter = 0; ; counter++) {
     const name = `local-${sha256(counter === 0 ? route : `${route}\n${counter}`).slice(0, 12)}`
     if (!taken(name)) return name

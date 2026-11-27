@@ -25,7 +25,7 @@ export function addPack(
   context: ProjectContext,
   request: string,
   folder?: string,
-) {
+): Promise<string> {
   if (folder !== undefined) validateProjectScope(context, folder)
   return withUpgradeLock(context, async () => {
     const location = manifestLocation(context)
@@ -134,7 +134,7 @@ export function removePack(
   context: ProjectContext,
   request: string,
   folder?: string,
-) {
+): Promise<string> {
   if (folder !== undefined) validateProjectScope(context, folder)
   const { name, version } = packRequest(request)
   if (version !== undefined)
@@ -142,7 +142,7 @@ export function removePack(
   return reconcileProject(context, { remove: { name, folder } })
 }
 
-export function updatePacks(context: ProjectContext) {
+export function updatePacks(context: ProjectContext): Promise<string> {
   return withUpgradeLock(context, async () => {
     const location = manifestLocation(context)
     const manifest = manifestForWrite(context, location)

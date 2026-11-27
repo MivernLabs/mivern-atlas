@@ -197,6 +197,6 @@ export function selectionDigest({
   path,
   name,
   from,
-}: SkillSelection) {
+}: SkillSelection): string {
   return guidanceDigest(JSON.stringify([request, ref, path, name, from]))
 }

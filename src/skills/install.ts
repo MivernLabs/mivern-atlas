@@ -27,7 +27,7 @@ export async function installSkill(
   options: Options,
   beforePublish?: BeforeSkillPublish,
   hooks?: PublicationHooks,
-) {
+): Promise<string> {
   const scope = scopeDirectory(root, options.scope, options.home)
   const ledger = new SkillState(scope, options.scope)
   if (options.dryRun) {
@@ -135,7 +135,7 @@ export function withSkillWriteLock<T>(
   scope: SkillScope,
   home: string | undefined,
   action: () => Promise<T>,
-) {
+): Promise<T> {
   return new SkillState(scopeDirectory(root, scope, home), scope).withWrite(
     action,
   )

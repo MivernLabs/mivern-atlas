@@ -13,15 +13,15 @@ const bom = Buffer.from([0xef, 0xbb, 0xbf])
 const oldRouter =
   '# Project instructions\n\nRead [Atlas guidance](.atlas/AGENTS.md) for the selected packs.\n'
 
-export function sha256(value: string | Uint8Array) {
+export function sha256(value: string | Uint8Array): string {
   return createHash('sha256').update(value).digest('hex')
 }
 
-export function normalize(text: string) {
+export function normalize(text: string): string {
   return text.replaceAll('\r\n', '\n')
 }
 
-export function assertLegacyGuidance(markdown: string) {
+export function assertLegacyGuidance(markdown: string): void {
   const current = normalize(markdown)
   const match = oldHeader.exec(current)
   if (match === null || sha256(current.slice(match[0].length)) !== match[1]) {
@@ -35,7 +35,7 @@ function markerLines(text: string) {
   return [...text.matchAll(/^<!-- atlas:(?:begin|end)\b[^\r\n]*/gm)]
 }
 
-export function section(body: string) {
+export function section(body: string): string {
   if (markerLines(body).length)
     throw new Error(
       'Guidance contains reserved Atlas section markers. Remove them from the authored rules or pack.',
@@ -87,7 +87,7 @@ export type GuidanceTarget = {
   folder?: string
 }
 
-export function bomLength(bytes: Buffer) {
+export function bomLength(bytes: Buffer): number {
   return bytes.subarray(0, bom.length).equals(bom) ? bom.length : 0
 }
 

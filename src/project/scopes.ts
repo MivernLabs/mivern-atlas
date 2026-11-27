@@ -38,7 +38,10 @@ type ScopeReceipt = {
 
 export type ScopeReceipts = Record<string, ScopeReceipt>
 
-export function scopeDirectory(context: ProjectContext, folder: string) {
+export function scopeDirectory(
+  context: ProjectContext,
+  folder: string,
+): string {
   const directory = destination(context, join(context.root, folder))
   if (!stat(directory)?.isDirectory())
     throw new Error(
@@ -65,13 +68,16 @@ export function scopeTarget(
   }
 }
 
-export function validateProjectScope(context: ProjectContext, folder?: string) {
+export function validateProjectScope(
+  context: ProjectContext,
+  folder?: string,
+): void {
   if (context.scope === 'user')
     throw new Error('Per-path scopes are only supported in projects.')
   if (folder !== undefined) validateScopePath(folder)
 }
 
-export function listScopes(context: ProjectContext) {
+export function listScopes(context: ProjectContext): string {
   validateProjectScope(context)
   const manifest = readManifest(context, manifestLocation(context))
   const scopes = Object.entries(manifest.scopes ?? {})
@@ -92,7 +98,10 @@ export function listScopes(context: ProjectContext) {
     .join('\n')
 }
 
-export function removeScope(context: ProjectContext, folder: string) {
+export function removeScope(
+  context: ProjectContext,
+  folder: string,
+): Promise<string> {
   validateProjectScope(context, folder)
   return withUpgradeLock(context, async () => {
     const location = manifestLocation(context)
@@ -123,7 +132,7 @@ export function planScopeRemoval(
   destinations: DestinationPlan,
   writes: FileWrite[],
   messages: string[],
-) {
+): void {
   const directory = destination(context, join(context.root, folder))
   hostDestination(context, join(directory, '.claude/CLAUDE.md'))
   const agents = join(directory, 'AGENTS.md')

@@ -13,7 +13,7 @@ export async function selectPinnedPack(
   manifest: Manifest,
   name: string,
   options: { lock?: Lockfile; folder?: string; offline?: boolean } = {},
-) {
+): Promise<Selection> {
   const { lock, folder, offline } = options
   const pin = (
     folder === undefined ? manifest.packs : manifest.scopes?.[folder]?.packs
@@ -54,7 +54,7 @@ export async function resolvePacks(
     folder?: string
     override?: Selection
   },
-) {
+): Promise<Record<string, Selection>> {
   const { folder, override } = options
   const packs =
     folder === undefined ? manifest.packs : manifest.scopes![folder]!.packs

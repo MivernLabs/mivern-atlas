@@ -230,7 +230,7 @@ export function reserveRecoveryTargets(
   recoveries: Recovery[],
   installs: InstallPlan[],
   destinations: DestinationPlan,
-) {
+): void {
   const planned = new Set(
     installs.flatMap(({ items, obsolete }) =>
       [...items, ...obsolete].map(({ destination }) => destination),

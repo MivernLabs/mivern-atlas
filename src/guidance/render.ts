@@ -24,7 +24,7 @@ export function renderGuidance(
     folder?: string
     nestedScopes?: string[]
   } = {},
-) {
+): string {
   const { scaffold, folders, folder } = options
   const label = rulesLabel(scope, folder)
   const rules =

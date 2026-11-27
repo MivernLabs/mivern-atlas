@@ -99,7 +99,7 @@ export function readTransaction(file: string): SkillTransaction {
   return data
 }
 
-export function transactionRecords(root: PathValue) {
+export function transactionRecords(root: PathValue): string[] {
   const directory = transactionDirectory(root)
   if (!stat(directory)) return []
   return readdirSync(directory)
@@ -110,7 +110,7 @@ export function transactionRecords(root: PathValue) {
 export function checkJournal(
   root: PathValue,
   { record, transaction }: Journal,
-) {
+): string {
   const path = writePath(root, record, false)
   if (JSON.stringify(readTransaction(path)) !== JSON.stringify(transaction)) {
     throw new Error(
@@ -120,7 +120,7 @@ export function checkJournal(
   return path
 }
 
-export function removeJournal(root: PathValue, entry: Journal) {
+export function removeJournal(root: PathValue, entry: Journal): void {
   rmSync(checkJournal(root, entry))
 }
 
@@ -128,7 +128,7 @@ export function finishTransactions(
   root: PathValue,
   completed: Journal[],
   recoveries: Recovery[],
-) {
+): void {
   for (const entry of recoveries) {
     if (entry.published || entry.adopted) completed.push(entry)
   }

@@ -25,7 +25,10 @@ import {
 import { type FileWrite } from './write-plan.ts'
 import { type ProjectContext, label } from './project.ts'
 
-export function targetHosts(context: ProjectContext, manifest: Manifest) {
+export function targetHosts(
+  context: ProjectContext,
+  manifest: Manifest,
+): RegisteredHost[] {
   if (context.scope === 'project') return []
   const ids =
     manifest.hosts ??
@@ -75,7 +78,10 @@ export function targets(
   return [...new Map(targets.map((target) => [target.path, target])).values()]
 }
 
-export function codexPath(context: ProjectContext, hosts: RegisteredHost[]) {
+export function codexPath(
+  context: ProjectContext,
+  hosts: RegisteredHost[],
+): string | undefined {
   if (hosts.some(({ id }) => id === 'codex')) {
     return join(codexHome(context.root, context.homeOverride), 'config.toml')
   }
@@ -84,7 +90,7 @@ export function codexPath(context: ProjectContext, hosts: RegisteredHost[]) {
 export function overrideBoundary(
   context: ProjectContext,
   host: 'codex' | 'copilot',
-) {
+): string | undefined {
   const home =
     host === 'codex'
       ? codexHome(context.root, context.homeOverride)
@@ -99,14 +105,14 @@ export function hostDestination(
   context: ProjectContext,
   path: string,
   boundary?: string,
-) {
+): string {
   return hostWritePath(context.root, path, context.scope === 'user', boundary)
 }
 
 export function unsupported(
   context: ProjectContext,
   selected: RegisteredHost[],
-) {
+): string[] {
   const ignored =
     context.scope === 'user' ? projectHostWarnings(context, selected) : []
   return [
@@ -120,7 +126,7 @@ export function unsupported(
 export function projectHostWarnings(
   context: ProjectContext,
   selected: RegisteredHost[],
-) {
+): string[] {
   return ignoredHostHomes(
     context.root,
     context.homeOverride,
@@ -128,7 +134,10 @@ export function projectHostWarnings(
   )
 }
 
-export function claudeFiles(context: ProjectContext, base = context.root) {
+export function claudeFiles(
+  context: ProjectContext,
+  base = context.root,
+): string[] {
   const root = join(base, 'CLAUDE.md')
   const directory = join(base, '.claude')
   const nested = join(directory, 'CLAUDE.md')

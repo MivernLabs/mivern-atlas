@@ -7,7 +7,7 @@ export function personalSkillSource(
   home: PathValue,
   source: string,
   from?: string,
-) {
+): string {
   if (source.startsWith('path:') && isAbsolute(source.slice(5)))
     return `path:${anchorRoute(home, source.slice(5))}`
   if (source.startsWith('catalog:')) {

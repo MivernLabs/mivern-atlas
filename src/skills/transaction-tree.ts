@@ -51,7 +51,7 @@ export function snapshot(path: string): Tree {
   return entries
 }
 
-export function matchesTree(path: string, tree: Tree | undefined) {
+export function matchesTree(path: string, tree: Tree | undefined): boolean {
   return (
     tree !== undefined &&
     fileIdentity(path) === tree[0]?.identity &&
@@ -74,7 +74,7 @@ export function validTree(tree: unknown): tree is Tree {
   )
 }
 
-export function removeTree(path: string, tree: Tree) {
+export function removeTree(path: string, tree: Tree): void {
   // Remove only entries listed in the record. A concurrent addition prevents
   // rmdir from succeeding and remains available for manual recovery.
   for (const entry of [...tree].reverse()) {

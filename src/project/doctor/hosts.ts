@@ -13,7 +13,7 @@ import { type Diagnostic, diagnostic } from './diagnostic.ts'
 export function checkUserHosts(
   context: ProjectContext,
   hosts: RegisteredHost[],
-) {
+): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   if (hosts.length === 0)
     diagnostics.push(

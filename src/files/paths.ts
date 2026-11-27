@@ -26,11 +26,11 @@ const unresolvableCodes = new Set([
 // A dangling link, a link loop, a file used as a folder or a folder Atlas may
 // not search all mean the path cannot be resolved. Callers ignore such a path
 // where it is optional and refuse to write through it.
-export function isUnresolvable(error: unknown) {
+export function isUnresolvable(error: unknown): boolean {
   return unresolvableCodes.has((error as NodeJS.ErrnoException)?.code ?? '')
 }
 
-export function inside(root: string, path: string) {
+export function inside(root: string, path: string): boolean {
   const route = relative(root, path)
   return !isAbsolute(route) && route !== '..' && !route.startsWith(`..${sep}`)
 }
@@ -45,7 +45,7 @@ export function physicalPath(path: string): string {
     : join(physicalPath(parent), relative(parent, path))
 }
 
-export function tryPhysicalPath(path: string) {
+export function tryPhysicalPath(path: string): string | undefined {
   try {
     return physicalPath(path)
   } catch (error) {
@@ -70,7 +70,7 @@ export function tryPathValue(
 
 // Both forms must stay inside the root. The written form may be spelled from
 // either form of the root, since callers build some paths from the resolved root.
-export function contains(root: PathValue, path: PathValue) {
+export function contains(root: PathValue, path: PathValue): boolean {
   return (
     (inside(root.written, path.written) ||
       inside(root.resolved, path.written)) &&
@@ -92,7 +92,7 @@ function portable(route: string) {
 // drops out, while a link the target names, such as current -> v1, stays in the
 // route. Without links in that prefix the result equals relative(anchor, target).
 // Schema 1 files are read as earlier versions meant them (see manifest.ts).
-export function anchorRoute(anchor: PathValue, path: string) {
+export function anchorRoute(anchor: PathValue, path: string): string {
   if (inside(anchor.written, path))
     return portable(relative(anchor.written, path))
   if (inside(anchor.resolved, path))
@@ -110,7 +110,7 @@ export function sharedPrefix(
   anchor: string,
   target: string,
   path: typeof posix = defaultPath,
-) {
+): string | undefined {
   for (let shared = anchor; ; shared = path.dirname(shared)) {
     const route = path.relative(shared, target)
     if (
@@ -124,22 +124,22 @@ export function sharedPrefix(
 }
 
 // Whether a stored route leaves its anchor, after normalizing steps such as "./../x".
-export function leavesAnchor(route: string) {
+export function leavesAnchor(route: string): boolean {
   const normalized = posix.normalize(route.split(sep).join('/'))
   return normalized === '..' || normalized.startsWith('../')
 }
 
 // The folder a stored route is read from. See anchorRoute for the rule.
-export function anchorBase(anchor: PathValue, route: string) {
+export function anchorBase(anchor: PathValue, route: string): string {
   return leavesAnchor(route) ? anchor.resolved : anchor.written
 }
 
-export function anchorPath(anchor: PathValue, route: string) {
+export function anchorPath(anchor: PathValue, route: string): string {
   return resolve(anchorBase(anchor, route), route)
 }
 
 // Two spellings name the same place when their resolved forms match.
-export function samePlace(first: string, second: string) {
+export function samePlace(first: string, second: string): boolean {
   if (first === second) return true
   const resolved = tryPhysicalPath(first)
   return resolved !== undefined && resolved === tryPhysicalPath(second)
@@ -147,13 +147,17 @@ export function samePlace(first: string, second: string) {
 
 // A short label for messages: relative when the path is spelled from either
 // form of the root, and the full path otherwise.
-export function displayPath(root: PathValue, path: string, prefix = '') {
+export function displayPath(
+  root: PathValue,
+  path: string,
+  prefix = '',
+): string {
   const base = [root.written, root.resolved].find((form) => inside(form, path))
   return base === undefined ? path : prefix + relative(base, path)
 }
 
 // Quote a path for a command line the user can paste.
-export function shellWord(value: string) {
+export function shellWord(value: string): string {
   return /^[\w./@:=+-]+$/.test(value)
     ? value
     : `'${value.replaceAll("'", "'\\''")}'`
@@ -161,6 +165,9 @@ export function shellWord(value: string) {
 
 // A local skill request as stored: a route from the home or project with "./",
 // or an absolute path when the skill shares no folder with it, as on another drive.
-export function localRequest(route: string, path: typeof posix = defaultPath) {
+export function localRequest(
+  route: string,
+  path: typeof posix = defaultPath,
+): string {
   return path.isAbsolute(route) ? route : './' + (route === '.' ? '' : route)
 }

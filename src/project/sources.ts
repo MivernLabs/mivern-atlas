@@ -42,7 +42,7 @@ export function sourceDirectory(
   context: ProjectContext,
   manifest: Manifest,
   source: string,
-) {
+): string {
   const root = sourceRoot(context, manifest)
   return typeof root === 'string'
     ? resolve(root, source)
@@ -87,7 +87,7 @@ export function addSource(
   target: string,
   ref?: string,
   path?: string,
-) {
+): Promise<string> {
   return withUpgradeLock(context, async () => {
     if (!isSourceAlias(alias))
       throw new Error(
@@ -198,7 +198,7 @@ export function duplicateSource(
   alias: string,
   route: string,
   pack: string,
-) {
+): string | undefined {
   const groups = [
     manifest.packs,
     ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs),
@@ -217,7 +217,7 @@ export function guidanceRoute(source: SourceSpec) {
   return isSplitSource(source) ? source.guidance : source
 }
 
-export function hasAbsoluteSources(manifest: Manifest) {
+export function hasAbsoluteSources(manifest: Manifest): boolean {
   return Object.values(manifest.sources ?? {}).some(
     (source) => typeof source === 'string' && isAbsolute(source),
   )

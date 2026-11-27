@@ -9,7 +9,7 @@ import {
   anchorPath,
   samePlace,
 } from '../files/index.ts'
-import { parseManifest, packRequest } from '../manifest/index.ts'
+import { parseManifest, packRequest, type Manifest } from '../manifest/index.ts'
 import {
   type SkillSelection,
   type SkillHost,
@@ -24,7 +24,7 @@ export function inactiveSkill(
   name: string,
   selection: SkillSelection,
   active?: SkillHost[],
-) {
+): string | undefined {
   if (
     active &&
     selection.fixedHosts &&
@@ -34,7 +34,7 @@ export function inactiveSkill(
   }
 }
 
-export function personalManifest(home: PathValue) {
+export function personalManifest(home: PathValue): Manifest | undefined {
   validateAtlasState(home.resolved, true)
   const file = writePath(home, join(home.resolved, '.atlas/atlas.json'), true)
   const bytes = readBytes(file)
@@ -44,11 +44,11 @@ export function personalManifest(home: PathValue) {
   )
 }
 
-export function isLocalRequest(request: string) {
+export function isLocalRequest(request: string): boolean {
   return request.startsWith('.') || isAbsolute(request)
 }
 
-export function isHome(home: PathValue, path: string) {
+export function isHome(home: PathValue, path: string): boolean {
   return path === home.written || path === home.resolved
 }
 
@@ -151,7 +151,7 @@ export function skillSourceUses(
   root: string,
   scope: SkillScope,
   home?: string,
-) {
+): Map<string, string[]> {
   const uses = new Map<string, string[]>()
   for (const [name, selection] of Object.entries(
     new SkillState(scopeDirectory(root, scope, home), scope).read().selections,
@@ -176,7 +176,7 @@ export function skillsUseSource(
   home: string | undefined,
   alias: string,
   route: string,
-) {
+): boolean {
   if ((skillSourceUses(root, scope, home).get(alias)?.length ?? 0) > 0)
     return true
   const pins = new SkillState(scopeDirectory(root, scope, home), scope).read()
@@ -193,7 +193,7 @@ export function locateSource(
   scope: PathValue,
   user: boolean,
   route: string,
-) {
+): string {
   return user ? anchorPath(scope, route) : resolve(root, route)
 }
 
@@ -203,7 +203,7 @@ export function sameSkillSource(
   first: string,
   second: string,
   locate: (route: string) => string,
-) {
+): boolean {
   const folder = (source: string) => {
     if (source.startsWith('path:')) return locate(source.slice(5))
     if (!source.startsWith('catalog:')) return undefined

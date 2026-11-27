@@ -19,7 +19,7 @@ const machineEntries = [
   'scope-installs.json',
 ]
 
-export function atlasDirectory(root: string) {
+export function atlasDirectory(root: string): string {
   const directory = join(root, '.atlas')
   const info = stat(directory)
   if (info && !info.isDirectory()) {
@@ -31,7 +31,7 @@ export function atlasDirectory(root: string) {
   return directory
 }
 
-export function validateAtlasState(root: string, user: boolean) {
+export function validateAtlasState(root: string, user: boolean): void {
   const directory = atlasDirectory(root)
   const entries = user ? [...stateFiles, ...machineEntries] : machineEntries
   for (const entry of [
@@ -150,7 +150,7 @@ export function hostWritePath(
   requested: string,
   user: boolean,
   boundary: string | PathValue = root,
-) {
+): string {
   const destination = writePath(boundary, requested, user)
   // Neither the spelled path nor the resolved one may pass through a reserved folder.
   const paths = [requested, destination]

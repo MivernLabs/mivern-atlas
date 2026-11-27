@@ -23,7 +23,7 @@ export const projectRules = `# Project rules
 <!-- Name each pack rule this project replaces and state the replacement. -->
 `
 
-export function rulesLabel(scope: Scope, folder?: string) {
+export function rulesLabel(scope: Scope, folder?: string): string {
   if (folder !== undefined) return `.atlas/scopes/${folder}`
   return scope === 'user' ? '~/.atlas/rules' : '.atlas/rules'
 }

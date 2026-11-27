@@ -48,7 +48,7 @@ export function applyInstall(options: {
   sha256: string
   beforePublish?: BeforeSkillPublish
   hooks?: PublicationHooks
-}) {
+}): Journal[] {
   const { root, scope, plan, name, skill, sha256, beforePublish, hooks } =
     options
   const user = scope === 'user'
