@@ -15,7 +15,11 @@ import { dirname, join, relative } from 'node:path'
 import { expect } from 'bun:test'
 
 import { createFile } from '../src/files/index.ts'
-import { Project } from '../src/project.ts'
+import {
+  createProject,
+  initProject,
+  syncProject,
+} from '../src/project/index.ts'
 import { directory, homeDirectory, homeTest, test } from './support/homes.ts'
 
 const cli = join(import.meta.dir, '..', 'src', 'cli.ts')
@@ -541,10 +545,10 @@ test('project sync preserves an AGENTS.md edit injected immediately before renam
   emptyProfile(cwd)
   const target = join(cwd, 'AGENTS.md')
   writeFileSync(target, '# Before\n')
-  const project = new Project(cwd, 'project', undefined, () =>
+  const project = createProject(cwd, 'project', undefined, () =>
     writeFileSync(target, '# Concurrent edit\n'),
   )
-  await expect(project.sync()).rejects.toThrow(
+  await expect(syncProject(project)).rejects.toThrow(
     'AGENTS.md changed during sync. Rerun the command. Already written: none.',
   )
   expect(readFileSync(target, 'utf8')).toBe('# Concurrent edit\n')
@@ -560,13 +564,13 @@ homeTest.each(['.claude/CLAUDE.md', '.codex/config.toml'])(
     for (const dir of ['.claude', '.codex']) mkdirSync(join(home, dir))
     const target = join(home, changed)
     writeFileSync(target, '# Before\n')
-    const project = new Project(cwd, 'user', home, (path) => {
+    const project = createProject(cwd, 'user', home, (path) => {
       if (path === target) writeFileSync(target, '# Concurrent edit\n')
     })
     const written = changed.endsWith('.toml')
       ? '~/.codex/AGENTS.md, ~/.claude/CLAUDE.md'
       : '~/.codex/AGENTS.md'
-    await expect(project.sync()).rejects.toThrow(
+    await expect(syncProject(project)).rejects.toThrow(
       `~/${changed} changed during sync. Rerun the command. Already written: ${written}.`,
     )
     expect(readFileSync(target, 'utf8')).toBe('# Concurrent edit\n')
@@ -709,12 +713,12 @@ test('init preserves scaffold and bridge files created by another writer after p
   const rules = join(cwd, '.atlas/rules')
   const scaffold = join(rules, 'project.md')
   const bridge = join(cwd, 'CLAUDE.md')
-  const project = new Project(cwd, 'project', undefined, () => {
+  const project = createProject(cwd, 'project', undefined, () => {
     mkdirSync(rules, { recursive: true })
     writeFileSync(scaffold, '# Authored project rules\n')
     writeFileSync(bridge, '# Authored Claude guide\n\n@AGENTS.md\n')
   })
-  await project.init()
+  await initProject(project)
   expect(readFileSync(scaffold, 'utf8')).toBe('# Authored project rules\n')
   expect(readFileSync(bridge, 'utf8')).toBe(
     '# Authored Claude guide\n\n@AGENTS.md\n',
@@ -950,10 +954,10 @@ test.each(['EPERM', 'ENOTSUP', 'EXDEV'])(
 test('a concurrent invalid bridge makes init fail and asks the user to rerun', async () => {
   const cwd = fixture()
   const bridge = join(cwd, 'CLAUDE.md')
-  const project = new Project(cwd, 'project', undefined, () => {
+  const project = createProject(cwd, 'project', undefined, () => {
     writeFileSync(bridge, '# Authored Claude guide without the import\n')
   })
-  await expect(project.init()).rejects.toThrow('Rerun atlas init')
+  await expect(initProject(project)).rejects.toThrow('Rerun atlas init')
   expect(readFileSync(bridge, 'utf8')).toBe(
     '# Authored Claude guide without the import\n',
   )

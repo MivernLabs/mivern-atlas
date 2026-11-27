@@ -1,0 +1,32 @@
+import { type ProjectContext, destination, errorMessage } from '../project.ts'
+import { type RegisteredHost } from '../../hosts/index.ts'
+import { type Diagnostic, diagnostic } from './diagnostic.ts'
+import { stat } from '../../files/index.ts'
+import { skillDiagnostics } from '../../skills/index.ts'
+
+export function checkSkills(
+  context: ProjectContext,
+  selected: RegisteredHost['id'][],
+) {
+  const diagnostics: Diagnostic[] = []
+  try {
+    const state = stat(
+      context.scope === 'user'
+        ? destination(context, context.directory)
+        : context.directory,
+    )
+    if (!state || state.isDirectory()) {
+      diagnostics.push(
+        ...skillDiagnostics(
+          context.root,
+          context.scope,
+          selected,
+          context.homeOverride,
+        ),
+      )
+    }
+  } catch (error) {
+    diagnostics.push(diagnostic('fail', 'skills', errorMessage(error)))
+  }
+  return diagnostics
+}

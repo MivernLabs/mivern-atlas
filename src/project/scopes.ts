@@ -1,0 +1,230 @@
+import {
+  type SectionInsertion,
+  type GuidanceTarget,
+  renderGuidance,
+  scopeRules,
+  removeScopedSection,
+  scopeClaudeBridge,
+} from '../guidance/index.ts'
+import {
+  type ProjectContext,
+  destination,
+  label,
+  readManifest,
+  manifestLocation,
+  withUpgradeLock,
+  manifestForWrite,
+  readLock,
+} from './project.ts'
+import { join } from 'node:path'
+import {
+  stat,
+  DestinationPlan,
+  readBytes,
+  fileIdentity,
+  readOptional,
+} from '../files/index.ts'
+import { type Selection } from '../manifest/index.ts'
+import { validateScopePath } from './scope-path.ts'
+import { resolveSelections } from './selection.ts'
+import { writePlan, type FileWrite } from './write-plan.ts'
+import { hostDestination, claudeFiles } from './host-targets.ts'
+
+type ScopeReceipt = {
+  identity: string
+  created: boolean
+  insertion?: SectionInsertion
+}
+
+export type ScopeReceipts = Record<string, ScopeReceipt>
+
+export function scopeDirectory(context: ProjectContext, folder: string) {
+  const directory = destination(context, join(context.root, folder))
+  if (!stat(directory)?.isDirectory())
+    throw new Error(
+      `Scope directory "${folder}" does not exist or is not a directory. Create it or run atlas scope remove "${folder}".`,
+    )
+  return directory
+}
+
+export function scopeTarget(
+  context: ProjectContext,
+  folder: string,
+  packs: Record<string, Selection> | undefined,
+  nestedScopes?: string[],
+): GuidanceTarget {
+  const directory = scopeDirectory(context, folder)
+  const path = join(directory, 'AGENTS.md')
+  return {
+    path,
+    file: label(context, path),
+    folder,
+    section: packs
+      ? renderGuidance(context.root, packs, 'project', { folder, nestedScopes })
+      : '',
+  }
+}
+
+export function validateProjectScope(context: ProjectContext, folder?: string) {
+  if (context.scope === 'user')
+    throw new Error('Per-path scopes are only supported in projects.')
+  if (folder !== undefined) validateScopePath(folder)
+}
+
+export function listScopes(context: ProjectContext) {
+  validateProjectScope(context)
+  const manifest = readManifest(context, manifestLocation(context))
+  const scopes = Object.entries(manifest.scopes ?? {})
+  if (scopes.length === 0) return 'No per-path scopes configured.'
+  return scopes
+    .map(([folder, { packs }]) => {
+      const selected = Object.entries(packs).map(
+        ([name, pin]) =>
+          `${name}@${typeof pin === 'string' ? pin : pin.version}`,
+      )
+      const rules = scopeRules(
+        context.root,
+        folder,
+        scopes.map(([path]) => path),
+      ).map(({ file }) => file)
+      return `${folder}\n  Packs: ${selected.join(', ') || 'none'}\n  Rules: ${rules.join(', ') || 'none'}`
+    })
+    .join('\n')
+}
+
+export function removeScope(context: ProjectContext, folder: string) {
+  validateProjectScope(context, folder)
+  return withUpgradeLock(context, async () => {
+    const location = manifestLocation(context)
+    const { scopes = {}, ...manifest } = manifestForWrite(context, location)
+    if (!Object.hasOwn(scopes, folder))
+      throw new Error(`Unknown scope "${folder}". Run atlas scope list.`)
+    delete scopes[folder]
+    const next =
+      Object.keys(scopes).length > 0 ? { ...manifest, scopes } : manifest
+    const resolved = await resolveSelections(context, next, readLock(context))
+    const plan = writePlan(context, location, next, resolved, {
+      writeManifest: true,
+      removeFolder: folder,
+    })
+    plan.apply(context.beforeGuidanceRename)
+    return [
+      `Removed scope ${folder} and synced guidance.`,
+      ...plan.messages,
+    ].join('\n')
+  })
+}
+
+export function planScopeRemoval(
+  context: ProjectContext,
+  folder: string,
+  knownScopes: string[],
+  receipts: ScopeReceipts,
+  destinations: DestinationPlan,
+  writes: FileWrite[],
+  messages: string[],
+) {
+  const directory = destination(context, join(context.root, folder))
+  hostDestination(context, join(directory, '.claude/CLAUDE.md'))
+  const agents = join(directory, 'AGENTS.md')
+  if (stat(directory)?.isDirectory()) {
+    const destination = hostDestination(context, agents)
+    const current = readBytes(destination)
+    if (current !== undefined) {
+      const file = label(context, agents)
+      const receipt = receipts[file]
+      const identity = fileIdentity(destination)
+      const recorded = receipt?.identity === identity ? receipt : undefined
+      const sectionRemoved = removeScopedSection(
+        current,
+        file,
+        folder,
+        recorded?.insertion,
+      )
+      const noCreationRecord =
+        !recorded && sectionRemoved.toString('utf8').trim() === ''
+      const value =
+        recorded?.created && sectionRemoved.length === 0
+          ? undefined
+          : noCreationRecord
+            ? current
+            : sectionRemoved
+      if (value !== current) {
+        destinations.add(agents, destination)
+        writes.push({
+          path: agents,
+          destination,
+          file,
+          current,
+          value,
+          folder,
+          removeIdentity: value === undefined ? identity : undefined,
+        })
+      }
+      if (noCreationRecord)
+        messages.push(`${file}: no creation record on this machine; kept.`)
+      else
+        messages.push(
+          value === undefined
+            ? `Deleted ${file}.`
+            : `Kept ${file} with authored content.`,
+        )
+    }
+    for (const path of claudeFiles(context, directory)) {
+      const file = label(context, path)
+      const destination = hostDestination(context, path)
+      const current = readBytes(destination)
+      const receipt = receipts[file]
+      const recorded =
+        receipt?.identity === fileIdentity(destination) ? receipt : undefined
+      const generated = current?.equals(Buffer.from(scopeClaudeBridge))
+      if (recorded?.created && generated) {
+        destinations.add(path, destination)
+        writes.push({
+          path,
+          destination,
+          file,
+          current,
+          value: undefined,
+          folder,
+          removeIdentity: recorded.identity,
+        })
+        messages.push(`Deleted ${file}.`)
+      } else if (generated && !recorded) {
+        messages.push(`${file}: no creation record on this machine; kept.`)
+      } else {
+        messages.push(`Kept ${file} with authored content.`)
+      }
+    }
+  }
+  const rules = join('.atlas', 'scopes', folder)
+  if (scopeRules(context.root, folder, knownScopes).length)
+    messages.push(`Kept authored rules in ${rules}.`)
+}
+
+export function readScopeReceipts(path?: string): ScopeReceipts {
+  const raw = path === undefined ? undefined : readOptional(path)
+  const parsed = raw === undefined ? {} : JSON.parse(raw)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw new Error(`Invalid scope ownership records in ${path}.`)
+  for (const receipt of Object.values(parsed) as ScopeReceipt[]) {
+    if (
+      !receipt ||
+      !/^[a-f0-9]{64}$/.test(receipt.identity) ||
+      typeof receipt.created !== 'boolean'
+    ) {
+      throw new Error(`Invalid scope ownership record in ${path}.`)
+    }
+    const { insertion } = receipt
+    if (
+      insertion !== undefined &&
+      (!insertion ||
+        !/^[a-f0-9]{64}$/.test(insertion.prefix) ||
+        !/^(?:\r?\n){0,2}$/.test(insertion.gap) ||
+        !/^(?:\r?\n)$/.test(insertion.newline))
+    ) {
+      throw new Error(`Invalid scope insertion record in ${path}.`)
+    }
+  }
+  return Object.assign(Object.create(null), parsed)
+}

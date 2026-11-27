@@ -8,7 +8,7 @@ import {
 import { type HostId, isHostId } from '../hosts/index.ts'
 import { record } from '../json/index.ts'
 import { isAbsolute } from 'node:path'
-import { validateScopePath } from '../scope-path.ts'
+import { validateScopePath } from '../project/index.ts'
 
 export type Pin = string | { version: string; sha256: string }
 

@@ -1,4 +1,4 @@
-import { hosts, type RegisteredHost } from './hosts/index.ts'
+import { hosts, type RegisteredHost } from '../hosts/index.ts'
 
 const skillDirectories = [
   ...new Set(

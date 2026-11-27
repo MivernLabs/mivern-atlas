@@ -860,17 +860,19 @@ test('a skill add during an upgrading write is refused by the manifest lock', as
   const { base, real, link, state } = layout({ manifest: main.guidance })
   const scope = ['--scope', 'user', '--home', link]
   let concurrent: { code: number; stderr: string } | undefined
-  const { Project } = await import('../src/project.ts')
-  await new Project(base, 'user', link, () => {
-    concurrent ??= runner(base)(
-      'skill',
-      'add',
-      'personal/notes@1.0.0',
-      '--host',
-      'codex',
-      ...scope,
-    )
-  }).update()
+  const { createProject, updatePacks } = await import('../src/project/index.ts')
+  await updatePacks(
+    createProject(base, 'user', link, () => {
+      concurrent ??= runner(base)(
+        'skill',
+        'add',
+        'personal/notes@1.0.0',
+        '--host',
+        'codex',
+        ...scope,
+      )
+    }),
+  )
   expect(concurrent?.code).toBe(1)
   expect(concurrent?.stderr).toContain('Atlas has a write lock.')
   expect(JSON.parse(read(join(state, 'atlas.json'))).schema).toBe(2)

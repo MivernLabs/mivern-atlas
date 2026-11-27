@@ -1,0 +1,224 @@
+import {
+  type ProjectContext,
+  withUpgradeLock,
+  manifestLocation,
+  manifestForWrite,
+  readLock,
+} from './project.ts'
+import {
+  type Manifest,
+  storedRoute,
+  type SourceSpec,
+  isSplitSource,
+  isSourceAlias,
+  isGithubSubdir,
+  isLocalSourcePath,
+  type SplitSource,
+} from '../manifest/index.ts'
+import {
+  type PathValue,
+  pathValue,
+  anchorPath,
+  anchorRoute,
+  physicalPath,
+  inside,
+} from '../files/index.ts'
+import { resolve, isAbsolute } from 'node:path'
+import { skillsUseSource } from '../skills/index.ts'
+import { resolveGithubCommit } from '../github/index.ts'
+import { resolveSelections } from './selection.ts'
+import { write } from './write-plan.ts'
+
+// Where a manifest's local sources are read from. Schema 1 reads them from the
+// root as written, as earlier versions did. Schema 2 follows anchorRoute.
+export function sourceRoot(
+  context: ProjectContext,
+  manifest: Manifest,
+): string | PathValue {
+  return manifest.schema === 1 ? context.root : pathValue(context.root)
+}
+
+export function sourceDirectory(
+  context: ProjectContext,
+  manifest: Manifest,
+  source: string,
+) {
+  const root = sourceRoot(context, manifest)
+  return typeof root === 'string'
+    ? resolve(root, source)
+    : anchorPath(root, source)
+}
+
+function personalSourcePath(context: ProjectContext, path: string) {
+  // The working directory is physical while the home keeps its spelling, so relate both forms.
+  return storedRoute(anchorRoute(pathValue(context.root), path))
+}
+
+export function sourcePortability(
+  context: ProjectContext,
+  manifest: Manifest,
+  alias: string,
+  source: SourceSpec,
+): string | undefined {
+  if (context.scope !== 'user') return
+  if (isSplitSource(source))
+    return (
+      sourcePortability(context, manifest, alias, source.guidance) ??
+      sourcePortability(context, manifest, alias, source.skills)
+    )
+  if (typeof source !== 'string') return
+  const path = sourceDirectory(context, manifest, source)
+  // A path that cannot be resolved for another reason than being missing is an error, as before.
+  let destination: string
+  try {
+    destination = physicalPath(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    destination = path
+  }
+  if (!inside(pathValue(context.directory).resolved, destination)) {
+    return `Source "${alias}" resolves outside ~/.atlas. This profile is not portable with this source.`
+  }
+}
+
+export function addSource(
+  context: ProjectContext,
+  alias: string,
+  target: string,
+  ref?: string,
+  path?: string,
+) {
+  return withUpgradeLock(context, async () => {
+    if (!isSourceAlias(alias))
+      throw new Error(
+        'Source aliases use lowercase letters, digits and hyphens.',
+      )
+    const location = manifestLocation(context)
+    const manifest = manifestForWrite(context, location)
+    const existing =
+      manifest.sources && Object.hasOwn(manifest.sources, alias)
+        ? manifest.sources[alias]
+        : undefined
+    // A split source can take a new folder. Its skills keep their folder while any skill uses it.
+    if (existing !== undefined && !isSplitSource(existing)) {
+      throw new Error(`Source "${alias}" already exists in atlas.json.`)
+    }
+    const skillsKeep =
+      isSplitSource(existing) &&
+      skillsUseSource(
+        context.cwd,
+        context.scope,
+        context.homeOverride,
+        alias,
+        existing.skills,
+      )
+    let source: SourceSpec
+    if (
+      ref !== undefined ||
+      path !== undefined ||
+      target.startsWith('https://')
+    ) {
+      if (!ref)
+        throw new Error('Pass --ref with a GitHub commit, tag or branch.')
+      if (path !== undefined && !isGithubSubdir(path))
+        throw new Error('--path must be a repository-relative directory.')
+      const commit = await resolveGithubCommit({ repo: target, ref, path })
+      source = {
+        repo: target
+          .replace(/^https:\/\/github\.com\//, '')
+          .replace(/\/$/, '')
+          .replace(/\.git$/, '')
+          .toLowerCase(),
+        ref: commit,
+        ...(path === undefined ? {} : { path }),
+      }
+    } else {
+      if (
+        !isLocalSourcePath(target) &&
+        !(
+          context.scope === 'user' &&
+          isAbsolute(target) &&
+          !/[\x00-\x1f]/.test(target)
+        )
+      )
+        throw new Error(
+          'Use a relative local source path or an HTTPS GitHub repository.',
+        )
+      // User-scope sources resolve from the home directory, so store the path the user typed relative to it.
+      source =
+        context.scope === 'user'
+          ? personalSourcePath(context, resolve(context.cwd, target))
+          : target
+    }
+    if (skillsKeep && typeof source !== 'string')
+      throw new Error(
+        `Skills use source ${alias}, so give its guidance a local folder.`,
+      )
+    const stored: SourceSpec = skillsKeep
+      ? {
+          guidance: source as string,
+          skills: (existing as SplitSource).skills,
+        }
+      : source
+    const note = sourcePortability(context, manifest, alias, stored)
+    const next = {
+      ...manifest,
+      sources: { ...manifest.sources, [alias]: stored },
+    }
+    const resolved = await resolveSelections(context, next, readLock(context))
+    const { messages } = write(context, location, next, resolved, true)
+    const status =
+      typeof source === 'string'
+        ? `Added source ${alias}.`
+        : `Added source ${alias} at commit ${source.ref}.`
+    const folder =
+      typeof source === 'string'
+        ? sourceDirectory(context, next, source)
+        : 'its repository'
+    const joined =
+      existing === undefined
+        ? []
+        : skillsKeep
+          ? [
+              `Guidance packs now read source ${alias} from ${folder}. Skills keep reading ${sourceDirectory(context, next, (existing as SplitSource).skills)}, because skills still use it.`,
+            ]
+          : [
+              `Guidance packs and skills now both read source ${alias} from ${folder}.`,
+            ]
+    return [status, ...joined, ...(note ? [note] : []), ...messages].join('\n')
+  })
+}
+
+export const generated = /^local-[a-f0-9]{12}$/
+
+// Another generated source with the same route text that already selects this pack.
+// An upgrade can leave one, since it keeps alias names while storing new routes.
+export function duplicateSource(
+  manifest: Manifest,
+  alias: string,
+  route: string,
+  pack: string,
+) {
+  const groups = [
+    manifest.packs,
+    ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs),
+  ]
+  return Object.entries(manifest.sources ?? {}).find(
+    ([name, source]) =>
+      name !== alias &&
+      generated.test(name) &&
+      guidanceRoute(source) === route &&
+      groups.some((group) => Object.hasOwn(group, `${name}/${pack}`)),
+  )?.[0]
+}
+
+// The route guidance packs read, including the guidance route of a split source.
+export function guidanceRoute(source: SourceSpec) {
+  return isSplitSource(source) ? source.guidance : source
+}
+
+export function hasAbsoluteSources(manifest: Manifest) {
+  return Object.values(manifest.sources ?? {}).some(
+    (source) => typeof source === 'string' && isAbsolute(source),
+  )
+}

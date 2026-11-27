@@ -1,0 +1,127 @@
+import {
+  type ProjectContext,
+  errorMessage,
+  legacyGuidance,
+  label,
+} from '../project.ts'
+import {
+  type GuidanceTarget,
+  hasLegacyLink,
+  planGuidance,
+  hasClaudeImport,
+} from '../../guidance/index.ts'
+import { type Diagnostic, diagnostic } from './diagnostic.ts'
+import { readBytes, stat, readOptional } from '../../files/index.ts'
+import { hostDestination, claudeFiles } from '../host-targets.ts'
+import { join } from 'node:path'
+import { realpathSync } from 'node:fs'
+
+export function checkTarget(
+  context: ProjectContext,
+  target: GuidanceTarget,
+  checkSection = true,
+) {
+  const diagnostics: Diagnostic[] = []
+  try {
+    const current = readBytes(
+      hostDestination(context, target.path, target.boundary),
+    )
+    if (context.scope === 'project') {
+      const bytes = current?.length ?? 0
+      if (bytes > 24000)
+        diagnostics.push(
+          diagnostic(
+            'warn',
+            target.file,
+            `${bytes} bytes exceeds Antigravity's 24,000-byte per-file limit. Antigravity truncates the file.`,
+          ),
+        )
+      if (bytes > 32768)
+        diagnostics.push(
+          diagnostic(
+            'warn',
+            target.file,
+            `${bytes} bytes exceeds Codex's 32,768-byte default project_doc_max_bytes budget, which also counts nested AGENTS.md files on the current path.`,
+          ),
+        )
+      if (target.folder === undefined && current && hasLegacyLink(current)) {
+        diagnostics.push(
+          diagnostic(
+            'warn',
+            target.file,
+            'Remove the old link to .atlas/AGENTS.md. Atlas now renders guidance directly in AGENTS.md.',
+          ),
+        )
+      }
+    }
+    if (checkSection) {
+      const drift = planGuidance(target, current, context.scope) !== undefined
+      diagnostics.push(
+        drift
+          ? diagnostic(
+              'fail',
+              target.file,
+              `Generated guidance is missing or stale. Run atlas sync${context.scope === 'user' ? ' --scope user' : ''}.`,
+            )
+          : diagnostic(
+              'ok',
+              target.file,
+              'Generated guidance matches the rules and pins.',
+            ),
+      )
+    }
+  } catch (error) {
+    diagnostics.push(diagnostic('fail', target.file, errorMessage(error)))
+  }
+  return diagnostics
+}
+
+export function checkProjectFiles(context: ProjectContext) {
+  const diagnostics: Diagnostic[] = []
+  const legacy = join(context.directory, 'AGENTS.md')
+  if (stat(context.directory)?.isDirectory()) {
+    try {
+      if (legacyGuidance(context))
+        diagnostics.push(
+          diagnostic(
+            'warn',
+            label(context, legacy),
+            'Run atlas sync to move generated guidance into AGENTS.md.',
+          ),
+        )
+    } catch (error) {
+      diagnostics.push(
+        diagnostic('fail', label(context, legacy), errorMessage(error)),
+      )
+    }
+  }
+  return [...diagnostics, checkClaude(context, context.root)]
+}
+
+export function checkClaude(context: ProjectContext, directory: string) {
+  const root = directory === context.root
+  const agents = join(directory, 'AGENTS.md')
+  const claude = join(directory, 'CLAUDE.md')
+  try {
+    const files = claudeFiles(context, directory)
+    const bridge = files.find((path) => {
+      if (stat(path)?.isSymbolicLink()) {
+        return realpathSync(path) === join(realpathSync(directory), 'AGENTS.md')
+      }
+      return hasClaudeImport(readOptional(path) ?? '', path !== claude)
+    })
+    return bridge
+      ? diagnostic(
+          'ok',
+          label(context, bridge),
+          `Imports ${root ? 'root AGENTS.md' : label(context, agents)}.`,
+        )
+      : diagnostic(
+          'fail',
+          label(context, files[0] ?? claude),
+          `Add @AGENTS.md to ${root ? 'root CLAUDE.md' : label(context, claude)}, or @../AGENTS.md to ${label(context, join(directory, '.claude', 'CLAUDE.md'))}. Without an import, Claude Code reads AGENTS.md only when no CLAUDE.md exists.`,
+        )
+  } catch (error) {
+    return diagnostic('fail', label(context, claude), errorMessage(error))
+  }
+}

@@ -1,0 +1,122 @@
+import {
+  type ProjectContext,
+  manifestLocation,
+  manifestForWrite,
+  readLock,
+  destination,
+  hasDirectory,
+  validateState,
+  withUpgradeLock,
+  errorMessage,
+} from './project.ts'
+import { stat, createFile } from '../files/index.ts'
+import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
+import { resolveSelections } from './selection.ts'
+import { join } from 'node:path'
+import { personalRules, projectRules } from '../guidance/index.ts'
+import { claudeFiles, hostDestination } from './host-targets.ts'
+import { writePlan } from './write-plan.ts'
+import { mkdirSync } from 'node:fs'
+import { checkProjectFiles } from './doctor/index.ts'
+
+export type Scaffold = { name: string; path: string; value: string }
+
+export async function initProject(context: ProjectContext) {
+  const prepare = async () => {
+    const location = manifestLocation(context)
+    const hasManifest = stat(location.path) !== undefined
+    const packs: Manifest['packs'] =
+      context.scope === 'user' || hasManifest
+        ? {}
+        : {
+            core: (await selectPack(context.root, undefined, 'core')).pack
+              .version,
+          }
+    const manifest: Manifest = hasManifest
+      ? manifestForWrite(context, location)
+      : { schema: manifestSchema, packs }
+    const resolved = await resolveSelections(
+      context,
+      manifest,
+      readLock(context),
+    )
+    const name = context.scope === 'user' ? 'personal.md' : 'project.md'
+    const path = join(context.directory, 'rules', name)
+    const scaffold = stat(path)
+      ? undefined
+      : {
+          name,
+          path,
+          value: context.scope === 'user' ? personalRules : projectRules,
+        }
+    if (scaffold) destination(context, path)
+
+    let bridge: Scaffold | undefined
+    if (context.scope === 'project' && claudeFiles(context).length === 0) {
+      hostDestination(context, join(context.root, '.claude', 'CLAUDE.md'))
+      bridge = {
+        name: 'CLAUDE.md',
+        path: join(context.root, 'CLAUDE.md'),
+        value: '@AGENTS.md\n',
+      }
+    }
+    const options = { writeManifest: !hasManifest }
+    const plan = writePlan(context, location, manifest, resolved, {
+      ...options,
+      scaffold,
+      bridge,
+    })
+    return { location, manifest, resolved, options, plan, scaffold, bridge }
+  }
+
+  if (!hasDirectory(context)) {
+    await prepare()
+    validateState(context)
+    mkdirSync(context.directory, { recursive: true })
+  }
+  return withUpgradeLock(context, async () => {
+    const { location, manifest, resolved, options, plan, scaffold, bridge } =
+      await prepare()
+    if (!scaffold && !bridge) {
+      plan.apply(context.beforeGuidanceRename)
+      return ['Atlas is initialized.', ...plan.messages].join('\n')
+    }
+
+    const firstWrite = plan.writes[0]
+    if (firstWrite) context.beforeGuidanceRename?.(firstWrite.path)
+    try {
+      validateState(context)
+      if (scaffold)
+        createFile(destination(context, scaffold.path), scaffold.value)
+      if (
+        bridge &&
+        (claudeFiles(context).length > 0 ||
+          !createFile(hostDestination(context, bridge.path), bridge.value))
+      ) {
+        const invalid = checkProjectFiles(context).some(
+          ({ file, level }) =>
+            level === 'fail' &&
+            (file === 'CLAUDE.md' || file === '.claude/CLAUDE.md'),
+        )
+        if (invalid)
+          throw new Error(
+            'Claude instructions appeared without an @AGENTS.md import.',
+          )
+      }
+      const replanned = writePlan(
+        context,
+        location,
+        manifest,
+        resolved,
+        options,
+      )
+      replanned.apply()
+      return ['Atlas is initialized.', ...replanned.messages].join('\n')
+    } catch (error) {
+      throw new Error(
+        `Could not finish initialization. Rerun atlas init. ${errorMessage(error)}`,
+        { cause: error },
+      )
+    }
+  })
+}

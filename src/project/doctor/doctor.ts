@@ -1,0 +1,205 @@
+import {
+  type ProjectContext,
+  label,
+  validateState,
+  lockMessage,
+  hasDirectory,
+  initCommand,
+  manifestLocation,
+  readLock,
+  errorMessage,
+  readManifest,
+  scopeFlags,
+} from '../project.ts'
+import { type Diagnostic, diagnostic } from './diagnostic.ts'
+import { allHosts } from '../../hosts/index.ts'
+import { targetHosts, projectHostWarnings, targets } from '../host-targets.ts'
+import { join } from 'node:path'
+import { stat } from '../../files/index.ts'
+import { checkSkills } from './skills.ts'
+import { type Lockfile, serializeLockfile } from '../../lock/index.ts'
+import {
+  type PackGroups,
+  type Selection,
+  isSplitSource,
+} from '../../manifest/index.ts'
+import { checkPackOverlap, checkScope } from './scopes.ts'
+import {
+  guidanceRoute,
+  generated,
+  duplicateSource,
+  sourceDirectory,
+  sourcePortability,
+} from '../sources.ts'
+import { resolvePacks } from '../selection.ts'
+import { lockSelections } from '../write-plan.ts'
+import { renderGuidance } from '../../guidance/index.ts'
+import { checkTarget, checkProjectFiles } from './guidance.ts'
+import { checkUserHosts } from './hosts.ts'
+
+export async function doctorProject(
+  context: ProjectContext,
+): Promise<Diagnostic[]> {
+  const diagnostics: Diagnostic[] = []
+  let file = label(context, context.directory)
+  let selected = context.scope === 'project' ? allHosts : []
+  let projectSection: string | undefined
+  try {
+    if (context.scope === 'user')
+      selected = targetHosts(context, { schema: 1, packs: {} }).map(
+        ({ id }) => id,
+      )
+    validateState(context)
+    const writeLock = join(context.directory, '.write-lock')
+    if (stat(writeLock))
+      diagnostics.push(
+        diagnostic('fail', label(context, writeLock), lockMessage(context)),
+      )
+    if (context.scope === 'user' && !stat(context.manifest)) {
+      diagnostics.push(
+        diagnostic(
+          'warn',
+          label(context, context.manifest),
+          'No personal guidance profile. Run atlas init --scope user.',
+        ),
+      )
+      const detected = targetHosts(context, { schema: 1, packs: {} })
+      diagnostics.push(
+        ...projectHostWarnings(context, detected).map((message) =>
+          diagnostic('warn', 'hosts', message),
+        ),
+      )
+      return [...diagnostics, ...checkSkills(context, selected)]
+    }
+    if (!hasDirectory(context))
+      throw new Error(`Missing .atlas directory. Run ${initCommand(context)}.`)
+    file = label(context, context.manifest)
+    const location = manifestLocation(context)
+    const lockFile = label(context, context.lockfile)
+    file = lockFile
+    let lock: Lockfile | undefined
+    let invalidLock = false
+    try {
+      lock = readLock(context)
+    } catch (error) {
+      invalidLock = true
+      diagnostics.push(diagnostic('fail', lockFile, errorMessage(error)))
+    }
+    file = location.label
+    const manifest = readManifest(context, location)
+    const hosts = targetHosts(context, manifest)
+    if (context.scope === 'user') selected = hosts.map(({ id }) => id)
+    const scoped: NonNullable<PackGroups<Selection>['scopes']> =
+      Object.create(null)
+    const folders = Object.keys(manifest.scopes ?? {})
+    diagnostics.push(...checkPackOverlap(manifest))
+    for (const [alias, source] of Object.entries(manifest.sources ?? {})) {
+      const route = guidanceRoute(source)
+      if (typeof route !== 'string' || !generated.test(alias)) continue
+      for (const name of Object.keys(manifest.packs).filter((pack) =>
+        pack.startsWith(`${alias}/`),
+      )) {
+        const twin = duplicateSource(
+          manifest,
+          alias,
+          route,
+          name.slice(alias.length + 1),
+        )
+        if (twin !== undefined && twin < alias) {
+          diagnostics.push(
+            diagnostic(
+              'warn',
+              location.label,
+              `Pack ${name.slice(alias.length + 1)} is selected from both ${twin} and ${alias}, which name the same folder. Run atlas remove ${twin}/${name.slice(alias.length + 1)}${scopeFlags(context)} to keep one.`,
+            ),
+          )
+        }
+      }
+    }
+    // A split source stays visible: guidance and skills read different folders.
+    for (const [alias, source] of Object.entries(manifest.sources ?? {})) {
+      if (!isSplitSource(source)) continue
+      diagnostics.push(
+        diagnostic(
+          'info',
+          location.label,
+          `Source ${alias} reads guidance packs from ${sourceDirectory(context, manifest, source.guidance)} and skills from ${sourceDirectory(context, manifest, source.skills)}.`,
+        ),
+      )
+    }
+    for (const [alias, source] of Object.entries(manifest.sources ?? {})) {
+      const note = sourcePortability(context, manifest, alias, source)
+      if (note) diagnostics.push(diagnostic('warn', location.label, note))
+    }
+    for (const folder of folders) {
+      let packs: Record<string, Selection> | undefined
+      try {
+        packs = await resolvePacks(context, manifest, {
+          lock,
+          folder,
+          offline: true,
+        })
+        scoped[folder] = { packs }
+      } catch (error) {
+        diagnostics.push(diagnostic('fail', folder, errorMessage(error)))
+      }
+      try {
+        diagnostics.push(...checkScope(context, folder, packs, folders))
+      } catch (error) {
+        diagnostics.push(diagnostic('fail', folder, errorMessage(error)))
+      }
+    }
+
+    const packs = await resolvePacks(context, manifest, { lock, offline: true })
+    if (Object.keys(scoped).length === folders.length) {
+      const available = 'All pinned packs are available.'
+      diagnostics.push(
+        diagnostic(
+          'ok',
+          file,
+          file === '.atlas/atlas.json'
+            ? `${available} To migrate, move this file to root atlas.json and run atlas sync.`
+            : available,
+        ),
+      )
+      const lockMatches =
+        lock !== undefined &&
+        serializeLockfile(lock) ===
+          serializeLockfile(lockSelections({ packs, scopes: scoped }))
+      if (!invalidLock)
+        diagnostics.push(
+          lockMatches
+            ? diagnostic('ok', lockFile, 'Lock matches the selected packs.')
+            : diagnostic(
+                'fail',
+                lockFile,
+                `Lock is missing or stale. Run atlas sync${context.scope === 'user' ? ' --scope user' : ''}.`,
+              ),
+        )
+    }
+    file = label(context, join(context.directory, 'rules'))
+    const section = renderGuidance(context.root, packs, context.scope, {
+      folders,
+    })
+    if (context.scope === 'project') {
+      projectSection = section
+    } else {
+      diagnostics.push(
+        ...targets(context, hosts, section).flatMap((target) =>
+          checkTarget(context, target),
+        ),
+      )
+      diagnostics.push(...checkUserHosts(context, hosts))
+    }
+  } catch (error) {
+    diagnostics.push(diagnostic('fail', file, errorMessage(error)))
+  }
+  if (context.scope === 'project') {
+    const [target] = targets(context, [], projectSection ?? '')
+    diagnostics.push(
+      ...checkTarget(context, target!, projectSection !== undefined),
+      ...checkProjectFiles(context),
+    )
+  }
+  return [...diagnostics, ...checkSkills(context, selected)]
+}

@@ -1,6 +1,6 @@
 import { type PathValue, displayPath, stat } from '../files/index.ts'
 import { type SkillScope, type SkillHost, SkillState } from './state/index.ts'
-import { type Diagnostic } from '../project.ts'
+import { type Diagnostic } from '../project/index.ts'
 import { realpathSync, readdirSync, readFileSync } from 'node:fs'
 import { stagingPrefix } from './transactions.ts'
 import { join, dirname } from 'node:path'

@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, test } from 'bun:test'
-import { Project } from '../src/project.ts'
+import { createProject, initProject, addPack } from '../src/project/index.ts'
 import { bundledDescriptors } from '../packs/catalog.generated.ts'
 
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
@@ -495,19 +495,19 @@ test.each(['project', 'user'] as const)(
     const root = scope === 'project' ? cwd : fixture()
     const elsewhere = fixture()
     if (scope === 'user') mkdirSync(join(root, '.codex'))
-    const original = new Project(cwd, scope, root)
-    await original.init()
+    const original = createProject(cwd, scope, root)
+    await initProject(original)
     const directory = join(root, '.atlas')
     const guide = join(
       root,
       scope === 'user' ? '.codex/AGENTS.md' : 'AGENTS.md',
     )
     const bytes = readFileSync(guide)
-    const project = new Project(cwd, scope, root, () => {
+    const project = createProject(cwd, scope, root, () => {
       renameSync(directory, join(root, '.saved-atlas'))
       symlinkSync(elsewhere, directory, 'dir')
     })
-    await expect(project.add('react')).rejects.toThrow(
+    await expect(addPack(project, 'react')).rejects.toThrow(
       'must be a real directory',
     )
     expect(readFileSync(guide)).toEqual(bytes)

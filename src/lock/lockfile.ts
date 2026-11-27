@@ -1,6 +1,6 @@
 import { type PackGroups } from '../manifest/index.ts'
 import { record } from '../json/index.ts'
-import { validateScopePath } from '../scope-path.ts'
+import { validateScopePath } from '../project/index.ts'
 
 export type LockedPack = {
   version: string

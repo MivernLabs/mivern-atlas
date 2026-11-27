@@ -1,6 +1,17 @@
 import { parseArgs } from 'node:util'
 import { version } from '../package.json'
-import { Project } from './project.ts'
+import {
+  createProject,
+  initProject,
+  addPack,
+  removePack,
+  listScopes,
+  removeScope,
+  addSource,
+  syncProject,
+  updatePacks,
+  doctorProject,
+} from './project/index.ts'
 import { installSkill } from './skills/index.ts'
 import {
   ignoredHostHomes,
@@ -250,30 +261,30 @@ async function main() {
       command,
     )
   }
-  const project = new Project(process.cwd(), scope, values.home)
+  const project = createProject(process.cwd(), scope, values.home)
   switch (command.name) {
     case 'init':
-      console.log(await project.init())
+      console.log(await initProject(project))
       return
     case 'add':
       if (pack === undefined) return usageError('Missing pack.', command)
-      console.log(await project.add(pack, values.path))
+      console.log(await addPack(project, pack, values.path))
       return
     case 'remove':
-      console.log(await project.remove(pack!, values.path))
+      console.log(await removePack(project, pack!, values.path))
       return
     case 'scope':
       console.log(
         pack === 'list'
-          ? project.listScopes()
-          : await project.removeScope(alias!),
+          ? listScopes(project)
+          : await removeScope(project, alias!),
       )
       return
     case 'source':
       if (pack !== 'add' || alias === undefined || target === undefined)
         return usageError('Expected source add.', command)
       console.log(
-        await project.addSource(alias, target, values.ref, values.path),
+        await addSource(project, alias, target, values.ref, values.path),
       )
       return
     case 'hosts': {
@@ -329,13 +340,13 @@ async function main() {
       return
     }
     case 'sync':
-      console.log(await project.sync(values.offline, values['dry-run']))
+      console.log(await syncProject(project, values.offline, values['dry-run']))
       return
     case 'update':
-      console.log(await project.update())
+      console.log(await updatePacks(project))
       return
     case 'doctor': {
-      const diagnostics = await project.doctor()
+      const diagnostics = await doctorProject(project)
       if (values.json) console.log(JSON.stringify(diagnostics, null, 2))
       else
         for (const item of diagnostics)

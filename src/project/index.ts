@@ -1,0 +1,8 @@
+export { type ProjectContext, createProject } from './project.ts'
+export { initProject } from './init.ts'
+export { syncProject } from './sync.ts'
+export { addPack, removePack, updatePacks } from './packs.ts'
+export { listScopes, removeScope } from './scopes.ts'
+export { addSource } from './sources.ts'
+export { doctorProject, type Diagnostic } from './doctor/index.ts'
+export { validateScopePath } from './scope-path.ts'

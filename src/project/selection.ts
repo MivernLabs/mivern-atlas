@@ -1,0 +1,102 @@
+import { type ProjectContext } from './project.ts'
+import {
+  type Manifest,
+  selectPack,
+  type Selection,
+  type PackGroups,
+} from '../manifest/index.ts'
+import { type Lockfile } from '../lock/index.ts'
+import { sourceRoot } from './sources.ts'
+
+export async function selectPinnedPack(
+  context: ProjectContext,
+  manifest: Manifest,
+  name: string,
+  options: { lock?: Lockfile; folder?: string; offline?: boolean } = {},
+) {
+  const { lock, folder, offline } = options
+  const pin = (
+    folder === undefined ? manifest.packs : manifest.scopes?.[folder]?.packs
+  )?.[name]
+  if (pin === undefined) throw new Error(`Missing selection for "${name}".`)
+  const lockedPacks =
+    folder === undefined ? lock?.packs : lock?.scopes?.[folder]?.packs
+  const locked =
+    lockedPacks && Object.hasOwn(lockedPacks, name)
+      ? lockedPacks[name]
+      : undefined
+  const current = await selectPack(
+    sourceRoot(context, manifest),
+    manifest.sources,
+    name,
+    pin,
+    { locked, cache: context.cache, offline },
+  )
+  if (
+    locked?.version === current.lock.version &&
+    locked.source === current.lock.source &&
+    locked.commit === current.lock.commit &&
+    locked.sha256 !== current.lock.sha256
+  ) {
+    throw new Error(
+      `Checksum for ${name}@${current.lock.version} differs from atlas.lock.json${folder === undefined ? '' : ` for scope ${folder}`}. Restore the locked content.`,
+    )
+  }
+  return current
+}
+
+export async function resolvePacks(
+  context: ProjectContext,
+  manifest: Manifest,
+  options: {
+    lock?: Lockfile
+    offline?: boolean
+    folder?: string
+    override?: Selection
+  },
+) {
+  const { folder, override } = options
+  const packs =
+    folder === undefined ? manifest.packs : manifest.scopes![folder]!.packs
+  const result: [string, Selection][] = []
+  for (const name of Object.keys(packs)) {
+    result.push([
+      name,
+      override?.pack.name === name
+        ? override
+        : await selectPinnedPack(context, manifest, name, options),
+    ])
+  }
+  return Object.fromEntries(result)
+}
+
+export async function resolveSelections(
+  context: ProjectContext,
+  manifest: Manifest,
+  lock: Lockfile | undefined,
+  options: {
+    offline?: boolean
+    override?: Selection
+    folder?: string
+  } = {},
+): Promise<PackGroups<Selection>> {
+  const { offline, override, folder } = options
+  const packs = await resolvePacks(context, manifest, {
+    lock,
+    offline,
+    override: folder === undefined ? override : undefined,
+  })
+  const scopes: NonNullable<PackGroups<Selection>['scopes']> =
+    Object.create(null)
+  for (const path of Object.keys(manifest.scopes ?? {})) {
+    scopes[path] = {
+      packs: await resolvePacks(context, manifest, {
+        lock,
+        offline,
+        folder: path,
+        override: folder === path ? override : undefined,
+      }),
+    }
+  }
+  return { packs, scopes }
+}

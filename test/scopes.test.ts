@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { parseLockfile, serializeLockfile } from '../src/lock/index.ts'
 import { parseManifest } from '../src/manifest/index.ts'
-import { Project } from '../src/project.ts'
+import { createProject, syncProject } from '../src/project/index.ts'
 
 const cli = join(import.meta.dir, '..', 'src', 'cli.ts')
 const fixtures: string[] = []
@@ -551,10 +551,10 @@ test('sync and removal refuse to overwrite edits to scoped guidance', async () =
   put(cwd, file, original)
   put(cwd, '.atlas/scopes/frontend/local.md', 'New instructions.\n')
 
-  const project = new Project(cwd, 'project', undefined, (path) => {
+  const project = createProject(cwd, 'project', undefined, (path) => {
     if (path === join(cwd, file)) put(cwd, file, 'Concurrent authored edit.\n')
   })
-  await expect(project.sync()).rejects.toThrow(
+  await expect(syncProject(project)).rejects.toThrow(
     'frontend/AGENTS.md changed during sync.',
   )
   expect(read(cwd, file)).toBe('Concurrent authored edit.\n')
@@ -599,11 +599,11 @@ test('a scoped Claude bridge does not overwrite a Claude file that arrives durin
     'atlas.json',
     '{"schema":1,"packs":{},"scopes":{"frontend":{"packs":{}}}}\n',
   )
-  const project = new Project(cwd, 'project', undefined, (path) => {
+  const project = createProject(cwd, 'project', undefined, (path) => {
     if (path === join(cwd, 'frontend/CLAUDE.md'))
       put(cwd, 'frontend/.claude/CLAUDE.md', authored)
   })
-  await expect(project.sync()).rejects.toThrow(
+  await expect(syncProject(project)).rejects.toThrow(
     'frontend/CLAUDE.md changed during sync.',
   )
   expect(existsSync(join(cwd, 'frontend/CLAUDE.md'))).toBe(false)

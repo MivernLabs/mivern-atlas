@@ -1,5 +1,5 @@
 import { type SkillScope, type SkillHost, SkillState } from './state/index.ts'
-import { type Diagnostic } from '../project.ts'
+import { type Diagnostic } from '../project/index.ts'
 import {
   scopeDirectory,
   requestedBases,
