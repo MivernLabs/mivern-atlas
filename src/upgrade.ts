@@ -25,17 +25,19 @@ export function generatedAlias(route: string, taken: (name: string) => boolean) 
   }
 }
 
+// A source that guidance pins read from one folder and skills from another.
+export type SourceConflict = { alias: string; guidance: string; skill: string; skills: readonly string[] };
+
 // Upgrading atlas.json to schema 2 keeps each source whose route leaves the
 // root naming the folder its users read under schema 1: guidance pins read it
-// from the root as written, skills from the root's resolved path. When both
-// read one source from different folders, the source keeps the guidance folder
-// and its skills need their own source, a split only atlas migrate performs.
-// An absolute schema 1 source has one reading.
+// from the root as written, skills from the root's resolved path. Schema 2
+// reads one folder per source, so a source both read from different folders is
+// a conflict the user resolves before Atlas writes the file. An absolute schema
+// 1 source has one reading.
 export function planUpgrade(anchor: PathValue, raw: Manifest, previous: Manifest, skillUses: () => ReadonlyMap<string, readonly string[]>) {
-  const moves = new Map<string, string>();
-  if (previous.schema !== 1) return { previous, manifest: previous, moves };
+  const conflicts: SourceConflict[] = [];
+  if (previous.schema !== 1) return { previous, manifest: previous, conflicts };
   const sources = previous.sources === undefined ? undefined : { ...previous.sources };
-  const splits: { alias: string; folder: string }[] = [];
   let uses: ReadonlyMap<string, readonly string[]> | undefined;
   for (const [alias, route] of Object.entries(sources ?? {})) {
     if (typeof route !== "string") continue;
@@ -49,23 +51,30 @@ export function planUpgrade(anchor: PathValue, raw: Manifest, previous: Manifest
     const skill = resolve(anchor.resolved, route);
     let folder = skill;
     if (!samePlace(guidance, skill)) {
-      const pinned = [previous.packs, ...Object.values(previous.scopes ?? {}).map(({ packs }) => packs)]
-        .some((group) => Object.keys(group).some((name) => name.startsWith(`${alias}/`)));
+      const pinned = isPinned(previous, alias);
       uses ??= skillUses();
-      const used = (uses.get(alias)?.length ?? 0) > 0;
-      if (pinned && used) splits.push({ alias, folder: skill });
-      if (pinned || !used) folder = guidance;
+      const skills = uses.get(alias) ?? [];
+      if (pinned && skills.length > 0) conflicts.push({ alias, guidance, skill, skills });
+      if (pinned || skills.length === 0) folder = guidance;
     }
     sources![alias] = resolve(anchor.resolved, route) === folder ? route : anchorRoute(anchor, folder);
   }
-  for (const { alias, folder } of splits) {
-    const route = anchorRoute(anchor, folder);
-    const existing = Object.entries(sources!).find(([name, source]) => name !== alias && typeof source === "string" &&
-      samePlace(anchorPath(anchor, source), folder))?.[0];
-    const name = existing ?? generatedAlias(route, (candidate) => Object.hasOwn(sources!, candidate));
-    if (existing === undefined) sources![name] = route;
-    moves.set(alias, name);
-  }
   const manifest = { ...previous, schema: manifestSchema, ...(sources === undefined ? {} : { sources }) } satisfies Manifest;
-  return { previous, manifest, moves };
+  return { previous, manifest, conflicts };
+}
+
+export function isPinned(manifest: Manifest, alias: string) {
+  return [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)]
+    .some((group) => Object.keys(group).some((name) => name.startsWith(`${alias}/`)));
+}
+
+// Explain each conflict in plain sentences. `stopping` is for a command that
+// stopped; otherwise the text is a warning from a command that only reads.
+export function conflictMessage(label: string, conflicts: readonly SourceConflict[], stopping: boolean) {
+  return conflicts.map(({ alias, guidance, skill, skills }) =>
+    `${label} uses schema 1, and its source ${alias} names one folder for guidance packs (${guidance}) and another for skills (${skill}). ` +
+    `Atlas writes schema 2, which reads one folder per source, so ${stopping ? "this command stopped before writing" : "commands that write atlas.json stop until this is fixed"}. ` +
+    `These skills use the source: ${skills.join(", ")}. ` +
+    `Remove them with atlas skill remove, ${stopping ? "run this command again" : "run the write again"}, then add them back from ${skill} under a new source name with atlas source add and atlas skill add.`,
+  ).join("\n");
 }

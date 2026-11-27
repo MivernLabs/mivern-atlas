@@ -2,7 +2,7 @@ import { join, relative, sep } from "node:path";
 import { readBytes, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
 import { inside, tryPhysicalPath, type PathValue } from "./paths.ts";
 
-const machineEntries = ["cache/", "skill-cache/", ".write-lock/", ".skill-write-lock/", ".atlas-write-*/", "skill-transactions/", "skill-installs.json", "scope-installs.json", "migration-backup/"];
+const machineEntries = ["cache/", "skill-cache/", ".write-lock/", ".skill-write-lock/", ".atlas-write-*/", "skill-transactions/", "skill-installs.json", "scope-installs.json"];
 
 export function atlasDirectory(root: string) {
   const directory = join(root, ".atlas");

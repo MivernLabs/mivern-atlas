@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
+import { version } from "../package.json";
 import { parseManifest } from "../src/manifest.ts";
 import { directory, removeFixtures } from "./support/homes.ts";
 
@@ -376,89 +377,8 @@ function syncedAfterConversion(real: string, state: string, run: ReturnType<type
   return synced;
 }
 
-test("a source that guidance and skills read from different folders splits in atlas migrate", () => {
-  const { base, real, link, state } = layout({ manifest: main.guidance, skills: true });
-  const scope = ["--scope", "user", "--home", link];
-  const run = runner(base);
-  const stopped = run("update", ...scope);
-  expect(stopped.code).toBe(1);
-  expect(stopped.stderr).toContain(`Run atlas migrate ${scope.join(" ")} first.`);
-  const update = run("migrate", ...scope);
-  expect(update.stderr).toBe("");
-  expect(update.code).toBe(0);
-  const moved = alias("../x/catalog");
-  expect(update.stdout).toContain(`Moved skills notes-check from source personal to ${moved}`);
-  expect(read(join(state, "atlas.json"))).toBe(`{
-  "schema": 2,
-  "sources": {
-    "personal": "../../links/deeper/x/catalog",
-    "${moved}": "../x/catalog"
-  },
-  "packs": ${habitsPin}
-}
-`);
-  expect(read(join(state, "atlas.skills.json"))).toBe(main.skills.replace("personal/notes@1.0.0", `${moved}/notes@1.0.0`));
-  expect(read(join(state, "atlas.skills.lock.json"))).toBe(main.skillLock.replace(
-    selectionDigest("personal/notes@1.0.0"), selectionDigest(`${moved}/notes@1.0.0`)));
-  syncedAfterConversion(real, state, run, scope);
-  expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Written habits");
-  expect(read(join(real, ".agents/skills/notes-check/SKILL.md"))).toContain("Notes fixture.");
-});
 
-test("two conflicting sources split independently and keep each skill's name and hosts", () => {
-  const { base, real, state, scope } = layout5(main5.twoManifest, main5.twoSkills, main5.twoLock);
-  const run = runner(base);
-  const stopped = run("update", ...scope);
-  expect(stopped.code).toBe(1);
-  expect(stopped.stderr).toContain(`Run atlas migrate ${scope.join(" ")} first.`);
-  const update = run("migrate", ...scope);
-  expect(update.stderr).toBe("");
-  const [notes, tools] = [alias("../x/catalog"), alias("../y/catalog")];
-  expect(update.stdout).toContain(`Moved skills notes-check from source personal to ${notes}`);
-  expect(update.stdout).toContain(`Moved skills tools-check from source team to ${tools}`);
-  expect(JSON.parse(read(join(state, "atlas.json"))).sources).toEqual({
-    personal: "../../links/deeper/x/catalog", team: "../../links/deeper/y/catalog", [notes]: "../x/catalog", [tools]: "../y/catalog",
-  });
-  expect(read(join(state, "atlas.skills.json"))).toBe(main5.twoSkills
-    .replace("personal/notes@1.0.0", `${notes}/notes@1.0.0`).replace("team/tools@1.0.0", `${tools}/tools@1.0.0`));
-  expect(read(join(state, "atlas.skills.lock.json"))).toBe(main5.twoLock
-    .replace(selectionDigest("personal/notes@1.0.0", "notes-check"), selectionDigest(`${notes}/notes@1.0.0`, "notes-check"))
-    .replace(selectionDigest("team/tools@1.0.0"), selectionDigest(`${tools}/tools@1.0.0`)));
-  syncedAfterConversion(real, state, run, scope);
-  const agents = read(join(real, ".codex/AGENTS.md"));
-  expect(agents).toContain("# Written habits");
-  expect(agents).toContain("# Written rules");
-  expect(existsSync(join(real, ".agents/skills/notes-check/SKILL.md"))).toBe(true);
-  expect(existsSync(join(real, ".agents/skills/notes-extra"))).toBe(false);
-  expect(existsSync(join(real, ".agents/skills/tools-check/SKILL.md"))).toBe(true);
-});
 
-test("a split reuses a source that already names the skill folder", () => {
-  const skills = main5.twoSkills.replace(/,\n    "tools-check": \{[\s\S]*?\n    \}/, "");
-  const lock = main5.twoLock.replace(/,\n    "tools-check": \{[\s\S]*?\n    \}/, "");
-  const { base, real, state, scope } = layout5(main5.existingManifest, skills, lock);
-  const run = runner(base);
-  const stopped = run("update", ...scope);
-  expect(stopped.code).toBe(1);
-  expect(stopped.stderr).toContain(`Run atlas migrate ${scope.join(" ")} first.`);
-  const update = run("migrate", ...scope);
-  expect(update.stderr).toBe("");
-  expect(update.stdout).toContain("Moved skills notes-check from source personal to mirror");
-  expect(read(join(state, "atlas.json"))).toBe(`{
-  "schema": 2,
-  "sources": {
-    "personal": "../../links/deeper/x/catalog",
-    "mirror": "../x/catalog"
-  },
-  "packs": ${habitsPin}
-}
-`);
-  expect(read(join(state, "atlas.skills.json"))).toBe(skills.replace("personal/notes@1.0.0", "mirror/notes@1.0.0"));
-  expect(read(join(state, "atlas.skills.lock.json"))).toBe(lock.replace(
-    selectionDigest("personal/notes@1.0.0", "notes-check"), selectionDigest("mirror/notes@1.0.0", "notes-check")));
-  syncedAfterConversion(real, state, run, scope);
-  expect(read(join(real, ".agents/skills/notes-check/SKILL.md"))).toContain("Notes fixture.");
-});
 
 test("after an upgrade a direct source keeps its name, and add and remove work with it", () => {
   const { base, real, state, scope } = layout5(main5.direct);
@@ -597,72 +517,18 @@ test("a looping CODEX_HOME stops commands without --home and is skipped with one
   expect(run("sync", "--scope", "user", "--home", home).stdout).toContain(`Ignored CODEX_HOME ${loop}`);
 });
 
-test("atlas migrate on a schema 2 file has nothing to do", () => {
-  const { base, link, state } = layout({ manifest: '{"schema":2,"packs":{}}' });
-  const migrated = runner(base)("migrate", "--scope", "user", "--home", link);
-  expect(migrated.code).toBe(0);
-  expect(migrated.stdout).toContain("already uses schema 2. Nothing to migrate.");
-  expect(read(join(state, "atlas.json"))).toBe('{"schema":2,"packs":{}}');
-});
 
-test("a write that needs a split names atlas migrate with the flags it received, and reads keep working", () => {
-  const { base, link, state } = layout({ manifest: main.guidance, skills: true });
-  const before = read(join(state, "atlas.json"));
-  const plain = runner(base, { HOME: link })("add", "core", "--scope", "user");
-  expect(plain.code).toBe(1);
-  expect(plain.stderr).toContain("Run atlas migrate --scope user first.");
-  const run = runner(base);
-  const scope = ["--scope", "user", "--home", link];
-  for (const args of [["add", "core"], ["update"], ["source", "add", "other", "./other"], ["remove", "personal/habits"]]) {
-    const result = run(...args, ...scope);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain(`Run atlas migrate --scope user --home ${link} first.`);
-  }
-  expect(read(join(state, "atlas.json"))).toBe(before);
-  expect(run("sync", ...scope).code).toBe(0);
-  const doctor = run("doctor", ...scope, "--json");
-  expect(doctor.code).toBe(0);
-  expect(JSON.parse(doctor.stdout)).toContainEqual(expect.objectContaining({ level: "warn", message: expect.stringContaining("Run atlas migrate --scope user") }));
-  expect(read(join(state, "atlas.json"))).toBe(before);
-});
 
-test("sync skips storing absolute paths in a schema 1 file that needs a split", () => {
+test("sync skips storing absolute paths in a schema 1 file with a source conflict and warns", () => {
   const { base, link, state, resolved } = layout({ manifest: "{}", skills: true });
   const text = JSON.stringify({ ...JSON.parse(main.guidance), sources: { personal: "../x/catalog", mirror: resolved } });
   writeFileSync(join(state, "atlas.json"), text);
   const synced = runner(base)("sync", "--scope", "user", "--home", link);
   expect(synced.stderr).toBe("");
   expect(synced.code).toBe(0);
-  expect(synced.stdout).toContain("needs a source split. Run atlas migrate --scope user");
+  expect(synced.stdout).toContain("commands that write atlas.json stop until this is fixed");
   expect(read(join(state, "atlas.json"))).toBe(text);
 });
-
-// Each case fails one of migrate's writes. Afterwards the state matches the
-// schema 1 files, and cached sync, cacheless sync and a new migrate all work.
-test.each(["atlas.skills.lock.json", "atlas.lock.json", "atlas.json"])("atlas migrate restores every file when writing %s fails", async (failing) => {
-  const { base, real, link, state } = layout({ manifest: main.guidance, skills: true });
-  const run = runner(base);
-  const scope = ["--scope", "user", "--home", link];
-  expect(run("sync", ...scope).code).toBe(0);
-  const names = ["atlas.json", "atlas.lock.json", "atlas.skills.json", "atlas.skills.lock.json"];
-  const before = names.map((name) => read(join(state, name)));
-  const { Project } = await import("../src/project.ts");
-  const project = new Project(base, "user", link, (path) => {
-    if (path === join(real, ".atlas", failing)) throw new Error("Injected write failure");
-  });
-  await expect(project.migrate()).rejects.toThrow("Injected write failure");
-  expect(names.map((name) => read(join(state, name)))).toEqual(before);
-  expect(existsSync(join(state, "migration-backup"))).toBe(false);
-  expect(run("sync", ...scope).code).toBe(0);
-  rmSync(join(state, "skill-cache"), { recursive: true, force: true });
-  expect(run("sync", ...scope).code).toBe(0);
-  const migrated = run("migrate", ...scope);
-  expect(migrated.stderr).toBe("");
-  expect(migrated.code).toBe(0);
-  expect(run("sync", ...scope).code).toBe(0);
-});
-
-
 
 function names(state: string) {
   return ["atlas.json", "atlas.lock.json", "atlas.skills.json", "atlas.skills.lock.json"].map((name) => read(join(state, name)));
@@ -759,175 +625,18 @@ test.skipIf(!existsSync("/private/tmp"))("a direct descriptor through /tmp and t
   }
 });
 
-test("project state ignores the migrate backup folder", () => {
-  const project = directory("atlas-project-");
-  const run = runner(project);
-  expect(run("init").code).toBe(0);
-  expect(read(join(project, ".atlas/.gitignore")).split("\n")).toContain("/migration-backup/");
-});
 
 
-// main (27b74bd) wrote this .atlas/.gitignore at init.
-const mainIgnore = "/cache/\n/skill-cache/\n/.write-lock/\n/.skill-write-lock/\n/.atlas-write-*/\n/skill-transactions/\n/skill-installs.json\n/scope-installs.json\n";
-const stateNames = ["atlas.json", "atlas.lock.json", "atlas.skills.json", "atlas.skills.lock.json"];
 
-// A profile main wrote, synced once so the lock and skill cache exist.
-function migratable() {
-  const fixture = layout({ manifest: main.guidance, skills: true });
-  put(join(fixture.state, ".gitignore"), mainIgnore);
-  const scope = ["--scope", "user", "--home", fixture.link];
-  expect(runner(fixture.base)("sync", ...scope).code).toBe(0);
-  return { ...fixture, scope, run: runner(fixture.base), before: names(fixture.state) };
-}
 
-// Run migrate in a child process that exits at `point`, as a kill would.
-function killMigrate(base: string, link: string, point: string) {
-  const script = join(base, "kill.ts");
-  writeFileSync(script, `
-    import { Project } from ${JSON.stringify(join(import.meta.dir, "../src/project.ts"))};
-    await new Project(${JSON.stringify(base)}, "user", ${JSON.stringify(link)}, (path) => { if (path === ${JSON.stringify(point)}) process.exit(9); }).migrate();
-  `);
-  const killed = Bun.spawnSync([process.execPath, script], { cwd: base, env: { ...process.env, PATH: "", CODEX_HOME: "", COPILOT_HOME: "" } });
-  expect(killed.stderr.toString()).toBe("");
-  expect(killed.exitCode).toBe(9);
-}
 
-test.each([
-  ["while copying", "migration-backup/copy", "before"],
-  ["before writing the skill lock", "atlas.skills.lock.json", "before"],
-  ["before writing the skill selections", "atlas.skills.json", "before"],
-  ["before writing the guidance lock", "atlas.lock.json", "before"],
-  ["before writing the manifest", "atlas.json", "before"],
-  ["after the last write", "migration-backup/written", "before"],
-  ["during cleanup", "migration-backup/cleanup", "after"],
-] as const)("a migrate killed %s leaves a state that atlas migrate --restore repairs", (_, point, outcome) => {
-  const { base, link, state, scope, run, before } = migratable();
-  killMigrate(base, link, join(state, point));
-  const backup = join(state, "migration-backup");
-  // Every other command stops and names the backup and the locks the kill left.
-  for (const args of [["sync"], ["sync", "--dry-run"], ["add", "core"], ["migrate"], ["skill", "add", "personal/notes@1.0.0"]]) {
-    const stopped = run(...args, ...scope);
-    expect(stopped.code).toBe(1);
-    expect(stopped.stderr).toContain(`An interrupted atlas migrate left a backup in ${backup}. Run atlas migrate --restore ${scope.join(" ")}.`);
-    expect(stopped.stderr).toContain(`It also left ${join(state, ".write-lock")} and ${join(state, ".skill-write-lock")}, which --restore removes.`);
-  }
-  const doctor = run("doctor", ...scope, "--json");
-  expect(doctor.code).toBe(1);
-  expect(doctor.stderr).toBe("");
-  const failures = JSON.parse(doctor.stdout);
-  expect(failures).toContainEqual(expect.objectContaining({ level: "fail", message: expect.stringContaining("atlas migrate --restore") }));
-  expect(failures.filter((item: { message: string }) => item.message.includes("left this write lock"))).toHaveLength(2);
-  const restored = run("migrate", "--restore", ...scope);
-  expect(restored.stderr).toBe("");
-  expect(restored.code).toBe(0);
-  expect(existsSync(backup)).toBe(false);
-  for (const lock of [".write-lock", ".skill-write-lock"]) expect(existsSync(join(state, lock))).toBe(false);
-  if (outcome === "before") expect(names(state)).toEqual(before);
-  else expect(JSON.parse(read(join(state, "atlas.json"))).schema).toBe(2);
-  expect(run("sync", ...scope).code).toBe(0);
-  rmSync(join(state, "skill-cache"), { recursive: true, force: true });
-  expect(run("sync", ...scope).code).toBe(0);
-  expect(run("migrate", ...scope).code).toBe(0);
-  rmSync(join(state, "skill-cache"), { recursive: true, force: true });
-  expect(run("sync", ...scope).code).toBe(0);
-});
 
-test("atlas migrate --restore refuses files changed since the interrupted migrate", () => {
-  const { base, link, state, scope, run } = migratable();
-  killMigrate(base, link, join(state, "atlas.json"));
-  writeFileSync(join(state, "atlas.skills.json"), read(join(state, "atlas.skills.json")) + " ");
-  const edited = names(state);
-  const refused = run("migrate", "--restore", ...scope);
-  expect(refused.code).toBe(1);
-  expect(refused.stderr).toContain(".atlas/atlas.skills.json changed after atlas migrate wrote it");
-  expect(names(state)).toEqual(edited);
-  expect(existsSync(join(state, "migration-backup/record.json"))).toBe(true);
-});
 
-test.each([
-  ["malformed JSON", "{"],
-  ["an empty file list", '{"files":[],"locks":[]}'],
-  ["a record without the manifest", JSON.stringify({ files: [{ path: ".atlas/atlas.lock.json", sha256: "a".repeat(64), absent: true }], locks: [] })],
-  ["a missing copy", JSON.stringify({ files: [{ path: ".atlas/atlas.json", sha256: "a".repeat(64), copy: "7" }], locks: [] })],
-])("atlas migrate --restore rejects a record with %s and keeps the backup", (_, text) => {
-  const { base, link, state, scope, run } = migratable();
-  killMigrate(base, link, join(state, "atlas.json"));
-  writeFileSync(join(state, "migration-backup/record.json"), text);
-  const copies = readdirSync(join(state, "migration-backup")).sort();
-  const restore = run("migrate", "--restore", ...scope);
-  expect(restore.code).toBe(1);
-  expect(restore.stderr).toContain(`Cannot read the atlas migrate backup record ${join(state, "migration-backup/record.json")}. Inspect or delete ${join(state, "migration-backup")}`);
-  expect(readdirSync(join(state, "migration-backup")).sort()).toEqual(copies);
-});
 
-test.skipIf(root)("a backup folder Atlas cannot read stops commands and is not reported as missing", () => {
-  const { base, link, state, scope, run } = migratable();
-  killMigrate(base, link, join(state, "atlas.json"));
-  const backup = join(state, "migration-backup");
-  chmodSync(backup, 0);
-  try {
-    const stopped = run("sync", ...scope);
-    expect(stopped.code).toBe(1);
-    expect(stopped.stderr).toContain(`Atlas cannot read the atlas migrate backup in ${backup} (EACCES).`);
-    const restore = run("migrate", "--restore", ...scope);
-    expect(restore.code).toBe(1);
-    expect(restore.stdout + restore.stderr).not.toContain("No atlas migrate backup");
-  } finally {
-    chmodSync(backup, 0o755);
-  }
-});
 
-test("a failed write rolls back only files migrate wrote and otherwise keeps the backup", async () => {
-  const { base, real, link, state, scope, run } = migratable();
-  const { Project } = await import("../src/project.ts");
-  const project = new Project(base, "user", link, (path) => {
-    if (path !== join(real, ".atlas/atlas.json")) return;
-    // Someone edits a file migrate already wrote, then the manifest write fails.
-    writeFileSync(join(state, "atlas.skills.json"), read(join(state, "atlas.skills.json")) + " ");
-    throw new Error("Injected write failure");
-  });
-  const failure = String(await project.migrate().catch((error: Error) => error));
-  expect(failure).toContain("Injected write failure");
-  expect(failure).toContain("Restoring the backup also failed: .atlas/atlas.skills.json changed after atlas migrate wrote it");
-  expect(failure).toContain("Run atlas migrate --restore.");
-  expect(existsSync(join(state, "migration-backup/record.json"))).toBe(true);
-  expect(run("sync", ...scope).stderr).toContain("atlas migrate --restore");
-});
 
-test("atlas migrate ignores its backup folder in a profile main wrote before creating it", async () => {
-  const { base, real, link, state } = layout({ manifest: main.guidance, skills: true });
-  put(join(state, ".gitignore"), mainIgnore);
-  let ignored: string | undefined;
-  const { Project } = await import("../src/project.ts");
-  await new Project(base, "user", link, (path) => {
-    if (path === join(real, ".atlas/migration-backup/copy")) ignored ??= read(join(state, ".gitignore"));
-  }).migrate();
-  expect(ignored).toBe(mainIgnore + "/migration-backup/\n");
-});
 
-test("the restore hint quotes a home with spaces", () => {
-  const base = directory("atlas-spaced-");
-  const home = join(base, "my home");
-  put(join(home, ".atlas/migration-backup/record.json"), "{}");
-  const stopped = runner(base)("sync", "--scope", "user", "--home", home);
-  expect(stopped.code).toBe(1);
-  expect(stopped.stderr).toContain(`Run atlas migrate --restore --scope user --home '${home}'.`);
-});
 
-test("skill add and remove stop for a pending split before their own checks", () => {
-  const { base, link, resolved, state } = layout({ manifest: main.guidance, skills: true });
-  const run = runner(base);
-  const scope = ["--scope", "user", "--home", link];
-  const added = run("skill", "add", "personal/notes@1.0.0", ...scope);
-  expect(added.code).toBe(1);
-  expect(added.stderr).toContain(`Run atlas migrate --scope user --home ${link} first.`);
-  // A missing skill catalog would fail remove's own preflight. The split check comes first.
-  rmSync(join(resolved, "notes"), { recursive: true });
-  const removed = run("remove", "personal/habits", ...scope);
-  expect(removed.code).toBe(1);
-  expect(removed.stderr).toContain(`Run atlas migrate --scope user --home ${link} first.`);
-  expect(read(join(state, "atlas.json"))).toBe(main.guidance);
-});
 
 test("a skill add during an upgrading write is refused by the manifest lock", async () => {
   const { base, real, link, state } = layout({ manifest: main.guidance });
@@ -946,7 +655,8 @@ test("a skill add during an upgrading write is refused by the manifest lock", as
 });
 
 test("an upgrading update during a skill add is refused by the manifest lock", async () => {
-  const { base, real, link, state } = layout({ manifest: main.guidance });
+  // No guidance pin uses the source, so the skill may read it from its folder.
+  const { base, real, link, state } = layout({ manifest: main.neither });
   const scope = ["--scope", "user", "--home", link];
   let concurrent: { code: number; stderr: string } | undefined;
   const { installSkill } = await import("../src/skills.ts");
@@ -956,52 +666,13 @@ test("an upgrading update during a skill add is refused by the manifest lock", a
   });
   expect(concurrent?.code).toBe(1);
   expect(concurrent?.stderr).toContain("Atlas has a write lock.");
-  expect(read(join(state, "atlas.json"))).toBe(main.guidance);
+  expect(read(join(state, "atlas.json"))).toBe(main.neither);
   rmSync(join(state, "skill-cache"), { recursive: true, force: true });
   expect(runner(base)("sync", ...scope).code).toBe(0);
   expect(read(join(real, ".agents/skills/notes-check/SKILL.md"))).toContain("Notes fixture.");
 });
 
-// main (27b74bd), from links/deeper/x with notes guidance there and a notes
-// skill in real/x/catalog: atlas add ./catalog/notes/1.0.0.json;
-// atlas skill add local-6a119262a070/notes@1.0.0 --host codex.
-const collision = {
-  manifest: `{
-  "schema": 1,
-  "packs": {
-    "local-6a119262a070/notes": {
-      "version": "1.0.0",
-      "sha256": "5d0b4ee70dd2f32da5ff9ab786cc33759053518679b574907d59e973b242da6a"
-    }
-  },
-  "sources": {
-    "local-6a119262a070": "../x/catalog"
-  }
-}
-`,
-  skills: main.skills.replace("personal/notes@1.0.0", "local-6a119262a070/notes@1.0.0"),
-  lock: main.skillLock.replace("f5361e3855036da0f23e8c0f4c89a0ae1f9dc12e51136e2243db445427aaf674", "cbfe4f42326715825998386fd89da2a89c10dd96d4b57d310747928e15ec5f00"),
-};
 
-test("a split whose generated name is taken picks the next free name", () => {
-  const { base, real, link, written, state } = layout({ manifest: collision.manifest });
-  put(join(written, "notes/1.0.0.json"), '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"instructions","path":"rules.md"}]}');
-  put(join(written, "notes/rules.md"), "# Written notes\n");
-  put(join(state, "atlas.skills.json"), collision.skills);
-  put(join(state, "atlas.skills.lock.json"), collision.lock);
-  expect(alias("../x/catalog")).toBe("local-6a119262a070");
-  const next = `local-${hash("../x/catalog\n1").slice(0, 12)}`;
-  const run = runner(base);
-  const scope = ["--scope", "user", "--home", link];
-  const migrated = run("migrate", ...scope);
-  expect(migrated.stderr).toBe("");
-  expect(migrated.stdout).toContain(`Moved skills notes-check from source local-6a119262a070 to ${next}`);
-  expect(JSON.parse(read(join(state, "atlas.json"))).sources).toEqual({ "local-6a119262a070": "../../links/deeper/x/catalog", [next]: "../x/catalog" });
-  rmSync(join(state, "skill-cache"), { recursive: true, force: true });
-  expect(run("sync", ...scope).code).toBe(0);
-  expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Written notes");
-  expect(read(join(real, ".agents/skills/notes-check/SKILL.md"))).toContain("Notes fixture.");
-});
 
 test("a broken host setting for a host the profile does not use changes nothing", () => {
   const home = directory("atlas-home-");
@@ -1039,4 +710,116 @@ test("the shared prefix stops at a drive root when two Windows paths share nothi
   expect(sharedPrefix("C:\\Users\\me", "D:\\catalog", win32)).toBeUndefined();
   expect(sharedPrefix("C:\\Users\\me", "C:\\catalog", win32)).toBe("C:\\");
   expect(sharedPrefix("C:\\Users\\me", "C:\\Users\\shared", win32)).toBe("C:\\Users");
+});
+
+
+test("a write that meets a source conflict stops, explains it, and works once the skills are removed", () => {
+  const { base, real, link, written, resolved, state } = layout({ manifest: main.guidance, skills: true });
+  const run = runner(base);
+  const scope = ["--scope", "user", "--home", link];
+  expect(run("sync", ...scope).code).toBe(0);
+  const before = names(state);
+  const explained = [
+    `~/.atlas/atlas.json uses schema 1, and its source personal names one folder for guidance packs (${written}) and another for skills (${resolved}).`,
+    "Atlas writes schema 2, which reads one folder per source, so this command stopped before writing.",
+    "These skills use the source: notes-check.",
+    `Remove them with atlas skill remove, run this command again, then add them back from ${resolved} under a new source name with atlas source add and atlas skill add.`,
+  ];
+  // skill add of a pack that does not exist would fail its own check; the conflict comes first.
+  for (const args of [["add", "core"], ["update"], ["remove", "personal/habits"], ["source", "add", "other", "./other"], ["init"], ["skill", "add", "personal/missing@1.0.0"]]) {
+    const stopped = run(...args, ...scope);
+    expect(stopped.code).toBe(1);
+    for (const line of explained) expect(stopped.stderr).toContain(line);
+    expect(names(state)).toEqual(before);
+  }
+  // Reading keeps working, and doctor warns.
+  expect(run("sync", ...scope).code).toBe(0);
+  const doctor = run("doctor", ...scope, "--json");
+  expect(doctor.code).toBe(0);
+  expect(JSON.parse(doctor.stdout)).toContainEqual(expect.objectContaining({ level: "warn", message: expect.stringContaining("commands that write atlas.json stop until this is fixed") }));
+  // Removing the skills does not upgrade the manifest, and the write then works.
+  const removed = run("skill", "remove", "notes-check", ...scope);
+  expect(removed.stderr).toBe("");
+  expect(removed.code).toBe(0);
+  expect(read(join(state, "atlas.json"))).toBe(main.guidance);
+  expect(existsSync(join(real, ".agents/skills/notes-check"))).toBe(false);
+  expect(JSON.parse(read(join(state, "atlas.skills.json"))).skills).toEqual({});
+  const update = run("update", ...scope);
+  expect(update.stderr).toBe("");
+  expect(update.code).toBe(0);
+  expect(JSON.parse(read(join(state, "atlas.json")))).toEqual(expect.objectContaining({ schema: 2, sources: { personal: "../../links/deeper/x/catalog" } }));
+  // The skills come back from their folder under a new source name.
+  expect(run("source", "add", "skills", resolved, ...scope).code).toBe(0);
+  expect(run("skill", "add", "skills/notes@1.0.0", "--host", "codex", ...scope).code).toBe(0);
+  rmSync(join(state, "skill-cache"), { recursive: true, force: true });
+  expect(run("sync", ...scope).code).toBe(0);
+  expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Written habits");
+  expect(read(join(real, ".agents/skills/notes-check/SKILL.md"))).toContain("Notes fixture.");
+});
+
+test("removing the skills of one conflicting source is not blocked by another", () => {
+  const { base, state, scope } = layout5(main5.twoManifest, main5.twoSkills, main5.twoLock);
+  const run = runner(base);
+  expect(run("skill", "remove", "notes-check", ...scope).code).toBe(0);
+  const stopped = run("update", ...scope);
+  expect(stopped.code).toBe(1);
+  expect(stopped.stderr).toContain("its source team names one folder");
+  expect(stopped.stderr).not.toContain("its source personal names");
+  expect(run("skill", "remove", "tools-check", ...scope).code).toBe(0);
+  expect(run("update", ...scope).code).toBe(0);
+  expect(JSON.parse(read(join(state, "atlas.json"))).schema).toBe(2);
+});
+
+test("skill add refuses to make a schema 1 source read two folders", () => {
+  const { base, link, written, resolved, state } = layout({ manifest: main.guidance });
+  const added = runner(base)("skill", "add", "personal/notes@1.0.0", "--host", "codex", "--scope", "user", "--home", link);
+  expect(added.code).toBe(1);
+  expect(added.stderr).toContain(`guidance packs read its source personal from ${written}, while this skill would read it from ${resolved}.`);
+  expect(added.stderr).toContain(`Add the skill from ${resolved} under a new source name with atlas source add and atlas skill add.`);
+  expect(existsSync(join(state, "atlas.skills.json"))).toBe(false);
+  expect(read(join(state, "atlas.json"))).toBe(main.guidance);
+});
+
+test("source add stops on a source path that links to itself, as main does", () => {
+  const home = directory("atlas-home-");
+  const run = runner(home);
+  expect(run("init", "--scope", "user", "--home", home).code).toBe(0);
+  const before = read(join(home, ".atlas/atlas.json"));
+  symlinkSync("loop", join(home, "loop"));
+  const added = run("source", "add", "loop", "./loop", "--scope", "user", "--home", home);
+  expect(added.code).toBe(1);
+  expect(added.stderr).toContain("ELOOP");
+  expect(read(join(home, ".atlas/atlas.json"))).toBe(before);
+});
+
+test.skipIf(root)("a state folder Atlas cannot read gets main's message", () => {
+  const home = directory("atlas-home-");
+  const run = runner(home);
+  expect(run("init", "--scope", "user", "--home", home).code).toBe(0);
+  chmodSync(join(home, ".atlas"), 0);
+  try {
+    const synced = run("sync", "--scope", "user", "--home", home);
+    expect(synced.code).toBe(1);
+    // main (27b74bd) prints this line for the same state.
+    expect(synced.stderr).toBe(`atlas ${version}: EACCES: permission denied, lstat '${join(home, ".atlas/.gitignore")}'\n`);
+  } finally {
+    chmodSync(join(home, ".atlas"), 0o755);
+  }
+});
+
+test("a direct add whose generated name another route now holds picks the next free name", () => {
+  const { base, real, state, scope } = layout5(main5.direct);
+  const run = runner(join(base, "links/deeper/x"));
+  // The upgrade keeps local-518e08c8dd1a but stores the route to its folder from the real home.
+  expect(run("update", ...scope).code).toBe(0);
+  // A descriptor whose route from the real home is the old text, so it hashes to that name.
+  const other = join(base, "real/x/direct/plans");
+  put(join(other, "3.0.0.json"), '{"schema":1,"name":"plans","version":"3.0.0","resources":[{"kind":"instructions","path":"three.md"}]}');
+  put(join(other, "three.md"), "# Plans three\n");
+  const added = runner(join(base, "real/x"))("add", "./direct/plans/3.0.0.json", ...scope);
+  expect(added.stderr).toBe("");
+  expect(added.code).toBe(0);
+  const next = `local-${hash("../x/direct\n1").slice(0, 12)}`;
+  expect(JSON.parse(read(join(state, "atlas.json"))).sources).toEqual({ "local-518e08c8dd1a": "../../links/deeper/x/direct", [next]: "../x/direct" });
+  expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Plans three");
 });

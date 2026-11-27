@@ -6,8 +6,7 @@ import { resolvePack } from "./catalog.ts";
 import { isResourcePath, parseDescriptor } from "./descriptor.ts";
 import { listGithubEntries, readGithubFile, readGithubText, resolveGithubCommit, type GithubSource } from "./github.ts";
 import { packRequest, parseManifest, selectPack, type Manifest } from "./manifest.ts";
-import { shellWord } from "./migration.ts";
-import { manifestRoutes, planUpgrade } from "./upgrade.ts";
+import { conflictMessage, isPinned, manifestRoutes, planUpgrade } from "./upgrade.ts";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
 import { anchorBase, anchorPath, anchorRoute, displayPath, samePlace, type PathValue } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
@@ -980,20 +979,31 @@ async function withManifestLock<T>(scope: PathValue, user: boolean, action: () =
   }
 }
 
-// skill add does not write atlas.json, but a pending split means the profile
-// must go through atlas migrate before skills read its sources again.
-function assertNoPendingSplit(home: PathValue, raw: Manifest, root: string, options: Options) {
+// skill add does not write atlas.json, but it refuses a profile with a source
+// conflict, and refuses to create one: a schema 1 source whose guidance pins
+// read one folder while this skill would read another.
+function assertNoSourceConflict(home: PathValue, raw: Manifest, root: string, options: Options, request: string) {
   if (raw.schema !== 1) return;
-  const plan = planUpgrade(home, raw, manifestRoutes(raw, home.written, true), () => skillSourceUses(root, "user", options.home));
-  if (plan.moves.size === 0) return;
-  const flags = ` --scope user${options.home === undefined ? "" : ` --home ${shellWord(options.home)}`}`;
-  throw new Error(`~/.atlas/atlas.json uses schema 1, and a source there names one folder for guidance and another for skills. Run atlas migrate${flags} first.`);
+  const manifest = manifestRoutes(raw, home.written, true);
+  const plan = planUpgrade(home, raw, manifest, () => skillSourceUses(root, "user", options.home));
+  if (plan.conflicts.length > 0) throw new Error(conflictMessage("~/.atlas/atlas.json", plan.conflicts, true));
+  if (isLocalRequest(request) || request.startsWith("https://")) return;
+  const alias = packRequest(request).name.split("/")[0]!;
+  const route = manifest.sources?.[alias];
+  const written = raw.sources?.[alias];
+  if (typeof route !== "string" || (typeof written === "string" && isAbsolute(written)) || !isPinned(manifest, alias)) return;
+  const guidance = resolve(home.written, route);
+  const skill = resolve(home.resolved, route);
+  if (samePlace(guidance, skill)) return;
+  throw new Error(`~/.atlas/atlas.json uses schema 1, and guidance packs read its source ${alias} from ${guidance}, while this skill would read it from ${skill}. ` +
+    "Atlas writes schema 2, which reads one folder per source, so skill add stopped before installing. " +
+    `Add the skill from ${skill} under a new source name with atlas source add and atlas skill add.`);
 }
 
 async function prepareInstall(root: string, request: string, options: Options, scope: PathValue, ledger: SkillState) {
   const home = options.scope === "user" ? scope : undefined;
   const manifest = home === undefined ? undefined : personalManifest(home);
-  if (home !== undefined && manifest !== undefined) assertNoPendingSplit(home, manifest, root, options);
+  if (home !== undefined && manifest !== undefined) assertNoSourceConflict(home, manifest, root, options, request);
   const machineHosts = home === undefined ? undefined : manifest?.hosts ??
     detectHosts(home.written, process.env.PATH ?? "", root, options.home);
   const hosts = options.hosts === "all" ? allHosts : options.hosts ??
@@ -1070,46 +1080,43 @@ async function recordedSpelling(state: ReturnType<SkillState["read"]>, options: 
   return { recorded: pin.source, source: skill.source, selection: next };
 }
 
-// Skill selections that read each source alias of the manifest Atlas would
+// The skills, by name, that read each source alias of the manifest Atlas would
 // write: the personal manifest in user scope, the project manifest otherwise.
 export function skillSourceUses(root: string, scope: SkillScope, home?: string) {
   const uses = new Map<string, string[]>();
-  for (const selection of Object.values(new SkillState(scopeDirectory(root, scope, home), scope).read().selections)) {
+  for (const [name, selection] of Object.entries(new SkillState(scopeDirectory(root, scope, home), scope).read().selections)) {
     if (selection.from !== undefined || isLocalRequest(selection.request) || selection.request.startsWith("https://")) continue;
     const alias = packRequest(selection.request).name.split("/");
-    if (alias.length === 2) uses.set(alias[0]!, [...(uses.get(alias[0]!) ?? []), selection.request]);
+    if (alias.length === 2) uses.set(alias[0]!, [...(uses.get(alias[0]!) ?? []), name]);
   }
   return uses;
 }
 
-// Move skill selections from one manifest source alias to another, changing
-// only the alias in each request and the selection digest in its lock record.
-// The caller holds the skill write lock and writes the returned files.
-export function planSkillSourceMoves(root: string, scope: SkillScope, home: string | undefined, moves: ReadonlyMap<string, string>) {
-  const ledger = new SkillState(scopeDirectory(root, scope, home), scope);
-  const state = ledger.read();
-  const selections = { ...state.selections };
-  const pins = { ...state.pins };
-  const moved = new Map<string, string[]>();
-  for (const [name, selection] of Object.entries(state.selections)) {
-    if (selection.from !== undefined || isLocalRequest(selection.request) || selection.request.startsWith("https://")) continue;
-    const { name: pack, version } = packRequest(selection.request);
-    const [alias, packName] = pack.split("/");
-    const target = alias === undefined ? undefined : moves.get(alias);
-    if (target === undefined || packName === undefined) continue;
-    const next = { ...selection, request: `${target}/${packName}${version === undefined ? "" : `@${version}`}` };
-    selections[name] = next;
-    const pin = Object.hasOwn(pins, name) ? pins[name] : undefined;
-    if (pin && pin.selection === selectionDigest(selection)) pins[name] = { ...pin, selection: selectionDigest(next) };
-    moved.set(alias!, [...(moved.get(alias!) ?? []), name]);
-  }
-  const messages = [...moved].map(([alias, names]) =>
-    `Moved skills ${names.join(", ")} from source ${alias} to ${moves.get(alias)}, which names the folder they were read from.`);
-  return { messages, files: moved.size === 0 ? [] : ledger.plannedFiles({ selections, pins }) };
-}
-
-export function skillWriteLock(root: string, scope: SkillScope, home?: string) {
-  return new SkillState(scopeDirectory(root, scope, home), scope).writeLock;
+// atlas skill remove: drop a skill's selection and lock record and remove the
+// copies Atlas can show it installed and that have no local edits. It does not
+// read or write atlas.json, so a profile with a source conflict can use it.
+export async function removeSkill(root: string, name: string, options: { scope: SkillScope; home?: string }) {
+  const scope = scopeDirectory(root, options.scope, options.home);
+  const ledger = new SkillState(scope, options.scope);
+  return withManifestLock(scope, options.scope === "user", () => ledger.withWrite(async () => {
+    const state = ledger.read();
+    if (!Object.hasOwn(state.selections, name) && !Object.hasOwn(state.pins, name)) throw new Error(`Skill "${name}" is not selected.`);
+    const destinations = new DestinationPlan(scope);
+    if (planRecovery(scope, options.scope, destinations).some(({ transaction }) => transaction.name === name)) {
+      throw new Error(`An interrupted install of skill "${name}" needs recovery. Run atlas sync, then remove the skill.`);
+    }
+    const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
+    const obsolete = (pin?.paths ?? []).flatMap((path) => {
+      const route = { ...path, ...decodeRoute(scope, options.scope, name, path) };
+      const retired = planRetirement({ root: scope, scope: options.scope, route, pin: copyPin(pin!, path), destinations, legacySource: pin!.source });
+      return retired ? [retired] : [];
+    });
+    const messages = removeObsolete(scope, options.scope, { items: [], obsolete, legacySource: pin?.source });
+    const selections = Object.fromEntries(Object.entries(state.selections).filter(([key]) => key !== name));
+    const pins = Object.fromEntries(Object.entries(state.pins).filter(([key]) => key !== name));
+    ledger.write({ ...state, selections, pins });
+    return [`Removed skill ${name}.`, ...messages].join("\n");
+  }));
 }
 
 // Hold the skill write lock for a scope, as skill add and sync do.

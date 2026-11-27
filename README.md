@@ -120,7 +120,7 @@ Create a versioned Markdown file such as `../handbook/packs/review/1.0.0.md`, or
 }
 ```
 
-Atlas writes `atlas.json` as schema 2 and still reads schema 1 files as earlier versions did. The next command that writes a schema 1 file upgrades it. If a personal schema 1 source names one folder for guidance and another for skills, that command stops and asks for `atlas migrate`, which splits the source and keeps a backup in `.atlas/migration-backup` until it finishes. If migrate is interrupted, other commands stop until you run `atlas migrate --restore`, which also removes the write locks migrate left. Run `atlas sync` afterwards. In schema 2, a source path that starts with `..` is read from the resolved path of the project or home, so a link in front of that folder does not change which catalog it names.
+Atlas writes `atlas.json` as schema 2 and still reads schema 1 files as earlier versions did. The next command that writes a schema 1 file upgrades it. If a personal schema 1 source names one folder for guidance and another for skills, that command stops before writing and explains how to remove those skills with `atlas skill remove`, run the command again and add the skills back under a new source name. In schema 2, a source path that starts with `..` is read from the resolved path of the project or home, so a link in front of that folder does not change which catalog it names.
 
 Run `atlas add team/review`. Atlas adds the selected version and its content checksum to the manifest. Keep the source checkout available at the configured relative path. Pack directories and version files may be symlinks to real directories and files. Atlas checks the content at the resolved target against the pin. To change a pack, add a new version file and keep the old one available for existing pins. Run `atlas update` in each project when you want it to advance.
 
@@ -133,6 +133,8 @@ atlas skill add https://github.com/example/handbook --ref <commit-sha> --path sk
 ```
 
 Use a bundled or configured pack name, a local skill directory, or a GitHub repository pinned by `--ref`. Use `--name` when a pack contains multiple skills. Atlas installs the complete folder into the fewest directories that cover the requested hosts. Project scope defaults to all hosts and uses `.agents/skills/`, `.claude/skills/`, and `.kiro/skills/`. User scope defaults to detected hosts in the selected home. Repeat `--host <id>` to select specific hosts, or use `--host all` to select every host. Open a fresh host session to check that it discovers the installed skill.
+
+Run `atlas skill remove <name>` to drop a skill's selection and lock record. It removes the copies Atlas installed and keeps any copy with local edits or one it adopted.
 
 Repeat the command to update a copy managed by Atlas. Atlas adopts an identical unmanaged copy in a selected destination and reports a conflict when an unmanaged copy differs or a managed copy was edited. Recorded adoptions can be updated and are kept when host targets change. Pack versions and GitHub revisions must stay immutable. Installing a skill leaves project pack pins alone. Installations copy up to 512 files and 16 MiB per skill, including assets and scripts, without running them. Local executable bits are preserved. GitHub Contents downloads are installed as regular files without executable bits.
 

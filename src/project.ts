@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
-import { anchorPath, anchorRoute, inside, leavesAnchor, pathValue, samePlace, tryPhysicalPath, type PathValue } from "./paths.ts";
+import { anchorPath, anchorRoute, inside, pathValue, physicalPath, type PathValue } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import {
   assertLegacyGuidance, codexConfig, geminiImport, hasClaudeImport, hasLegacyLink, planGuidance, personalRules,
@@ -9,9 +9,8 @@ import {
 } from "./guidance.ts";
 import { activeCodexInstructions, allHosts, codexHome, copilotHome, detectHosts, ignoredHostHomes, userHome, userInstruction, type Scope } from "./host-targets.ts";
 import { hosts, type RegisteredHost } from "./hosts.ts";
-import { planSkillSourceMoves, prepareSkillSync, skillDiagnostics, skillSourceUses, skillWriteLock, withSkillWriteLock } from "./skills.ts";
-import { blockingMessage, blockingMigration, releaseLeftoverLocks, removeBackupFolder, restoreMigration, shellWord, writeWithBackup } from "./migration.ts";
-import { manifestRoutes, planUpgrade } from "./upgrade.ts";
+import { prepareSkillSync, skillDiagnostics, skillSourceUses, withSkillWriteLock } from "./skills.ts";
+import { conflictMessage, generatedAlias, manifestRoutes, planUpgrade } from "./upgrade.ts";
 import {
   isGithubSubdir, isLocalSourcePath, isSourceAlias, locateDirectPack, manifestSchema, packRequest, parseManifest,
   selectPack, type Manifest, type PackGroups, type Pin, type Selection, type SourceSpec,
@@ -122,88 +121,22 @@ export class Project {
     return this.#scope === "user" ? ` --scope user${this.#homeOverride === undefined ? "" : ` --home ${shellWord(this.#homeOverride)}`}` : "";
   }
 
-  #migrationNeeded(location: ManifestLocation) {
-    return `${location.label} uses schema 1, and a source there names one folder for guidance and another for skills. ` +
-      `Run atlas migrate${this.#scopeFlags} first.`;
+  // A write that would upgrade atlas.json while a source has a conflict stops
+  // before writing and explains how to resolve it.
+  #conflictStop(location: ManifestLocation, plan = this.#upgradePlan(location)) {
+    if (plan.conflicts.length > 0) throw new Error(conflictMessage(location.label, plan.conflicts, true));
   }
 
-  #pendingMigration(location: ManifestLocation) {
-    return `${location.label} uses schema 1 and needs a source split. Run atlas migrate${this.#scopeFlags} to upgrade it to schema ${manifestSchema}.`;
-  }
-
-  // A command that writes atlas.json upgrades it to schema 2 in the same write,
-  // unless the upgrade needs a split.
+  // A command that writes atlas.json upgrades it to schema 2 in the same write.
   #manifestForWrite(location: ManifestLocation) {
     const plan = this.#upgradePlan(location);
-    if (plan.moves.size > 0) throw new Error(this.#migrationNeeded(location));
+    this.#conflictStop(location, plan);
     return plan.manifest;
   }
 
-  // atlas migrate: upgrade atlas.json to schema 2, giving skills their own source
-  // where needed. It holds both write locks and backs up every file it changes.
-  async migrate() {
-    let started = false;
-    try {
-      return await this.#withBothLocks(async () => {
-        this.#assertNoInterruptedMigration();
-        const location = this.#manifestLocation();
-        const plan = this.#upgradePlan(location);
-        if (plan.previous.schema !== 1) return `${location.label} already uses schema ${manifestSchema}. Nothing to migrate.`;
-        const skills = plan.moves.size > 0 ? planSkillSourceMoves(this.#cwd, this.#scope, this.#homeOverride, plan.moves) : undefined;
-        const writes = [...(skills?.files ?? [])];
-        const lockPath = this.#destination(this.#lockfile);
-        const lock = this.#readLock();
-        if (lock !== undefined) {
-          const next = serializeLockfile(retargetLock(lock, plan));
-          if (readOptional(lockPath) !== next) writes.push({ path: lockPath, value: next });
-        }
-        writes.push({ path: this.#destination(location.path), value: JSON.stringify(plan.manifest, null, 2) + "\n" });
-        // Ignore the backup folder before creating it, so a profile in Git never commits it.
-        planStateIgnore(this.#root, this.#scope === "user")?.();
-        started = true;
-        writeWithBackup(this.#stateRoot, writes, this.#locks, this.#beforeGuidanceRename);
-        return [...(skills?.messages ?? []), `Upgraded ${location.label} to schema ${manifestSchema}. Run atlas sync${this.#scopeFlags} to apply it.`].join("\n");
-      });
-    } finally {
-      // The folder keeps only the lock record now. Remove it once the locks are released.
-      if (started) removeBackupFolder(this.#stateRoot);
-    }
-  }
-
-  // atlas migrate --restore: remove the locks an interrupted migrate left, then
-  // put back the files it changed, under both write locks.
-  restoreMigration() {
-    releaseLeftoverLocks(this.#stateRoot);
-    return this.#withBothLocks(async () => restoreMigration(this.#stateRoot));
-  }
-
-  get #locks() {
-    return [join(this.#destination(this.#directory), ".write-lock"), skillWriteLock(this.#cwd, this.#scope, this.#homeOverride)];
-  }
-
-  // The resolved root, or the root as written when it cannot be resolved, so a
-  // broken home still gets the usual "Cannot resolve" message from the command.
-  get #stateRoot() {
-    return tryPhysicalPath(this.#root) ?? this.#root;
-  }
-
-  #blockingMigration() {
-    const blocking = blockingMigration(this.#stateRoot);
-    return blocking === undefined ? undefined : { blocking, message: blockingMessage(blocking, this.#scopeFlags) };
-  }
-
-  #assertNoInterruptedMigration() {
-    const found = this.#blockingMigration();
-    if (found !== undefined) throw new Error(found.message);
-  }
-
-  // Migrate and any write that may upgrade atlas.json take the manifest lock and
-  // then the skill lock, in that order, so a skill cannot start using a source
+  // Any write that may upgrade atlas.json takes the manifest lock and then the
+  // skill lock, the order skill add uses, so a skill cannot start using a source
   // between the upgrade's check and its write.
-  #withBothLocks<T>(action: () => Promise<T>) {
-    return this.#withWriteLock(() => withSkillWriteLock(this.#cwd, this.#scope, this.#homeOverride, action));
-  }
-
   #withUpgradeLock<T>(action: () => Promise<T>) {
     return this.#withWriteLock(() => {
       const location = this.#manifestLocation();
@@ -627,7 +560,7 @@ export class Project {
     // Removing a pack writes atlas.json, so a pending split stops it before any other check.
     if (remove !== undefined) {
       const location = this.#manifestLocation();
-      if (stat(location.path) && this.#upgradePlan(location).moves.size > 0) throw new Error(this.#migrationNeeded(location));
+      if (stat(location.path)) this.#conflictStop(location);
     }
 
     const skills = await prepareSkillSync(this.#cwd, this.#scope, this.#homeOverride, offline);
@@ -642,11 +575,11 @@ export class Project {
       } else {
         // Sync writes atlas.json only to remove a pack or to store absolute personal paths as routes.
         // Sync writes atlas.json only to remove a pack or to store absolute personal
-        // paths as routes. The second is skipped while a split awaits atlas migrate.
+        // paths as routes. The second is skipped while a source conflict remains.
         const normalizes = this.#scope === "user" && hasAbsoluteSources(this.#rawManifest(location));
         const upgrade = remove !== undefined || normalizes ? this.#upgradePlan(location) : undefined;
-        const pending = remove === undefined && upgrade !== undefined && upgrade.moves.size > 0;
-        if (remove !== undefined && upgrade!.moves.size > 0) throw new Error(this.#migrationNeeded(location));
+        const pending = remove === undefined && upgrade !== undefined && upgrade.conflicts.length > 0;
+        if (remove !== undefined) this.#conflictStop(location, upgrade);
         const manifest = upgrade === undefined || pending ? this.#readManifest(location) : upgrade.manifest;
         const lock = this.#readLock();
         let status: string;
@@ -665,7 +598,7 @@ export class Project {
         }
         const resolved = await this.#resolve(manifest, lock, { offline });
         const plan = this.#writePlan(location, manifest, resolved, { dryRun, destinations, writeManifest: remove !== undefined, retiredPack, keepManifest: pending });
-        if (pending) plan.messages.push(this.#pendingMigration(location));
+        if (pending) plan.messages.push(conflictMessage(location.label, upgrade!.conflicts, false));
         if (!plan.changed) status = "Guidance is up to date.";
         applyGuidance = () => plan.apply(this.#beforeGuidanceRename);
         guidance = [status, ...plan.messages].join("\n");
@@ -694,10 +627,9 @@ export class Project {
       if (request.endsWith(".json")) {
         const direct = locateDirectPack(pathValue(this.#root), request, this.#cwd);
         const sources = { ...manifest.sources };
-        const alias = `local-${sha256(direct.path).slice(0, 12)}`;
-        if (Object.hasOwn(sources, alias) && sources[alias] !== direct.path) {
-          throw new Error(`Source alias "${alias}" is already in use.`);
-        }
+        // The route's hash names the source. An upgrade can leave that name on a
+        // source with another route, so hash with a counter until the name is free.
+        const alias = generatedAlias(direct.path, (name) => Object.hasOwn(sources, name) && sources[name] !== direct.path);
         const twin = duplicateSource(manifest, alias, direct.path, direct.descriptor.name);
         if (twin !== undefined && !Object.hasOwn(sources, alias)) {
           const path = folder === undefined ? "" : ` --path ${shellWord(folder)}`;
@@ -815,7 +747,14 @@ export class Project {
   #sourcePortability(manifest: Manifest, alias: string, source: SourceSpec) {
     if (this.#scope !== "user" || typeof source !== "string") return;
     const path = this.#sourceDirectory(manifest, source);
-    const destination = tryPhysicalPath(path) ?? path;
+    // A path that cannot be resolved for another reason than being missing is an error, as before.
+    let destination: string;
+    try {
+      destination = physicalPath(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      destination = path;
+    }
     if (!inside(pathValue(this.#directory).resolved, destination)) {
       return `Source "${alias}" resolves outside ~/.atlas. This profile is not portable with this source.`;
     }
@@ -1021,12 +960,6 @@ export class Project {
   }
 
   async doctor(): Promise<Diagnostic[]> {
-    const interrupted = this.#blockingMigration();
-    if (interrupted !== undefined) {
-      return [diagnostic("fail", this.#label(interrupted.blocking.folder), interrupted.message),
-        ...interrupted.blocking.locks.map((lock) => diagnostic("fail", this.#label(lock),
-          "The interrupted atlas migrate left this write lock. atlas migrate --restore removes it."))];
-    }
     const diagnostics: Diagnostic[] = [];
     let file = this.#label(this.#directory);
     let selected = this.#scope === "project" ? allHosts : [];
@@ -1073,7 +1006,8 @@ export class Project {
       }
       if (manifest.schema === 1) {
         try {
-          if (this.#upgradePlan(location).moves.size > 0) diagnostics.push(diagnostic("warn", location.label, this.#pendingMigration(location)));
+          const { conflicts } = this.#upgradePlan(location);
+          if (conflicts.length > 0) diagnostics.push(diagnostic("warn", location.label, conflictMessage(location.label, conflicts, false)));
         } catch (error) {
           diagnostics.push(diagnostic("warn", location.label, `Cannot plan the schema ${manifestSchema} upgrade. ${errorMessage(error)}`));
         }
@@ -1165,17 +1099,8 @@ function duplicateSource(manifest: Manifest, alias: string, route: string, pack:
     source === route && groups.some((group) => Object.hasOwn(group, `${name}/${pack}`)))?.[0];
 }
 
-// Point locked local packs at the routes an upgrade stored for their sources.
-function retargetLock(lock: Lockfile, plan: { previous: Manifest; manifest: Manifest }): Lockfile {
-  const retarget = (packs: Record<string, LockedPack>) => Object.fromEntries(Object.entries(packs).map(([name, locked]) => {
-    const alias = name.split("/")[0]!;
-    const before = plan.previous.sources?.[alias];
-    const after = plan.manifest.sources?.[alias];
-    return [name, typeof before === "string" && typeof after === "string" && locked.source === `path:${before}`
-      ? { ...locked, source: `path:${after}` } : locked];
-  }));
-  return { ...lock, packs: retarget(lock.packs),
-    ...(lock.scopes === undefined ? {} : { scopes: Object.fromEntries(Object.entries(lock.scopes).map(([folder, group]) => [folder, { ...group, packs: retarget(group.packs) }])) }) };
+function shellWord(value: string) {
+  return /^[\w./@:=+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function hasAbsoluteSources(manifest: Manifest) {
