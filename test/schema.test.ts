@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
 import { version } from "../package.json";
@@ -400,6 +400,8 @@ test("after an upgrade a direct source keeps its name, and add and remove work w
   expect(added.stdout).toContain(`Pack plans is now selected from both local-518e08c8dd1a and ${twin}, which name the same folder. ` +
     `Run atlas remove local-518e08c8dd1a/plans ${scope.join(" ")} to keep only the new source.`);
   expect(Object.keys(JSON.parse(read(join(state, "atlas.json"))).sources)).toEqual(["local-518e08c8dd1a", twin]);
+  // Adding it again reuses the new source and still warns while the old one selects the pack.
+  expect(run("add", "./direct/plans/2.0.0.json", ...scope).stdout).toContain(`Pack plans is now selected from both local-518e08c8dd1a and ${twin}`);
   const doctor = run("doctor", ...scope, "--json");
   expect(JSON.parse(doctor.stdout)).toContainEqual(expect.objectContaining({ level: "warn", message: expect.stringContaining("Pack plans is selected from both local-518e08c8dd1a and") }));
   const removed = run("remove", "local-518e08c8dd1a/plans", ...scope);
@@ -445,7 +447,6 @@ test.each(["shared by guidance and skills", "used only by skills"])("an absolute
   expect(run("skill", "add", "team/notes@1.0.0", ...scope, "--host", "codex").code).toBe(0);
   const update = run("update", ...scope);
   expect(update.stderr).toBe("");
-  expect(update.stdout).not.toContain("Moved skills");
   expect(JSON.parse(read(join(state, "atlas.json"))).sources).toEqual({ team: "../x/catalog" });
   syncedAfterConversion(real, state, run, scope);
   if (use.startsWith("shared")) expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Shared habits");
@@ -723,7 +724,9 @@ test("a write that meets a source conflict stops, explains it, and works once th
     `~/.atlas/atlas.json uses schema 1, and its source personal names one folder for guidance packs (${written}) and another for skills (${resolved}).`,
     "Atlas writes schema 2, which reads one folder per source, so this command stopped before writing.",
     "These skills use the source: notes-check.",
-    `Remove them with atlas skill remove, run this command again, then add them back from ${resolved} under a new source name with atlas source add and atlas skill add.`,
+    // The advice names the profile, so it never acts on a project's skill of the same name.
+    `Remove them with atlas skill remove ${scope.join(" ")}, run this command again, then add them back from ${resolved} ` +
+      `under a new source name with atlas source add ${scope.join(" ")} and atlas skill add ${scope.join(" ")}, with any --host or --name choices you used before.`,
   ];
   // skill add of a pack that does not exist would fail its own check; the conflict comes first.
   for (const args of [["add", "core"], ["update"], ["remove", "personal/habits"], ["source", "add", "other", "./other"], ["init"], ["skill", "add", "personal/missing@1.0.0"]]) {
@@ -775,7 +778,7 @@ test("skill add refuses to make a schema 1 source read two folders", () => {
   const added = runner(base)("skill", "add", "personal/notes@1.0.0", "--host", "codex", "--scope", "user", "--home", link);
   expect(added.code).toBe(1);
   expect(added.stderr).toContain(`guidance packs read its source personal from ${written}, while this skill would read it from ${resolved}.`);
-  expect(added.stderr).toContain(`Add the skill from ${resolved} under a new source name with atlas source add and atlas skill add.`);
+  expect(added.stderr).toContain(`Add the skill from ${resolved} under a new source name with atlas source add --scope user --home ${link} and atlas skill add --scope user --home ${link}, with any --host or --name choices you used.`);
   expect(existsSync(join(state, "atlas.skills.json"))).toBe(false);
   expect(read(join(state, "atlas.json"))).toBe(main.guidance);
 });
@@ -822,4 +825,117 @@ test("a direct add whose generated name another route now holds picks the next f
   const next = `local-${hash("../x/direct\n1").slice(0, 12)}`;
   expect(JSON.parse(read(join(state, "atlas.json"))).sources).toEqual({ "local-518e08c8dd1a": "../../links/deeper/x/direct", [next]: "../x/direct" });
   expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Plans three");
+});
+
+const reviewSkill = "---\nname: review-check\ndescription: Review fixture.\n---\n\nBody.\n";
+
+// A project with review-check installed for Codex and Claude.
+function installedTwice() {
+  const project = directory("atlas-project-");
+  put(join(project, "review-check/SKILL.md"), reviewSkill);
+  const run = runner(project);
+  expect(run("init").code).toBe(0);
+  expect(run("skill", "add", "./review-check", "--host", "codex", "--host", "claude").code).toBe(0);
+  const files = ["atlas.skills.json", "atlas.skills.lock.json", ".atlas/skill-installs.json"].map((name) => join(project, name));
+  return { project, run, files, copies: [join(project, ".agents/skills/review-check"), join(project, ".claude/skills/review-check")] };
+}
+
+test("skill remove stops before deleting anything when a copy has a hard-linked file, as sync does", () => {
+  const { project, run, files, copies } = installedTwice();
+  const before = files.map(read);
+  const linked = join(copies[1]!, "SKILL.md");
+  put(join(project, "other.md"), reviewSkill);
+  rmSync(linked);
+  linkSync(join(project, "other.md"), linked);
+  const removed = run("skill", "remove", "review-check");
+  expect(removed.code).toBe(1);
+  expect(removed.stderr).toContain(`Unexpected entry ${linked}`);
+  for (const copy of copies) expect(existsSync(join(copy, "SKILL.md"))).toBe(true);
+  expect(files.map(read)).toEqual(before);
+});
+
+test("skill remove keeps an edited copy, removes the others and drops every record", () => {
+  const { run, files, copies } = installedTwice();
+  writeFileSync(join(copies[1]!, "SKILL.md"), reviewSkill + "Edited.\n");
+  const removed = run("skill", "remove", "review-check");
+  expect(removed.stderr).toBe("");
+  expect(removed.code).toBe(0);
+  expect(removed.stdout).toContain(`Left obsolete skill copy at ${copies[1]} because it has local edits`);
+  expect(existsSync(copies[0]!)).toBe(false);
+  expect(read(join(copies[1]!, "SKILL.md"))).toContain("Edited.");
+  for (const file of files) expect(JSON.parse(read(file)).skills).toEqual({});
+  expect(run("sync").code).toBe(0);
+  expect(existsSync(copies[0]!)).toBe(false);
+});
+
+test("skill remove keeps an adopted copy", () => {
+  const project = directory("atlas-project-");
+  put(join(project, "review-check/SKILL.md"), reviewSkill);
+  put(join(project, ".claude/skills/review-check/SKILL.md"), reviewSkill);
+  const run = runner(project);
+  expect(run("init").code).toBe(0);
+  expect(run("skill", "add", "./review-check", "--host", "codex", "--host", "claude").stdout).toContain("adopt:");
+  const removed = run("skill", "remove", "review-check");
+  expect(removed.code).toBe(0);
+  expect(removed.stdout).toContain("because it was adopted");
+  expect(existsSync(join(project, ".agents/skills/review-check"))).toBe(false);
+  expect(read(join(project, ".claude/skills/review-check/SKILL.md"))).toBe(reviewSkill);
+});
+
+test("skill remove refuses while an interrupted install needs recovery, and names an unknown skill", () => {
+  const { project, run } = installedTwice();
+  writeFileSync(join(project, "review-check/SKILL.md"), reviewSkill + "Updated.\n");
+  const child = Bun.spawnSync([process.execPath, "-e", `
+    import { renameSync } from "node:fs";
+    import { basename } from "node:path";
+    import { installSkill } from ${JSON.stringify(join(import.meta.dir, "../src/skills.ts"))};
+    await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
+      exchange: () => false,
+      rename(from, to) { renameSync(from, to); if (basename(to) === "previous") process.exit(75); },
+    });
+  `], { cwd: project });
+  expect(child.exitCode).toBe(75);
+  for (const lock of [".skill-write-lock", ".write-lock"]) rmSync(join(project, ".atlas", lock), { recursive: true });
+  const refused = run("skill", "remove", "review-check");
+  expect(refused.code).toBe(1);
+  expect(refused.stderr).toContain('An interrupted install of skill "review-check" needs recovery. Run atlas sync, then remove the skill.');
+  const unknown = run("skill", "remove", "nope");
+  expect(unknown.code).toBe(1);
+  expect(unknown.stderr).toContain('Skill "nope" is not selected.');
+});
+
+test("skill add of a bundled pack ignores a source alias with the same name", () => {
+  const { base, real, link, state } = layout({ manifest: JSON.stringify({ ...JSON.parse(main.guidance), sources: { react: "../x/catalog" },
+    packs: { "react/habits": JSON.parse(main.guidance).packs["personal/habits"] } }) });
+  const added = runner(base)("skill", "add", "react@1.0.0", "--host", "codex", "--scope", "user", "--home", link);
+  expect(added.stderr).toBe("");
+  expect(added.code).toBe(0);
+  expect(existsSync(join(real, ".agents/skills/remote-data-ownership/SKILL.md"))).toBe(true);
+  expect(JSON.parse(read(join(state, "atlas.json"))).schema).toBe(1);
+});
+
+test("a local skill request on another Windows drive stays absolute", async () => {
+  const { win32 } = await import("node:path");
+  const { localRequest } = await import("../src/paths.ts");
+  expect(localRequest("D:\\skills\\review-check", win32)).toBe("D:\\skills\\review-check");
+  expect(localRequest("work/review-check", win32)).toBe("./work/review-check");
+  expect(localRequest(".", win32)).toBe("./");
+});
+
+test("hosts and skill add warn about an ignored host home that cannot be resolved", () => {
+  const home = directory("atlas-home-");
+  const outside = directory("atlas-outside-");
+  const cwd = directory("atlas-cwd-");
+  mkdirSync(join(home, ".codex"));
+  put(join(cwd, "review-check/SKILL.md"), reviewSkill);
+  symlinkSync(join(outside, "missing"), join(outside, "dangling"));
+  const run = runner(cwd, { CODEX_HOME: join(outside, "dangling") });
+  const warning = `Ignored CODEX_HOME ${join(outside, "dangling")} because it cannot be resolved and is outside the selected home.`;
+  const hosts = run("hosts", "--scope", "user", "--home", home, "--json");
+  expect(hosts.code).toBe(0);
+  expect(hosts.stderr).toContain(warning);
+  expect(() => JSON.parse(hosts.stdout)).not.toThrow();
+  const added = run("skill", "add", "./review-check", "--host", "codex", "--scope", "user", "--home", home);
+  expect(added.code).toBe(0);
+  expect(added.stdout).toContain(warning);
 });

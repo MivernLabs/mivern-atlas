@@ -70,11 +70,14 @@ export function isPinned(manifest: Manifest, alias: string) {
 
 // Explain each conflict in plain sentences. `stopping` is for a command that
 // stopped; otherwise the text is a warning from a command that only reads.
-export function conflictMessage(label: string, conflicts: readonly SourceConflict[], stopping: boolean) {
+// `flags` holds the scope options the command received, so the advice targets
+// the same profile.
+export function conflictMessage(label: string, conflicts: readonly SourceConflict[], stopping: boolean, flags: string) {
   return conflicts.map(({ alias, guidance, skill, skills }) =>
     `${label} uses schema 1, and its source ${alias} names one folder for guidance packs (${guidance}) and another for skills (${skill}). ` +
     `Atlas writes schema 2, which reads one folder per source, so ${stopping ? "this command stopped before writing" : "commands that write atlas.json stop until this is fixed"}. ` +
     `These skills use the source: ${skills.join(", ")}. ` +
-    `Remove them with atlas skill remove, ${stopping ? "run this command again" : "run the write again"}, then add them back from ${skill} under a new source name with atlas source add and atlas skill add.`,
+    `Remove them with atlas skill remove${flags}, ${stopping ? "run this command again" : "run the write again"}, then add them back from ${skill} ` +
+    `under a new source name with atlas source add${flags} and atlas skill add${flags}, with any --host or --name choices you used before.`,
   ).join("\n");
 }

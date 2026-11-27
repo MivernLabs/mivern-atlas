@@ -102,7 +102,11 @@ export function personalSkillSource(home: PathValue, source: string, from?: stri
 
 export function personalSelection(home: PathValue, selected: SkillSelection): SkillSelection {
   const selection = { ...selected };
-  if (isAbsolute(selection.request)) selection.request = "./" + anchorRoute(home, selection.request);
+  if (isAbsolute(selection.request)) {
+    // A route with no folder in common with the home, such as one on another drive, stays absolute.
+    const route = anchorRoute(home, selection.request);
+    selection.request = isAbsolute(route) ? route : "./" + route;
+  }
   if (selection.from && isAbsolute(selection.from)) selection.from = anchorRoute(home, selection.from);
   return selection;
 }

@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { Project } from "./project.ts";
 import { installSkill, removeSkill } from "./skills.ts";
-import { isHostId, listHosts } from "./host-targets.ts";
+import { ignoredHostHomes, isHostId, listHosts, userHome } from "./host-targets.ts";
 import { version } from "../package.json";
 
 const profileOptions = "[--scope <project|user>] [--home <dir>]";
@@ -130,6 +130,10 @@ async function main() {
       return;
     case "hosts": {
       const hosts = listHosts(scope, values.home);
+      // The same warning sync and doctor print, on stderr so --json stays valid.
+      if (scope === "user") {
+        for (const warning of ignoredHostHomes(userHome(values.home), values.home, hosts.filter(({ detected }) => detected).map(({ id }) => id))) console.error(warning);
+      }
       if (values.json) console.log(JSON.stringify(hosts, null, 2));
       else for (const host of hosts) {
         console.log(`${host.id} (${host.name}, ${host.detected ? "detected" : "not detected"})\n  Instructions: ${host.instructionFile ?? "Unavailable"}\n  Skills: ${host.skillDirectory ?? "No destination selected"}\n  ${host.notes}\n  ${host.docs.join(" ")}`);

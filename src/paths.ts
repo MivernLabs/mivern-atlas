@@ -117,3 +117,14 @@ export function displayPath(root: PathValue, path: string, prefix = "") {
   const base = [root.written, root.resolved].find((form) => inside(form, path));
   return base === undefined ? path : prefix + relative(base, path);
 }
+
+// Quote a path for a command line the user can paste.
+export function shellWord(value: string) {
+  return /^[\w./@:=+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+// A local skill request as stored: a route from the home or project with "./",
+// or an absolute path when the skill shares no folder with it, as on another drive.
+export function localRequest(route: string, path: typeof posix = defaultPath) {
+  return path.isAbsolute(route) ? route : "./" + (route === "." ? "" : route);
+}

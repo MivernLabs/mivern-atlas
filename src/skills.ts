@@ -8,9 +8,9 @@ import { listGithubEntries, readGithubFile, readGithubText, resolveGithubCommit,
 import { packRequest, parseManifest, selectPack, type Manifest } from "./manifest.ts";
 import { conflictMessage, isPinned, manifestRoutes, planUpgrade } from "./upgrade.ts";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
-import { anchorBase, anchorPath, anchorRoute, displayPath, samePlace, type PathValue } from "./paths.ts";
+import { anchorBase, anchorPath, anchorRoute, displayPath, localRequest, samePlace, shellWord, type PathValue } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
-import { allHosts, copilotHome, coverSkillDirs, detectHosts, legacyCodexSkillDirs, skillDirs, userHome } from "./host-targets.ts";
+import { allHosts, copilotHome, coverSkillDirs, detectHosts, ignoredHostHomes, legacyCodexSkillDirs, skillDirs, userHome } from "./host-targets.ts";
 
 import { hosts, type RegisteredHost } from "./hosts.ts";
 import { exchangeDirectories, renameDirectoryNoReplace } from "./directory-exchange.ts";
@@ -913,7 +913,7 @@ function exactSelection(root: string, request: string, skill: Skill, options: Op
   } else if (isLocalRequest(request)) {
     const absolute = resolve(root, request);
     const route = home === undefined ? relative(root, absolute).split(sep).join("/") : anchorRoute(home, absolute);
-    selection.request = "./" + (route === "." ? "" : route);
+    selection.request = localRequest(route);
   } else {
     const { name } = packRequest(request);
     selection.request = `${name}@${skill.revision?.split("@")[0]}`;
@@ -926,16 +926,16 @@ export async function installSkill(root: string, request: string, options: Optio
   const scope = scopeDirectory(root, options.scope, options.home);
   const ledger = new SkillState(scope, options.scope);
   if (options.dryRun) {
-    const { plan } = await prepareInstall(root, request, options, scope, ledger);
+    const { plan, warnings } = await prepareInstall(root, request, options, scope, ledger);
     const { recoveries, install } = plan();
-    return [...recoveries.map((entry) => recoveryMessage(entry, true)), install.summary,
+    return [...warnings, ...recoveries.map((entry) => recoveryMessage(entry, true)), install.summary,
       ...install.obsolete.map((copy) => obsoleteMessage(copy, true))].join("\n");
   }
   // Read atlas.json, check for a pending split and load the skill under the
   // manifest lock and then the skill lock, the order every writer uses, so an
   // upgrade cannot change a source between this read and the publish.
   return withManifestLock(scope, options.scope === "user", () => ledger.withWrite(async () => {
-    const { plan, home, name, sha256 } = await prepareInstall(root, request, options, scope, ledger);
+    const { plan, home, name, sha256, warnings } = await prepareInstall(root, request, options, scope, ledger);
     const { state, savedHosts, recoveries, install, chosen, selection } = plan();
     const ignore = planStateIgnore(scope.resolved, home !== undefined);
     const { pin, text } = ledger.encode(chosen, sha256, selection);
@@ -949,7 +949,7 @@ export async function installSkill(root: string, request: string, options: Optio
       pins: { ...state.pins, [name]: { ...pin, paths: install.paths } },
     });
     finishTransactions(scope, completed, recoveries.filter((entry) => entry.transaction.name === name));
-    return [...recovered, install.summary, ...obsolete].join("\n");
+    return [...warnings, ...recovered, install.summary, ...obsolete].join("\n");
   }));
 }
 
@@ -986,9 +986,13 @@ function assertNoSourceConflict(home: PathValue, raw: Manifest, root: string, op
   if (raw.schema !== 1) return;
   const manifest = manifestRoutes(raw, home.written, true);
   const plan = planUpgrade(home, raw, manifest, () => skillSourceUses(root, "user", options.home));
-  if (plan.conflicts.length > 0) throw new Error(conflictMessage("~/.atlas/atlas.json", plan.conflicts, true));
+  const flags = ` --scope user${options.home === undefined ? "" : ` --home ${shellWord(options.home)}`}`;
+  if (plan.conflicts.length > 0) throw new Error(conflictMessage("~/.atlas/atlas.json", plan.conflicts, true, flags));
   if (isLocalRequest(request) || request.startsWith("https://")) return;
-  const alias = packRequest(request).name.split("/")[0]!;
+  // A name without a source alias is a bundled pack, as loadSkill reads it.
+  const pack = packRequest(request).name;
+  if (!pack.includes("/")) return;
+  const alias = pack.split("/")[0]!;
   const route = manifest.sources?.[alias];
   const written = raw.sources?.[alias];
   if (typeof route !== "string" || (typeof written === "string" && isAbsolute(written)) || !isPinned(manifest, alias)) return;
@@ -997,7 +1001,7 @@ function assertNoSourceConflict(home: PathValue, raw: Manifest, root: string, op
   if (samePlace(guidance, skill)) return;
   throw new Error(`~/.atlas/atlas.json uses schema 1, and guidance packs read its source ${alias} from ${guidance}, while this skill would read it from ${skill}. ` +
     "Atlas writes schema 2, which reads one folder per source, so skill add stopped before installing. " +
-    `Add the skill from ${skill} under a new source name with atlas source add and atlas skill add.`);
+    `Add the skill from ${skill} under a new source name with atlas source add${flags} and atlas skill add${flags}, with any --host or --name choices you used.`);
 }
 
 async function prepareInstall(root: string, request: string, options: Options, scope: PathValue, ledger: SkillState) {
@@ -1009,6 +1013,7 @@ async function prepareInstall(root: string, request: string, options: Options, s
   const hosts = options.hosts === "all" ? allHosts : options.hosts ??
     (machineHosts ?? allHosts);
   if (hosts.length === 0) throw new Error("No user hosts detected. Run atlas hosts --scope user or select a host with --host.");
+  const warnings = home === undefined ? [] : ignoredHostHomes(home.written, options.home, hosts);
   const catalog = manifest?.sources && !request.startsWith(".") && !isAbsolute(request) &&
     !request.startsWith("https://") && Object.hasOwn(manifest.sources, request.split("/")[0]!);
   const sourceRoot = catalog ? home!.written : root;
@@ -1046,7 +1051,7 @@ async function prepareInstall(root: string, request: string, options: Options, s
     return { state, savedHosts, recoveries, install, chosen, selection };
   }
 
-  return { plan, home, name, sha256 };
+  return { plan, home, name, sha256, warnings };
 }
 
 // The same folder or catalog reached through another spelling is the same
@@ -1106,15 +1111,22 @@ export async function removeSkill(root: string, name: string, options: { scope: 
       throw new Error(`An interrupted install of skill "${name}" needs recovery. Run atlas sync, then remove the skill.`);
     }
     const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
+    // Check every copy before deleting any, the way sync retires an obsolete copy.
+    // An edited or unverified copy is left in place and reported. A copy whose
+    // tree removal cannot read, such as one with a hard-linked file, stops the
+    // command before anything changes, as sync does.
     const obsolete = (pin?.paths ?? []).flatMap((path) => {
       const route = { ...path, ...decodeRoute(scope, options.scope, name, path) };
       const retired = planRetirement({ root: scope, scope: options.scope, route, pin: copyPin(pin!, path), destinations, legacySource: pin!.source });
       return retired ? [retired] : [];
     });
-    const messages = removeObsolete(scope, options.scope, { items: [], obsolete, legacySource: pin?.source });
+    for (const copy of obsolete) if (copy.removable && stat(copy.destination)) snapshot(copy.destination);
+    // Drop the records first, so they never describe a copy that is gone. Copies
+    // removal leaves behind are then the user's, like any unmanaged folder.
     const selections = Object.fromEntries(Object.entries(state.selections).filter(([key]) => key !== name));
     const pins = Object.fromEntries(Object.entries(state.pins).filter(([key]) => key !== name));
     ledger.write({ ...state, selections, pins });
+    const messages = removeObsolete(scope, options.scope, { items: [], obsolete, legacySource: pin?.source });
     return [`Removed skill ${name}.`, ...messages].join("\n");
   }));
 }

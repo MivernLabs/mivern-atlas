@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
-import { anchorPath, anchorRoute, inside, pathValue, physicalPath, type PathValue } from "./paths.ts";
+import { anchorPath, anchorRoute, inside, pathValue, physicalPath, shellWord, type PathValue } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import {
   assertLegacyGuidance, codexConfig, geminiImport, hasClaudeImport, hasLegacyLink, planGuidance, personalRules,
@@ -124,7 +124,7 @@ export class Project {
   // A write that would upgrade atlas.json while a source has a conflict stops
   // before writing and explains how to resolve it.
   #conflictStop(location: ManifestLocation, plan = this.#upgradePlan(location)) {
-    if (plan.conflicts.length > 0) throw new Error(conflictMessage(location.label, plan.conflicts, true));
+    if (plan.conflicts.length > 0) throw new Error(conflictMessage(location.label, plan.conflicts, true, this.#scopeFlags));
   }
 
   // A command that writes atlas.json upgrades it to schema 2 in the same write.
@@ -598,7 +598,7 @@ export class Project {
         }
         const resolved = await this.#resolve(manifest, lock, { offline });
         const plan = this.#writePlan(location, manifest, resolved, { dryRun, destinations, writeManifest: remove !== undefined, retiredPack, keepManifest: pending });
-        if (pending) plan.messages.push(conflictMessage(location.label, upgrade!.conflicts, false));
+        if (pending) plan.messages.push(conflictMessage(location.label, upgrade!.conflicts, false, this.#scopeFlags));
         if (!plan.changed) status = "Guidance is up to date.";
         applyGuidance = () => plan.apply(this.#beforeGuidanceRename);
         guidance = [status, ...plan.messages].join("\n");
@@ -631,7 +631,7 @@ export class Project {
         // source with another route, so hash with a counter until the name is free.
         const alias = generatedAlias(direct.path, (name) => Object.hasOwn(sources, name) && sources[name] !== direct.path);
         const twin = duplicateSource(manifest, alias, direct.path, direct.descriptor.name);
-        if (twin !== undefined && !Object.hasOwn(sources, alias)) {
+        if (twin !== undefined) {
           const path = folder === undefined ? "" : ` --path ${shellWord(folder)}`;
           duplicate = `Pack ${direct.descriptor.name} is now selected from both ${twin} and ${alias}, which name the same folder. ` +
             `Run atlas remove ${twin}/${direct.descriptor.name}${path}${this.#scopeFlags} to keep only the new source.`;
@@ -1007,7 +1007,7 @@ export class Project {
       if (manifest.schema === 1) {
         try {
           const { conflicts } = this.#upgradePlan(location);
-          if (conflicts.length > 0) diagnostics.push(diagnostic("warn", location.label, conflictMessage(location.label, conflicts, false)));
+          if (conflicts.length > 0) diagnostics.push(diagnostic("warn", location.label, conflictMessage(location.label, conflicts, false, this.#scopeFlags)));
         } catch (error) {
           diagnostics.push(diagnostic("warn", location.label, `Cannot plan the schema ${manifestSchema} upgrade. ${errorMessage(error)}`));
         }
@@ -1097,10 +1097,6 @@ function duplicateSource(manifest: Manifest, alias: string, route: string, pack:
   const groups = [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)];
   return Object.entries(manifest.sources ?? {}).find(([name, source]) => name !== alias && generated.test(name) &&
     source === route && groups.some((group) => Object.hasOwn(group, `${name}/${pack}`)))?.[0];
-}
-
-function shellWord(value: string) {
-  return /^[\w./@:=+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function hasAbsoluteSources(manifest: Manifest) {
