@@ -3,12 +3,11 @@ import {
   mkdirSync,
   cpSync,
   writeFileSync,
-  chmodSync,
   readFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 const { fixture, localSkill, run, homeFixture, instructions } = skillsSupport
@@ -172,9 +171,8 @@ test.skipIf(process.getuid?.() === 0)(
     const base = join(cwd, '.agents/skills')
     mkdirSync(base, { recursive: true })
     const installed = join(localSkill(base), 'SKILL.md')
-    chmodSync(installed, 0)
 
-    try {
+    withoutAccess(installed, () => {
       const result = run(
         cwd,
         'skill',
@@ -191,9 +189,7 @@ test.skipIf(process.getuid?.() === 0)(
       expect(existsSync(join(base, 'review-check/.atlas-skill.json'))).toBe(
         false,
       )
-    } finally {
-      chmodSync(installed, 0o644)
-    }
+    })
 
     expect(readFileSync(installed, 'utf8')).toBe(instructions)
   },

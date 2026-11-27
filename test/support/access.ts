@@ -1,0 +1,43 @@
+import { chmodSync, statSync } from 'node:fs'
+
+// Runs `body` while the current user cannot read or search `path`, then
+// restores access. POSIX clears the mode bits. Windows ignores mode bits, so
+// on Windows the helper adds an ACL entry that denies the user full control.
+// Directories pass the entry to their contents. The owner keeps the right to
+// change the ACL, so removing the entry afterwards still works.
+export function withoutAccess<T>(path: string, body: () => T): T {
+  const entry = statSync(path)
+
+  if (process.platform !== 'win32') {
+    chmodSync(path, 0)
+
+    try {
+      return body()
+    } finally {
+      chmodSync(path, entry.mode & 0o7777)
+    }
+  }
+
+  const user = process.env.USERNAME
+
+  if (!user) throw new Error('USERNAME is not set, so access cannot be denied.')
+
+  const inherit = entry.isDirectory() ? '(OI)(CI)' : ''
+  icacls(path, '/deny', `${user}:${inherit}F`)
+
+  try {
+    return body()
+  } finally {
+    icacls(path, '/remove:d', user)
+  }
+}
+
+function icacls(...args: string[]) {
+  const result = Bun.spawnSync(['icacls', ...args])
+
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `icacls ${args.join(' ')} exited with ${result.exitCode}: ${result.stdout.toString()}${result.stderr.toString()}`,
+    )
+  }
+}

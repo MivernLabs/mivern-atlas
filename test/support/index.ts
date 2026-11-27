@@ -13,6 +13,7 @@ import * as scopes from './scopes.ts'
 import * as skills from './skills.ts'
 
 export { addHostBinary } from './host-binaries.ts'
+export { withoutAccess } from './access.ts'
 
 export {
   cli as cliSupport,

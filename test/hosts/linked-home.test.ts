@@ -5,11 +5,14 @@ import {
   mkdirSync,
   rmSync,
   writeFileSync,
-  chmodSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { homesSupport, linkedHomeSupport } from '../support/index.ts'
+import {
+  homesSupport,
+  linkedHomeSupport,
+  withoutAccess,
+} from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
 const { linkedHome, profile, runner, skill, root } = linkedHomeSupport
@@ -211,9 +214,8 @@ test.skipIf(root)(
     const locked = directory('atlas-locked-')
     mkdirSync(join(locked, 'copilot'))
     profile(home, ['codex'])
-    chmodSync(locked, 0)
 
-    try {
+    withoutAccess(locked, () => {
       const run = runner(cwd, {
         COPILOT_HOME: join(locked, 'copilot'),
         CODEX_HOME: join(locked, 'codex'),
@@ -226,16 +228,14 @@ test.skipIf(root)(
         expect(result.stdout).not.toContain('COPILOT_HOME')
 
         expect(result.stdout).toContain(
-          `Ignored CODEX_HOME ${join(locked, 'codex')} because it cannot be resolved and is outside the selected home.`,
+          `Ignored CODEX_HOME ${join(locked, 'codex').split(sep).join('/')} because it cannot be resolved and is outside the selected home.`,
         )
       }
 
       expect(readFileSync(join(home, '.codex/AGENTS.md'), 'utf8')).toContain(
         '<!-- atlas:begin',
       )
-    } finally {
-      chmodSync(locked, 0o755)
-    }
+    })
   },
 )
 

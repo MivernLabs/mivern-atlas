@@ -4,11 +4,14 @@ import {
   writeFileSync,
   rmSync,
   readFileSync,
-  chmodSync,
 } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { homesSupport, linkedHomeSupport } from '../../support/index.ts'
+import {
+  homesSupport,
+  linkedHomeSupport,
+  withoutAccess,
+} from '../../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
 const { linkedHome, skill, runner, json, profile, root } = linkedHomeSupport
@@ -183,9 +186,8 @@ test.skipIf(root)(
     lock.skills['review-check'].paths = [{ requested: old, destination: old }]
     writeFileSync(lockPath, JSON.stringify(lock))
     rmSync(join(home, '.atlas/skill-installs.json'))
-    chmodSync(locked, 0)
 
-    try {
+    withoutAccess(locked, () => {
       for (const args of [['sync', '--dry-run'], ['sync']]) {
         const result = run(...args, ...scope)
         expect(result.stderr).toBe('')
@@ -195,9 +197,7 @@ test.skipIf(root)(
           'Skipped legacy skill paths outside this home.',
         )
       }
-    } finally {
-      chmodSync(locked, 0o755)
-    }
+    })
   },
 )
 

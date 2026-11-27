@@ -1,14 +1,8 @@
 import { join } from 'node:path'
-import {
-  readFileSync,
-  chmodSync,
-  rmSync,
-  mkdirSync,
-  symlinkSync,
-} from 'node:fs'
+import { readFileSync, rmSync, mkdirSync, symlinkSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
 import { parseManifest } from '../../src/manifest/index.ts'
-import { homesSupport, schemaSupport } from '../support/index.ts'
+import { homesSupport, schemaSupport, withoutAccess } from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
 const { layout, main, put, runner, root, habitsPin } = schemaSupport
@@ -95,29 +89,22 @@ test.skipIf(root)(
     const { base, real, link } = layout({ manifest: main.guidance })
     const run = runner(base)
     const scope = ['--scope', 'user', '--home', link]
-    // Schema 1 reads guidance from the written home, so the resolved reading is never probed.
-    chmodSync(join(base, 'real/x'), 0)
 
-    try {
+    // Schema 1 reads guidance from the written home, so the resolved reading is never probed.
+    withoutAccess(join(base, 'real/x'), () => {
       const synced = run('sync', ...scope)
       expect(synced.stderr).toBe('')
 
       expect(readFileSync(join(real, '.codex/AGENTS.md'), 'utf8')).toContain(
         '# Written habits',
       )
-    } finally {
-      chmodSync(join(base, 'real/x'), 0o755)
-    }
+    })
 
-    chmodSync(join(base, 'links/deeper/x'), 0)
-
-    try {
+    withoutAccess(join(base, 'links/deeper/x'), () => {
       const refused = run('sync', ...scope)
       expect(refused.code).toBe(1)
       expect(refused.stderr).toContain('EACCES')
-    } finally {
-      chmodSync(join(base, 'links/deeper/x'), 0o755)
-    }
+    })
   },
 )
 

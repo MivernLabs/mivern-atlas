@@ -1,8 +1,8 @@
 import { join } from 'node:path'
-import { mkdirSync, symlinkSync, rmSync, existsSync, chmodSync } from 'node:fs'
+import { mkdirSync, symlinkSync, rmSync, existsSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
 import { version } from '../../package.json'
-import { homesSupport, schemaSupport } from '../support/index.ts'
+import { homesSupport, schemaSupport, withoutAccess } from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
 const { put, runner, layout, main, read, root } = schemaSupport
@@ -88,9 +88,8 @@ test.skipIf(root)(
     const home = directory('atlas-home-')
     const run = runner(home)
     expect(run('init', '--scope', 'user', '--home', home).code).toBe(0)
-    chmodSync(join(home, '.atlas'), 0)
 
-    try {
+    withoutAccess(join(home, '.atlas'), () => {
       const synced = run('sync', '--scope', 'user', '--home', home)
       expect(synced.code).toBe(1)
 
@@ -98,8 +97,6 @@ test.skipIf(root)(
       expect(synced.stderr).toBe(
         `atlas ${version}: EACCES: permission denied, lstat '${join(home, '.atlas/.gitignore')}'\n`,
       )
-    } finally {
-      chmodSync(join(home, '.atlas'), 0o755)
-    }
+    })
   },
 )
