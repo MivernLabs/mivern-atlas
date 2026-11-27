@@ -1,11 +1,6 @@
-import { afterEach, test, expect } from 'bun:test'
+import { test, expect } from 'bun:test'
 import { parseManifest } from '../../src/manifest/index.ts'
 import { parseLockfile } from '../../src/lock/index.ts'
-import { scopesSupport } from '../support/index.ts'
-
-const { removeFixtures } = scopesSupport
-
-afterEach(removeFixtures)
 
 test('reads project scope pins in the same forms as root pins', () => {
   const raw =

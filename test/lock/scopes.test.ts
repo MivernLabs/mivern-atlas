@@ -1,10 +1,5 @@
-import { afterEach, test, expect } from 'bun:test'
+import { test, expect } from 'bun:test'
 import { parseLockfile, serializeLockfile } from '../../src/lock/index.ts'
-import { scopesSupport } from '../support/index.ts'
-
-const { removeFixtures } = scopesSupport
-
-afterEach(removeFixtures)
 
 test('keeps unscoped lock bytes and records independent scope versions', () => {
   const old = `{
