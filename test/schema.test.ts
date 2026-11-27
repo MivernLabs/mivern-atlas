@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 
 import { parseManifest } from "../src/manifest.ts";
 import { directory, removeFixtures } from "./support/homes.ts";
@@ -226,70 +227,6 @@ test("writing a schema 1 manifest whose source names one place in both readings 
   expect(readFileSync(manifest, "utf8")).toBe(upgraded("../../real/x/catalog", habitsPin));
 });
 
-test("a source that guidance and skills read from different folders stops before writing", () => {
-  const { base, real, link, written, resolved, state, manifest } = layout({ manifest: main.guidance, skills: true });
-  const files = ["atlas.json", "atlas.skills.json", "atlas.skills.lock.json"].map((name) => [name, readFileSync(join(state, name), "utf8")]);
-  const unchanged = () => {
-    for (const [name, text] of files) expect(readFileSync(join(state, name!), "utf8")).toBe(text!);
-  };
-  // Without --home the printed commands omit it as well.
-  const plain = runner(base, { HOME: link })("add", "core", "--scope", "user");
-  expect(plain.code).toBe(1);
-  expect(plain.stderr).toContain(`Source "personal" ("../x/catalog") names ${written} for guidance packs (personal/habits) and ${resolved} for skills (personal/notes@1.0.0).`);
-  expect(plain.stderr).toContain(`atlas source add personal-skills ${resolved} --scope user, then atlas skill add personal-skills/notes@1.0.0 --scope user.`);
-  unchanged();
-
-  const run = runner(base);
-  const scope = ["--scope", "user", "--home", link];
-  for (const args of [["add", "core"], ["update"], ["source", "add", "other", "./other"]]) {
-    const result = run(...args, ...scope);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain(`atlas source add personal-skills ${resolved} --scope user --home ${link}, then atlas skill add personal-skills/notes@1.0.0 --scope user --home ${link}.`);
-    unchanged();
-  }
-  // Reading still works as main did.
-  expect(run("sync", ...scope).code).toBe(0);
-  expect(run("doctor", ...scope).code).toBe(0);
-  unchanged();
-
-  // The printed commands give the skills their own source.
-  expect(run("source", "add", "personal-skills", resolved, ...scope).code).toBe(0);
-  const added = run("skill", "add", "personal-skills/notes@1.0.0", ...scope);
-  expect(added.stderr).toBe("");
-  expect(added.code).toBe(0);
-  expect(JSON.parse(readFileSync(manifest, "utf8")).sources).toEqual({ personal: "../../links/deeper/x/catalog", "personal-skills": "../x/catalog" });
-  rmSync(join(state, "skill-cache"), { recursive: true, force: true });
-  const synced = run("sync", ...scope);
-  expect(synced.stderr).toBe("");
-  expect(synced.code).toBe(0);
-  expect(readFileSync(join(real, ".codex/AGENTS.md"), "utf8")).toContain("# Written habits");
-  expect(readFileSync(join(real, ".agents/skills/notes-check/SKILL.md"), "utf8")).toContain("Notes fixture.");
-  expect(run("doctor", ...scope).code).toBe(0);
-});
-
-test("a direct pack add checks pins in every scope before reusing a generated source", () => {
-  const project = directory("atlas-project-");
-  const pack = join(project, "catalog/notes");
-  put(join(pack, "1.0.0.json"), JSON.stringify({ schema: 1, name: "notes", version: "1.0.0", resources: [{ kind: "instructions", path: "one.md" }] }));
-  put(join(pack, "one.md"), "# Notes one\n");
-  put(join(pack, "2.0.0.json"), JSON.stringify({ schema: 1, name: "notes", version: "2.0.0", resources: [{ kind: "instructions", path: "two.md" }] }));
-  put(join(pack, "two.md"), "# Notes two\n");
-  symlinkSync("catalog", join(project, "alternate"), "dir");
-  mkdirSync(join(project, "feature"));
-  const run = runner(project);
-  expect(run("init").code).toBe(0);
-  expect(run("add", "./catalog/notes/1.0.0.json").code).toBe(0);
-  const scoped = run("add", "./alternate/notes/2.0.0.json", "--path", "feature");
-  expect(scoped.stderr).toBe("");
-  const manifest = JSON.parse(readFileSync(join(project, "atlas.json"), "utf8"));
-  expect(Object.keys(manifest.sources)).toHaveLength(2);
-  const [rootPack] = Object.keys(manifest.packs).filter((name) => name.endsWith("/notes"));
-  const [featurePack] = Object.keys(manifest.scopes.feature.packs);
-  expect(featurePack).not.toBe(rootPack);
-  expect(readFileSync(join(project, "AGENTS.md"), "utf8")).toContain("# Notes one");
-  expect(readFileSync(join(project, "feature/AGENTS.md"), "utf8")).toContain("# Notes two");
-});
-
 test("an instruction file linked to itself stops sync as on main", () => {
   const home = directory("atlas-home-");
   const cwd = directory("atlas-cwd-");
@@ -299,4 +236,343 @@ test("an instruction file linked to itself stops sync as on main", () => {
   const synced = runner(cwd)("sync", "--scope", "user", "--home", home);
   expect(synced.code).toBe(1);
   expect(synced.stderr).toContain("ELOOP");
+});
+
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const alias = (route: string) => `local-${hash(route).slice(0, 12)}`;
+const selectionDigest = (request: string, name?: string) => hash(JSON.stringify([request, null, null, name ?? null, null]));
+
+// More files written by main (27b74bd), from the generator noted above with
+// these additions: a notes pack with two skills, a second written and resolved
+// catalog pair under y, and a direct descriptor under x/direct.
+//   two: source add personal ./catalog (from x) and team ./catalog (from y);
+//        add personal/habits; add team/rules;
+//        skill add personal/notes@1.0.0 --name notes-check --host codex;
+//        skill add team/tools@1.0.0 --host codex
+//   existing: source add personal ./catalog (from x); source add mirror ./catalog
+//        (from real/x); add personal/habits; skill add personal/notes@1.0.0 --name notes-check --host codex
+//   direct: add ./direct/plans/1.0.0.json (from x)
+const main5 = {
+  twoManifest: `{
+  "schema": 1,
+  "sources": {
+    "personal": "../x/catalog",
+    "team": "../y/catalog"
+  },
+  "packs": {
+    "personal/habits": {
+      "version": "1.0.0",
+      "sha256": "524d59da2aa99a51c17ca26a015036652f6f66f316690f123e2fc7b1bf1b7d01"
+    },
+    "team/rules": {
+      "version": "1.0.0",
+      "sha256": "a73a3dbb8a1a2337886a8cf82b36d99c7477552540e6c5596dd280bbef17da09"
+    }
+  }
+}
+`,
+  twoSkills: `{
+  "schema": 1,
+  "skills": {
+    "notes-check": {
+      "request": "personal/notes@1.0.0",
+      "hosts": [
+        "codex"
+      ],
+      "fixedHosts": true,
+      "name": "notes-check"
+    },
+    "tools-check": {
+      "request": "team/tools@1.0.0",
+      "hosts": [
+        "codex"
+      ],
+      "fixedHosts": true
+    }
+  }
+}
+`,
+  twoLock: `{
+  "schema": 1,
+  "skills": {
+    "notes-check": {
+      "source": "catalog:../x/catalog:notes/skills/notes-check",
+      "revision": "1.0.0",
+      "sha256": "3084326f9ababd69958e37e13384744a68cb27773402e1bc5bb71e113e797877",
+      "cache": "7faa7e504e48db33406304af2f667cca4498b33483fa58b0fb43fc28633283a1",
+      "selection": "97c8c02777143ef1dbbbc6ebbfaad30265632802154a5c623077839933c5ac88"
+    },
+    "tools-check": {
+      "source": "catalog:../y/catalog:tools/skills/tools-check",
+      "revision": "1.0.0",
+      "sha256": "d9b84c50ab8494f757a561ac7d2d047c0e65a13660585c36485e8f97a2775512",
+      "cache": "cee2a85e9257f391f9566bb1aa98ac0c67f9d293bb4d53f3584b1b335c38b512",
+      "selection": "dce13a928fa206e029e93e54ac3cbb2e77ad1845b3f4a95e4c891cf89d0d5d47"
+    }
+  }
+}
+`,
+  existingManifest: `{
+  "schema": 1,
+  "sources": {
+    "personal": "../x/catalog",
+    "mirror": "../../../real/x/catalog"
+  },
+  "packs": {
+    "personal/habits": {
+      "version": "1.0.0",
+      "sha256": "524d59da2aa99a51c17ca26a015036652f6f66f316690f123e2fc7b1bf1b7d01"
+    }
+  }
+}
+`,
+  direct: `{
+  "schema": 1,
+  "packs": {
+    "local-518e08c8dd1a/plans": {
+      "version": "1.0.0",
+      "sha256": "2b3e5226fa2ffa3109c95b377cea198f35063ca9faec25b46803f8042f2502f8"
+    }
+  },
+  "sources": {
+    "local-518e08c8dd1a": "../x/direct"
+  }
+}
+`,
+};
+
+function layout5(manifest: string, skills?: string, lock?: string) {
+  const base = directory("atlas-schema5-");
+  const real = join(base, "real/h");
+  const link = join(base, "links/deeper/h");
+  mkdirSync(join(real, ".codex"), { recursive: true });
+  mkdirSync(dirname(link), { recursive: true });
+  symlinkSync(real, link, "dir");
+  put(join(base, "links/deeper/x/catalog/habits/1.0.0.md"), "# Written habits\n");
+  put(join(base, "real/x/catalog/notes/1.0.0.json"), '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"},{"kind":"skill","path":"skills/notes-extra"}]}');
+  put(join(base, "real/x/catalog/notes/skills/notes-check/SKILL.md"), "---\nname: notes-check\ndescription: Notes fixture.\n---\n\nBody.\n");
+  put(join(base, "real/x/catalog/notes/skills/notes-extra/SKILL.md"), "---\nname: notes-extra\ndescription: Extra fixture.\n---\n\nBody.\n");
+  put(join(base, "links/deeper/y/catalog/rules/1.0.0.md"), "# Written rules\n");
+  put(join(base, "real/y/catalog/tools/1.0.0.json"), '{"schema":1,"name":"tools","version":"1.0.0","resources":[{"kind":"skill","path":"skills/tools-check"}]}');
+  put(join(base, "real/y/catalog/tools/skills/tools-check/SKILL.md"), "---\nname: tools-check\ndescription: Tools fixture.\n---\n\nBody.\n");
+  put(join(base, "links/deeper/x/direct/plans/1.0.0.json"), '{"schema":1,"name":"plans","version":"1.0.0","resources":[{"kind":"instructions","path":"one.md"}]}');
+  put(join(base, "links/deeper/x/direct/plans/one.md"), "# Plans one\n");
+  const state = join(real, ".atlas");
+  put(join(state, "atlas.json"), manifest);
+  if (skills) put(join(state, "atlas.skills.json"), skills);
+  if (lock) put(join(state, "atlas.skills.lock.json"), lock);
+  return { base, real, link, state, scope: ["--scope", "user", "--home", link] };
+}
+
+const read = (path: string) => readFileSync(path, "utf8");
+
+function syncedAfterConversion(real: string, state: string, run: ReturnType<typeof runner>, scope: string[]) {
+  rmSync(join(state, "skill-cache"), { recursive: true, force: true });
+  const synced = run("sync", ...scope);
+  expect(synced.stderr).toBe("");
+  expect(synced.code).toBe(0);
+  expect(run("doctor", ...scope).code).toBe(0);
+  expect(existsSync(join(real, ".claude"))).toBe(false);
+  return synced;
+}
+
+test("a source that guidance and skills read from different folders splits during the upgrade", () => {
+  const { base, real, link, state } = layout({ manifest: main.guidance, skills: true });
+  const scope = ["--scope", "user", "--home", link];
+  const run = runner(base);
+  const update = run("update", ...scope);
+  expect(update.stderr).toBe("");
+  expect(update.code).toBe(0);
+  const moved = alias("../x/catalog");
+  expect(update.stdout).toContain(`Moved skills notes-check from source personal to ${moved}`);
+  expect(read(join(state, "atlas.json"))).toBe(`{
+  "schema": 2,
+  "sources": {
+    "personal": "../../links/deeper/x/catalog",
+    "${moved}": "../x/catalog"
+  },
+  "packs": ${habitsPin}
+}
+`);
+  expect(read(join(state, "atlas.skills.json"))).toBe(main.skills.replace("personal/notes@1.0.0", `${moved}/notes@1.0.0`));
+  expect(read(join(state, "atlas.skills.lock.json"))).toBe(main.skillLock.replace(
+    selectionDigest("personal/notes@1.0.0"), selectionDigest(`${moved}/notes@1.0.0`)));
+  syncedAfterConversion(real, state, run, scope);
+  expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Written habits");
+  expect(read(join(real, ".agents/skills/notes-check/SKILL.md"))).toContain("Notes fixture.");
+});
+
+test("two conflicting sources split independently and keep each skill's name and hosts", () => {
+  const { base, real, state, scope } = layout5(main5.twoManifest, main5.twoSkills, main5.twoLock);
+  const run = runner(base);
+  const update = run("update", ...scope);
+  expect(update.stderr).toBe("");
+  const [notes, tools] = [alias("../x/catalog"), alias("../y/catalog")];
+  expect(update.stdout).toContain(`Moved skills notes-check from source personal to ${notes}`);
+  expect(update.stdout).toContain(`Moved skills tools-check from source team to ${tools}`);
+  expect(JSON.parse(read(join(state, "atlas.json"))).sources).toEqual({
+    personal: "../../links/deeper/x/catalog", team: "../../links/deeper/y/catalog", [notes]: "../x/catalog", [tools]: "../y/catalog",
+  });
+  expect(read(join(state, "atlas.skills.json"))).toBe(main5.twoSkills
+    .replace("personal/notes@1.0.0", `${notes}/notes@1.0.0`).replace("team/tools@1.0.0", `${tools}/tools@1.0.0`));
+  expect(read(join(state, "atlas.skills.lock.json"))).toBe(main5.twoLock
+    .replace(selectionDigest("personal/notes@1.0.0", "notes-check"), selectionDigest(`${notes}/notes@1.0.0`, "notes-check"))
+    .replace(selectionDigest("team/tools@1.0.0"), selectionDigest(`${tools}/tools@1.0.0`)));
+  syncedAfterConversion(real, state, run, scope);
+  const agents = read(join(real, ".codex/AGENTS.md"));
+  expect(agents).toContain("# Written habits");
+  expect(agents).toContain("# Written rules");
+  expect(existsSync(join(real, ".agents/skills/notes-check/SKILL.md"))).toBe(true);
+  expect(existsSync(join(real, ".agents/skills/notes-extra"))).toBe(false);
+  expect(existsSync(join(real, ".agents/skills/tools-check/SKILL.md"))).toBe(true);
+});
+
+test("a split reuses a source that already names the skill folder", () => {
+  const skills = main5.twoSkills.replace(/,\n    "tools-check": \{[\s\S]*?\n    \}/, "");
+  const lock = main5.twoLock.replace(/,\n    "tools-check": \{[\s\S]*?\n    \}/, "");
+  const { base, real, state, scope } = layout5(main5.existingManifest, skills, lock);
+  const run = runner(base);
+  const update = run("update", ...scope);
+  expect(update.stderr).toBe("");
+  expect(update.stdout).toContain("Moved skills notes-check from source personal to mirror");
+  expect(read(join(state, "atlas.json"))).toBe(`{
+  "schema": 2,
+  "sources": {
+    "personal": "../../links/deeper/x/catalog",
+    "mirror": "../x/catalog"
+  },
+  "packs": ${habitsPin}
+}
+`);
+  expect(read(join(state, "atlas.skills.json"))).toBe(skills.replace("personal/notes@1.0.0", "mirror/notes@1.0.0"));
+  expect(read(join(state, "atlas.skills.lock.json"))).toBe(lock.replace(
+    selectionDigest("personal/notes@1.0.0", "notes-check"), selectionDigest("mirror/notes@1.0.0", "notes-check")));
+  syncedAfterConversion(real, state, run, scope);
+  expect(read(join(real, ".agents/skills/notes-check/SKILL.md"))).toContain("Notes fixture.");
+});
+
+test("a direct descriptor's next version replaces its pin after the upgrade", () => {
+  const { base, real, state, scope } = layout5(main5.direct);
+  put(join(base, "links/deeper/x/direct/plans/2.0.0.json"), '{"schema":1,"name":"plans","version":"2.0.0","resources":[{"kind":"instructions","path":"two.md"}]}');
+  put(join(base, "links/deeper/x/direct/plans/two.md"), "# Plans two\n");
+  const run = runner(join(base, "links/deeper/x"));
+  expect(run("update", ...scope).code).toBe(0);
+  expect(JSON.parse(read(join(state, "atlas.json"))).sources).toEqual({ "local-518e08c8dd1a": "../../links/deeper/x/direct" });
+  const added = run("add", "./direct/plans/2.0.0.json", ...scope);
+  expect(added.stderr).toBe("");
+  const manifest = JSON.parse(read(join(state, "atlas.json")));
+  expect(Object.keys(manifest.sources)).toEqual(["local-518e08c8dd1a"]);
+  expect(manifest.packs["local-518e08c8dd1a/plans"].version).toBe("2.0.0");
+  const agents = read(join(real, ".codex/AGENTS.md"));
+  expect(agents).toContain("# Plans two");
+  expect(agents).not.toContain("# Plans one");
+});
+
+test("a direct descriptor's next version through a linked temp folder replaces its pin in a project", () => {
+  const project = directory("atlas-project-");
+  // Spell the catalog through /tmp, which is a link on macOS.
+  const spelled = mkdtempSync("/tmp/atlas-direct-");
+  try {
+    for (const [version, text] of [["1.0.0", "# Notes one\n"], ["2.0.0", "# Notes two\n"]] as const) {
+      put(join(spelled, `notes/${version}.json`), JSON.stringify({ schema: 1, name: "notes", version, resources: [{ kind: "instructions", path: `${version}.md` }] }));
+      put(join(spelled, `notes/${version}.md`), text);
+    }
+    const run = runner(project);
+    expect(run("init").code).toBe(0);
+    expect(run("add", join(spelled, "notes/1.0.0.json")).code).toBe(0);
+    const bumped = run("add", join(spelled, "notes/2.0.0.json"));
+    expect(bumped.stderr).toBe("");
+    const manifest = JSON.parse(read(join(project, "atlas.json")));
+    expect(Object.keys(manifest.sources)).toHaveLength(1);
+    expect(Object.values(manifest.sources)).toEqual([relative(project, spelled).split("\\").join("/")]);
+    const agents = read(join(project, "AGENTS.md"));
+    expect(agents).toContain("# Notes two");
+    expect(agents).not.toContain("# Notes one");
+  } finally {
+    rmSync(spelled, { recursive: true, force: true });
+  }
+});
+
+test.each(["shared by guidance and skills", "used only by skills"])("an absolute schema 1 source %s has one reading", (use) => {
+  const { base, real, link, state } = layout({ manifest: "{}" });
+  const catalog = join(base, "real/x/catalog");
+  put(join(catalog, "habits/1.0.0.md"), "# Shared habits\n");
+  const pin = hash("# Shared habits");
+  writeFileSync(join(state, "atlas.json"), JSON.stringify({ schema: 1, sources: { team: catalog },
+    packs: use.startsWith("shared") ? { "team/habits": { version: "1.0.0", sha256: pin } } : {} }));
+  const run = runner(base);
+  const scope = ["--scope", "user", "--home", link];
+  expect(run("skill", "add", "team/notes@1.0.0", ...scope, "--host", "codex").code).toBe(0);
+  const update = run("update", ...scope);
+  expect(update.stderr).toBe("");
+  expect(update.stdout).not.toContain("Moved skills");
+  expect(JSON.parse(read(join(state, "atlas.json"))).sources).toEqual({ team: "../x/catalog" });
+  syncedAfterConversion(real, state, run, scope);
+  if (use.startsWith("shared")) expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Shared habits");
+  expect(read(join(real, ".agents/skills/notes-check/SKILL.md"))).toContain("Notes fixture.");
+});
+
+test.each(["project", "user"])("a %s source through a link outside the home keeps the link in its route", (scopeName) => {
+  const base = directory("atlas-current-");
+  put(join(base, "v1/habits/1.0.0.md"), "# Habits v1\n");
+  put(join(base, "v2/habits/1.0.0.md"), "# Habits v1\n");
+  put(join(base, "v2/habits/2.0.0.md"), "# Habits v2\n");
+  symlinkSync("v1", join(base, "current"), "dir");
+  const work = join(base, "work");
+  mkdirSync(work);
+  const home = join(base, "home");
+  mkdirSync(join(home, ".codex"), { recursive: true });
+  const scope = scopeName === "user" ? ["--scope", "user", "--home", home] : [];
+  const run = runner(work);
+  expect(run("init", ...scope).code).toBe(0);
+  expect(run("source", "add", "team", "../current", ...scope).code).toBe(0);
+  const manifestPath = scopeName === "user" ? join(home, ".atlas/atlas.json") : join(work, "atlas.json");
+  // main stored the route as typed in a project and relative to the home as written in a profile.
+  const expected = scopeName === "user" ? relative(home, join(base, "current")) : "../current";
+  expect(JSON.parse(read(manifestPath)).sources.team).toBe(expected);
+  expect(run("add", "team/habits", ...scope).code).toBe(0);
+  const guidance = scopeName === "user" ? join(home, ".codex/AGENTS.md") : join(work, "AGENTS.md");
+  expect(read(guidance)).toContain("# Habits v1");
+  rmSync(join(base, "current"));
+  symlinkSync("v2", join(base, "current"), "dir");
+  const update = run("update", ...scope);
+  expect(update.stderr).toBe("");
+  expect(read(guidance)).toContain("# Habits v2");
+});
+
+test("two catalogs whose skill folders are the same place are one skill source", () => {
+  const project = directory("atlas-project-");
+  put(join(project, "catalog-a/notes/1.0.0.json"), '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"}]}');
+  put(join(project, "catalog-a/notes/skills/notes-check/SKILL.md"), "---\nname: notes-check\ndescription: Notes.\n---\n\nBody.\n");
+  mkdirSync(join(project, "catalog-b"));
+  symlinkSync("../catalog-a/notes", join(project, "catalog-b/notes"), "dir");
+  const run = runner(project);
+  expect(run("init").code).toBe(0);
+  const manifest = JSON.parse(read(join(project, "atlas.json")));
+  writeFileSync(join(project, "atlas.json"), JSON.stringify({ ...manifest, sources: { a: "catalog-a", b: "catalog-b" } }));
+  expect(run("skill", "add", "a/notes@1.0.0", "--host", "codex").code).toBe(0);
+  const again = run("skill", "add", "b/notes@1.0.0", "--host", "codex");
+  expect(again.stderr).toBe("");
+  expect(again.stdout).toContain("current:");
+});
+
+test("a looping CODEX_HOME stops commands without --home and is skipped with one", () => {
+  const home = directory("atlas-home-");
+  const outside = directory("atlas-outside-");
+  const cwd = directory("atlas-cwd-");
+  // Without a hosts list Atlas detects Codex by looking at CODEX_HOME.
+  put(join(home, ".atlas/atlas.json"), '{"schema":1,"packs":{}}');
+  symlinkSync("loop", join(outside, "loop"));
+  const loop = join(outside, "loop");
+  const run = runner(cwd, { HOME: home, CODEX_HOME: loop });
+  for (const args of [["init"], ["sync"], ["doctor"], ["hosts"]]) {
+    const result = run(...args, "--scope", "user");
+    expect(result.code).toBe(1);
+    expect(result.stdout + result.stderr).toContain("ELOOP");
+  }
+  const explicit = run("init", "--scope", "user", "--home", home);
+  expect(explicit.stderr).toBe("");
+  expect(explicit.code).toBe(0);
+  mkdirSync(join(home, ".codex"));
+  expect(run("sync", "--scope", "user", "--home", home).stdout).toContain(`Ignored CODEX_HOME ${loop}`);
 });

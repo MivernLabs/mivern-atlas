@@ -1031,22 +1031,58 @@ export function skillSourceUses(root: string, scope: SkillScope, home?: string) 
   return uses;
 }
 
+// Move skill selections from one manifest source alias to another, changing
+// only the alias in each request and the selection digest in its lock record.
+export function planSkillSourceMoves(root: string, scope: SkillScope, home: string | undefined, moves: ReadonlyMap<string, string>) {
+  const ledger = new SkillState(scopeDirectory(root, scope, home), scope);
+  const state = ledger.read();
+  const selections = { ...state.selections };
+  const pins = { ...state.pins };
+  const moved = new Map<string, string[]>();
+  for (const [name, selection] of Object.entries(state.selections)) {
+    if (selection.from !== undefined || isLocalRequest(selection.request) || selection.request.startsWith("https://")) continue;
+    const { name: pack, version } = packRequest(selection.request);
+    const [alias, packName] = pack.split("/");
+    const target = alias === undefined ? undefined : moves.get(alias);
+    if (target === undefined || packName === undefined) continue;
+    const next = { ...selection, request: `${target}/${packName}${version === undefined ? "" : `@${version}`}` };
+    selections[name] = next;
+    const pin = Object.hasOwn(pins, name) ? pins[name] : undefined;
+    if (pin && pin.selection === selectionDigest(selection)) pins[name] = { ...pin, selection: selectionDigest(next) };
+    moved.set(alias!, [...(moved.get(alias!) ?? []), name]);
+  }
+  const messages = [...moved].map(([alias, names]) =>
+    `Moved skills ${names.join(", ")} from source ${alias} to ${moves.get(alias)}, which names the folder they were read from.`);
+  return {
+    messages,
+    apply() {
+      if (moved.size === 0) return;
+      ledger.withWriteSync(() => {
+        if (JSON.stringify(ledger.read()) !== JSON.stringify(state)) throw new Error("Skill selections changed during the command. Rerun it.");
+        ledger.write({ ...state, selections, pins });
+      });
+    },
+  };
+}
+
 // Where a recorded skill source route points. Personal routes follow anchorRoute,
 // and project routes are relative to the project.
 function locateSource(root: string, scope: PathValue, user: boolean, route: string) {
   return user ? anchorPath(scope, route) : resolve(root, route);
 }
 
+// Two skill sources are the same when their skill folders are the same place,
+// even when they reach it through different catalog roots.
 function sameSkillSource(first: string, second: string, locate: (route: string) => string) {
-  const parse = (source: string) => {
-    if (source.startsWith("path:")) return { route: source.slice(5), rest: "path" };
+  const folder = (source: string) => {
+    if (source.startsWith("path:")) return locate(source.slice(5));
     if (!source.startsWith("catalog:")) return undefined;
     const separator = source.lastIndexOf(":");
-    return { route: source.slice(8, separator), rest: `catalog${source.slice(separator)}` };
+    return join(locate(source.slice(8, separator)), source.slice(separator + 1));
   };
-  const one = parse(first);
-  const other = parse(second);
-  return one !== undefined && other !== undefined && one.rest === other.rest && samePlace(locate(one.route), locate(other.route));
+  const one = folder(first);
+  const other = folder(second);
+  return one !== undefined && other !== undefined && samePlace(one, other);
 }
 
 function reserveRecoveryTargets(recoveries: Recovery[], installs: InstallPlan[], destinations: DestinationPlan) {

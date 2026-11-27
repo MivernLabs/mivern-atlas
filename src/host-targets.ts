@@ -57,8 +57,8 @@ export function detectHosts(home: string, path: string, cwd = process.cwd(), ove
   return (hosts as readonly RegisteredHost[]).filter(({ id, detection }) =>
     detection.binaries?.some((bin) => path !== "" && Bun.which(bin, { PATH: path, cwd })) ||
     detection.paths?.some((dir) => isDirectory(join(home, dir))) ||
-    (id === "codex" && isHostHome(codexHome(home, override))) ||
-    (id === "copilot" && isHostHome(copilotHome(home, override)))
+    (id === "codex" && isHostHome(codexHome(home, override), override)) ||
+    (id === "copilot" && isHostHome(copilotHome(home, override), override))
   ).map(({ id }) => id);
 }
 
@@ -66,13 +66,14 @@ function isDirectory(path: string) {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 }
 
-// A host folder setting such as CODEX_HOME that cannot be resolved only means
-// the host is not detected there. Files inside the home still stop on errors.
-function isHostHome(path: string) {
+// Under an explicit --home, a host folder setting such as CODEX_HOME that
+// cannot be resolved only means the host is not detected there. Otherwise the
+// error stops the command, as it did before the path model.
+function isHostHome(path: string, override: string | undefined) {
   try {
     return isDirectory(path);
   } catch (error) {
-    if (isUnresolvable(error)) return false;
+    if (override !== undefined && isUnresolvable(error)) return false;
     throw error;
   }
 }

@@ -559,7 +559,7 @@ test("a renamed catalog source records the new request", () => {
   expect(synced.code).toBe(0);
 });
 
-test("a direct pack add reuses a generated source only for the same pinned content", () => {
+test("a direct pack add reuses a generated source for the same folder and replaces its pin", () => {
   const project = directory("atlas-project-");
   catalogPack(join(project, "catalog"), "notes", "1.0.0", [{ kind: "instructions", path: "rules.md" }]);
   writeFileSync(join(project, "catalog/notes/rules.md"), "# Notes rules\n");
@@ -583,11 +583,16 @@ test("a direct pack add reuses a generated source only for the same pinned conte
   expect(user("add", "./catalog/notes/1.0.0.json", ...scope).code).toBe(0);
   expect(user("add", "./alias/notes/1.0.0.json", ...scope).code).toBe(0);
   expect(Object.keys(json(join(real, ".atlas/atlas.json")).sources)).toHaveLength(1);
-  // The generated source pins other content for the pack, so a new version through another spelling gets its own source.
+  // A new version through another spelling replaces the pin, as a same-string alias does.
   catalogPack(catalog, "notes", "2.0.0", [{ kind: "instructions", path: "rules-2.md" }]);
   writeFileSync(join(catalog, "notes/rules-2.md"), "# Notes two\n");
   expect(user("add", "./alias/notes/2.0.0.json", ...scope).code).toBe(0);
-  expect(Object.keys(json(join(real, ".atlas/atlas.json")).sources)).toHaveLength(2);
+  const manifest = json(join(real, ".atlas/atlas.json"));
+  expect(Object.keys(manifest.sources)).toHaveLength(1);
+  expect(Object.values(manifest.packs)).toEqual([expect.objectContaining({ version: "2.0.0" })]);
+  const agents = readFileSync(join(real, ".codex/AGENTS.md"), "utf8");
+  expect(agents).toContain("# Notes two");
+  expect(agents).not.toContain("# Notes one");
 });
 
 test("an equivalent skill source keeps its recorded name and takes the new pack version", () => {

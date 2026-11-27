@@ -9,7 +9,7 @@ import {
 } from "./guidance.ts";
 import { activeCodexInstructions, allHosts, codexHome, copilotHome, detectHosts, ignoredHostHomes, userHome, userInstruction, type Scope } from "./host-targets.ts";
 import { hosts, type RegisteredHost } from "./hosts.ts";
-import { prepareSkillSync, skillDiagnostics, skillSourceUses } from "./skills.ts";
+import { planSkillSourceMoves, prepareSkillSync, skillDiagnostics, skillSourceUses } from "./skills.ts";
 import {
   isGithubSubdir, isLocalSourcePath, isSourceAlias, locateDirectPack, manifestSchema, packRequest, parseManifest,
   selectPack, type Manifest, type PackGroups, type Pin, type Selection, type SourceSpec,
@@ -46,6 +46,8 @@ export class Project {
   readonly #cache: string;
   readonly #scope: Scope;
   readonly #homeOverride?: string;
+  // Skill selections a schema upgrade moves to a new source, written with the manifest.
+  #skillMoves?: ReturnType<typeof planSkillSourceMoves>;
 
   constructor(root: string, scope: Scope = "project", home?: string, beforeGuidanceRename?: (path: string) => void) {
     this.#cwd = resolve(root);
@@ -123,46 +125,53 @@ export class Project {
   // A command that writes atlas.json first upgrades it to schema 2. A source whose
   // route leaves the root then keeps naming the folder its users read under
   // schema 1: guidance pins read it from the root as written, skills from the
-  // root's resolved path. A source that both read from different folders stops
-  // the command before anything is written. Adding a source for the skills'
-  // folder, as the message suggests, is the way out.
-  #manifestForWrite(location: ManifestLocation, added?: string) {
+  // root's resolved path. When both read one source from different folders, the
+  // source keeps the guidance folder and its skills move to a generated source
+  // for theirs, in the same write. An absolute schema 1 source has one reading.
+  #manifestForWrite(location: ManifestLocation) {
+    const raw = this.#rawManifest(location);
     const manifest = this.#readManifest(location);
+    this.#skillMoves = undefined;
     if (manifest.schema !== 1) return manifest;
     const anchor = pathValue(this.#root);
     const sources = manifest.sources === undefined ? undefined : { ...manifest.sources };
-    const conflicts: string[] = [];
+    const splits: { alias: string; folder: string }[] = [];
     let skills: ReturnType<typeof skillSourceUses> | undefined;
     for (const [alias, route] of Object.entries(sources ?? {})) {
-      if (typeof route !== "string" || !leavesAnchor(route)) continue;
+      if (typeof route !== "string") continue;
+      const written = raw.sources?.[alias];
+      if (typeof written === "string" && isAbsolute(written)) {
+        sources![alias] = anchorRoute(anchor, written);
+        continue;
+      }
+      if (!leavesAnchor(route)) continue;
       const guidance = resolve(anchor.written, route);
       const skill = resolve(anchor.resolved, route);
       let folder = skill;
       if (!samePlace(guidance, skill)) {
-        const packs = [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)]
-          .flatMap((group) => Object.keys(group)).filter((name) => name.startsWith(`${alias}/`));
+        const pinned = [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)]
+          .some((group) => Object.keys(group).some((name) => name.startsWith(`${alias}/`)));
         skills ??= skillSourceUses(this.#cwd, this.#scope, this.#homeOverride);
-        const users = skills.get(alias) ?? [];
-        if (packs.length > 0 && users.length > 0 && (added === undefined || !samePlace(added, skill))) {
-          conflicts.push(this.#sharedSourceMessage(alias, route, guidance, skill, [...new Set(packs)], users));
-          continue;
-        }
-        if (users.length === 0 || packs.length > 0) folder = guidance;
+        const used = (skills.get(alias)?.length ?? 0) > 0;
+        if (pinned && used) splits.push({ alias, folder: skill });
+        if (pinned || !used) folder = guidance;
       }
       sources![alias] = resolve(anchor.resolved, route) === folder ? route : anchorRoute(anchor, folder);
     }
-    if (conflicts.length > 0) throw new Error(conflicts.join("\n"));
+    const moves = new Map<string, string>();
+    for (const { alias, folder } of splits) {
+      const route = anchorRoute(anchor, folder);
+      const existing = Object.entries(sources!).find(([name, source]) => name !== alias && typeof source === "string" &&
+        samePlace(anchorPath(anchor, source), folder))?.[0];
+      const name = existing ?? `local-${sha256(route).slice(0, 12)}`;
+      if (existing === undefined) {
+        if (Object.hasOwn(sources!, name)) throw new Error(`Source alias "${name}" is already in use. Rename it before running Atlas.`);
+        sources![name] = route;
+      }
+      moves.set(alias, name);
+    }
+    if (moves.size > 0) this.#skillMoves = planSkillSourceMoves(this.#cwd, this.#scope, this.#homeOverride, moves);
     return { ...manifest, schema: manifestSchema, ...(sources === undefined ? {} : { sources }) } satisfies Manifest;
-  }
-
-  #sharedSourceMessage(alias: string, route: string, guidance: string, skill: string, packs: string[], users: string[]) {
-    const scope = this.#scope === "user" ? ["--scope", "user", ...(this.#homeOverride === undefined ? [] : ["--home", this.#homeOverride])] : [];
-    const name = `${alias}-skills`;
-    const commands = [["atlas", "source", "add", name, skill, ...scope],
-      ...users.map((request) => ["atlas", "skill", "add", `${name}/${request.slice(alias.length + 1)}`, ...scope])];
-    return `Source "${alias}" ("${route}") names ${guidance} for guidance packs (${packs.join(", ")}) and ${skill} for skills ` +
-      `(${users.join(", ")}). Atlas now reads one folder per source, so give the skills their own source name: ` +
-      `${commands.map((command) => command.map(shellWord).join(" ")).join(", then ")}.`;
   }
 
   #personalSourcePath(path: string) {
@@ -313,7 +322,8 @@ export class Project {
     const folders = Object.keys(resolved.scopes ?? {});
     const section = renderGuidance(this.#root, resolved.packs, this.#scope, { scaffold, folders });
     const hosts = this.#targetHosts(manifest);
-    const messages = this.#unsupported(hosts);
+    const skillMoves = this.#skillMoves;
+    const messages = [...this.#unsupported(hosts), ...(skillMoves?.messages ?? [])];
     const writes: FileWrite[] = [];
     if (bridge) destinations.add(bridge.path, this.#hostDestination(bridge.path));
 
@@ -475,6 +485,8 @@ export class Project {
           throw new Error("Atlas state paths changed during sync. Rerun the command.");
         }
         removeCached?.();
+        // Moved skills must name their new source before the manifest drops the old reading.
+        if (manifestChanged) skillMoves?.apply();
         if (manifestChanged) replaceFile(manifestPath, serialized, this.#validateState);
         if (lockChanged) replaceFile(lockPath, nextLock, this.#validateState);
         if (removeFolder !== undefined && (["AGENTS.md", "CLAUDE.md"].some((file) => Object.hasOwn(receipts, `${removeFolder}/${file}`)))) {
@@ -635,19 +647,15 @@ export class Project {
       if (request.endsWith(".json")) {
         const direct = locateDirectPack(pathValue(this.#root), request, this.#cwd);
         const sources = { ...manifest.sources };
-        // A direct add owns its generated local- source. Another spelling of the same
-        // folder reuses such a source only when no scope pins different content for the pack.
+        // A direct add owns its generated local- source. A generated source whose folder
+        // is the same place is reused as if its route were spelled the same way.
         let alias = `local-${sha256(direct.path).slice(0, 12)}`;
         if (!Object.hasOwn(sources, alias) || sources[alias] !== direct.path) {
-          const pack = direct.descriptor.name;
-          const added = await selectPack(this.#sourceRoot(manifest), { [alias]: direct.path }, `${alias}/${pack}`, undefined, { version: direct.descriptor.version });
           const target = this.#sourceDirectory(manifest, direct.path);
           const groups = [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)];
-          const pins = (name: string) => groups.flatMap((group) => Object.hasOwn(group, `${name}/${pack}`) ? [group[`${name}/${pack}`]!] : []);
           const reusable = Object.entries(sources).filter(([name, source]) => /^local-[a-f0-9]{12}$/.test(name) &&
-            typeof source === "string" && samePlace(this.#sourceDirectory(manifest, source), target)).map(([name]) => name)
-            .filter((name) => pins(name).every((pin) => typeof pin !== "string" && pin.sha256 === added.lock.sha256));
-          const known = reusable.find((name) => pins(name).length > 0) ?? reusable[0];
+            typeof source === "string" && samePlace(this.#sourceDirectory(manifest, source), target)).map(([name]) => name);
+          const known = reusable.find((name) => groups.some((group) => Object.hasOwn(group, `${name}/${direct.descriptor.name}`))) ?? reusable[0];
           if (known !== undefined) alias = known;
           else if (Object.hasOwn(sources, alias)) throw new Error(`Source alias "${alias}" is already in use.`);
           else sources[alias] = direct.path;
@@ -772,8 +780,7 @@ export class Project {
     return this.#withWriteLock(async () => {
       if (!isSourceAlias(alias)) throw new Error("Source aliases use lowercase letters, digits and hyphens.");
       const location = this.#manifestLocation();
-      const local = ref === undefined && path === undefined && !target.startsWith("https://");
-      const manifest = this.#manifestForWrite(location, local ? resolve(this.#cwd, target) : undefined);
+      const manifest = this.#manifestForWrite(location);
       if (manifest.sources && Object.hasOwn(manifest.sources, alias)) {
         throw new Error(`Source "${alias}" already exists in atlas.json.`);
       }
@@ -1083,10 +1090,6 @@ function readScopeReceipts(path?: string): ScopeReceipts {
 
 function hasAbsoluteSources(manifest: Manifest) {
   return Object.values(manifest.sources ?? {}).some((source) => typeof source === "string" && isAbsolute(source));
-}
-
-function shellWord(value: string) {
-  return /^[\w./@:=+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function raceMessage(file: string, written: string[]) {

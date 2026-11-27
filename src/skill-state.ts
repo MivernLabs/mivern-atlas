@@ -187,6 +187,24 @@ export class SkillState {
   }
 
   async withWrite<T>(action: () => T | Promise<T>): Promise<T> {
+    const release = this.#acquire();
+    try {
+      return await action();
+    } finally {
+      release();
+    }
+  }
+
+  withWriteSync<T>(action: () => T): T {
+    const release = this.#acquire();
+    try {
+      return action();
+    } finally {
+      release();
+    }
+  }
+
+  #acquire() {
     this.#validatePaths();
     mkdirSync(this.#directory, { recursive: true, mode: 0o700 });
     const lock = this.writeLock;
@@ -199,11 +217,9 @@ export class SkillState {
       throw error;
     }
     const identity = fileIdentity(lock);
-    try {
-      return await action();
-    } finally {
+    return () => {
       if (lstatSync(this.#directory, { throwIfNoEntry: false })?.isDirectory() && fileIdentity(lock) === identity) rmdirSync(lock);
-    }
+    };
   }
 
   writePins(pins: State["pins"], selections: State["selections"]) {
