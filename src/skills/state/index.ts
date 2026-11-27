@@ -13,5 +13,9 @@ export {
   installPath,
   selectionDigest,
 } from './records.ts'
-export { personalSkillSource, personalSelection } from './personal.ts'
+export {
+  migrateSkillState,
+  personalSkillSource,
+  personalSelection,
+} from './personal.ts'
 export { SkillState } from './store.ts'

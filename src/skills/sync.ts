@@ -1,14 +1,14 @@
+import { loadSkill } from './load.ts'
 import {
   SkillState,
   selectionDigest,
-  personalSelection,
-  personalSkillSource,
+  migrateSkillState,
   type SkillScope,
   type Skill,
   type SkillPin,
   type SkillHost,
 } from './state/index.ts'
-import { type PathValue, DestinationPlan, stat } from '../files/index.ts'
+import { DestinationPlan, stat } from '../files/index.ts'
 import {
   scopeDirectory,
   type SkillRoute,
@@ -18,7 +18,6 @@ import {
 import {
   personalManifest,
   inactiveSkill,
-  loadSkill,
   sameSkillSource,
   locateSource,
 } from './sources.ts'
@@ -34,29 +33,6 @@ import {
 } from './retire.ts'
 import { applyInstall } from './publish.ts'
 import { finishTransactions } from './transactions.ts'
-
-export function migrateSkillState(
-  raw: ReturnType<SkillState['read']>,
-  home?: PathValue,
-  hasProfile = false,
-) {
-  if (home === undefined) return raw
-  const selections = { ...raw.selections }
-  const pins = { ...raw.pins }
-  for (const [name, selection] of Object.entries(selections)) {
-    const pin = Object.hasOwn(pins, name) ? pins[name] : undefined
-    if (!pin || pin.selection !== selectionDigest(selection)) continue
-    const migrated = personalSelection(home, selection)
-    if (hasProfile && !migrated.fixedHosts) migrated.hosts = []
-    selections[name] = migrated
-    pins[name] = {
-      ...pin,
-      source: personalSkillSource(home, pin.source, selection.from),
-      selection: selectionDigest(migrated),
-    }
-  }
-  return { ...raw, selections, pins }
-}
 
 export async function prepareSkillSync(
   root: string,

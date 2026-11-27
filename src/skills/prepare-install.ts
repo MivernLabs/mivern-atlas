@@ -1,16 +1,14 @@
-import { type Options } from './load.ts'
+import { loadSkill, type Options } from './load.ts'
 import { type PathValue, DestinationPlan, anchorPath } from '../files/index.ts'
-import { SkillState } from './state/index.ts'
+import { SkillState, migrateSkillState } from './state/index.ts'
 import {
   personalManifest,
-  loadSkill,
   exactSelection,
   recordedSpelling,
 } from './sources.ts'
 import { detectHosts, allHosts } from '../hosts/index.ts'
 import { isAbsolute } from 'node:path'
 import { skillName, digest } from './resources.ts'
-import { migrateSkillState } from './sync.ts'
 import { planRecovery } from './recovery.ts'
 import { planInstall, reserveRecoveryTargets } from './install-plan.ts'
 

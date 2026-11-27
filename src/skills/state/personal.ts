@@ -1,6 +1,7 @@
+import { type SkillState } from './store.ts'
 import { type PathValue, anchorRoute } from '../../files/index.ts'
 import { isAbsolute, resolve } from 'node:path'
-import { type SkillSelection } from './records.ts'
+import { type SkillSelection, selectionDigest } from './records.ts'
 
 export function personalSkillSource(
   home: PathValue,
@@ -27,9 +28,32 @@ export function personalSelection(
   if (isAbsolute(selection.request)) {
     // A route with no folder in common with the home, such as one on another drive, stays absolute.
     const route = anchorRoute(home, selection.request)
-    selection.request = isAbsolute(route) ? route : '../../' + route
+    selection.request = isAbsolute(route) ? route : './' + route
   }
   if (selection.from && isAbsolute(selection.from))
     selection.from = anchorRoute(home, selection.from)
   return selection
+}
+
+export function migrateSkillState(
+  raw: ReturnType<SkillState['read']>,
+  home?: PathValue,
+  hasProfile = false,
+) {
+  if (home === undefined) return raw
+  const selections = { ...raw.selections }
+  const pins = { ...raw.pins }
+  for (const [name, selection] of Object.entries(selections)) {
+    const pin = Object.hasOwn(pins, name) ? pins[name] : undefined
+    if (!pin || pin.selection !== selectionDigest(selection)) continue
+    const migrated = personalSelection(home, selection)
+    if (hasProfile && !migrated.fixedHosts) migrated.hosts = []
+    selections[name] = migrated
+    pins[name] = {
+      ...pin,
+      source: personalSkillSource(home, pin.source, selection.from),
+      selection: selectionDigest(migrated),
+    }
+  }
+  return { ...raw, selections, pins }
 }

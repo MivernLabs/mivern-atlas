@@ -1,5 +1,22 @@
-import { type SkillScope, type SkillHost } from './state/index.ts'
-import { basename } from 'node:path'
+import { readFileSync, realpathSync } from 'node:fs'
+import { type PathValue, stat, anchorRoute } from '../files/index.ts'
+import {
+  isResourcePath,
+  resolvePack,
+  parseDescriptor,
+} from '../catalog/index.ts'
+import { resolveGithubCommit, readGithubText } from '../github/index.ts'
+import {
+  parseManifest,
+  packRequest,
+  skillSources,
+  selectPack,
+} from '../manifest/index.ts'
+import { collectGithub, collectLocal } from './resources.ts'
+import { bundledSkills } from '../../packs/catalog.generated.ts'
+import { personalManifest, isLocalRequest, isHome } from './sources.ts'
+import { type SkillScope, type SkillHost, type Skill } from './state/index.ts'
+import { basename, join, resolve, relative, sep, isAbsolute } from 'node:path'
 
 export type Options = {
   scope: SkillScope
@@ -11,7 +28,7 @@ export type Options = {
   home?: string
 }
 
-export function selectResource<T extends { path: string }>(
+function selectResource<T extends { path: string }>(
   resources: readonly T[],
   name?: string,
 ): T {
@@ -31,4 +48,146 @@ export function selectResource<T extends { path: string }>(
       `Select one skill with --name. Available: ${resources.map((item) => basename(item.path)).join(', ')}.`,
     )
   return match
+}
+
+function readProjectManifest(root: string) {
+  const candidates = [
+    join(root, 'atlas.json'),
+    join(root, '.atlas', 'atlas.json'),
+  ].filter((path) => stat(path))
+  const file = candidates[0]
+  if (candidates.length > 1)
+    throw new Error(
+      'Reconcile root and legacy atlas.json before selecting a skill.',
+    )
+  if (!file) return undefined
+  if (!stat(file)?.isFile())
+    throw new Error('atlas.json must be a regular file.')
+  return parseManifest(readFileSync(file, 'utf8'), 'atlas.json')
+}
+
+export async function loadSkill(
+  root: string,
+  request: string,
+  options: Options,
+  home?: PathValue,
+): Promise<Skill> {
+  if (request.startsWith('https://')) {
+    if (!options.ref || !options.path || !isResourcePath(options.path)) {
+      throw new Error(
+        'For a GitHub skill, provide --ref and --path to its skill directory.',
+      )
+    }
+    const source = { repo: request, ref: options.ref }
+    const commit = await resolveGithubCommit(source)
+    return {
+      files: await collectGithub(source, commit, options.path),
+      source: `github:${request}:${options.path}`,
+      revision: commit,
+    }
+  }
+  if (options.ref !== undefined || options.path !== undefined)
+    throw new Error('--ref and --path apply to direct GitHub skill sources.')
+  if (isLocalRequest(request)) {
+    const path = resolve(root, request)
+    // Keep the spelled folder names, including links, so later runs compute the same source.
+    const sourcePath =
+      home === undefined
+        ? relative(root, path).split(sep).join('/') || '.'
+        : anchorRoute(home, path)
+    return { files: collectLocal(path), source: `path:${sourcePath}` }
+  }
+
+  const { name, version } = packRequest(request)
+  const personal = home !== undefined && isHome(home, root) ? home : undefined
+  const manifest = personal
+    ? personalManifest(personal)
+    : readProjectManifest(root)
+  const pinned =
+    manifest && Object.hasOwn(manifest.packs, name)
+      ? manifest.packs[name]
+      : undefined
+  if (!name.includes('/')) {
+    const pack = resolvePack(
+      name,
+      version ?? (typeof pinned === 'string' ? pinned : undefined),
+    )
+    const entry = selectResource(
+      bundledSkills.filter(
+        (skill) => skill.pack === pack.name && skill.version === pack.version,
+      ),
+      options.name,
+    )
+    return {
+      source: `atlas:${name}/skills/${basename(entry.path)}`,
+      revision: pack.version,
+      files: entry.files.map((file) => ({
+        path: file.path,
+        bytes: Buffer.from(file.data, 'base64'),
+        executable: file.executable,
+      })),
+    }
+  }
+
+  const [alias, packName] = name.split('/')
+  if (
+    !alias ||
+    !packName ||
+    !manifest?.sources ||
+    !Object.hasOwn(manifest.sources, alias)
+  ) {
+    throw new Error(`Configure the source for "${name}" in atlas.json.`)
+  }
+  // Skills read the skills route of a split source.
+  const sources = skillSources(manifest.sources)!
+  const source = sources[alias]!
+  const pinnedVersion = typeof pinned === 'string' ? pinned : pinned?.version
+  // Skills read a personal catalog from the home's resolved path under either
+  // manifest schema: schema 1 as earlier versions did, schema 2 by its one reading.
+  const sourceRoot = personal?.resolved ?? root
+  const selected =
+    version ??
+    pinnedVersion ??
+    (await selectPack(sourceRoot, sources, name)).pack.version
+  const descriptorPath = `${packName}/${selected}.json`
+  const catalog = (spec: string) => resolve(sourceRoot, spec)
+  const raw =
+    typeof source === 'string'
+      ? readFileSync(join(catalog(source), descriptorPath), 'utf8')
+      : await readGithubText(source, source.ref, descriptorPath)
+  const descriptor = parseDescriptor(raw, descriptorPath)
+  if (descriptor.name !== packName || descriptor.version !== selected)
+    throw new Error(`Identity mismatch in ${descriptorPath}.`)
+  const skill = selectResource(
+    descriptor.resources.filter((resource) => resource.kind === 'skill'),
+    options.name,
+  )
+  if (typeof source !== 'string') {
+    return {
+      files: await collectGithub(
+        source,
+        source.ref,
+        `${packName}/${skill.path}`,
+      ),
+      source: `github:${source.repo}:${source.path ?? ''}:${packName}/${skill.path}`,
+      revision: `${selected}@${source.ref}`,
+    }
+  }
+  const pack = realpathSync(join(catalog(source), packName))
+  const directory = join(pack, skill.path)
+  const relativeDirectory = relative(pack, realpathSync(directory))
+  if (
+    relativeDirectory === '..' ||
+    relativeDirectory.startsWith(`..${sep}`) ||
+    isAbsolute(relativeDirectory)
+  ) {
+    throw new Error('Skill directory must be inside its pack directory.')
+  }
+  const sourcePath =
+    home === undefined ? source : anchorRoute(home, catalog(source))
+  return {
+    files: collectLocal(directory),
+    source: `catalog:${sourcePath}:${packName}/${skill.path}`,
+    revision: selected,
+  }
 }
