@@ -93,7 +93,7 @@ import {
   writeCachedPack,
   type LockedPack,
   type Lockfile,
-} from './lock.ts'
+} from './lock/index.ts'
 
 type FileWrite = {
   boundary?: string

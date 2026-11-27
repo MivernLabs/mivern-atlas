@@ -21,7 +21,11 @@ import {
   readGithubText,
   type GithubSource,
 } from './github/index.ts'
-import { guidanceDigest, readCachedPack, type LockedPack } from './lock.ts'
+import {
+  guidanceDigest,
+  readCachedPack,
+  type LockedPack,
+} from './lock/index.ts'
 import { isHostId, type HostId } from './hosts/index.ts'
 import { validateScopePath } from './scope-path.ts'
 import { anchorPath, anchorRoute, type PathValue } from './files/index.ts'

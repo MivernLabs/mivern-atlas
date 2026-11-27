@@ -24,9 +24,11 @@ import {
   writeCachedPack,
   type LockedPack,
   type Lockfile,
-} from '../src/lock.ts'
+} from '../src/lock/index.ts'
 
-const lockModule = fileURLToPath(new URL('../src/lock.ts', import.meta.url))
+const lockModule = fileURLToPath(
+  new URL('../src/lock/index.ts', import.meta.url),
+)
 const directories: string[] = []
 
 function workspace() {

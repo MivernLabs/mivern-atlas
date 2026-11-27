@@ -7,7 +7,11 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { isAbsolute, dirname, join, posix, resolve } from 'node:path'
-import { guidanceDigest, readCachedPack, writeCachedPack } from './lock.ts'
+import {
+  guidanceDigest,
+  readCachedPack,
+  writeCachedPack,
+} from './lock/index.ts'
 import { isResourcePath } from './catalog/index.ts'
 import {
   fileIdentity,

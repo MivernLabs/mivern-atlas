@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
-import { parseLockfile, serializeLockfile } from '../src/lock.ts'
+import { parseLockfile, serializeLockfile } from '../src/lock/index.ts'
 import { parseManifest } from '../src/manifest.ts'
 import { Project } from '../src/project.ts'
 
