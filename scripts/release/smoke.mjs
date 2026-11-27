@@ -44,7 +44,7 @@ function smoke(binary, version) {
     )
 
     smokeSkill(project, run)
-    run(['doctor'])
+    assert.doesNotMatch(run(['doctor']), /no atomic no-replace rename/)
     run(['init', '--scope', 'user', '--home', home])
     run(['doctor', '--scope', 'user', '--home', home])
 
