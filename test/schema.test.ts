@@ -250,8 +250,6 @@ const selectionDigest = (request: string, name?: string) => hash(JSON.stringify(
 //        add personal/habits; add team/rules;
 //        skill add personal/notes@1.0.0 --name notes-check --host codex;
 //        skill add team/tools@1.0.0 --host codex
-//   existing: source add personal ./catalog (from x); source add mirror ./catalog
-//        (from real/x); add personal/habits; skill add personal/notes@1.0.0 --name notes-check --host codex
 //   direct: add ./direct/plans/1.0.0.json (from x)
 const main5 = {
   twoManifest: `{
@@ -309,20 +307,6 @@ const main5 = {
       "sha256": "d9b84c50ab8494f757a561ac7d2d047c0e65a13660585c36485e8f97a2775512",
       "cache": "cee2a85e9257f391f9566bb1aa98ac0c67f9d293bb4d53f3584b1b335c38b512",
       "selection": "dce13a928fa206e029e93e54ac3cbb2e77ad1845b3f4a95e4c891cf89d0d5d47"
-    }
-  }
-}
-`,
-  existingManifest: `{
-  "schema": 1,
-  "sources": {
-    "personal": "../x/catalog",
-    "mirror": "../../../real/x/catalog"
-  },
-  "packs": {
-    "personal/habits": {
-      "version": "1.0.0",
-      "sha256": "524d59da2aa99a51c17ca26a015036652f6f66f316690f123e2fc7b1bf1b7d01"
     }
   }
 }
@@ -890,16 +874,46 @@ test("two 0.1.0 sources with split readings both upgrade", () => {
   expect(run("doctor", ...scope).code).toBe(0);
 });
 
-test("source add replaces a split source with one folder for guidance and skills", () => {
-  const { base, link, written, state } = layout({ manifest: main.guidance, skills: true });
+test("source add on a split source that skills use moves only its guidance", () => {
+  const { base, real, link, resolved, state } = layout({ manifest: main.guidance, skills: true });
+  // A copy of the guidance catalog in another folder, so the pin still matches.
+  put(join(base, "links/deeper/x/other/habits/1.0.0.md"), "# Written habits\n");
+  const run = runner(join(base, "links/deeper/x"));
+  const scope = ["--scope", "user", "--home", link];
+  expect(run("sync", ...scope).code).toBe(0);
+  expect(run("update", ...scope).code).toBe(0);
+  const added = run("source", "add", "personal", "./other", ...scope);
+  expect(added.stderr).toBe("");
+  expect(added.code).toBe(0);
+  expect(added.stdout).toContain(`Guidance packs now read source personal from ${join(base, "links/deeper/x/other")}. Skills keep reading ${resolved}, because skills still use it.`);
+  expect(JSON.parse(read(join(state, "atlas.json"))).sources).toEqual({ personal: { guidance: "../../links/deeper/x/other", skills: "../x/catalog" } });
+  rmSync(join(state, "skill-cache"), { recursive: true, force: true });
+  rmSync(join(real, ".agents/skills/notes-check"), { recursive: true });
+  const synced = run("sync", ...scope);
+  expect(synced.stderr).toBe("");
+  expect(synced.code).toBe(0);
+  // The skill still reads its own folder, and its lock still matches.
+  expect(read(join(real, ".agents/skills/notes-check/SKILL.md"))).toContain("Notes fixture.");
+  expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Written habits");
+});
+
+test("source add replaces a split source that no skill uses with one folder", () => {
+  const { base, real, link, written, state } = layout({ manifest: main.guidance, skills: true });
   const run = runner(join(base, "links/deeper/x"));
   const scope = ["--scope", "user", "--home", link];
   expect(run("update", ...scope).code).toBe(0);
+  // The user deselects the skill by editing both skill files, as in 0.1.0.
+  for (const file of ["atlas.skills.json", "atlas.skills.lock.json"]) writeFileSync(join(state, file), '{\n  "schema": 1,\n  "skills": {}\n}\n');
   const added = run("source", "add", "personal", "./catalog", ...scope);
   expect(added.stderr).toBe("");
   expect(added.code).toBe(0);
   expect(added.stdout).toContain(`Guidance packs and skills now both read source personal from ${written}.`);
   expect(JSON.parse(read(join(state, "atlas.json"))).sources).toEqual({ personal: "../../links/deeper/x/catalog" });
+  rmSync(join(state, "skill-cache"), { recursive: true, force: true });
+  const synced = run("sync", ...scope);
+  expect(synced.stderr).toBe("");
+  expect(synced.code).toBe(0);
+  expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Written habits");
   // Any other existing source still cannot be added again.
   expect(run("source", "add", "personal", "./catalog", ...scope).stderr).toContain('Source "personal" already exists in atlas.json.');
 });
@@ -913,4 +927,80 @@ test("sync that stores absolute paths in a 0.1.0 profile also writes the split s
   const manifest = JSON.parse(read(join(state, "atlas.json")));
   expect(manifest.schema).toBe(2);
   expect(manifest.sources).toEqual({ personal: { guidance: "../../links/deeper/x/catalog", skills: "../x/catalog" }, mirror: "../x/catalog" });
+});
+
+test("routes that look like a scheme are stored so they parse", () => {
+  // A plain source added from a folder named a:b.
+  const home = directory("atlas-home-");
+  put(join(home, "a:b/habits/1.0.0.md"), "# Colon habits\n");
+  const run = runner(home);
+  const scope = ["--scope", "user", "--home", home];
+  expect(run("init", ...scope).code).toBe(0);
+  expect(run("source", "add", "colon", "./a:b", ...scope).code).toBe(0);
+  expect(JSON.parse(read(join(home, ".atlas/atlas.json"))).sources).toEqual({ colon: "./a:b" });
+  expect(run("add", "colon/habits", ...scope).code).toBe(0);
+  expect(run("sync", ...scope).code).toBe(0);
+  expect(run("doctor", ...scope).code).toBe(0);
+
+  // A split source whose guidance folder is a:b inside the real home.
+  const base = directory("atlas-colon-split-");
+  const real = join(base, "real/h");
+  mkdirSync(join(real, ".codex"), { recursive: true });
+  symlinkSync(real, join(base, "link"), "dir");
+  const link = join(base, "link");
+  put(join(real, "a:b/habits/1.0.0.md"), "# Colon habits\n");
+  put(join(base, "real/real/h/a:b/notes/1.0.0.json"), '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"}]}');
+  put(join(base, "real/real/h/a:b/notes/skills/notes-check/SKILL.md"), "---\nname: notes-check\ndescription: Notes fixture.\n---\n\nBody.\n");
+  // 0.1.0 read "../real/h/a:b" from the link for guidance and from the real home for skills.
+  put(join(real, ".atlas/atlas.json"), JSON.stringify({ schema: 1, sources: { personal: "../real/h/a:b" },
+    packs: { "personal/habits": { version: "1.0.0", sha256: hash("# Colon habits") } } }));
+  const split = runner(base);
+  const splitScope = ["--scope", "user", "--home", link];
+  expect(split("skill", "add", "personal/notes@1.0.0", "--host", "codex", ...splitScope).code).toBe(0);
+  expect(split("update", ...splitScope).code).toBe(0);
+  expect(JSON.parse(read(join(real, ".atlas/atlas.json"))).sources).toEqual({ personal: { guidance: "./a:b", skills: "../real/h/a:b" } });
+  rmSync(join(real, ".atlas/skill-cache"), { recursive: true, force: true });
+  const synced = split("sync", ...splitScope);
+  expect(synced.stderr).toBe("");
+  expect(synced.code).toBe(0);
+  expect(read(join(real, ".codex/AGENTS.md"))).toContain("# Colon habits");
+  expect(split("doctor", ...splitScope).code).toBe(0);
+});
+
+// main (27b74bd), from links/deeper/x with notes guidance there and a notes
+// skill in real/x/catalog: atlas add ./catalog/notes/1.0.0.json;
+// atlas skill add local-6a119262a070/notes@1.0.0 --host codex.
+const directSplit = {
+  manifest: `{
+  "schema": 1,
+  "packs": {
+    "local-6a119262a070/notes": {
+      "version": "1.0.0",
+      "sha256": "5d0b4ee70dd2f32da5ff9ab786cc33759053518679b574907d59e973b242da6a"
+    }
+  },
+  "sources": {
+    "local-6a119262a070": "../x/catalog"
+  }
+}
+`,
+  skills: main.skills.replace("personal/notes@1.0.0", "local-6a119262a070/notes@1.0.0"),
+  lock: main.skillLock.replace("f5361e3855036da0f23e8c0f4c89a0ae1f9dc12e51136e2243db445427aaf674", "cbfe4f42326715825998386fd89da2a89c10dd96d4b57d310747928e15ec5f00"),
+};
+
+test("re-adding a descriptor from a split source's guidance folder warns in add and doctor", () => {
+  const { base, link, written, state } = layout({ manifest: directSplit.manifest });
+  put(join(written, "notes/1.0.0.json"), '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"instructions","path":"rules.md"}]}');
+  put(join(written, "notes/rules.md"), "# Written notes\n");
+  put(join(state, "atlas.skills.json"), directSplit.skills);
+  put(join(state, "atlas.skills.lock.json"), directSplit.lock);
+  const run = runner(join(base, "links/deeper/x"));
+  const scope = ["--scope", "user", "--home", link];
+  expect(run("update", ...scope).code).toBe(0);
+  expect(JSON.parse(read(join(state, "atlas.json"))).sources["local-6a119262a070"]).toEqual({ guidance: "../../links/deeper/x/catalog", skills: "../x/catalog" });
+  const added = run("add", "./catalog/notes/1.0.0.json", ...scope);
+  expect(added.stderr).toBe("");
+  expect(added.stdout).toContain("Pack notes is now selected from both local-6a119262a070 and");
+  const doctor = run("doctor", ...scope, "--json");
+  expect(JSON.parse(doctor.stdout)).toContainEqual(expect.objectContaining({ level: "warn", message: expect.stringContaining("Pack notes is selected from both") }));
 });

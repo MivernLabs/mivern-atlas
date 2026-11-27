@@ -150,6 +150,14 @@ export function isLocalSourcePath(path: string) {
     !isAbsolute(path) && !win32.isAbsolute(path) && !/^[a-z]+:/i.test(path);
 }
 
+// A relative route as Atlas stores it in atlas.json. A route the parser would
+// read as something else, such as a folder named "a:b" that looks like a
+// scheme, gets a "./" prefix. Absolute routes stay as they are.
+export function storedRoute(route: string) {
+  if (isLocalSourcePath(route) || isAbsolute(route) || win32.isAbsolute(route)) return route;
+  return isLocalSourcePath(`./${route}`) ? `./${route}` : route;
+}
+
 export function isGithubSubdir(path: string) {
   return path.split("/").every((part) => /^[a-z0-9_.-]+$/i.test(part) && part !== "." && part !== "..");
 }
@@ -163,7 +171,7 @@ export function locateDirectPack(root: PathValue, path: string, cwd: string) {
     throw new Error("Use a versioned descriptor at <catalog>/<pack>/<version>.json.");
   }
   // The working directory is physical and the root keeps its spelling, so relate both forms.
-  return { path: anchorRoute(root, dirname(directory)), descriptor };
+  return { path: storedRoute(anchorRoute(root, dirname(directory))), descriptor };
 }
 
 function chooseVersion(files: string[]) {

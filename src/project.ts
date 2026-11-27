@@ -9,11 +9,11 @@ import {
 } from "./guidance.ts";
 import { activeCodexInstructions, allHosts, codexHome, copilotHome, detectHosts, ignoredHostHomes, userHome, userInstruction, type Scope } from "./host-targets.ts";
 import { hosts, type RegisteredHost } from "./hosts.ts";
-import { prepareSkillSync, skillDiagnostics, skillSourceUses, withSkillWriteLock } from "./skills.ts";
+import { prepareSkillSync, skillDiagnostics, skillSourceUses, skillsUseSource, withSkillWriteLock } from "./skills.ts";
 import { generatedAlias, manifestRoutes, planUpgrade } from "./upgrade.ts";
 import {
   isGithubSubdir, isLocalSourcePath, isSourceAlias, isSplitSource, locateDirectPack, manifestSchema, packRequest, parseManifest,
-  selectPack, type Manifest, type PackGroups, type Pin, type Selection, type SourceSpec,
+  selectPack, storedRoute, type Manifest, type SplitSource, type PackGroups, type Pin, type Selection, type SourceSpec,
 } from "./manifest.ts";
 import { validateScopePath } from "./scope-path.ts";
 import { resolveGithubCommit } from "./github.ts";
@@ -139,7 +139,7 @@ export class Project {
 
   #personalSourcePath(path: string) {
     // The working directory is physical while the home keeps its spelling, so relate both forms.
-    return anchorRoute(pathValue(this.#root), path);
+    return storedRoute(anchorRoute(pathValue(this.#root), path));
   }
 
   #readLock(): Lockfile | undefined {
@@ -753,10 +753,11 @@ export class Project {
       const location = this.#manifestLocation();
       const manifest = this.#manifestForWrite(location);
       const existing = manifest.sources && Object.hasOwn(manifest.sources, alias) ? manifest.sources[alias] : undefined;
-      // A split source can be replaced, which joins guidance and skills on one folder again.
+      // A split source can take a new folder. Its skills keep their folder while any skill uses it.
       if (existing !== undefined && !isSplitSource(existing)) {
         throw new Error(`Source "${alias}" already exists in atlas.json.`);
       }
+      const skillsKeep = isSplitSource(existing) && skillsUseSource(this.#cwd, this.#scope, this.#homeOverride, alias, existing.skills);
       let source: SourceSpec;
       if (ref !== undefined || path !== undefined || target.startsWith("https://")) {
         if (!ref) throw new Error("Pass --ref with a GitHub commit, tag or branch.");
@@ -771,12 +772,17 @@ export class Project {
           ? this.#personalSourcePath(resolve(this.#cwd, target))
           : target;
       }
-      const note = this.#sourcePortability(manifest, alias, source);
-      const next = { ...manifest, sources: { ...manifest.sources, [alias]: source } };
+      if (skillsKeep && typeof source !== "string") throw new Error(`Skills use source ${alias}, so give its guidance a local folder.`);
+      const stored: SourceSpec = skillsKeep ? { guidance: source as string, skills: (existing as SplitSource).skills } : source;
+      const note = this.#sourcePortability(manifest, alias, stored);
+      const next = { ...manifest, sources: { ...manifest.sources, [alias]: stored } };
       const resolved = await this.#resolve(next, this.#readLock());
       const { messages } = this.#write(location, next, resolved, true);
       const status = typeof source === "string" ? `Added source ${alias}.` : `Added source ${alias} at commit ${source.ref}.`;
-      const joined = existing === undefined ? [] : [`Guidance packs and skills now both read source ${alias} from ${typeof source === "string" ? this.#sourceDirectory(next, source) : "its repository"}.`];
+      const folder = typeof source === "string" ? this.#sourceDirectory(next, source) : "its repository";
+      const joined = existing === undefined ? []
+        : skillsKeep ? [`Guidance packs now read source ${alias} from ${folder}. Skills keep reading ${this.#sourceDirectory(next, (existing as SplitSource).skills)}, because skills still use it.`]
+        : [`Guidance packs and skills now both read source ${alias} from ${folder}.`];
       return [status, ...joined, ...(note ? [note] : []), ...messages].join("\n");
     });
   }
@@ -986,9 +992,10 @@ export class Project {
       const folders = Object.keys(manifest.scopes ?? {});
       diagnostics.push(...this.#checkPackOverlap(manifest));
       for (const [alias, source] of Object.entries(manifest.sources ?? {})) {
-        if (typeof source !== "string" || !generated.test(alias)) continue;
+        const route = guidanceRoute(source);
+        if (typeof route !== "string" || !generated.test(alias)) continue;
         for (const name of Object.keys(manifest.packs).filter((pack) => pack.startsWith(`${alias}/`))) {
-          const twin = duplicateSource(manifest, alias, source, name.slice(alias.length + 1));
+          const twin = duplicateSource(manifest, alias, route, name.slice(alias.length + 1));
           if (twin !== undefined && twin < alias) {
             diagnostics.push(diagnostic("warn", location.label, `Pack ${name.slice(alias.length + 1)} is selected from both ${twin} and ${alias}, which name the same folder. Run atlas remove ${twin}/${name.slice(alias.length + 1)}${this.#scopeFlags} to keep one.`));
           }
@@ -1083,7 +1090,12 @@ const generated = /^local-[a-f0-9]{12}$/;
 function duplicateSource(manifest: Manifest, alias: string, route: string, pack: string) {
   const groups = [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)];
   return Object.entries(manifest.sources ?? {}).find(([name, source]) => name !== alias && generated.test(name) &&
-    source === route && groups.some((group) => Object.hasOwn(group, `${name}/${pack}`)))?.[0];
+    guidanceRoute(source) === route && groups.some((group) => Object.hasOwn(group, `${name}/${pack}`)))?.[0];
+}
+
+// The route guidance packs read, including the guidance route of a split source.
+function guidanceRoute(source: SourceSpec) {
+  return isSplitSource(source) ? source.guidance : source;
 }
 
 function hasAbsoluteSources(manifest: Manifest) {

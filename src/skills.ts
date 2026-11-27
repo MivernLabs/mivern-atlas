@@ -7,7 +7,7 @@ import { isResourcePath, parseDescriptor } from "./descriptor.ts";
 import { listGithubEntries, readGithubFile, readGithubText, resolveGithubCommit, type GithubSource } from "./github.ts";
 import { packRequest, parseManifest, selectPack, skillSources, type Manifest } from "./manifest.ts";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
-import { anchorBase, anchorPath, anchorRoute, displayPath, localRequest, samePlace, shellWord, type PathValue } from "./paths.ts";
+import { anchorBase, anchorPath, anchorRoute, displayPath, localRequest, samePlace, type PathValue } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import { allHosts, copilotHome, coverSkillDirs, detectHosts, legacyCodexSkillDirs, skillDirs, userHome } from "./host-targets.ts";
 
@@ -932,9 +932,9 @@ export async function installSkill(root: string, request: string, options: Optio
     return [...recoveries.map((entry) => recoveryMessage(entry, true)), install.summary,
       ...install.obsolete.map((copy) => obsoleteMessage(copy, true))].join("\n");
   }
-  // Read atlas.json, check for a pending split and load the skill under the
-  // manifest lock and then the skill lock, the order every writer uses, so an
-  // upgrade cannot change a source between this read and the publish.
+  // Read atlas.json and load the skill under the manifest lock and then the
+  // skill lock, the order every writer uses, so an upgrade cannot change a
+  // source between this read and the publish.
   return withManifestLock(scope, options.scope === "user", () => ledger.withWrite(async () => {
     const { plan, home, name, sha256 } = await prepareInstall(root, request, options, scope, ledger);
     const { state, savedHosts, recoveries, install, chosen, selection } = plan();
@@ -1069,6 +1069,13 @@ export function skillSourceUses(root: string, scope: SkillScope, home?: string) 
     if (alias.length === 2) uses.set(alias[0]!, [...(uses.get(alias[0]!) ?? []), name]);
   }
   return uses;
+}
+
+// Whether a skill selection uses this source alias, or a skill lock record reads its route.
+export function skillsUseSource(root: string, scope: SkillScope, home: string | undefined, alias: string, route: string) {
+  if ((skillSourceUses(root, scope, home).get(alias)?.length ?? 0) > 0) return true;
+  const pins = new SkillState(scopeDirectory(root, scope, home), scope).read().pins;
+  return Object.values(pins).some(({ source }) => source.startsWith(`catalog:${route}:`));
 }
 
 // Hold the skill write lock for a scope, as skill add and sync do.

@@ -1,5 +1,5 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { manifestSchema, type Manifest } from "./manifest.ts";
+import { manifestSchema, storedRoute, type Manifest } from "./manifest.ts";
 import { anchorPath, anchorRoute, leavesAnchor, pathValue, samePlace, type PathValue } from "./paths.ts";
 import { sha256 } from "./guidance.ts";
 
@@ -11,7 +11,7 @@ export function manifestRoutes(manifest: Manifest, root: string, user: boolean) 
   const sources = { ...manifest.sources };
   for (const [alias, source] of Object.entries(sources)) {
     if (typeof source !== "string" || !isAbsolute(source)) continue;
-    sources[alias] = manifest.schema === 1 ? relative(root, source).split(sep).join("/") || "." : anchorRoute(pathValue(root), source);
+    sources[alias] = manifest.schema === 1 ? relative(root, source).split(sep).join("/") || "." : storedRoute(anchorRoute(pathValue(root), source));
   }
   return { ...manifest, sources };
 }
@@ -40,7 +40,7 @@ export function planUpgrade(anchor: PathValue, raw: Manifest, previous: Manifest
     if (typeof route !== "string") continue;
     const written = raw.sources?.[alias];
     if (typeof written === "string" && isAbsolute(written)) {
-      sources![alias] = anchorRoute(anchor, written);
+      sources![alias] = storedRoute(anchorRoute(anchor, written));
       continue;
     }
     if (!leavesAnchor(route)) continue;
@@ -50,14 +50,14 @@ export function planUpgrade(anchor: PathValue, raw: Manifest, previous: Manifest
     const pinned = isPinned(previous, alias);
     uses ??= skillUses();
     const used = (uses.get(alias)?.length ?? 0) > 0;
-    if (pinned && used) sources![alias] = { guidance: anchorRoute(anchor, guidance), skills: route };
-    else if (pinned || !used) sources![alias] = anchorRoute(anchor, guidance);
+    if (pinned && used) sources![alias] = { guidance: storedRoute(anchorRoute(anchor, guidance)), skills: route };
+    else if (pinned || !used) sources![alias] = storedRoute(anchorRoute(anchor, guidance));
   }
   const manifest = { ...previous, schema: manifestSchema, ...(sources === undefined ? {} : { sources }) } satisfies Manifest;
   return { previous, manifest };
 }
 
-export function isPinned(manifest: Manifest, alias: string) {
+function isPinned(manifest: Manifest, alias: string) {
   return [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)]
     .some((group) => Object.keys(group).some((name) => name.startsWith(`${alias}/`)));
 }
