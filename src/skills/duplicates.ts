@@ -9,6 +9,7 @@ import {
   legacyCodexSkillDirs,
   copilotHome,
 } from '../hosts/index.ts'
+import { errorMessage } from '../errors/index.ts'
 import {
   type SkillScope,
   type SkillHost,
@@ -16,7 +17,6 @@ import {
 } from './state/index.ts'
 import { stagingPrefix } from './transactions.ts'
 import { declaredSkillName } from './resources.ts'
-import { errorMessage } from './routes.ts'
 import { checkObsolete } from './retire.ts'
 
 export function duplicateSkillDiagnostics(

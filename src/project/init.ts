@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { stat, createFile } from '../files/index.ts'
 import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
 import { personalRules, projectRules } from '../guidance/index.ts'
+import { errorMessage } from '../errors/index.ts'
 import {
   type ProjectContext,
   manifestLocation,
@@ -12,7 +13,6 @@ import {
   hasDirectory,
   validateState,
   withUpgradeLock,
-  errorMessage,
 } from './project.ts'
 import { resolveSelections } from './selection.ts'
 import { claudeFiles, hostDestination } from './host-targets.ts'

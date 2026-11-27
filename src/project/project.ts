@@ -24,10 +24,6 @@ import { assertLegacyGuidance } from '../guidance/index.ts'
 
 export type ManifestLocation = { path: string; label: string }
 
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 export type ProjectContext = {
   readonly cwd: string
   readonly root: string

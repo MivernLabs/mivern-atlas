@@ -12,6 +12,7 @@ import {
   copilotHome,
   coverSkillDirs,
 } from '../hosts/index.ts'
+import { errorMessage } from '../errors/index.ts'
 import { type SkillScope, type SkillHost, SkillState } from './state/index.ts'
 import {
   scopeDirectory,
@@ -19,7 +20,6 @@ import {
   decodeRoute,
   hostUsesRoute,
   checkSkillRoute,
-  errorMessage,
 } from './routes.ts'
 import {
   transactionRecords,

@@ -12,6 +12,7 @@ import {
   hostWritePath,
 } from '../files/index.ts'
 import { hosts, skillDirs, userHome } from '../hosts/index.ts'
+import { errorMessage } from '../errors/index.ts'
 import {
   type SkillHost,
   type SkillScope,
@@ -134,10 +135,6 @@ export function planTarget(options: {
   return unchanged && skill.revision === installed.revision
     ? 'current'
     : 'update'
-}
-
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 // Host routes keep the home's spelling. Destinations, staging and state use its resolved form.

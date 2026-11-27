@@ -1,11 +1,7 @@
 import { join } from 'node:path'
 import { realpathSync } from 'node:fs'
-import {
-  type ProjectContext,
-  errorMessage,
-  legacyGuidance,
-  label,
-} from '../project.ts'
+import { type ProjectContext, legacyGuidance, label } from '../project.ts'
+import { errorMessage } from '../../errors/index.ts'
 import {
   type GuidanceTarget,
   hasLegacyLink,

@@ -10,10 +10,10 @@ import {
   initCommand,
   manifestLocation,
   readLock,
-  errorMessage,
   readManifest,
   scopeFlags,
 } from '../project.ts'
+import { errorMessage } from '../../errors/index.ts'
 import { stat } from '../../files/index.ts'
 import { type Lockfile, serializeLockfile } from '../../lock/index.ts'
 import {
