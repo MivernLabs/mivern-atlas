@@ -10,9 +10,9 @@ import {
 import { activeCodexInstructions, allHosts, codexHome, copilotHome, detectHosts, ignoredHostHomes, userHome, userInstruction, type Scope } from "./host-targets.ts";
 import { hosts, type RegisteredHost } from "./hosts.ts";
 import { prepareSkillSync, skillDiagnostics, skillSourceUses, withSkillWriteLock } from "./skills.ts";
-import { conflictMessage, generatedAlias, manifestRoutes, planUpgrade } from "./upgrade.ts";
+import { generatedAlias, manifestRoutes, planUpgrade } from "./upgrade.ts";
 import {
-  isGithubSubdir, isLocalSourcePath, isSourceAlias, locateDirectPack, manifestSchema, packRequest, parseManifest,
+  isGithubSubdir, isLocalSourcePath, isSourceAlias, isSplitSource, locateDirectPack, manifestSchema, packRequest, parseManifest,
   selectPack, type Manifest, type PackGroups, type Pin, type Selection, type SourceSpec,
 } from "./manifest.ts";
 import { validateScopePath } from "./scope-path.ts";
@@ -121,17 +121,9 @@ export class Project {
     return this.#scope === "user" ? ` --scope user${this.#homeOverride === undefined ? "" : ` --home ${shellWord(this.#homeOverride)}`}` : "";
   }
 
-  // A write that would upgrade atlas.json while a source has a conflict stops
-  // before writing and explains how to resolve it.
-  #conflictStop(location: ManifestLocation, plan = this.#upgradePlan(location)) {
-    if (plan.conflicts.length > 0) throw new Error(conflictMessage(location.label, plan.conflicts, true, this.#scopeFlags));
-  }
-
   // A command that writes atlas.json upgrades it to schema 2 in the same write.
   #manifestForWrite(location: ManifestLocation) {
-    const plan = this.#upgradePlan(location);
-    this.#conflictStop(location, plan);
-    return plan.manifest;
+    return this.#upgradePlan(location).manifest;
   }
 
   // Any write that may upgrade atlas.json takes the manifest lock and then the
@@ -283,10 +275,10 @@ export class Project {
   }
 
   #writePlan(location: ManifestLocation, manifest: Manifest, resolved: PackGroups<Selection>, options: {
-    writeManifest?: boolean; keepManifest?: boolean; dryRun?: boolean; scaffold?: Scaffold; bridge?: Scaffold; destinations?: DestinationPlan; removeFolder?: string;
+    writeManifest?: boolean; dryRun?: boolean; scaffold?: Scaffold; bridge?: Scaffold; destinations?: DestinationPlan; removeFolder?: string;
     retiredPack?: LockedPack;
   } = {}) {
-    const { writeManifest, keepManifest, dryRun, scaffold, bridge, removeFolder, destinations = new DestinationPlan(this.#root) } = options;
+    const { writeManifest, dryRun, scaffold, bridge, removeFolder, destinations = new DestinationPlan(this.#root) } = options;
     this.#validateState();
     const stateIgnore = planStateIgnore(this.#root, this.#scope === "user");
     const legacy = this.#legacyGuidance();
@@ -363,7 +355,7 @@ export class Project {
     const legacyPersonalPaths = this.#scope === "user" && onDisk !== undefined && hasAbsoluteSources(onDisk);
     // An upgraded manifest is written with the lock, so both name the same routes.
     const upgraded = onDisk?.schema === 1 && manifest.schema === manifestSchema;
-    const manifestChanged = !keepManifest && (writeManifest || legacyPersonalPaths || upgraded) && currentManifest !== serialized;
+    const manifestChanged = (writeManifest || legacyPersonalPaths || upgraded) && currentManifest !== serialized;
     if (legacy) messages.push(dryRun ? "Would move guidance from .atlas/AGENTS.md into AGENTS.md."
       : "Guidance moved from .atlas/AGENTS.md into AGENTS.md.");
 
@@ -557,11 +549,6 @@ export class Project {
       ...this.#unsupported(this.#targetHosts({ schema: 1, packs: {} })),
     ].join("\n");
     if (this.#scope === "user" && !this.#hasDirectory() && !remove) return noProfile();
-    // Removing a pack writes atlas.json, so a pending split stops it before any other check.
-    if (remove !== undefined) {
-      const location = this.#manifestLocation();
-      if (stat(location.path)) this.#conflictStop(location);
-    }
 
     const skills = await prepareSkillSync(this.#cwd, this.#scope, this.#homeOverride, offline);
     const operation = async () => {
@@ -574,13 +561,8 @@ export class Project {
         applyGuidance = planStateIgnore(this.#root, true);
       } else {
         // Sync writes atlas.json only to remove a pack or to store absolute personal paths as routes.
-        // Sync writes atlas.json only to remove a pack or to store absolute personal
-        // paths as routes. The second is skipped while a source conflict remains.
-        const normalizes = this.#scope === "user" && hasAbsoluteSources(this.#rawManifest(location));
-        const upgrade = remove !== undefined || normalizes ? this.#upgradePlan(location) : undefined;
-        const pending = remove === undefined && upgrade !== undefined && upgrade.conflicts.length > 0;
-        if (remove !== undefined) this.#conflictStop(location, upgrade);
-        const manifest = upgrade === undefined || pending ? this.#readManifest(location) : upgrade.manifest;
+        const writes = remove !== undefined || (this.#scope === "user" && hasAbsoluteSources(this.#rawManifest(location)));
+        const manifest = writes ? this.#manifestForWrite(location) : this.#readManifest(location);
         const lock = this.#readLock();
         let status: string;
         let retiredPack: LockedPack | undefined;
@@ -597,8 +579,7 @@ export class Project {
           status = dryRun ? "Would sync guidance from pinned packs." : "Synced guidance from pinned packs.";
         }
         const resolved = await this.#resolve(manifest, lock, { offline });
-        const plan = this.#writePlan(location, manifest, resolved, { dryRun, destinations, writeManifest: remove !== undefined, retiredPack, keepManifest: pending });
-        if (pending) plan.messages.push(conflictMessage(location.label, upgrade!.conflicts, false, this.#scopeFlags));
+        const plan = this.#writePlan(location, manifest, resolved, { dryRun, destinations, writeManifest: remove !== undefined, retiredPack });
         if (!plan.changed) status = "Guidance is up to date.";
         applyGuidance = () => plan.apply(this.#beforeGuidanceRename);
         guidance = [status, ...plan.messages].join("\n");
@@ -632,13 +613,13 @@ export class Project {
         const alias = generatedAlias(direct.path, (name) => Object.hasOwn(sources, name) && sources[name] !== direct.path);
         const twin = duplicateSource(manifest, alias, direct.path, direct.descriptor.name);
         if (twin !== undefined) {
-          // Point at the scope that holds the old selection, which may differ from this one.
+          // Point at each scope that holds the old selection, which may differ from this one.
           const key = `${twin}/${direct.descriptor.name}`;
-          const where = Object.hasOwn(manifest.packs, key) ? undefined
-            : Object.entries(manifest.scopes ?? {}).find(([, { packs }]) => Object.hasOwn(packs, key))?.[0];
-          const path = where === undefined ? "" : ` --path ${shellWord(where)}`;
+          const commands = [...(Object.hasOwn(manifest.packs, key) ? [""] : []),
+            ...Object.entries(manifest.scopes ?? {}).filter(([, { packs }]) => Object.hasOwn(packs, key)).map(([folder]) => ` --path ${shellWord(folder)}`)]
+            .map((path) => `atlas remove ${key}${path}${this.#scopeFlags}`);
           duplicate = `Pack ${direct.descriptor.name} is now selected from both ${twin} and ${alias}, which name the same folder. ` +
-            `Run atlas remove ${key}${path}${this.#scopeFlags} to keep only the new source.`;
+            `Run ${commands.join(" and ")} to keep only the new source.`;
         }
         sources[alias] = direct.path;
         manifest = { ...manifest, sources };
@@ -748,8 +729,10 @@ export class Project {
     if (scopeRules(this.#root, folder, knownScopes).length) messages.push(`Kept authored rules in ${rules}.`);
   }
 
-  #sourcePortability(manifest: Manifest, alias: string, source: SourceSpec) {
-    if (this.#scope !== "user" || typeof source !== "string") return;
+  #sourcePortability(manifest: Manifest, alias: string, source: SourceSpec): string | undefined {
+    if (this.#scope !== "user") return;
+    if (isSplitSource(source)) return this.#sourcePortability(manifest, alias, source.guidance) ?? this.#sourcePortability(manifest, alias, source.skills);
+    if (typeof source !== "string") return;
     const path = this.#sourceDirectory(manifest, source);
     // A path that cannot be resolved for another reason than being missing is an error, as before.
     let destination: string;
@@ -769,7 +752,9 @@ export class Project {
       if (!isSourceAlias(alias)) throw new Error("Source aliases use lowercase letters, digits and hyphens.");
       const location = this.#manifestLocation();
       const manifest = this.#manifestForWrite(location);
-      if (manifest.sources && Object.hasOwn(manifest.sources, alias)) {
+      const existing = manifest.sources && Object.hasOwn(manifest.sources, alias) ? manifest.sources[alias] : undefined;
+      // A split source can be replaced, which joins guidance and skills on one folder again.
+      if (existing !== undefined && !isSplitSource(existing)) {
         throw new Error(`Source "${alias}" already exists in atlas.json.`);
       }
       let source: SourceSpec;
@@ -791,7 +776,8 @@ export class Project {
       const resolved = await this.#resolve(next, this.#readLock());
       const { messages } = this.#write(location, next, resolved, true);
       const status = typeof source === "string" ? `Added source ${alias}.` : `Added source ${alias} at commit ${source.ref}.`;
-      return [status, ...(note ? [note] : []), ...messages].join("\n");
+      const joined = existing === undefined ? [] : [`Guidance packs and skills now both read source ${alias} from ${typeof source === "string" ? this.#sourceDirectory(next, source) : "its repository"}.`];
+      return [status, ...joined, ...(note ? [note] : []), ...messages].join("\n");
     });
   }
 
@@ -1008,13 +994,10 @@ export class Project {
           }
         }
       }
-      if (manifest.schema === 1) {
-        try {
-          const { conflicts } = this.#upgradePlan(location);
-          if (conflicts.length > 0) diagnostics.push(diagnostic("warn", location.label, conflictMessage(location.label, conflicts, false, this.#scopeFlags)));
-        } catch (error) {
-          diagnostics.push(diagnostic("warn", location.label, `Cannot plan the schema ${manifestSchema} upgrade. ${errorMessage(error)}`));
-        }
+      // A split source stays visible: guidance and skills read different folders.
+      for (const [alias, source] of Object.entries(manifest.sources ?? {})) {
+        if (!isSplitSource(source)) continue;
+        diagnostics.push(diagnostic("info", location.label, `Source ${alias} reads guidance packs from ${this.#sourceDirectory(manifest, source.guidance)} and skills from ${this.#sourceDirectory(manifest, source.skills)}.`));
       }
       for (const [alias, source] of Object.entries(manifest.sources ?? {})) {
         const note = this.#sourcePortability(manifest, alias, source);

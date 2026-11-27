@@ -9,7 +9,21 @@ import { validateScopePath } from "./scope-path.ts";
 import type { HostId } from "./hosts.ts";
 import { anchorPath, anchorRoute, type PathValue } from "./paths.ts";
 
-export type SourceSpec = string | GithubSource;
+// A schema 2 source can name one folder for guidance packs and another for
+// skills. The upgrade writes it for a schema 1 source whose guidance pins and
+// skills read different folders, so both keep reading what they read before.
+export type SplitSource = { guidance: string; skills: string };
+export type SourceSpec = string | GithubSource | SplitSource;
+
+export function isSplitSource(source: SourceSpec | undefined): source is SplitSource {
+  return typeof source === "object" && source !== null && "guidance" in source;
+}
+
+// The sources as skills read them: a split source becomes its skills route.
+export function skillSources(sources: SourcePaths | undefined) {
+  return sources === undefined ? undefined
+    : Object.fromEntries(Object.entries(sources).map(([alias, source]) => [alias, isSplitSource(source) ? source.skills : source]));
+}
 type SourcePaths = Record<string, SourceSpec>;
 export type Pin = string | { version: string; sha256: string };
 export type PackGroup<T> = { packs: Record<string, T> };
@@ -79,6 +93,10 @@ export function parseManifest(raw: string, label: string, profile: "project" | "
     sources = Object.fromEntries(Object.entries(value.sources).map(([name, spec]): [string, SourceSpec] => {
       if (!isSourceAlias(name)) throw new Error(`Invalid source alias "${name}" in ${label}.`);
       if (typeof spec === "string" && (isLocalSourcePath(spec) || (profile === "user" && isAbsolute(spec) && !/[\x00-\x1f]/.test(spec)))) return [name, spec];
+      if (value.schema === 2 && record(spec) && Object.keys(spec).length === 2 && typeof spec.guidance === "string" && typeof spec.skills === "string" &&
+          isLocalSourcePath(spec.guidance) && isLocalSourcePath(spec.skills)) {
+        return [name, { guidance: spec.guidance, skills: spec.skills }];
+      }
       if (record(spec) && Object.keys(spec).every(key => ["repo", "ref", "path"].includes(key)) &&
           typeof spec.repo === "string" && githubRepo.test(spec.repo) &&
           typeof spec.ref === "string" && commitPattern.test(spec.ref) &&
@@ -187,8 +205,10 @@ export async function selectPack(
   if (!alias || !packName || typeof pin === "string") {
     throw new Error(`Invalid pack name "${name}". Use a bundled name or source/name.`);
   }
-  const source = sources && Object.hasOwn(sources, alias) ? sources[alias] : undefined;
-  if (source === undefined) throw new Error(`Unknown pack source "${alias}". Configure it in atlas.json sources.`);
+  const spec = sources && Object.hasOwn(sources, alias) ? sources[alias] : undefined;
+  if (spec === undefined) throw new Error(`Unknown pack source "${alias}". Configure it in atlas.json sources.`);
+  // Guidance packs read the guidance route of a split source.
+  const source = isSplitSource(spec) ? spec.guidance : spec;
 
   let version: string | undefined = requested;
   let markdown: string;

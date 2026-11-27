@@ -216,8 +216,7 @@ export class SkillState {
     const lock = writePath(this.#root, this.#lock, user);
     const local = Object.fromEntries(Object.entries(pins).flatMap(([name, { paths }]) =>
       paths === undefined ? [] : [[name, paths]]));
-    // An existing record is rewritten even when empty, so a removed skill leaves no route behind.
-    if (Object.keys(local).length > 0 || readOptional(this.#routes) !== undefined) writeJson(this.#routes, "skills", local, this.#validatePaths);
+    if (Object.keys(local).length > 0) writeJson(this.#routes, "skills", local, this.#validatePaths);
     const portable = Object.fromEntries(Object.entries(pins).map(([name, { paths, ...pin }]) => {
       if (user || paths === undefined) return [name, pin];
       const dirs = Object.hasOwn(selections, name) ? coverSkillDirs(selections[name]!.hosts, "project") : [];
@@ -225,12 +224,6 @@ export class SkillState {
         .map(({ requested, destination }) => ({ requested, destination })) }];
     }));
     writeJson(lock, "skills", portable, this.#validatePaths);
-  }
-
-  // Replace atlas.skills.json alone, in one atomic write.
-  writeSelections(selections: State["selections"]) {
-    this.#validatePaths();
-    writeJson(writePath(this.#root, this.#manifest, this.#scope === "user"), "skills", selections, this.#validatePaths);
   }
 
   write(state: State) {

@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { Project } from "./project.ts";
-import { installSkill, removeSkill } from "./skills.ts";
+import { installSkill } from "./skills.ts";
 import { ignoredHostHomes, isHostId, listHosts, userHome } from "./host-targets.ts";
 import { version } from "../package.json";
 
@@ -16,7 +16,7 @@ const commands = [
   { name: "update", usage: `update ${profileOptions}`, description: "Advance root and scoped pins to the latest available pack versions" },
   { name: "doctor", usage: `doctor ${profileOptions} [--json]`, description: "Check pins, guidance and size budgets across scopes, and skill duplicates" },
   { name: "hosts", usage: `hosts ${profileOptions} [--json]`, description: "List host detection, instruction paths and skill destinations" },
-  { name: "skill", usage: `skill add <source> ${profileOptions} [--host <id|all>] [--dry-run] | skill remove <name> ${profileOptions}`, description: "Install a skill from a pack, local directory or GitHub, or drop one from atlas.skills.json and sync skills" },
+  { name: "skill", usage: `skill add <source> ${profileOptions} [--host <id|all>] [--dry-run]`, description: "Install a skill from a pack, local directory or GitHub" },
 ] as const;
 
 function printHelp(command?: (typeof commands)[number]) {
@@ -148,14 +148,7 @@ async function main() {
       return;
     }
     case "skill": {
-      if (pack === "remove" && alias !== undefined) {
-        if (values.host !== undefined || values.name !== undefined || values.ref !== undefined || values.path !== undefined || values["dry-run"]) {
-          return usageError("atlas skill remove takes a skill name and the scope options.", command);
-        }
-        console.log(await removeSkill(process.cwd(), alias, { scope, home: values.home }));
-        return;
-      }
-      if (pack !== "add" || alias === undefined) return usageError("Expected skill add or skill remove.", command);
+      if (pack !== "add" || alias === undefined) return usageError("Expected skill add.", command);
       const requested = values.host ?? [];
       if (!requested.every((host) => host === "all" || isHostId(host))) {
         return usageError("Pass --host with a supported host ID or all. Run atlas hosts for the IDs.", command);
