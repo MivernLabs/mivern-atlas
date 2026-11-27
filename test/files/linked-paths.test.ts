@@ -21,10 +21,12 @@ test('path values relate a physical path to a home spelled through a link', () =
   expect(anchorRoute(home, join(real, 'work/shared'))).toBe('work/shared')
   const alias = join(directory('atlas-alias-'), 'me')
   symlinkSync(real, alias, 'dir')
+
   // Another link to the home is a different spelling. Like main, Atlas relates it to the home's real path.
   expect(anchorRoute(home, join(alias, '.agents/skills/review-check'))).toBe(
     relative(real, join(alias, '.agents/skills/review-check')),
   )
+
   expect(contains(home, pathValue(join(link, 'work/shared')))).toBe(true)
   expect(contains(home, pathValue(join(link, 'escape')))).toBe(false)
   expect(contains(home, pathValue(join(alias, 'work')))).toBe(false)

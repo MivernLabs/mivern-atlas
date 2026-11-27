@@ -21,6 +21,7 @@ export function run(cwd: string, ...args: string[]) {
     cwd,
     env: { ...process.env, PATH: '', CODEX_HOME: '', COPILOT_HOME: '' },
   })
+
   return {
     code: result.exitCode,
     stdout: result.stdout.toString(),
@@ -32,6 +33,7 @@ export function localSkill(root: string) {
   const directory = join(root, 'review-check')
   mkdirSync(directory)
   writeFileSync(join(directory, 'SKILL.md'), instructions)
+
   return directory
 }
 

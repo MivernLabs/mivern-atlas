@@ -28,23 +28,31 @@ export function collectLocal(
 ): SkillFile[] {
   const files: SkillFile[] = []
   let bytes = 0
+
   function visit(dir: string, prefix = '') {
     const entries = readdirSync(dir, { withFileTypes: true })
+
     if (prefix && mode !== 'source' && entries.length === 0) {
       throw new UnsupportedSkillResource(
         `Unexpected empty skill directory "${dir}".`,
       )
     }
+
     for (const entry of entries) {
       const path = prefix + entry.name
+
       if (mode === 'installed' && path === marker) continue
+
       if (!isResourcePath(path) || path === marker || entry.name === '.git') {
         throw new UnsupportedSkillResource(`Invalid skill resource "${path}".`)
       }
+
       const location = join(dir, entry.name)
+
       if (entry.isDirectory()) visit(location, path + '/')
       else {
         const info = stat(location)
+
         if (!info?.isFile())
           throw new UnsupportedSkillResource(
             `Skill resource "${path}" must be a regular file. Links are unsupported.`,
@@ -53,9 +61,12 @@ export function collectLocal(
           throw new HardLinkedResource(
             `Skill resource "${location}" has multiple hard links. Replace it with a standalone file.`,
           )
+
         bytes += info.size
+
         if (files.length >= maxFiles || bytes > maxBytes)
           throw new UnsupportedSkillResource(skillLimitMessage)
+
         files.push({
           path,
           bytes: readFileSync(location),
@@ -64,9 +75,12 @@ export function collectLocal(
       }
     }
   }
+
   if (!stat(directory)?.isDirectory())
     throw new Error(`Skill directory "${directory}" must be a real directory.`)
+
   visit(directory)
+
   return files
 }
 
@@ -77,19 +91,26 @@ export async function collectGithub(
 ): Promise<SkillFile[]> {
   const files: SkillFile[] = []
   let bytes = 0
+
   async function visit(dir: string, prefix = '') {
     for (const entry of await listGithubEntries(source, commit, dir)) {
       const path = prefix + entry.name
+
       if (!isResourcePath(path) || path === marker || entry.name === '.git') {
         throw new Error(`Invalid GitHub skill resource "${path}".`)
       }
+
       const location = `${dir}/${entry.name}`
+
       if (entry.type === 'dir') await visit(location, path + '/')
       else if (entry.type === 'file') {
         if (files.length >= maxFiles) throw new Error(skillLimitMessage)
+
         const content = await readGithubFile(source, commit, location)
         bytes += content.length
+
         if (bytes > maxBytes) throw new Error(skillLimitMessage)
+
         files.push({ path, bytes: content, executable: false })
       } else {
         throw new Error(
@@ -98,13 +119,17 @@ export async function collectGithub(
       }
     }
   }
+
   await visit(directory)
+
   return files
 }
 
 export function skillName(files: SkillFile[]): string {
   const root = files.find((file) => file.path === 'SKILL.md')
+
   if (!root) throw new Error('The skill directory is missing SKILL.md.')
+
   return declaredSkillName(root.bytes)
 }
 
@@ -112,10 +137,14 @@ export function declaredSkillName(bytes: Uint8Array): string {
   const text = new TextDecoder('utf-8', { fatal: true })
     .decode(bytes)
     .replaceAll('\r\n', '\n')
+
   const frontmatter = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text)?.[1]
+
   if (frontmatter === undefined)
     throw new Error('SKILL.md must start with YAML frontmatter.')
+
   const value = Bun.YAML.parse(frontmatter)
+
   if (
     !value ||
     typeof value !== 'object' ||
@@ -131,6 +160,7 @@ export function declaredSkillName(bytes: Uint8Array): string {
       'SKILL.md needs a lowercase skill name and a nonempty description.',
     )
   }
+
   return value.name
 }
 
@@ -141,8 +171,10 @@ export function digest(files: SkillFile[]): string {
   ) {
     throw new UnsupportedSkillResource(skillLimitMessage)
   }
+
   const paths = new Set<string>()
   const hash = createHash('sha256')
+
   for (const file of [...files].sort((a, b) =>
     a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
   )) {
@@ -150,7 +182,9 @@ export function digest(files: SkillFile[]): string {
       throw new UnsupportedSkillResource(
         `Skill has conflicting resource paths at "${file.path}".`,
       )
+
     paths.add(file.path.toLowerCase())
+
     hash.update(
       JSON.stringify([
         file.path,
@@ -158,7 +192,9 @@ export function digest(files: SkillFile[]): string {
         file.bytes.length,
       ]) + '\n',
     )
+
     hash.update(file.bytes)
   }
+
   return hash.digest('hex')
 }

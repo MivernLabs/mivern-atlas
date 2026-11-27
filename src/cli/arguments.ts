@@ -49,18 +49,23 @@ export function validateArguments(args: Arguments): Invocation | undefined {
   const { values, positionals } = args
   const [name, pack] = positionals
   const command = commands.find((item) => item.name === name)
+
   if (name !== undefined && !command) {
     usageError(`Unknown command "${name}".`)
+
     return
   }
+
   if (values.json && command?.name !== 'doctor' && command?.name !== 'hosts') {
     return usageError(
       '--json is supported by atlas doctor and atlas hosts.',
       command,
     )
   }
+
   if (values.offline && command?.name !== 'sync')
     return usageError('--offline is supported by atlas sync.', command)
+
   if (
     values.ref !== undefined &&
     command?.name !== 'source' &&
@@ -71,6 +76,7 @@ export function validateArguments(args: Arguments): Invocation | undefined {
       command,
     )
   }
+
   if (
     values.path !== undefined &&
     command?.name !== 'source' &&
@@ -83,6 +89,7 @@ export function validateArguments(args: Arguments): Invocation | undefined {
       command,
     )
   }
+
   if (
     (values.host !== undefined || values.name !== undefined) &&
     command?.name !== 'skill'
@@ -92,6 +99,7 @@ export function validateArguments(args: Arguments): Invocation | undefined {
       command,
     )
   }
+
   if (
     values['dry-run'] &&
     command?.name !== 'skill' &&
@@ -102,6 +110,7 @@ export function validateArguments(args: Arguments): Invocation | undefined {
       command,
     )
   }
+
   if (
     command?.name === 'scope' &&
     (values.scope !== undefined || values.home !== undefined)
@@ -111,16 +120,20 @@ export function validateArguments(args: Arguments): Invocation | undefined {
       command,
     )
   }
+
   if ((values.scope !== undefined || values.home !== undefined) && !command) {
     return usageError(
       '--scope and --home apply to project and user profile commands.',
       command,
     )
   }
+
   if (values.help || !command) {
     printHelp(command)
+
     return
   }
+
   const expectedArgs =
     command.name === 'source'
       ? 4
@@ -129,20 +142,26 @@ export function validateArguments(args: Arguments): Invocation | undefined {
         : command.name === 'add' || command.name === 'remove'
           ? 2
           : 1
+
   const validScopeArgs =
     (pack === 'list' && positionals.length === 2) ||
     (pack === 'remove' && positionals.length === 3)
+
   if (
     command.name === 'scope'
       ? !validScopeArgs
       : positionals.length !== expectedArgs
   ) {
     usageError(`Usage: atlas ${command.usage}.`, command)
+
     return
   }
+
   const scope = values.scope ?? 'project'
+
   if (scope !== 'project' && scope !== 'user')
     return usageError('Pass --scope project or --scope user.', command)
+
   if (
     scope === 'user' &&
     (command.name === 'add' || command.name === 'remove') &&
@@ -153,6 +172,7 @@ export function validateArguments(args: Arguments): Invocation | undefined {
       command,
     )
   }
+
   if (
     values.home !== undefined &&
     scope !== 'user' &&
@@ -163,5 +183,6 @@ export function validateArguments(args: Arguments): Invocation | undefined {
       command,
     )
   }
+
   return { command, values, positionals, scope }
 }

@@ -19,6 +19,7 @@ export async function initProject(context: ProjectContext): Promise<string> {
   const prepare = async () => {
     const location = manifestLocation(context)
     const hasManifest = stat(location.path) !== undefined
+
     const packs: Manifest['packs'] =
       context.scope === 'user' || hasManifest
         ? {}
@@ -26,16 +27,20 @@ export async function initProject(context: ProjectContext): Promise<string> {
             core: (await selectPack(context.root, undefined, 'core')).pack
               .version,
           }
+
     const manifest: Manifest = hasManifest
       ? manifestForWrite(context, location)
       : { schema: manifestSchema, packs }
+
     const resolved = await resolveSelections(
       context,
       manifest,
       readLock(context),
     )
+
     const name = context.scope === 'user' ? 'personal.md' : 'project.md'
     const path = join(context.directory, 'rules', name)
+
     const scaffold = stat(path)
       ? undefined
       : {
@@ -43,23 +48,29 @@ export async function initProject(context: ProjectContext): Promise<string> {
           path,
           value: context.scope === 'user' ? personalRules : projectRules,
         }
+
     if (scaffold) destination(context, path)
 
     let bridge: Scaffold | undefined
+
     if (context.scope === 'project' && claudeFiles(context).length === 0) {
       hostDestination(context, join(context.root, '.claude', 'CLAUDE.md'))
+
       bridge = {
         name: 'CLAUDE.md',
         path: join(context.root, 'CLAUDE.md'),
         value: '@AGENTS.md\n',
       }
     }
+
     const options = { writeManifest: !hasManifest }
+
     const plan = writePlan(context, location, manifest, resolved, {
       ...options,
       scaffold,
       bridge,
     })
+
     return { location, manifest, resolved, options, plan, scaffold, bridge }
   }
 
@@ -68,20 +79,27 @@ export async function initProject(context: ProjectContext): Promise<string> {
     validateState(context)
     mkdirSync(context.directory, { recursive: true })
   }
+
   return withUpgradeLock(context, async () => {
     const { location, manifest, resolved, options, plan, scaffold, bridge } =
       await prepare()
+
     if (!scaffold && !bridge) {
       plan.apply(context.beforeGuidanceRename)
+
       return ['Atlas is initialized.', ...plan.messages].join('\n')
     }
 
     const firstWrite = plan.writes[0]
+
     if (firstWrite) context.beforeGuidanceRename?.(firstWrite.path)
+
     try {
       validateState(context)
+
       if (scaffold)
         createFile(destination(context, scaffold.path), scaffold.value)
+
       if (
         bridge &&
         (claudeFiles(context).length > 0 ||
@@ -92,11 +110,13 @@ export async function initProject(context: ProjectContext): Promise<string> {
             level === 'fail' &&
             (file === 'CLAUDE.md' || file === '.claude/CLAUDE.md'),
         )
+
         if (invalid)
           throw new Error(
             'Claude instructions appeared without an @AGENTS.md import.',
           )
       }
+
       const replanned = writePlan(
         context,
         location,
@@ -104,7 +124,9 @@ export async function initProject(context: ProjectContext): Promise<string> {
         resolved,
         options,
       )
+
       replanned.apply()
+
       return ['Atlas is initialized.', ...replanned.messages].join('\n')
     } catch (error) {
       throw new Error(

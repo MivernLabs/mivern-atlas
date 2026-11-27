@@ -10,18 +10,23 @@ export async function runSkill({
   scope,
 }: Invocation): Promise<void> {
   const [, pack, alias] = positionals
+
   if (pack !== 'add' || alias === undefined)
     return usageError('Expected skill add.', command)
+
   const requested = values.host ?? []
+
   if (!requested.every((host) => host === 'all' || isHostId(host))) {
     return usageError(
       'Pass --host with a supported host ID or all. Run atlas hosts for the IDs.',
       command,
     )
   }
+
   const hosts = requested.includes('all')
     ? 'all'
     : values.host?.filter(isHostId)
+
   console.log(
     await installSkill(process.cwd(), alias, {
       scope,

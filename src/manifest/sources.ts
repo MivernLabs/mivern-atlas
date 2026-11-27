@@ -48,6 +48,7 @@ export function isLocalSourcePath(path: string): boolean {
 export function storedRoute(route: string): string {
   if (isLocalSourcePath(route) || isAbsolute(route) || win32.isAbsolute(route))
     return route
+
   return isLocalSourcePath(`./${route}`) ? `./${route}` : route
 }
 
@@ -61,10 +62,13 @@ export function isGithubSubdir(path: string): boolean {
 
 export function locateDirectPack(root: PathValue, path: string, cwd: string) {
   const file = resolve(cwd, path)
+
   if (!sourceStat(file)?.isFile())
     throw new Error(`Pack descriptor "${path}" must be a regular file.`)
+
   const descriptor = parseDescriptor(readFileSync(file, 'utf8'), path)
   const directory = dirname(file)
+
   if (
     basename(directory) !== descriptor.name ||
     basename(file) !== `${descriptor.version}.json`
@@ -73,6 +77,7 @@ export function locateDirectPack(root: PathValue, path: string, cwd: string) {
       'Use a versioned descriptor at <catalog>/<pack>/<version>.json.',
     )
   }
+
   // The working directory is physical and the root keeps its spelling, so relate both forms.
   return {
     path: storedRoute(anchorRoute(root, dirname(directory))),
@@ -86,6 +91,7 @@ export function sourceStat(path: string): Stats | undefined {
   } catch (error) {
     if (record(error) && (error.code === 'ENOTDIR' || error.code === 'ELOOP'))
       return undefined
+
     throw error
   }
 }

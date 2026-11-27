@@ -26,6 +26,7 @@ export function json(value: unknown, init: ResponseInit = {}) {
 
 export function github(routes: Record<string, Handler | unknown>) {
   const calls: Call[] = []
+
   const fetcher = (async (input: string, init: RequestInit = {}) => {
     calls.push({
       url: input,
@@ -33,10 +34,14 @@ export function github(routes: Record<string, Handler | unknown>) {
       redirect: init.redirect,
       signal: init.signal instanceof AbortSignal,
     })
+
     const route = routes[input]
+
     if (route === undefined) return new Response('{}', { status: 404 })
+
     return typeof route === 'function' ? (route as Handler)(input) : json(route)
   }) as unknown as typeof fetch
+
   return { fetcher, calls }
 }
 

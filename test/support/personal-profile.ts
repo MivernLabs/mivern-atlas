@@ -48,6 +48,7 @@ export function runner(cwd: string, home: string, preload?: string) {
         },
       },
     )
+
     return {
       code: result.exitCode,
       stdout: result.stdout.toString(),

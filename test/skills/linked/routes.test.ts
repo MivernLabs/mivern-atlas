@@ -23,11 +23,14 @@ test('legacy skill routes keep their recorded host route through a linked home a
   symlinkSync('dotfiles/agents', join(real, '.agents'), 'dir')
   const run = runner(cwd)
   const scope = ['--scope', 'user', '--home', link]
+
   expect(
     run('skill', 'add', './review-check', ...scope, '--host', 'codex').code,
   ).toBe(0)
+
   const state = join(real, '.atlas')
   const installs = join(state, 'skill-installs.json')
+
   expect(json(installs).skills['review-check']).toEqual([
     expect.objectContaining({
       requested: '.agents/skills/review-check',
@@ -50,6 +53,7 @@ test('legacy skill routes keep their recorded host route through a linked home a
       join(link, '.agents/skills/review-check'),
     ],
   ]
+
   for (const [requested, destination] of legacy) {
     const lockPath = join(state, 'atlas.skills.lock.json')
     const lock = json(lockPath)
@@ -59,16 +63,20 @@ test('legacy skill routes keep their recorded host route through a linked home a
     const synced = run('sync', ...scope)
     expect(synced.stderr).toBe('')
     expect(synced.code).toBe(0)
+
     expect(synced.stdout).not.toContain(
       'Skipped legacy skill paths outside this home.',
     )
+
     expect(synced.stdout).not.toContain('recorded route changed')
+
     expect(json(installs).skills['review-check']).toEqual([
       expect.objectContaining({
         requested: '.agents/skills/review-check',
         destination: 'dotfiles/agents/skills/review-check',
       }),
     ])
+
     expect(readFileSync(lockPath, 'utf8')).not.toContain('paths')
     expect(run('doctor', ...scope).code).toBe(0)
   }
@@ -82,9 +90,11 @@ test('a skill added through a linked folder keeps its spelled source in both sco
   expect(run('init').code).toBe(0)
   const add = ['skill', 'add', './shared/review-check', '--host', 'codex']
   expect(run(...add).code).toBe(0)
+
   expect(
     json(join(project, 'atlas.skills.lock.json')).skills['review-check'].source,
   ).toBe('path:shared/review-check')
+
   rmSync(join(project, '.atlas/skill-cache'), { recursive: true })
   expect(run('sync').code).toBe(0)
   expect(run(...add).stdout).toContain('current:')
@@ -98,12 +108,15 @@ test('a skill added through a linked folder keeps its spelled source in both sco
   const scope = ['--scope', 'user', '--home', link]
   expect(user(...add, ...scope).code).toBe(0)
   const state = join(real, '.atlas')
+
   expect(
     json(join(state, 'atlas.skills.json')).skills['review-check'].request,
   ).toBe('./work/shared/review-check')
+
   expect(
     json(join(state, 'atlas.skills.lock.json')).skills['review-check'].source,
   ).toBe('path:work/shared/review-check')
+
   // Without the cache, sync reads the skill again from its recorded source.
   rmSync(join(state, 'skill-cache'), { recursive: true })
   const synced = runner(project)('sync', ...scope)
@@ -122,6 +135,7 @@ test('a local skill added under one spelling of the home syncs under another', (
   const sibling = join(base, 'homes/actual/sibling')
   skill(sibling)
   profile(link, ['codex'])
+
   expect(
     runner(sibling)(
       'skill',
@@ -135,12 +149,14 @@ test('a local skill added under one spelling of the home syncs under another', (
       'codex',
     ).code,
   ).toBe(0)
+
   for (const home of [real, link]) {
     rmSync(join(real, '.atlas/skill-cache'), { recursive: true, force: true })
     const synced = runner(base)('sync', '--scope', 'user', '--home', home)
     expect(synced.stderr).toBe('')
     expect(synced.code).toBe(0)
   }
+
   // The route leaves the home, so it is stored from the home's resolved path.
   expect(
     json(join(real, '.atlas/atlas.skills.json')).skills['review-check'].request,
@@ -156,9 +172,11 @@ test.skipIf(root)(
     skill(cwd)
     const run = runner(cwd)
     const scope = ['--scope', 'user', '--home', home]
+
     expect(
       run('skill', 'add', './review-check', ...scope, '--host', 'codex').code,
     ).toBe(0)
+
     const lockPath = join(home, '.atlas/atlas.skills.lock.json')
     const lock = json(lockPath)
     const old = join(locked, 'old-home/.agents/skills/review-check')
@@ -166,11 +184,13 @@ test.skipIf(root)(
     writeFileSync(lockPath, JSON.stringify(lock))
     rmSync(join(home, '.atlas/skill-installs.json'))
     chmodSync(locked, 0)
+
     try {
       for (const args of [['sync', '--dry-run'], ['sync']]) {
         const result = run(...args, ...scope)
         expect(result.stderr).toBe('')
         expect(result.code).toBe(0)
+
         expect(result.stdout).toContain(
           'Skipped legacy skill paths outside this home.',
         )
@@ -187,9 +207,11 @@ test('the same skill folder reached through a linked parent and its real path is
   symlinkSync('real-shared', join(project, 'shared'), 'dir')
   const run = runner(project)
   expect(run('init').code).toBe(0)
+
   expect(
     run('skill', 'add', './shared/review-check', '--host', 'codex').code,
   ).toBe(0)
+
   const again = run(
     'skill',
     'add',
@@ -197,11 +219,14 @@ test('the same skill folder reached through a linked parent and its real path is
     '--host',
     'codex',
   )
+
   expect(again.stderr).toBe('')
   expect(again.stdout).toContain('current:')
+
   expect(
     json(join(project, 'atlas.skills.lock.json')).skills['review-check'].source,
   ).toBe('path:shared/review-check')
+
   expect(
     json(join(project, 'atlas.skills.json')).skills['review-check'].request,
   ).toBe('./shared/review-check')
@@ -212,14 +237,17 @@ test('the same skill folder reached through a linked parent and its real path is
   const user = runner(join(real, 'work'))
   const scope = ['--scope', 'user', '--home', link, '--host', 'codex']
   expect(user('skill', 'add', './shared/review-check', ...scope).code).toBe(0)
+
   const respelled = runner(real)(
     'skill',
     'add',
     join(link, 'work/real-shared/review-check'),
     ...scope,
   )
+
   expect(respelled.stderr).toBe('')
   expect(respelled.stdout).toContain('current:')
+
   expect(
     json(join(real, '.atlas/atlas.skills.lock.json')).skills['review-check']
       .source,

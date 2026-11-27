@@ -10,12 +10,14 @@ export function checkSkills(
   selected: RegisteredHost['id'][],
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
+
   try {
     const state = stat(
       context.scope === 'user'
         ? destination(context, context.directory)
         : context.directory,
     )
+
     if (!state || state.isDirectory()) {
       diagnostics.push(
         ...skillDiagnostics(
@@ -29,5 +31,6 @@ export function checkSkills(
   } catch (error) {
     diagnostics.push(diagnostic('fail', 'skills', errorMessage(error)))
   }
+
   return diagnostics
 }

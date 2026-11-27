@@ -38,6 +38,7 @@ export function personalManifest(home: PathValue): Manifest | undefined {
   validateAtlasState(home.resolved, true)
   const file = writePath(home, join(home.resolved, '.atlas/atlas.json'), true)
   const bytes = readBytes(file)
+
   return (
     bytes &&
     parseManifest(bytes.toString('utf8'), '~/.atlas/atlas.json', 'user')
@@ -64,25 +65,31 @@ export function exactSelection(
     request,
     hosts: [...new Set(hosts)].sort(),
   }
+
   if (home !== undefined && options.hosts !== undefined)
     selection.fixedHosts = true
   if (options.name !== undefined) selection.name = options.name
   if (options.path !== undefined) selection.path = options.path
+
   if (request.startsWith('https://')) {
     selection.ref = skill.revision
   } else if (isLocalRequest(request)) {
     const absolute = resolve(root, request)
+
     const route =
       home === undefined
         ? relative(root, absolute).split(sep).join('/')
         : anchorRoute(home, absolute)
+
     selection.request = localRequest(route)
   } else {
     const { name } = packRequest(request)
     selection.request = `${name}@${skill.revision?.split('@')[0]}`
+
     if (home !== undefined && !isHome(home, root) && name.includes('/'))
       selection.from = anchorRoute(home, root)
   }
+
   return selection
 }
 
@@ -103,12 +110,16 @@ export async function recordedSpelling(
   },
 ) {
   const { name, skill, next, root, scope, home } = options
+
   const previous = Object.hasOwn(state.selections, name)
     ? state.selections[name]
     : undefined
+
   const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined
+
   const locate = (route: string) =>
     locateSource(root, scope, home !== undefined, route)
+
   if (
     !previous ||
     !pin ||
@@ -116,11 +127,13 @@ export async function recordedSpelling(
     !sameSkillSource(pin.source, skill.source, locate)
   )
     return undefined
+
   // A directory request and a catalog request lock different revision data, so
   // switching between them records the new request, as its lock expects.
   if (isLocalRequest(previous.request) !== isLocalRequest(next.request)) {
     return { recorded: pin.source, source: skill.source, selection: next }
   }
+
   if (isLocalRequest(previous.request)) {
     return {
       recorded: pin.source,
@@ -128,8 +141,10 @@ export async function recordedSpelling(
       selection: { ...next, request: previous.request, from: previous.from },
     }
   }
+
   const request = `${packRequest(previous.request).name}@${packRequest(next.request).version}`
   const kept = { ...next, request, from: previous.from }
+
   try {
     const reached = await loadSkill(
       home ? selectionRoot(home, kept) : root,
@@ -137,11 +152,13 @@ export async function recordedSpelling(
       options.options,
       home,
     )
+
     if (sameSkillSource(reached.source, skill.source, locate))
       return { recorded: pin.source, source: pin.source, selection: kept }
   } catch {
     // The recorded source name or origin is gone, so the new request is recorded instead.
   }
+
   return { recorded: pin.source, source: skill.source, selection: next }
 }
 
@@ -153,6 +170,7 @@ export function skillSourceUses(
   home?: string,
 ): Map<string, string[]> {
   const uses = new Map<string, string[]>()
+
   for (const [name, selection] of Object.entries(
     new SkillState(scopeDirectory(root, scope, home), scope).read().selections,
   )) {
@@ -162,10 +180,13 @@ export function skillSourceUses(
       selection.request.startsWith('https://')
     )
       continue
+
     const alias = packRequest(selection.request).name.split('/')
+
     if (alias.length === 2)
       uses.set(alias[0]!, [...(uses.get(alias[0]!) ?? []), name])
   }
+
   return uses
 }
 
@@ -179,8 +200,10 @@ export function skillsUseSource(
 ): boolean {
   if ((skillSourceUses(root, scope, home).get(alias)?.length ?? 0) > 0)
     return true
+
   const pins = new SkillState(scopeDirectory(root, scope, home), scope).read()
     .pins
+
   return Object.values(pins).some(({ source }) =>
     source.startsWith(`catalog:${route}:`),
   )
@@ -207,10 +230,14 @@ export function sameSkillSource(
   const folder = (source: string) => {
     if (source.startsWith('path:')) return locate(source.slice(5))
     if (!source.startsWith('catalog:')) return undefined
+
     const separator = source.lastIndexOf(':')
+
     return join(locate(source.slice(8, separator)), source.slice(separator + 1))
   }
+
   const one = folder(first)
   const other = folder(second)
+
   return one !== undefined && other !== undefined && samePlace(one, other)
 }

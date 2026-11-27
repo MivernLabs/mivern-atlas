@@ -17,19 +17,24 @@ export function snapshot(path: string): Tree {
   const entries: Tree = []
   let bytes = 0
   let files = 0
+
   function visit(file: string, relative: string) {
     const info = stat(file)
+
     if (!info || (!info.isDirectory() && (!info.isFile() || info.nlink > 1))) {
       throw new Error(
         `Unexpected entry ${file} in skill transaction. Inspect it before running Atlas.`,
       )
     }
+
     const entry: TreeEntry = {
       path: relative,
       identity: fileIdentity(file)!,
       mode: info.mode,
     }
+
     entries.push(entry)
+
     if (
       info.isFile() &&
       (++files > maxFiles + 1 || (bytes += info.size) > maxBytes + 4096)
@@ -38,6 +43,7 @@ export function snapshot(path: string): Tree {
         `Unexpected size of skill transaction at ${path}. Inspect it before running Atlas.`,
       )
     }
+
     if (info.isDirectory()) {
       for (const name of readdirSync(file).sort())
         visit(join(file, name), relative ? `${relative}/${name}` : name)
@@ -47,7 +53,9 @@ export function snapshot(path: string): Tree {
         .digest('hex')
     }
   }
+
   visit(path, '')
+
   return entries
 }
 
@@ -80,6 +88,7 @@ export function removeTree(path: string, tree: Tree): void {
   for (const entry of [...tree].reverse()) {
     const file = join(path, entry.path)
     const info = stat(file)
+
     if (
       fileIdentity(file) !== entry.identity ||
       info?.mode !== entry.mode ||

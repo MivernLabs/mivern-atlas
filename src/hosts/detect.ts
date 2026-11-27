@@ -43,16 +43,19 @@ export function listHosts(
 ) {
   const home = userHome(override)
   const detected = detectHosts(home, path, cwd, override)
+
   const covering = coverSkillDirs(
     scope === 'project' ? allHosts : detected,
     scope,
   )
+
   const claudeInDotDir =
     !statSync(join(cwd, 'CLAUDE.md'), { throwIfNoEntry: false }) &&
     isDirectory(join(cwd, '.claude')) &&
     statSync(join(cwd, '.claude', 'CLAUDE.md'), {
       throwIfNoEntry: false,
     })?.isFile()
+
   return (hosts as readonly RegisteredHost[]).map((host) => ({
     id: host.id,
     name: host.name,

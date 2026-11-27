@@ -13,6 +13,7 @@ import { guidanceSupport, homesSupport } from '../support/index.ts'
 
 const { fixture, homeFixture, runner, emptyProfile, userSection } =
   guidanceSupport
+
 const { homeTest } = homesSupport
 
 homeTest(
@@ -21,14 +22,17 @@ homeTest(
     const cwd = fixture()
     const home = homeFixture()
     const bin = join(home, 'bin')
+
     const run = runner(cwd, {
       PATH: bin,
       CODEX_HOME: join(cwd, '.outside-home'),
     })
+
     const args = ['--scope', 'user', '--home', home]
     mkdirSync(bin)
     writeFileSync(join(bin, 'gemini'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
     writeFileSync(join(bin, 'cursor'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+
     const existing = [
       '.codex/AGENTS.md',
       '.claude/CLAUDE.md',
@@ -36,20 +40,26 @@ homeTest(
       '.gemini/AGENTS.md',
       '.gemini/GEMINI.md',
     ]
+
     mkdirSync(join(home, '.gemini', 'config'), { recursive: true })
     mkdirSync(join(home, '.cline'))
+
     for (const file of existing) {
       mkdirSync(dirname(join(home, file)), { recursive: true })
       writeFileSync(join(home, file), '# User preferences\r\n')
     }
+
     expect(run('init', ...args).code).toBe(0)
     expect(existsSync(join(cwd, '.atlas'))).toBe(false)
     expect(existsSync(join(cwd, '.outside-home'))).toBe(false)
     const manifestPath = join(home, '.atlas', 'atlas.json')
+
     expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).not.toHaveProperty(
       'hosts',
     )
+
     expect(run('add', 'react@1.0.0', ...args).code).toBe(0)
+
     writeFileSync(
       join(home, '.atlas', 'rules', 'user.md'),
       '# Favorite tools\n',
@@ -58,21 +68,27 @@ homeTest(
     expect(run('sync', ...args, '--dry-run').stdout).toContain(
       'Would sync guidance',
     )
+
     expect(
       readFileSync(join(home, '.claude', 'CLAUDE.md'), 'utf8'),
     ).not.toContain('Favorite tools')
+
     expect(run('sync', ...args).code).toBe(0)
     expect(run('update', ...args).code).toBe(0)
+
     const cline = readFileSync(
       join(home, '.cline', 'rules', 'atlas.md'),
       'utf8',
     )
+
     expect(cline).toStartWith('<!-- atlas:begin')
     expect(cline).toContain('# Favorite tools')
+
     for (const file of existing) {
       const body = readFileSync(join(home, file), 'utf8')
       expect(body).toStartWith('# User preferences\r\n\r\n')
       expect(body.match(/<!-- atlas:begin/g)).toHaveLength(1)
+
       if (file === '.gemini/GEMINI.md') {
         expect(body).toMatch(/-->\r\n@AGENTS\.md\r\n<!-- atlas:end -->\r\n$/)
       } else {
@@ -80,11 +96,14 @@ homeTest(
         expect(body).toContain('# Favorite tools')
       }
     }
+
     const doctor = run('doctor', ...args)
     expect(doctor.code).toBe(0)
+
     expect(doctor.stdout).toContain(
       'WARN cursor: Cursor is unsupported for user guidance.',
     )
+
     expect(doctor.stdout).toContain('OK ~/.cline/rules/atlas.md')
     expect(existsSync(join(home, '.atlas', 'atlas.lock.json'))).toBe(true)
   },
@@ -100,6 +119,7 @@ homeTest(
     mkdirSync(join(home, '.atlas'))
     mkdirSync(join(home, '.claude'))
     const manifest = join(home, '.atlas', 'atlas.json')
+
     writeFileSync(
       manifest,
       JSON.stringify({
@@ -108,19 +128,25 @@ homeTest(
         packs: { core: '1.0.0' },
       }),
     )
+
     expect(run('init', ...args).code).toBe(0)
     expect(existsSync(join(home, '.claude', 'CLAUDE.md'))).toBe(false)
+
     expect(readFileSync(join(home, '.gemini', 'AGENTS.md'), 'utf8')).toContain(
       '<!-- pack: core@1.0.0 -->',
     )
+
     expect(readFileSync(join(home, '.gemini', 'GEMINI.md'), 'utf8')).toContain(
       '@AGENTS.md',
     )
+
     expect(run('doctor', ...args).stdout).toContain('WARN muse:')
+
     writeFileSync(
       manifest,
       JSON.stringify({ schema: 1, hosts: ['all'], packs: {} }),
     )
+
     expect(run('sync', ...args).stderr).toContain(
       'Expected hosts to be an array of Atlas host IDs',
     )
@@ -142,35 +168,44 @@ homeTest(
     expect(run('sync', ...scope).code).toBe(0)
     expect(readFileSync(override, 'utf8')).toBe('# Active\n\n' + userSection)
     expect(existsSync(join(home, 'codex/AGENTS.md'))).toBe(false)
+
     expect(
       readFileSync(join(home, 'copilot/copilot-instructions.md'), 'utf8'),
     ).toBe(userSection)
+
     const doctor = run('doctor', ...scope)
     expect(doctor.code).toBe(0)
     expect(doctor.stdout).toContain('OK ~/codex/AGENTS.override.md')
     const hosts = run('hosts', ...scope, '--json')
     expect(hosts.code).toBe(0)
+
     expect(JSON.parse(hosts.stdout)).toContainEqual(
       expect.objectContaining({ id: 'codex', instructionFile: override }),
     )
+
     writeFileSync(override, '')
     expect(run('sync', ...scope).code).toBe(0)
     expect(readFileSync(override, 'utf8')).toBe('')
+
     expect(readFileSync(join(home, 'codex/AGENTS.md'), 'utf8')).toBe(
       userSection,
     )
 
     symlinkSync(cwd, join(home, 'escape'))
+
     const outside = runner(cwd, {
       CODEX_HOME: join(cwd, 'outside'),
       COPILOT_HOME: join(home, 'escape'),
     })
+
     expect(outside('sync', ...scope).code).toBe(0)
     expect(existsSync(join(cwd, 'outside'))).toBe(false)
     expect(existsSync(join(cwd, 'copilot-instructions.md'))).toBe(false)
+
     expect(readFileSync(join(home, '.codex/AGENTS.md'), 'utf8')).toBe(
       userSection,
     )
+
     expect(
       readFileSync(join(home, '.copilot/copilot-instructions.md'), 'utf8'),
     ).toBe(userSection)
@@ -191,9 +226,11 @@ homeTest(
     symlinkSync('.agents', join(home, 'linked'))
     const aliased = runner(cwd, { COPILOT_HOME: 'linked' })
     expect(aliased('sync', ...scope).code).toBe(1)
+
     expect(existsSync(join(home, '.agents/copilot-instructions.md'))).toBe(
       false,
     )
+
     expect(existsSync(join(home, '.codex/AGENTS.md'))).toBe(false)
   },
 )
@@ -219,9 +256,11 @@ homeTest.each([
     symlinkSync(outsideOverride, requested)
     const sibling = run(...args)
     expect(sibling.code).toBe(0)
+
     expect(sibling.stdout).toContain(
       `${requested} -> ${realpathSync(outsideOverride)}`,
     )
+
     expect(readFileSync(outsideOverride, 'utf8')).toContain('<!-- atlas:begin')
     rmSync(requested)
 
@@ -229,16 +268,20 @@ homeTest.each([
     writeFileSync(outsideHome, '# Outside the selected home\n')
     symlinkSync(outsideHome, requested)
     expect(run(...args).code).toBe(1)
+
     expect(readFileSync(outsideHome, 'utf8')).toBe(
       '# Outside the selected home\n',
     )
+
     rmSync(requested)
     symlinkSync(insideOverride, requested)
     const result = run(...args)
     expect(result.code).toBe(0)
+
     expect(result.stdout).toContain(
       `${requested} -> ${realpathSync(insideOverride)}`,
     )
+
     expect(readFileSync(insideOverride, 'utf8')).toContain('<!-- atlas:begin')
   },
 )

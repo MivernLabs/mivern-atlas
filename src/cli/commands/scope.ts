@@ -10,6 +10,7 @@ export async function runScope(
   project: ProjectContext,
 ): Promise<void> {
   const [, pack, alias] = positionals
+
   console.log(
     pack === 'list' ? listScopes(project) : await removeScope(project, alias!),
   )

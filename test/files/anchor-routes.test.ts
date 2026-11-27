@@ -21,6 +21,7 @@ test("routes that leave the home swap only the prefix shared with the home's spe
   mkdirSync(join(other, 'other'))
   symlinkSync(join(other, 'h'), join(other, 'other/hl'), 'dir')
   symlinkSync('h', join(other, 'current'), 'dir')
+
   const cases = [
     [join(silverblue, 'home/u'), join(silverblue, 'home/shared'), '../shared'],
     [
@@ -34,6 +35,7 @@ test("routes that leave the home swap only the prefix shared with the home's spe
       relative(join(other, 'h'), join(other, 'current/.atlas/catalog')),
     ],
   ]
+
   expect(cases[1]![2]).toBe('../other/hl/.atlas/catalog')
   expect(cases[2]![2]).toBe('../current/.atlas/catalog')
   // A linked parent at another depth: links/deep leads to real/a/b. The target
@@ -50,9 +52,11 @@ test("routes that leave the home swap only the prefix shared with the home's spe
   expect(swapped).toBe('../../../../links/other')
   expect(swapped).not.toBe(relative(deepHome, deepTarget))
   cases.push([deepHome, deepTarget, swapped])
+
   for (const [home, target, expected] of cases) {
     const run = runner(directory('atlas-cwd-'))
     expect(run('init', '--scope', 'user', '--home', home!).code).toBe(0)
+
     const added = run(
       'source',
       'add',
@@ -63,10 +67,13 @@ test("routes that leave the home swap only the prefix shared with the home's spe
       '--home',
       home!,
     )
+
     expect(added.stderr).toBe('')
+
     expect(JSON.parse(read(join(home!, '.atlas/atlas.json'))).sources).toEqual({
       team: expected,
     })
+
     rmSync(join(home!, '.atlas'), { recursive: true })
   }
 })
@@ -76,6 +83,7 @@ test('the shared prefix stops at a drive root when two Windows paths share nothi
   const { sharedPrefix } = await import('../../src/files/index.ts')
   expect(sharedPrefix('C:\\Users\\me', 'D:\\catalog', win32)).toBeUndefined()
   expect(sharedPrefix('C:\\Users\\me', 'C:\\catalog', win32)).toBe('C:\\')
+
   expect(sharedPrefix('C:\\Users\\me', 'C:\\Users\\shared', win32)).toBe(
     'C:\\Users',
   )
@@ -84,9 +92,11 @@ test('the shared prefix stops at a drive root when two Windows paths share nothi
 test('a local skill request on another Windows drive stays absolute', async () => {
   const { win32 } = await import('node:path')
   const { localRequest } = await import('../../src/files/index.ts')
+
   expect(localRequest('D:\\skills\\review-check', win32)).toBe(
     'D:\\skills\\review-check',
   )
+
   expect(localRequest('work/review-check', win32)).toBe('./work/review-check')
   expect(localRequest('.', win32)).toBe('./')
 })

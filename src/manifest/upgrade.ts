@@ -19,14 +19,18 @@ export function manifestRoutes(
   user: boolean,
 ): Manifest {
   if (!user || !manifest.sources) return manifest
+
   const sources = { ...manifest.sources }
+
   for (const [alias, source] of Object.entries(sources)) {
     if (typeof source !== 'string' || !isAbsolute(source)) continue
+
     sources[alias] =
       manifest.schema === 1
         ? relative(root, source).split(sep).join('/') || '.'
         : storedRoute(anchorRoute(pathValue(root), source))
   }
+
   return { ...manifest, sources }
 }
 
@@ -38,6 +42,7 @@ export function generatedAlias(
 ): string {
   for (let counter = 0; ; counter++) {
     const name = `local-${sha256(counter === 0 ? route : `${route}\n${counter}`).slice(0, 12)}`
+
     if (!taken(name)) return name
   }
 }
@@ -56,23 +61,33 @@ export function planUpgrade(
   skillUses: () => ReadonlyMap<string, readonly string[]>,
 ) {
   if (previous.schema !== 1) return { previous, manifest: previous }
+
   const sources =
     previous.sources === undefined ? undefined : { ...previous.sources }
+
   let uses: ReadonlyMap<string, readonly string[]> | undefined
+
   for (const [alias, route] of Object.entries(sources ?? {})) {
     if (typeof route !== 'string') continue
+
     const written = raw.sources?.[alias]
+
     if (typeof written === 'string' && isAbsolute(written)) {
       sources![alias] = storedRoute(anchorRoute(anchor, written))
       continue
     }
+
     if (!leavesAnchor(route)) continue
+
     const guidance = resolve(anchor.written, route)
     const skill = resolve(anchor.resolved, route)
+
     if (samePlace(guidance, skill)) continue
+
     const pinned = isPinned(previous, alias)
     uses ??= skillUses()
     const used = (uses.get(alias)?.length ?? 0) > 0
+
     if (pinned && used)
       sources![alias] = {
         guidance: storedRoute(anchorRoute(anchor, guidance)),
@@ -81,11 +96,13 @@ export function planUpgrade(
     else if (pinned || !used)
       sources![alias] = storedRoute(anchorRoute(anchor, guidance))
   }
+
   const manifest = {
     ...previous,
     schema: manifestSchema,
     ...(sources === undefined ? {} : { sources }),
   } satisfies Manifest
+
   return { previous, manifest }
 }
 

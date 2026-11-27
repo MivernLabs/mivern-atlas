@@ -7,7 +7,9 @@ export async function runSource(
   project: ProjectContext,
 ): Promise<void> {
   const [, pack, alias, target] = positionals
+
   if (pack !== 'add' || alias === undefined || target === undefined)
     return usageError('Expected source add.', command)
+
   console.log(await addSource(project, alias, target, values.ref, values.path))
 }

@@ -12,10 +12,12 @@ afterEach(removeFixtures)
 test('an instruction file linked to itself stops sync as on main', () => {
   const home = directory('atlas-home-')
   const cwd = directory('atlas-cwd-')
+
   put(
     join(home, '.atlas/atlas.json'),
     '{"schema":1,"packs":{},"hosts":["codex"]}',
   )
+
   mkdirSync(join(home, '.codex'))
   symlinkSync('AGENTS.override.md', join(home, '.codex/AGENTS.override.md'))
   const synced = runner(cwd)('sync', '--scope', 'user', '--home', home)
@@ -27,8 +29,10 @@ test('a skill add during an upgrading write is refused by the manifest lock', as
   const { base, real, link, state } = layout({ manifest: main.guidance })
   const scope = ['--scope', 'user', '--home', link]
   let concurrent: { code: number; stderr: string } | undefined
+
   const { createProject, updatePacks } =
     await import('../../src/project/index.ts')
+
   await updatePacks(
     createProject(base, 'user', link, () => {
       concurrent ??= runner(base)(
@@ -41,6 +45,7 @@ test('a skill add during an upgrading write is refused by the manifest lock', as
       )
     }),
   )
+
   expect(concurrent?.code).toBe(1)
   expect(concurrent?.stderr).toContain('Atlas has a write lock.')
   expect(JSON.parse(read(join(state, 'atlas.json'))).schema).toBe(2)
@@ -55,6 +60,7 @@ test('an upgrading update during a skill add is refused by the manifest lock', a
   const scope = ['--scope', 'user', '--home', link]
   let concurrent: { code: number; stderr: string } | undefined
   const { installSkill } = await import('../../src/skills/index.ts')
+
   // skill add reads the schema 1 source, then an update tries to upgrade it before the publish.
   await installSkill(
     base,
@@ -64,11 +70,13 @@ test('an upgrading update during a skill add is refused by the manifest lock', a
       concurrent ??= runner(base)('update', ...scope)
     },
   )
+
   expect(concurrent?.code).toBe(1)
   expect(concurrent?.stderr).toContain('Atlas has a write lock.')
   expect(read(join(state, 'atlas.json'))).toBe(main.neither)
   rmSync(join(state, 'skill-cache'), { recursive: true, force: true })
   expect(runner(base)('sync', ...scope).code).toBe(0)
+
   expect(read(join(real, '.agents/skills/notes-check/SKILL.md'))).toContain(
     'Notes fixture.',
   )
@@ -81,9 +89,11 @@ test.skipIf(root)(
     const run = runner(home)
     expect(run('init', '--scope', 'user', '--home', home).code).toBe(0)
     chmodSync(join(home, '.atlas'), 0)
+
     try {
       const synced = run('sync', '--scope', 'user', '--home', home)
       expect(synced.code).toBe(1)
+
       // main (27b74bd) prints this line for the same state.
       expect(synced.stderr).toBe(
         `atlas ${version}: EACCES: permission denied, lstat '${join(home, '.atlas/.gitignore')}'\n`,

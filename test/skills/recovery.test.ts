@@ -11,6 +11,7 @@ import { expect } from 'bun:test'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
+
 const { fixture, localSkill, run, instructions, selectProjectHosts } =
   skillsSupport
 
@@ -18,13 +19,16 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
   const cwd = fixture()
   const source = localSkill(cwd)
   expect(run(cwd, 'init').code).toBe(0)
+
   expect(
     run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
   ).toBe(0)
+
   const base = join(cwd, '.agents/skills')
   const target = join(base, 'review-check')
   const records = join(cwd, '.atlas/skill-transactions')
   writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
+
   const child = Bun.spawnSync(
     [
       process.execPath,
@@ -44,11 +48,13 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
     ],
     { cwd },
   )
+
   expect(child.exitCode).toBe(75)
   expect(readdirSync(records)).toHaveLength(1)
   expect(existsSync(target)).toBe(false)
   const userNotes = join(base, '.atlas-staging-notes/personal.md')
   const legacy = join(cwd, '.agents/.atlas-skill-K89z1A/SKILL.md')
+
   for (const file of [userNotes, legacy]) {
     mkdirSync(join(file, '..'), { recursive: true })
     writeFileSync(file, '# Keep this\n')
@@ -57,18 +63,23 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(1)
   expect(doctor.stdout).toContain('FAIL .atlas/.skill-write-lock:')
+
   expect(doctor.stdout).toContain(
     'Skill "review-check" is missing from its recorded install path.',
   )
+
   expect(doctor.stdout).toMatch(
     /WARN .atlas\/skill-transactions\/.* needs manual review/,
   )
+
   expect(doctor.stdout).toContain(
     'WARN .agents/skills/.atlas-staging-notes: Skill staging directory needs manual review.',
   )
+
   expect(doctor.stdout).toContain(
     'WARN .agents/.atlas-skill-K89z1A: Skill staging directory needs manual review.',
   )
+
   // skill add holds the manifest lock as well, so the killed process left both.
   expect(doctor.stdout).toContain('FAIL .atlas/.write-lock:')
   for (const lock of ['.skill-write-lock', '.write-lock'])
@@ -111,6 +122,7 @@ function interruptUpdate(
     ],
     { cwd },
   )
+
   expect(child.exitCode).toBe(75)
   // skill add holds the manifest lock as well, so the killed process left both.
   for (const lock of ['.skill-write-lock', '.write-lock'])
@@ -123,23 +135,29 @@ test.each(['keep.txt', 'staged/SKILL.md', 'previous/SKILL.md'])(
     const cwd = fixture()
     const source = localSkill(cwd)
     expect(run(cwd, 'init').code).toBe(0)
+
     expect(
       run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
     ).toBe(0)
+
     writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
     interruptUpdate(cwd, 'codex', 'backup')
     const base = join(cwd, '.agents/skills')
+
     const staging = join(
       base,
       readdirSync(base).find((name) => name.startsWith('.atlas-staging-'))!,
     )
+
     writeFileSync(join(staging, changed), 'Keep for manual recovery.\n')
     const result = run(cwd, 'sync')
     expect(result.code).toBe(1)
     expect(result.stderr).toContain('for manual recovery')
+
     expect(readFileSync(join(staging, changed), 'utf8')).toBe(
       'Keep for manual recovery.\n',
     )
+
     expect(existsSync(join(staging, 'previous/.atlas-skill.json'))).toBe(true)
     expect(existsSync(join(staging, 'staged/.atlas-skill.json'))).toBe(true)
     expect(readdirSync(join(cwd, '.atlas/skill-transactions'))).toHaveLength(1)
@@ -150,9 +168,11 @@ test('sync retires a verified publication journal after the covering set changes
   const cwd = fixture()
   const source = localSkill(cwd)
   expect(run(cwd, 'init').code).toBe(0)
+
   expect(
     run(cwd, 'skill', 'add', './review-check', '--host', 'claude').code,
   ).toBe(0)
+
   const updated = instructions + '\nUpdated.\n'
   writeFileSync(join(source, 'SKILL.md'), updated)
   interruptUpdate(cwd, 'claude', 'publication')
@@ -172,9 +192,11 @@ test('sync retires a verified publication from an interrupted update of a desele
   const cwd = fixture()
   const source = localSkill(cwd)
   expect(run(cwd, 'init').code).toBe(0)
+
   expect(
     run(cwd, 'skill', 'add', './review-check', '--host', 'claude').code,
   ).toBe(0)
+
   writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
   interruptUpdate(cwd, 'claude', 'publication')
   writeFileSync(join(cwd, 'atlas.skills.json'), '{"schema":1,"skills":{}}')

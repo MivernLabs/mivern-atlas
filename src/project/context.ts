@@ -24,6 +24,7 @@ export function createProject(
   const projectRoot = scope === 'user' ? userHome(home) : cwd
   const directory = join(projectRoot, '.atlas')
   const config = scope === 'user' ? directory : projectRoot
+
   return {
     cwd,
     root: projectRoot,
@@ -39,7 +40,9 @@ export function createProject(
 
 export function label(context: ProjectContext, path: string): string {
   const label = relative(context.root, path)
+
   if (context.scope === 'project') return label
+
   return isAbsolute(label) || label === '..' || label.startsWith(`..${sep}`)
     ? path
     : `~/${label.split(sep).join('/')}`

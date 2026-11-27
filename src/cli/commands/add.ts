@@ -7,6 +7,8 @@ export async function runAdd(
   project: ProjectContext,
 ): Promise<void> {
   const [, pack] = positionals
+
   if (pack === undefined) return usageError('Missing pack.', command)
+
   console.log(await addPack(project, pack, values.path))
 }

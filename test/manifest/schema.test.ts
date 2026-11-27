@@ -31,31 +31,38 @@ test.each([
     const { base, real, link, resolved, manifest } = layout({
       manifest: main.guidance,
     })
+
     put(join(resolved, `habits/${version}.md`), text)
     const run = runner(base)
     const scope = ['--scope', 'user', '--home', link]
     const synced = run('sync', ...scope)
     expect(synced.stderr).toBe('')
     expect(synced.code).toBe(0)
+
     expect(readFileSync(join(real, '.codex/AGENTS.md'), 'utf8')).toContain(
       '# Written habits',
     )
+
     expect(readFileSync(manifest, 'utf8')).toBe(main.guidance)
     const doctor = run('doctor', ...scope)
     expect(doctor.code).toBe(0)
     expect(readFileSync(manifest, 'utf8')).toBe(main.guidance)
     const update = run('update', ...scope)
     expect(update.stderr).toBe('')
+
     expect(update.stdout).toContain(
       'Selected packs are current in the configured sources.',
     )
+
     expect(
       JSON.parse(readFileSync(manifest, 'utf8')).packs['personal/habits']
         .version,
     ).toBe('1.0.0')
+
     expect(readFileSync(join(real, '.codex/AGENTS.md'), 'utf8')).toContain(
       '# Written habits',
     )
+
     expect(run('doctor', ...scope).code).toBe(0)
   },
 )
@@ -64,7 +71,9 @@ test('a schema 2 route that leaves the home after normalizing reads from the res
   const { base, real, link, resolved } = layout({
     manifest: '{"schema":2,"sources":{"personal":"./../x/catalog"},"packs":{}}',
   })
+
   put(join(resolved, 'habits/1.0.0.md'), '# Resolved habits\n')
+
   const added = runner(base)(
     'add',
     'personal/habits',
@@ -73,6 +82,7 @@ test('a schema 2 route that leaves the home after normalizing reads from the res
     '--home',
     link,
   )
+
   expect(added.stderr).toBe('')
   const guidance = readFileSync(join(real, '.codex/AGENTS.md'), 'utf8')
   expect(guidance).toContain('# Resolved habits')
@@ -87,16 +97,20 @@ test.skipIf(root)(
     const scope = ['--scope', 'user', '--home', link]
     // Schema 1 reads guidance from the written home, so the resolved reading is never probed.
     chmodSync(join(base, 'real/x'), 0)
+
     try {
       const synced = run('sync', ...scope)
       expect(synced.stderr).toBe('')
+
       expect(readFileSync(join(real, '.codex/AGENTS.md'), 'utf8')).toContain(
         '# Written habits',
       )
     } finally {
       chmodSync(join(base, 'real/x'), 0o755)
     }
+
     chmodSync(join(base, 'links/deeper/x'), 0)
+
     try {
       const refused = run('sync', ...scope)
       expect(refused.code).toBe(1)
@@ -137,6 +151,7 @@ test.each([
       manifest: manifestText,
       skills,
     })
+
     const run = runner(base)
     const scope = ['--scope', 'user', '--home', link]
     const update = run('update', ...scope)
@@ -147,6 +162,7 @@ test.each([
     const synced = run('sync', ...scope)
     expect(synced.stderr).toBe('')
     expect(synced.code).toBe(0)
+
     if (manifestText === main.guidance)
       expect(readFileSync(join(real, '.codex/AGENTS.md'), 'utf8')).toContain(
         '# Written habits',
@@ -155,6 +171,7 @@ test.each([
       expect(
         readFileSync(join(real, '.agents/skills/notes-check/SKILL.md'), 'utf8'),
       ).toContain('Notes fixture.')
+
     expect(run('doctor', ...scope).code).toBe(0)
   },
 )
@@ -166,6 +183,7 @@ test('writing a schema 1 manifest whose source names one place in both readings 
   put(join(base, 'real/x/catalog/habits/1.0.0.md'), '# Written habits\n')
   const manifest = join(base, 'real/h/.atlas/atlas.json')
   put(manifest, main.parent)
+
   const update = runner(base)(
     'update',
     '--scope',
@@ -173,7 +191,9 @@ test('writing a schema 1 manifest whose source names one place in both readings 
     '--home',
     join(base, 'links/h'),
   )
+
   expect(update.stderr).toBe('')
+
   expect(readFileSync(manifest, 'utf8')).toBe(
     upgraded('../../real/x/catalog', habitsPin),
   )

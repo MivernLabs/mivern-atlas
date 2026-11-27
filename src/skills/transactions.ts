@@ -48,8 +48,10 @@ function transactionDirectory(root: PathValue) {
   const state = atlasDirectory(root.resolved)
   const path = join(state, 'skill-transactions')
   writePath(root, path, false)
+
   if (stat(path) && !stat(path)?.isDirectory())
     throw new Error(`${path} must be a real directory.`)
+
   return path
 }
 
@@ -60,10 +62,12 @@ export function transactionPaths(
   id: string,
 ) {
   const directory = transactionDirectory(root)
+
   const staging = join(
     dirname(route.destination),
     `${stagingPrefix}${basename(route.destination)}.${id}`,
   )
+
   return {
     record: join(directory, `${id}.json`),
     staging,
@@ -73,6 +77,7 @@ export function transactionPaths(
 
 export function readTransaction(file: string): SkillTransaction {
   const data = JSON.parse(readBytes(file)?.toString('utf8') ?? 'null')
+
   if (
     !data ||
     typeof data.name !== 'string' ||
@@ -96,12 +101,15 @@ export function readTransaction(file: string): SkillTransaction {
       `Cannot verify skill transaction record ${file}. Inspect it before running Atlas.`,
     )
   }
+
   return data
 }
 
 export function transactionRecords(root: PathValue): string[] {
   const directory = transactionDirectory(root)
+
   if (!stat(directory)) return []
+
   return readdirSync(directory)
     .filter((name) => name.endsWith('.json'))
     .map((name) => join(directory, name))
@@ -112,11 +120,13 @@ export function checkJournal(
   { record, transaction }: Journal,
 ): string {
   const path = writePath(root, record, false)
+
   if (JSON.stringify(readTransaction(path)) !== JSON.stringify(transaction)) {
     throw new Error(
       `Skill transaction ${record} changed. Inspect it before running Atlas.`,
     )
   }
+
   return path
 }
 
@@ -132,5 +142,6 @@ export function finishTransactions(
   for (const entry of recoveries) {
     if (entry.published || entry.adopted) completed.push(entry)
   }
+
   for (const journal of completed) removeJournal(root, journal)
 }

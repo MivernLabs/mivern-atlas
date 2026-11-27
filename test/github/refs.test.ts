@@ -27,13 +27,16 @@ test('resolves a branch from owner/repo and canonical URL forms through the GitH
         object: { type: 'commit', sha: commit },
       },
     })
+
     expect(
       await resolveGithubCommit({ repo, ref: 'feature/new' }, nested.fetcher),
     ).toBe(commit)
+
     expect(nested.calls.map((call) => call.url).sort()).toEqual([
       `${repoRoute}/git/ref/heads/feature/new`,
       `${repoRoute}/git/ref/tags/feature/new`,
     ])
+
     for (const call of nested.calls) {
       expect(call.redirect).toBe('manual')
       expect(call.signal).toBe(true)
@@ -46,6 +49,7 @@ test('resolves a branch from owner/repo and canonical URL forms through the GitH
 
 test('rejects unsafe or ambiguous repository, ref and path inputs before any request', async () => {
   const { fetcher, calls } = github({})
+
   const repos = [
     'https://github.com/mivern/handbook/tree/main/packs',
     'http://github.com/mivern/handbook',
@@ -66,15 +70,18 @@ test('rejects unsafe or ambiguous repository, ref and path inputs before any req
     ' mivern/handbook',
     '',
   ]
+
   for (const repo of repos) {
     const error = await resolveGithubCommit(
       { repo, ref: 'main' },
       fetcher,
     ).catch((caught: Error) => caught)
+
     expect(error).toBeInstanceOf(Error)
     expect((error as Error).message).toContain('Invalid GitHub repository')
     expect((error as Error).message).not.toContain('secret-pw')
   }
+
   const refs = [
     '',
     'main..x',
@@ -102,11 +109,13 @@ test('rejects unsafe or ambiguous repository, ref and path inputs before any req
     'refs/heads/',
     'a'.repeat(256),
   ]
+
   for (const ref of refs) {
     await expect(
       resolveGithubCommit({ ...source, ref }, fetcher),
     ).rejects.toThrow(/GitHub ref/)
   }
+
   for (const path of [
     '../x',
     'a//b',
@@ -121,16 +130,19 @@ test('rejects unsafe or ambiguous repository, ref and path inputs before any req
       resolveGithubCommit({ ...source, path }, fetcher),
     ).rejects.toThrow('Invalid source path')
   }
+
   for (const path of ['', '..', 'a/../../b', '/etc/passwd', 'a/']) {
     await expect(readGithubText(source, commit, path, fetcher)).rejects.toThrow(
       'Invalid file path',
     )
   }
+
   for (const path of ['.', '..', 'a//b']) {
     await expect(
       listGithubDirectory(source, commit, path, fetcher),
     ).rejects.toThrow('Invalid directory path')
   }
+
   for (const sha of [
     'main',
     commit.slice(0, 7),
@@ -141,6 +153,7 @@ test('rejects unsafe or ambiguous repository, ref and path inputs before any req
       'full 40-character lowercase commit SHA',
     )
   }
+
   expect(calls).toEqual([])
 })
 
@@ -155,12 +168,15 @@ test('refuses refs that name both a branch and a tag and resolves qualified refs
       object: { type: 'commit', sha: other },
     },
   })
+
   await expect(
     resolveGithubCommit({ ...source, ref: 'v1' }, both.fetcher),
   ).rejects.toThrow('Use refs/heads/v1 or refs/tags/v1')
+
   expect(
     await resolveGithubCommit({ ...source, ref: 'refs/tags/v1' }, both.fetcher),
   ).toBe(other)
+
   expect(both.calls.at(-1)?.url).toBe(`${repoRoute}/git/ref/tags/v1`)
 })
 
@@ -175,6 +191,7 @@ test('peels annotated tags to their commit', async () => {
       object: { type: 'commit', sha: commit },
     },
   })
+
   expect(await resolveGithubCommit({ ...source, ref: 'v1.0.0' }, fetcher)).toBe(
     commit,
   )
@@ -185,6 +202,7 @@ test('peels annotated tags to their commit', async () => {
       object: { type: 'tree', sha: commit },
     },
   })
+
   await expect(
     resolveGithubCommit({ ...source, ref: 'v2' }, tree.fetcher),
   ).rejects.toThrow('does not point to a commit')
@@ -194,12 +212,14 @@ test('verifies a full commit SHA and validates ref responses', async () => {
   const { fetcher, calls } = github({
     [`${repoRoute}/git/commits/${commit}`]: { sha: commit },
   })
+
   expect(
     await resolveGithubCommit(
       { ...source, ref: commit.toUpperCase() },
       fetcher,
     ),
   ).toBe(commit)
+
   expect(calls.map((call) => call.url)).toEqual([
     `${repoRoute}/git/commits/${commit}`,
   ])
@@ -207,6 +227,7 @@ test('verifies a full commit SHA and validates ref responses', async () => {
   const mismatch = github({
     [`${repoRoute}/git/commits/${commit}`]: { sha: other },
   })
+
   await expect(
     resolveGithubCommit({ ...source, ref: commit }, mismatch.fetcher),
   ).rejects.toThrow('unexpected response')
@@ -216,6 +237,7 @@ test('verifies a full commit SHA and validates ref responses', async () => {
       { ref: 'refs/heads/main-old', object: { type: 'commit', sha: commit } },
     ],
   })
+
   await expect(resolveGithubCommit(source, prefix.fetcher)).rejects.toThrow(
     'unexpected response',
   )
@@ -226,6 +248,7 @@ test('verifies a full commit SHA and validates ref responses', async () => {
       object: { type: 'commit', sha: 'abc' },
     },
   })
+
   await expect(resolveGithubCommit(source, badSha.fetcher)).rejects.toThrow(
     'unexpected response',
   )
@@ -233,23 +256,30 @@ test('verifies a full commit SHA and validates ref responses', async () => {
 
 test('distinguishes a missing ref from a missing or private repository', async () => {
   const exists = github({ [repoRoute]: { full_name: 'mivern/handbook' } })
+
   await expect(resolveGithubCommit(source, exists.fetcher)).rejects.toThrow(
     'Cannot find a branch or tag "main" in mivern/handbook',
   )
+
   await expect(
     resolveGithubCommit({ ...source, ref: commit }, exists.fetcher),
   ).rejects.toThrow(`Cannot find commit ${commit}`)
 
   const missing = github({})
+
   await expect(resolveGithubCommit(source, missing.fetcher)).rejects.toThrow(
     'set GH_TOKEN or GITHUB_TOKEN',
   )
+
   process.env.GITHUB_TOKEN = 'ghp_private'
+
   const error = await resolveGithubCommit(source, missing.fetcher).catch(
     (caught: Error) => caught,
   )
+
   expect((error as Error).message).toContain(
     'Check that the token in GITHUB_TOKEN can read mivern/handbook',
   )
+
   expect((error as Error).message).not.toContain('ghp_private')
 })

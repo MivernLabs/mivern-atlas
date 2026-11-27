@@ -26,15 +26,20 @@ function configuredHome(
 ): HostHome {
   const defaultHome = join(home, fallback)
   const configured = process.env[variable]
+
   if (!configured) return { location: defaultHome }
+
   const location = resolve(
     override === undefined ? process.cwd() : home,
     configured,
   )
+
   if (override === undefined) return { location }
+
   // The spelled override may sit under either form of the home. Check the
   // spelling first, so an outside override is ignored even when it cannot be resolved.
   const root = tryPathValue(home)
+
   if (
     !inside(home, location) &&
     (root === undefined || !inside(root.resolved, location))
@@ -43,6 +48,7 @@ function configuredHome(
       tryPathValue(location) === undefined
         ? 'cannot be resolved and is outside'
         : undefined
+
     return {
       location: defaultHome,
       ignored:
@@ -50,8 +56,10 @@ function configuredHome(
         `Ignored ${variable} ${location} because it ${reason} the selected home.`,
     }
   }
+
   // An override inside the home that cannot be resolved stops the command with its error, as before.
   const target = pathValue(location)
+
   // Existing override links can also point outside a disposable --home.
   return contains(root ?? pathValue(home), target)
     ? { location }
@@ -68,10 +76,13 @@ export function ignoredHostHomes(
     ['codex', 'CODEX_HOME', '.codex'],
     ['copilot', 'COPILOT_HOME', '.copilot'],
   ] as const
+
   // Only hosts in use are resolved, so a broken setting for another host changes nothing.
   return homes.flatMap(([id, variable, fallback]) => {
     if (!ids.includes(id)) return []
+
     const { ignored } = configuredHome(home, override, variable, fallback)
+
     return ignored === undefined ? [] : [ignored]
   })
 }
@@ -92,9 +103,11 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
   const choices = hosts
     .filter(({ id }) => ids.includes(id))
     .map((host) => skillDirs(host, scope))
+
   const dirs = [
     ...new Set(['.agents/skills', '.claude/skills', ...choices.flat()]),
   ].filter((dir) => choices.some((options) => options.includes(dir)))
+
   // Each scope has only a handful of candidate directories. Try combinations
   // by size, visiting the preferred shared paths first at each size.
   function cover(
@@ -108,21 +121,27 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
       )
         ? chosen
         : undefined
+
     for (let i = start; i <= dirs.length - size; i++) {
       const result = cover(size - 1, i + 1, [...chosen, dirs[i]!])
+
       if (result) return result
     }
   }
+
   for (let size = 0; size < dirs.length; size++) {
     const result = cover(size)
+
     if (result) return result
   }
+
   return dirs
 }
 
 export function activeCodexInstructions(directory: string): string {
   const preferred = join(directory, 'AGENTS.override.md')
   const entry = statSync(preferred, { throwIfNoEntry: false })
+
   return entry && (!entry.isFile() || entry.size > 0)
     ? preferred
     : join(directory, 'AGENTS.md')
@@ -137,6 +156,7 @@ export function userInstruction(
     return activeCodexInstructions(codexHome(home, override))
   if (host.id === 'copilot')
     return join(copilotHome(home, override), 'copilot-instructions.md')
+
   return host.userInstruction === undefined
     ? undefined
     : join(home, host.userInstruction)

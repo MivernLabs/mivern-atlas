@@ -17,6 +17,7 @@ import { guidanceSupport, homesSupport } from '../../support/index.ts'
 
 const { fixture, homeFixture, runner, emptyProfile, userSection } =
   guidanceSupport
+
 const { homeTest, test } = homesSupport
 
 homeTest(
@@ -36,6 +37,7 @@ homeTest(
     const agents = join(home, '.codex', 'AGENTS.md')
     const before = readFileSync(agents)
     const claude = join(home, '.claude', 'CLAUDE.md')
+
     writeFileSync(
       claude,
       readFileSync(claude, 'utf8').replace(
@@ -43,10 +45,13 @@ homeTest(
         'Edited\n<!-- atlas:end -->',
       ),
     )
+
     expect(run('add', 'react', ...args).stderr).toContain(
       'The Atlas section in ~/.claude/CLAUDE.md was edited.',
     )
+
     expect(readFileSync(agents)).toEqual(before)
+
     expect(
       readFileSync(join(home, '.atlas', 'atlas.json'), 'utf8'),
     ).not.toContain('react')
@@ -77,11 +82,14 @@ homeTest(
     const synced = run('sync', ...scope)
     expect(synced.code).toBe(0)
     expect(synced.stdout).toContain(route)
+
     expect(synced.stdout).toContain(
       `${join(home, '.codex/config.toml')} -> ${join(realpathSync(dotfiles), 'config.toml')}`,
     )
+
     expect(lstatSync(linked).isSymbolicLink()).toBe(true)
     expect(readFileSync(physical, 'utf8')).toBe('# Authored\n\n' + userSection)
+
     expect(readFileSync(join(dotfiles, 'config.toml'), 'utf8')).toBe(
       'project_doc_max_bytes = 65536\n',
     )
@@ -121,12 +129,15 @@ test('project sync preserves an AGENTS.md edit injected immediately before renam
   emptyProfile(cwd)
   const target = join(cwd, 'AGENTS.md')
   writeFileSync(target, '# Before\n')
+
   const project = createProject(cwd, 'project', undefined, () =>
     writeFileSync(target, '# Concurrent edit\n'),
   )
+
   await expect(syncProject(project)).rejects.toThrow(
     'AGENTS.md changed during sync. Rerun the command. Already written: none.',
   )
+
   expect(readFileSync(target, 'utf8')).toBe('# Concurrent edit\n')
   expect(existsSync(join(cwd, 'atlas.lock.json'))).toBe(false)
 })
@@ -140,24 +151,31 @@ homeTest.each(['.claude/CLAUDE.md', '.codex/config.toml'])(
     for (const dir of ['.claude', '.codex']) mkdirSync(join(home, dir))
     const target = join(home, changed)
     writeFileSync(target, '# Before\n')
+
     const project = createProject(cwd, 'user', home, (path) => {
       if (path === target) writeFileSync(target, '# Concurrent edit\n')
     })
+
     const written = changed.endsWith('.toml')
       ? '~/.codex/AGENTS.md, ~/.claude/CLAUDE.md'
       : '~/.codex/AGENTS.md'
+
     await expect(syncProject(project)).rejects.toThrow(
       `~/${changed} changed during sync. Rerun the command. Already written: ${written}.`,
     )
+
     expect(readFileSync(target, 'utf8')).toBe('# Concurrent edit\n')
+
     expect(readFileSync(join(home, '.codex/AGENTS.md'), 'utf8')).toBe(
       userSection,
     )
+
     if (changed.endsWith('.toml'))
       expect(readFileSync(join(home, '.claude/CLAUDE.md'), 'utf8')).toBe(
         userSection,
       )
     else expect(existsSync(join(home, '.codex/config.toml'))).toBe(false)
+
     expect(existsSync(join(home, '.atlas/atlas.lock.json'))).toBe(false)
   },
 )
@@ -191,6 +209,7 @@ homeTest(
     mkdirSync(join(home, '.claude'))
     const linked = join(home, '.claude/CLAUDE.md')
     const args = ['sync', '--scope', 'user', '--home', home]
+
     for (const [alias, message] of [
       ['.rules', 'Refusing reserved destination'],
       ['.codex/AGENTS.md', 'Multiple planned destinations'],

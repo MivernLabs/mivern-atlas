@@ -15,16 +15,21 @@ export async function selectPinnedPack(
   options: { lock?: Lockfile; folder?: string; offline?: boolean } = {},
 ): Promise<Selection> {
   const { lock, folder, offline } = options
+
   const pin = (
     folder === undefined ? manifest.packs : manifest.scopes?.[folder]?.packs
   )?.[name]
+
   if (pin === undefined) throw new Error(`Missing selection for "${name}".`)
+
   const lockedPacks =
     folder === undefined ? lock?.packs : lock?.scopes?.[folder]?.packs
+
   const locked =
     lockedPacks && Object.hasOwn(lockedPacks, name)
       ? lockedPacks[name]
       : undefined
+
   const current = await selectPack(
     sourceRoot(context, manifest),
     manifest.sources,
@@ -32,6 +37,7 @@ export async function selectPinnedPack(
     pin,
     { locked, cache: context.cache, offline },
   )
+
   if (
     locked?.version === current.lock.version &&
     locked.source === current.lock.source &&
@@ -42,6 +48,7 @@ export async function selectPinnedPack(
       `Checksum for ${name}@${current.lock.version} differs from atlas.lock.json${folder === undefined ? '' : ` for scope ${folder}`}. Restore the locked content.`,
     )
   }
+
   return current
 }
 
@@ -56,9 +63,12 @@ export async function resolvePacks(
   },
 ): Promise<Record<string, Selection>> {
   const { folder, override } = options
+
   const packs =
     folder === undefined ? manifest.packs : manifest.scopes![folder]!.packs
+
   const result: [string, Selection][] = []
+
   for (const name of Object.keys(packs)) {
     result.push([
       name,
@@ -67,6 +77,7 @@ export async function resolvePacks(
         : await selectPinnedPack(context, manifest, name, options),
     ])
   }
+
   return Object.fromEntries(result)
 }
 
@@ -81,13 +92,16 @@ export async function resolveSelections(
   } = {},
 ): Promise<PackGroups<Selection>> {
   const { offline, override, folder } = options
+
   const packs = await resolvePacks(context, manifest, {
     lock,
     offline,
     override: folder === undefined ? override : undefined,
   })
+
   const scopes: NonNullable<PackGroups<Selection>['scopes']> =
     Object.create(null)
+
   for (const path of Object.keys(manifest.scopes ?? {})) {
     scopes[path] = {
       packs: await resolvePacks(context, manifest, {
@@ -98,5 +112,6 @@ export async function resolveSelections(
       }),
     }
   }
+
   return { packs, scopes }
 }

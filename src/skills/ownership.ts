@@ -31,7 +31,9 @@ export function markerText({
 export function ownershipAt(target: string, user: boolean) {
   const path = join(target, marker)
   const info = stat(target)?.isDirectory() ? stat(path) : undefined
+
   if (!info || !info.isFile() || (user && info.nlink > 1)) return undefined
+
   return JSON.parse(readFileSync(path, 'utf8')) as {
     source?: string
     revision?: string
@@ -45,10 +47,12 @@ export function verifiedCopy(
   user: boolean,
 ): boolean {
   if (!sha256 || !/^[a-f0-9]{64}$/.test(sha256)) return false
+
   try {
     return digest(collectLocal(target, 'installed', user)) === sha256
   } catch (error) {
     if (error instanceof UnsupportedSkillResource) return false
+
     throw error
   }
 }

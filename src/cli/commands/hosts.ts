@@ -3,10 +3,12 @@ import { ignoredHostHomes, listHosts, userHome } from '../../hosts/index.ts'
 
 export function runHosts({ values, scope }: Invocation): void {
   const hosts = listHosts(scope, values.home)
+
   // The same warning sync and doctor print, on stderr so --json stays valid.
   // Listing hosts never fails because of it.
   if (scope === 'user') {
     let warnings: string[] = []
+
     try {
       warnings = ignoredHostHomes(
         userHome(values.home),
@@ -16,8 +18,10 @@ export function runHosts({ values, scope }: Invocation): void {
     } catch {
       // The listing above already resolved what it could.
     }
+
     for (const warning of warnings) console.error(warning)
   }
+
   if (values.json) console.log(JSON.stringify(hosts, null, 2))
   else
     for (const host of hosts) {

@@ -24,6 +24,7 @@ export function normalize(text: string): string {
 export function assertLegacyGuidance(markdown: string): void {
   const current = normalize(markdown)
   const match = oldHeader.exec(current)
+
   if (match === null || sha256(current.slice(match[0].length)) !== match[1]) {
     throw new Error(
       '.atlas/AGENTS.md has local edits or is unmanaged. Move it to a backup path, copy any intended instructions to your root AGENTS.md, then run atlas sync.',
@@ -40,6 +41,7 @@ export function section(body: string): string {
     throw new Error(
       'Guidance contains reserved Atlas section markers. Remove them from the authored rules or pack.',
     )
+
   return `<!-- atlas:begin sha256=${sha256(body)} -->\n${body}${end}`
 }
 
@@ -56,16 +58,21 @@ function readSection(
   const text = content.toString('latin1')
   const offset = bomLength(content)
   const markers = markerLines(text.slice(offset))
+
   if (markers.length === 0) return undefined
+
   const [first, last] = markers
   const opening = first && begin.exec(first[0])
+
   if (markers.length !== 2 || !opening || last?.[0] !== end) {
     throw new Error(`Duplicate or unbalanced Atlas section markers in ${file}.`)
   }
+
   const start = first!.index + offset
   const bodyStart = text.indexOf('\n', start) + 1
   const endStart = last.index + offset
   const finish = endStart + end.length
+
   if (
     sha256(
       Buffer.from(normalize(text.slice(bodyStart, endStart)), 'latin1'),
@@ -75,6 +82,7 @@ function readSection(
       `The Atlas section in ${file} was edited. Move those edits into ${rulesLabel(scope, folder)}/*.md, then run atlas sync${scope === 'user' ? ' --scope user' : ''}.`,
     )
   }
+
   return { start, finish }
 }
 
@@ -100,6 +108,7 @@ export function planGuidance(
   const current = bytes ?? Buffer.alloc(0)
   const offset = bomLength(current)
   const location = readSection(current, file, scope, folder)
+
   if (
     whole &&
     current.length > offset &&
@@ -113,25 +122,32 @@ export function planGuidance(
       `${file} is reserved for Atlas guidance. Move local instructions to a separate rule file, then run atlas sync --scope user.`,
     )
   }
+
   const originalSection = location
     ? current.subarray(location.start, location.finish)
     : current
+
   const newline = /\r?\n/.exec(originalSection.toString('latin1'))?.[0] ?? '\n'
   const rendered = Buffer.from(expected.replaceAll('\n', newline))
   const authored = current.subarray(offset, location?.start ?? current.length)
+
   const removeRouter =
     migrating && normalize(authored.toString('latin1')) === oldRouter
+
   const prefix = removeRouter
     ? current.subarray(0, offset)
     : current.subarray(0, location?.start ?? current.length)
+
   if (location) {
     if (
       !removeRouter &&
       current.subarray(location.start, location.finish).equals(rendered)
     )
       return undefined
+
     return Buffer.concat([prefix, rendered, current.subarray(location.finish)])
   }
+
   const gap =
     prefix.length === offset ||
     /\r?\n[ \t]*\r?\n$/.test(prefix.toString('latin1'))
@@ -139,6 +155,7 @@ export function planGuidance(
       : prefix.at(-1) === 10
         ? newline
         : newline + newline
+
   return Buffer.concat([
     prefix,
     Buffer.from(gap),
@@ -156,8 +173,11 @@ export function sectionInsertion(
   folder: string,
 ): SectionInsertion | undefined {
   const prefix = current ?? Buffer.alloc(0)
+
   if (readSection(prefix, file, 'project', folder)) return
+
   const { start, finish } = readSection(rendered, file, 'project', folder)!
+
   return {
     prefix: sha256(prefix),
     gap: rendered.subarray(prefix.length, start).toString('latin1'),
@@ -172,16 +192,21 @@ export function removeScopedSection(
   insertion?: SectionInsertion,
 ) {
   const location = readSection(current, file, 'project', folder)
+
   if (!location) return current
+
   let prefix = current.subarray(0, location.start)
   let suffix = current.subarray(location.finish)
+
   if (insertion) {
     const original = prefix.subarray(0, prefix.length - insertion.gap.length)
+
     if (
       prefix.subarray(original.length).toString('latin1') === insertion.gap &&
       sha256(original) === insertion.prefix
     ) {
       prefix = original
+
       if (
         suffix.subarray(0, insertion.newline.length).toString('latin1') ===
         insertion.newline
@@ -189,5 +214,6 @@ export function removeScopedSection(
         suffix = suffix.subarray(insertion.newline.length)
     }
   }
+
   return Buffer.concat([prefix, suffix])
 }

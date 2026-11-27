@@ -47,10 +47,12 @@ describe('lockfile codec', () => {
         },
       },
     }
+
     const text = serializeLockfile(sample)
     expect(serializeLockfile(reordered)).toBe(text)
     expect(text.endsWith('}\n')).toBe(true)
     expect(Object.keys(JSON.parse(text).packs)).toEqual(['core', 'team/react'])
+
     expect(Object.keys(JSON.parse(text).packs['team/react'])).toEqual([
       'version',
       'sha256',
@@ -63,6 +65,7 @@ describe('lockfile codec', () => {
     const text = serializeLockfile(sample)
     expect(parseLockfile(text)).toEqual(sample)
     expect(serializeLockfile(parseLockfile(text))).toBe(text)
+
     expect(parseLockfile(serializeLockfile({ schema: 1, packs: {} }))).toEqual({
       schema: 1,
       packs: {},
@@ -71,16 +74,20 @@ describe('lockfile codec', () => {
 
   test('keeps the source as an opaque string and only an exact commit is recorded', () => {
     const source = 'https://example.com/handbook.git#packs/react?x=1 é'
+
     const parsed = parseLockfile(
       lockJson({ react: { version: '1.0.0', sha256: digestA, source } }),
     )
+
     expect(parsed.packs.react).toEqual({
       version: '1.0.0',
       sha256: digestA,
       source,
     })
+
     expect('commit' in parsed.packs.react!).toBe(false)
     const sha256Commit = 'f'.repeat(64)
+
     expect(
       parseLockfile(
         lockJson({
@@ -101,10 +108,12 @@ describe('lockfile codec', () => {
         digestA +
         '","version":"1.0.0"}},"schema":1}',
     )
+
     expect(parsed).toEqual({
       schema: 1,
       packs: { core: { version: '1.0.0', sha256: digestA, source: 'atlas' } },
     })
+
     const input = structuredClone(sample)
     const output = parseLockfile(serializeLockfile(input))
     output.packs.core!.version = '9.9.9'
@@ -114,23 +123,30 @@ describe('lockfile codec', () => {
   test('rejects malformed JSON and a wrong document shape with an actionable message', () => {
     expect(failure(() => parseLockfile('{'))).toContain('not valid JSON')
     expect(failure(() => parseLockfile(''))).toContain('not valid JSON')
+
     expect(failure(() => parseLockfile('﻿' + lockJson({})))).toContain(
       'not valid JSON',
     )
+
     expect(failure(() => parseLockfile('[]'))).toContain('JSON object')
     expect(failure(() => parseLockfile('null'))).toContain('JSON object')
+
     expect(
       failure(() => parseLockfile(JSON.stringify({ schema: 2, packs: {} }))),
     ).toContain('unsupported schema 2')
+
     expect(
       failure(() => parseLockfile(JSON.stringify({ packs: {} }))),
     ).toContain('unsupported schema')
+
     expect(
       failure(() => parseLockfile(JSON.stringify({ schema: 1 }))),
     ).toContain('packs must be an object')
+
     expect(failure(() => parseLockfile(lockJson([])))).toContain(
       'packs must be an object',
     )
+
     expect(
       failure(() => parseLockfile(lockJson({}, { extra: true }))),
     ).toContain('unsupported field "extra"')
@@ -138,14 +154,17 @@ describe('lockfile codec', () => {
 
   test('rejects duplicate keys instead of silently keeping the last one', () => {
     const pin = `{"version":"1.0.0","sha256":"${digestA}","source":"atlas"}`
+
     expect(
       failure(() =>
         parseLockfile(`{"schema":1,"packs":{"core":${pin},"core":${pin}}}`),
       ),
     ).toContain('duplicate key "core"')
+
     expect(
       failure(() => parseLockfile(`{"schema":1,"schema":1,"packs":{}}`)),
     ).toContain('duplicate key "schema"')
+
     expect(
       failure(() =>
         parseLockfile(
@@ -153,8 +172,10 @@ describe('lockfile codec', () => {
         ),
       ),
     ).toContain('duplicate key "version"')
+
     // Same key in sibling objects and keys that merely appear inside strings are fine.
     const second = `{"version":"1.0.0","sha256":"${digestB}","source":"\\"core\\":{ \\"schema\\" ,"}`
+
     expect(
       Object.keys(
         parseLockfile(`{"schema":1,"packs":{"core":${pin},"react":${second}}}`)
@@ -165,6 +186,7 @@ describe('lockfile codec', () => {
 
   test('rejects pack names that are not safe identifiers', () => {
     const pin = { version: '1.0.0', sha256: digestA, source: 'atlas' }
+
     for (const name of [
       '',
       'React',
@@ -186,8 +208,10 @@ describe('lockfile codec', () => {
         schema: 1,
         packs: JSON.parse(`{${JSON.stringify(name)}:${JSON.stringify(pin)}}`),
       })
+
       expect(failure(() => parseLockfile(text))).toContain('is not allowed')
     }
+
     expect(
       Object.keys(
         parseLockfile(lockJson({ 'a-1': pin, 'team/a-1': pin })).packs,
@@ -197,6 +221,7 @@ describe('lockfile codec', () => {
 
   test('rejects invalid pins and names the offending field', () => {
     const good = { version: '1.0.0', sha256: digestA, source: 'atlas' }
+
     const cases: [Record<string, unknown> | string, string][] = [
       ['x', 'packs.core must be an object'],
       [{ ...good, version: '1.0' }, 'packs.core.version'],
@@ -222,6 +247,7 @@ describe('lockfile codec', () => {
         'unsupported field "integrity" in packs.core',
       ],
     ]
+
     for (const [pin, expected] of cases) {
       expect(failure(() => parseLockfile(lockJson({ core: pin })))).toContain(
         expected,
@@ -234,7 +260,9 @@ describe('lockfile codec', () => {
       schema: 1,
       packs: { '../x': { version: '1.0.0', sha256: digestA, source: 'a' } },
     } as Lockfile
+
     expect(failure(() => serializeLockfile(bad))).toContain('is not allowed')
+
     expect(
       failure(() =>
         serializeLockfile({
@@ -243,20 +271,24 @@ describe('lockfile codec', () => {
         }),
       ),
     ).toContain('packs.core.sha256')
+
     expect(
       failure(() =>
         serializeLockfile({ schema: 2, packs: {} } as unknown as Lockfile),
       ),
     ).toContain('unsupported schema')
+
     expect(
       failure(() => serializeLockfile(null as unknown as Lockfile)),
     ).toContain('JSON object')
+
     const extra = {
       schema: 1,
       packs: {
         core: { version: '1.0.0', sha256: digestA, source: 'a', note: 'x' },
       },
     }
+
     expect(failure(() => serializeLockfile(extra as Lockfile))).toContain(
       'unsupported field "note"',
     )
@@ -268,12 +300,16 @@ describe('guidanceDigest', () => {
     const expected = createHash('sha256')
       .update('# Rules\n\nBody')
       .digest('hex')
+
     expect(guidanceDigest('# Rules\n\nBody')).toBe(expected)
+
     expect(guidanceDigest('\n  # Rules\r\n\r\nBody \r\n\r\n')).toBe(
       guidanceDigest('# Rules\n\nBody'),
     )
+
     expect(guidanceDigest('# Rules\n\nBody!')).not.toBe(expected)
     expect(guidanceDigest('a\n b')).not.toBe(guidanceDigest('a\nb'))
+
     expect(guidanceDigest('')).toBe(
       createHash('sha256').update('').digest('hex'),
     )

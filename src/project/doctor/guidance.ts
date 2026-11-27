@@ -19,12 +19,15 @@ export function checkTarget(
   checkSection = true,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
+
   try {
     const current = readBytes(
       hostDestination(context, target.path, target.boundary),
     )
+
     if (context.scope === 'project') {
       const bytes = current?.length ?? 0
+
       if (bytes > 24000)
         diagnostics.push(
           diagnostic(
@@ -41,6 +44,7 @@ export function checkTarget(
             `${bytes} bytes exceeds Codex's 32,768-byte default project_doc_max_bytes budget, which also counts nested AGENTS.md files on the current path.`,
           ),
         )
+
       if (target.folder === undefined && current && hasLegacyLink(current)) {
         diagnostics.push(
           diagnostic(
@@ -51,8 +55,10 @@ export function checkTarget(
         )
       }
     }
+
     if (checkSection) {
       const drift = planGuidance(target, current, context.scope) !== undefined
+
       diagnostics.push(
         drift
           ? diagnostic(
@@ -70,12 +76,14 @@ export function checkTarget(
   } catch (error) {
     diagnostics.push(diagnostic('fail', target.file, errorMessage(error)))
   }
+
   return diagnostics
 }
 
 export function checkProjectFiles(context: ProjectContext): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   const legacy = join(context.directory, 'AGENTS.md')
+
   if (stat(context.directory)?.isDirectory()) {
     try {
       if (legacyGuidance(context))
@@ -92,6 +100,7 @@ export function checkProjectFiles(context: ProjectContext): Diagnostic[] {
       )
     }
   }
+
   return [...diagnostics, checkClaude(context, context.root)]
 }
 
@@ -102,14 +111,18 @@ export function checkClaude(
   const root = directory === context.root
   const agents = join(directory, 'AGENTS.md')
   const claude = join(directory, 'CLAUDE.md')
+
   try {
     const files = claudeFiles(context, directory)
+
     const bridge = files.find((path) => {
       if (stat(path)?.isSymbolicLink()) {
         return realpathSync(path) === join(realpathSync(directory), 'AGENTS.md')
       }
+
       return hasClaudeImport(readOptional(path) ?? '', path !== claude)
     })
+
     return bridge
       ? diagnostic(
           'ok',

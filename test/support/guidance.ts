@@ -24,6 +24,7 @@ export function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
         ...env,
       },
     })
+
     return {
       code: result.exitCode,
       stdout: result.stdout.toString(),
@@ -48,6 +49,7 @@ Order: personal rules, then pack rules.
 export function emptyProfile(root: string, hosts?: string[]) {
   mkdirSync(join(root, '.atlas'), { recursive: true })
   const manifest = join(root, hosts ? '.atlas/atlas.json' : 'atlas.json')
+
   writeFileSync(
     manifest,
     JSON.stringify({ schema: 1, packs: {}, ...(hosts ? { hosts } : {}) }),

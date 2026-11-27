@@ -18,23 +18,28 @@ export function checkScope(
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   let target: GuidanceTarget
+
   try {
     target = scopeTarget(context, folder, undefined)
   } catch (error) {
     return [diagnostic('fail', folder, errorMessage(error))]
   }
+
   let checkSection = false
+
   try {
     target.section = renderGuidance(context.root, packs ?? {}, 'project', {
       folder,
       nestedScopes,
     })
+
     checkSection = packs !== undefined
   } catch (error) {
     diagnostics.push(
       diagnostic('fail', `.atlas/scopes/${folder}`, errorMessage(error)),
     )
   }
+
   diagnostics.push(
     ...checkTarget(context, target, checkSection),
     checkClaude(context, join(context.root, folder)),
@@ -44,14 +49,18 @@ export function checkScope(
   const chain: string[] = []
   let directory = context.root
   let bytes = 0
+
   for (const component of ['', ...folder.split('/')]) {
     directory = join(directory, component)
     const path = activeCodexInstructions(directory)
     const entry = readBytes(hostDestination(context, path))
+
     if (!entry?.length) continue
+
     bytes += entry.length
     chain.push(label(context, path))
   }
+
   if (bytes > 32768 && chain.length > 0) {
     diagnostics.push(
       diagnostic(
@@ -61,12 +70,14 @@ export function checkScope(
       ),
     )
   }
+
   return diagnostics
 }
 
 export function checkPackOverlap(manifest: Manifest): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   const scopes = Object.entries(manifest.scopes ?? {})
+
   for (const [folder, { packs }] of scopes) {
     for (const name of Object.keys(packs)) {
       if (Object.hasOwn(manifest.packs, name)) {
@@ -78,6 +89,7 @@ export function checkPackOverlap(manifest: Manifest): Diagnostic[] {
           ),
         )
       }
+
       for (const [ancestor, group] of scopes) {
         if (
           folder.toLowerCase().startsWith(ancestor.toLowerCase() + '/') &&
@@ -94,5 +106,6 @@ export function checkPackOverlap(manifest: Manifest): Diagnostic[] {
       }
     }
   }
+
   return diagnostics
 }

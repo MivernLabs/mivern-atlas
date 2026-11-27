@@ -7,7 +7,9 @@ const packs = join(import.meta.dir, '../../packs')
 function markdownFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name)
+
     if (entry.isDirectory()) return markdownFiles(path)
+
     return entry.name.endsWith('.md') ? [path] : []
   })
 }
@@ -32,7 +34,9 @@ function latestPackMarkdown(): string[] {
       const versions = readdirSync(join(packs, name))
         .filter((file) => file.endsWith('.json'))
         .map((file) => file.slice(0, -5))
+
       const latest = versions.sort((a, b) => Bun.semver.order(b, a))[0]
+
       return latest === undefined ? [] : [join(packs, name, `${latest}.md`)]
     })
 }
@@ -53,7 +57,9 @@ test('Python examples in the latest pack versions pass ruff format', () => {
         '--diff',
         file,
       ])
+
       if (result.exitCode === 0) return []
+
       return [
         `${relative(packs, file)}\n${result.stdout.toString()}${result.stderr.toString()}`,
       ]

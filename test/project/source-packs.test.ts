@@ -19,6 +19,7 @@ test('two projects share a local catalog with independent pins and authored inst
   const pack = join(workspace, 'handbook', 'review')
   mkdirSync(pack, { recursive: true })
   writeFileSync(join(pack, '1.0.0.md'), '# Review v1\n')
+
   function initProject(name: string) {
     const cwd = join(workspace, name)
     mkdirSync(cwd)
@@ -27,13 +28,17 @@ test('two projects share a local catalog with independent pins and authored inst
     expect(run(cwd, 'init').code).toBe(0)
     const manifest = join(cwd, 'atlas.json')
     const config = JSON.parse(readFileSync(manifest, 'utf8'))
+
     writeFileSync(
       manifest,
       JSON.stringify({ ...config, sources: { team: '../handbook' } }),
     )
+
     expect(run(cwd, 'add', 'team/review').code).toBe(0)
+
     return { cwd, authored, manifest }
   }
+
   const first = initProject('first')
   const second = initProject('second')
   writeFileSync(join(pack, '2.0.0.md'), '# Review v2\n')
@@ -45,24 +50,30 @@ test('two projects share a local catalog with independent pins and authored inst
     [second, '1.0.0'],
   ] as const) {
     const config = JSON.parse(readFileSync(project.manifest, 'utf8'))
+
     expect(config.packs['team/review']).toMatchObject({
       version,
       sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
     })
+
     expect(readFileSync(join(project.cwd, 'AGENTS.md'), 'utf8')).toContain(
       `team/review@${version}`,
     )
+
     expect(readFileSync(join(project.cwd, 'AGENTS.md'), 'utf8')).toStartWith(
       project.authored + '\n<!-- atlas:begin',
     )
+
     expect(run(project.cwd, 'doctor', '--json').code).toBe(0)
   }
 
   const previous = readFileSync(second.manifest, 'utf8')
   writeFileSync(join(pack, '1.0.0.md'), '# Changed under the same version\n')
+
   expect(run(second.cwd, 'update').stderr).toContain(
     'team/review@1.0.0 changed',
   )
+
   expect(run(second.cwd, 'sync').code).toBe(1)
   expect(readFileSync(second.manifest, 'utf8')).toBe(previous)
   expect(run(first.cwd, 'doctor').code).toBe(0)
@@ -78,10 +89,12 @@ test('resolves symlinked local pack directories and version files while checking
   symlinkSync(content, join(handbook, 'review'), 'dir')
   expect(run(cwd, 'init').code).toBe(0)
   const manifest = join(cwd, 'atlas.json')
+
   writeFileSync(
     manifest,
     JSON.stringify({ schema: 1, sources: { team: 'handbook' }, packs: {} }),
   )
+
   expect(run(cwd, 'add', 'team/review').code).toBe(0)
   const next = join(cwd, 'next.md')
   writeFileSync(next, '# Second\n')
@@ -92,10 +105,12 @@ test('resolves symlinked local pack directories and version files while checking
   expect(run(cwd, 'sync').stderr).toContain('team/review@2.0.0 changed')
 
   const config = JSON.parse(readFileSync(manifest, 'utf8'))
+
   writeFileSync(
     manifest,
     JSON.stringify({ ...config, sources: { team: 'next.md' } }),
   )
+
   const diagnosis = run(cwd, 'doctor', '--json')
   expect(diagnosis.code).toBe(1)
   expect(diagnosis.stdout).toContain('Check sources.team')
@@ -109,6 +124,7 @@ test('installs a local descriptor directly or through its named source', () => {
   mkdirSync(pack, { recursive: true })
   const content = join(pack, 'rules.md')
   writeFileSync(content, '# Use the reviewed flow\n')
+
   writeFileSync(
     join(pack, '1.0.0.json'),
     JSON.stringify({
@@ -118,18 +134,22 @@ test('installs a local descriptor directly or through its named source', () => {
       resources: [{ kind: 'instructions', path: 'rules.md' }],
     }),
   )
+
   expect(run(cwd, 'init').code).toBe(0)
   expect(run(cwd, 'source', 'add', 'team', 'handbook').code).toBe(0)
   expect(run(cwd, 'add', 'team/review@1.0.0').code).toBe(0)
   expect(run(cwd, 'add', './handbook/review/1.0.0.json').code).toBe(0)
   const lock = JSON.parse(readFileSync(join(cwd, 'atlas.lock.json'), 'utf8'))
+
   expect(lock.packs['team/review']).toMatchObject({
     version: '1.0.0',
     source: 'path:handbook',
   })
+
   expect(readFileSync(join(cwd, 'AGENTS.md'), 'utf8')).toContain(
     'Use the reviewed flow',
   )
+
   expect(readFileSync(join(cwd, '.atlas/cache/.gitignore'), 'utf8')).toBe('*\n')
   writeFileSync(content, '# Edited behind an existing version\n')
   expect(run(cwd, 'sync').stderr).toContain('changed')
@@ -142,6 +162,7 @@ test.each(['root', 'frontend'])(
     const scoped = folder === 'frontend'
     const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     const preload = join(cwd, 'mock-github.ts')
+
     writeFileSync(
       preload,
       `
@@ -170,6 +191,7 @@ test.each(['root', 'frontend'])(
     };
   `,
     )
+
     function github(offline: boolean, ...args: string[]) {
       return Bun.spawnSync(
         [process.execPath, '--preload', preload, cli, ...args],
@@ -179,7 +201,9 @@ test.each(['root', 'frontend'])(
         },
       )
     }
+
     expect(run(cwd, 'init').code).toBe(0)
+
     expect(
       github(
         false,
@@ -193,21 +217,27 @@ test.each(['root', 'frontend'])(
         'packs',
       ).exitCode,
     ).toBe(0)
+
     if (scoped) mkdirSync(join(cwd, 'frontend'))
+
     const added = github(
       false,
       'add',
       'team/review@1.0.0',
       ...(scoped ? ['--path', 'frontend'] : []),
     )
+
     expect(added.stderr.toString()).toBe('')
     expect(added.exitCode).toBe(0)
     const target = join(cwd, scoped ? 'frontend/AGENTS.md' : 'AGENTS.md')
+
     const packSection =
       '<!-- pack: team/review@1.0.0 -->\n\n# Review from the pinned commit\n<!-- atlas:end -->\n'
+
     expect(readFileSync(target, 'utf8')).toEndWith(packSection)
     const lock = JSON.parse(readFileSync(join(cwd, 'atlas.lock.json'), 'utf8'))
     const packs = scoped ? lock.scopes.frontend.packs : lock.packs
+
     expect(packs['team/review']).toEqual({
       version: '1.0.0',
       source: 'github:example/handbook:packs',
@@ -215,6 +245,7 @@ test.each(['root', 'frontend'])(
       sha256:
         'd3f0be9d0d1d7d2f9b3e9c39388b0a53da6649bb0ca65298077a8fbdd81843bf',
     })
+
     rmSync(target)
     expect(github(true, 'sync', '--offline').exitCode).toBe(0)
     expect(readFileSync(target, 'utf8')).toEndWith(packSection)
@@ -228,12 +259,15 @@ test.each(['root', 'frontend'])(
 
 test('remove retires pack pins and cache only after the last root or scope selection', () => {
   const cwd = fixture()
+
   const atlas = (...args: string[]) => {
     const result = run(cwd, ...args)
     expect(result.stderr).toBe('')
     expect(result.code).toBe(0)
+
     return result.stdout
   }
+
   atlas('init')
   mkdirSync(join(cwd, 'web'))
   mkdirSync(join(cwd, 'catalog/example'), { recursive: true })
@@ -243,10 +277,13 @@ test('remove retires pack pins and cache only after the last root or scope selec
   atlas('add', 'team/example', '--path', 'web')
   const root = join(cwd, 'AGENTS.md')
   const scoped = join(cwd, 'web/AGENTS.md')
+
   const state = (file: string) =>
     JSON.parse(readFileSync(join(cwd, file), 'utf8'))
+
   const lock = 'atlas.lock.json'
   const manifest = 'atlas.json'
+
   const cache = join(
     cwd,
     '.atlas/cache',
@@ -263,6 +300,7 @@ test('remove retires pack pins and cache only after the last root or scope selec
   expect(atlas('remove', 'team/example', '--path', 'web')).toContain(
     'Removed team/example from web',
   )
+
   expect(state(manifest).scopes.web.packs).toEqual({})
   expect(state(lock).scopes.web.packs).toEqual({})
   expect(readFileSync(scoped, 'utf8')).not.toContain('Example to remove')

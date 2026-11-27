@@ -63,14 +63,18 @@ export function readMap<T>(
   validate: (value: unknown) => value is T,
 ): Record<string, T> {
   const info = lstatSync(path, { throwIfNoEntry: false })
+
   if (!info) return {}
   if (!info.isFile()) throw new Error(`${path} must be a regular file.`)
+
   let data: unknown
+
   try {
     data = JSON.parse(readFileSync(path, 'utf8'))
   } catch {
     throw new Error(`${path} is not valid JSON.`)
   }
+
   if (
     !record(data) ||
     data.schema !== 1 ||
@@ -79,12 +83,16 @@ export function readMap<T>(
   ) {
     throw new Error(`${path} must contain schema 1 and a ${key} object.`)
   }
+
   const pairs: [string, T][] = []
+
   for (const [name, item] of Object.entries(data[key])) {
     if (!skillName.test(name) || name.length > 64 || !validate(item))
       throw new Error(`Invalid skill entry "${name}" in ${path}.`)
+
     pairs.push([name, item])
   }
+
   return Object.fromEntries(pairs)
 }
 
@@ -158,6 +166,7 @@ function legacyInstallPath(value: unknown): value is InstallPath {
   const route = (path: unknown) =>
     statePath(path) ||
     (typeof path === 'string' && isAbsolute(path) && !/[\x00-\x1f]/.test(path))
+
   return (
     record(value) &&
     Object.keys(value).length === 2 &&

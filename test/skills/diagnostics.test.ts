@@ -20,21 +20,26 @@ test('default project installs use the covering set and report deliberate duplic
   const installed = run(cwd, 'skill', 'add', './review-check')
   expect(installed.code).toBe(0)
   expect(installed.stdout.trim().split('\n')).toHaveLength(3)
+
   for (const dir of ['.agents', '.claude', '.kiro']) {
     expect(
       existsSync(join(cwd, dir, 'skills', 'review-check', 'SKILL.md')),
     ).toBe(true)
   }
+
   const explicit = run(cwd, 'skill', 'add', './review-check', '--host', 'all')
   expect(explicit.code).toBe(0)
+
   expect(
     explicit.stdout
       .trim()
       .split('\n')
       .every((line) => line.startsWith('current:')),
   ).toBe(true)
+
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(0)
+
   expect(
     doctor.stdout
       .split('\n')
@@ -65,6 +70,7 @@ homeTest(
     expect(result.stdout).toContain(join('.kiro', 'skills'))
     const doctor = run(cwd, 'doctor', ...scope, '--json')
     expect(doctor.code).toBe(0)
+
     expect(JSON.parse(doctor.stdout)).toContainEqual(
       expect.objectContaining({
         ok: true,
@@ -81,9 +87,11 @@ test("project doctor checks duplicates against each skill's own selected hosts",
   const cwd = fixture()
   localSkill(cwd)
   expect(run(cwd, 'init').code).toBe(0)
+
   expect(
     run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
   ).toBe(0)
+
   const other = join(cwd, '.claude/skills/review-check')
   cpSync(join(cwd, '.agents/skills/review-check'), other, { recursive: true })
   expect(run(cwd, 'doctor').stdout).not.toContain('duplicate copies')
@@ -97,32 +105,40 @@ homeTest(
     const args = ['--scope', 'user', '--home', home]
     mkdirSync(join(home, '.atlas'))
     const manifest = join(home, '.atlas/atlas.json')
+
     const select = (hosts: string[]) =>
       writeFileSync(manifest, JSON.stringify({ schema: 1, hosts, packs: {} }))
+
     select(['cursor', 'muse', 'opencode', 'amp'])
+
     for (const path of [
       '.agents/skills/first',
       '.claude/skills/second',
       '.codex/skills/broken',
     ]) {
       mkdirSync(join(home, path), { recursive: true })
+
       writeFileSync(
         join(home, path, 'SKILL.md'),
         path.endsWith('broken') ? '# Missing frontmatter\n' : instructions,
       )
     }
+
     expect(run(cwd, 'sync', ...args).code).toBe(0)
     const sync = run(cwd, 'sync', ...args)
     expect(sync.code).toBe(0)
     expect(sync.stdout).toContain('Cursor: unsupported, skipped.')
     expect(sync.stdout).toContain('Muse Code: unsupported, skipped.')
+
     const warnings = () => {
       const result = run(cwd, 'doctor', ...args, '--json')
       expect(result.code).toBe(0)
+
       return JSON.parse(result.stdout).filter((item: { message: string }) =>
         /duplicate copies|Malformed skill metadata/.test(item.message),
       )
     }
+
     expect(warnings()).toEqual([
       {
         ok: true,
@@ -139,6 +155,7 @@ homeTest(
           'Cursor, Muse Code can read duplicate copies of skill "review-check" from ~/.agents/skills/first/SKILL.md, ~/.claude/skills/second/SKILL.md.',
       },
     ])
+
     select(['opencode', 'amp'])
     const exempt = join(home, '.claude/skills/malformed')
     mkdirSync(exempt)
@@ -156,6 +173,7 @@ test.skipIf(process.getuid?.() === 0)(
     mkdirSync(base, { recursive: true })
     const installed = join(localSkill(base), 'SKILL.md')
     chmodSync(installed, 0)
+
     try {
       const result = run(
         cwd,
@@ -165,15 +183,18 @@ test.skipIf(process.getuid?.() === 0)(
         '--host',
         'codex',
       )
+
       expect(result.code).toBe(1)
       expect(result.stderr).toContain('Cannot check unmanaged skill')
       expect(result.stderr).toMatch(/EACCES|Permission denied/)
+
       expect(existsSync(join(base, 'review-check/.atlas-skill.json'))).toBe(
         false,
       )
     } finally {
       chmodSync(installed, 0o644)
     }
+
     expect(readFileSync(installed, 'utf8')).toBe(instructions)
   },
 )

@@ -18,6 +18,7 @@ test('doctor requires an active Claude import and accepts a bridge in .claude', 
   const run = runner(cwd)
   expect(run('init').code).toBe(0)
   const bridge = join(cwd, 'CLAUDE.md')
+
   for (const text of [
     'Use `@AGENTS.md` in examples.\n',
     '```md\n@AGENTS.md\n```\n',
@@ -27,6 +28,7 @@ test('doctor requires an active Claude import and accepts a bridge in .claude', 
     writeFileSync(bridge, text)
     expect(run('doctor').stdout).toContain('FAIL CLAUDE.md:')
   }
+
   writeFileSync(bridge, '# Claude rules\n\nUse `examples`.\n\n@AGENTS.md\n')
   expect(run('doctor').code).toBe(0)
   rmSync(bridge)
@@ -42,11 +44,13 @@ test('doctor warns at both host size budgets based on file bytes', () => {
   expect(run('init').code).toBe(0)
   const target = join(cwd, 'AGENTS.md')
   const generated = readFileSync(target, 'utf8')
+
   writeFileSync(
     target,
     generated +
       'é'.repeat(Math.ceil((24500 - Buffer.byteLength(generated)) / 2)),
   )
+
   const smaller = run('doctor')
   expect(smaller.code).toBe(0)
   expect(smaller.stdout).toContain('24,000-byte')

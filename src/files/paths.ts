@@ -32,14 +32,18 @@ export function isUnresolvable(error: unknown): boolean {
 
 export function inside(root: string, path: string): boolean {
   const route = relative(root, path)
+
   return !isAbsolute(route) && route !== '..' && !route.startsWith(`..${sep}`)
 }
 
 // Resolve existing ancestors even when the target doesn't exist yet.
 export function physicalPath(path: string): string {
   const entry = lstatSync(path, { throwIfNoEntry: false })
+
   if (entry) return realpathSync(path)
+
   const parent = dirname(path)
+
   return parent === path
     ? path
     : join(physicalPath(parent), relative(parent, path))
@@ -50,12 +54,14 @@ export function tryPhysicalPath(path: string): string | undefined {
     return physicalPath(path)
   } catch (error) {
     if (isUnresolvable(error)) return undefined
+
     throw error
   }
 }
 
 export function pathValue(path: string, base?: string): PathValue {
   const written = base === undefined ? resolve(path) : resolve(base, path)
+
   return { written, resolved: physicalPath(written) }
 }
 
@@ -65,6 +71,7 @@ export function tryPathValue(
 ): PathValue | undefined {
   const written = base === undefined ? resolve(path) : resolve(base, path)
   const resolved = tryPhysicalPath(written)
+
   return resolved === undefined ? undefined : { written, resolved }
 }
 
@@ -97,10 +104,14 @@ export function anchorRoute(anchor: PathValue, path: string): string {
     return portable(relative(anchor.written, path))
   if (inside(anchor.resolved, path))
     return portable(relative(anchor.resolved, path))
+
   const shared = sharedPrefix(anchor.written, path)
+
   // A target on another drive shares nothing with the anchor and stays absolute, as before.
   if (shared === undefined) return path
+
   const base = tryPhysicalPath(shared) ?? shared
+
   return portable(relative(anchor.resolved, join(base, relative(shared, path))))
 }
 
@@ -113,6 +124,7 @@ export function sharedPrefix(
 ): string | undefined {
   for (let shared = anchor; ; shared = path.dirname(shared)) {
     const route = path.relative(shared, target)
+
     if (
       !path.isAbsolute(route) &&
       route !== '..' &&
@@ -126,6 +138,7 @@ export function sharedPrefix(
 // Whether a stored route leaves its anchor, after normalizing steps such as "./../x".
 export function leavesAnchor(route: string): boolean {
   const normalized = posix.normalize(route.split(sep).join('/'))
+
   return normalized === '..' || normalized.startsWith('../')
 }
 
@@ -141,7 +154,9 @@ export function anchorPath(anchor: PathValue, route: string): string {
 // Two spellings name the same place when their resolved forms match.
 export function samePlace(first: string, second: string): boolean {
   if (first === second) return true
+
   const resolved = tryPhysicalPath(first)
+
   return resolved !== undefined && resolved === tryPhysicalPath(second)
 }
 
@@ -153,6 +168,7 @@ export function displayPath(
   prefix = '',
 ): string {
   const base = [root.written, root.resolved].find((form) => inside(form, path))
+
   return base === undefined ? path : prefix + relative(base, path)
 }
 

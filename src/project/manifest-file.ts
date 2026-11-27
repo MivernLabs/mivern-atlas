@@ -18,14 +18,17 @@ export type ManifestLocation = { path: string; label: string }
 
 export function manifestLocation(context: ProjectContext): ManifestLocation {
   const legacy = join(context.directory, 'atlas.json')
+
   if (context.scope === 'project' && stat(legacy)) {
     if (stat(context.manifest)) {
       throw new Error(
         'Both atlas.json and .atlas/atlas.json exist. Reconcile the files and keep the selection in root atlas.json.',
       )
     }
+
     return { path: legacy, label: '.atlas/atlas.json' }
   }
+
   return { path: context.manifest, label: label(context, context.manifest) }
 }
 
@@ -34,8 +37,10 @@ export function rawManifest(
   location: ManifestLocation,
 ): Manifest {
   const raw = readOptional(destination(context, location.path))
+
   if (raw === undefined)
     throw new Error(`Missing ${location.label}. Run ${initCommand(context)}.`)
+
   return parseManifest(raw, location.label, context.scope)
 }
 

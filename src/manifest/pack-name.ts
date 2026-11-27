@@ -17,6 +17,7 @@ export function packRequest(request: string): {
   const at = request.lastIndexOf('@')
   const name = at < 0 ? request : request.slice(0, at)
   const version = at < 0 ? undefined : request.slice(at + 1)
+
   if (
     (!identifier.test(name) && !qualified.test(name)) ||
     (version !== undefined && !versionPattern.test(version))
@@ -25,5 +26,6 @@ export function packRequest(request: string): {
       `Invalid pack request "${request}". Use name, source/name, or append @MAJOR.MINOR.PATCH.`,
     )
   }
+
   return { name, version }
 }

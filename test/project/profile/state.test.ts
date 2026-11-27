@@ -13,6 +13,7 @@ import { personalProfileSupport, homesSupport } from '../../support/index.ts'
 
 const { fixture, homeFixture, runner, put, localSkill, json } =
   personalProfileSupport
+
 const { homeTest } = homesSupport
 
 homeTest.each([
@@ -65,9 +66,11 @@ homeTest(
     const initial = readFileSync(guidance)
     expect(initial.toString()).not.toContain('<!-- pack:')
     expect(run(['add', 'react']).code).toBe(0)
+
     expect(readFileSync(guidance, 'utf8')).toContain(
       '<!-- pack: react@1.0.0 -->',
     )
+
     expect(run(['remove', 'react', '--path', 'web']).code).toBe(2)
     expect(run(['remove', 'react']).code).toBe(0)
     expect(json(join(profile, 'atlas.json')).packs).toEqual({})
@@ -87,11 +90,13 @@ homeTest(
     put(join(other, 'atlas.json'), manifest)
     symlinkSync(other, join(home, '.atlas'), 'dir')
     const run = runner(cwd, home)
+
     for (const args of [['init'], ['source', 'add', 'mine', '.'], ['sync']]) {
       const result = run(args)
       expect(result.code).toBe(1)
       expect(result.stderr).toContain('.atlas must be a real directory')
     }
+
     expect(readFileSync(join(other, 'atlas.json'), 'utf8')).toBe(manifest)
     expect(readdirSync(other)).toEqual(['atlas.json'])
   },
@@ -107,18 +112,22 @@ homeTest(
     const ignore = join(home, '.atlas/.gitignore')
     const generated = readFileSync(ignore, 'utf8')
     const authored = Buffer.from([35, 32, 255, 13, 10])
+
     const withMissingRule = Buffer.concat([
       authored,
       Buffer.from(
         generated.replace('/skill-installs.json\n', '') + '/local-only',
       ),
     ])
+
     writeFileSync(ignore, withMissingRule)
     expect(run(['sync']).code).toBe(0)
+
     const expected = Buffer.concat([
       withMissingRule,
       Buffer.from('\n/skill-installs.json\n'),
     ])
+
     expect(readFileSync(ignore)).toEqual(expected)
     expect(run(['sync']).code).toBe(0)
     expect(readFileSync(ignore)).toEqual(expected)

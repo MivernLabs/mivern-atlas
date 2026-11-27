@@ -13,6 +13,7 @@ import { guidanceSupport, homesSupport } from '../../support/index.ts'
 
 const { fixture, homeFixture, runner, userGenerated, projectGenerated } =
   guidanceSupport
+
 const { homeTest, test } = homesSupport
 
 homeTest(
@@ -27,13 +28,17 @@ homeTest(
     const run = runner(cwd)
     expect(run('init', ...scope).code).toBe(0)
     const personal = join(rules, 'personal.md')
+
     expect(readFileSync(personal, 'utf8')).toBe(
       '# Personal rules\n<!-- Add instructions that apply to your work across projects. -->\n',
     )
+
     expect(existsSync(join(rules, 'project.md'))).toBe(false)
+
     expect(readFileSync(join(home, '.codex/AGENTS.md'), 'utf8')).toContain(
       `${userGenerated}\n`,
     )
+
     writeFileSync(personal, '# My personal work\n')
     expect(run('init', ...scope).code).toBe(0)
     expect(readFileSync(personal, 'utf8')).toBe('# My personal work\n')
@@ -47,6 +52,7 @@ test('init preflights all targets before publishing a rule scaffold or bridge', 
   mkdirSync(rules, { recursive: true })
   writeFileSync(join(cwd, 'AGENTS.md'), '<!-- atlas:end -->\n')
   expect(run('init').code).toBe(1)
+
   for (const path of [
     '.atlas/rules/project.md',
     'CLAUDE.md',
@@ -55,12 +61,16 @@ test('init preflights all targets before publishing a rule scaffold or bridge', 
   ]) {
     expect(existsSync(join(cwd, path))).toBe(false)
   }
+
   rmSync(join(cwd, 'AGENTS.md'))
   expect(run('init').code).toBe(0)
+
   expect(readFileSync(join(rules, 'project.md'), 'utf8')).toStartWith(
     '# Project rules\n',
   )
+
   expect(readFileSync(join(cwd, 'CLAUDE.md'), 'utf8')).toBe('@AGENTS.md\n')
+
   expect(readFileSync(join(cwd, 'AGENTS.md'), 'utf8')).toContain(
     `${projectGenerated}\n`,
   )
@@ -71,17 +81,22 @@ test('init preserves scaffold and bridge files created by another writer after p
   const rules = join(cwd, '.atlas/rules')
   const scaffold = join(rules, 'project.md')
   const bridge = join(cwd, 'CLAUDE.md')
+
   const project = createProject(cwd, 'project', undefined, () => {
     mkdirSync(rules, { recursive: true })
     writeFileSync(scaffold, '# Authored project rules\n')
     writeFileSync(bridge, '# Authored Claude guide\n\n@AGENTS.md\n')
   })
+
   await initProject(project)
   expect(readFileSync(scaffold, 'utf8')).toBe('# Authored project rules\n')
+
   expect(readFileSync(bridge, 'utf8')).toBe(
     '# Authored Claude guide\n\n@AGENTS.md\n',
   )
+
   expect(runner(cwd)('doctor').code).toBe(0)
+
   expect(readFileSync(join(cwd, 'AGENTS.md'), 'utf8')).toContain(
     '# Authored project rules\n',
   )
@@ -97,12 +112,16 @@ test('rejected init leaves an absent Atlas directory absent', () => {
 test('a concurrent invalid bridge makes init fail and asks the user to rerun', async () => {
   const cwd = fixture()
   const bridge = join(cwd, 'CLAUDE.md')
+
   const project = createProject(cwd, 'project', undefined, () => {
     writeFileSync(bridge, '# Authored Claude guide without the import\n')
   })
+
   await expect(initProject(project)).rejects.toThrow('Rerun atlas init')
+
   expect(readFileSync(bridge, 'utf8')).toBe(
     '# Authored Claude guide without the import\n',
   )
+
   expect(existsSync(join(cwd, 'AGENTS.md'))).toBe(false)
 })

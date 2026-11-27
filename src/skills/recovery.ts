@@ -52,15 +52,19 @@ export function planRecovery(
 ): Recovery[] {
   const user = scope === 'user'
   const recoveries: Recovery[] = []
+
   for (const record of transactionRecords(root)) {
     const id = basename(record, '.json')
+
     if (!transactionId.test(id))
       throw new Error(
         `Invalid skill transaction name ${record}. Inspect it before running Atlas.`,
       )
+
     const transaction = readTransaction(record)
     const route = decodeRoute(root, scope, transaction.name, transaction.route)
     const { staging, backup } = transactionPaths(root, scope, route, id)
+
     if (
       join(root.resolved, transaction.staging) !== staging ||
       join(root.resolved, transaction.backup) !== backup
@@ -69,15 +73,19 @@ export function planRecovery(
         `Unexpected paths in skill transaction ${record}. Inspect it before running Atlas.`,
       )
     }
+
     checkSkillRoute(root, scope, route)
     const stage = stageRoute(route, staging)
     destinations.add(stage.requested, stage.destination)
+
     skillDestination(root, scope, stage, [
       'staged/SKILL.md',
       'previous/SKILL.md',
     ])
+
     const entry = { record, transaction, route, staging }
     const recovery = inspectTransaction(entry, user)
+
     if (
       recovery.backup &&
       recoveries.some(
@@ -89,8 +97,10 @@ export function planRecovery(
         `Multiple interrupted backups exist for ${route.destination}. Restore the intended copy before running Atlas.`,
       )
     }
+
     recoveries.push(recovery)
   }
+
   return recoveries
 }
 
@@ -101,8 +111,10 @@ export function recoveryMessage(
   if (transaction.adoption) {
     return `${dryRun ? 'Would verify' : 'Verified'} interrupted skill adoption at ${route.destination}. Rerun atlas skill add if the selection was not saved.`
   }
+
   if (published)
     return `${dryRun ? 'Would recover' : 'Recovered'} recorded skill publication at ${route.destination}.`
+
   return backup
     ? `${dryRun ? 'Would restore' : 'Restored'} interrupted skill backup to ${route.destination}.`
     : `${dryRun ? 'Would clean' : 'Cleaned'} recorded skill staging at ${staging}.`
@@ -111,17 +123,23 @@ export function recoveryMessage(
 export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
   const { record, transaction, staging, route } = entry
   const { destination } = route
+
   const fail = () =>
     new Error(
       `Unexpected or modified content in skill transaction ${record}. Inspect ${staging} and ${destination} for manual recovery.`,
     )
+
   if (transaction.adoption) {
     if (stat(staging)) throw fail()
+
     const { tree, source, sha256, revision } = transaction.adoption
+
     if (matchesTree(destination, tree)) return entry
     if (fileIdentity(destination) !== tree[0]?.identity) throw fail()
+
     const ownership = readBytes(join(destination, marker))
     const actual = snapshot(destination).filter(({ path }) => path !== marker)
+
     if (
       !ownership?.equals(
         Buffer.from(markerText({ source, revision, sha256 })),
@@ -129,27 +147,35 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
       JSON.stringify(actual) !== JSON.stringify(tree)
     )
       throw fail()
+
     return { ...entry, adopted: true }
   }
 
   const { publication, previous, identity } = transaction
+
   const published =
     publication !== undefined && matchesTree(destination, publication.tree)
+
   if (
     publication &&
     fileIdentity(destination) === publication.tree[0]?.identity &&
     !published
   )
     throw fail()
+
   if (!stat(staging)) {
     if (publication && !transaction.cleaning) throw fail()
+
     return { ...entry, published }
   }
+
   if (!stat(staging)?.isDirectory() || fileIdentity(staging) !== identity)
     throw fail()
+
   const staged = join(staging, 'staged')
   const backup = join(staging, 'previous')
   const children = readdirSync(staging)
+
   if (children.some((name) => name !== 'staged' && name !== 'previous'))
     throw fail()
   if (
@@ -169,10 +195,13 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
       : previous && children.length === 0)
   )
     throw fail()
+
   if (children.includes('previous') && !published) {
     if (stat(destination) || !children.includes('staged')) throw fail()
+
     return { ...entry, backup, published }
   }
+
   if (
     !published &&
     children.includes('staged') &&
@@ -182,6 +211,7 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
     throw fail()
   if (published && !verifiedCopy(destination, publication.sha256, user))
     throw fail()
+
   return { ...entry, published }
 }
 
@@ -192,29 +222,37 @@ export function cleanTransaction(
 ): void {
   writePath(root, entry.staging, false)
   checkJournal(root, entry)
+
   const verified = inspectTransaction(
     { ...entry, backup: undefined, published: undefined, adopted: undefined },
     scope === 'user',
   )
+
   const { staging, transaction, route } = verified
+
   if (verified.backup) {
     checkSkillRoute(root, scope, route)
+
     if (stat(route.destination))
       throw new Error(
         `${route.destination} appeared during skill recovery. Rerun the command.`,
       )
+
     renameDirectoryNoReplace(verified.backup, route.destination)
   }
+
   if (stat(staging)) {
     transaction.cleaning = true
     replaceFile(entry.record, JSON.stringify(transaction) + '\n')
     const staged = join(staging, 'staged')
     const backup = join(staging, 'previous')
+
     if (fileIdentity(staging) !== transaction.identity) {
       throw new Error(
         `Skill staging directory ${staging} changed. Inspect it for manual recovery.`,
       )
     }
+
     if (stat(staged))
       removeTree(
         staged,
@@ -224,8 +262,10 @@ export function cleanTransaction(
       )
     if (verified.published && stat(backup))
       removeTree(backup, transaction.previous!)
+
     rmdirSync(staging)
   }
+
   if (!verified.published && !verified.adopted) removeJournal(root, entry)
 }
 
@@ -237,6 +277,7 @@ export function recoverSkills(
   return recoveries.map((entry) => {
     checkSkillRoute(root, scope, entry.route)
     cleanTransaction(root, scope, entry)
+
     return recoveryMessage(entry, false)
   })
 }

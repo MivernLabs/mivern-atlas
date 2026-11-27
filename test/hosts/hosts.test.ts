@@ -12,20 +12,25 @@ test('uses the fewest skill directories and prefers shared directories', () => {
     '.claude/skills',
     '.kiro/skills',
   ])
+
   expect(coverSkillDirs(['codex', 'claude'], 'project')).toEqual([
     '.agents/skills',
     '.claude/skills',
   ])
+
   expect(coverSkillDirs(['claude', 'opencode'], 'project')).toEqual([
     '.claude/skills',
   ])
+
   expect(coverSkillDirs(['opencode', 'amp'], 'user')).toEqual([
     '.agents/skills',
   ])
+
   expect(coverSkillDirs(['antigravity', 'gemini'], 'user')).toEqual([
     '.agents/skills',
     '.gemini/config/skills',
   ])
+
   expect(coverSkillDirs([], 'user')).toEqual([])
 })
 
@@ -39,6 +44,7 @@ homeTest(
     mkdirSync(join(home, '.claude'))
     mkdirSync(join(home, '.gemini')) // This alone detects neither Gemini CLI nor Antigravity.
     const cli = join(import.meta.dir, '../../src/main.ts')
+
     const list = (scope: string) =>
       Bun.spawnSync(
         [
@@ -56,10 +62,12 @@ homeTest(
           env: { ...process.env, PATH: bin, CODEX_HOME: '' },
         },
       )
+
     const user = list('user')
     expect(user.exitCode).toBe(0)
     expect(user.stderr.toString()).toBe('')
     const items = JSON.parse(user.stdout.toString())
+
     expect(items.map(({ id }: { id: string }) => id)).toEqual([
       'codex',
       'claude',
@@ -78,6 +86,7 @@ homeTest(
       'cline',
       'muse',
     ])
+
     expect(
       items.filter(({ detected }: { detected: boolean }) => detected),
     ).toEqual([
@@ -92,6 +101,7 @@ homeTest(
         skillDirectory: '.claude/skills',
       }),
     ])
+
     expect(items).toContainEqual(
       expect.objectContaining({
         id: 'cursor',
@@ -103,8 +113,10 @@ homeTest(
         docs: expect.arrayContaining([expect.stringMatching(/^https:\/\//)]),
       }),
     )
+
     const project = list('project')
     expect(project.exitCode).toBe(0)
+
     expect(JSON.parse(project.stdout.toString())).toContainEqual(
       expect.objectContaining({
         id: 'kiro',
@@ -122,6 +134,7 @@ homeTest(
     const home = homeDirectory('atlas-host-detection-')
     const bin = join(home, 'bin')
     const cli = join(import.meta.dir, '../../src/main.ts')
+
     const detect = () => {
       const result = Bun.spawnSync(
         [
@@ -139,20 +152,25 @@ homeTest(
           env: { ...process.env, PATH: bin, CODEX_HOME: '', COPILOT_HOME: '' },
         },
       )
+
       expect(result.exitCode).toBe(0)
+
       return JSON.parse(result.stdout.toString())
         .filter((item: { detected: boolean }) => item.detected)
         .map((item: { id: string }) => item.id)
     }
+
     mkdirSync(bin)
     mkdirSync(join(home, '.gemini/antigravity-cli'), { recursive: true })
     expect(detect()).toEqual(['antigravity'])
+
     for (const executable of ['devin-desktop', 'windsurf']) {
       const path = join(bin, executable)
       writeFileSync(path, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
       expect(detect()).toEqual(['antigravity', 'devin'])
       rmSync(path)
     }
+
     mkdirSync(join(home, '.codeium/windsurf'), { recursive: true })
     expect(detect()).toEqual(['antigravity', 'devin'])
   },

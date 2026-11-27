@@ -16,31 +16,41 @@ homeTest(
     const args = ['--scope', 'user', '--home', home]
     mkdirSync(codex)
     const config = join(codex, 'config.toml')
+
     const before =
       '# Settings\r\n[profiles.review]\r\nproject_doc_max_bytes = 2048\r\n'
+
     writeFileSync(config, before)
     expect(run('init', ...args).code).toBe(0)
     expect(existsSync(join(codex, 'AGENTS.md'))).toBe(true)
+
     expect(readFileSync(config, 'utf8')).toBe(
       'project_doc_max_bytes = 65536\r\n' + before,
     )
+
     writeFileSync(config, '"project_doc_max_bytes" = 32_768\r\n' + before)
     const preview = run('sync', ...args, '--dry-run')
     expect(preview.code).toBe(0)
     expect(preview.stdout).not.toContain('Would set')
     expect(run('sync', ...args).code).toBe(0)
+
     expect(readFileSync(config, 'utf8')).toBe(
       '"project_doc_max_bytes" = 32_768\r\n' + before,
     )
+
     const doctor = run('doctor', ...args)
     expect(doctor.code).toBe(0)
+
     expect(doctor.stdout).toContain(
       'WARN ~/custom-codex/config.toml: project_doc_max_bytes is 32768',
     )
+
     writeFileSync(config, before)
+
     expect(run('sync', ...args, '--dry-run').stdout).toContain(
       'Would set project_doc_max_bytes = 65536',
     )
+
     expect(readFileSync(config, 'utf8')).toBe(before)
   },
 )
@@ -62,16 +72,21 @@ homeTest(
     expect(refused.stderr).toContain('~/.codex/config.toml is not valid UTF-8')
     expect(readFileSync(config)).toEqual(invalid)
     expect(existsSync(join(home, '.codex/AGENTS.md'))).toBe(false)
+
     const authored =
       '# Café\r\n[profiles.review]\r\nproject_doc_max_bytes = 65536.0\r\n'
+
     writeFileSync(config, '\uFEFF' + authored)
     expect(run('sync', ...scope).code).toBe(0)
+
     expect(readFileSync(config, 'utf8')).toBe(
       '\uFEFFproject_doc_max_bytes = 65536\r\n' + authored,
     )
+
     const valid = run('doctor', ...scope)
     expect(valid.code).toBe(0)
     expect(valid.stdout).toContain('OK ~/.codex/config.toml')
+
     for (const value of ['"65536"', '65536.0', '6.5536e4', '65536.5']) {
       const invalid = `project_doc_max_bytes = ${value}\n`
       writeFileSync(config, invalid)
@@ -79,6 +94,7 @@ homeTest(
       expect(readFileSync(config, 'utf8')).toBe(invalid)
       const doctor = run('doctor', ...scope)
       expect(doctor.code).toBe(0)
+
       expect(doctor.stdout).toContain(
         'WARN ~/.codex/config.toml: project_doc_max_bytes must be a nonnegative integer.',
       )

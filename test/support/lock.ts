@@ -12,6 +12,7 @@ export function failure(action: () => unknown) {
   } catch (error) {
     return (error as Error).message
   }
+
   throw new Error('Expected the call to throw.')
 }
 
@@ -23,6 +24,7 @@ export function removeFixtures(): void {
 export function workspace() {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-lock-')))
   directories.push(directory)
+
   return directory
 }
 

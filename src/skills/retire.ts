@@ -47,20 +47,24 @@ export function checkObsolete(
 ): boolean {
   try {
     const installed = ownershipAt(target, home !== undefined)
+
     if (
       !installed?.source ||
       installed.revision !== pin.revision ||
       installed.sha256 !== pin.sha256
     )
       return false
+
     const source =
       home === undefined
         ? installed.source
         : personalSkillSource(home, installed.source)
+
     const legacyCatalog =
       home &&
       options.catalogRoot &&
       personalSkillSource(home, installed.source, options.catalogRoot)
+
     return (
       (source === pin.source ||
         legacyCatalog === pin.source ||
@@ -75,6 +79,7 @@ export function checkObsolete(
     )
   } catch (error) {
     if (error instanceof SyntaxError) return false
+
     throw error
   }
 }
@@ -100,18 +105,22 @@ function obsoleteRouteAvailable(
       (error as NodeJS.ErrnoException).code === 'ENOTDIR'
     )
       return false
+
     throw error
   }
 }
 
 export function publicationCandidate(recovery: Recovery) {
   const publication = recovery.published && recovery.transaction.publication
+
   if (!publication) return
+
   const route = {
     ...recovery.route,
     adopted: publication.adopted,
     identity: publication.tree[0]!.identity,
   }
+
   return { route, pin: publication }
 }
 
@@ -128,10 +137,12 @@ export function planRetirement(options: {
 }): ObsoleteCopy | undefined {
   const { root, scope, route, pin, destinations, machineHosts, backup } =
     options
+
   if (machineHosts && !hostUsesRoute(root, route, machineHosts)) {
     // Copies for other machines confer no cleanup authority here.
     if (stat(route.destination))
       destinations.add(route.requested, route.destination)
+
     return {
       ...route,
       removable: false,
@@ -139,14 +150,19 @@ export function planRetirement(options: {
       skip: 'no selected host on this machine uses it',
     }
   }
+
   if (!obsoleteRouteAvailable(root, scope, route)) {
     return { ...route, removable: false, skip: 'its recorded route changed' }
   }
+
   destinations.add(route.requested, route.destination)
   const existing = backup ?? route.destination
+
   if (!stat(existing)) return
+
   const sameDirectory =
     route.identity !== undefined && route.identity === fileIdentity(existing)
+
   if (route.adopted)
     return {
       ...route,
@@ -163,6 +179,7 @@ export function planRetirement(options: {
       scope === 'user' ? root : undefined,
       options,
     ) === true
+
   return { ...route, removable, pin }
 }
 
@@ -171,6 +188,7 @@ export function obsoleteMessage(copy: ObsoleteCopy, dryRun: boolean): string {
     return `Left recorded skill copy at ${copy.destination} because ${copy.skip}.`
   if (!copy.removable)
     return `Left obsolete skill copy at ${copy.destination} because it has local edits or its ownership could not be verified.`
+
   return dryRun
     ? `Would remove obsolete skill copy ${copy.destination}`
     : `Removed obsolete skill copy at ${copy.destination}.`
@@ -185,10 +203,14 @@ export function removeObsolete(
   >,
 ): string[] {
   for (const item of plan.items) checkSkillRoute(root, scope, item)
+
   return plan.obsolete.flatMap((copy) => {
     if (copy.skip) return [obsoleteMessage(copy, false)]
+
     checkSkillRoute(root, scope, copy)
+
     if (!stat(copy.destination)) return []
+
     const removable =
       copy.removable &&
       copy.identity === fileIdentity(copy.destination) &&
@@ -198,9 +220,11 @@ export function removeObsolete(
         scope === 'user' ? root : undefined,
         plan,
       ) === true
+
     if (removable) {
       checkSkillRoute(root, scope, copy)
       const tree = snapshot(copy.destination)
+
       if (
         !matchesTree(copy.destination, tree) ||
         !checkObsolete(
@@ -212,8 +236,10 @@ export function removeObsolete(
       ) {
         return [obsoleteMessage({ ...copy, removable: false }, false)]
       }
+
       removeTree(copy.destination, tree)
     }
+
     return [obsoleteMessage({ ...copy, removable }, false)]
   })
 }

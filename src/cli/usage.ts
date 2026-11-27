@@ -66,8 +66,10 @@ export type Command = (typeof commands)[number]
 
 export function printHelp(command?: Command): void {
   console.log(`Mivern Atlas ${version} — versioned agent guidance\n`)
+
   if (command) {
     console.log(`Usage: atlas ${command.usage}\n\n${command.description}`)
+
     if (command.name === 'add')
       console.log(
         '\nExamples:\n  atlas add react@1.0.0\n  atlas add rails --path control-plane\n  atlas add team/review\n  atlas add ./packs/react/1.0.0.json',
@@ -80,8 +82,10 @@ export function printHelp(command?: Command): void {
       console.log(
         '\nOptions: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to detected hosts. Run atlas hosts for supported IDs. Use --name for a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude',
       )
+
     return
   }
+
   console.log('Usage: atlas <command> [options]\n')
   for (const item of commands)
     console.log(`  ${item.usage.padEnd(17)} ${item.description}`)
@@ -92,5 +96,6 @@ export function usageError(message: string, command?: Command): undefined {
   console.error(
     `atlas ${version}: ${message} Run atlas${command ? ` ${command.name}` : ''} --help for usage.`,
   )
+
   process.exitCode = 2
 }

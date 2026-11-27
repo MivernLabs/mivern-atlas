@@ -22,6 +22,7 @@ test('a CODEX_HOME spelled through a linked home but resolving outside it is ign
   const outside = directory('atlas-outside-')
   profile(link, ['codex'])
   symlinkSync(outside, join(real, 'escape'), 'dir')
+
   for (const configured of [join(link, 'escape'), 'escape']) {
     const run = runner(cwd, { CODEX_HOME: configured })
     const synced = run('sync', '--scope', 'user', '--home', link)
@@ -29,10 +30,13 @@ test('a CODEX_HOME spelled through a linked home but resolving outside it is ign
     expect(synced.code).toBe(0)
     expect(existsSync(join(outside, 'AGENTS.md'))).toBe(false)
     expect(existsSync(join(outside, 'config.toml'))).toBe(false)
+
     expect(readFileSync(join(real, '.codex/AGENTS.md'), 'utf8')).toContain(
       '<!-- atlas:begin',
     )
+
     const hosts = run('hosts', '--scope', 'user', '--home', link, '--json')
+
     expect(JSON.parse(hosts.stdout)).toContainEqual(
       expect.objectContaining({
         id: 'codex',
@@ -48,6 +52,7 @@ test('a host home through a link inside a linked home cannot reach a reserved .a
   profile(link, ['codex', 'copilot'])
   mkdirSync(join(real, '.agents'))
   symlinkSync('.agents', join(real, 'linked'), 'dir')
+
   for (const env of [
     { COPILOT_HOME: 'linked' },
     { CODEX_HOME: join(link, 'linked') },
@@ -64,6 +69,7 @@ test('a host home through a link inside a linked home cannot reach a reserved .a
   mkdirSync(join(real, 'dotfiles/agents'), { recursive: true })
   symlinkSync('dotfiles/agents', join(real, '.agents'), 'dir')
   symlinkSync('dotfiles/agents', join(real, 'alias'), 'dir')
+
   for (const env of [
     { COPILOT_HOME: 'dotfiles/agents' },
     { COPILOT_HOME: join(link, 'alias') },
@@ -73,9 +79,11 @@ test('a host home through a link inside a linked home cannot reach a reserved .a
     expect(refused.code).toBe(1)
     expect(refused.stderr).toContain('Refusing reserved destination')
   }
+
   expect(
     existsSync(join(real, 'dotfiles/agents/copilot-instructions.md')),
   ).toBe(false)
+
   expect(existsSync(join(real, 'dotfiles/agents/AGENTS.md'))).toBe(false)
 })
 
@@ -86,35 +94,46 @@ test('a dangling or looping host home outside an explicit home is ignored with a
   profile(link, ['codex', 'copilot'])
   symlinkSync(join(outside, 'missing'), join(outside, 'dangling'))
   symlinkSync('loop', join(outside, 'loop'))
+
   for (const target of ['dangling', 'loop']) {
     const configured = join(outside, target)
+
     const run = runner(cwd, {
       CODEX_HOME: configured,
       COPILOT_HOME: configured,
     })
+
     const synced = run('sync', '--scope', 'user', '--home', link)
     expect(synced.stderr).toBe('')
     expect(synced.code).toBe(0)
+
     expect(synced.stdout).toContain(
       `Ignored CODEX_HOME ${configured} because it cannot be resolved and is outside the selected home.`,
     )
+
     expect(synced.stdout).toContain(`Ignored COPILOT_HOME ${configured}`)
+
     expect(readFileSync(join(real, '.codex/AGENTS.md'), 'utf8')).toContain(
       '<!-- atlas:begin',
     )
+
     expect(
       readFileSync(join(real, '.copilot/copilot-instructions.md'), 'utf8'),
     ).toContain('<!-- atlas:begin')
+
     const hosts = run('hosts', '--scope', 'user', '--home', link, '--json')
     expect(hosts.code).toBe(0)
+
     expect(JSON.parse(hosts.stdout)).toContainEqual(
       expect.objectContaining({
         id: 'codex',
         instructionFile: join(link, '.codex/AGENTS.md'),
       }),
     )
+
     const doctor = run('doctor', '--scope', 'user', '--home', link, '--json')
     expect(doctor.code).toBe(0)
+
     expect(JSON.parse(doctor.stdout)).toContainEqual(
       expect.objectContaining({
         level: 'warn',
@@ -127,6 +146,7 @@ test('a dangling or looping host home outside an explicit home is ignored with a
   symlinkSync('missing', join(real, 'dangling'))
   symlinkSync('inside-loop', join(real, 'inside-loop'))
   skill(cwd)
+
   const stops = (args: string[]) => {
     for (const [value, code] of [
       ['dangling', 'ENOENT'],
@@ -140,19 +160,23 @@ test('a dangling or looping host home outside an explicit home is ignored with a
           '--home',
           link,
         )
+
         expect(refused.code).toBe(1)
         expect(refused.stdout + refused.stderr).toContain(code)
       }
     }
   }
+
   stops(['sync'])
   stops(['doctor'])
+
   // skill add looks at the host homes when the profile does not list its hosts
   // and no default host folder already shows the host.
   writeFileSync(
     join(real, '.atlas/atlas.json'),
     JSON.stringify({ schema: 1, packs: {} }),
   )
+
   for (const folder of ['.codex', '.copilot'])
     rmSync(join(real, folder), { recursive: true, force: true })
   stops(['skill', 'add', './review-check'])
@@ -171,9 +195,11 @@ test('a host home spelled through the real path of a linked home is used', () =>
   expect(added.stdout).toContain('install:')
   profile(link, ['codex'])
   expect(run('sync', ...scope).code).toBe(0)
+
   expect(readFileSync(join(codex, 'AGENTS.md'), 'utf8')).toContain(
     '<!-- atlas:begin',
   )
+
   expect(existsSync(join(real, '.codex/AGENTS.md'))).toBe(false)
 })
 
@@ -186,20 +212,24 @@ test.skipIf(root)(
     mkdirSync(join(locked, 'copilot'))
     profile(home, ['codex'])
     chmodSync(locked, 0)
+
     try {
       const run = runner(cwd, {
         COPILOT_HOME: join(locked, 'copilot'),
         CODEX_HOME: join(locked, 'codex'),
       })
+
       for (const args of [['sync', '--dry-run'], ['sync'], ['doctor']]) {
         const result = run(...args, '--scope', 'user', '--home', home)
         expect(result.stderr).toBe('')
         expect(result.code).toBe(0)
         expect(result.stdout).not.toContain('COPILOT_HOME')
+
         expect(result.stdout).toContain(
           `Ignored CODEX_HOME ${join(locked, 'codex')} because it cannot be resolved and is outside the selected home.`,
         )
       }
+
       expect(readFileSync(join(home, '.codex/AGENTS.md'), 'utf8')).toContain(
         '<!-- atlas:begin',
       )
@@ -220,9 +250,11 @@ test('ignored host home warnings name only selected or detected hosts, with or w
   mkdirSync(join(home, '.codex'))
   const doctor = run('doctor', ...scope, '--json')
   expect(doctor.code).toBe(0)
+
   const messages = JSON.parse(doctor.stdout)
     .map((item: { message: string }) => item.message)
     .join('\n')
+
   expect(messages).toContain('Ignored CODEX_HOME')
   expect(messages).not.toContain('COPILOT_HOME')
   const preview = run('sync', ...scope, '--dry-run')

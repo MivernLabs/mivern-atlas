@@ -16,6 +16,7 @@ export function checkUserHosts(
   hosts: RegisteredHost[],
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
+
   if (hosts.length === 0)
     diagnostics.push(
       diagnostic(
@@ -24,6 +25,7 @@ export function checkUserHosts(
         'No user guidance hosts selected. Run atlas hosts --scope user to inspect detection or set hosts in the manifest.',
       ),
     )
+
   for (const host of hosts) {
     if (!host.userInstruction)
       diagnostics.push(
@@ -34,14 +36,18 @@ export function checkUserHosts(
         ),
       )
   }
+
   diagnostics.push(
     ...projectHostWarnings(context, hosts).map((message) =>
       diagnostic('warn', 'hosts', message),
     ),
   )
+
   const path = codexPath(context, hosts)
+
   if (path !== undefined) {
     const file = label(context, path)
+
     try {
       const config = codexConfig(
         readBytes(
@@ -49,6 +55,7 @@ export function checkUserHosts(
         ),
         file,
       )
+
       if (config.invalid)
         diagnostics.push(
           diagnostic(
@@ -85,5 +92,6 @@ export function checkUserHosts(
       diagnostics.push(diagnostic('fail', file, errorMessage(error)))
     }
   }
+
   return diagnostics
 }

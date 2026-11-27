@@ -93,20 +93,25 @@ export function layout(files: { manifest: string; skills?: boolean }) {
   const written = join(base, 'links/deeper/x/catalog')
   const resolved = join(base, 'real/x/catalog')
   put(join(written, 'habits/1.0.0.md'), '# Written habits\n')
+
   put(
     join(resolved, 'notes/1.0.0.json'),
     '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"}]}',
   )
+
   put(
     join(resolved, 'notes/skills/notes-check/SKILL.md'),
     '---\nname: notes-check\ndescription: Notes fixture.\n---\n\nBody.\n',
   )
+
   const state = join(real, '.atlas')
   put(join(state, 'atlas.json'), files.manifest)
+
   if (files.skills) {
     put(join(state, 'atlas.skills.json'), main.skills)
     put(join(state, 'atlas.skills.lock.json'), main.skillLock)
   }
+
   return {
     base,
     real,
@@ -130,6 +135,7 @@ export function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
         ...env,
       },
     })
+
     return {
       code: result.exitCode,
       stdout: result.stdout.toString(),
@@ -238,40 +244,51 @@ export function layout5(manifest: string, skills?: string, lock?: string) {
   mkdirSync(join(real, '.codex'), { recursive: true })
   mkdirSync(dirname(link), { recursive: true })
   symlinkSync(real, link, 'dir')
+
   put(
     join(base, 'links/deeper/x/catalog/habits/1.0.0.md'),
     '# Written habits\n',
   )
+
   put(
     join(base, 'real/x/catalog/notes/1.0.0.json'),
     '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"},{"kind":"skill","path":"skills/notes-extra"}]}',
   )
+
   put(
     join(base, 'real/x/catalog/notes/skills/notes-check/SKILL.md'),
     '---\nname: notes-check\ndescription: Notes fixture.\n---\n\nBody.\n',
   )
+
   put(
     join(base, 'real/x/catalog/notes/skills/notes-extra/SKILL.md'),
     '---\nname: notes-extra\ndescription: Extra fixture.\n---\n\nBody.\n',
   )
+
   put(join(base, 'links/deeper/y/catalog/rules/1.0.0.md'), '# Written rules\n')
+
   put(
     join(base, 'real/y/catalog/tools/1.0.0.json'),
     '{"schema":1,"name":"tools","version":"1.0.0","resources":[{"kind":"skill","path":"skills/tools-check"}]}',
   )
+
   put(
     join(base, 'real/y/catalog/tools/skills/tools-check/SKILL.md'),
     '---\nname: tools-check\ndescription: Tools fixture.\n---\n\nBody.\n',
   )
+
   put(
     join(base, 'links/deeper/x/direct/plans/1.0.0.json'),
     '{"schema":1,"name":"plans","version":"1.0.0","resources":[{"kind":"instructions","path":"one.md"}]}',
   )
+
   put(join(base, 'links/deeper/x/direct/plans/one.md'), '# Plans one\n')
   const state = join(real, '.atlas')
   put(join(state, 'atlas.json'), manifest)
+
   if (skills) put(join(state, 'atlas.skills.json'), skills)
   if (lock) put(join(state, 'atlas.skills.lock.json'), lock)
+
   return { base, real, link, state, scope: ['--scope', 'user', '--home', link] }
 }
 

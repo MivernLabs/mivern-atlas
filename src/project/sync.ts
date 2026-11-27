@@ -33,11 +33,13 @@ export async function reconcileProject(
 ): Promise<string> {
   const { offline, dryRun, remove } = options
   validateState(context)
+
   const noProfile = () =>
     [
       'No personal guidance profile. Run atlas init --scope user.',
       ...unsupported(context, targetHosts(context, { schema: 1, packs: {} })),
     ].join('\n')
+
   if (context.scope === 'user' && !hasDirectory(context) && !remove)
     return noProfile()
 
@@ -47,11 +49,13 @@ export async function reconcileProject(
     context.homeOverride,
     offline,
   )
+
   const operation = async () => {
     const destinations = new DestinationPlan(context.root)
     const location = manifestLocation(context)
     let guidance: string
     let applyGuidance: (() => void) | undefined
+
     if (context.scope === 'user' && !stat(location.path) && !remove) {
       guidance = noProfile()
       applyGuidance = planStateIgnore(context.root, true)
@@ -61,50 +65,68 @@ export async function reconcileProject(
         remove !== undefined ||
         (context.scope === 'user' &&
           hasAbsoluteSources(rawManifest(context, location)))
+
       const manifest = writes
         ? manifestForWrite(context, location)
         : readManifest(context, location)
+
       const lock = readLock(context)
       let status: string
       let retiredPack: LockedPack | undefined
+
       if (remove) {
         const { name, folder } = remove
+
         const packs =
           folder === undefined
             ? manifest.packs
             : manifest.scopes?.[folder]?.packs
+
         const label = folder === undefined ? '' : ` from ${folder}`
+
         if (!packs || !Object.hasOwn(packs, name))
           throw new Error(`Pack "${name}" is not selected${label}.`)
+
         delete packs[name]
+
         const locked =
           folder === undefined ? lock?.packs : lock?.scopes?.[folder]?.packs
+
         if (locked && Object.hasOwn(locked, name)) retiredPack = locked[name]
+
         status = `Removed ${name}${label} and synced guidance.`
       } else {
         status = dryRun
           ? 'Would sync guidance from pinned packs.'
           : 'Synced guidance from pinned packs.'
       }
+
       const resolved = await resolveSelections(context, manifest, lock, {
         offline,
       })
+
       const plan = writePlan(context, location, manifest, resolved, {
         dryRun,
         destinations,
         writeManifest: remove !== undefined,
         retiredPack,
       })
+
       if (!plan.changed) status = 'Guidance is up to date.'
+
       applyGuidance = () => plan.apply(context.beforeGuidanceRename)
       guidance = [status, ...plan.messages].join('\n')
     }
+
     const preparedSkills = skills.validate(destinations)
+
     if (dryRun)
       return [guidance, skills.preview(preparedSkills)]
         .filter(Boolean)
         .join('\n')
+
     applyGuidance?.()
+
     return [guidance, skills.apply(preparedSkills)].filter(Boolean).join('\n')
   }
 

@@ -51,7 +51,9 @@ function writeJson(
       .sort()
       .map((name) => [name, items[name]]),
   )
+
   const next = JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + '\n'
+
   if (readOptional(path) !== next) replaceFile(path, next, beforeRename)
 }
 
@@ -74,47 +76,62 @@ export class SkillState {
 
   read(): State {
     this.#validatePaths()
+
     const manifest = writePath(
       this.#root,
       this.#manifest,
       this.#scope === 'user',
     )
+
     const lock = writePath(this.#root, this.#lock, this.#scope === 'user')
+
     if (manifest === lock)
       throw new Error(
         `The skill manifest and lock resolve to the same file at ${manifest}.`,
       )
+
     const selections = readMap(manifest, 'skills', selection)
+
     const pins = readMap(lock, 'skills', (value): value is SkillPin =>
       pin(value, this.#scope === 'user'),
     )
+
     const routes = readMap(
       this.#routes,
       'skills',
       (value): value is InstallPath[] =>
         Array.isArray(value) && value.every(installPath),
     )
+
     const user = this.#scope === 'user'
     let legacyRoutes = false
     let foreignRoutes = 0
+
     for (const [name, pin] of Object.entries(pins)) {
       const portable = pin.paths?.flatMap(
         ({ requested, destination, ...receipt }) => {
           if (user || Object.keys(receipt).length > 0) legacyRoutes = true
+
           const route = {
             requested: this.#localRoute(requested),
             destination: this.#localRoute(destination, true),
           }
+
           if (installPath(route)) return [route]
+
           foreignRoutes++
+
           return []
         },
       )
+
       const local = Object.hasOwn(routes, name) ? routes[name]! : undefined
+
       if (!local) {
         pin.paths = portable
         continue
       }
+
       pin.paths = [
         ...local,
         ...(portable ?? []).filter(
@@ -127,6 +144,7 @@ export class SkillState {
         ),
       ]
     }
+
     return { selections, pins, legacyRoutes, foreignRoutes }
   }
 
@@ -135,10 +153,12 @@ export class SkillState {
   // names a host folder. A destination names the place Atlas wrote, so it is resolved.
   #localRoute(path: string, destination = false) {
     if (!isAbsolute(path)) return path
+
     const route = anchorRoute(
       this.#root,
       destination ? (tryPhysicalPath(path) ?? path) : path,
     )
+
     return statePath(route) ? route : undefined
   }
 
@@ -158,6 +178,7 @@ export class SkillState {
     this.#validatePaths()
     mkdirSync(this.#directory, { recursive: true, mode: 0o700 })
     const lock = this.writeLock
+
     try {
       mkdirSync(lock)
     } catch (error) {
@@ -166,9 +187,12 @@ export class SkillState {
           'Atlas has a skill write lock. If the install was interrupted, confirm no Atlas process is writing before removing .atlas/.skill-write-lock.',
         )
       }
+
       throw error
     }
+
     const identity = fileIdentity(lock)
+
     try {
       return await action()
     } finally {
@@ -184,19 +208,24 @@ export class SkillState {
     this.#validatePaths()
     const user = this.#scope === 'user'
     const lock = writePath(this.#root, this.#lock, user)
+
     const local = Object.fromEntries(
       Object.entries(pins).flatMap(([name, { paths }]) =>
         paths === undefined ? [] : [[name, paths]],
       ),
     )
+
     if (Object.keys(local).length > 0)
       writeJson(this.#routes, 'skills', local, this.#validatePaths)
+
     const portable = Object.fromEntries(
       Object.entries(pins).map(([name, { paths, ...pin }]) => {
         if (user || paths === undefined) return [name, pin]
+
         const dirs = Object.hasOwn(selections, name)
           ? coverSkillDirs(selections[name]!.hosts, 'project')
           : []
+
         return [
           name,
           {
@@ -211,16 +240,19 @@ export class SkillState {
         ]
       }),
     )
+
     writeJson(lock, 'skills', portable, this.#validatePaths)
   }
 
   write(state: State) {
     this.#validatePaths()
+
     const manifest = writePath(
       this.#root,
       this.#manifest,
       this.#scope === 'user',
     )
+
     this.writePins(state.pins, state.selections)
     writeJson(manifest, 'skills', state.selections, this.#validatePaths)
   }
@@ -235,6 +267,7 @@ export class SkillState {
           executable,
         ]),
     )
+
     const pin: SkillPin = {
       source: skill.source,
       ...(skill.revision === undefined ? {} : { revision: skill.revision }),
@@ -242,18 +275,23 @@ export class SkillState {
       cache: guidanceDigest(text),
       selection: selectionDigest(selection),
     }
+
     return { pin, text }
   }
 
   cache(pin: SkillPin, text: string) {
     this.#validatePaths()
     const info = lstatSync(this.#cache, { throwIfNoEntry: false })
+
     if (info && !info.isDirectory())
       throw new Error('.atlas/skill-cache must be a real directory.')
     if (!info) mkdirSync(this.#cache, { mode: 0o700 })
+
     const ignore = join(this.#cache, '.gitignore')
+
     if (!lstatSync(ignore, { throwIfNoEntry: false }))
       writeFileSync(ignore, '*\n', { flag: 'wx' })
+
     writeCachedPack(
       this.#cache,
       { version: '1.0.0', source: pin.source, sha256: pin.cache },
@@ -268,10 +306,14 @@ export class SkillState {
       { version: '1.0.0', source: pin.source, sha256: pin.cache },
       maxBundleBytes,
     )
+
     if (data === undefined) return undefined
+
     const value: unknown = JSON.parse(data)
+
     if (!Array.isArray(value) || value.length > maxFiles)
       throw new Error('Invalid cached skill bundle.')
+
     const files: SkillFile[] = value.map((item: unknown) => {
       if (
         !Array.isArray(item) ||
@@ -284,14 +326,17 @@ export class SkillState {
         typeof item[2] !== 'boolean'
       )
         throw new Error('Invalid cached skill resource.')
+
       return {
         path: item[0],
         bytes: Buffer.from(item[1], 'base64'),
         executable: item[2],
       }
     })
+
     if (files.reduce((bytes, file) => bytes + file.bytes.length, 0) > maxBytes)
       throw new Error(skillLimitMessage)
+
     return { source: pin.source, revision: pin.revision, files }
   }
 }

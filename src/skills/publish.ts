@@ -51,18 +51,24 @@ export function applyInstall(options: {
 }): Journal[] {
   const { root, scope, plan, name, skill, sha256, beforePublish, hooks } =
     options
+
   const user = scope === 'user'
   const exchange = hooks?.exchange ?? exchangeDirectories
   const rename = hooks?.rename ?? renameSync
+
   const publish = (from: string, to: string) => {
     hooks?.beforeNoReplace?.(to)
+
     ;(hooks?.rename ?? renameDirectoryNoReplace)(from, to)
   }
+
   const copy = { source: skill.source, revision: skill.revision, sha256 }
   const ownership = markerText(copy)
   const completed: Journal[] = []
+
   for (const item of plan.items) {
     const base = dirname(item.destination)
+
     const remember = (identity?: string) =>
       plan.paths.push({
         ...recordRoute(root, item),
@@ -71,8 +77,10 @@ export function applyInstall(options: {
         sha256: identity === undefined ? undefined : sha256,
         revision: identity === undefined ? undefined : skill.revision,
       })
+
     const check = () => {
       checkSkillRoute(root, scope, item)
+
       const action = planTarget({
         target: item.destination,
         skill,
@@ -81,6 +89,7 @@ export function applyInstall(options: {
         legacySource: plan.legacySource,
         catalogRoot: plan.catalogRoot,
       })
+
       if (
         action !== item.action ||
         (item.identity !== undefined &&
@@ -97,24 +106,30 @@ export function applyInstall(options: {
         )
       }
     }
+
     check()
+
     if (item.action === 'current') {
       remember(item.identity)
       continue
     }
+
     const { record, staging, backup } = transactionPaths(
       root,
       scope,
       item,
       item.id!,
     )
+
     const staged = join(staging, 'staged')
+
     const transaction: SkillTransaction = {
       name,
       route: recordRoute(root, item),
       staging: relativePath(root, staging),
       backup: relativePath(root, backup),
     }
+
     if (
       stat(staging) ||
       !createFile(record, JSON.stringify(transaction) + '\n')
@@ -123,8 +138,10 @@ export function applyInstall(options: {
         `Skill transaction path already exists at ${staging} or ${record}. Rerun the command.`,
       )
     }
+
     if (item.action === 'adopt') {
       transaction.adoption = { tree: snapshot(item.destination), ...copy }
+
       if (
         !verifiedUnmarked(item.destination, sha256, user) ||
         !matchesTree(item.destination, transaction.adoption.tree)
@@ -133,8 +150,10 @@ export function applyInstall(options: {
           `Skill at ${item.requested} changed during adoption. Inspect ${record} before retrying.`,
         )
       }
+
       replaceFile(record, JSON.stringify(transaction) + '\n')
       checkSkillRoute(root, scope, item)
+
       if (
         !matchesTree(item.destination, transaction.adoption.tree) ||
         !createFile(join(item.destination, marker), ownership)
@@ -143,6 +162,7 @@ export function applyInstall(options: {
           `Skill ownership at ${item.requested} changed during adoption. Inspect ${record} before retrying.`,
         )
       }
+
       hooks?.afterAdopt?.()
       inspectTransaction({ record, transaction, route: item, staging }, user)
       remember(transaction.adoption.tree[0]!.identity)
@@ -151,23 +171,29 @@ export function applyInstall(options: {
     }
 
     let moved = false
+
     try {
       mkdirSync(base, { recursive: true })
       mkdirSync(staging)
       transaction.identity = fileIdentity(staging)!
       replaceFile(record, JSON.stringify(transaction) + '\n')
       mkdirSync(staged)
+
       for (const file of skill.files) {
         const target = join(staged, file.path)
         mkdirSync(dirname(target), { recursive: true })
+
         writeFileSync(target, file.bytes, {
           flag: 'wx',
           mode: file.executable ? 0o755 : 0o644,
         })
+
         if (process.platform !== 'win32' && file.executable)
           chmodSync(target, 0o755)
       }
+
       writeFileSync(join(staged, marker), ownership, { flag: 'wx' })
+
       if (
         !verifiedCopy(staged, sha256, user) ||
         readOptional(join(staged, marker)) !== ownership
@@ -176,34 +202,42 @@ export function applyInstall(options: {
           `Skill staging at ${staging} changed. Inspect ${record} before retrying.`,
         )
       }
+
       transaction.publication = {
         tree: snapshot(staged),
         ...copy,
         adopted: item.adopted,
       }
+
       if (item.action === 'update') {
         transaction.previous = snapshot(item.destination)
         check()
       }
+
       replaceFile(record, JSON.stringify(transaction) + '\n')
       beforePublish?.(staged, item.destination)
       check()
       inspectTransaction({ record, transaction, route: item, staging }, user)
+
       if (!matchesTree(staged, transaction.publication.tree) || stat(backup)) {
         throw new Error(
           `Skill staging at ${staging} changed during publication. Inspect its transaction before retrying.`,
         )
       }
+
       checkSkillRoute(root, scope, item)
+
       if (item.action === 'update') {
         if (exchange(staged, item.destination)) {
           remember(transaction.publication.tree[0]!.identity)
           completed.push({ record, transaction })
           continue
         }
+
         rename(item.destination, backup)
         moved = true
       }
+
       publish(staged, item.destination)
       moved = false
       remember(transaction.publication.tree[0]!.identity)
@@ -215,9 +249,11 @@ export function applyInstall(options: {
             `Skill destination ${item.destination} appeared during publication. Inspect the recorded backup at ${backup}.`,
           )
         }
+
         inspectTransaction({ record, transaction, route: item, staging }, user)
         publish(backup, item.destination)
       }
+
       if (transaction.identity)
         cleanTransaction(root, scope, {
           record,
@@ -228,5 +264,6 @@ export function applyInstall(options: {
       else removeJournal(root, { record, transaction })
     }
   }
+
   return completed
 }

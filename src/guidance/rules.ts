@@ -25,6 +25,7 @@ export const projectRules = `# Project rules
 
 export function rulesLabel(scope: Scope, folder?: string): string {
   if (folder !== undefined) return `.atlas/scopes/${folder}`
+
   return scope === 'user' ? '~/.atlas/rules' : '.atlas/rules'
 }
 
@@ -36,6 +37,7 @@ export function scopeRules(
   const label = rulesLabel('project', folder)
   const directory = writePath(root, join(root, label), false)
   const projectFolder = writePath(root, join(root, folder), false)
+
   return readRules(directory, label, undefined, {
     projectFolder,
     nestedScopes: nestedScopes
@@ -46,13 +48,16 @@ export function scopeRules(
 
 function containsScopeRules(directory: string): boolean {
   let found = false
+
   for (const name of readdirSync(directory)) {
     const path = join(directory, name)
     const info = stat(path)
+
     if (info?.isSymbolicLink())
       throw new Error(
         `Expected a regular file at ${path}. Links are unsupported.`,
       )
+
     if (info?.isDirectory()) {
       if (containsScopeRules(path)) found = true
     } else if (name.endsWith('.md')) {
@@ -60,9 +65,11 @@ function containsScopeRules(directory: string): boolean {
         throw new Error(
           `Expected a regular file with a single link at ${path}.`,
         )
+
       found = true
     }
   }
+
   return found
 }
 
@@ -73,13 +80,17 @@ export function readRules(
   scope?: { projectFolder: string; nestedScopes: string[] },
 ) {
   const entry = stat(directory)
+
   if (entry && !entry.isDirectory())
     throw new Error(`${label} must be a real directory. Links are unsupported.`)
+
   const names = entry ? readdirSync(directory).sort() : []
   const rules = new Map<string, string>()
+
   for (const name of names) {
     const path = join(directory, name)
     const info = stat(path)
+
     if (info?.isDirectory()) {
       // A nested project folder can have its own rule directory in the same tree.
       if (
@@ -89,10 +100,12 @@ export function readRules(
           containsScopeRules(path))
       )
         continue
+
       throw new Error(
         `Expected a regular file at ${path}. Rule directories are flat. Use .atlas/scopes/<path>/ for a project's per-path rules.`,
       )
     }
+
     if (info?.isSymbolicLink())
       throw new Error(
         `Expected a regular file at ${path}. Links are unsupported.`,
@@ -106,10 +119,13 @@ export function readRules(
       throw new Error(
         `Rule ${path} must have a single link. Hard links are unsupported.`,
       )
+
     rules.set(name, readFileSync(path, 'utf8'))
   }
+
   if (scaffold && !rules.has(scaffold.name))
     rules.set(scaffold.name, scaffold.value)
+
   return [...rules.keys()]
     .sort()
     .map((name) => ({ file: `${label}/${name}`, text: rules.get(name)! }))

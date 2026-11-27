@@ -26,6 +26,7 @@ test('doctor preserves structured output for broken project paths', () => {
   expect(result.code).toBe(1)
   expect(result.stderr).toBe('')
   const diagnostics = JSON.parse(result.stdout)
+
   expect(
     diagnostics.map(({ ok, file }: { ok: boolean; file: string }) => ({
       ok,

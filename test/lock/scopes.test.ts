@@ -13,6 +13,7 @@ test('keeps unscoped lock bytes and records independent scope versions', () => {
   }
 }
 `
+
   const unscoped = parseLockfile(old)
   expect(serializeLockfile(unscoped)).toBe(old)
   expect(serializeLockfile({ ...unscoped, scopes: {} })).toBe(old)
@@ -43,11 +44,14 @@ test('keeps unscoped lock bytes and records independent scope versions', () => {
   }
 }
 `
+
   const parsed = parseLockfile(canonical)
   expect(parsed.scopes?.['server']?.packs['team/check']?.version).toBe('2.0.0')
+
   expect(parsed.scopes?.['a/frontend']?.packs['team/check']?.version).toBe(
     '1.0.0',
   )
+
   const reordered = {
     ...parsed,
     scopes: {
@@ -55,7 +59,9 @@ test('keeps unscoped lock bytes and records independent scope versions', () => {
       'a/frontend': parsed.scopes!['a/frontend']!,
     },
   }
+
   expect(serializeLockfile(reordered)).toBe(canonical)
+
   expect(() =>
     parseLockfile(
       '{"schema":1,"packs":{},"scopes":{"server":{"packs":{}},"server":{"packs":{}}}}',

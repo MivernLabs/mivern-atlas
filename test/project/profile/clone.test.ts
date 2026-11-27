@@ -12,6 +12,7 @@ import { personalProfileSupport, homesSupport } from '../../support/index.ts'
 
 const { put, fixture, homeFixture, runner, localSkill, json } =
   personalProfileSupport
+
 const { homeTest } = homesSupport
 
 const homeCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -23,6 +24,7 @@ const guide = '# Remote pack from the pinned commit\n'
 
 function githubMock(directory: string) {
   const script = join(directory, 'mock-github.ts')
+
   put(
     script,
     `
@@ -61,6 +63,7 @@ function githubMock(directory: string) {
     };
   `,
   )
+
   return script
 }
 
@@ -78,10 +81,12 @@ homeTest(
     const preload = githubMock(fixture())
     const run = runner(cwd, homeA, preload)
     const projectBefore = readdirSync(cwd)
+
     const success = (args: string[], offline = false) => {
       const result = run(args, offline)
       expect(result.stderr).toBe('')
       expect(result.code).toBe(0)
+
       return result.stdout
     }
 
@@ -89,6 +94,7 @@ homeTest(
     success(['init'])
     put(join(profileA, 'rules/personal.md'), '# Personal guidance from Git\n')
     const catalog = join(profileA, 'packs')
+
     put(
       join(catalog, 'local/1.0.0.json'),
       JSON.stringify({
@@ -101,9 +107,11 @@ homeTest(
         ],
       }),
     )
+
     put(join(catalog, 'local/notes.md'), '# Local guidance from Git\n')
     put(join(catalog, 'local/skills/local-review/SKILL.md'), localSkill)
     success(['source', 'add', 'mine', catalog])
+
     success([
       'source',
       'add',
@@ -114,13 +122,16 @@ homeTest(
       '--path',
       'packs',
     ])
+
     expect(json(join(profileA, 'atlas.json')).sources).toEqual({
       mine: '.atlas/packs',
       team: { repo: 'example/home-profile', ref: homeCommit, path: 'packs' },
     })
+
     success(['add', 'mine/local@1.0.0'])
     success(['add', 'team/remote@1.0.0'])
     success(['skill', 'add', 'mine/local@1.0.0'])
+
     success([
       'skill',
       'add',
@@ -130,13 +141,17 @@ homeTest(
       '--path',
       'skills/remote-review',
     ])
+
     expect(readdirSync(cwd)).toEqual(projectBefore)
+
     expect(
       readFileSync(join(homeA, '.agents/skills/local-review/SKILL.md'), 'utf8'),
     ).toBe(localSkill)
+
     expect(
       readFileSync(join(homeA, '.kiro/skills/remote-review/SKILL.md'), 'utf8'),
     ).toBe(remoteSkill)
+
     const guidanceA = join(homeA, '.codex/AGENTS.md')
     rmSync(guidanceA)
     success(['sync', '--offline'], true)
@@ -154,11 +169,15 @@ homeTest(
           GIT_CONFIG_GLOBAL: '',
         },
       })
+
       expect(result.stderr.toString()).toBe('')
       expect(result.exitCode).toBe(0)
+
       return result.stdout.toString()
     }
+
     git(['init', '--quiet'])
+
     const tracked = git([
       'ls-files',
       '--cached',
@@ -168,6 +187,7 @@ homeTest(
     ])
       .split('\0')
       .filter(Boolean)
+
     expect(tracked).toEqual([
       '.gitignore',
       'atlas.json',
@@ -179,11 +199,13 @@ homeTest(
       'packs/local/skills/local-review/SKILL.md',
       'rules/personal.md',
     ])
+
     for (const file of tracked) {
       expect(readFileSync(join(profileA, file), 'utf8')).not.toContain(homeA)
       mkdirSync(dirname(join(profileB, file)), { recursive: true })
       copyFileSync(join(profileA, file), join(profileB, file))
     }
+
     expect(readFileSync(join(profileB, '.gitignore'), 'utf8')).toStartWith(
       '# Handwritten rule\n/custom-local\n',
     )
@@ -205,19 +227,23 @@ homeTest(
       guide,
     ])
       expect(guidanceB).toContain(text)
+
     expect(
       readFileSync(join(homeB, '.claude/skills/local-review/SKILL.md'), 'utf8'),
     ).toBe(localSkill)
+
     expect(
       readFileSync(
         join(homeB, '.claude/skills/remote-review/SKILL.md'),
         'utf8',
       ),
     ).toBe(remoteSkill)
+
     expect(existsSync(join(homeB, '.codex'))).toBe(false)
     expect(existsSync(join(homeB, '.kiro'))).toBe(false)
     const doctor = clone(['doctor', '--json'], true)
     expect(doctor.code).toBe(0)
+
     expect(
       JSON.parse(doctor.stdout).every((item: { ok: boolean }) => item.ok),
     ).toBe(true)

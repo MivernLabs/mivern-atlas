@@ -79,24 +79,31 @@ export function planInstall(options: {
     legacySource,
     catalogRoot,
   } = options
+
   const user = scope === 'user'
+
   const recorded =
     previous?.paths?.map((path) => ({
       ...path,
       ...decodeRoute(root, scope, name, path),
     })) ?? []
+
   const items: InstallItem[] = []
   const paths: InstallPath[] = []
   const resources = [...skill.files.map((file) => file.path), marker]
+
   for (const dir of coverSkillDirs(selected, scope)) {
     const route = skillRoute(root, scope, join(root.written, dir, name))
     destinations.add(route.requested, route.destination)
     skillDestination(root, scope, route, resources)
+
     const recovery = recoveries.find(
       (entry) => entry.route.destination === route.destination,
     )
+
     const existing = recovery?.backup ?? route.destination
     const identity = fileIdentity(existing)
+
     const action = planTarget({
       target: route.destination,
       skill,
@@ -106,22 +113,27 @@ export function planInstall(options: {
       legacySource,
       catalogRoot,
     })
+
     const sameRoute = (copy: SkillRoute) =>
       copy.requested === route.requested &&
       copy.destination === route.destination
+
     const receipt = recorded.find(
       (copy) =>
         sameRoute(copy) &&
         copy.identity !== undefined &&
         copy.identity === identity,
     )
+
     const recoveredCopy = recovery?.published
       ? recovery.transaction.publication
       : recovery?.adopted
         ? recovery.transaction.adoption
         : undefined
+
     const lockedCopy =
       receipt?.identity === undefined ? undefined : copyPin(previous!, receipt)
+
     // A portable lock can identify the exact copy to adopt, but cannot prove who created it.
     // Older Atlas versions omitted routes for copies they adopted.
     const adoptionPin =
@@ -133,21 +145,26 @@ export function planInstall(options: {
       !lockedCopy
         ? previous
         : undefined
+
     const expected = recoveredCopy ?? lockedCopy ?? adoptionPin
+
     const authorized =
       expected !== undefined &&
       checkObsolete(existing, expected, user ? root : undefined, options)
+
     if (action === 'update' && !authorized) {
       throw new Error(
         `Atlas did not record publishing or adopting ${route.destination}. Move the existing skill aside before installing this version.`,
       )
     }
+
     const adopted =
       action === 'adopt' ||
       (adoptionPin !== undefined && authorized) ||
       (action !== 'install' &&
         (recovery?.transaction.publication?.adopted ??
           (recovery?.adopted || receipt?.adopted || false)))
+
     const item = {
       ...route,
       action,
@@ -155,17 +172,20 @@ export function planInstall(options: {
       identity: authorized ? identity : undefined,
       expected,
     }
+
     if (action !== 'current') {
       const id = randomUUID()
       const { staging } = transactionPaths(root, scope, route, id)
       const stage = stageRoute(route, staging)
       destinations.add(stage.requested, stage.destination)
+
       skillDestination(
         root,
         scope,
         stage,
         resources.map((file) => join('staged', file)),
       )
+
       items.push({ ...item, id })
     } else {
       items.push(item)
@@ -173,6 +193,7 @@ export function planInstall(options: {
   }
 
   const obsolete: ObsoleteCopy[] = []
+
   const candidates = new Map<
     string,
     { route: SkillRoute & InstallPath; pin: CopyPin }
@@ -182,17 +203,23 @@ export function planInstall(options: {
       { route, pin: copyPin(previous!, route) },
     ]),
   )
+
   for (const recovery of recoveries) {
     if (recovery.transaction.name !== name) continue
+
     const candidate = publicationCandidate(recovery)
+
     if (candidate) candidates.set(candidate.route.destination, candidate)
   }
+
   for (const { route, pin } of candidates.values()) {
     if (items.some(({ destination }) => destination === route.destination))
       continue
+
     const backup = recoveries.find(
       (entry) => entry.route.destination === route.destination,
     )?.backup
+
     const retired = planRetirement({
       root,
       scope,
@@ -204,7 +231,9 @@ export function planInstall(options: {
       legacySource,
       catalogRoot,
     })
+
     if (!retired) continue
+
     if (retired.keepRecord) {
       paths.push({
         ...recordRoute(root, route),
@@ -214,6 +243,7 @@ export function planInstall(options: {
         revision: pin.revision,
       })
     }
+
     obsolete.push(retired)
   }
 
@@ -223,6 +253,7 @@ export function planInstall(options: {
         `${action}: ${requested === destination ? destination : `${requested} -> ${destination}`}`,
     )
     .join('\n')
+
   return { items, summary, obsolete, paths, legacySource, catalogRoot }
 }
 
@@ -236,6 +267,7 @@ export function reserveRecoveryTargets(
       [...items, ...obsolete].map(({ destination }) => destination),
     ),
   )
+
   for (const { backup, route } of recoveries) {
     if (backup && !planned.has(route.destination))
       destinations.add(route.requested, route.destination)

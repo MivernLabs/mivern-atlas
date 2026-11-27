@@ -13,6 +13,7 @@ test('source add on a split source that skills use moves only its guidance', () 
     manifest: main.guidance,
     skills: true,
   })
+
   // A copy of the guidance catalog in another folder, so the pin still matches.
   put(join(base, 'links/deeper/x/other/habits/1.0.0.md'), '# Written habits\n')
   const run = runner(join(base, 'links/deeper/x'))
@@ -22,24 +23,29 @@ test('source add on a split source that skills use moves only its guidance', () 
   const added = run('source', 'add', 'personal', './other', ...scope)
   expect(added.stderr).toBe('')
   expect(added.code).toBe(0)
+
   expect(added.stdout).toContain(
     `Guidance packs now read source personal from ${join(base, 'links/deeper/x/other')}. Skills keep reading ${resolved}, because skills still use it.`,
   )
+
   expect(JSON.parse(read(join(state, 'atlas.json'))).sources).toEqual({
     personal: {
       guidance: '../../links/deeper/x/other',
       skills: '../x/catalog',
     },
   })
+
   rmSync(join(state, 'skill-cache'), { recursive: true, force: true })
   rmSync(join(real, '.agents/skills/notes-check'), { recursive: true })
   const synced = run('sync', ...scope)
   expect(synced.stderr).toBe('')
   expect(synced.code).toBe(0)
+
   // The skill still reads its own folder, and its lock still matches.
   expect(read(join(real, '.agents/skills/notes-check/SKILL.md'))).toContain(
     'Notes fixture.',
   )
+
   expect(read(join(real, '.codex/AGENTS.md'))).toContain('# Written habits')
 })
 
@@ -48,6 +54,7 @@ test('source add replaces a split source that no skill uses with one folder', ()
     manifest: main.guidance,
     skills: true,
   })
+
   const run = runner(join(base, 'links/deeper/x'))
   const scope = ['--scope', 'user', '--home', link]
   expect(run('update', ...scope).code).toBe(0)
@@ -57,17 +64,21 @@ test('source add replaces a split source that no skill uses with one folder', ()
   const added = run('source', 'add', 'personal', './catalog', ...scope)
   expect(added.stderr).toBe('')
   expect(added.code).toBe(0)
+
   expect(added.stdout).toContain(
     `Guidance packs and skills now both read source personal from ${written}.`,
   )
+
   expect(JSON.parse(read(join(state, 'atlas.json'))).sources).toEqual({
     personal: '../../links/deeper/x/catalog',
   })
+
   rmSync(join(state, 'skill-cache'), { recursive: true, force: true })
   const synced = run('sync', ...scope)
   expect(synced.stderr).toBe('')
   expect(synced.code).toBe(0)
   expect(read(join(real, '.codex/AGENTS.md'))).toContain('# Written habits')
+
   // Any other existing source still cannot be added again.
   expect(
     run('source', 'add', 'personal', './catalog', ...scope).stderr,
@@ -82,9 +93,11 @@ test('routes that look like a scheme are stored so they parse', () => {
   const scope = ['--scope', 'user', '--home', home]
   expect(run('init', ...scope).code).toBe(0)
   expect(run('source', 'add', 'colon', './a:b', ...scope).code).toBe(0)
+
   expect(JSON.parse(read(join(home, '.atlas/atlas.json'))).sources).toEqual({
     colon: './a:b',
   })
+
   expect(run('add', 'colon/habits', ...scope).code).toBe(0)
   expect(run('sync', ...scope).code).toBe(0)
   expect(run('doctor', ...scope).code).toBe(0)
@@ -96,14 +109,17 @@ test('routes that look like a scheme are stored so they parse', () => {
   symlinkSync(real, join(base, 'link'), 'dir')
   const link = join(base, 'link')
   put(join(real, 'a:b/habits/1.0.0.md'), '# Colon habits\n')
+
   put(
     join(base, 'real/real/h/a:b/notes/1.0.0.json'),
     '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"}]}',
   )
+
   put(
     join(base, 'real/real/h/a:b/notes/skills/notes-check/SKILL.md'),
     '---\nname: notes-check\ndescription: Notes fixture.\n---\n\nBody.\n',
   )
+
   // 0.1.0 read "../real/h/a:b" from the link for guidance and from the real home for skills.
   put(
     join(real, '.atlas/atlas.json'),
@@ -115,8 +131,10 @@ test('routes that look like a scheme are stored so they parse', () => {
       },
     }),
   )
+
   const split = runner(base)
   const splitScope = ['--scope', 'user', '--home', link]
+
   expect(
     split(
       'skill',
@@ -127,10 +145,13 @@ test('routes that look like a scheme are stored so they parse', () => {
       ...splitScope,
     ).code,
   ).toBe(0)
+
   expect(split('update', ...splitScope).code).toBe(0)
+
   expect(JSON.parse(read(join(real, '.atlas/atlas.json'))).sources).toEqual({
     personal: { guidance: './a:b', skills: '../real/h/a:b' },
   })
+
   rmSync(join(real, '.atlas/skill-cache'), { recursive: true, force: true })
   const synced = split('sync', ...splitScope)
   expect(synced.stderr).toBe('')
@@ -170,28 +191,35 @@ test("re-adding a descriptor from a split source's guidance folder warns in add 
   const { base, link, written, state } = layout({
     manifest: directSplit.manifest,
   })
+
   put(
     join(written, 'notes/1.0.0.json'),
     '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"instructions","path":"rules.md"}]}',
   )
+
   put(join(written, 'notes/rules.md'), '# Written notes\n')
   put(join(state, 'atlas.skills.json'), directSplit.skills)
   put(join(state, 'atlas.skills.lock.json'), directSplit.lock)
   const run = runner(join(base, 'links/deeper/x'))
   const scope = ['--scope', 'user', '--home', link]
   expect(run('update', ...scope).code).toBe(0)
+
   expect(
     JSON.parse(read(join(state, 'atlas.json'))).sources['local-6a119262a070'],
   ).toEqual({
     guidance: '../../links/deeper/x/catalog',
     skills: '../x/catalog',
   })
+
   const added = run('add', './catalog/notes/1.0.0.json', ...scope)
   expect(added.stderr).toBe('')
+
   expect(added.stdout).toContain(
     'Pack notes is now selected from both local-6a119262a070 and',
   )
+
   const doctor = run('doctor', ...scope, '--json')
+
   expect(JSON.parse(doctor.stdout)).toContainEqual(
     expect.objectContaining({
       level: 'warn',

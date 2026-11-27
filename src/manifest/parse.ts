@@ -45,11 +45,13 @@ export function parseManifest(
   profile: 'project' | 'user' = 'project',
 ): Manifest {
   let value: unknown
+
   try {
     value = JSON.parse(raw)
   } catch {
     throw new Error(`${label} is not valid JSON.`)
   }
+
   if (
     !record(value) ||
     (value.schema !== 1 && value.schema !== 2) ||
@@ -57,9 +59,11 @@ export function parseManifest(
   ) {
     throw new Error(`${label} must have schema 1 or 2 and a packs object.`)
   }
+
   const unsupported = Object.keys(value).find(
     (key) => !['schema', 'packs', 'sources', 'hosts', 'scopes'].includes(key),
   )
+
   if (unsupported !== undefined) {
     throw new Error(
       `Unsupported manifest field "${unsupported}". Check ${label} or use a compatible Atlas build.`,
@@ -67,6 +71,7 @@ export function parseManifest(
   }
 
   const hosts = value.hosts
+
   if (
     hosts !== undefined &&
     (!Array.isArray(hosts) || !hosts.every(isHostId))
@@ -75,10 +80,13 @@ export function parseManifest(
       `Expected hosts to be an array of Atlas host IDs in ${label}. Run atlas hosts for the supported IDs.`,
     )
   }
+
   let sources: SourcePaths | undefined
+
   if (Object.hasOwn(value, 'sources')) {
     if (!record(value.sources))
       throw new Error(`Expected a sources object in ${label}.`)
+
     sources = Object.fromEntries(
       Object.entries(value.sources).map(
         ([name, spec]): [string, SourceSpec] => {
@@ -92,6 +100,7 @@ export function parseManifest(
                 !/[\x00-\x1f]/.test(spec)))
           )
             return [name, spec]
+
           if (
             value.schema === 2 &&
             record(spec) &&
@@ -103,6 +112,7 @@ export function parseManifest(
           ) {
             return [name, { guidance: spec.guidance, skills: spec.skills }]
           }
+
           if (
             record(spec) &&
             Object.keys(spec).every((key) =>
@@ -124,6 +134,7 @@ export function parseManifest(
               },
             ]
           }
+
           throw new Error(
             `Invalid source "${name}" in ${label}. Use a relative directory or a GitHub repository with an exact commit SHA.`,
           )
@@ -131,8 +142,10 @@ export function parseManifest(
       ),
     )
   }
+
   const packs = parsePins(value.packs, label)
   let scopes: Manifest['scopes']
+
   if (Object.hasOwn(value, 'scopes')) {
     if (profile === 'user')
       throw new Error(
@@ -140,18 +153,23 @@ export function parseManifest(
       )
     if (!record(value.scopes))
       throw new Error(`Expected a scopes object in ${label}.`)
+
     const canonical = new Map<string, string>()
+
     scopes = Object.fromEntries(
       Object.entries(value.scopes).map(([path, scope]) => {
         validateScopePath(path)
         const key = path.toLowerCase()
         const previous = canonical.get(key)
+
         if (previous !== undefined)
           throw new Error(
             `Scope "${path}" differs only in case from "${previous}". Use one spelling.`,
           )
+
         canonical.set(key, path)
         const where = `${label} scopes[${JSON.stringify(path)}]`
+
         if (
           !record(scope) ||
           Object.keys(scope).length !== 1 ||
@@ -159,10 +177,12 @@ export function parseManifest(
         ) {
           throw new Error(`Expected ${where} to contain only a packs object.`)
         }
+
         return [path, { packs: parsePins(scope.packs, where) }]
       }),
     )
   }
+
   return {
     schema: value.schema,
     ...(sources === undefined ? {} : { sources }),
@@ -174,6 +194,7 @@ export function parseManifest(
 
 function parsePins(value: Record<string, unknown>, label: string) {
   const pins: [string, Pin][] = []
+
   for (const [name, pin] of Object.entries(value)) {
     if (
       identifier.test(name) &&
@@ -195,5 +216,6 @@ function parsePins(value: Record<string, unknown>, label: string) {
       throw new Error(`Invalid pack pin in ${label}: ${name}.`)
     }
   }
+
   return Object.fromEntries(pins)
 }

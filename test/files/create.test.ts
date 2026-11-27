@@ -12,9 +12,11 @@ test.each(['EPERM', 'ENOTSUP', 'EXDEV'])(
   (code) => {
     const cwd = fixture()
     const path = join(cwd, 'project.md')
+
     const unsupported = () => {
       throw Object.assign(new Error('Hard link unavailable'), { code })
     }
+
     expect(createFile(path, '# Project rules\n', unsupported)).toBe(true)
     expect(createFile(path, '# Concurrent content\n', unsupported)).toBe(false)
     expect(readFileSync(path, 'utf8')).toBe('# Project rules\n')

@@ -53,8 +53,10 @@ function destinationBase(
 ) {
   const destination = writePath(scope, base, scopeType === 'user')
   const entry = stat(destination)
+
   if (entry && !entry.isDirectory())
     throw new Error(`Skill destination "${base}" must be a real directory.`)
+
   return destination
 }
 
@@ -69,13 +71,17 @@ export function planTarget(options: {
 }): InstallItem['action'] {
   const { target, skill, sha256, home, restored, legacySource, catalogRoot } =
     options
+
   const user = home !== undefined
   const existing = restored ?? target
   const entry = stat(existing)
+
   if (!entry) return 'install'
+
   const ownership = entry.isDirectory()
     ? stat(join(existing, marker))
     : undefined
+
   if (!ownership?.isFile()) {
     if (entry.isDirectory() && !ownership) {
       try {
@@ -88,28 +94,35 @@ export function planTarget(options: {
             { cause: error },
           )
         }
+
         if (user && error instanceof HardLinkedResource) throw error
       }
     }
+
     throw new Error(
       `An unmanaged skill exists at "${target}". Move it aside before installing with Atlas.`,
     )
   }
+
   if (user && ownership.nlink > 1)
     throw new Error(
       `Skill ownership file at "${target}" has multiple hard links. Replace it with a standalone file.`,
     )
+
   const installed = JSON.parse(readFileSync(join(existing, marker), 'utf8'))
+
   const installedSource =
     installed &&
     (home === undefined
       ? installed.source
       : personalSkillSource(home, installed.source ?? ''))
+
   const legacyCatalog =
     home &&
     catalogRoot &&
     installed?.source &&
     personalSkillSource(home, installed.source, catalogRoot)
+
   if (
     !installed ||
     (installedSource !== skill.source &&
@@ -117,12 +130,15 @@ export function planTarget(options: {
       (legacySource === undefined || installedSource !== legacySource))
   )
     throw new Error(`"${target}" belongs to a different skill source.`)
+
   if (installed.sha256 !== digest(collectLocal(existing, 'installed', user))) {
     throw new Error(
       `"${target}" has local edits. Back it up before reinstalling.`,
     )
   }
+
   const unchanged = installed.sha256 === sha256
+
   if (
     !unchanged &&
     skill.revision !== undefined &&
@@ -132,6 +148,7 @@ export function planTarget(options: {
       `Skill "${basename(target)}" changed under the installed revision. Restore its contents or publish a new version.`,
     )
   }
+
   return unchanged && skill.revision === installed.revision
     ? 'current'
     : 'update'
@@ -147,9 +164,12 @@ export function scopeDirectory(
 ): PathValue {
   if (scope === 'project') {
     const resolved = realpathSync(root)
+
     return { written: resolved, resolved }
   }
+
   const written = userHome(home)
+
   return { written, resolved: realpathSync(written) }
 }
 
@@ -160,6 +180,7 @@ export function selectionRoot(
   selection: SkillSelection,
 ): string {
   if (selection.from !== undefined) return anchorPath(home, selection.from)
+
   return isLocalRequest(selection.request)
     ? anchorBase(home, selection.request.replace(/^\.\//, ''))
     : home.written
@@ -169,10 +190,12 @@ export type SkillRoute = { requested: string; destination: string }
 
 export function relativePath(root: PathValue, path: string): string {
   const stored = anchorRoute(root, path)
+
   if (!statePath(stored))
     throw new UnsafeDestination(
       `Cannot record skill destination ${path} inside ${root.written}.`,
     )
+
   return stored
 }
 
@@ -197,6 +220,7 @@ export function decodeRoute(
 ): SkillRoute {
   const requested = join(root.written, route.requested)
   const destination = join(root.resolved, route.destination)
+
   if (
     basename(requested) !== name ||
     basename(destination) !== name ||
@@ -206,6 +230,7 @@ export function decodeRoute(
       `Invalid recorded path for skill "${name}": ${requested} -> ${destination}.`,
     )
   }
+
   return { requested, destination }
 }
 
@@ -217,11 +242,13 @@ export function skillRoute(
   const base = dirname(requested)
   const resolved = destinationBase(root, scope, base)
   const destination = join(resolved, basename(requested))
+
   if (stat(destination)?.isSymbolicLink()) {
     throw new UnsafeDestination(
       `Skill destination "${requested}" must be a real directory. Replace the link before running Atlas.`,
     )
   }
+
   return { requested, destination }
 }
 
@@ -231,6 +258,7 @@ export function checkSkillRoute(
   route: SkillRoute,
 ): void {
   atlasDirectory(root.resolved)
+
   try {
     if (
       skillRoute(root, scope, route.requested).destination === route.destination
@@ -242,6 +270,7 @@ export function checkSkillRoute(
       { cause: error },
     )
   }
+
   throw new Error(
     `Skill destination "${route.requested}" changed during reconciliation. Rerun the command.`,
   )
@@ -254,11 +283,13 @@ export function skillDestination(
   files: string[],
 ): void {
   const user = scope === 'user'
+
   for (const file of files) {
     const requested = join(route.requested, file)
     const expected = join(route.destination, file)
     // Check both the host route and the exact physical location Atlas will write.
     const resolved = hostWritePath(root, requested, user)
+
     if (resolved !== expected) {
       throw new UnsafeDestination(
         `Skill resource ${requested} resolves to ${resolved} instead of ${expected}. Replace the link before running Atlas.`,

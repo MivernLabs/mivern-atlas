@@ -4,6 +4,7 @@ import { githubSupport } from '../support/index.ts'
 
 const { clearTokens, restoreTokens, github, repoRoute, commit, source } =
   githubSupport
+
 type Handler = githubSupport.Handler
 
 beforeEach(clearTokens)
@@ -13,6 +14,7 @@ test('sends GH_TOKEN before GITHUB_TOKEN only to the GitHub API origin', async (
   process.env.GH_TOKEN = 'gh-token'
   process.env.GITHUB_TOKEN = 'github-token'
   const moved = 'https://api.github.com/repositories/42/git/ref/heads/main'
+
   const { fetcher, calls } = github({
     [`${repoRoute}/git/ref/heads/main`]: () =>
       new Response(null, { status: 301, headers: { location: moved } }),
@@ -21,9 +23,11 @@ test('sends GH_TOKEN before GITHUB_TOKEN only to the GitHub API origin', async (
       object: { type: 'commit', sha: commit },
     },
   })
+
   expect(
     await resolveGithubCommit({ ...source, ref: 'refs/heads/main' }, fetcher),
   ).toBe(commit)
+
   expect(
     calls.map((call) => [call.url, call.headers.get('authorization')]),
   ).toEqual([
@@ -32,6 +36,7 @@ test('sends GH_TOKEN before GITHUB_TOKEN only to the GitHub API origin', async (
   ])
 
   delete process.env.GH_TOKEN
+
   const foreign = github({
     [`${repoRoute}/git/ref/heads/main`]: () =>
       new Response(null, {
@@ -39,15 +44,19 @@ test('sends GH_TOKEN before GITHUB_TOKEN only to the GitHub API origin', async (
         headers: { location: 'https://evil.test/steal' },
       }),
   })
+
   const error = await resolveGithubCommit(
     { ...source, ref: 'refs/heads/main' },
     foreign.fetcher,
   ).catch((caught: Error) => caught)
+
   expect((error as Error).message).toContain('unexpected redirect')
   expect((error as Error).message).not.toContain('github-token')
+
   expect(foreign.calls.map((call) => call.url)).toEqual([
     `${repoRoute}/git/ref/heads/main`,
   ])
+
   expect(foreign.calls[0]?.headers.get('authorization')).toBe(
     'Bearer github-token',
   )
@@ -56,19 +65,24 @@ test('sends GH_TOKEN before GITHUB_TOKEN only to the GitHub API origin', async (
     [`${repoRoute}/git/ref/heads/main`]: (url: string) =>
       new Response(null, { status: 307, headers: { location: url } }),
   })
+
   await expect(
     resolveGithubCommit({ ...source, ref: 'refs/heads/main' }, loop.fetcher),
   ).rejects.toThrow('unexpected redirect')
+
   expect(loop.calls.length).toBe(4)
 
   process.env.GITHUB_TOKEN = 'bad\ntoken'
   const invalid = github({})
+
   const tokenError = await resolveGithubCommit(source, invalid.fetcher).catch(
     (caught: Error) => caught,
   )
+
   expect((tokenError as Error).message).toBe(
     'GITHUB_TOKEN contains whitespace or non-printable characters. Set it to a GitHub token or unset it.',
   )
+
   expect(invalid.calls).toEqual([])
 })
 
@@ -76,6 +90,7 @@ test('reports HTTP, rate limit, timeout and network failures actionably', async 
   const qualified = { ...source, ref: 'refs/heads/main' }
   const route = `${repoRoute}/git/ref/heads/main`
   process.env.GH_TOKEN = 'secret-value'
+
   const cases: [Handler, string][] = [
     [
       () => new Response('{}', { status: 401 }),
@@ -137,18 +152,25 @@ test('reports HTTP, rate limit, timeout and network failures actionably', async 
       'Cannot reach api.github.com',
     ],
   ]
+
   for (const [handler, message] of cases) {
     const { fetcher } = github({ [route]: handler })
+
     const error = await resolveGithubCommit(qualified, fetcher).catch(
       (caught: Error) => caught,
     )
+
     expect((error as Error).message).toContain(message)
+
     expect((error as Error).message).toContain(
       'Could not resolve ref "main" in mivern/handbook',
     )
+
     expect((error as Error).message).not.toContain('secret-value')
   }
+
   delete process.env.GH_TOKEN
+
   const { fetcher } = github({
     [route]: () =>
       new Response('{}', {
@@ -156,6 +178,7 @@ test('reports HTTP, rate limit, timeout and network failures actionably', async 
         headers: { 'x-ratelimit-remaining': '0' },
       }),
   })
+
   await expect(resolveGithubCommit(qualified, fetcher)).rejects.toThrow(
     'Set GH_TOKEN or GITHUB_TOKEN for a higher limit',
   )

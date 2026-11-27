@@ -45,19 +45,24 @@ export async function prepareSkillSync(
   const raw = ledger.read()
   const user = scopeType === 'user'
   const manifest = user ? personalManifest(scope) : undefined
+
   const active = user
     ? (manifest?.hosts ??
       detectHosts(scope.written, process.env.PATH ?? '', root, home))
     : undefined
+
   const state = migrateSkillState(
     raw,
     user ? scope : undefined,
     manifest !== undefined,
   )
+
   const migrationMessage = raw.foreignRoutes
     ? 'Skipped legacy skill paths outside this home.'
     : ''
+
   const skipped: { message: string; routes: SkillRoute[] }[] = []
+
   const installs: {
     name: string
     skill: Skill
@@ -68,14 +73,18 @@ export async function prepareSkillSync(
     machineHosts?: SkillHost[]
     catalogRoot?: string
   }[] = []
+
   for (const [name, selection] of Object.entries(state.selections)) {
     const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined
+
     if (!pin || pin.selection !== selectionDigest(selection)) {
       throw new Error(
         `Missing or stale lock for skill "${name}". Rerun atlas skill add with its pinned source.`,
       )
     }
+
     const skip = inactiveSkill(name, selection, active)
+
     if (skip) {
       skipped.push({
         message: skip,
@@ -83,15 +92,20 @@ export async function prepareSkillSync(
           decodeRoute(scope, scopeType, name, path),
         ),
       })
+
       continue
     }
+
     const cached = ledger.cached(pin)
+
     if (!cached && offline && pin.source.startsWith('github:')) {
       throw new Error(
         `No verified cached copy of skill "${name}". Run atlas sync online first.`,
       )
     }
+
     const sourceRoot = user ? selectionRoot(scope, selection) : root
+
     const loaded =
       cached ??
       (await loadSkill(
@@ -106,6 +120,7 @@ export async function prepareSkillSync(
         },
         user ? scope : undefined,
       ))
+
     // A source recorded under another spelling of the same place is the same source. Keep the recorded spelling.
     const skill =
       loaded.source !== pin.source &&
@@ -114,7 +129,9 @@ export async function prepareSkillSync(
       )
         ? { ...loaded, source: pin.source }
         : loaded
+
     const sha256 = digest(skill.files)
+
     if (
       skillName(skill.files) !== name ||
       skill.source !== pin.source ||
@@ -125,18 +142,24 @@ export async function prepareSkillSync(
         `Skill "${name}" differs from its lock. Restore the pinned source or rerun atlas skill add to select a new version.`,
       )
     }
+
     const { pin: fetched, text } = ledger.encode(skill, sha256, selection)
+
     if (fetched.cache !== pin.cache)
       throw new Error(
         `Skill "${name}" resources differ from the locked bundle.`,
       )
+
     const selectionIsPortable =
       user && (manifest !== undefined || selection.hosts.length === 0)
+
     const selectedHosts = selectionIsPortable ? active! : selection.hosts
+
     const selected =
       selection.fixedHosts && active
         ? active.filter((id) => selection.hosts.includes(id))
         : selectedHosts
+
     installs.push({
       name,
       skill,
@@ -156,13 +179,16 @@ export async function prepareSkillSync(
         'Skill selections changed during sync. Rerun the command.',
       )
     }
+
     const recoveries = planRecovery(scope, scopeType, destinations)
+
     for (const { routes } of skipped) {
       for (const route of routes) {
         if (stat(route.destination))
           destinations.add(route.requested, route.destination)
       }
     }
+
     const copies = installs.map((item) => ({
       ...item,
       plan: planInstall({
@@ -181,10 +207,14 @@ export async function prepareSkillSync(
         adoptRecorded: true,
       }),
     }))
+
     const retiredPublications = recoveries.flatMap((entry) => {
       if (Object.hasOwn(state.selections, entry.transaction.name)) return []
+
       const candidate = publicationCandidate(entry)
+
       if (!candidate) return []
+
       const retired = planRetirement({
         root: scope,
         scope: scopeType,
@@ -192,13 +222,16 @@ export async function prepareSkillSync(
         destinations,
         machineHosts: active,
       })
+
       return retired ? [retired] : []
     })
+
     reserveRecoveryTargets(
       recoveries,
       copies.map(({ plan }) => plan),
       destinations,
     )
+
     return { recoveries, copies, retiredPublications }
   }
 
@@ -225,9 +258,11 @@ export async function prepareSkillSync(
     validate,
     apply(prepared: ReturnType<typeof validate>) {
       const recovered = recoverSkills(scope, scopeType, prepared.recoveries)
+
       const completed = prepared.copies.flatMap(
         ({ plan, name, skill, sha256, pin, text }) => {
           ledger.cache(pin, text)
+
           return applyInstall({
             root: scope,
             scope: scopeType,
@@ -238,18 +273,22 @@ export async function prepareSkillSync(
           })
         },
       )
+
       const obsolete = prepared.copies.flatMap(({ plan }) =>
         removeObsolete(scope, scopeType, plan),
       )
+
       obsolete.push(
         ...removeObsolete(scope, scopeType, {
           items: [],
           obsolete: prepared.retiredPublications,
         }),
       )
+
       const pins = { ...state.pins }
       for (const { name, pin, plan } of prepared.copies)
         pins[name] = { ...pin, paths: plan.paths }
+
       if (JSON.stringify(state.selections) !== JSON.stringify(raw.selections))
         ledger.write({ selections: state.selections, pins })
       else if (
@@ -257,6 +296,7 @@ export async function prepareSkillSync(
         JSON.stringify(pins) !== JSON.stringify(raw.pins)
       )
         ledger.writePins(pins, state.selections)
+
       finishTransactions(
         scope,
         completed,
@@ -265,6 +305,7 @@ export async function prepareSkillSync(
             !adopted || Object.hasOwn(state.selections, transaction.name),
         ),
       )
+
       return [
         migrationMessage,
         ...skipped.map(({ message }) => message),

@@ -24,6 +24,7 @@ function variants(modes: Mode[]) {
         label(name, each),
         async () => {
           mode = each
+
           try {
             return await body()
           } finally {
@@ -46,10 +47,12 @@ function variants(modes: Mode[]) {
     ) => {
       for (const item of cases) {
         const args = Array.isArray(item) ? item : [item]
+
         const named = args.reduce<string>(
           (text, value) => text.replace(/%[sdip]/, String(value)),
           name,
         )
+
         register(named, () => body(...args), options)
       }
     }) as unknown as typeof bunTest.each
@@ -57,6 +60,7 @@ function variants(modes: Mode[]) {
   const skipIf =
     (condition: boolean) => (name: string, body: Body, options?: Options) => {
       if (!condition) return register(name, body, options)
+
       for (const each of modes) bunTest.skip(label(name, each), body, options)
     }
 
@@ -70,6 +74,7 @@ export const homeTest = variants(['real', 'linked'])
 export function directory(prefix: string) {
   const path = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
   created.push(path)
+
   return path
 }
 
@@ -77,10 +82,13 @@ export function directory(prefix: string) {
 // target is the real directory, the way a home can sit behind /home or /tmp.
 export function homeDirectory(prefix: string) {
   const real = directory(prefix)
+
   if (mode === 'real') return real
+
   const links = directory('atlas-link-')
   const link = join(links, basename(real))
   symlinkSync(real, link, 'dir')
+
   return link
 }
 

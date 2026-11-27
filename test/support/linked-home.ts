@@ -14,11 +14,13 @@ export function linkedHome() {
   const real = directory('atlas-linked-home-')
   const link = join(directory('atlas-link-'), 'home')
   symlinkSync(real, link, 'dir')
+
   return { real, link }
 }
 
 export function profile(home: string, hosts: string[]) {
   mkdirSync(join(home, '.atlas'), { recursive: true })
+
   writeFileSync(
     join(home, '.atlas/atlas.json'),
     JSON.stringify({ schema: 1, packs: {}, hosts }),
@@ -29,6 +31,7 @@ export function skill(parent: string) {
   const folder = join(parent, 'review-check')
   mkdirSync(folder, { recursive: true })
   writeFileSync(join(folder, 'SKILL.md'), instructions)
+
   return folder
 }
 
@@ -44,6 +47,7 @@ export function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
         ...env,
       },
     })
+
     return {
       code: result.exitCode,
       stdout: result.stdout.toString(),
@@ -65,6 +69,7 @@ export function catalogPack(
   resources: object[],
 ) {
   mkdirSync(join(catalog, pack), { recursive: true })
+
   writeFileSync(
     join(catalog, pack, `${version}.json`),
     JSON.stringify({ schema: 1, name: pack, version, resources }),

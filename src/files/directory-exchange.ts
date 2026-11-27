@@ -12,11 +12,13 @@ function bindRename(): NativeRename | null {
         renamex_np: { args: ['ptr', 'ptr', 'u32'], returns: 'i32' },
         __error: { args: [], returns: 'ptr' },
       })
+
       return (first, second, flag) =>
         symbols.renamex_np(first, second, flag) === 0
           ? 0
           : read.i32(symbols.__error() as Pointer)
     }
+
     if (process.platform === 'linux') {
       const { symbols } = dlopen('libc.so.6', {
         renameat2: {
@@ -25,7 +27,9 @@ function bindRename(): NativeRename | null {
         },
         __errno_location: { args: [], returns: 'ptr' },
       })
+
       const atFdcwd = -100
+
       return (first, second, flag) =>
         symbols.renameat2(atFdcwd, first, atFdcwd, second, flag) === 0
           ? 0
@@ -34,6 +38,7 @@ function bindRename(): NativeRename | null {
   } catch {
     // The runtime or C library may not expose the platform’s flagged rename API.
   }
+
   return null
 }
 
@@ -45,19 +50,24 @@ function flaggedRename(
 ) {
   if (nativeRename === undefined) nativeRename = bindRename()
   if (!nativeRename) return false
+
   const errno = nativeRename(
     Buffer.from(first + '\0'),
     Buffer.from(second + '\0'),
     flag,
   )
+
   if (errno === 0) return true
+
   const { ENOSYS, EINVAL, ENOTSUP, EOPNOTSUPP, EEXIST, ENOTEMPTY } =
     constants.errno
+
   if ([ENOSYS, EINVAL, ENOTSUP, EOPNOTSUPP].includes(errno)) return false
   if (errno === EEXIST || errno === ENOTEMPTY)
     throw new Error(
       `Skill destination ${second} already exists. Kept the existing destination.`,
     )
+
   throw new Error(
     `Cannot ${operation} skill directories ${first} and ${second} (errno ${errno}).`,
   )
@@ -77,5 +87,6 @@ export function renameDirectoryNoReplace(first: string, second: string): void {
     process.platform === 'darwin'
       ? 4 /* RENAME_EXCL */
       : 1 /* RENAME_NOREPLACE */
+
   if (!flaggedRename(first, second, flag, 'rename')) renameSync(first, second)
 }

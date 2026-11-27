@@ -11,11 +11,14 @@ afterEach(restoreTokens)
 
 function blob(text: string, path: string) {
   const bytes = Buffer.from(text)
+
   const sha = createHash('sha1')
     .update(`blob ${bytes.length}\0`)
     .update(bytes)
     .digest('hex')
+
   const content = bytes.toString('base64').replace(/(.{60})/g, '$1\n')
+
   return {
     type: 'file',
     name: path.split('/').at(-1),
@@ -30,6 +33,7 @@ function blob(text: string, path: string) {
 test('reads verified UTF-8 text from an exact commit within the source path', async () => {
   const scoped = { ...source, path: 'packs/team' }
   const text = '# Review\n\nUse résumé-safe UTF-8.\n'.repeat(20)
+
   const { fetcher, calls } = github({
     [`${repoRoute}/contents/packs/team/review/1.0.0.json?ref=${commit}`]: blob(
       text,
@@ -40,12 +44,15 @@ test('reads verified UTF-8 text from an exact commit within the source path', as
       'packs/team/my notes#.md',
     ),
   })
+
   expect(
     await readGithubText(scoped, commit, 'review/1.0.0.json', fetcher),
   ).toBe(text)
+
   expect(await readGithubText(scoped, commit, 'my notes#.md', fetcher)).toBe(
     'ok',
   )
+
   expect(
     calls.every((call) => call.url.startsWith(`${repoRoute}/contents/`)),
   ).toBe(true)
@@ -54,6 +61,7 @@ test('reads verified UTF-8 text from an exact commit within the source path', as
 test('rejects directories, links, oversized, corrupted and non-UTF-8 files', async () => {
   const url = `${repoRoute}/contents/a.md?ref=${commit}`
   const file = blob('hello', 'a.md')
+
   const cases: [unknown, string][] = [
     [
       [{ type: 'file', name: 'x', path: 'a.md/x' }],
@@ -75,13 +83,17 @@ test('rejects directories, links, oversized, corrupted and non-UTF-8 files', asy
     [{ ...file, encoding: 'utf-8' }, 'unexpected response'],
     [{ ...blob('x', 'a.md'), ...invalidUtf8() }, 'not valid UTF-8 text'],
   ]
+
   for (const [body, message] of cases) {
     const { fetcher } = github({ [url]: body })
+
     await expect(
       readGithubText(source, commit, 'a.md', fetcher),
     ).rejects.toThrow(message)
   }
+
   const exists = github({ [repoRoute]: {} })
+
   await expect(
     readGithubText(source, commit, 'a.md', exists.fetcher),
   ).rejects.toThrow(`Cannot find a.md in mivern/handbook at commit ${commit}`)
@@ -89,10 +101,12 @@ test('rejects directories, links, oversized, corrupted and non-UTF-8 files', asy
 
 function invalidUtf8() {
   const bytes = Buffer.from([0xff, 0xfe, 0x41])
+
   const sha = createHash('sha1')
     .update(`blob ${bytes.length}\0`)
     .update(bytes)
     .digest('hex')
+
   return { size: bytes.length, content: bytes.toString('base64'), sha }
 }
 
@@ -103,6 +117,7 @@ test('lists sorted regular file names for manifest discovery', async () => {
     path: `${prefix}${name}`,
     sha: commit,
   })
+
   const { fetcher, calls } = github({
     [`${repoRoute}/contents/packs/react?ref=${commit}`]: [
       entry('2.0.0.json'),
@@ -118,6 +133,7 @@ test('lists sorted regular file names for manifest discovery', async () => {
       entry('packs', 'dir', ''),
     ],
   })
+
   expect(
     await listGithubDirectory(
       { ...source, path: 'packs' },
@@ -126,9 +142,11 @@ test('lists sorted regular file names for manifest discovery', async () => {
       fetcher,
     ),
   ).toEqual(['1.0.0', '1.0.0.json', '2.0.0.json'])
+
   expect(await listGithubDirectory(source, commit, '', fetcher)).toEqual([
     'atlas.json',
   ])
+
   expect(calls.map((call) => call.url)).toEqual([
     `${repoRoute}/contents/packs/react?ref=${commit}`,
     `${repoRoute}/contents?ref=${commit}`,
@@ -137,6 +155,7 @@ test('lists sorted regular file names for manifest discovery', async () => {
 
 test('rejects non-directories, truncated listings and inconsistent entries', async () => {
   const url = `${repoRoute}/contents/packs?ref=${commit}`
+
   const cases: [unknown, string][] = [
     [blob('x', 'packs'), 'packs in mivern/handbook is not a directory'],
     [
@@ -164,13 +183,17 @@ test('rejects non-directories, truncated listings and inconsistent entries', asy
     ],
     [[{ name: 'x.json', path: 'packs/x.json' }], 'unexpected response'],
   ]
+
   for (const [body, message] of cases) {
     const { fetcher } = github({ [url]: body })
+
     await expect(
       listGithubDirectory(source, commit, 'packs', fetcher),
     ).rejects.toThrow(message)
   }
+
   const exists = github({ [repoRoute]: {} })
+
   await expect(
     listGithubDirectory(source, commit, 'packs', exists.fetcher),
   ).rejects.toThrow(

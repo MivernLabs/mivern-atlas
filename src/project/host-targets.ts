@@ -30,6 +30,7 @@ export function targetHosts(
   manifest: Manifest,
 ): RegisteredHost[] {
   if (context.scope === 'project') return []
+
   const ids =
     manifest.hosts ??
     detectHosts(
@@ -38,6 +39,7 @@ export function targetHosts(
       context.cwd,
       context.homeOverride,
     )
+
   return (hosts as readonly RegisteredHost[]).filter(({ id }) =>
     ids.includes(id),
   )
@@ -52,16 +54,21 @@ export function targets(
     return [
       { path: join(context.root, 'AGENTS.md'), file: 'AGENTS.md', section },
     ]
+
   const targets: GuidanceTarget[] = []
+
   for (const host of hosts) {
     const path = userInstruction(host, context.root, context.homeOverride)
+
     if (!path) continue
+
     const boundary =
       host.id === 'codex'
         ? overrideBoundary(context, 'codex')
         : host.id === 'copilot'
           ? overrideBoundary(context, 'copilot')
           : undefined
+
     targets.push({
       path,
       file: label(context, path),
@@ -69,11 +76,13 @@ export function targets(
       whole: host.id === 'cline',
       boundary,
     })
+
     if (host.id === 'gemini') {
       const shared = join(context.root, '.gemini', 'AGENTS.md')
       targets.push({ path: shared, file: label(context, shared), section })
     }
   }
+
   // Gemini imports the same file that Antigravity reads directly.
   return [...new Map(targets.map((target) => [target.path, target])).values()]
 }
@@ -95,6 +104,7 @@ export function overrideBoundary(
     host === 'codex'
       ? codexHome(context.root, context.homeOverride)
       : copilotHome(context.root, context.homeOverride)
+
   return inside(context.root, home) ||
     inside(pathValue(context.root).resolved, home)
     ? undefined
@@ -115,6 +125,7 @@ export function unsupported(
 ): string[] {
   const ignored =
     context.scope === 'user' ? projectHostWarnings(context, selected) : []
+
   return [
     ...ignored,
     ...selected
@@ -141,6 +152,7 @@ export function claudeFiles(
   const root = join(base, 'CLAUDE.md')
   const directory = join(base, '.claude')
   const nested = join(directory, 'CLAUDE.md')
+
   return [
     ...(stat(root) ? [root] : []),
     ...(stat(directory)?.isDirectory() && stat(nested) ? [nested] : []),
@@ -159,6 +171,7 @@ export function planCodexConfig(
 ): void {
   const { hosts, destinations, writes, messages, dryRun } = options
   const configPath = codexPath(context, hosts)
+
   if (configPath !== undefined) {
     const boundary = overrideBoundary(context, 'codex')
     const destination = hostDestination(context, configPath, boundary)
@@ -166,12 +179,15 @@ export function planCodexConfig(
     const file = label(context, configPath)
     const current = readBytes(destination)
     const config = codexConfig(current, file)
+
     const route =
       destination === configPath ? file : `${configPath} -> ${destination}`
+
     if (config.replacement !== undefined) {
       messages.push(
         `${dryRun ? 'Would set' : 'Set'} project_doc_max_bytes = 65536 in ${route}.`,
       )
+
       writes.push({
         path: configPath,
         destination,

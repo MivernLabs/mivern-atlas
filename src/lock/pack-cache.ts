@@ -40,17 +40,20 @@ function entry(path: string): Stats | undefined {
     return lstatSync(path)
   } catch (error) {
     if (errorCode(error) === 'ENOENT') return undefined
+
     throw error
   }
 }
 
 function validDigest(pin: LockedPack) {
   const digest = (pin as { sha256?: unknown } | null)?.sha256
+
   if (typeof digest !== 'string' || !digestPattern.test(digest)) {
     throw new Error(
       'Cannot use the Atlas cache: the pinned sha256 must be 64 lowercase hexadecimal characters.',
     )
   }
+
   return digest
 }
 
@@ -61,11 +64,13 @@ function cachePath(directory: string, digest: string) {
 /** Returns the directory's stats, undefined when absent. A symbolic link or non-directory is refused, not followed. */
 function cacheDirectory(directory: string) {
   const stats = entry(directory)
+
   if (stats && !stats.isDirectory()) {
     throw new Error(
       `The Atlas cache at ${directory} must be a real directory, not a symbolic link or file. Move it aside and rerun your command.`,
     )
   }
+
   return stats
 }
 
@@ -76,13 +81,18 @@ function readVerified(
   limit: number,
 ): string | undefined {
   const stats = entry(path)
+
   if (!stats) return undefined
+
   const unexpected = `The cached file ${path} is not what its digest promises`
+
   if (!stats.isFile())
     throw new Error(
       `${unexpected}: it is a symbolic link or not a regular file. Move it aside, then rerun your command to fetch the pack again.`,
     )
+
   let fd: number
+
   try {
     fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   } catch (error) {
@@ -91,10 +101,13 @@ function readVerified(
       throw new Error(
         `${unexpected}: it is a symbolic link. Move it aside, then rerun your command.`,
       )
+
     throw error
   }
+
   try {
     const opened = fstatSync(fd)
+
     if (
       !opened.isFile() ||
       opened.dev !== stats.dev ||
@@ -104,11 +117,14 @@ function readVerified(
         `${unexpected}: it changed while being read. Rerun your command.`,
       )
     }
+
     if (opened.size > limit)
       throw new Error(
         `${unexpected}: it is larger than ${limit} bytes. Move it aside and rerun your command.`,
       )
+
     let text: string
+
     try {
       text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
         readFileSync(fd),
@@ -118,11 +134,13 @@ function readVerified(
         `${unexpected}: it is not valid UTF-8. Move it aside, then rerun your command to fetch the pack again.`,
       )
     }
+
     if (guidanceDigest(text) !== digest) {
       throw new Error(
         `${unexpected}: its contents do not match sha256 ${digest}. Keep it if it holds edits, move it aside, then rerun your command to fetch the pack again.`,
       )
     }
+
     return text.replaceAll('\r\n', '\n').trim()
   } finally {
     closeSync(fd)
@@ -136,17 +154,23 @@ export function readCachedPack(
   limit = maxCacheBytes,
 ): string | undefined {
   const digest = validDigest(pin)
+
   if (!cacheDirectory(directory)) return undefined
+
   return readVerified(cachePath(directory, digest), digest, limit)
 }
 
 export function planCachedPackRemoval(directory: string, pin: LockedPack) {
   if (readCachedPack(directory, pin) === undefined) return
+
   const path = cachePath(directory, pin.sha256)
   const original = entry(path)
+
   return () => {
     if (readCachedPack(directory, pin) === undefined) return
+
     const current = entry(path)
+
     if (
       !original ||
       !current ||
@@ -158,6 +182,7 @@ export function planCachedPackRemoval(directory: string, pin: LockedPack) {
         `The cached pack at ${path} changed during removal. Rerun the command.`,
       )
     }
+
     unlinkSync(path)
   }
 }
@@ -174,15 +199,18 @@ export function writeCachedPack(
   limit = maxCacheBytes,
 ): void {
   const digest = validDigest(pin)
+
   if (guidanceDigest(markdown) !== digest) {
     throw new Error(
       `Refusing to cache pack content that does not match its pinned sha256 ${digest}. Check that the source still publishes the pinned version.`,
     )
   }
+
   const data = Buffer.from(
     markdown.replaceAll('\r\n', '\n').trim() + '\n',
     'utf8',
   )
+
   if (data.length > limit)
     throw new Error(
       `Refusing to cache pack content larger than ${limit} bytes.`,
@@ -192,13 +220,16 @@ export function writeCachedPack(
     mkdirSync(directory, { recursive: true })
     cacheDirectory(directory)
   }
+
   const target = cachePath(directory, digest)
+
   if (readVerified(target, digest, limit) !== undefined) return
 
   const temporary = join(
     directory,
     `.tmp-${process.pid}-${randomBytes(8).toString('hex')}`,
   )
+
   const fd = openSync(
     temporary,
     constants.O_WRONLY |
@@ -207,6 +238,7 @@ export function writeCachedPack(
       (constants.O_NOFOLLOW ?? 0),
     0o644,
   )
+
   try {
     try {
       writeFileSync(fd, data)
@@ -214,20 +246,24 @@ export function writeCachedPack(
     } finally {
       closeSync(fd)
     }
+
     try {
       linkSync(temporary, target)
     } catch (error) {
       if (errorCode(error) === 'EEXIST') {
         // Another command published first. Accept it only if it verifies; otherwise this throws and preserves it.
         if (readVerified(target, digest, limit) !== undefined) return
+
         throw error
       }
+
       if (
         !['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS'].includes(
           errorCode(error) ?? '',
         )
       )
         throw error
+
       // Filesystems without hard links: rename is still atomic; the content is digest-verified and re-checked here.
       if (entry(target)) {
         if (readVerified(target, digest, limit) !== undefined) return
@@ -235,6 +271,7 @@ export function writeCachedPack(
         renameSync(temporary, target)
       }
     }
+
     syncDirectory(directory)
   } finally {
     try {
@@ -248,6 +285,7 @@ export function writeCachedPack(
 function syncDirectory(directory: string) {
   try {
     const fd = openSync(directory, constants.O_RDONLY)
+
     try {
       fsyncSync(fd)
     } finally {

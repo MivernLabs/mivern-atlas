@@ -28,11 +28,13 @@ export function isResourcePath(path: string): boolean {
 
 export function parseDescriptor(raw: string, label: string): PackDescriptor {
   let value: unknown
+
   try {
     value = JSON.parse(raw)
   } catch {
     throw new Error(`Invalid pack descriptor ${label}. Expected JSON.`)
   }
+
   if (
     !record(value) ||
     value.schema !== 1 ||
@@ -51,6 +53,7 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
 
   const resources: PackDescriptor['resources'][number][] = []
   const paths = new Set<string>()
+
   for (const resource of value.resources as unknown[]) {
     if (
       !record(resource) ||
@@ -64,15 +67,19 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
         `Invalid resource in pack descriptor ${label}. Use a safe relative path to an instructions Markdown file (.md) or skill directory.`,
       )
     }
+
     const key = resource.path.toLowerCase()
+
     if (paths.has(key)) {
       throw new Error(
         `Duplicate resource path "${resource.path}" in pack descriptor ${label}.`,
       )
     }
+
     paths.add(key)
     resources.push({ kind: resource.kind, path: resource.path })
   }
+
   return { schema: 1, name: value.name, version: value.version, resources }
 }
 
@@ -84,5 +91,6 @@ export function materializeDescriptor(
     .filter((resource) => resource.kind === 'instructions')
     .map((resource) => readText(resource.path))
     .join('\n\n')
+
   return { name: descriptor.name, version: descriptor.version, markdown }
 }

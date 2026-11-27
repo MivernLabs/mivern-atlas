@@ -30,6 +30,7 @@ homeTest(
     const script = join(source, 'scripts', 'verify')
     writeFileSync(script, '#!/bin/sh\ntouch should-not-run\n')
     chmodSync(script, 0o755)
+
     const options = [
       'skill',
       'add',
@@ -43,22 +44,28 @@ homeTest(
       '--host',
       'claude',
     ]
+
     expect(run(cwd, ...options, '--dry-run').stdout).toContain('install:')
     expect(existsSync(join(home, '.agents'))).toBe(false)
     expect(run(cwd, ...options).code).toBe(0)
     expect(existsSync(join(cwd, '.agents'))).toBe(false)
     expect(existsSync(join(cwd, 'should-not-run'))).toBe(false)
+
     for (const host of ['.agents', '.claude']) {
       const installed = join(home, host, 'skills', 'review-check')
+
       expect(readFileSync(join(installed, 'SKILL.md'), 'utf8')).toBe(
         instructions,
       )
+
       expect(readFileSync(join(installed, 'assets', 'icon.bin'))).toEqual(data)
+
       if (process.platform !== 'win32')
         expect(
           statSync(join(installed, 'scripts', 'verify')).mode & 0o111,
         ).toBe(0o111)
     }
+
     expect(run(cwd, ...options).stdout).toContain('current:')
   },
 )
@@ -73,6 +80,7 @@ homeTest(
     mkdirSync(base, { recursive: true })
     const installed = localSkill(base)
     const original = statSync(join(installed, 'SKILL.md'))
+
     const args = [
       'skill',
       'add',
@@ -84,13 +92,16 @@ homeTest(
       '--host',
       'claude',
     ]
+
     expect(run(cwd, ...args, '--dry-run').stdout).toContain('adopt:')
     expect(existsSync(join(installed, '.atlas-skill.json'))).toBe(false)
     expect(run(cwd, ...args).stdout).toContain('adopt:')
     expect(statSync(join(installed, 'SKILL.md')).ino).toBe(original.ino)
+
     expect(
       readFileSync(join(installed, '.atlas-skill.json'), 'utf8'),
     ).toContain('"source":')
+
     expect(run(cwd, ...args).stdout).toContain('current:')
   },
 )
@@ -101,6 +112,7 @@ test('preflights both hosts and preserves unmanaged copies and local edits', () 
   const existing = join(cwd, '.claude', 'skills', 'review-check')
   mkdirSync(existing, { recursive: true })
   writeFileSync(join(existing, 'SKILL.md'), '# My own work\n')
+
   const base = [
     'skill',
     'add',
@@ -110,19 +122,25 @@ test('preflights both hosts and preserves unmanaged copies and local edits', () 
     '--host',
     'codex',
   ]
+
   expect(run(cwd, ...base, '--host', 'claude').stderr).toContain(
     'unmanaged skill',
   )
+
   expect(existsSync(join(cwd, '.agents'))).toBe(false)
+
   expect(readFileSync(join(existing, 'SKILL.md'), 'utf8')).toBe(
     '# My own work\n',
   )
+
   expect(run(cwd, ...base).code).toBe(0)
   const installed = join(cwd, '.agents', 'skills', 'review-check', 'SKILL.md')
+
   writeFileSync(
     join(source, 'SKILL.md'),
     instructions + '\nUpstream improvement.\n',
   )
+
   expect(run(cwd, ...base).stdout).toContain('update:')
   expect(readFileSync(installed, 'utf8')).toContain('Upstream improvement.')
   writeFileSync(installed, '# Local improvement\n')
@@ -136,6 +154,7 @@ test('rejects symlinked resources and host directories', () => {
   const outside = fixture()
   writeFileSync(join(outside, 'private.txt'), 'Outside the skill')
   symlinkSync(join(outside, 'private.txt'), join(source, 'linked.txt'), 'file')
+
   const base = [
     'skill',
     'add',
@@ -145,6 +164,7 @@ test('rejects symlinked resources and host directories', () => {
     '--host',
     'codex',
   ]
+
   expect(run(cwd, ...base).stderr).toContain('regular file')
   rmSync(join(source, 'linked.txt'))
   symlinkSync(outside, join(cwd, '.agents'), 'dir')
@@ -161,6 +181,7 @@ homeTest(
     mkdirSync(join(home, '.agents/shared'), { recursive: true })
     mkdirSync(join(home, '.claude'))
     symlinkSync('../.agents/shared', join(home, '.claude/skills'))
+
     const result = run(
       cwd,
       'skill',
@@ -173,6 +194,7 @@ homeTest(
       '--host',
       'claude',
     )
+
     expect(result.code).toBe(1)
     expect(result.stderr).toContain('Refusing reserved destination')
     expect(readdirSync(join(home, '.agents/shared'))).toEqual([])
@@ -184,6 +206,7 @@ homeTest('refuses a hard-linked user skill file', () => {
   const cwd = fixture()
   const home = homeFixture()
   localSkill(cwd)
+
   const add = [
     'skill',
     'add',
@@ -195,6 +218,7 @@ homeTest('refuses a hard-linked user skill file', () => {
     '--host',
     'claude',
   ]
+
   expect(run(cwd, ...add).code).toBe(0)
   const installed = join(home, '.claude/skills/review-check/SKILL.md')
   const other = join(home, 'personal.md')
@@ -222,11 +246,14 @@ test('enforces the 512-file and 16 MiB bundle limits and restores an at-limit ca
   expect(run(cwd, 'sync', '--offline').code).toBe(0)
   expect(statSync(join(installed, 'font.bin')).size).toBe(assetBytes)
   writeFileSync(asset, Buffer.alloc(assetBytes + 1))
+
   expect(run(cwd, ...add).stderr).toContain(
     'Skill exceeds 512 files or 16 MiB.',
   )
+
   writeFileSync(asset, '')
   writeFileSync(join(source, 'one-too-many'), '')
+
   expect(run(cwd, ...add).stderr).toContain(
     'Skill exceeds 512 files or 16 MiB.',
   )

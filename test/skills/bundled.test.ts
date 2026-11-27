@@ -13,11 +13,14 @@ test('installs a pack skill while preserving the existing guidance pin', () => {
   const lockPath = join(cwd, 'atlas.lock.json')
   const lock = readFileSync(lockPath, 'utf8')
   const base = ['--scope', 'project', '--host', 'codex']
+
   expect(run(cwd, 'skill', 'add', 'core', ...base).stderr).toContain(
     'no skills at the selected version',
   )
+
   expect(run(cwd, 'skill', 'add', 'react', ...base).code).toBe(0)
   expect(readFileSync(lockPath, 'utf8')).toBe(lock)
+
   expect(
     existsSync(
       join(cwd, '.agents', 'skills', 'remote-data-ownership', 'SKILL.md'),
@@ -42,8 +45,10 @@ test('installs each bundled worked example with its reference and source provena
       'skipPollAttempt',
     ],
   ] as const
+
   for (const [pack, name, reference, marker] of examples) {
     const cwd = fixture()
+
     const result = run(
       cwd,
       'skill',
@@ -56,19 +61,25 @@ test('installs each bundled worked example with its reference and source provena
       '--host',
       'claude',
     )
+
     expect(result.code).toBe(0)
+
     for (const host of ['.agents', '.claude']) {
       const installed = join(cwd, host, 'skills', name)
+
       expect(readFileSync(join(installed, 'SKILL.md'), 'utf8')).toContain(
         `references/${reference}`,
       )
+
       expect(
         readFileSync(join(installed, 'references', reference), 'utf8'),
       ).toContain(marker)
     }
+
     const lock = JSON.parse(
       readFileSync(join(cwd, 'atlas.skills.lock.json'), 'utf8'),
     )
+
     expect(JSON.stringify(lock)).toContain(`atlas:${pack}/skills/${name}`)
   }
 })

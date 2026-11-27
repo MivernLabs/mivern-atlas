@@ -36,9 +36,11 @@ export function withUpgradeLock<T>(
 ): Promise<T> {
   return withWriteLock(context, () => {
     const location = manifestLocation(context)
+
     const upgrades =
       stat(location.path) !== undefined &&
       rawManifest(context, location).schema === 1
+
     return upgrades
       ? withSkillWriteLock(
           context.cwd,
@@ -55,17 +57,23 @@ export async function withWriteLock<T>(
   action: () => Promise<T>,
 ): Promise<T> {
   validateState(context)
+
   if (!hasDirectory(context)) {
     throw new Error(`Missing .atlas directory. Run ${initCommand(context)}.`)
   }
+
   const lock = join(destination(context, context.directory), '.write-lock')
+
   try {
     mkdirSync(lock)
   } catch (error) {
     if (stat(lock)) throw new Error(lockMessage(context))
+
     throw error
   }
+
   const identity = fileIdentity(lock)
+
   try {
     return await action()
   } finally {

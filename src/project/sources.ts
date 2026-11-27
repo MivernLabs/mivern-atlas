@@ -41,6 +41,7 @@ export function sourceDirectory(
   source: string,
 ): string {
   const root = sourceRoot(context, manifest)
+
   return typeof root === 'string'
     ? resolve(root, source)
     : anchorPath(root, source)
@@ -64,15 +65,19 @@ export function sourcePortability(
       sourcePortability(context, manifest, alias, source.skills)
     )
   if (typeof source !== 'string') return
+
   const path = sourceDirectory(context, manifest, source)
   // A path that cannot be resolved for another reason than being missing is an error, as before.
   let destination: string
+
   try {
     destination = physicalPath(path)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+
     destination = path
   }
+
   if (!inside(pathValue(context.directory).resolved, destination)) {
     return `Source "${alias}" resolves outside ~/.atlas. This profile is not portable with this source.`
   }
@@ -90,16 +95,20 @@ export function addSource(
       throw new Error(
         'Source aliases use lowercase letters, digits and hyphens.',
       )
+
     const location = manifestLocation(context)
     const manifest = manifestForWrite(context, location)
+
     const existing =
       manifest.sources && Object.hasOwn(manifest.sources, alias)
         ? manifest.sources[alias]
         : undefined
+
     // A split source can take a new folder. Its skills keep their folder while any skill uses it.
     if (existing !== undefined && !isSplitSource(existing)) {
       throw new Error(`Source "${alias}" already exists in atlas.json.`)
     }
+
     const skillsKeep =
       isSplitSource(existing) &&
       skillsUseSource(
@@ -109,7 +118,9 @@ export function addSource(
         alias,
         existing.skills,
       )
+
     let source: SourceSpec
+
     if (
       ref !== undefined ||
       path !== undefined ||
@@ -119,7 +130,9 @@ export function addSource(
         throw new Error('Pass --ref with a GitHub commit, tag or branch.')
       if (path !== undefined && !isGithubSubdir(path))
         throw new Error('--path must be a repository-relative directory.')
+
       const commit = await resolveGithubCommit({ repo: target, ref, path })
+
       source = {
         repo: target
           .replace(/^https:\/\/github\.com\//, '')
@@ -141,37 +154,46 @@ export function addSource(
         throw new Error(
           'Use a relative local source path or an HTTPS GitHub repository.',
         )
+
       // User-scope sources resolve from the home directory, so store the path the user typed relative to it.
       source =
         context.scope === 'user'
           ? personalSourcePath(context, resolve(context.cwd, target))
           : target
     }
+
     if (skillsKeep && typeof source !== 'string')
       throw new Error(
         `Skills use source ${alias}, so give its guidance a local folder.`,
       )
+
     const stored: SourceSpec = skillsKeep
       ? {
           guidance: source as string,
           skills: (existing as SplitSource).skills,
         }
       : source
+
     const note = sourcePortability(context, manifest, alias, stored)
+
     const next = {
       ...manifest,
       sources: { ...manifest.sources, [alias]: stored },
     }
+
     const resolved = await resolveSelections(context, next, readLock(context))
     const { messages } = write(context, location, next, resolved, true)
+
     const status =
       typeof source === 'string'
         ? `Added source ${alias}.`
         : `Added source ${alias} at commit ${source.ref}.`
+
     const folder =
       typeof source === 'string'
         ? sourceDirectory(context, next, source)
         : 'its repository'
+
     const joined =
       existing === undefined
         ? []
@@ -182,6 +204,7 @@ export function addSource(
           : [
               `Guidance packs and skills now both read source ${alias} from ${folder}.`,
             ]
+
     return [status, ...joined, ...(note ? [note] : []), ...messages].join('\n')
   })
 }
@@ -200,6 +223,7 @@ export function duplicateSource(
     manifest.packs,
     ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs),
   ]
+
   return Object.entries(manifest.sources ?? {}).find(
     ([name, source]) =>
       name !== alias &&

@@ -21,29 +21,35 @@ export async function prepareInstall(
 ) {
   const home = options.scope === 'user' ? scope : undefined
   const manifest = home === undefined ? undefined : personalManifest(home)
+
   const machineHosts =
     home === undefined
       ? undefined
       : (manifest?.hosts ??
         detectHosts(home.written, process.env.PATH ?? '', root, options.home))
+
   const hosts =
     options.hosts === 'all'
       ? allHosts
       : (options.hosts ?? machineHosts ?? allHosts)
+
   if (hosts.length === 0)
     throw new Error(
       'No user hosts detected. Run atlas hosts --scope user or select a host with --host.',
     )
+
   const catalog =
     manifest?.sources &&
     !request.startsWith('.') &&
     !isAbsolute(request) &&
     !request.startsWith('https://') &&
     Object.hasOwn(manifest.sources, request.split('/')[0]!)
+
   const sourceRoot = catalog ? home!.written : root
   const skill = await loadSkill(sourceRoot, request, options, home)
   const name = skillName(skill.files)
   const sha256 = digest(skill.files)
+
   const next = exactSelection(
     sourceRoot,
     request,
@@ -52,6 +58,7 @@ export async function prepareInstall(
     home !== undefined && options.hosts === undefined ? [] : hosts,
     home,
   )
+
   const respelling = await recordedSpelling(
     migrateSkillState(ledger.read(), home, manifest !== undefined),
     {
@@ -68,20 +75,26 @@ export async function prepareInstall(
   function plan() {
     const raw = ledger.read()
     const state = migrateSkillState(raw, home, manifest !== undefined)
+
     const previous = Object.hasOwn(state.selections, name)
       ? state.selections[name]
       : undefined
+
     const oldPin = Object.hasOwn(state.pins, name)
       ? state.pins[name]
       : undefined
+
     const respelled =
       respelling !== undefined && oldPin?.source === respelling.recorded
+
     const chosen = respelled ? { ...skill, source: respelling.source } : skill
     const selection = respelled ? respelling.selection : next
+
     if (oldPin && oldPin.source !== chosen.source && !respelled)
       throw new Error(
         `Skill "${name}" is already declared from a different source.`,
       )
+
     if (
       oldPin &&
       skill.revision !== undefined &&
@@ -92,16 +105,20 @@ export async function prepareInstall(
         `Skill "${name}" changed under the locked revision. Restore the content or publish a new version.`,
       )
     }
+
     const savedHosts =
       selection.hosts.length === 0 || previous?.hosts.length === 0
         ? []
         : [...new Set([...(previous?.hosts ?? []), ...selection.hosts])].sort()
+
     const selected =
       savedHosts.length === 0
         ? [...new Set([...hosts, ...selection.hosts])]
         : savedHosts
+
     const destinations = new DestinationPlan(scope)
     const recoveries = planRecovery(scope, options.scope, destinations)
+
     const install = planInstall({
       root: scope,
       scope: options.scope,
@@ -124,7 +141,9 @@ export async function prepareInstall(
             ? home.written
             : anchorPath(home, selection.from),
     })
+
     reserveRecoveryTargets(recoveries, [install], destinations)
+
     return { state, savedHosts, recoveries, install, chosen, selection }
   }
 

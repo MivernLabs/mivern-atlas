@@ -23,18 +23,22 @@ test('skill updates stage inside skills and clean up after successful and failed
   const source = localSkill(cwd)
   const base = join(cwd, '.agents/skills')
   const installed = join(base, 'review-check/SKILL.md')
+
   const installOptions = {
     scope: 'project' as const,
     hosts: ['codex' as const],
   }
+
   await installSkill(cwd, './review-check', installOptions)
   const updated = instructions + '\nNew instructions.\n'
   writeFileSync(join(source, 'SKILL.md'), updated)
+
   const markdownOutsideSkills = () =>
     readdirSync(join(cwd, '.agents'), {
       recursive: true,
       encoding: 'utf8',
     }).filter((path) => path.endsWith('.md') && !path.startsWith('skills/'))
+
   expect(markdownOutsideSkills()).toEqual([])
 
   await expect(
@@ -42,12 +46,14 @@ test('skill updates stage inside skills and clean up after successful and failed
       expect(relative(base, staged)).toMatch(
         /^\.atlas-staging-review-check\.[^/]+\/staged$/,
       )
+
       expect(markdownOutsideSkills()).toEqual([])
       expect(readFileSync(join(staged, 'SKILL.md'), 'utf8')).toBe(updated)
       expect(readFileSync(installed, 'utf8')).toBe(instructions)
       throw new Error('Injected publish failure')
     }),
   ).rejects.toThrow('Injected publish failure')
+
   expect(readFileSync(installed, 'utf8')).toBe(instructions)
   expect(readdirSync(base)).toEqual(['review-check'])
   expect(markdownOutsideSkills()).toEqual([])
@@ -55,6 +61,7 @@ test('skill updates stage inside skills and clean up after successful and failed
   expect(await installSkill(cwd, './review-check', installOptions)).toContain(
     'update:',
   )
+
   expect(readFileSync(installed, 'utf8')).toBe(updated)
   expect(readdirSync(base)).toEqual(['review-check'])
   expect(markdownOutsideSkills()).toEqual([])
@@ -73,28 +80,35 @@ test('forces two-rename publication and restores the backup when the second rena
   writeFileSync(join(source, 'SKILL.md'), updated)
   const renames: string[] = []
   let fail = true
+
   const hooks = {
     exchange: () => false,
     rename(from: string, to: string) {
       renames.push(relative(base, from).split('/').at(-1)!)
+
       if (from.endsWith('/staged') && fail) {
         expect(existsSync(installed)).toBe(false)
         throw new Error('Injected second rename failure')
       }
+
       renameSync(from, to)
     },
   }
+
   await expect(
     installSkill(cwd, './review-check', options, undefined, hooks),
   ).rejects.toThrow('Injected second rename failure')
+
   expect(renames.splice(0)).toEqual(['review-check', 'staged', 'previous'])
   expect(readFileSync(installed, 'utf8')).toBe(instructions)
   expect(readFileSync(ledger)).toEqual(before)
   expect(readdirSync(base)).toEqual(['review-check'])
   fail = false
+
   expect(
     await installSkill(cwd, './review-check', options, undefined, hooks),
   ).toContain('update:')
+
   expect(renames).toEqual(['review-check', 'staged'])
   expect(readFileSync(installed, 'utf8')).toBe(updated)
   expect(readdirSync(base)).toEqual(['review-check'])
@@ -112,17 +126,21 @@ homeTest(
     for (const dir of [former, next, join(home, '.claude')]) mkdirSync(dir)
     symlinkSync(former, linked)
     const options = { scope: 'user' as const, hosts: ['claude' as const], home }
+
     await expect(
       installSkill(cwd, './review-check', options, () => {
         rmSync(linked)
         symlinkSync(next, linked)
       }),
     ).rejects.toThrow('changed during reconciliation')
+
     expect(readdirSync(former)).toEqual([])
     expect(readdirSync(next)).toEqual([])
+
     expect(await installSkill(cwd, './review-check', options)).toContain(
       'install:',
     )
+
     expect(readFileSync(join(next, 'review-check/SKILL.md'), 'utf8')).toBe(
       instructions,
     )
@@ -136,6 +154,7 @@ test.skipIf(process.platform !== 'darwin')(
     localSkill(cwd)
     const target = join(cwd, '.claude/skills/review-check')
     let inode: number | undefined
+
     await expect(
       installSkill(
         cwd,
@@ -150,6 +169,7 @@ test.skipIf(process.platform !== 'darwin')(
         },
       ),
     ).rejects.toThrow('already exists')
+
     expect(inode).toBeDefined()
     expect(statSync(target).ino).toBe(inode!)
     expect(readdirSync(target)).toEqual([])
@@ -169,6 +189,7 @@ test.skipIf(process.platform !== 'darwin')(
     writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
     const target = join(cwd, '.claude/skills/review-check')
     let restore = false
+
     await expect(
       installSkill(cwd, './review-check', options, undefined, {
         exchange: () => false,
@@ -181,6 +202,7 @@ test.skipIf(process.platform !== 'darwin')(
         },
       }),
     ).rejects.toThrow('already exists')
+
     expect(readdirSync(target)).toEqual([])
     rmdirSync(target)
     const recovered = run(cwd, 'sync')

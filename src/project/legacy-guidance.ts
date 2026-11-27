@@ -9,9 +9,13 @@ export function legacyGuidance(
   context: ProjectContext,
 ): LegacyGuidance | undefined {
   if (context.scope === 'user') return undefined
+
   const path = join(context.directory, 'AGENTS.md')
   const current = readBytes(path)
+
   if (current === undefined) return undefined
+
   assertLegacyGuidance(current.toString('utf8'))
+
   return { path, current }
 }

@@ -18,6 +18,7 @@ export function fixture() {
   fixtures.push(cwd)
   mkdirSync(join(cwd, '.atlas'))
   writeFileSync(join(cwd, 'CLAUDE.md'), '@AGENTS.md\n')
+
   return cwd
 }
 
@@ -36,6 +37,7 @@ export function run(cwd: string, ...args: string[]) {
     cwd,
     env: { ...process.env, PATH: '', CODEX_HOME: '', COPILOT_HOME: '' },
   })
+
   return {
     code: result.exitCode,
     stdout: result.stdout.toString(),
@@ -45,7 +47,9 @@ export function run(cwd: string, ...args: string[]) {
 
 export function success(cwd: string, ...args: string[]) {
   const result = run(cwd, ...args)
+
   if (result.code !== 0) throw new Error(result.stderr || result.stdout)
+
   return result.stdout
 }
 

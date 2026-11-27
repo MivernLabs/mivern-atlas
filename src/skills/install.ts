@@ -30,15 +30,18 @@ export async function installSkill(
 ): Promise<string> {
   const scope = scopeDirectory(root, options.scope, options.home)
   const ledger = new SkillState(scope, options.scope)
+
   if (options.dryRun) {
     const { plan } = await prepareInstall(root, request, options, scope, ledger)
     const { recoveries, install } = plan()
+
     return [
       ...recoveries.map((entry) => recoveryMessage(entry, true)),
       install.summary,
       ...install.obsolete.map((copy) => obsoleteMessage(copy, true)),
     ].join('\n')
   }
+
   // Read atlas.json and load the skill under the manifest lock and then the
   // skill lock, the order every writer uses, so an upgrade cannot change a
   // source between this read and the publish.
@@ -51,13 +54,16 @@ export async function installSkill(
         scope,
         ledger,
       )
+
       const { state, savedHosts, recoveries, install, chosen, selection } =
         plan()
+
       const ignore = planStateIgnore(scope.resolved, home !== undefined)
       const { pin, text } = ledger.encode(chosen, sha256, selection)
       ignore?.()
       const recovered = recoverSkills(scope, options.scope, recoveries)
       ledger.cache(pin, text)
+
       const completed = applyInstall({
         root: scope,
         scope: options.scope,
@@ -68,7 +74,9 @@ export async function installSkill(
         beforePublish,
         hooks,
       })
+
       const obsolete = removeObsolete(scope, options.scope, install)
+
       ledger.write({
         selections: {
           ...state.selections,
@@ -81,11 +89,13 @@ export async function installSkill(
         },
         pins: { ...state.pins, [name]: { ...pin, paths: install.paths } },
       })
+
       finishTransactions(
         scope,
         completed,
         recoveries.filter((entry) => entry.transaction.name === name),
       )
+
       return [...recovered, install.summary, ...obsolete].join('\n')
     }),
   )
@@ -102,6 +112,7 @@ async function withManifestLock<T>(
   const created = !stat(directory)
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const lock = join(directory, '.write-lock')
+
   try {
     mkdirSync(lock)
   } catch (error) {
@@ -111,9 +122,12 @@ async function withManifestLock<T>(
         `Atlas has a write lock. Wait for the active command to finish. If it was interrupted, confirm no Atlas process is writing, remove ${label}, then rerun your command.`,
       )
     }
+
     throw error
   }
+
   const identity = fileIdentity(lock)
+
   try {
     return await action()
   } finally {

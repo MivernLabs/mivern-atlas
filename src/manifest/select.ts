@@ -31,6 +31,7 @@ function packDescriptor(
   expectedVersion: string,
 ) {
   const descriptor = parseDescriptor(raw, label)
+
   if (
     descriptor.name !== expectedName ||
     descriptor.version !== expectedVersion
@@ -39,12 +40,14 @@ function packDescriptor(
       `Descriptor ${label} does not identify ${expectedName}@${expectedVersion}.`,
     )
   }
+
   return descriptor
 }
 
 function readResource(directory: string, path: string) {
   const file = realpathSync(join(directory, path))
   const route = relative(directory, file)
+
   if (
     route === '..' ||
     route.startsWith(`..${sep}`) ||
@@ -55,6 +58,7 @@ function readResource(directory: string, path: string) {
       `Pack resource "${path}" must be a regular file inside its pack directory.`,
     )
   }
+
   return readFileSync(file, 'utf8')
 }
 
@@ -76,8 +80,10 @@ export async function selectPack(
 ): Promise<Selection> {
   const requested =
     typeof pin === 'string' ? pin : (pin?.version ?? options.version)
+
   if (identifier.test(name) && (pin === undefined || typeof pin === 'string')) {
     const pack = resolvePack(name, requested)
+
     return {
       pack,
       pin: pack.version,
@@ -90,17 +96,21 @@ export async function selectPack(
   }
 
   const [, alias, packName] = qualified.exec(name) ?? []
+
   if (!alias || !packName || typeof pin === 'string') {
     throw new Error(
       `Invalid pack name "${name}". Use a bundled name or source/name.`,
     )
   }
+
   const spec =
     sources && Object.hasOwn(sources, alias) ? sources[alias] : undefined
+
   if (spec === undefined)
     throw new Error(
       `Unknown pack source "${alias}". Configure it in atlas.json sources.`,
     )
+
   // Guidance packs read the guidance route of a split source.
   const source = isSplitSource(spec) ? spec.guidance : spec
 
@@ -108,8 +118,10 @@ export async function selectPack(
   let markdown: string
   let location: string
   let commit: string | undefined
+
   if (typeof source === 'string') {
     location = `path:${source}`
+
     // A personal source is a route from the home. See anchorRoute for how it is read.
     const directory = join(
       typeof root === 'string'
@@ -117,11 +129,13 @@ export async function selectPack(
         : anchorPath(root, source),
       packName,
     )
+
     if (!sourceStat(directory)?.isDirectory()) {
       throw new Error(
         `Cannot find a directory for local pack "${name}". Check sources.${alias} ("${source}") in atlas.json and ensure it contains a "${packName}" directory.`,
       )
     }
+
     const files = readdirSync(directory, { withFileTypes: true })
       .filter(
         (file) =>
@@ -129,42 +143,54 @@ export async function selectPack(
           /\.(json|md)$/.test(file.name),
       )
       .map((file) => file.name)
+
     version ??= chooseVersion(files)
+
     if (!version)
       throw new Error(`Local pack "${name}" has no versioned pack files.`)
+
     const descriptorPath = join(directory, `${version}.json`)
+
     if (files.includes(`${version}.json`)) {
       if (!sourceStat(descriptorPath)?.isFile())
         throw new Error(
           `Pack descriptor ${name}/${version}.json must be a regular file.`,
         )
+
       const descriptor = packDescriptor(
         readFileSync(descriptorPath, 'utf8'),
         `${name}/${version}.json`,
         packName,
         version,
       )
+
       const base = realpathSync(directory)
+
       markdown = materializeDescriptor(descriptor, (path) =>
         readResource(base, path),
       ).markdown
     } else {
       const path = join(directory, `${version}.md`)
+
       if (!sourceStat(path)?.isFile()) {
         throw new Error(
           `Local pack ${name}@${version} must resolve to a regular Markdown file or descriptor. Check ${version}.md in the pack directory, including any link target.`,
         )
       }
+
       markdown = readFileSync(path, 'utf8')
     }
   } else {
     commit = source.ref
+
     const repo = source.repo
       .replace(/^https:\/\/github\.com\//, '')
       .replace(/\.git$/, '')
       .toLowerCase()
+
     location = `github:${repo}:${source.path ?? ''}`
     const locked = options.locked
+
     const cached =
       locked &&
       locked.version === version &&
@@ -174,6 +200,7 @@ export async function selectPack(
       options.cache
         ? readCachedPack(options.cache, locked)
         : undefined
+
     if (cached !== undefined && version !== undefined) {
       markdown = cached
     } else {
@@ -181,21 +208,27 @@ export async function selectPack(
         throw new Error(
           `No verified cached copy of "${name}". Run atlas sync online first.`,
         )
+
       version ??= chooseVersion(
         (await listGithubDirectory(source, commit, packName)).filter((file) =>
           file.endsWith('.json'),
         ),
       )
+
       if (!version)
         throw new Error(`GitHub pack "${name}" has no versioned descriptors.`)
+
       const path = `${packName}/${version}.json`
+
       const descriptor = packDescriptor(
         await readGithubText(source, commit, path),
         path,
         packName,
         version,
       )
+
       const resources = new Map<string, string>()
+
       for (const entry of descriptor.resources) {
         if (entry.kind === 'instructions')
           resources.set(
@@ -203,10 +236,13 @@ export async function selectPack(
             await readGithubText(source, commit, `${packName}/${entry.path}`),
           )
       }
+
       markdown = materializeDescriptor(descriptor, (path) => {
         const text = resources.get(path)
+
         if (text === undefined)
           throw new Error(`Missing GitHub resource "${path}".`)
+
         return text
       }).markdown
     }
@@ -214,11 +250,13 @@ export async function selectPack(
 
   markdown = markdown.replaceAll('\r\n', '\n').trim()
   const sha256 = guidanceDigest(markdown)
+
   if (pin && pin.sha256 !== sha256) {
     throw new Error(
       `${commit ? 'GitHub' : 'Local'} pack ${name}@${version} changed. Restore its contents and publish changes under a new version file.`,
     )
   }
+
   return {
     pack: { name, version, markdown },
     pin: { version, sha256 },

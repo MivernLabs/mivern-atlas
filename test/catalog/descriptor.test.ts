@@ -22,17 +22,23 @@ test('materializes declarative instructions in order and leaves skill resources 
     JSON.stringify(example),
     'review/1.2.0.json',
   )
+
   const reads: string[] = []
+
   const pack = materializeDescriptor(descriptor, (path) => {
     reads.push(path)
+
     return path === '1.2.0/rules.md' ? '# Review' : '# Checks'
   })
+
   expect(reads).toEqual(['1.2.0/rules.md', '1.2.0/checks.md'])
+
   expect(pack).toEqual({
     name: 'review',
     version: '1.2.0',
     markdown: '# Review\n\n# Checks',
   })
+
   expect(descriptor.resources[1]).toEqual({
     kind: 'skill',
     path: '1.2.0/skills/review',
@@ -69,12 +75,14 @@ test('rejects unsupported schema, version ranges, and case-folded path collision
   expect(() =>
     parseDescriptor(JSON.stringify({ ...example, schema: 2 }), 'v2.json'),
   ).toThrow('schema 1')
+
   expect(() =>
     parseDescriptor(
       JSON.stringify({ ...example, version: '^1.2.0' }),
       'range.json',
     ),
   ).toThrow('exact stable version')
+
   expect(() =>
     parseDescriptor(
       JSON.stringify({
@@ -95,6 +103,7 @@ test('bundled declarative packs preserve the previous version and instruction te
       new URL(`../../packs/${name}/1.0.0.md`, import.meta.url),
       'utf8',
     )
+
     expect(resolvePack(name, '1.0.0')).toEqual({
       name,
       version: '1.0.0',

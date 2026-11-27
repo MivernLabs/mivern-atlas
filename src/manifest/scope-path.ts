@@ -21,6 +21,7 @@ const reserved = new Set([
 
 export function validateScopePath(path: string): void {
   const components = path.toLowerCase().split('/')
+
   const invalidPart = components.some(
     (part) =>
       !part ||
@@ -30,6 +31,7 @@ export function validateScopePath(path: string): void {
       (process.platform === 'win32' &&
         (/[:<>|?*"]/.test(part) || /[. ]$/.test(part))),
   )
+
   if (
     components.some((_, index) =>
       skillDirectories.some((directory) =>
@@ -41,6 +43,7 @@ export function validateScopePath(path: string): void {
       `Invalid scope path ${JSON.stringify(path)}. Choose a directory outside host skill directories.`,
     )
   }
+
   if (
     invalidPart ||
     /^[a-z]:/i.test(path) ||
