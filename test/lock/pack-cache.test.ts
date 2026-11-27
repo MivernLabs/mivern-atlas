@@ -13,18 +13,14 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, test, expect } from 'bun:test'
 import {
-  removeFixtures,
-  commit,
-  failure,
-  workspace,
-  pinFor,
-} from '../support/lock.ts'
-import {
   type LockedPack,
   guidanceDigest,
   readCachedPack,
   writeCachedPack,
 } from '../../src/lock/index.ts'
+import { lockSupport } from '../support/index.ts'
+
+const { removeFixtures, commit, failure, workspace, pinFor } = lockSupport
 
 const lockModule = fileURLToPath(
   new URL('../../src/lock/index.ts', import.meta.url),

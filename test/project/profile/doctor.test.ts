@@ -1,14 +1,10 @@
 import { join } from 'node:path'
 import { mkdirSync, rmSync, existsSync, symlinkSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { homeTest } from '../../support/homes.ts'
-import {
-  fixture,
-  homeFixture,
-  put,
-  localSkill,
-  runner,
-} from '../../support/personal-profile.ts'
+import { homesSupport, personalProfileSupport } from '../../support/index.ts'
+
+const { homeTest } = homesSupport
+const { fixture, homeFixture, put, localSkill, runner } = personalProfileSupport
 
 homeTest(
   'doctor warns about a missing guidance manifest for a home with only skills',

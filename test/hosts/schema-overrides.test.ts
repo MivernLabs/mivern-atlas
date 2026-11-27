@@ -1,8 +1,10 @@
 import { join } from 'node:path'
 import { symlinkSync, mkdirSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, directory } from '../support/homes.ts'
-import { put, runner } from '../support/schema.ts'
+import { homesSupport, schemaSupport } from '../support/index.ts'
+
+const { removeFixtures, directory } = homesSupport
+const { put, runner } = schemaSupport
 
 afterEach(removeFixtures)
 

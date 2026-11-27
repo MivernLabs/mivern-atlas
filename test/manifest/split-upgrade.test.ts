@@ -1,17 +1,11 @@
 import { join } from 'node:path'
 import { rmSync, existsSync, writeFileSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures } from '../support/homes.ts'
-import {
-  layout,
-  main,
-  runner,
-  read,
-  habitsPin,
-  put,
-  layout5,
-  main5,
-} from '../support/schema.ts'
+import { homesSupport, schemaSupport } from '../support/index.ts'
+
+const { removeFixtures } = homesSupport
+const { layout, main, runner, read, habitsPin, put, layout5, main5 } =
+  schemaSupport
 
 afterEach(removeFixtures)
 

@@ -1,14 +1,10 @@
 import { beforeEach, afterEach, test, expect } from 'bun:test'
-import {
-  clearTokens,
-  restoreTokens,
-  github,
-  repoRoute,
-  commit,
-  source,
-  type Handler,
-} from '../support/github.ts'
 import { resolveGithubCommit } from '../../src/github/index.ts'
+import { githubSupport } from '../support/index.ts'
+
+const { clearTokens, restoreTokens, github, repoRoute, commit, source } =
+  githubSupport
+type Handler = githubSupport.Handler
 
 beforeEach(clearTokens)
 afterEach(restoreTokens)

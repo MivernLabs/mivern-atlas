@@ -8,15 +8,12 @@ import {
   readdirSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import {
-  fixture,
-  homeFixture,
-  runner,
-  userGenerated,
-  projectGenerated,
-} from '../../support/guidance.ts'
-import { homeTest, test } from '../../support/homes.ts'
 import { createProject, initProject } from '../../../src/project/index.ts'
+import { guidanceSupport, homesSupport } from '../../support/index.ts'
+
+const { fixture, homeFixture, runner, userGenerated, projectGenerated } =
+  guidanceSupport
+const { homeTest, test } = homesSupport
 
 homeTest(
   'user init scaffolds personal rules in an existing rules directory and renders the user line',

@@ -8,14 +8,11 @@ import {
   readFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { test } from '../support/homes.ts'
-import {
-  fixture,
-  localSkill,
-  run,
-  instructions,
-  selectProjectHosts,
-} from '../support/skills.ts'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+const { test } = homesSupport
+const { fixture, localSkill, run, instructions, selectProjectHosts } =
+  skillsSupport
 
 test('sync restores a recorded interrupted backup and doctor reports unrecorded and legacy staging', () => {
   const cwd = fixture()

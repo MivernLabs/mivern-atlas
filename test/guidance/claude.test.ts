@@ -8,8 +8,10 @@ import {
   existsSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { test } from '../support/homes.ts'
-import { fixture, runner } from '../support/guidance.ts'
+import { homesSupport, guidanceSupport } from '../support/index.ts'
+
+const { test } = homesSupport
+const { fixture, runner } = guidanceSupport
 
 test('doctor requires an active Claude import and accepts a bridge in .claude', () => {
   const cwd = fixture()

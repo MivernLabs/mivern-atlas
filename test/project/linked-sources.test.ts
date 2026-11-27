@@ -8,14 +8,10 @@ import {
 } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, directory } from '../support/homes.ts'
-import {
-  linkedHome,
-  profile,
-  runner,
-  json,
-  catalogPack,
-} from '../support/linked-home.ts'
+import { homesSupport, linkedHomeSupport } from '../support/index.ts'
+
+const { removeFixtures, directory } = homesSupport
+const { linkedHome, profile, runner, json, catalogPack } = linkedHomeSupport
 
 afterEach(removeFixtures)
 

@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto'
 import { afterEach, describe, test, expect } from 'bun:test'
-import { removeFixtures, commit, failure } from '../support/lock.ts'
 import {
   type Lockfile,
   serializeLockfile,
   parseLockfile,
   guidanceDigest,
 } from '../../src/lock/index.ts'
+import { lockSupport } from '../support/index.ts'
+
+const { removeFixtures, commit, failure } = lockSupport
 
 afterEach(removeFixtures)
 

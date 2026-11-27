@@ -12,15 +12,11 @@ import {
   rmdirSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { test, homeTest } from '../support/homes.ts'
-import {
-  fixture,
-  localSkill,
-  instructions,
-  homeFixture,
-  run,
-} from '../support/skills.ts'
 import { installSkill } from '../../src/skills/index.ts'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+const { test, homeTest } = homesSupport
+const { fixture, localSkill, instructions, homeFixture, run } = skillsSupport
 
 test('skill updates stage inside skills and clean up after successful and failed publication', async () => {
   const cwd = fixture()

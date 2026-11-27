@@ -8,13 +8,10 @@ import {
   existsSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import {
-  fixture,
-  homeFixture,
-  emptyProfile,
-  runner,
-} from '../../support/guidance.ts'
-import { homeTest } from '../../support/homes.ts'
+import { guidanceSupport, homesSupport } from '../../support/index.ts'
+
+const { fixture, homeFixture, emptyProfile, runner } = guidanceSupport
+const { homeTest } = homesSupport
 
 homeTest(
   'user add resolves relative descriptor arguments from the working directory',

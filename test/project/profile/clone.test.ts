@@ -8,15 +8,11 @@ import {
   existsSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import {
-  put,
-  fixture,
-  homeFixture,
-  runner,
-  localSkill,
-  json,
-} from '../../support/personal-profile.ts'
-import { homeTest } from '../../support/homes.ts'
+import { personalProfileSupport, homesSupport } from '../../support/index.ts'
+
+const { put, fixture, homeFixture, runner, localSkill, json } =
+  personalProfileSupport
+const { homeTest } = homesSupport
 
 const homeCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 

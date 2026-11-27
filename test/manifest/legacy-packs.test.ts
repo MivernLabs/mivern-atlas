@@ -8,16 +8,10 @@ import {
 } from 'node:fs'
 import { join, relative } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
-import { removeFixtures, directory } from '../support/homes.ts'
-import {
-  hash,
-  runner,
-  layout5,
-  main5,
-  put,
-  read,
-  layout,
-} from '../support/schema.ts'
+import { homesSupport, schemaSupport } from '../support/index.ts'
+
+const { removeFixtures, directory } = homesSupport
+const { hash, runner, layout5, main5, put, read, layout } = schemaSupport
 
 afterEach(removeFixtures)
 

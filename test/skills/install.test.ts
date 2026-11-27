@@ -12,14 +12,10 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import {
-  fixture,
-  homeFixture,
-  localSkill,
-  run,
-  instructions,
-} from '../support/skills.ts'
-import { homeTest, test } from '../support/homes.ts'
+import { skillsSupport, homesSupport } from '../support/index.ts'
+
+const { fixture, homeFixture, localSkill, run, instructions } = skillsSupport
+const { homeTest, test } = homesSupport
 
 homeTest(
   'copies an entire skill without running scripts and leaves an unselected scope untouched',

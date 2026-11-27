@@ -1,9 +1,11 @@
 import { join } from 'node:path'
 import { readFileSync, lstatSync, readdirSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { test } from '../support/homes.ts'
-import { fixture } from '../support/guidance.ts'
 import { createFile } from '../../src/files/index.ts'
+import { homesSupport, guidanceSupport } from '../support/index.ts'
+
+const { test } = homesSupport
+const { fixture } = guidanceSupport
 
 test.each(['EPERM', 'ENOTSUP', 'EXDEV'])(
   'publishes a scaffold exclusively when hard linking fails with %s',

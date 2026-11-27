@@ -9,14 +9,11 @@ import {
   rmSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import {
-  fixture,
-  homeFixture,
-  runner,
-  emptyProfile,
-  userSection,
-} from '../support/guidance.ts'
-import { homeTest } from '../support/homes.ts'
+import { guidanceSupport, homesSupport } from '../support/index.ts'
+
+const { fixture, homeFixture, runner, emptyProfile, userSection } =
+  guidanceSupport
+const { homeTest } = homesSupport
 
 homeTest(
   'user scope detects home directories and binaries and updates only managed guidance',

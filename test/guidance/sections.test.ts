@@ -2,14 +2,11 @@ import { join } from 'node:path'
 import { writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { expect } from 'bun:test'
-import {
-  fixture,
-  runner,
-  projectGenerated,
-  emptyProfile,
-  userSection,
-} from '../support/guidance.ts'
-import { test } from '../support/homes.ts'
+import { guidanceSupport, homesSupport } from '../support/index.ts'
+
+const { fixture, runner, projectGenerated, emptyProfile, userSection } =
+  guidanceSupport
+const { test } = homesSupport
 
 test('appends guidance and replaces only the managed bytes', () => {
   const cwd = fixture()

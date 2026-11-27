@@ -1,18 +1,13 @@
 import { beforeEach, afterEach, test, expect } from 'bun:test'
 import {
-  clearTokens,
-  restoreTokens,
-  github,
-  repoRoute,
-  commit,
-  source,
-  other,
-} from '../support/github.ts'
-import {
   resolveGithubCommit,
   readGithubText,
   listGithubDirectory,
 } from '../../src/github/index.ts'
+import { githubSupport } from '../support/index.ts'
+
+const { clearTokens, restoreTokens, github, repoRoute, commit, source, other } =
+  githubSupport
 
 const tagObject = 'c'.repeat(40)
 

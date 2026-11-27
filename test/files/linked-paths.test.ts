@@ -1,9 +1,11 @@
 import { mkdirSync, symlinkSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, directory } from '../support/homes.ts'
-import { linkedHome } from '../support/linked-home.ts'
 import { pathValue, anchorRoute, contains } from '../../src/files/index.ts'
+import { homesSupport, linkedHomeSupport } from '../support/index.ts'
+
+const { removeFixtures, directory } = homesSupport
+const { linkedHome } = linkedHomeSupport
 
 afterEach(removeFixtures)
 

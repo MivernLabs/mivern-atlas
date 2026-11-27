@@ -1,15 +1,10 @@
 import { rmSync, existsSync, mkdirSync, symlinkSync, linkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import {
-  removeFixtures,
-  fixture,
-  put,
-  success,
-  read,
-  run,
-} from '../../support/scopes.ts'
 import { createProject, syncProject } from '../../../src/project/index.ts'
+import { scopesSupport } from '../../support/index.ts'
+
+const { removeFixtures, fixture, put, success, read, run } = scopesSupport
 
 afterEach(removeFixtures)
 

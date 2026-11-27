@@ -1,15 +1,10 @@
 import { createHash } from 'node:crypto'
 import { beforeEach, afterEach, test, expect } from 'bun:test'
-import {
-  clearTokens,
-  restoreTokens,
-  source,
-  github,
-  repoRoute,
-  commit,
-  other,
-} from '../support/github.ts'
 import { readGithubText, listGithubDirectory } from '../../src/github/index.ts'
+import { githubSupport } from '../support/index.ts'
+
+const { clearTokens, restoreTokens, source, github, repoRoute, commit, other } =
+  githubSupport
 
 beforeEach(clearTokens)
 afterEach(restoreTokens)

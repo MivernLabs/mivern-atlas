@@ -1,7 +1,9 @@
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures } from '../support/scopes.ts'
 import { parseManifest } from '../../src/manifest/index.ts'
 import { parseLockfile } from '../../src/lock/index.ts'
+import { scopesSupport } from '../support/index.ts'
+
+const { removeFixtures } = scopesSupport
 
 afterEach(removeFixtures)
 

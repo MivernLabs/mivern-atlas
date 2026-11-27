@@ -8,15 +8,11 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { test, homeTest } from '../support/homes.ts'
-import {
-  fixture,
-  run,
-  homeFixture,
-  localSkill,
-  instructions,
-} from '../support/skills.ts'
 import { prepareSkillSync } from '../../src/skills/index.ts'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+const { test, homeTest } = homesSupport
+const { fixture, run, homeFixture, localSkill, instructions } = skillsSupport
 
 test('a fresh checkout previews and restores declared skills from exact versions', () => {
   const author = fixture()

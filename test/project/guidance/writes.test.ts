@@ -12,15 +12,12 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import {
-  fixture,
-  homeFixture,
-  runner,
-  emptyProfile,
-  userSection,
-} from '../../support/guidance.ts'
-import { homeTest, test } from '../../support/homes.ts'
 import { createProject, syncProject } from '../../../src/project/index.ts'
+import { guidanceSupport, homesSupport } from '../../support/index.ts'
+
+const { fixture, homeFixture, runner, emptyProfile, userSection } =
+  guidanceSupport
+const { homeTest, test } = homesSupport
 
 homeTest(
   'user write preflights all guides and honors the scope write lock',

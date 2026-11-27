@@ -1,14 +1,9 @@
 import { rmSync, mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import {
-  removeFixtures,
-  fixture,
-  put,
-  success,
-  read,
-  run,
-} from '../../support/scopes.ts'
+import { scopesSupport } from '../../support/index.ts'
+
+const { removeFixtures, fixture, put, success, read, run } = scopesSupport
 
 afterEach(removeFixtures)
 

@@ -9,15 +9,11 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import {
-  fixture,
-  homeFixture,
-  runner,
-  put,
-  localSkill,
-  json,
-} from '../../support/personal-profile.ts'
-import { homeTest } from '../../support/homes.ts'
+import { personalProfileSupport, homesSupport } from '../../support/index.ts'
+
+const { fixture, homeFixture, runner, put, localSkill, json } =
+  personalProfileSupport
+const { homeTest } = homesSupport
 
 homeTest.each([
   ['atlas.json', 'rules/personal.md', ['source', 'add', 'other', 'catalog']],

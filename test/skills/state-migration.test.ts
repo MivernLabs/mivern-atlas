@@ -9,15 +9,12 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import {
-  fixture,
-  localSkill,
-  run,
-  instructions,
-  selectProjectHosts,
-} from '../support/skills.ts'
-import { test } from '../support/homes.ts'
 import { installSkill } from '../../src/skills/index.ts'
+import { skillsSupport, homesSupport } from '../support/index.ts'
+
+const { fixture, localSkill, run, instructions, selectProjectHosts } =
+  skillsSupport
+const { test } = homesSupport
 
 test('migrates a main-format skills ledger and .atlas/AGENTS.md in one sync', () => {
   const cwd = fixture()

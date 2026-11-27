@@ -7,16 +7,11 @@ import {
   symlinkSync,
 } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, directory } from '../support/homes.ts'
 import { parseManifest } from '../../src/manifest/index.ts'
-import {
-  layout,
-  main,
-  put,
-  runner,
-  root,
-  habitsPin,
-} from '../support/schema.ts'
+import { homesSupport, schemaSupport } from '../support/index.ts'
+
+const { removeFixtures, directory } = homesSupport
+const { layout, main, put, runner, root, habitsPin } = schemaSupport
 
 afterEach(removeFixtures)
 

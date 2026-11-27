@@ -7,8 +7,10 @@ import {
   existsSync,
 } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, directory } from '../support/homes.ts'
-import { put, runner, read, layout, main } from '../support/schema.ts'
+import { homesSupport, schemaSupport } from '../support/index.ts'
+
+const { removeFixtures, directory } = homesSupport
+const { put, runner, read, layout, main } = schemaSupport
 
 afterEach(removeFixtures)
 

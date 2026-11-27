@@ -1,8 +1,10 @@
 import { join } from 'node:path'
 import { mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, directory } from '../../support/homes.ts'
-import { catalogPack, runner, json } from '../../support/linked-home.ts'
+import { homesSupport, linkedHomeSupport } from '../../support/index.ts'
+
+const { removeFixtures, directory } = homesSupport
+const { catalogPack, runner, json } = linkedHomeSupport
 
 afterEach(removeFixtures)
 

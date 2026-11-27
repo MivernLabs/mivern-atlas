@@ -1,9 +1,11 @@
 import { join } from 'node:path'
 import { readdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { test } from '../support/homes.ts'
-import { fixture } from '../support/skills.ts'
 import { replaceFile } from '../../src/files/index.ts'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+const { test } = homesSupport
+const { fixture } = skillsSupport
 
 test('atomic file writes report and preserve unexpected files in their temporary directory', () => {
   const cwd = fixture()

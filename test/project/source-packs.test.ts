@@ -8,7 +8,9 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, fixture, run, cli } from '../support/cli.ts'
+import { cliSupport } from '../support/index.ts'
+
+const { removeFixtures, fixture, run, cli } = cliSupport
 
 afterEach(removeFixtures)
 

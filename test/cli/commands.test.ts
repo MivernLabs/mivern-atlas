@@ -1,7 +1,9 @@
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, fixture, run } from '../support/cli.ts'
+import { cliSupport } from '../support/index.ts'
+
+const { removeFixtures, fixture, run } = cliSupport
 
 afterEach(removeFixtures)
 

@@ -2,15 +2,11 @@ import { join } from 'node:path'
 import { mkdirSync, rmSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { expect } from 'bun:test'
-import {
-  fixture,
-  homeFixture,
-  runner,
-  put,
-  localSkill,
-  json,
-} from '../../support/personal-profile.ts'
-import { homeTest } from '../../support/homes.ts'
+import { personalProfileSupport, homesSupport } from '../../support/index.ts'
+
+const { fixture, homeFixture, runner, put, localSkill, json } =
+  personalProfileSupport
+const { homeTest } = homesSupport
 
 homeTest(
   'migrates current-format absolute personal sources and skill paths inside the home',

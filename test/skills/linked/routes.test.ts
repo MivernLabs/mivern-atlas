@@ -8,15 +8,10 @@ import {
 } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, directory } from '../../support/homes.ts'
-import {
-  linkedHome,
-  skill,
-  runner,
-  json,
-  profile,
-  root,
-} from '../../support/linked-home.ts'
+import { homesSupport, linkedHomeSupport } from '../../support/index.ts'
+
+const { removeFixtures, directory } = homesSupport
+const { linkedHome, skill, runner, json, profile, root } = linkedHomeSupport
 
 afterEach(removeFixtures)
 

@@ -10,16 +10,18 @@ import {
   readdirSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { test, homeTest } from '../support/homes.ts'
-import {
+import { installSkill } from '../../src/skills/index.ts'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+const { test, homeTest } = homesSupport
+const {
   fixture,
   localSkill,
   run,
   instructions,
   homeFixture,
   selectProjectHosts,
-} from '../support/skills.ts'
-import { installSkill } from '../../src/skills/index.ts'
+} = skillsSupport
 
 test.each([false, true])(
   'covering-set changes preserve edited copies when local edits are %p',

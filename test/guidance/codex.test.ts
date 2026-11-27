@@ -1,13 +1,10 @@
 import { join } from 'node:path'
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import {
-  fixture,
-  homeFixture,
-  runner,
-  emptyProfile,
-} from '../support/guidance.ts'
-import { homeTest } from '../support/homes.ts'
+import { guidanceSupport, homesSupport } from '../support/index.ts'
+
+const { fixture, homeFixture, runner, emptyProfile } = guidanceSupport
+const { homeTest } = homesSupport
 
 homeTest(
   'Codex config is inserted at top level and an existing smaller value stays untouched',

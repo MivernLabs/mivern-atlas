@@ -8,14 +8,10 @@ import {
   existsSync,
 } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
-import { removeFixtures, directory } from '../../support/homes.ts'
-import {
-  json,
-  skill,
-  profile,
-  runner,
-  catalogPack,
-} from '../../support/linked-home.ts'
+import { homesSupport, linkedHomeSupport } from '../../support/index.ts'
+
+const { removeFixtures, directory } = homesSupport
+const { json, skill, profile, runner, catalogPack } = linkedHomeSupport
 
 afterEach(removeFixtures)
 

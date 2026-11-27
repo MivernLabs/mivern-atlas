@@ -8,14 +8,10 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { test, homeTest } from '../support/homes.ts'
-import {
-  fixture,
-  localSkill,
-  run,
-  homeFixture,
-  instructions,
-} from '../support/skills.ts'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+const { test, homeTest } = homesSupport
+const { fixture, localSkill, run, homeFixture, instructions } = skillsSupport
 
 test('default project installs use the covering set and report deliberate duplicates once', () => {
   const cwd = fixture()

@@ -7,14 +7,9 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import {
-  removeFixtures,
-  fixture,
-  put,
-  success,
-  run,
-  read,
-} from '../../support/scopes.ts'
+import { scopesSupport } from '../../support/index.ts'
+
+const { removeFixtures, fixture, put, success, run, read } = scopesSupport
 
 afterEach(removeFixtures)
 

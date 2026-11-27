@@ -8,8 +8,10 @@ import {
   mkdirSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { test } from '../support/homes.ts'
-import { fixture, runner } from '../support/guidance.ts'
+import { homesSupport, guidanceSupport } from '../support/index.ts'
+
+const { test } = homesSupport
+const { fixture, runner } = guidanceSupport
 
 test('renders sorted project rules before packs in manifest order without locking rules', () => {
   const cwd = fixture()

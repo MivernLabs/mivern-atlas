@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { test } from '../support/homes.ts'
-import { fixture, run } from '../support/skills.ts'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+const { test } = homesSupport
+const { fixture, run } = skillsSupport
 
 test('installs a pack skill while preserving the existing guidance pin', () => {
   const cwd = fixture()

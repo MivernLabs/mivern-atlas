@@ -2,7 +2,9 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { allHosts, coverSkillDirs } from '../../src/hosts/index.ts'
-import { homeDirectory, homeTest, test } from '../support/homes.ts'
+import { homesSupport } from '../support/index.ts'
+
+const { homeDirectory, homeTest, test } = homesSupport
 
 test('uses the fewest skill directories and prefers shared directories', () => {
   expect(coverSkillDirs(allHosts, 'project')).toEqual([
