@@ -1,0 +1,202 @@
+import { type HostId, type Scope, isHostId } from '../../hosts/index.ts'
+import { lstatSync, readFileSync } from 'node:fs'
+import { record } from '../../json/index.ts'
+import { isAbsolute, posix } from 'node:path'
+import { guidanceDigest } from '../../lock/index.ts'
+
+export type SkillHost = HostId
+
+export type SkillScope = Scope
+
+export type SkillFile = { path: string; bytes: Uint8Array; executable: boolean }
+
+export type Skill = { files: SkillFile[]; source: string; revision?: string }
+
+export type SkillSelection = {
+  request: string
+  hosts: SkillHost[]
+  fixedHosts?: true
+  ref?: string
+  path?: string
+  name?: string
+  from?: string
+}
+
+export type InstallPath = {
+  requested: string
+  destination: string
+  adopted?: boolean
+  identity?: string
+  sha256?: string
+  revision?: string
+}
+
+export type SkillPin = {
+  source: string
+  revision?: string
+  sha256: string
+  cache: string
+  selection: string
+  paths?: InstallPath[]
+}
+
+export type State = {
+  selections: Record<string, SkillSelection>
+  pins: Record<string, SkillPin>
+  legacyRoutes?: boolean
+  foreignRoutes?: number
+}
+
+export const maxFiles = 512
+
+export const maxBytes = 16 * 1024 * 1024
+
+export const skillLimitMessage = 'Skill exceeds 512 files or 16 MiB.'
+
+const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+const sha = /^[a-f0-9]{64}$/
+
+export function readMap<T>(
+  path: string,
+  key: string,
+  validate: (value: unknown) => value is T,
+): Record<string, T> {
+  const info = lstatSync(path, { throwIfNoEntry: false })
+  if (!info) return {}
+  if (!info.isFile()) throw new Error(`${path} must be a regular file.`)
+  let data: unknown
+  try {
+    data = JSON.parse(readFileSync(path, 'utf8'))
+  } catch {
+    throw new Error(`${path} is not valid JSON.`)
+  }
+  if (
+    !record(data) ||
+    data.schema !== 1 ||
+    Object.keys(data).length !== 2 ||
+    !record(data[key])
+  ) {
+    throw new Error(`${path} must contain schema 1 and a ${key} object.`)
+  }
+  const pairs: [string, T][] = []
+  for (const [name, item] of Object.entries(data[key])) {
+    if (!skillName.test(name) || name.length > 64 || !validate(item))
+      throw new Error(`Invalid skill entry "${name}" in ${path}.`)
+    pairs.push([name, item])
+  }
+  return Object.fromEntries(pairs)
+}
+
+function optionalText(value: unknown) {
+  return value === undefined || (typeof value === 'string' && value.length > 0)
+}
+
+export function selection(value: unknown): value is SkillSelection {
+  return (
+    record(value) &&
+    Object.keys(value).every((key) =>
+      [
+        'request',
+        'hosts',
+        'fixedHosts',
+        'ref',
+        'path',
+        'name',
+        'from',
+      ].includes(key),
+    ) &&
+    typeof value.request === 'string' &&
+    Boolean(value.request) &&
+    Array.isArray(value.hosts) &&
+    value.hosts.every(isHostId) &&
+    (value.fixedHosts === undefined || value.fixedHosts === true) &&
+    optionalText(value.ref) &&
+    optionalText(value.path) &&
+    optionalText(value.name) &&
+    optionalText(value.from)
+  )
+}
+
+export function statePath(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    !/[\\\0:]/.test(value) &&
+    !isAbsolute(value) &&
+    value
+      .split('/')
+      .every((part) => part !== '' && part !== '.' && part !== '..') &&
+    posix.normalize(value) === value
+  )
+}
+
+export function installPath(value: unknown): value is InstallPath {
+  return (
+    record(value) &&
+    Object.keys(value).every((key) =>
+      [
+        'requested',
+        'destination',
+        'adopted',
+        'identity',
+        'sha256',
+        'revision',
+      ].includes(key),
+    ) &&
+    statePath(value.requested) &&
+    statePath(value.destination) &&
+    (value.adopted === undefined || typeof value.adopted === 'boolean') &&
+    optionalText(value.identity) &&
+    (value.sha256 === undefined ||
+      (typeof value.sha256 === 'string' && sha.test(value.sha256))) &&
+    optionalText(value.revision)
+  )
+}
+
+function legacyInstallPath(value: unknown): value is InstallPath {
+  const route = (path: unknown) =>
+    statePath(path) ||
+    (typeof path === 'string' && isAbsolute(path) && !/[\x00-\x1f]/.test(path))
+  return (
+    record(value) &&
+    Object.keys(value).length === 2 &&
+    route(value.requested) &&
+    route(value.destination)
+  )
+}
+
+export function pin(value: unknown, personal: boolean): value is SkillPin {
+  return (
+    record(value) &&
+    Object.keys(value).every((key) =>
+      ['source', 'revision', 'sha256', 'cache', 'selection', 'paths'].includes(
+        key,
+      ),
+    ) &&
+    typeof value.source === 'string' &&
+    Boolean(value.source) &&
+    optionalText(value.revision) &&
+    typeof value.sha256 === 'string' &&
+    sha.test(value.sha256) &&
+    typeof value.cache === 'string' &&
+    sha.test(value.cache) &&
+    typeof value.selection === 'string' &&
+    sha.test(value.selection) &&
+    (value.paths === undefined ||
+      (Array.isArray(value.paths) &&
+        value.paths.every(
+          (path) => installPath(path) || (personal && legacyInstallPath(path)),
+        )))
+  )
+}
+
+export function selectionDigest({
+  request,
+  ref,
+  path,
+  name,
+  from,
+}: SkillSelection) {
+  return guidanceDigest(JSON.stringify([request, ref, path, name, from]))
+}

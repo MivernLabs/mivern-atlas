@@ -1,0 +1,183 @@
+import { type SkillScope, type SkillHost, SkillState } from './state/index.ts'
+import { type Diagnostic } from '../project.ts'
+import {
+  scopeDirectory,
+  requestedBases,
+  decodeRoute,
+  hostUsesRoute,
+  checkSkillRoute,
+  errorMessage,
+} from './routes.ts'
+import {
+  displayPath,
+  stat,
+  writePath,
+  UnsafeDestination,
+} from '../files/index.ts'
+import {
+  transactionRecords,
+  stagingPrefix,
+  legacyStagingPrefix,
+} from './transactions.ts'
+import {
+  legacyCodexSkillDirs,
+  copilotHome,
+  coverSkillDirs,
+} from '../hosts/index.ts'
+import { join, dirname } from 'node:path'
+import { readdirSync } from 'node:fs'
+import { personalManifest, inactiveSkill } from './sources.ts'
+import { duplicateSkillDiagnostics } from './duplicates.ts'
+
+export function skillDiagnostics(
+  directory: string,
+  scope: SkillScope,
+  selected: SkillHost[],
+  home?: string,
+): Diagnostic[] {
+  const root = scopeDirectory(
+    directory,
+    scope,
+    scope === 'user' ? directory : undefined,
+  )
+  const ledger = new SkillState(root, scope)
+  const diagnostics: Diagnostic[] = []
+  const label = (file: string) =>
+    displayPath(root, file, scope === 'user' ? '~/' : '')
+  if (stat(ledger.writeLock)) {
+    diagnostics.push({
+      ok: false,
+      level: 'fail',
+      file: label(ledger.writeLock),
+      message:
+        'Atlas has a skill write lock. Confirm no Atlas process is writing before removing the lock.',
+    })
+  }
+  for (const record of transactionRecords(root)) {
+    diagnostics.push({
+      ok: true,
+      level: 'warn',
+      file: label(record),
+      message:
+        'Recorded skill transaction needs manual review if sync cannot recover it.',
+    })
+  }
+  const bases = [
+    ...requestedBases(root, scope),
+    ...(scope === 'user' && selected.includes('codex')
+      ? legacyCodexSkillDirs(root.written, home)
+      : []),
+    ...(scope === 'user' && selected.includes('copilot')
+      ? [join(copilotHome(root.written, home), 'skills')]
+      : []),
+  ]
+  const stagingLocations = [
+    ...bases.map((base) => ({ base, prefix: stagingPrefix })),
+    ...[...new Set(bases.map(dirname))].flatMap((base) => [
+      { base, prefix: legacyStagingPrefix },
+      { base, prefix: stagingPrefix },
+    ]),
+  ]
+  const scanned = new Set<string>()
+  for (const { base: requested, prefix } of stagingLocations) {
+    let base
+    try {
+      base = writePath(root, requested, scope === 'user')
+      if (!stat(base)?.isDirectory()) continue
+    } catch (error) {
+      if (
+        !(error instanceof UnsafeDestination) &&
+        (error as NodeJS.ErrnoException).code !== 'ENOTDIR'
+      )
+        throw error
+      continue
+    }
+    const key = JSON.stringify([base, prefix])
+    if (scanned.has(key)) continue
+    scanned.add(key)
+    for (const entry of readdirSync(base, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue
+      diagnostics.push({
+        ok: true,
+        level: 'warn',
+        file: label(join(requested, entry.name)),
+        message: 'Skill staging directory needs manual review.',
+      })
+    }
+  }
+
+  const state = ledger.read()
+  const profile = scope === 'user' ? personalManifest(root) : undefined
+  if (state.foreignRoutes)
+    diagnostics.push({
+      ok: true,
+      level: 'warn',
+      file: '~/.atlas/atlas.skills.lock.json',
+      message: 'Skipped legacy skill paths outside this home.',
+    })
+  for (const name of Object.keys(state.selections)) {
+    const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined
+    const selection = state.selections[name]!
+    const skip = inactiveSkill(
+      name,
+      selection,
+      scope === 'user' ? selected : undefined,
+    )
+    if (skip) {
+      diagnostics.push({
+        ok: true,
+        level: 'warn',
+        file: '~/.atlas/atlas.skills.json',
+        message: skip,
+      })
+      continue
+    }
+    const currentDirs =
+      scope === 'project' ? coverSkillDirs(selection.hosts, scope) : undefined
+    for (const path of pin?.paths ?? []) {
+      if (
+        path.adopted &&
+        currentDirs &&
+        !currentDirs.includes(dirname(path.requested))
+      )
+        continue
+      const route = decodeRoute(root, scope, name, path)
+      const file = join(route.destination, 'SKILL.md')
+      if (
+        scope === 'user' &&
+        (selection.hosts.length === 0 || selection.fixedHosts || profile) &&
+        !hostUsesRoute(root, route, selected)
+      ) {
+        diagnostics.push({
+          ok: true,
+          level: 'warn',
+          file: label(file),
+          message:
+            'Skipped recorded skill path because no selected host on this machine uses it.',
+        })
+        continue
+      }
+      try {
+        checkSkillRoute(root, scope, route)
+        if (stat(file)?.isFile()) continue
+        diagnostics.push({
+          ok: false,
+          level: 'fail',
+          file: label(file),
+          message: `Skill "${name}" is missing from its recorded install path. Run atlas sync.`,
+        })
+      } catch (error) {
+        diagnostics.push({
+          ok: false,
+          level: 'fail',
+          file: label(file),
+          message: errorMessage(error),
+        })
+      }
+    }
+  }
+  return [
+    ...diagnostics,
+    ...duplicateSkillDiagnostics(root, scope, selected, state, home),
+  ]
+}

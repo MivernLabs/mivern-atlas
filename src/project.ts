@@ -63,7 +63,7 @@ import {
   skillSourceUses,
   skillsUseSource,
   withSkillWriteLock,
-} from './skills.ts'
+} from './skills/index.ts'
 import {
   generatedAlias,
   manifestRoutes,

@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util'
 import { version } from '../package.json'
 import { Project } from './project.ts'
-import { installSkill } from './skills.ts'
+import { installSkill } from './skills/index.ts'
 import {
   ignoredHostHomes,
   isHostId,

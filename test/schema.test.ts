@@ -884,7 +884,7 @@ test('an upgrading update during a skill add is refused by the manifest lock', a
   const { base, real, link, state } = layout({ manifest: main.neither })
   const scope = ['--scope', 'user', '--home', link]
   let concurrent: { code: number; stderr: string } | undefined
-  const { installSkill } = await import('../src/skills.ts')
+  const { installSkill } = await import('../src/skills/index.ts')
   // skill add reads the schema 1 source, then an update tries to upgrade it before the publish.
   await installSkill(
     base,

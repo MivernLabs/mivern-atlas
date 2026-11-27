@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { expect } from 'bun:test'
 
 import { replaceFile } from '../src/files/index.ts'
-import { installSkill, prepareSkillSync } from '../src/skills.ts'
+import { installSkill, prepareSkillSync } from '../src/skills/index.ts'
 import { directory, homeDirectory, homeTest, test } from './support/homes.ts'
 
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
@@ -628,7 +628,7 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
       `
     import { renameSync } from "node:fs";
     import { basename } from "node:path";
-    import { installSkill } from ${JSON.stringify(new URL('../src/skills.ts', import.meta.url).pathname)};
+    import { installSkill } from ${JSON.stringify(new URL('../src/skills/index.ts', import.meta.url).pathname)};
     await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
       exchange: () => false,
       rename(from, to) {
@@ -1134,7 +1134,7 @@ function interruptUpdate(
       `
     import { renameSync } from "node:fs";
     import { basename } from "node:path";
-    import { installSkill } from ${JSON.stringify(new URL('../src/skills.ts', import.meta.url).pathname)};
+    import { installSkill } from ${JSON.stringify(new URL('../src/skills/index.ts', import.meta.url).pathname)};
     await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: [${JSON.stringify(host)}] }, undefined, {
       exchange: () => false,
       rename(from, to) {

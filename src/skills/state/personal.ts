@@ -1,0 +1,35 @@
+import { type PathValue, anchorRoute } from '../../files/index.ts'
+import { isAbsolute, resolve } from 'node:path'
+import { type SkillSelection } from './records.ts'
+
+export function personalSkillSource(
+  home: PathValue,
+  source: string,
+  from?: string,
+) {
+  if (source.startsWith('path:') && isAbsolute(source.slice(5)))
+    return `path:${anchorRoute(home, source.slice(5))}`
+  if (source.startsWith('catalog:')) {
+    const separator = source.lastIndexOf(':')
+    const catalog = source.slice(8, separator)
+    if (isAbsolute(catalog) || (from && isAbsolute(from))) {
+      return `catalog:${anchorRoute(home, resolve(from ?? home.written, catalog))}${source.slice(separator)}`
+    }
+  }
+  return source
+}
+
+export function personalSelection(
+  home: PathValue,
+  selected: SkillSelection,
+): SkillSelection {
+  const selection = { ...selected }
+  if (isAbsolute(selection.request)) {
+    // A route with no folder in common with the home, such as one on another drive, stays absolute.
+    const route = anchorRoute(home, selection.request)
+    selection.request = isAbsolute(route) ? route : '../../' + route
+  }
+  if (selection.from && isAbsolute(selection.from))
+    selection.from = anchorRoute(home, selection.from)
+  return selection
+}
