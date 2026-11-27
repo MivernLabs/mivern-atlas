@@ -1,0 +1,7 @@
+dist/
+node_modules/
+.tmp/
+packs/
+test/fixtures/
+*.md
+*.json
