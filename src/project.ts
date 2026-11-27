@@ -9,7 +9,8 @@ import {
 } from "./guidance.ts";
 import { activeCodexInstructions, allHosts, codexHome, copilotHome, detectHosts, ignoredHostHomes, userHome, userInstruction, type Scope } from "./host-targets.ts";
 import { hosts, type RegisteredHost } from "./hosts.ts";
-import { planSkillSourceMoves, prepareSkillSync, skillDiagnostics, skillSourceUses } from "./skills.ts";
+import { planSkillSourceMoves, prepareSkillSync, skillDiagnostics, skillSourceUses, skillWriteLock, withSkillWriteLock } from "./skills.ts";
+import { writeWithBackup } from "./migration.ts";
 import {
   isGithubSubdir, isLocalSourcePath, isSourceAlias, locateDirectPack, manifestSchema, packRequest, parseManifest,
   selectPack, type Manifest, type PackGroups, type Pin, type Selection, type SourceSpec,
@@ -46,8 +47,6 @@ export class Project {
   readonly #cache: string;
   readonly #scope: Scope;
   readonly #homeOverride?: string;
-  // Skill selections a schema upgrade moves to a new source, written with the manifest.
-  #skillMoves?: ReturnType<typeof planSkillSourceMoves>;
 
   constructor(root: string, scope: Scope = "project", home?: string, beforeGuidanceRename?: (path: string) => void) {
     this.#cwd = resolve(root);
@@ -122,19 +121,19 @@ export class Project {
     return typeof root === "string" ? resolve(root, source) : anchorPath(root, source);
   }
 
-  // A command that writes atlas.json first upgrades it to schema 2. A source whose
-  // route leaves the root then keeps naming the folder its users read under
-  // schema 1: guidance pins read it from the root as written, skills from the
-  // root's resolved path. When both read one source from different folders, the
-  // source keeps the guidance folder and its skills move to a generated source
-  // for theirs, in the same write. An absolute schema 1 source has one reading.
-  #manifestForWrite(location: ManifestLocation) {
+  // Upgrading atlas.json to schema 2 keeps each source whose route leaves the
+  // root naming the folder its users read under schema 1: guidance pins read it
+  // from the root as written, skills from the root's resolved path. When both
+  // read one source from different folders, the source keeps the guidance folder
+  // and its skills need their own source, a split only atlas migrate performs.
+  // An absolute schema 1 source has one reading.
+  #upgradePlan(location: ManifestLocation) {
     const raw = this.#rawManifest(location);
-    const manifest = this.#readManifest(location);
-    this.#skillMoves = undefined;
-    if (manifest.schema !== 1) return manifest;
+    const previous = this.#readManifest(location);
+    const moves = new Map<string, string>();
+    if (previous.schema !== 1) return { previous, manifest: previous, moves, renamed: (name: string) => name };
     const anchor = pathValue(this.#root);
-    const sources = manifest.sources === undefined ? undefined : { ...manifest.sources };
+    const sources = previous.sources === undefined ? undefined : { ...previous.sources };
     const splits: { alias: string; folder: string }[] = [];
     let skills: ReturnType<typeof skillSourceUses> | undefined;
     for (const [alias, route] of Object.entries(sources ?? {})) {
@@ -149,7 +148,7 @@ export class Project {
       const skill = resolve(anchor.resolved, route);
       let folder = skill;
       if (!samePlace(guidance, skill)) {
-        const pinned = [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)]
+        const pinned = [previous.packs, ...Object.values(previous.scopes ?? {}).map(({ packs }) => packs)]
           .some((group) => Object.keys(group).some((name) => name.startsWith(`${alias}/`)));
         skills ??= skillSourceUses(this.#cwd, this.#scope, this.#homeOverride);
         const used = (skills.get(alias)?.length ?? 0) > 0;
@@ -158,20 +157,83 @@ export class Project {
       }
       sources![alias] = resolve(anchor.resolved, route) === folder ? route : anchorRoute(anchor, folder);
     }
-    const moves = new Map<string, string>();
     for (const { alias, folder } of splits) {
       const route = anchorRoute(anchor, folder);
       const existing = Object.entries(sources!).find(([name, source]) => name !== alias && typeof source === "string" &&
         samePlace(anchorPath(anchor, source), folder))?.[0];
       const name = existing ?? `local-${sha256(route).slice(0, 12)}`;
       if (existing === undefined) {
-        if (Object.hasOwn(sources!, name)) throw new Error(`Source alias "${name}" is already in use. Rename it before running Atlas.`);
+        if (Object.hasOwn(sources!, name)) throw new Error(`Source alias "${name}" is already in use. Rename it before running atlas migrate.`);
         sources![name] = route;
       }
       moves.set(alias, name);
     }
-    if (moves.size > 0) this.#skillMoves = planSkillSourceMoves(this.#cwd, this.#scope, this.#homeOverride, moves);
-    return { ...manifest, schema: manifestSchema, ...(sources === undefined ? {} : { sources }) } satisfies Manifest;
+    // A generated local- source is named after its route. Keep that true when the
+    // upgrade stores a new route, so a later direct add of the same folder finds
+    // the source by its exact string, as before this upgrade.
+    const renames = new Map<string, string>();
+    for (const [alias, route] of Object.entries(sources ?? {})) {
+      const before = previous.sources?.[alias];
+      if (!/^local-[a-f0-9]{12}$/.test(alias) || typeof route !== "string" || typeof before !== "string" || route === before ||
+          alias !== `local-${sha256(before).slice(0, 12)}` || moves.has(alias)) continue;
+      skills ??= skillSourceUses(this.#cwd, this.#scope, this.#homeOverride);
+      const name = `local-${sha256(route).slice(0, 12)}`;
+      if ((skills.get(alias)?.length ?? 0) === 0 && !Object.hasOwn(sources!, name)) renames.set(alias, name);
+    }
+    const renamed = (name: string) => {
+      const [alias, pack] = name.split("/");
+      return pack !== undefined && renames.has(alias!) ? `${renames.get(alias!)}/${pack}` : renames.get(name) ?? name;
+    };
+    const rename = <T,>(group: Record<string, T>) => Object.fromEntries(Object.entries(group).map(([name, value]) => [renamed(name), value]));
+    const manifest = {
+      ...previous, schema: manifestSchema, ...(sources === undefined ? {} : { sources: rename(sources) }), packs: rename(previous.packs),
+      ...(previous.scopes === undefined ? {} : { scopes: Object.fromEntries(Object.entries(previous.scopes).map(([folder, { packs }]) => [folder, { packs: rename(packs) }])) }),
+    } satisfies Manifest;
+    return { previous, manifest, moves, renamed };
+  }
+
+  get #scopeFlags() {
+    return this.#scope === "user" ? ` --scope user${this.#homeOverride === undefined ? "" : ` --home ${shellWord(this.#homeOverride)}`}` : "";
+  }
+
+  #migrationNeeded(location: ManifestLocation) {
+    return `${location.label} uses schema 1, and a source there names one folder for guidance and another for skills. ` +
+      `Run atlas migrate${this.#scopeFlags} first.`;
+  }
+
+  #pendingMigration(location: ManifestLocation) {
+    return `${location.label} uses schema 1 and needs a source split. Run atlas migrate${this.#scopeFlags} to upgrade it to schema ${manifestSchema}.`;
+  }
+
+  // A command that writes atlas.json upgrades it to schema 2 in the same write,
+  // unless the upgrade needs a split.
+  #manifestForWrite(location: ManifestLocation) {
+    const plan = this.#upgradePlan(location);
+    if (plan.moves.size > 0) throw new Error(this.#migrationNeeded(location));
+    return plan.manifest;
+  }
+
+  // atlas migrate: upgrade atlas.json to schema 2, giving skills their own source
+  // where needed. It holds both write locks and backs up every file it changes.
+  migrate() {
+    return this.#withWriteLock(() => withSkillWriteLock(this.#cwd, this.#scope, this.#homeOverride, async () => {
+      const location = this.#manifestLocation();
+      const plan = this.#upgradePlan(location);
+      if (plan.previous.schema !== 1) return `${location.label} already uses schema ${manifestSchema}. Nothing to migrate.`;
+      const skills = plan.moves.size > 0 ? planSkillSourceMoves(this.#cwd, this.#scope, this.#homeOverride, plan.moves) : undefined;
+      const writes = [...(skills?.files ?? [])];
+      const lockPath = this.#destination(this.#lockfile);
+      const lock = this.#readLock();
+      if (lock !== undefined) {
+        const next = serializeLockfile(retargetLock(lock, plan));
+        if (readOptional(lockPath) !== next) writes.push({ path: lockPath, value: next });
+      }
+      writes.push({ path: this.#destination(location.path), value: JSON.stringify(plan.manifest, null, 2) + "\n" });
+      const root = pathValue(this.#root).resolved;
+      const locks = [join(this.#destination(this.#directory), ".write-lock"), skillWriteLock(this.#cwd, this.#scope, this.#homeOverride)];
+      writeWithBackup(root, writes, locks, this.#beforeGuidanceRename);
+      return [...(skills?.messages ?? []), `Upgraded ${location.label} to schema ${manifestSchema}. Run atlas sync${this.#scopeFlags} to apply it.`].join("\n");
+    }));
   }
 
   #personalSourcePath(path: string) {
@@ -312,18 +374,17 @@ export class Project {
   }
 
   #writePlan(location: ManifestLocation, manifest: Manifest, resolved: PackGroups<Selection>, options: {
-    writeManifest?: boolean; dryRun?: boolean; scaffold?: Scaffold; bridge?: Scaffold; destinations?: DestinationPlan; removeFolder?: string;
+    writeManifest?: boolean; keepManifest?: boolean; dryRun?: boolean; scaffold?: Scaffold; bridge?: Scaffold; destinations?: DestinationPlan; removeFolder?: string;
     retiredPack?: LockedPack;
   } = {}) {
-    const { writeManifest, dryRun, scaffold, bridge, removeFolder, destinations = new DestinationPlan(this.#root) } = options;
+    const { writeManifest, keepManifest, dryRun, scaffold, bridge, removeFolder, destinations = new DestinationPlan(this.#root) } = options;
     this.#validateState();
     const stateIgnore = planStateIgnore(this.#root, this.#scope === "user");
     const legacy = this.#legacyGuidance();
     const folders = Object.keys(resolved.scopes ?? {});
     const section = renderGuidance(this.#root, resolved.packs, this.#scope, { scaffold, folders });
     const hosts = this.#targetHosts(manifest);
-    const skillMoves = this.#skillMoves;
-    const messages = [...this.#unsupported(hosts), ...(skillMoves?.messages ?? [])];
+    const messages = this.#unsupported(hosts);
     const writes: FileWrite[] = [];
     if (bridge) destinations.add(bridge.path, this.#hostDestination(bridge.path));
 
@@ -393,7 +454,7 @@ export class Project {
     const legacyPersonalPaths = this.#scope === "user" && onDisk !== undefined && hasAbsoluteSources(onDisk);
     // An upgraded manifest is written with the lock, so both name the same routes.
     const upgraded = onDisk?.schema === 1 && manifest.schema === manifestSchema;
-    const manifestChanged = (writeManifest || legacyPersonalPaths || upgraded) && currentManifest !== serialized;
+    const manifestChanged = !keepManifest && (writeManifest || legacyPersonalPaths || upgraded) && currentManifest !== serialized;
     if (legacy) messages.push(dryRun ? "Would move guidance from .atlas/AGENTS.md into AGENTS.md."
       : "Guidance moved from .atlas/AGENTS.md into AGENTS.md.");
 
@@ -485,8 +546,6 @@ export class Project {
           throw new Error("Atlas state paths changed during sync. Rerun the command.");
         }
         removeCached?.();
-        // Moved skills must name their new source before the manifest drops the old reading.
-        if (manifestChanged) skillMoves?.apply();
         if (manifestChanged) replaceFile(manifestPath, serialized, this.#validateState);
         if (lockChanged) replaceFile(lockPath, nextLock, this.#validateState);
         if (removeFolder !== undefined && (["AGENTS.md", "CLAUDE.md"].some((file) => Object.hasOwn(receipts, `${removeFolder}/${file}`)))) {
@@ -601,8 +660,13 @@ export class Project {
         applyGuidance = planStateIgnore(this.#root, true);
       } else {
         // Sync writes atlas.json only to remove a pack or to store absolute personal paths as routes.
-        const writes = remove !== undefined || (this.#scope === "user" && hasAbsoluteSources(this.#rawManifest(location)));
-        const manifest = writes ? this.#manifestForWrite(location) : this.#readManifest(location);
+        // Sync writes atlas.json only to remove a pack or to store absolute personal
+        // paths as routes. The second is skipped while a split awaits atlas migrate.
+        const normalizes = this.#scope === "user" && hasAbsoluteSources(this.#rawManifest(location));
+        const upgrade = remove !== undefined || normalizes ? this.#upgradePlan(location) : undefined;
+        const pending = remove === undefined && upgrade !== undefined && upgrade.moves.size > 0;
+        if (remove !== undefined && upgrade!.moves.size > 0) throw new Error(this.#migrationNeeded(location));
+        const manifest = upgrade === undefined || pending ? this.#readManifest(location) : upgrade.manifest;
         const lock = this.#readLock();
         let status: string;
         let retiredPack: LockedPack | undefined;
@@ -619,7 +683,8 @@ export class Project {
           status = dryRun ? "Would sync guidance from pinned packs." : "Synced guidance from pinned packs.";
         }
         const resolved = await this.#resolve(manifest, lock, { offline });
-        const plan = this.#writePlan(location, manifest, resolved, { dryRun, destinations, writeManifest: remove !== undefined, retiredPack });
+        const plan = this.#writePlan(location, manifest, resolved, { dryRun, destinations, writeManifest: remove !== undefined, retiredPack, keepManifest: pending });
+        if (pending) plan.messages.push(this.#pendingMigration(location));
         if (!plan.changed) status = "Guidance is up to date.";
         applyGuidance = () => plan.apply(this.#beforeGuidanceRename);
         guidance = [status, ...plan.messages].join("\n");
@@ -647,19 +712,11 @@ export class Project {
       if (request.endsWith(".json")) {
         const direct = locateDirectPack(pathValue(this.#root), request, this.#cwd);
         const sources = { ...manifest.sources };
-        // A direct add owns its generated local- source. A generated source whose folder
-        // is the same place is reused as if its route were spelled the same way.
-        let alias = `local-${sha256(direct.path).slice(0, 12)}`;
-        if (!Object.hasOwn(sources, alias) || sources[alias] !== direct.path) {
-          const target = this.#sourceDirectory(manifest, direct.path);
-          const groups = [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)];
-          const reusable = Object.entries(sources).filter(([name, source]) => /^local-[a-f0-9]{12}$/.test(name) &&
-            typeof source === "string" && samePlace(this.#sourceDirectory(manifest, source), target)).map(([name]) => name);
-          const known = reusable.find((name) => groups.some((group) => Object.hasOwn(group, `${name}/${direct.descriptor.name}`))) ?? reusable[0];
-          if (known !== undefined) alias = known;
-          else if (Object.hasOwn(sources, alias)) throw new Error(`Source alias "${alias}" is already in use.`);
-          else sources[alias] = direct.path;
+        const alias = `local-${sha256(direct.path).slice(0, 12)}`;
+        if (Object.hasOwn(sources, alias) && sources[alias] !== direct.path) {
+          throw new Error(`Source alias "${alias}" is already in use.`);
         }
+        sources[alias] = direct.path;
         manifest = { ...manifest, sources };
         selection = { name: `${alias}/${direct.descriptor.name}`, version: direct.descriptor.version };
       } else {
@@ -1011,6 +1068,13 @@ export class Project {
       const scoped: NonNullable<PackGroups<Selection>["scopes"]> = Object.create(null);
       const folders = Object.keys(manifest.scopes ?? {});
       diagnostics.push(...this.#checkPackOverlap(manifest));
+      if (manifest.schema === 1) {
+        try {
+          if (this.#upgradePlan(location).moves.size > 0) diagnostics.push(diagnostic("warn", location.label, this.#pendingMigration(location)));
+        } catch (error) {
+          diagnostics.push(diagnostic("warn", location.label, `Cannot plan the schema ${manifestSchema} upgrade. ${errorMessage(error)}`));
+        }
+      }
       for (const [alias, source] of Object.entries(manifest.sources ?? {})) {
         const note = this.#sourcePortability(manifest, alias, source);
         if (note) diagnostics.push(diagnostic("warn", location.label, note));
@@ -1086,6 +1150,23 @@ function readScopeReceipts(path?: string): ScopeReceipts {
     }
   }
   return Object.assign(Object.create(null), parsed);
+}
+
+// Point locked local packs at the routes and names an upgrade stored for their sources.
+function retargetLock(lock: Lockfile, plan: { previous: Manifest; manifest: Manifest; renamed: (name: string) => string }): Lockfile {
+  const retarget = (packs: Record<string, LockedPack>) => Object.fromEntries(Object.entries(packs).map(([name, locked]) => {
+    const alias = name.split("/")[0]!;
+    const before = plan.previous.sources?.[alias];
+    const after = plan.manifest.sources?.[plan.renamed(alias)];
+    return [plan.renamed(name), typeof before === "string" && typeof after === "string" && locked.source === `path:${before}`
+      ? { ...locked, source: `path:${after}` } : locked];
+  }));
+  return { ...lock, packs: retarget(lock.packs),
+    ...(lock.scopes === undefined ? {} : { scopes: Object.fromEntries(Object.entries(lock.scopes).map(([folder, group]) => [folder, { ...group, packs: retarget(group.packs) }])) }) };
+}
+
+function shellWord(value: string) {
+  return /^[\w./@:=+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function hasAbsoluteSources(manifest: Manifest) {

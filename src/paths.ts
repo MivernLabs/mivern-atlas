@@ -63,19 +63,15 @@ function portable(route: string) {
 // a plain relative path, read from the written anchor so messages keep the
 // user's spelling, and it names the same place from either form. A route that
 // leaves the anchor climbs whichever folder the anchor really is, so it has one
-// reading: relative to the anchor's resolved path. To store one, Atlas resolves
-// only the part of the target spelled like the anchor, so a link in the home's
-// own spelling drops out while a link the target names, such as current -> v1,
-// stays in the route. Schema 1 files are read as earlier versions meant them
-// (see manifest.ts).
+// reading: relative to the anchor's resolved path. To store one, Atlas swaps
+// only the longest prefix the target shares with the written anchor for its
+// resolved form and resolves nothing else. A link in the home's own spelling
+// drops out, while a link the target names, such as current -> v1, stays in the
+// route. Without links in that prefix the result equals relative(anchor, target).
+// Schema 1 files are read as earlier versions meant them (see manifest.ts).
 export function anchorRoute(anchor: PathValue, path: string) {
   if (inside(anchor.written, path)) return portable(relative(anchor.written, path));
   if (inside(anchor.resolved, path)) return portable(relative(anchor.resolved, path));
-  // A path spelled through another link to the anchor, such as /home for /var/home.
-  for (let ancestor = path; ; ancestor = dirname(ancestor)) {
-    if (tryPhysicalPath(ancestor) === anchor.resolved) return portable(relative(ancestor, path));
-    if (dirname(ancestor) === ancestor) break;
-  }
   let shared = anchor.written;
   while (!inside(shared, path)) shared = dirname(shared);
   const base = tryPhysicalPath(shared) ?? shared;

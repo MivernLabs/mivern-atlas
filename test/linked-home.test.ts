@@ -58,7 +58,8 @@ test("path values relate a physical path to a home spelled through a link", () =
   expect(anchorRoute(home, join(real, "work/shared"))).toBe("work/shared");
   const alias = join(directory("atlas-alias-"), "me");
   symlinkSync(real, alias, "dir");
-  expect(anchorRoute(home, join(alias, ".agents/skills/review-check"))).toBe(".agents/skills/review-check");
+  // Another link to the home is a different spelling. Like main, Atlas relates it to the home's real path.
+  expect(anchorRoute(home, join(alias, ".agents/skills/review-check"))).toBe(relative(real, join(alias, ".agents/skills/review-check")));
   expect(contains(home, pathValue(join(link, "work/shared")))).toBe(true);
   expect(contains(home, pathValue(join(link, "escape")))).toBe(false);
   expect(contains(home, pathValue(join(alias, "work")))).toBe(false);
@@ -207,13 +208,26 @@ test("a dangling or looping host home outside an explicit home is ignored with a
     expect(JSON.parse(doctor.stdout)).toContainEqual(expect.objectContaining({ level: "warn", message: expect.stringContaining("Ignored CODEX_HOME") }));
   }
 
-  // Inside the home Atlas cannot tell where the override leads, so it refuses to write through it.
+  // Inside the home an override that cannot be resolved stops the command with its error, as on main.
   symlinkSync("missing", join(real, "dangling"));
-  const inside = runner(cwd, { CODEX_HOME: "dangling" });
-  const refused = inside("sync", "--scope", "user", "--home", link);
-  expect(refused.code).toBe(1);
-  expect(refused.stderr).toContain("Cannot resolve");
-  expect(inside("hosts", "--scope", "user", "--home", link, "--json").code).toBe(0);
+  symlinkSync("inside-loop", join(real, "inside-loop"));
+  skill(cwd);
+  const stops = (args: string[]) => {
+    for (const [value, code] of [["dangling", "ENOENT"], ["inside-loop", "ELOOP"]] as const) {
+      for (const variable of ["CODEX_HOME", "COPILOT_HOME"]) {
+        const refused = runner(cwd, { [variable]: value })(...args, "--scope", "user", "--home", link);
+        expect(refused.code).toBe(1);
+        expect(refused.stdout + refused.stderr).toContain(code);
+      }
+    }
+  };
+  stops(["sync"]);
+  stops(["doctor"]);
+  // skill add looks at the host homes when the profile does not list its hosts
+  // and no default host folder already shows the host.
+  writeFileSync(join(real, ".atlas/atlas.json"), JSON.stringify({ schema: 1, packs: {} }));
+  for (const folder of [".codex", ".copilot"]) rmSync(join(real, folder), { recursive: true, force: true });
+  stops(["skill", "add", "./review-check"]);
 });
 
 test("a source added from the real home path is stored relative to the linked home", () => {
@@ -315,7 +329,7 @@ test("a local skill added under one spelling of the home syncs under another", (
   expect(json(join(real, ".atlas/atlas.skills.json")).skills["review-check"].request).toBe("./../sibling/review-check");
 });
 
-test("re-adding a pack descriptor through another spelling keeps one source", () => {
+test("re-adding a pack descriptor keeps one source per spelling, as main does", () => {
   const { link } = linkedHome();
   const cwd = directory("atlas-cwd-");
   const pack = join(cwd, "catalog/review");
@@ -334,10 +348,10 @@ test("re-adding a pack descriptor through another spelling keeps one source", ()
     expect(added.stderr).toBe("");
     expect(added.code).toBe(0);
   }
+  // The same spelling reuses its source. Another spelling registers its own, as main does.
   const manifest = json(join(link, ".atlas/atlas.json"));
-  expect(Object.keys(manifest.sources)).toHaveLength(1);
-  expect(Object.keys(manifest.packs)).toHaveLength(1);
-  expect(readFileSync(join(link, ".codex/AGENTS.md"), "utf8").split("# Review rules").length).toBe(2);
+  expect(Object.keys(manifest.sources)).toHaveLength(2);
+  expect(Object.keys(manifest.packs)).toHaveLength(2);
 });
 
 test("a host home spelled through the real path of a linked home is used", () => {
@@ -559,7 +573,7 @@ test("a renamed catalog source records the new request", () => {
   expect(synced.code).toBe(0);
 });
 
-test("a direct pack add reuses a generated source for the same folder and replaces its pin", () => {
+test("a direct pack add reuses its generated source only for the same spelling, as main does", () => {
   const project = directory("atlas-project-");
   catalogPack(join(project, "catalog"), "notes", "1.0.0", [{ kind: "instructions", path: "rules.md" }]);
   writeFileSync(join(project, "catalog/notes/rules.md"), "# Notes rules\n");
@@ -571,29 +585,28 @@ test("a direct pack add reuses a generated source for the same folder and replac
   expect(packs).toContainEqual(expect.stringMatching(/^local-[a-f0-9]{12}\/notes$/));
   expect(packs).not.toContain("local-team/notes");
 
-  // Inside the home a route keeps the folder names it was given, so two spellings can differ.
+  // Inside the home a route keeps the folder names it was given. Like main, each
+  // spelling gets its own source, and the same spelling's next version replaces its pin.
   const { real, link } = linkedHome();
   const catalog = join(real, "work/catalog");
   catalogPack(catalog, "notes", "1.0.0", [{ kind: "instructions", path: "rules-1.md" }]);
   writeFileSync(join(catalog, "notes/rules-1.md"), "# Notes one\n");
+  catalogPack(catalog, "notes", "2.0.0", [{ kind: "instructions", path: "rules-2.md" }]);
+  writeFileSync(join(catalog, "notes/rules-2.md"), "# Notes two\n");
   symlinkSync("catalog", join(real, "work/alias"), "dir");
   profile(link, ["codex"]);
   const scope = ["--scope", "user", "--home", link];
   const user = runner(join(real, "work"));
   expect(user("add", "./catalog/notes/1.0.0.json", ...scope).code).toBe(0);
-  expect(user("add", "./alias/notes/1.0.0.json", ...scope).code).toBe(0);
-  expect(Object.keys(json(join(real, ".atlas/atlas.json")).sources)).toHaveLength(1);
-  // A new version through another spelling replaces the pin, as a same-string alias does.
-  catalogPack(catalog, "notes", "2.0.0", [{ kind: "instructions", path: "rules-2.md" }]);
-  writeFileSync(join(catalog, "notes/rules-2.md"), "# Notes two\n");
-  expect(user("add", "./alias/notes/2.0.0.json", ...scope).code).toBe(0);
-  const manifest = json(join(real, ".atlas/atlas.json"));
-  expect(Object.keys(manifest.sources)).toHaveLength(1);
+  expect(user("add", "./catalog/notes/2.0.0.json", ...scope).code).toBe(0);
+  let manifest = json(join(real, ".atlas/atlas.json"));
+  expect(manifest.sources).toEqual({ [`local-${createHash("sha256").update("work/catalog").digest("hex").slice(0, 12)}`]: "work/catalog" });
   expect(Object.values(manifest.packs)).toEqual([expect.objectContaining({ version: "2.0.0" })]);
-  const agents = readFileSync(join(real, ".codex/AGENTS.md"), "utf8");
-  expect(agents).toContain("# Notes two");
-  expect(agents).not.toContain("# Notes one");
+  expect(user("add", "./alias/notes/1.0.0.json", ...scope).code).toBe(0);
+  manifest = json(join(real, ".atlas/atlas.json"));
+  expect(Object.values(manifest.sources).sort()).toEqual(["work/alias", "work/catalog"]);
 });
+
 
 test("an equivalent skill source keeps its recorded name and takes the new pack version", () => {
   const project = directory("atlas-project-");
@@ -648,7 +661,6 @@ test("a direct pack add keeps its generated source and never adopts a named one"
     expect(added.code).toBe(0);
   }
   const selected = Object.keys(json(join(real, ".atlas/atlas.json")).packs);
-  expect(selected).toHaveLength(1);
-  expect(selected[0]).toMatch(/^local-[a-f0-9]{12}\/notes$/);
-  expect(readFileSync(join(real, ".codex/AGENTS.md"), "utf8").split("# Notes rules").length).toBe(2);
+  expect(selected).toHaveLength(2);
+  for (const name of selected) expect(name).toMatch(/^local-[a-f0-9]{12}\/notes$/);
 });

@@ -111,9 +111,13 @@ export function selectionDigest({ request, ref, path, name, from }: SkillSelecti
   return guidanceDigest(JSON.stringify([request, ref, path, name, from]));
 }
 
-function writeJson(path: string, key: string, items: Record<string, unknown>, beforeRename: () => void) {
+function jsonText(key: string, items: Record<string, unknown>) {
   const sorted = Object.fromEntries(Object.keys(items).sort().map((name) => [name, items[name]]));
-  const next = JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + "\n";
+  return JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + "\n";
+}
+
+function writeJson(path: string, key: string, items: Record<string, unknown>, beforeRename: () => void) {
+  const next = jsonText(key, items);
   if (readOptional(path) !== next) replaceFile(path, next, beforeRename);
 }
 
@@ -187,24 +191,6 @@ export class SkillState {
   }
 
   async withWrite<T>(action: () => T | Promise<T>): Promise<T> {
-    const release = this.#acquire();
-    try {
-      return await action();
-    } finally {
-      release();
-    }
-  }
-
-  withWriteSync<T>(action: () => T): T {
-    const release = this.#acquire();
-    try {
-      return action();
-    } finally {
-      release();
-    }
-  }
-
-  #acquire() {
     this.#validatePaths();
     mkdirSync(this.#directory, { recursive: true, mode: 0o700 });
     const lock = this.writeLock;
@@ -217,9 +203,38 @@ export class SkillState {
       throw error;
     }
     const identity = fileIdentity(lock);
-    return () => {
+    try {
+      return await action();
+    } finally {
       if (lstatSync(this.#directory, { throwIfNoEntry: false })?.isDirectory() && fileIdentity(lock) === identity) rmdirSync(lock);
+    }
+  }
+
+  // The skill state files a write of these selections and pins would change, with their new text.
+  plannedFiles(state: Pick<State, "selections" | "pins">) {
+    this.#validatePaths();
+    const user = this.#scope === "user";
+    const files: { path: string; value: string }[] = [];
+    const add = (path: string, items: Record<string, unknown>) => {
+      const value = jsonText("skills", items);
+      if (readOptional(path) !== value) files.push({ path, value });
     };
+    const local = Object.fromEntries(Object.entries(state.pins).flatMap(([name, { paths }]) =>
+      paths === undefined ? [] : [[name, paths]]));
+    if (Object.keys(local).length > 0) add(this.#routes, local);
+    add(writePath(this.#root, this.#lock, user), this.#portable(state.pins, state.selections));
+    add(writePath(this.#root, this.#manifest, user), state.selections);
+    return files;
+  }
+
+  #portable(pins: State["pins"], selections: State["selections"]) {
+    const user = this.#scope === "user";
+    return Object.fromEntries(Object.entries(pins).map(([name, { paths, ...pin }]) => {
+      if (user || paths === undefined) return [name, pin];
+      const dirs = Object.hasOwn(selections, name) ? coverSkillDirs(selections[name]!.hosts, "project") : [];
+      return [name, { ...pin, paths: paths.filter(({ requested }) => dirs.includes(dirname(requested)))
+        .map(({ requested, destination }) => ({ requested, destination })) }];
+    }));
   }
 
   writePins(pins: State["pins"], selections: State["selections"]) {
@@ -229,13 +244,7 @@ export class SkillState {
     const local = Object.fromEntries(Object.entries(pins).flatMap(([name, { paths }]) =>
       paths === undefined ? [] : [[name, paths]]));
     if (Object.keys(local).length > 0) writeJson(this.#routes, "skills", local, this.#validatePaths);
-    const portable = Object.fromEntries(Object.entries(pins).map(([name, { paths, ...pin }]) => {
-      if (user || paths === undefined) return [name, pin];
-      const dirs = Object.hasOwn(selections, name) ? coverSkillDirs(selections[name]!.hosts, "project") : [];
-      return [name, { ...pin, paths: paths.filter(({ requested }) => dirs.includes(dirname(requested)))
-        .map(({ requested, destination }) => ({ requested, destination })) }];
-    }));
-    writeJson(lock, "skills", portable, this.#validatePaths);
+    writeJson(lock, "skills", this.#portable(pins, selections), this.#validatePaths);
   }
 
   write(state: State) {

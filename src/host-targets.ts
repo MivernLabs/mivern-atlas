@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { hosts, type HostId, type RegisteredHost } from "./hosts.ts";
 
-import { contains, inside, isUnresolvable, tryPathValue } from "./paths.ts";
+import { contains, inside, pathValue, tryPathValue } from "./paths.ts";
 
 export type Scope = "project" | "user";
 
@@ -32,11 +32,10 @@ function configuredHome(home: string, override: string | undefined, variable: "C
     const reason = tryPathValue(location) === undefined ? "cannot be resolved and is outside" : undefined;
     return { location: defaultHome, ignored: reason && `Ignored ${variable} ${location} because it ${reason} the selected home.` };
   }
-  const target = tryPathValue(location);
-  // An unresolvable override inside the home stays selected, so writes through it are refused.
-  if (root === undefined || target === undefined) return { location };
+  // An override inside the home that cannot be resolved stops the command with its error, as before.
+  const target = pathValue(location);
   // Existing override links can also point outside a disposable --home.
-  return contains(root, target) ? { location } : { location: defaultHome };
+  return contains(root ?? pathValue(home), target) ? { location } : { location: defaultHome };
 }
 
 // Overrides Atlas ignored because they cannot be resolved, for the given hosts.
@@ -57,25 +56,13 @@ export function detectHosts(home: string, path: string, cwd = process.cwd(), ove
   return (hosts as readonly RegisteredHost[]).filter(({ id, detection }) =>
     detection.binaries?.some((bin) => path !== "" && Bun.which(bin, { PATH: path, cwd })) ||
     detection.paths?.some((dir) => isDirectory(join(home, dir))) ||
-    (id === "codex" && isHostHome(codexHome(home, override), override)) ||
-    (id === "copilot" && isHostHome(copilotHome(home, override), override))
+    (id === "codex" && isDirectory(codexHome(home, override))) ||
+    (id === "copilot" && isDirectory(copilotHome(home, override)))
   ).map(({ id }) => id);
 }
 
 function isDirectory(path: string) {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
-}
-
-// Under an explicit --home, a host folder setting such as CODEX_HOME that
-// cannot be resolved only means the host is not detected there. Otherwise the
-// error stops the command, as it did before the path model.
-function isHostHome(path: string, override: string | undefined) {
-  try {
-    return isDirectory(path);
-  } catch (error) {
-    if (override !== undefined && isUnresolvable(error)) return false;
-    throw error;
-  }
 }
 
 export function skillDirs(host: RegisteredHost, scope: Scope) {

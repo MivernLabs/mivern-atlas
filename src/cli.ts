@@ -1,7 +1,9 @@
 import { parseArgs } from "node:util";
 import { Project } from "./project.ts";
 import { installSkill } from "./skills.ts";
-import { isHostId, listHosts } from "./host-targets.ts";
+import { isHostId, listHosts, userHome } from "./host-targets.ts";
+import { recoverMigration } from "./migration.ts";
+import { pathValue } from "./paths.ts";
 import { version } from "../package.json";
 
 const profileOptions = "[--scope <project|user>] [--home <dir>]";
@@ -14,6 +16,7 @@ const commands = [
   { name: "source", usage: `source add <alias> <path-or-repo> [--ref <revision>] [--path <dir>] ${profileOptions}`, description: "Register a local catalog or a GitHub catalog pinned to a commit" },
   { name: "sync", usage: `sync ${profileOptions} [--offline] [--dry-run]`, description: "Restore root and scoped guidance and skills from pinned content" },
   { name: "update", usage: `update ${profileOptions}`, description: "Advance root and scoped pins to the latest available pack versions" },
+  { name: "migrate", usage: `migrate ${profileOptions}`, description: "Upgrade atlas.json to schema 2 and give skills their own source where needed" },
   { name: "doctor", usage: `doctor ${profileOptions} [--json]`, description: "Check pins, guidance and size budgets across scopes, and skill duplicates" },
   { name: "hosts", usage: `hosts ${profileOptions} [--json]`, description: "List host detection, instruction paths and skill destinations" },
   { name: "skill", usage: `skill add <source> ${profileOptions} [--host <id|all>] [--dry-run]`, description: "Install a skill from a pack, local directory or GitHub" },
@@ -25,6 +28,7 @@ function printHelp(command?: (typeof commands)[number]) {
     console.log(`Usage: atlas ${command.usage}\n\n${command.description}`);
     if (command.name === "add") console.log("\nExamples:\n  atlas add react@1.0.0\n  atlas add rails --path control-plane\n  atlas add team/review\n  atlas add ./packs/react/1.0.0.json");
     if (command.name === "scope") console.log("\nScope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes. Removal preserves authored guidance and rule files.");
+    if (command.name === "migrate") console.log("\nAtlas asks for migrate when a schema 1 source names one folder for guidance and another for skills. Migrate keeps a backup in .atlas/migration-backup until it finishes, and the next Atlas command restores it if migrate was interrupted. Run atlas sync afterwards.");
     if (command.name === "skill") console.log("\nOptions: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to detected hosts. Run atlas hosts for supported IDs. Use --name for a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude");
     return;
   }
@@ -109,6 +113,11 @@ async function main() {
   if (values.home !== undefined && scope !== "user" && command.name !== "hosts") {
     return usageError("--home requires --scope user except when listing hosts.", command);
   }
+  if (command.name !== "hosts") {
+    // An interrupted atlas migrate leaves a backup. Restore it before anything reads the state.
+    const recovered = recoverMigration(pathValue(scope === "user" ? userHome(values.home) : process.cwd()).resolved);
+    if (recovered) console.log(recovered);
+  }
   const project = new Project(process.cwd(), scope, values.home);
   switch (command.name) {
     case "init":
@@ -153,6 +162,9 @@ async function main() {
       return;
     case "update":
       console.log(await project.update());
+      return;
+    case "migrate":
+      console.log(await project.migrate());
       return;
     case "doctor": {
       const diagnostics = await project.doctor();

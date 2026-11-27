@@ -1005,6 +1005,11 @@ async function recordedSpelling(state: ReturnType<SkillState["read"]>, options: 
   const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
   const locate = (route: string) => locateSource(root, scope, home !== undefined, route);
   if (!previous || !pin || pin.source === skill.source || !sameSkillSource(pin.source, skill.source, locate)) return undefined;
+  // A directory request and a catalog request lock different revision data, so
+  // switching between them records the new request, as its lock expects.
+  if (isLocalRequest(previous.request) !== isLocalRequest(next.request)) {
+    return { recorded: pin.source, source: skill.source, selection: next };
+  }
   if (isLocalRequest(previous.request)) {
     return { recorded: pin.source, source: pin.source, selection: { ...next, request: previous.request, from: previous.from } };
   }
@@ -1033,6 +1038,7 @@ export function skillSourceUses(root: string, scope: SkillScope, home?: string) 
 
 // Move skill selections from one manifest source alias to another, changing
 // only the alias in each request and the selection digest in its lock record.
+// The caller holds the skill write lock and writes the returned files.
 export function planSkillSourceMoves(root: string, scope: SkillScope, home: string | undefined, moves: ReadonlyMap<string, string>) {
   const ledger = new SkillState(scopeDirectory(root, scope, home), scope);
   const state = ledger.read();
@@ -1053,16 +1059,16 @@ export function planSkillSourceMoves(root: string, scope: SkillScope, home: stri
   }
   const messages = [...moved].map(([alias, names]) =>
     `Moved skills ${names.join(", ")} from source ${alias} to ${moves.get(alias)}, which names the folder they were read from.`);
-  return {
-    messages,
-    apply() {
-      if (moved.size === 0) return;
-      ledger.withWriteSync(() => {
-        if (JSON.stringify(ledger.read()) !== JSON.stringify(state)) throw new Error("Skill selections changed during the command. Rerun it.");
-        ledger.write({ ...state, selections, pins });
-      });
-    },
-  };
+  return { messages, files: moved.size === 0 ? [] : ledger.plannedFiles({ selections, pins }) };
+}
+
+// Hold the skill write lock for a scope, as skill add and sync do.
+export function withSkillWriteLock<T>(root: string, scope: SkillScope, home: string | undefined, action: () => Promise<T>) {
+  return new SkillState(scopeDirectory(root, scope, home), scope).withWrite(action);
+}
+
+export function skillWriteLock(root: string, scope: SkillScope, home?: string) {
+  return new SkillState(scopeDirectory(root, scope, home), scope).writeLock;
 }
 
 // Where a recorded skill source route points. Personal routes follow anchorRoute,
