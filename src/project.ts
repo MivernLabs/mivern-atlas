@@ -9,8 +9,8 @@ import {
 } from "./guidance.ts";
 import { activeCodexInstructions, allHosts, codexHome, copilotHome, detectHosts, ignoredHostHomes, userHome, userInstruction, type Scope } from "./host-targets.ts";
 import { hosts, type RegisteredHost } from "./hosts.ts";
-import { planSkillSourceMoves, prepareSkillSync, skillDiagnostics, skillSourceUses, skillWriteLock, withSkillWriteLock } from "./skills.ts";
-import { writeWithBackup } from "./migration.ts";
+import { planSkillSourceMoves, prepareSkillSync, skillDiagnostics, skillSourceUses, withSkillWriteLock } from "./skills.ts";
+import { interruptedMigration, restoreMigration, writeWithBackup } from "./migration.ts";
 import {
   isGithubSubdir, isLocalSourcePath, isSourceAlias, locateDirectPack, manifestSchema, packRequest, parseManifest,
   selectPack, type Manifest, type PackGroups, type Pin, type Selection, type SourceSpec,
@@ -131,7 +131,7 @@ export class Project {
     const raw = this.#rawManifest(location);
     const previous = this.#readManifest(location);
     const moves = new Map<string, string>();
-    if (previous.schema !== 1) return { previous, manifest: previous, moves, renamed: (name: string) => name };
+    if (previous.schema !== 1) return { previous, manifest: previous, moves };
     const anchor = pathValue(this.#root);
     const sources = previous.sources === undefined ? undefined : { ...previous.sources };
     const splits: { alias: string; folder: string }[] = [];
@@ -168,28 +168,8 @@ export class Project {
       }
       moves.set(alias, name);
     }
-    // A generated local- source is named after its route. Keep that true when the
-    // upgrade stores a new route, so a later direct add of the same folder finds
-    // the source by its exact string, as before this upgrade.
-    const renames = new Map<string, string>();
-    for (const [alias, route] of Object.entries(sources ?? {})) {
-      const before = previous.sources?.[alias];
-      if (!/^local-[a-f0-9]{12}$/.test(alias) || typeof route !== "string" || typeof before !== "string" || route === before ||
-          alias !== `local-${sha256(before).slice(0, 12)}` || moves.has(alias)) continue;
-      skills ??= skillSourceUses(this.#cwd, this.#scope, this.#homeOverride);
-      const name = `local-${sha256(route).slice(0, 12)}`;
-      if ((skills.get(alias)?.length ?? 0) === 0 && !Object.hasOwn(sources!, name)) renames.set(alias, name);
-    }
-    const renamed = (name: string) => {
-      const [alias, pack] = name.split("/");
-      return pack !== undefined && renames.has(alias!) ? `${renames.get(alias!)}/${pack}` : renames.get(name) ?? name;
-    };
-    const rename = <T,>(group: Record<string, T>) => Object.fromEntries(Object.entries(group).map(([name, value]) => [renamed(name), value]));
-    const manifest = {
-      ...previous, schema: manifestSchema, ...(sources === undefined ? {} : { sources: rename(sources) }), packs: rename(previous.packs),
-      ...(previous.scopes === undefined ? {} : { scopes: Object.fromEntries(Object.entries(previous.scopes).map(([folder, { packs }]) => [folder, { packs: rename(packs) }])) }),
-    } satisfies Manifest;
-    return { previous, manifest, moves, renamed };
+    const manifest = { ...previous, schema: manifestSchema, ...(sources === undefined ? {} : { sources }) } satisfies Manifest;
+    return { previous, manifest, moves };
   }
 
   get #scopeFlags() {
@@ -216,7 +196,8 @@ export class Project {
   // atlas migrate: upgrade atlas.json to schema 2, giving skills their own source
   // where needed. It holds both write locks and backs up every file it changes.
   migrate() {
-    return this.#withWriteLock(() => withSkillWriteLock(this.#cwd, this.#scope, this.#homeOverride, async () => {
+    return this.#withBothLocks(async () => {
+      this.#assertNoInterruptedMigration();
       const location = this.#manifestLocation();
       const plan = this.#upgradePlan(location);
       if (plan.previous.schema !== 1) return `${location.label} already uses schema ${manifestSchema}. Nothing to migrate.`;
@@ -229,11 +210,44 @@ export class Project {
         if (readOptional(lockPath) !== next) writes.push({ path: lockPath, value: next });
       }
       writes.push({ path: this.#destination(location.path), value: JSON.stringify(plan.manifest, null, 2) + "\n" });
-      const root = pathValue(this.#root).resolved;
-      const locks = [join(this.#destination(this.#directory), ".write-lock"), skillWriteLock(this.#cwd, this.#scope, this.#homeOverride)];
-      writeWithBackup(root, writes, locks, this.#beforeGuidanceRename);
+      writeWithBackup(this.#stateRoot, writes, this.#beforeGuidanceRename);
       return [...(skills?.messages ?? []), `Upgraded ${location.label} to schema ${manifestSchema}. Run atlas sync${this.#scopeFlags} to apply it.`].join("\n");
-    }));
+    });
+  }
+
+  // atlas migrate --restore: put back the files an interrupted migrate changed.
+  restoreMigration() {
+    return this.#withBothLocks(async () => restoreMigration(this.#stateRoot));
+  }
+
+  get #stateRoot() {
+    return pathValue(this.#root).resolved;
+  }
+
+  #interruptedMigration() {
+    const folder = interruptedMigration(this.#stateRoot);
+    return folder === undefined ? undefined
+      : `An interrupted atlas migrate left a backup in ${folder}. Run atlas migrate --restore${this.#scopeFlags}.`;
+  }
+
+  #assertNoInterruptedMigration() {
+    const message = this.#interruptedMigration();
+    if (message !== undefined) throw new Error(message);
+  }
+
+  // Migrate and any write that may upgrade atlas.json take the manifest lock and
+  // then the skill lock, in that order, so a skill cannot start using a source
+  // between the upgrade's check and its write.
+  #withBothLocks<T>(action: () => Promise<T>) {
+    return this.#withWriteLock(() => withSkillWriteLock(this.#cwd, this.#scope, this.#homeOverride, action));
+  }
+
+  #withUpgradeLock<T>(action: () => Promise<T>) {
+    return this.#withWriteLock(() => {
+      const location = this.#manifestLocation();
+      const upgrades = stat(location.path) !== undefined && this.#rawManifest(location).schema === 1;
+      return upgrades ? withSkillWriteLock(this.#cwd, this.#scope, this.#homeOverride, action) : action();
+    });
   }
 
   #personalSourcePath(path: string) {
@@ -609,7 +623,7 @@ export class Project {
       this.#validateState();
       mkdirSync(this.#directory, { recursive: true });
     }
-    return this.#withWriteLock(async () => {
+    return this.#withUpgradeLock(async () => {
       const { location, manifest, resolved, options, plan, scaffold, bridge } = await prepare();
       if (!scaffold && !bridge) {
         plan.apply(this.#beforeGuidanceRename);
@@ -700,7 +714,7 @@ export class Project {
 
   add(request: string, folder?: string) {
     if (folder !== undefined) this.#validateProjectScope(folder);
-    return this.#withWriteLock(async () => {
+    return this.#withUpgradeLock(async () => {
       const location = this.#manifestLocation();
       let manifest = this.#manifestForWrite(location);
       const alternative = folder === undefined ? undefined : Object.keys(manifest.scopes ?? {})
@@ -767,7 +781,7 @@ export class Project {
 
   removeScope(folder: string) {
     this.#validateProjectScope(folder);
-    return this.#withWriteLock(async () => {
+    return this.#withUpgradeLock(async () => {
       const location = this.#manifestLocation();
       const { scopes = {}, ...manifest } = this.#manifestForWrite(location);
       if (!Object.hasOwn(scopes, folder)) throw new Error(`Unknown scope "${folder}". Run atlas scope list.`);
@@ -834,7 +848,7 @@ export class Project {
   }
 
   addSource(alias: string, target: string, ref?: string, path?: string) {
-    return this.#withWriteLock(async () => {
+    return this.#withUpgradeLock(async () => {
       if (!isSourceAlias(alias)) throw new Error("Source aliases use lowercase letters, digits and hyphens.");
       const location = this.#manifestLocation();
       const manifest = this.#manifestForWrite(location);
@@ -865,7 +879,7 @@ export class Project {
   }
 
   update() {
-    return this.#withWriteLock(async () => {
+    return this.#withUpgradeLock(async () => {
       const location = this.#manifestLocation();
       const manifest = this.#manifestForWrite(location);
       const previous = await this.#resolve(manifest, this.#readLock());
@@ -1033,6 +1047,8 @@ export class Project {
   }
 
   async doctor(): Promise<Diagnostic[]> {
+    const interrupted = this.#interruptedMigration();
+    if (interrupted !== undefined) return [diagnostic("fail", this.#label(this.#directory), interrupted)];
     const diagnostics: Diagnostic[] = [];
     let file = this.#label(this.#directory);
     let selected = this.#scope === "project" ? allHosts : [];
@@ -1152,13 +1168,13 @@ function readScopeReceipts(path?: string): ScopeReceipts {
   return Object.assign(Object.create(null), parsed);
 }
 
-// Point locked local packs at the routes and names an upgrade stored for their sources.
-function retargetLock(lock: Lockfile, plan: { previous: Manifest; manifest: Manifest; renamed: (name: string) => string }): Lockfile {
+// Point locked local packs at the routes an upgrade stored for their sources.
+function retargetLock(lock: Lockfile, plan: { previous: Manifest; manifest: Manifest }): Lockfile {
   const retarget = (packs: Record<string, LockedPack>) => Object.fromEntries(Object.entries(packs).map(([name, locked]) => {
     const alias = name.split("/")[0]!;
     const before = plan.previous.sources?.[alias];
-    const after = plan.manifest.sources?.[plan.renamed(alias)];
-    return [plan.renamed(name), typeof before === "string" && typeof after === "string" && locked.source === `path:${before}`
+    const after = plan.manifest.sources?.[alias];
+    return [name, typeof before === "string" && typeof after === "string" && locked.source === `path:${before}`
       ? { ...locked, source: `path:${after}` } : locked];
   }));
   return { ...lock, packs: retarget(lock.packs),

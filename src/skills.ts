@@ -1067,10 +1067,6 @@ export function withSkillWriteLock<T>(root: string, scope: SkillScope, home: str
   return new SkillState(scopeDirectory(root, scope, home), scope).withWrite(action);
 }
 
-export function skillWriteLock(root: string, scope: SkillScope, home?: string) {
-  return new SkillState(scopeDirectory(root, scope, home), scope).writeLock;
-}
-
 // Where a recorded skill source route points. Personal routes follow anchorRoute,
 // and project routes are relative to the project.
 function locateSource(root: string, scope: PathValue, user: boolean, route: string) {
