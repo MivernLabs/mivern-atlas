@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util'
 import { type Scope } from '../hosts/index.ts'
-import { commands, printHelp, usageError, type Command } from './commands.ts'
+import { commands, printHelp, usageError, type Command } from './usage.ts'
 
 export function readArguments() {
   try {

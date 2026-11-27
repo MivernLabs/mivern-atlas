@@ -1,5 +1,5 @@
 import { type Invocation } from '../arguments.ts'
-import { usageError } from '../commands.ts'
+import { usageError } from '../usage.ts'
 import { type ProjectContext, addPack } from '../../project/index.ts'
 
 export async function runAdd(

@@ -1,5 +1,5 @@
 import { type Invocation } from '../arguments.ts'
-import { usageError } from '../commands.ts'
+import { usageError } from '../usage.ts'
 import { isHostId } from '../../hosts/index.ts'
 import { installSkill } from '../../skills/index.ts'
 

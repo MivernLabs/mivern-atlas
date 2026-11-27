@@ -1,2 +1,2 @@
 export { readArguments, validateArguments } from './arguments.ts'
-export { runCommand } from './commands/index.ts'
+export { runCommand } from './dispatch.ts'
