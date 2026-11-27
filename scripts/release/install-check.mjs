@@ -11,13 +11,16 @@ function run(args, extraEnv) {
     encoding: 'utf8',
     stderr: 'inherit',
     env: { ...process.env, ...extraEnv },
-    windowsVerbatimArguments: extraEnv !== undefined,
     timeout: 120_000,
   })
 
   if (result.error) throw result.error
-  if (result.status !== 0)
+
+  if (result.status !== 0) {
+    process.stderr.write(result.stdout)
+
     throw new Error(`${args[0]} failed (${result.signal ?? result.status}).`)
+  }
 
   return result.stdout.trim()
 }
@@ -25,14 +28,27 @@ function run(args, extraEnv) {
 function runCmd(args) {
   if (!windows) return run(args)
 
-  // Expand arguments from the environment so cmd does not expand percent signs in paths.
-  const variables = Object.fromEntries(
-    args.map((arg, index) => [`ATLAS_ARG_${index}`, arg]),
+  // PowerShell invokes npm.cmd and the installed shims with the argument list.
+  const command = `
+    $arguments = ConvertFrom-Json -InputObject $env:ATLAS_CHECK_COMMAND
+    $executable = $arguments[0]
+    $parameters = @($arguments | Select-Object -Skip 1)
+    & $executable @parameters
+    exit $LASTEXITCODE
+  `
+
+  const encoded = Buffer.from(command, 'utf16le').toString('base64')
+
+  return run(
+    [
+      'powershell.exe',
+      '-NoProfile',
+      '-NonInteractive',
+      '-EncodedCommand',
+      encoded,
+    ],
+    { ATLAS_CHECK_COMMAND: JSON.stringify(args) },
   )
-
-  const command = args.map((_, index) => `"%ATLAS_ARG_${index}%"`).join(' ')
-
-  return run(['cmd.exe', '/d', '/v:off', '/c', `"${command}"`], variables)
 }
 
 function checkInstalled(packages, target, version) {

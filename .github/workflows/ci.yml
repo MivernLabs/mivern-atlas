@@ -34,9 +34,9 @@ jobs:
           version: 0.13.5
       - run: bun install --frozen-lockfile
       - run: bun run check
+      - run: bun run release:check
       - run: bun test
       - run: bun run smoke
-      - run: bun run release:check
       - if: runner.os == 'macOS'
         run: node --test test/release/launcher.node.mjs
       - run: bun run atlas doctor
