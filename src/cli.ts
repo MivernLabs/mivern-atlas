@@ -2,8 +2,8 @@ import { parseArgs } from "node:util";
 import { Project } from "./project.ts";
 import { installSkill } from "./skills.ts";
 import { isHostId, listHosts, userHome } from "./host-targets.ts";
-import { interruptedMigration } from "./migration.ts";
-import { pathValue } from "./paths.ts";
+import { blockingMessage, blockingMigration, shellWord } from "./migration.ts";
+import { tryPhysicalPath } from "./paths.ts";
 import { version } from "../package.json";
 
 const profileOptions = "[--scope <project|user>] [--home <dir>]";
@@ -28,7 +28,7 @@ function printHelp(command?: (typeof commands)[number]) {
     console.log(`Usage: atlas ${command.usage}\n\n${command.description}`);
     if (command.name === "add") console.log("\nExamples:\n  atlas add react@1.0.0\n  atlas add rails --path control-plane\n  atlas add team/review\n  atlas add ./packs/react/1.0.0.json");
     if (command.name === "scope") console.log("\nScope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes. Removal preserves authored guidance and rule files.");
-    if (command.name === "migrate") console.log("\nAtlas asks for migrate when a schema 1 source names one folder for guidance and another for skills. Migrate copies the files it changes into .atlas/migration-backup and removes the copies when it finishes. If it is interrupted, other commands stop until you run atlas migrate --restore, which puts back the files that still hold what migrate wrote. Run atlas sync after migrating.");
+    if (command.name === "migrate") console.log("\nAtlas asks for migrate when a schema 1 source names one folder for guidance and another for skills. Migrate copies the files it changes into .atlas/migration-backup and removes the copies when it finishes. If it is interrupted, other commands stop until you run atlas migrate --restore, which removes the write locks migrate left and puts back the files that still hold what migrate wrote. Run atlas sync after migrating.");
     if (command.name === "skill") console.log("\nOptions: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to detected hosts. Run atlas hosts for supported IDs. Use --name for a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude");
     return;
   }
@@ -117,10 +117,11 @@ async function main() {
   // An interrupted atlas migrate leaves a backup. Stop before reading any state
   // until the user restores it. doctor reports it as a failed check instead.
   if (command.name !== "hosts" && command.name !== "doctor" && !(command.name === "migrate" && values.restore)) {
-    const folder = interruptedMigration(pathValue(scope === "user" ? userHome(values.home) : process.cwd()).resolved);
-    if (folder !== undefined) {
+    const root = scope === "user" ? userHome(values.home) : process.cwd();
+    const blocking = blockingMigration(tryPhysicalPath(root) ?? root);
+    if (blocking !== undefined) {
       const flags = [...(values.scope === undefined ? [] : ["--scope", values.scope]), ...(values.home === undefined ? [] : ["--home", values.home])];
-      console.error(`atlas ${version}: An interrupted atlas migrate left a backup in ${folder}. Run atlas migrate --restore${flags.map((flag) => ` ${flag}`).join("")}.`);
+      console.error(`atlas ${version}: ${blockingMessage(blocking, flags.map((flag) => ` ${shellWord(flag)}`).join(""))}`);
       process.exitCode = 1;
       return;
     }

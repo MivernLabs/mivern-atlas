@@ -422,7 +422,9 @@ test("sync restores a recorded interrupted backup and doctor reports unrecorded 
   expect(doctor.stdout).toMatch(/WARN .atlas\/skill-transactions\/.* needs manual review/);
   expect(doctor.stdout).toContain("WARN .agents/skills/.atlas-staging-notes: Skill staging directory needs manual review.");
   expect(doctor.stdout).toContain("WARN .agents/.atlas-skill-K89z1A: Skill staging directory needs manual review.");
-  rmSync(join(cwd, ".atlas/.skill-write-lock"), { recursive: true });
+  // skill add holds the manifest lock as well, so the killed process left both.
+  expect(doctor.stdout).toContain("FAIL .atlas/.write-lock:");
+  for (const lock of [".skill-write-lock", ".write-lock"]) rmSync(join(cwd, ".atlas", lock), { recursive: true });
   const preview = run(cwd, "sync", "--dry-run");
   expect(preview.code).toBe(0);
   expect(preview.stdout).toContain("Would restore interrupted skill backup");
@@ -758,7 +760,8 @@ function interruptUpdate(cwd: string, host: string, phase: "backup" | "publicati
     });
   `], { cwd });
   expect(child.exitCode).toBe(75);
-  rmSync(join(cwd, ".atlas/.skill-write-lock"), { recursive: true });
+  // skill add holds the manifest lock as well, so the killed process left both.
+  for (const lock of [".skill-write-lock", ".write-lock"]) rmSync(join(cwd, ".atlas", lock), { recursive: true });
 }
 
 test.each(["keep.txt", "staged/SKILL.md", "previous/SKILL.md"])("recovery preserves an unexpected or modified transaction entry at %s", (changed) => {

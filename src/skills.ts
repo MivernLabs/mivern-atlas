@@ -5,7 +5,9 @@ import { bundledSkills } from "../packs/catalog.generated.ts";
 import { resolvePack } from "./catalog.ts";
 import { isResourcePath, parseDescriptor } from "./descriptor.ts";
 import { listGithubEntries, readGithubFile, readGithubText, resolveGithubCommit, type GithubSource } from "./github.ts";
-import { packRequest, parseManifest, selectPack } from "./manifest.ts";
+import { packRequest, parseManifest, selectPack, type Manifest } from "./manifest.ts";
+import { shellWord } from "./migration.ts";
+import { manifestRoutes, planUpgrade } from "./upgrade.ts";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
 import { anchorBase, anchorPath, anchorRoute, displayPath, samePlace, type PathValue } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
@@ -923,9 +925,75 @@ function exactSelection(root: string, request: string, skill: Skill, options: Op
 
 export async function installSkill(root: string, request: string, options: Options, beforePublish?: BeforeSkillPublish, hooks?: PublicationHooks) {
   const scope = scopeDirectory(root, options.scope, options.home);
-  const home = options.scope === "user" ? scope : undefined;
   const ledger = new SkillState(scope, options.scope);
+  if (options.dryRun) {
+    const { plan } = await prepareInstall(root, request, options, scope, ledger);
+    const { recoveries, install } = plan();
+    return [...recoveries.map((entry) => recoveryMessage(entry, true)), install.summary,
+      ...install.obsolete.map((copy) => obsoleteMessage(copy, true))].join("\n");
+  }
+  // Read atlas.json, check for a pending split and load the skill under the
+  // manifest lock and then the skill lock, the order every writer uses, so an
+  // upgrade cannot change a source between this read and the publish.
+  return withManifestLock(scope, options.scope === "user", () => ledger.withWrite(async () => {
+    const { plan, home, name, sha256 } = await prepareInstall(root, request, options, scope, ledger);
+    const { state, savedHosts, recoveries, install, chosen, selection } = plan();
+    const ignore = planStateIgnore(scope.resolved, home !== undefined);
+    const { pin, text } = ledger.encode(chosen, sha256, selection);
+    ignore?.();
+    const recovered = recoverSkills(scope, options.scope, recoveries);
+    ledger.cache(pin, text);
+    const completed = applyInstall({ root: scope, scope: options.scope, plan: install, name, skill: chosen, sha256, beforePublish, hooks });
+    const obsolete = removeObsolete(scope, options.scope, install);
+    ledger.write({
+      selections: { ...state.selections, [name]: { ...selection, hosts: savedHosts, fixedHosts: savedHosts.length > 0 ? selection.fixedHosts : undefined } },
+      pins: { ...state.pins, [name]: { ...pin, paths: install.paths } },
+    });
+    finishTransactions(scope, completed, recoveries.filter((entry) => entry.transaction.name === name));
+    return [...recovered, install.summary, ...obsolete].join("\n");
+  }));
+}
+
+// The same lock Project takes for atlas.json, created with the state folder when needed.
+async function withManifestLock<T>(scope: PathValue, user: boolean, action: () => Promise<T>) {
+  validateAtlasState(scope.resolved, user);
+  const directory = atlasDirectory(scope.resolved);
+  const created = !stat(directory);
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const lock = join(directory, ".write-lock");
+  try {
+    mkdirSync(lock);
+  } catch (error) {
+    if (stat(lock)) {
+      const label = user ? "~/.atlas/.write-lock" : ".atlas/.write-lock";
+      throw new Error(`Atlas has a write lock. Wait for the active command to finish. If it was interrupted, confirm no Atlas process is writing, remove ${label}, then rerun your command.`);
+    }
+    throw error;
+  }
+  const identity = fileIdentity(lock);
+  try {
+    return await action();
+  } finally {
+    if (stat(directory)?.isDirectory() && fileIdentity(lock) === identity) rmdirSync(lock);
+    // A refused install leaves no state folder behind when it made one only for its locks.
+    if (created && stat(directory)?.isDirectory() && readdirSync(directory).length === 0) rmdirSync(directory);
+  }
+}
+
+// skill add does not write atlas.json, but a pending split means the profile
+// must go through atlas migrate before skills read its sources again.
+function assertNoPendingSplit(home: PathValue, raw: Manifest, root: string, options: Options) {
+  if (raw.schema !== 1) return;
+  const plan = planUpgrade(home, raw, manifestRoutes(raw, home.written, true), () => skillSourceUses(root, "user", options.home));
+  if (plan.moves.size === 0) return;
+  const flags = ` --scope user${options.home === undefined ? "" : ` --home ${shellWord(options.home)}`}`;
+  throw new Error(`~/.atlas/atlas.json uses schema 1, and a source there names one folder for guidance and another for skills. Run atlas migrate${flags} first.`);
+}
+
+async function prepareInstall(root: string, request: string, options: Options, scope: PathValue, ledger: SkillState) {
+  const home = options.scope === "user" ? scope : undefined;
   const manifest = home === undefined ? undefined : personalManifest(home);
+  if (home !== undefined && manifest !== undefined) assertNoPendingSplit(home, manifest, root, options);
   const machineHosts = home === undefined ? undefined : manifest?.hosts ??
     detectHosts(home.written, process.env.PATH ?? "", root, options.home);
   const hosts = options.hosts === "all" ? allHosts : options.hosts ??
@@ -968,29 +1036,7 @@ export async function installSkill(root: string, request: string, options: Optio
     return { state, savedHosts, recoveries, install, chosen, selection };
   }
 
-  if (options.dryRun) {
-    const { recoveries, install } = plan();
-    return [...recoveries.map((entry) => recoveryMessage(entry, true)), install.summary,
-      ...install.obsolete.map((copy) => obsoleteMessage(copy, true))].join("\n");
-  }
-  // Validate host and state destinations before the write lock creates state.
-  plan();
-  return ledger.withWrite(() => {
-    const { state, savedHosts, recoveries, install, chosen, selection } = plan();
-    const ignore = planStateIgnore(scope.resolved, home !== undefined);
-    const { pin, text } = ledger.encode(chosen, sha256, selection);
-    ignore?.();
-    const recovered = recoverSkills(scope, options.scope, recoveries);
-    ledger.cache(pin, text);
-    const completed = applyInstall({ root: scope, scope: options.scope, plan: install, name, skill: chosen, sha256, beforePublish, hooks });
-    const obsolete = removeObsolete(scope, options.scope, install);
-    ledger.write({
-      selections: { ...state.selections, [name]: { ...selection, hosts: savedHosts, fixedHosts: savedHosts.length > 0 ? selection.fixedHosts : undefined } },
-      pins: { ...state.pins, [name]: { ...pin, paths: install.paths } },
-    });
-    finishTransactions(scope, completed, recoveries.filter((entry) => entry.transaction.name === name));
-    return [...recovered, install.summary, ...obsolete].join("\n");
-  });
+  return { plan, home, name, sha256 };
 }
 
 // The same folder or catalog reached through another spelling is the same
@@ -1060,6 +1106,10 @@ export function planSkillSourceMoves(root: string, scope: SkillScope, home: stri
   const messages = [...moved].map(([alias, names]) =>
     `Moved skills ${names.join(", ")} from source ${alias} to ${moves.get(alias)}, which names the folder they were read from.`);
   return { messages, files: moved.size === 0 ? [] : ledger.plannedFiles({ selections, pins }) };
+}
+
+export function skillWriteLock(root: string, scope: SkillScope, home?: string) {
+  return new SkillState(scopeDirectory(root, scope, home), scope).writeLock;
 }
 
 // Hold the skill write lock for a scope, as skill add and sync do.
@@ -1234,7 +1284,8 @@ export function skillDiagnostics(directory: string, scope: SkillScope, selected:
       message: "Recorded skill transaction needs manual review if sync cannot recover it." });
   }
   const bases = [...requestedBases(root, scope),
-    ...(scope === "user" ? [...legacyCodexSkillDirs(root.written, home), join(copilotHome(root.written, home), "skills")] : [])];
+    ...(scope === "user" && selected.includes("codex") ? legacyCodexSkillDirs(root.written, home) : []),
+    ...(scope === "user" && selected.includes("copilot") ? [join(copilotHome(root.written, home), "skills")] : [])];
   const stagingLocations = [
     ...bases.map((base) => ({ base, prefix: stagingPrefix })),
     ...[...new Set(bases.map(dirname))].flatMap((base) => [

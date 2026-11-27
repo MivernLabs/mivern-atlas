@@ -40,8 +40,13 @@ function configuredHome(home: string, override: string | undefined, variable: "C
 
 // Overrides Atlas ignored because they cannot be resolved, for the given hosts.
 export function ignoredHostHomes(home: string, override: string | undefined, ids: readonly HostId[]) {
-  const homes = [["codex", configuredHome(home, override, "CODEX_HOME", ".codex")], ["copilot", configuredHome(home, override, "COPILOT_HOME", ".copilot")]] as const;
-  return homes.flatMap(([id, { ignored }]) => ignored === undefined || !ids.includes(id) ? [] : [ignored]);
+  const homes = [["codex", "CODEX_HOME", ".codex"], ["copilot", "COPILOT_HOME", ".copilot"]] as const;
+  // Only hosts in use are resolved, so a broken setting for another host changes nothing.
+  return homes.flatMap(([id, variable, fallback]) => {
+    if (!ids.includes(id)) return [];
+    const { ignored } = configuredHome(home, override, variable, fallback);
+    return ignored === undefined ? [] : [ignored];
+  });
 }
 
 export function codexHome(home: string, override?: string) {

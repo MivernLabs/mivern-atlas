@@ -1,5 +1,5 @@
 import { lstatSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+import defaultPath, { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 
 // A location in the two forms Atlas needs. The written form keeps the spelling
 // the user or host gave, so records and messages stay portable across machines
@@ -72,10 +72,21 @@ function portable(route: string) {
 export function anchorRoute(anchor: PathValue, path: string) {
   if (inside(anchor.written, path)) return portable(relative(anchor.written, path));
   if (inside(anchor.resolved, path)) return portable(relative(anchor.resolved, path));
-  let shared = anchor.written;
-  while (!inside(shared, path)) shared = dirname(shared);
+  const shared = sharedPrefix(anchor.written, path);
+  // A target on another drive shares nothing with the anchor and stays absolute, as before.
+  if (shared === undefined) return path;
   const base = tryPhysicalPath(shared) ?? shared;
   return portable(relative(anchor.resolved, join(base, relative(shared, path))));
+}
+
+// The deepest folder of `anchor` that contains `target`, or undefined when they
+// share no root, as with two Windows drives.
+export function sharedPrefix(anchor: string, target: string, path: typeof posix = defaultPath) {
+  for (let shared = anchor; ; shared = path.dirname(shared)) {
+    const route = path.relative(shared, target);
+    if (!path.isAbsolute(route) && route !== ".." && !route.startsWith(`..${path.sep}`)) return shared;
+    if (path.dirname(shared) === shared) return undefined;
+  }
 }
 
 // Whether a stored route leaves its anchor, after normalizing steps such as "./../x".
