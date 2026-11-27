@@ -1,3 +1,4 @@
+import stylistic from '@stylistic/eslint-plugin'
 import dashbrains from '@dashbrains/eslint-config'
 
 export default [
@@ -8,6 +9,30 @@ export default [
     rules: {
       // Bun provides its own modules, such as bun:test and bun:ffi.
       'import-x/no-unresolved': ['error', { ignore: ['^bun:'] }],
+    },
+  },
+  {
+    // Temporary copy of the blank-line rule from DashBrains/eslint-config#15.
+    // Remove it once that config ships the rule.
+    plugins: { '@stylistic': stylistic },
+    rules: {
+      '@stylistic/padding-line-between-statements': [
+        'error',
+        { blankLine: 'always', prev: '*', next: 'return' },
+        { blankLine: 'always', prev: '*', next: 'if' },
+        { blankLine: 'always', prev: 'if', next: '*' },
+        { blankLine: 'any', prev: 'if', next: 'if' },
+        {
+          blankLine: 'always',
+          prev: '*',
+          next: ['multiline-block-like', 'multiline-expression'],
+        },
+        {
+          blankLine: 'always',
+          prev: ['multiline-block-like', 'multiline-expression'],
+          next: '*',
+        },
+      ],
     },
   },
   {

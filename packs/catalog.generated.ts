@@ -9,66 +9,68 @@ import descriptor3 from "./core/1.0.0.json";
 import text3_0 from "./core/1.0.0.md" with { type: "text" };
 import descriptor4 from "./core/1.1.0.json";
 import text4_0 from "./core/1.1.0.md" with { type: "text" };
-import descriptor5 from "./design-system/1.0.0.json";
-import text5_0 from "./design-system/1.0.0.md" with { type: "text" };
-import descriptor6 from "./docs-writing/1.0.0.json";
-import text6_0 from "./docs-writing/1.0.0.md" with { type: "text" };
-import descriptor7 from "./engineering-workflows/1.0.0.json";
-import text7_0 from "./engineering-workflows/1.0.0.md" with { type: "text" };
-import descriptor8 from "./engineering-workflows/1.1.0.json";
-import text8_0 from "./engineering-workflows/1.1.0.md" with { type: "text" };
-import descriptor9 from "./fastapi/1.0.0.json";
-import text9_0 from "./fastapi/1.0.0.md" with { type: "text" };
-import descriptor10 from "./git-hygiene/1.0.0.json";
-import text10_0 from "./git-hygiene/1.0.0.md" with { type: "text" };
-import descriptor11 from "./graphql-api/1.0.0.json";
-import text11_0 from "./graphql-api/1.0.0.md" with { type: "text" };
-import descriptor12 from "./graphql-api/1.1.0.json";
-import text12_0 from "./graphql-api/1.1.0.md" with { type: "text" };
-import descriptor13 from "./hono-services/1.0.0.json";
-import text13_0 from "./hono-services/1.0.0.md" with { type: "text" };
-import descriptor14 from "./hono-services/1.1.0.json";
-import text14_0 from "./hono-services/1.1.0.md" with { type: "text" };
-import descriptor15 from "./ml-experiments/1.0.0.json";
-import text15_0 from "./ml-experiments/1.0.0.md" with { type: "text" };
-import descriptor16 from "./ml-experiments/1.0.1.json";
-import text16_0 from "./ml-experiments/1.0.1.md" with { type: "text" };
-import descriptor17 from "./portable-library/1.0.0.json";
-import text17_0 from "./portable-library/1.0.0.md" with { type: "text" };
-import descriptor18 from "./portable-library/1.1.0.json";
-import text18_0 from "./portable-library/1.1.0.md" with { type: "text" };
-import descriptor19 from "./python/1.0.0.json";
-import text19_0 from "./python/1.0.0.md" with { type: "text" };
-import descriptor20 from "./python/1.0.1.json";
-import text20_0 from "./python/1.0.1.md" with { type: "text" };
-import descriptor21 from "./python/1.1.0.json";
-import text21_0 from "./python/1.1.0.md" with { type: "text" };
-import descriptor22 from "./rails/1.0.0.json";
-import text22_0 from "./rails/1.0.0.md" with { type: "text" };
-import descriptor23 from "./rails/1.1.0.json";
-import text23_0 from "./rails/1.1.0.md" with { type: "text" };
-import descriptor24 from "./react/1.0.0.json";
-import text24_0 from "./react/1.0.0.md" with { type: "text" };
-import descriptor25 from "./react-type-based/1.0.0.json";
-import text25_0 from "./react-type-based/1.0.0.md" with { type: "text" };
-import descriptor26 from "./react-type-based/1.1.0.json";
-import text26_0 from "./react-type-based/1.1.0.md" with { type: "text" };
-import descriptor27 from "./ruby-sorbet/1.0.0.json";
-import text27_0 from "./ruby-sorbet/1.0.0.md" with { type: "text" };
-import descriptor28 from "./rust/1.0.0.json";
-import text28_0 from "./rust/1.0.0.md" with { type: "text" };
-import descriptor29 from "./rust/1.1.0.json";
-import text29_0 from "./rust/1.1.0.md" with { type: "text" };
-import descriptor30 from "./rust-no-std/1.0.0.json";
-import text30_0 from "./rust-no-std/1.0.0.md" with { type: "text" };
-import descriptor31 from "./typescript/1.0.0.json";
-import text31_0 from "./typescript/1.0.0.md" with { type: "text" };
-import descriptor32 from "./typescript/1.1.0.json";
-import text32_0 from "./typescript/1.1.0.md" with { type: "text" };
-import descriptor33 from "./typescript-classes/1.0.0.json";
-import text33_0 from "./typescript-classes/1.0.0.md" with { type: "text" };
-import descriptor34 from "./zod/1.0.0.json";
-import text34_0 from "./zod/1.0.0.md" with { type: "text" };
+import descriptor5 from "./core/1.2.0.json";
+import text5_0 from "./core/1.2.0.md" with { type: "text" };
+import descriptor6 from "./design-system/1.0.0.json";
+import text6_0 from "./design-system/1.0.0.md" with { type: "text" };
+import descriptor7 from "./docs-writing/1.0.0.json";
+import text7_0 from "./docs-writing/1.0.0.md" with { type: "text" };
+import descriptor8 from "./engineering-workflows/1.0.0.json";
+import text8_0 from "./engineering-workflows/1.0.0.md" with { type: "text" };
+import descriptor9 from "./engineering-workflows/1.1.0.json";
+import text9_0 from "./engineering-workflows/1.1.0.md" with { type: "text" };
+import descriptor10 from "./fastapi/1.0.0.json";
+import text10_0 from "./fastapi/1.0.0.md" with { type: "text" };
+import descriptor11 from "./git-hygiene/1.0.0.json";
+import text11_0 from "./git-hygiene/1.0.0.md" with { type: "text" };
+import descriptor12 from "./graphql-api/1.0.0.json";
+import text12_0 from "./graphql-api/1.0.0.md" with { type: "text" };
+import descriptor13 from "./graphql-api/1.1.0.json";
+import text13_0 from "./graphql-api/1.1.0.md" with { type: "text" };
+import descriptor14 from "./hono-services/1.0.0.json";
+import text14_0 from "./hono-services/1.0.0.md" with { type: "text" };
+import descriptor15 from "./hono-services/1.1.0.json";
+import text15_0 from "./hono-services/1.1.0.md" with { type: "text" };
+import descriptor16 from "./ml-experiments/1.0.0.json";
+import text16_0 from "./ml-experiments/1.0.0.md" with { type: "text" };
+import descriptor17 from "./ml-experiments/1.0.1.json";
+import text17_0 from "./ml-experiments/1.0.1.md" with { type: "text" };
+import descriptor18 from "./portable-library/1.0.0.json";
+import text18_0 from "./portable-library/1.0.0.md" with { type: "text" };
+import descriptor19 from "./portable-library/1.1.0.json";
+import text19_0 from "./portable-library/1.1.0.md" with { type: "text" };
+import descriptor20 from "./python/1.0.0.json";
+import text20_0 from "./python/1.0.0.md" with { type: "text" };
+import descriptor21 from "./python/1.0.1.json";
+import text21_0 from "./python/1.0.1.md" with { type: "text" };
+import descriptor22 from "./python/1.1.0.json";
+import text22_0 from "./python/1.1.0.md" with { type: "text" };
+import descriptor23 from "./rails/1.0.0.json";
+import text23_0 from "./rails/1.0.0.md" with { type: "text" };
+import descriptor24 from "./rails/1.1.0.json";
+import text24_0 from "./rails/1.1.0.md" with { type: "text" };
+import descriptor25 from "./react/1.0.0.json";
+import text25_0 from "./react/1.0.0.md" with { type: "text" };
+import descriptor26 from "./react-type-based/1.0.0.json";
+import text26_0 from "./react-type-based/1.0.0.md" with { type: "text" };
+import descriptor27 from "./react-type-based/1.1.0.json";
+import text27_0 from "./react-type-based/1.1.0.md" with { type: "text" };
+import descriptor28 from "./ruby-sorbet/1.0.0.json";
+import text28_0 from "./ruby-sorbet/1.0.0.md" with { type: "text" };
+import descriptor29 from "./rust/1.0.0.json";
+import text29_0 from "./rust/1.0.0.md" with { type: "text" };
+import descriptor30 from "./rust/1.1.0.json";
+import text30_0 from "./rust/1.1.0.md" with { type: "text" };
+import descriptor31 from "./rust-no-std/1.0.0.json";
+import text31_0 from "./rust-no-std/1.0.0.md" with { type: "text" };
+import descriptor32 from "./typescript/1.0.0.json";
+import text32_0 from "./typescript/1.0.0.md" with { type: "text" };
+import descriptor33 from "./typescript/1.1.0.json";
+import text33_0 from "./typescript/1.1.0.md" with { type: "text" };
+import descriptor34 from "./typescript-classes/1.0.0.json";
+import text34_0 from "./typescript-classes/1.0.0.md" with { type: "text" };
+import descriptor35 from "./zod/1.0.0.json";
+import text35_0 from "./zod/1.0.0.md" with { type: "text" };
 
 export const bundledDescriptors = [
   { label: "agent-workflow/1.0.0.json", descriptor: descriptor0, instructions: { "1.0.0.md": text0_0 } },
@@ -76,36 +78,37 @@ export const bundledDescriptors = [
   { label: "component-library/1.0.0.json", descriptor: descriptor2, instructions: { "1.0.0.md": text2_0 } },
   { label: "core/1.0.0.json", descriptor: descriptor3, instructions: { "1.0.0.md": text3_0 } },
   { label: "core/1.1.0.json", descriptor: descriptor4, instructions: { "1.1.0.md": text4_0 } },
-  { label: "design-system/1.0.0.json", descriptor: descriptor5, instructions: { "1.0.0.md": text5_0 } },
-  { label: "docs-writing/1.0.0.json", descriptor: descriptor6, instructions: { "1.0.0.md": text6_0 } },
-  { label: "engineering-workflows/1.0.0.json", descriptor: descriptor7, instructions: { "1.0.0.md": text7_0 } },
-  { label: "engineering-workflows/1.1.0.json", descriptor: descriptor8, instructions: { "1.1.0.md": text8_0 } },
-  { label: "fastapi/1.0.0.json", descriptor: descriptor9, instructions: { "1.0.0.md": text9_0 } },
-  { label: "git-hygiene/1.0.0.json", descriptor: descriptor10, instructions: { "1.0.0.md": text10_0 } },
-  { label: "graphql-api/1.0.0.json", descriptor: descriptor11, instructions: { "1.0.0.md": text11_0 } },
-  { label: "graphql-api/1.1.0.json", descriptor: descriptor12, instructions: { "1.1.0.md": text12_0 } },
-  { label: "hono-services/1.0.0.json", descriptor: descriptor13, instructions: { "1.0.0.md": text13_0 } },
-  { label: "hono-services/1.1.0.json", descriptor: descriptor14, instructions: { "1.1.0.md": text14_0 } },
-  { label: "ml-experiments/1.0.0.json", descriptor: descriptor15, instructions: { "1.0.0.md": text15_0 } },
-  { label: "ml-experiments/1.0.1.json", descriptor: descriptor16, instructions: { "1.0.1.md": text16_0 } },
-  { label: "portable-library/1.0.0.json", descriptor: descriptor17, instructions: { "1.0.0.md": text17_0 } },
-  { label: "portable-library/1.1.0.json", descriptor: descriptor18, instructions: { "1.1.0.md": text18_0 } },
-  { label: "python/1.0.0.json", descriptor: descriptor19, instructions: { "1.0.0.md": text19_0 } },
-  { label: "python/1.0.1.json", descriptor: descriptor20, instructions: { "1.0.1.md": text20_0 } },
-  { label: "python/1.1.0.json", descriptor: descriptor21, instructions: { "1.1.0.md": text21_0 } },
-  { label: "rails/1.0.0.json", descriptor: descriptor22, instructions: { "1.0.0.md": text22_0 } },
-  { label: "rails/1.1.0.json", descriptor: descriptor23, instructions: { "1.1.0.md": text23_0 } },
-  { label: "react/1.0.0.json", descriptor: descriptor24, instructions: { "1.0.0.md": text24_0 } },
-  { label: "react-type-based/1.0.0.json", descriptor: descriptor25, instructions: { "1.0.0.md": text25_0 } },
-  { label: "react-type-based/1.1.0.json", descriptor: descriptor26, instructions: { "1.1.0.md": text26_0 } },
-  { label: "ruby-sorbet/1.0.0.json", descriptor: descriptor27, instructions: { "1.0.0.md": text27_0 } },
-  { label: "rust/1.0.0.json", descriptor: descriptor28, instructions: { "1.0.0.md": text28_0 } },
-  { label: "rust/1.1.0.json", descriptor: descriptor29, instructions: { "1.1.0.md": text29_0 } },
-  { label: "rust-no-std/1.0.0.json", descriptor: descriptor30, instructions: { "1.0.0.md": text30_0 } },
-  { label: "typescript/1.0.0.json", descriptor: descriptor31, instructions: { "1.0.0.md": text31_0 } },
-  { label: "typescript/1.1.0.json", descriptor: descriptor32, instructions: { "1.1.0.md": text32_0 } },
-  { label: "typescript-classes/1.0.0.json", descriptor: descriptor33, instructions: { "1.0.0.md": text33_0 } },
-  { label: "zod/1.0.0.json", descriptor: descriptor34, instructions: { "1.0.0.md": text34_0 } },
+  { label: "core/1.2.0.json", descriptor: descriptor5, instructions: { "1.2.0.md": text5_0 } },
+  { label: "design-system/1.0.0.json", descriptor: descriptor6, instructions: { "1.0.0.md": text6_0 } },
+  { label: "docs-writing/1.0.0.json", descriptor: descriptor7, instructions: { "1.0.0.md": text7_0 } },
+  { label: "engineering-workflows/1.0.0.json", descriptor: descriptor8, instructions: { "1.0.0.md": text8_0 } },
+  { label: "engineering-workflows/1.1.0.json", descriptor: descriptor9, instructions: { "1.1.0.md": text9_0 } },
+  { label: "fastapi/1.0.0.json", descriptor: descriptor10, instructions: { "1.0.0.md": text10_0 } },
+  { label: "git-hygiene/1.0.0.json", descriptor: descriptor11, instructions: { "1.0.0.md": text11_0 } },
+  { label: "graphql-api/1.0.0.json", descriptor: descriptor12, instructions: { "1.0.0.md": text12_0 } },
+  { label: "graphql-api/1.1.0.json", descriptor: descriptor13, instructions: { "1.1.0.md": text13_0 } },
+  { label: "hono-services/1.0.0.json", descriptor: descriptor14, instructions: { "1.0.0.md": text14_0 } },
+  { label: "hono-services/1.1.0.json", descriptor: descriptor15, instructions: { "1.1.0.md": text15_0 } },
+  { label: "ml-experiments/1.0.0.json", descriptor: descriptor16, instructions: { "1.0.0.md": text16_0 } },
+  { label: "ml-experiments/1.0.1.json", descriptor: descriptor17, instructions: { "1.0.1.md": text17_0 } },
+  { label: "portable-library/1.0.0.json", descriptor: descriptor18, instructions: { "1.0.0.md": text18_0 } },
+  { label: "portable-library/1.1.0.json", descriptor: descriptor19, instructions: { "1.1.0.md": text19_0 } },
+  { label: "python/1.0.0.json", descriptor: descriptor20, instructions: { "1.0.0.md": text20_0 } },
+  { label: "python/1.0.1.json", descriptor: descriptor21, instructions: { "1.0.1.md": text21_0 } },
+  { label: "python/1.1.0.json", descriptor: descriptor22, instructions: { "1.1.0.md": text22_0 } },
+  { label: "rails/1.0.0.json", descriptor: descriptor23, instructions: { "1.0.0.md": text23_0 } },
+  { label: "rails/1.1.0.json", descriptor: descriptor24, instructions: { "1.1.0.md": text24_0 } },
+  { label: "react/1.0.0.json", descriptor: descriptor25, instructions: { "1.0.0.md": text25_0 } },
+  { label: "react-type-based/1.0.0.json", descriptor: descriptor26, instructions: { "1.0.0.md": text26_0 } },
+  { label: "react-type-based/1.1.0.json", descriptor: descriptor27, instructions: { "1.1.0.md": text27_0 } },
+  { label: "ruby-sorbet/1.0.0.json", descriptor: descriptor28, instructions: { "1.0.0.md": text28_0 } },
+  { label: "rust/1.0.0.json", descriptor: descriptor29, instructions: { "1.0.0.md": text29_0 } },
+  { label: "rust/1.1.0.json", descriptor: descriptor30, instructions: { "1.1.0.md": text30_0 } },
+  { label: "rust-no-std/1.0.0.json", descriptor: descriptor31, instructions: { "1.0.0.md": text31_0 } },
+  { label: "typescript/1.0.0.json", descriptor: descriptor32, instructions: { "1.0.0.md": text32_0 } },
+  { label: "typescript/1.1.0.json", descriptor: descriptor33, instructions: { "1.1.0.md": text33_0 } },
+  { label: "typescript-classes/1.0.0.json", descriptor: descriptor34, instructions: { "1.0.0.md": text34_0 } },
+  { label: "zod/1.0.0.json", descriptor: descriptor35, instructions: { "1.0.0.md": text35_0 } },
 ] as const;
 
 export const bundledSkills = [
