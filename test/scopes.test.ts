@@ -280,7 +280,8 @@ test("adds, lists and removes project scopes with explicit output ownership", ()
   expect(read(cwd, "backend/CLAUDE.md")).toBe("@AGENTS.md\n");
   expect(read(cwd, ".atlas/scopes/backend/a.md")).toBe("Local rule a.\n");
   expect(read(cwd, "atlas.lock.json")).toBe('{\n  "schema": 1,\n  "packs": {}\n}\n');
-  expect(read(cwd, "atlas.json")).toBe('{\n  "schema": 1,\n  "packs": {}\n}\n');
+  // Atlas writes atlas.json as schema 2.
+  expect(read(cwd, "atlas.json")).toBe('{\n  "schema": 2,\n  "packs": {}\n}\n');
   expect(read(cwd, "AGENTS.md")).not.toContain("## Scoped rules");
 });
 

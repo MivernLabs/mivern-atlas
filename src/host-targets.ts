@@ -57,22 +57,24 @@ export function detectHosts(home: string, path: string, cwd = process.cwd(), ove
   return (hosts as readonly RegisteredHost[]).filter(({ id, detection }) =>
     detection.binaries?.some((bin) => path !== "" && Bun.which(bin, { PATH: path, cwd })) ||
     detection.paths?.some((dir) => isDirectory(join(home, dir))) ||
-    (id === "codex" && isDirectory(codexHome(home, override))) ||
-    (id === "copilot" && isDirectory(copilotHome(home, override)))
+    (id === "codex" && isHostHome(codexHome(home, override))) ||
+    (id === "copilot" && isHostHome(copilotHome(home, override)))
   ).map(({ id }) => id);
 }
 
-function followedStat(path: string) {
-  try {
-    return statSync(path, { throwIfNoEntry: false });
-  } catch (error) {
-    if (isUnresolvable(error)) return undefined;
-    throw error;
-  }
+function isDirectory(path: string) {
+  return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 }
 
-function isDirectory(path: string) {
-  return followedStat(path)?.isDirectory() ?? false;
+// A host folder setting such as CODEX_HOME that cannot be resolved only means
+// the host is not detected there. Files inside the home still stop on errors.
+function isHostHome(path: string) {
+  try {
+    return isDirectory(path);
+  } catch (error) {
+    if (isUnresolvable(error)) return false;
+    throw error;
+  }
 }
 
 export function skillDirs(host: RegisteredHost, scope: Scope) {
@@ -101,7 +103,7 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
 
 export function activeCodexInstructions(directory: string) {
   const preferred = join(directory, "AGENTS.override.md");
-  const entry = followedStat(preferred);
+  const entry = statSync(preferred, { throwIfNoEntry: false });
   return entry && (!entry.isFile() || entry.size > 0) ? preferred : join(directory, "AGENTS.md");
 }
 

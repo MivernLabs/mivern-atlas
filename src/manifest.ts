@@ -7,14 +7,18 @@ import { guidanceDigest, readCachedPack, type LockedPack } from "./lock.ts";
 import { isHostId } from "./host-targets.ts";
 import { validateScopePath } from "./scope-path.ts";
 import type { HostId } from "./hosts.ts";
-import { anchorPath, anchorRoute, isFolder, writtenReading, type PathValue } from "./paths.ts";
+import { anchorPath, anchorRoute, type PathValue } from "./paths.ts";
 
 export type SourceSpec = string | GithubSource;
 type SourcePaths = Record<string, SourceSpec>;
 export type Pin = string | { version: string; sha256: string };
 export type PackGroup<T> = { packs: Record<string, T> };
 export type PackGroups<T> = PackGroup<T> & { scopes?: Record<string, PackGroup<T>> };
-export type Manifest = PackGroups<Pin> & { schema: 1; sources?: SourcePaths; hosts?: HostId[] };
+// Schema 1 reads a personal guidance source from the home as written and a skill's
+// catalog from the home's resolved path, as earlier versions did. Schema 2 reads
+// every route that leaves its anchor from the anchor's resolved path. Atlas writes schema 2.
+export type Manifest = PackGroups<Pin> & { schema: 1 | 2; sources?: SourcePaths; hosts?: HostId[] };
+export const manifestSchema = 2;
 const segment = "[a-z][a-z0-9-]*";
 const identifier = new RegExp(`^${segment}$`);
 const qualified = new RegExp(`^(${segment})/(${segment})$`);
@@ -57,8 +61,8 @@ export function parseManifest(raw: string, label: string, profile: "project" | "
   } catch {
     throw new Error(`${label} is not valid JSON.`);
   }
-  if (!record(value) || value.schema !== 1 || !record(value.packs)) {
-    throw new Error(`${label} must have schema 1 and a packs object.`);
+  if (!record(value) || (value.schema !== 1 && value.schema !== 2) || !record(value.packs)) {
+    throw new Error(`${label} must have schema 1 or 2 and a packs object.`);
   }
   const unsupported = Object.keys(value).find((key) => !["schema", "packs", "sources", "hosts", "scopes"].includes(key));
   if (unsupported !== undefined) {
@@ -103,7 +107,7 @@ export function parseManifest(raw: string, label: string, profile: "project" | "
       return [path, { packs: parsePins(scope.packs, where) }];
     }));
   }
-  return { schema: 1, ...(sources === undefined ? {} : { sources }), ...(hosts === undefined ? {} : { hosts }),
+  return { schema: value.schema, ...(sources === undefined ? {} : { sources }), ...(hosts === undefined ? {} : { hosts }),
     packs, ...(scopes === undefined ? {} : { scopes }) };
 }
 
@@ -195,7 +199,6 @@ export async function selectPack(
     // A personal source is a route from the home. See anchorRoute for how it is read.
     const directory = join(typeof root === "string" ? resolve(root, source) : anchorPath(root, source), packName);
     if (!sourceStat(directory)?.isDirectory()) {
-      if (typeof root !== "string") legacySourceRoute(root, alias, source, packName);
       throw new Error(`Cannot find a directory for local pack "${name}". Check sources.${alias} ("${source}") in atlas.json and ensure it contains a "${packName}" directory.`);
     }
     const files = readdirSync(directory, { withFileTypes: true })
@@ -257,16 +260,3 @@ export async function selectPack(
   };
 }
 
-function shellWord(value: string) {
-  return /^[\w./@:=+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
-}
-
-// Older versions read a personal source route that leaves the home from the
-// home as written. When only that reading holds the pack, stop and print the
-// command that stores the route the way Atlas reads it now.
-function legacySourceRoute(home: PathValue, alias: string, source: string, packName: string) {
-  const written = writtenReading(home, source);
-  if (written === undefined || !isFolder(join(written, packName))) return;
-  const command = ["atlas", "source", "add", alias, written, "--scope", "user", "--home", home.written].map(shellWord).join(" ");
-  throw new Error(`An older Atlas stored sources.${alias} ("${source}") relative to the linked home ${home.written}, so it now reads from ${anchorPath(home, source)}. Run ${command} to store it for ${written}.`);
-}

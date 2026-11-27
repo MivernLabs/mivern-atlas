@@ -145,10 +145,12 @@ async function loadSkill(root: string, request: string, options: Options, home?:
   }
   const source = manifest.sources[alias]!;
   const pinnedVersion = typeof pinned === "string" ? pinned : pinned?.version;
-  const selected = version ?? pinnedVersion ?? (await selectPack(personal ?? root, manifest.sources, name)).pack.version;
+  // Skills read a personal catalog from the home's resolved path under either
+  // manifest schema: schema 1 as earlier versions did, schema 2 by its one reading.
+  const sourceRoot = personal?.resolved ?? root;
+  const selected = version ?? pinnedVersion ?? (await selectPack(sourceRoot, manifest.sources, name)).pack.version;
   const descriptorPath = `${packName}/${selected}.json`;
-  // A personal catalog is a route from the home. See anchorRoute for how it is read.
-  const catalog = (spec: string) => personal ? anchorPath(personal, spec) : resolve(root, spec);
+  const catalog = (spec: string) => resolve(sourceRoot, spec);
   const raw = typeof source === "string"
     ? readFileSync(join(catalog(source), descriptorPath), "utf8")
     : await readGithubText(source, source.ref, descriptorPath);
@@ -1010,11 +1012,23 @@ async function recordedSpelling(state: ReturnType<SkillState["read"]>, options: 
   const kept = { ...next, request, from: previous.from };
   try {
     const reached = await loadSkill(home ? selectionRoot(home, kept) : root, request, options.options, home);
-    if (sameSkillSource(reached.source, skill.source, locate)) return { recorded: pin.source, source: reached.source, selection: kept };
+    if (sameSkillSource(reached.source, skill.source, locate)) return { recorded: pin.source, source: pin.source, selection: kept };
   } catch {
     // The recorded source name or origin is gone, so the new request is recorded instead.
   }
   return { recorded: pin.source, source: skill.source, selection: next };
+}
+
+// Skill selections that read each source alias of the manifest Atlas would
+// write: the personal manifest in user scope, the project manifest otherwise.
+export function skillSourceUses(root: string, scope: SkillScope, home?: string) {
+  const uses = new Map<string, string[]>();
+  for (const selection of Object.values(new SkillState(scopeDirectory(root, scope, home), scope).read().selections)) {
+    if (selection.from !== undefined || isLocalRequest(selection.request) || selection.request.startsWith("https://")) continue;
+    const alias = packRequest(selection.request).name.split("/");
+    if (alias.length === 2) uses.set(alias[0]!, [...(uses.get(alias[0]!) ?? []), selection.request]);
+  }
+  return uses;
 }
 
 // Where a recorded skill source route points. Personal routes follow anchorRoute,

@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, writePath } from "./files.ts";
-import { anchorPath, anchorRoute, inside, pathValue, samePlace, tryPhysicalPath, writtenReading } from "./paths.ts";
+import { anchorPath, anchorRoute, inside, leavesAnchor, pathValue, samePlace, tryPhysicalPath, type PathValue } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
 import {
   assertLegacyGuidance, codexConfig, geminiImport, hasClaudeImport, hasLegacyLink, planGuidance, personalRules,
@@ -9,9 +9,9 @@ import {
 } from "./guidance.ts";
 import { activeCodexInstructions, allHosts, codexHome, copilotHome, detectHosts, ignoredHostHomes, userHome, userInstruction, type Scope } from "./host-targets.ts";
 import { hosts, type RegisteredHost } from "./hosts.ts";
-import { prepareSkillSync, skillDiagnostics } from "./skills.ts";
+import { prepareSkillSync, skillDiagnostics, skillSourceUses } from "./skills.ts";
 import {
-  isGithubSubdir, isLocalSourcePath, isSourceAlias, locateDirectPack, packRequest, parseManifest,
+  isGithubSubdir, isLocalSourcePath, isSourceAlias, locateDirectPack, manifestSchema, packRequest, parseManifest,
   selectPack, type Manifest, type PackGroups, type Pin, type Selection, type SourceSpec,
 } from "./manifest.ts";
 import { validateScopePath } from "./scope-path.ts";
@@ -89,36 +89,80 @@ export class Project {
     return { path: this.#manifest, label: this.#label(this.#manifest) };
   }
 
-  #readManifest(location: ManifestLocation) {
+  #rawManifest(location: ManifestLocation) {
     const raw = readOptional(this.#destination(location.path));
     if (raw === undefined) throw new Error(`Missing ${location.label}. Run ${this.#initCommand}.`);
-    const manifest = parseManifest(raw, location.label, this.#scope);
+    return parseManifest(raw, location.label, this.#scope);
+  }
+
+  #readManifest(location: ManifestLocation) {
+    const manifest = this.#rawManifest(location);
     if (this.#scope === "user" && manifest.sources) {
       for (const [alias, source] of Object.entries(manifest.sources)) {
         if (typeof source === "string" && isAbsolute(source)) {
-          manifest.sources[alias] = this.#personalSourcePath(source);
+          // Schema 1 related a route to the home as written.
+          manifest.sources[alias] = manifest.schema === 1
+            ? relative(this.#root, source).split(sep).join("/") || "." : this.#personalSourcePath(source);
         }
       }
     }
     return manifest;
   }
 
-  // Personal sources are routes from the home. See anchorRoute for how they are stored and read.
-  get #sourceRoot() {
-    return this.#scope === "user" ? pathValue(this.#root) : this.#root;
+  // Where a manifest's local sources are read from. Schema 1 reads them from the
+  // root as written, as earlier versions did. Schema 2 follows anchorRoute.
+  #sourceRoot(manifest: Manifest): string | PathValue {
+    return manifest.schema === 1 ? this.#root : pathValue(this.#root);
   }
 
-  #sourceDirectory(source: string) {
-    const root = this.#sourceRoot;
+  #sourceDirectory(manifest: Manifest, source: string) {
+    const root = this.#sourceRoot(manifest);
     return typeof root === "string" ? resolve(root, source) : anchorPath(root, source);
   }
 
-  // Adding a source again under its name is allowed only to store an older
-  // route the way Atlas reads it now (see legacySourceRoute in manifest.ts).
-  #repairsLegacyRoute(existing: SourceSpec, source: SourceSpec) {
-    if (this.#scope !== "user" || typeof existing !== "string" || typeof source !== "string") return false;
-    const written = writtenReading(pathValue(this.#root), existing);
-    return written !== undefined && samePlace(written, this.#sourceDirectory(source));
+  // A command that writes atlas.json first upgrades it to schema 2. A source whose
+  // route leaves the root then keeps naming the folder its users read under
+  // schema 1: guidance pins read it from the root as written, skills from the
+  // root's resolved path. A source that both read from different folders stops
+  // the command before anything is written. Adding a source for the skills'
+  // folder, as the message suggests, is the way out.
+  #manifestForWrite(location: ManifestLocation, added?: string) {
+    const manifest = this.#readManifest(location);
+    if (manifest.schema !== 1) return manifest;
+    const anchor = pathValue(this.#root);
+    const sources = manifest.sources === undefined ? undefined : { ...manifest.sources };
+    const conflicts: string[] = [];
+    let skills: ReturnType<typeof skillSourceUses> | undefined;
+    for (const [alias, route] of Object.entries(sources ?? {})) {
+      if (typeof route !== "string" || !leavesAnchor(route)) continue;
+      const guidance = resolve(anchor.written, route);
+      const skill = resolve(anchor.resolved, route);
+      let folder = skill;
+      if (!samePlace(guidance, skill)) {
+        const packs = [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)]
+          .flatMap((group) => Object.keys(group)).filter((name) => name.startsWith(`${alias}/`));
+        skills ??= skillSourceUses(this.#cwd, this.#scope, this.#homeOverride);
+        const users = skills.get(alias) ?? [];
+        if (packs.length > 0 && users.length > 0 && (added === undefined || !samePlace(added, skill))) {
+          conflicts.push(this.#sharedSourceMessage(alias, route, guidance, skill, [...new Set(packs)], users));
+          continue;
+        }
+        if (users.length === 0 || packs.length > 0) folder = guidance;
+      }
+      sources![alias] = resolve(anchor.resolved, route) === folder ? route : anchorRoute(anchor, folder);
+    }
+    if (conflicts.length > 0) throw new Error(conflicts.join("\n"));
+    return { ...manifest, schema: manifestSchema, ...(sources === undefined ? {} : { sources }) } satisfies Manifest;
+  }
+
+  #sharedSourceMessage(alias: string, route: string, guidance: string, skill: string, packs: string[], users: string[]) {
+    const scope = this.#scope === "user" ? ["--scope", "user", ...(this.#homeOverride === undefined ? [] : ["--home", this.#homeOverride])] : [];
+    const name = `${alias}-skills`;
+    const commands = [["atlas", "source", "add", name, skill, ...scope],
+      ...users.map((request) => ["atlas", "skill", "add", `${name}/${request.slice(alias.length + 1)}`, ...scope])];
+    return `Source "${alias}" ("${route}") names ${guidance} for guidance packs (${packs.join(", ")}) and ${skill} for skills ` +
+      `(${users.join(", ")}). Atlas now reads one folder per source, so give the skills their own source name: ` +
+      `${commands.map((command) => command.map(shellWord).join(" ")).join(", then ")}.`;
   }
 
   #personalSourcePath(path: string) {
@@ -137,7 +181,7 @@ export class Project {
     if (pin === undefined) throw new Error(`Missing selection for "${name}".`);
     const lockedPacks = folder === undefined ? lock?.packs : lock?.scopes?.[folder]?.packs;
     const locked = lockedPacks && Object.hasOwn(lockedPacks, name) ? lockedPacks[name] : undefined;
-    const current = await selectPack(this.#sourceRoot, manifest.sources, name, pin, { locked, cache: this.#cache, offline });
+    const current = await selectPack(this.#sourceRoot(manifest), manifest.sources, name, pin, { locked, cache: this.#cache, offline });
     if (locked?.version === current.lock.version && locked.source === current.lock.source &&
         locked.commit === current.lock.commit && locked.sha256 !== current.lock.sha256) {
       throw new Error(`Checksum for ${name}@${current.lock.version} differs from atlas.lock.json${folder === undefined ? "" : ` for scope ${folder}`}. Restore the locked content.`);
@@ -335,10 +379,11 @@ export class Project {
     if (manifestPath === lockPath) throw new Error(`The manifest and guidance lock resolve to the same file at ${manifestPath}.`);
     const serialized = JSON.stringify(manifest, null, 2) + "\n";
     const currentManifest = readOptional(manifestPath);
-    const legacyPersonalPaths = this.#scope === "user" && currentManifest !== undefined &&
-      Object.values(parseManifest(currentManifest, location.label, "user").sources ?? {}).some((source) =>
-        typeof source === "string" && isAbsolute(source));
-    const manifestChanged = (writeManifest || legacyPersonalPaths) && currentManifest !== serialized;
+    const onDisk = currentManifest === undefined ? undefined : parseManifest(currentManifest, location.label, this.#scope);
+    const legacyPersonalPaths = this.#scope === "user" && onDisk !== undefined && hasAbsoluteSources(onDisk);
+    // An upgraded manifest is written with the lock, so both name the same routes.
+    const upgraded = onDisk?.schema === 1 && manifest.schema === manifestSchema;
+    const manifestChanged = (writeManifest || legacyPersonalPaths || upgraded) && currentManifest !== serialized;
     if (legacy) messages.push(dryRun ? "Would move guidance from .atlas/AGENTS.md into AGENTS.md."
       : "Guidance moved from .atlas/AGENTS.md into AGENTS.md.");
 
@@ -471,7 +516,7 @@ export class Project {
       const location = this.#manifestLocation();
       const hasManifest = stat(location.path) !== undefined;
       const packs: Manifest["packs"] = this.#scope === "user" || hasManifest ? {} : { core: (await selectPack(this.#root, undefined, "core")).pack.version };
-      const manifest: Manifest = hasManifest ? this.#readManifest(location) : { schema: 1, packs };
+      const manifest: Manifest = hasManifest ? this.#manifestForWrite(location) : { schema: manifestSchema, packs };
       const resolved = await this.#resolve(manifest, this.#readLock());
       const name = this.#scope === "user" ? "personal.md" : "project.md";
       const path = join(this.#directory, "rules", name);
@@ -543,7 +588,9 @@ export class Project {
         guidance = noProfile();
         applyGuidance = planStateIgnore(this.#root, true);
       } else {
-        const manifest = this.#readManifest(location);
+        // Sync writes atlas.json only to remove a pack or to store absolute personal paths as routes.
+        const writes = remove !== undefined || (this.#scope === "user" && hasAbsoluteSources(this.#rawManifest(location)));
+        const manifest = writes ? this.#manifestForWrite(location) : this.#readManifest(location);
         const lock = this.#readLock();
         let status: string;
         let retiredPack: LockedPack | undefined;
@@ -578,7 +625,7 @@ export class Project {
     if (folder !== undefined) this.#validateProjectScope(folder);
     return this.#withWriteLock(async () => {
       const location = this.#manifestLocation();
-      let manifest = this.#readManifest(location);
+      let manifest = this.#manifestForWrite(location);
       const alternative = folder === undefined ? undefined : Object.keys(manifest.scopes ?? {})
         .find((path) => path !== folder && path.toLowerCase() === folder.toLowerCase());
       if (alternative !== undefined) throw new Error(`Scope "${folder}" differs only in case from "${alternative}". Use "${alternative}".`);
@@ -589,18 +636,18 @@ export class Project {
         const direct = locateDirectPack(pathValue(this.#root), request, this.#cwd);
         const sources = { ...manifest.sources };
         // A direct add owns its generated local- source. Another spelling of the same
-        // folder reuses such a source when it does not pin different content for the pack.
+        // folder reuses such a source only when no scope pins different content for the pack.
         let alias = `local-${sha256(direct.path).slice(0, 12)}`;
         if (!Object.hasOwn(sources, alias) || sources[alias] !== direct.path) {
           const pack = direct.descriptor.name;
-          const added = await selectPack(this.#sourceRoot, { [alias]: direct.path }, `${alias}/${pack}`, undefined, { version: direct.descriptor.version });
-          const target = this.#sourceDirectory(direct.path);
-          const group = folder === undefined ? manifest.packs : manifest.scopes?.[folder]?.packs ?? {};
-          const pinned = (name: string) => Object.hasOwn(group, `${name}/${pack}`) ? group[`${name}/${pack}`] : undefined;
+          const added = await selectPack(this.#sourceRoot(manifest), { [alias]: direct.path }, `${alias}/${pack}`, undefined, { version: direct.descriptor.version });
+          const target = this.#sourceDirectory(manifest, direct.path);
+          const groups = [manifest.packs, ...Object.values(manifest.scopes ?? {}).map(({ packs }) => packs)];
+          const pins = (name: string) => groups.flatMap((group) => Object.hasOwn(group, `${name}/${pack}`) ? [group[`${name}/${pack}`]!] : []);
           const reusable = Object.entries(sources).filter(([name, source]) => /^local-[a-f0-9]{12}$/.test(name) &&
-            typeof source === "string" && samePlace(this.#sourceDirectory(source), target)).map(([name]) => name)
-            .filter((name) => { const pin = pinned(name); return pin === undefined || (typeof pin !== "string" && pin.sha256 === added.lock.sha256); });
-          const known = reusable.find((name) => pinned(name) !== undefined) ?? reusable[0];
+            typeof source === "string" && samePlace(this.#sourceDirectory(manifest, source), target)).map(([name]) => name)
+            .filter((name) => pins(name).every((pin) => typeof pin !== "string" && pin.sha256 === added.lock.sha256));
+          const known = reusable.find((name) => pins(name).length > 0) ?? reusable[0];
           if (known !== undefined) alias = known;
           else if (Object.hasOwn(sources, alias)) throw new Error(`Source alias "${alias}" is already in use.`);
           else sources[alias] = direct.path;
@@ -617,7 +664,7 @@ export class Project {
       const existingVersion = typeof existing === "string" ? existing : existing?.version;
       const selected = existing !== undefined && (version === undefined || version === existingVersion)
         ? await this.#select(manifest, name, { lock, folder })
-        : await selectPack(this.#sourceRoot, manifest.sources, name, undefined, { version });
+        : await selectPack(this.#sourceRoot(manifest), manifest.sources, name, undefined, { version });
       const nextPacks = { ...packs, [name]: selected.pin };
       const next = folder === undefined ? { ...manifest, packs: nextPacks }
         : { ...manifest, scopes: { ...scopes, [folder]: { packs: nextPacks } } };
@@ -657,7 +704,7 @@ export class Project {
     this.#validateProjectScope(folder);
     return this.#withWriteLock(async () => {
       const location = this.#manifestLocation();
-      const { scopes = {}, ...manifest } = this.#readManifest(location);
+      const { scopes = {}, ...manifest } = this.#manifestForWrite(location);
       if (!Object.hasOwn(scopes, folder)) throw new Error(`Unknown scope "${folder}". Run atlas scope list.`);
       delete scopes[folder];
       const next = Object.keys(scopes).length > 0 ? { ...manifest, scopes } : manifest;
@@ -712,9 +759,9 @@ export class Project {
     if (scopeRules(this.#root, folder, knownScopes).length) messages.push(`Kept authored rules in ${rules}.`);
   }
 
-  #sourcePortability(alias: string, source: SourceSpec) {
+  #sourcePortability(manifest: Manifest, alias: string, source: SourceSpec) {
     if (this.#scope !== "user" || typeof source !== "string") return;
-    const path = this.#sourceDirectory(source);
+    const path = this.#sourceDirectory(manifest, source);
     const destination = tryPhysicalPath(path) ?? path;
     if (!inside(pathValue(this.#directory).resolved, destination)) {
       return `Source "${alias}" resolves outside ~/.atlas. This profile is not portable with this source.`;
@@ -725,8 +772,11 @@ export class Project {
     return this.#withWriteLock(async () => {
       if (!isSourceAlias(alias)) throw new Error("Source aliases use lowercase letters, digits and hyphens.");
       const location = this.#manifestLocation();
-      const manifest = this.#readManifest(location);
-      const existing = manifest.sources && Object.hasOwn(manifest.sources, alias) ? manifest.sources[alias] : undefined;
+      const local = ref === undefined && path === undefined && !target.startsWith("https://");
+      const manifest = this.#manifestForWrite(location, local ? resolve(this.#cwd, target) : undefined);
+      if (manifest.sources && Object.hasOwn(manifest.sources, alias)) {
+        throw new Error(`Source "${alias}" already exists in atlas.json.`);
+      }
       let source: SourceSpec;
       if (ref !== undefined || path !== undefined || target.startsWith("https://")) {
         if (!ref) throw new Error("Pass --ref with a GitHub commit, tag or branch.");
@@ -741,10 +791,7 @@ export class Project {
           ? this.#personalSourcePath(resolve(this.#cwd, target))
           : target;
       }
-      if (existing !== undefined && !this.#repairsLegacyRoute(existing, source)) {
-        throw new Error(`Source "${alias}" already exists in atlas.json.`);
-      }
-      const note = this.#sourcePortability(alias, source);
+      const note = this.#sourcePortability(manifest, alias, source);
       const next = { ...manifest, sources: { ...manifest.sources, [alias]: source } };
       const resolved = await this.#resolve(next, this.#readLock());
       const { messages } = this.#write(location, next, resolved, true);
@@ -756,13 +803,13 @@ export class Project {
   update() {
     return this.#withWriteLock(async () => {
       const location = this.#manifestLocation();
-      const manifest = this.#readManifest(location);
+      const manifest = this.#manifestForWrite(location);
       const previous = await this.#resolve(manifest, this.#readLock());
       const updates: string[] = [];
       const updatePacks = async (packs: Record<string, Selection>, folder?: string) => {
         const releases: [string, Selection][] = [];
         for (const [name, selected] of Object.entries(packs)) {
-          const next = await selectPack(this.#sourceRoot, manifest.sources, name);
+          const next = await selectPack(this.#sourceRoot(manifest), manifest.sources, name);
           if (selected.pack.version !== next.pack.version) {
             const label = folder === undefined ? name : `${folder}: ${name}`;
             updates.push(`${label}: ${selected.pack.version} → ${next.pack.version}`);
@@ -958,7 +1005,7 @@ export class Project {
       const folders = Object.keys(manifest.scopes ?? {});
       diagnostics.push(...this.#checkPackOverlap(manifest));
       for (const [alias, source] of Object.entries(manifest.sources ?? {})) {
-        const note = this.#sourcePortability(alias, source);
+        const note = this.#sourcePortability(manifest, alias, source);
         if (note) diagnostics.push(diagnostic("warn", location.label, note));
       }
       for (const folder of folders) {
@@ -1032,6 +1079,14 @@ function readScopeReceipts(path?: string): ScopeReceipts {
     }
   }
   return Object.assign(Object.create(null), parsed);
+}
+
+function hasAbsoluteSources(manifest: Manifest) {
+  return Object.values(manifest.sources ?? {}).some((source) => typeof source === "string" && isAbsolute(source));
+}
+
+function shellWord(value: string) {
+  return /^[\w./@:=+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function raceMessage(file: string, written: string[]) {

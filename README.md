@@ -57,7 +57,7 @@ The project manifest records each scope under `scopes`. Scope paths must name ex
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "packs": { "core": "1.0.0" },
   "scopes": {
     "control-plane": { "packs": { "rails": "1.0.0" } },
@@ -114,11 +114,13 @@ Create a versioned Markdown file such as `../handbook/packs/review/1.0.0.md`, or
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "sources": { "team": "../handbook/packs" },
   "packs": { "core": "1.0.0" }
 }
 ```
+
+Atlas writes `atlas.json` as schema 2 and still reads schema 1 files as earlier versions did. The next command that writes a schema 1 file upgrades it. In schema 2, a source path that starts with `..` is read from the resolved path of the project or home, so a link in front of that folder does not change which catalog it names.
 
 Run `atlas add team/review`. Atlas adds the selected version and its content checksum to the manifest. Keep the source checkout available at the configured relative path. Pack directories and version files may be symlinks to real directories and files. Atlas checks the content at the resolved target against the pin. To change a pack, add a new version file and keep the old one available for existing pins. Run `atlas update` in each project when you want it to advance.
 

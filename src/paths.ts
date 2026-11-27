@@ -1,5 +1,5 @@
-import { lstatSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { lstatSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 
 // A location in the two forms Atlas needs. The written form keeps the spelling
 // the user or host gave, so records and messages stay portable across machines
@@ -59,14 +59,13 @@ function portable(route: string) {
   return route.split(sep).join("/") || ".";
 }
 
-// Stored routes follow one rule. A route inside the anchor is a plain relative
-// path, read from the written anchor so messages keep the user's spelling, and
-// it names the same place from either form. A route that leaves the anchor
-// starts with "..", and those steps climb whichever folder the anchor really is,
-// so it has one reading: relative to the resolved anchor. That matches what
-// Atlas has always done for skills. Older versions read guidance sources from
-// the written anchor instead, and writtenReading finds such a route so its
-// reader can report it. Atlas never reads from that reading.
+// Stored routes follow one rule in schema 2 files. A route inside the anchor is
+// a plain relative path, read from the written anchor so messages keep the
+// user's spelling, and it names the same place from either form. A route that
+// leaves the anchor climbs whichever folder the anchor really is, so it has one
+// reading: relative to the anchor's resolved path. It is stored from resolved
+// forms, so the stored text does not depend on how the folder was spelled.
+// Schema 1 files are read as earlier versions meant them (see manifest.ts).
 export function anchorRoute(anchor: PathValue, path: string) {
   if (inside(anchor.written, path)) return portable(relative(anchor.written, path));
   if (inside(anchor.resolved, path)) return portable(relative(anchor.resolved, path));
@@ -75,11 +74,13 @@ export function anchorRoute(anchor: PathValue, path: string) {
     if (tryPhysicalPath(ancestor) === anchor.resolved) return portable(relative(ancestor, path));
     if (dirname(ancestor) === ancestor) break;
   }
-  return portable(relative(anchor.resolved, path));
+  return portable(relative(anchor.resolved, tryPhysicalPath(path) ?? path));
 }
 
-function leavesAnchor(route: string) {
-  return route === ".." || route.startsWith("../");
+// Whether a stored route leaves its anchor, after normalizing steps such as "./../x".
+export function leavesAnchor(route: string) {
+  const normalized = posix.normalize(route.split(sep).join("/"));
+  return normalized === ".." || normalized.startsWith("../");
 }
 
 // The folder a stored route is read from. See anchorRoute for the rule.
@@ -89,24 +90,6 @@ export function anchorBase(anchor: PathValue, route: string) {
 
 export function anchorPath(anchor: PathValue, route: string) {
   return resolve(anchorBase(anchor, route), route);
-}
-
-// Where older versions read a guidance source route that leaves the anchor,
-// when that differs from the one reading Atlas uses now.
-export function writtenReading(anchor: PathValue, route: string) {
-  if (!leavesAnchor(route)) return undefined;
-  const written = resolve(anchor.written, route);
-  return written === anchorPath(anchor, route) ? undefined : written;
-}
-
-// Whether a folder exists. A folder Atlas cannot reach counts as missing.
-export function isFolder(path: string) {
-  try {
-    return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
-  } catch (error) {
-    if (isUnresolvable(error)) return false;
-    throw error;
-  }
 }
 
 // Two spellings name the same place when their resolved forms match.
