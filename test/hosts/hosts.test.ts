@@ -1,8 +1,8 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { allHosts, coverSkillDirs } from '../src/hosts/index.ts'
-import { homeDirectory, homeTest, test } from './support/homes.ts'
+import { allHosts, coverSkillDirs } from '../../src/hosts/index.ts'
+import { homeDirectory, homeTest, test } from '../support/homes.ts'
 
 test('uses the fewest skill directories and prefers shared directories', () => {
   expect(coverSkillDirs(allHosts, 'project')).toEqual([
@@ -36,7 +36,7 @@ homeTest(
     writeFileSync(join(bin, 'opencode'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
     mkdirSync(join(home, '.claude'))
     mkdirSync(join(home, '.gemini')) // This alone detects neither Gemini CLI nor Antigravity.
-    const cli = join(import.meta.dir, '../src/main.ts')
+    const cli = join(import.meta.dir, '../../src/main.ts')
     const list = (scope: string) =>
       Bun.spawnSync(
         [
@@ -119,7 +119,7 @@ homeTest(
   () => {
     const home = homeDirectory('atlas-host-detection-')
     const bin = join(home, 'bin')
-    const cli = join(import.meta.dir, '../src/main.ts')
+    const cli = join(import.meta.dir, '../../src/main.ts')
     const detect = () => {
       const result = Bun.spawnSync(
         [
