@@ -1,3 +1,4 @@
+import { record } from './json/index.ts'
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import {
   basename,
@@ -86,10 +87,6 @@ export function packRequest(request: string) {
     )
   }
   return { name, version }
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function sourceStat(path: string) {

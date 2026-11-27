@@ -1,3 +1,4 @@
+import { record } from './json/index.ts'
 import {
   lstatSync,
   mkdirSync,
@@ -56,10 +57,6 @@ export const skillLimitMessage = 'Skill exceeds 512 files or 16 MiB.'
 const maxBundleBytes = Math.ceil(maxBytes / 3) * 4 + maxFiles * 8192
 const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const sha = /^[a-f0-9]{64}$/
-
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
 
 function readMap<T>(
   path: string,

@@ -1,3 +1,4 @@
+import { record } from './json/index.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import {
   closeSync,
@@ -34,10 +35,6 @@ const digestPattern = /^[a-f0-9]{64}$/
 const commitPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 const maxSourceLength = 2048
 const maxCacheBytes = 8 * 1024 * 1024
-
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
 
 function errorCode(error: unknown) {
   return record(error) && typeof error.code === 'string'

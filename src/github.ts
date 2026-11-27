@@ -1,3 +1,4 @@
+import { record } from './json/index.ts'
 import { createHash } from 'node:crypto'
 
 /**
@@ -31,10 +32,6 @@ const commitPattern = /^[0-9a-f]{40}$/
 const ownerPattern = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/
 const repoPattern = /^[A-Za-z0-9._-]{1,100}$/
 const unsafeSegment = /[\x00-\x1f\x7f\\]/
-
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
 
 function quote(value: string) {
   return JSON.stringify(value.length > 120 ? `${value.slice(0, 120)}…` : value)
