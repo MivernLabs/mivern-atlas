@@ -1,10 +1,4 @@
-import {
-  type SkillSelection,
-  type SkillHost,
-  type Skill,
-  SkillState,
-  type SkillScope,
-} from './state/index.ts'
+import { join, resolve, relative, sep, isAbsolute } from 'node:path'
 import {
   type PathValue,
   validateAtlasState,
@@ -15,8 +9,14 @@ import {
   anchorPath,
   samePlace,
 } from '../files/index.ts'
-import { join, resolve, relative, sep, isAbsolute } from 'node:path'
 import { parseManifest, packRequest } from '../manifest/index.ts'
+import {
+  type SkillSelection,
+  type SkillHost,
+  type Skill,
+  SkillState,
+  type SkillScope,
+} from './state/index.ts'
 import { loadSkill, type Options } from './load.ts'
 import { selectionRoot, scopeDirectory } from './routes.ts'
 

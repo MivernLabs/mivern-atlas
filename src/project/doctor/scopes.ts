@@ -1,13 +1,13 @@
+import { join } from 'node:path'
 import { type ProjectContext, errorMessage, label } from '../project.ts'
 import { type Selection, type Manifest } from '../../manifest/index.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { type GuidanceTarget, renderGuidance } from '../../guidance/index.ts'
 import { scopeTarget } from '../scopes.ts'
-import { checkTarget, checkClaude } from './guidance.ts'
-import { join } from 'node:path'
 import { activeCodexInstructions } from '../../hosts/index.ts'
 import { readBytes } from '../../files/index.ts'
 import { hostDestination } from '../host-targets.ts'
+import { type Diagnostic, diagnostic } from './diagnostic.ts'
+import { checkTarget, checkClaude } from './guidance.ts'
 
 export function checkScope(
   context: ProjectContext,

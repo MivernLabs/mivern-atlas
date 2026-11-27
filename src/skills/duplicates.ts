@@ -1,11 +1,7 @@
-import { type PathValue, displayPath, stat } from '../files/index.ts'
-import { type SkillScope, type SkillHost, SkillState } from './state/index.ts'
-import { type Diagnostic } from '../project/index.ts'
 import { realpathSync, readdirSync, readFileSync } from 'node:fs'
-import { stagingPrefix } from './transactions.ts'
 import { join, dirname } from 'node:path'
-import { declaredSkillName } from './resources.ts'
-import { errorMessage } from './routes.ts'
+import { type PathValue, displayPath, stat } from '../files/index.ts'
+import { type Diagnostic } from '../project/index.ts'
 import {
   hosts,
   type RegisteredHost,
@@ -13,6 +9,14 @@ import {
   legacyCodexSkillDirs,
   copilotHome,
 } from '../hosts/index.ts'
+import {
+  type SkillScope,
+  type SkillHost,
+  type SkillState,
+} from './state/index.ts'
+import { stagingPrefix } from './transactions.ts'
+import { declaredSkillName } from './resources.ts'
+import { errorMessage } from './routes.ts'
 import { checkObsolete } from './retire.ts'
 
 export function duplicateSkillDiagnostics(

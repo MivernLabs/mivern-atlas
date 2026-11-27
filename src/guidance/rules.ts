@@ -1,7 +1,7 @@
-import { type Scope } from '../hosts/index.ts'
-import { writePath, stat } from '../files/index.ts'
 import { join } from 'node:path'
 import { readdirSync, readFileSync } from 'node:fs'
+import { type Scope } from '../hosts/index.ts'
+import { writePath, stat } from '../files/index.ts'
 
 export const personalRules = `# Personal rules
 <!-- Add instructions that apply to your work across projects. -->

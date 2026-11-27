@@ -1,5 +1,18 @@
-import { type SkillScope, type SkillHost, SkillState } from './state/index.ts'
+import { join, dirname } from 'node:path'
+import { readdirSync } from 'node:fs'
 import { type Diagnostic } from '../project/index.ts'
+import {
+  displayPath,
+  stat,
+  writePath,
+  UnsafeDestination,
+} from '../files/index.ts'
+import {
+  legacyCodexSkillDirs,
+  copilotHome,
+  coverSkillDirs,
+} from '../hosts/index.ts'
+import { type SkillScope, type SkillHost, SkillState } from './state/index.ts'
 import {
   scopeDirectory,
   requestedBases,
@@ -9,23 +22,10 @@ import {
   errorMessage,
 } from './routes.ts'
 import {
-  displayPath,
-  stat,
-  writePath,
-  UnsafeDestination,
-} from '../files/index.ts'
-import {
   transactionRecords,
   stagingPrefix,
   legacyStagingPrefix,
 } from './transactions.ts'
-import {
-  legacyCodexSkillDirs,
-  copilotHome,
-  coverSkillDirs,
-} from '../hosts/index.ts'
-import { join, dirname } from 'node:path'
-import { readdirSync } from 'node:fs'
 import { personalManifest, inactiveSkill } from './sources.ts'
 import { duplicateSkillDiagnostics } from './duplicates.ts'
 

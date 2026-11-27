@@ -1,14 +1,19 @@
+import { isAbsolute } from 'node:path'
+import { record } from '../json/index.ts'
+import { type HostId, isHostId } from '../hosts/index.ts'
+import { validateScopePath } from '../project/index.ts'
+import {
+  identifier,
+  qualified,
+  versionPattern,
+  isSourceAlias,
+} from './pack-name.ts'
 import {
   type SourcePaths,
   type SourceSpec,
-  isSourceAlias,
   isLocalSourcePath,
   isGithubSubdir,
 } from './sources.ts'
-import { type HostId, isHostId } from '../hosts/index.ts'
-import { record } from '../json/index.ts'
-import { isAbsolute } from 'node:path'
-import { validateScopePath } from '../project/index.ts'
 
 export type Pin = string | { version: string; sha256: string }
 
@@ -28,14 +33,6 @@ export type Manifest = PackGroups<Pin> & {
 }
 
 export const manifestSchema = 2
-
-const segment = '[a-z][a-z0-9-]*'
-
-export const identifier = new RegExp(`^${segment}$`)
-
-export const qualified = new RegExp(`^(${segment})/(${segment})$`)
-
-export const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 
 const commitPattern = /^[a-f0-9]{40}$/
 

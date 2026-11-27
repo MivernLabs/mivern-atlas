@@ -1,7 +1,7 @@
-import { type HostId, type Scope, isHostId } from '../../hosts/index.ts'
 import { lstatSync, readFileSync } from 'node:fs'
-import { record } from '../../json/index.ts'
 import { isAbsolute, posix } from 'node:path'
+import { type HostId, type Scope, isHostId } from '../../hosts/index.ts'
+import { record } from '../../json/index.ts'
 import { guidanceDigest } from '../../lock/index.ts'
 
 export type SkillHost = HostId

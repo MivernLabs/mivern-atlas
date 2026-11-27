@@ -1,10 +1,9 @@
-import { type GithubSource } from '../github/index.ts'
-import { identifier } from './parse.ts'
 import { isAbsolute, win32, resolve, dirname, basename } from 'node:path'
+import { readFileSync, statSync, type Stats } from 'node:fs'
+import { record } from '../json/index.ts'
+import { type GithubSource } from '../github/index.ts'
 import { type PathValue, anchorRoute } from '../files/index.ts'
-import { sourceStat } from './select.ts'
 import { parseDescriptor } from '../catalog/index.ts'
-import { readFileSync } from 'node:fs'
 
 // A schema 2 source can name one folder for guidance packs and another for
 // skills. The upgrade writes it for a schema 1 source whose guidance pins and
@@ -32,10 +31,6 @@ export function skillSources(sources: SourcePaths | undefined) {
 }
 
 export type SourcePaths = Record<string, SourceSpec>
-
-export function isSourceAlias(name: string) {
-  return identifier.test(name)
-}
 
 export function isLocalSourcePath(path: string) {
   return (
@@ -82,5 +77,15 @@ export function locateDirectPack(root: PathValue, path: string, cwd: string) {
   return {
     path: storedRoute(anchorRoute(root, dirname(directory))),
     descriptor,
+  }
+}
+
+export function sourceStat(path: string): Stats | undefined {
+  try {
+    return statSync(path, { throwIfNoEntry: false })
+  } catch (error) {
+    if (record(error) && (error.code === 'ENOTDIR' || error.code === 'ELOOP'))
+      return undefined
+    throw error
   }
 }

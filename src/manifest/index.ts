@@ -3,7 +3,6 @@ export {
   type SourceSpec,
   isSplitSource,
   skillSources,
-  isSourceAlias,
   isLocalSourcePath,
   storedRoute,
   isGithubSubdir,
@@ -17,5 +16,6 @@ export {
   manifestSchema,
   parseManifest,
 } from './parse.ts'
-export { packRequest, type Selection, selectPack } from './select.ts'
+export { packRequest, isSourceAlias } from './pack-name.ts'
+export { type Selection, selectPack } from './select.ts'
 export { manifestRoutes, generatedAlias, planUpgrade } from './upgrade.ts'

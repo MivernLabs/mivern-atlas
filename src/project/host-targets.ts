@@ -1,5 +1,4 @@
-import { type FileWrite } from './write-plan.ts'
-import { type ProjectContext, label } from './project.ts'
+import { join } from 'node:path'
 import { type Manifest } from '../manifest/index.ts'
 import {
   detectHosts,
@@ -15,7 +14,6 @@ import {
   geminiImport,
   codexConfig,
 } from '../guidance/index.ts'
-import { join } from 'node:path'
 import {
   inside,
   pathValue,
@@ -24,6 +22,8 @@ import {
   readBytes,
   type DestinationPlan,
 } from '../files/index.ts'
+import { type FileWrite } from './write-plan.ts'
+import { type ProjectContext, label } from './project.ts'
 
 export function targetHosts(context: ProjectContext, manifest: Manifest) {
   if (context.scope === 'project') return []

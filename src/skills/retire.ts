@@ -1,3 +1,12 @@
+import { join } from 'node:path'
+import {
+  type PathValue,
+  readOptional,
+  UnsafeDestination,
+  type DestinationPlan,
+  stat,
+  fileIdentity,
+} from '../files/index.ts'
 import {
   type SkillRoute,
   skillRoute,
@@ -11,16 +20,7 @@ import {
   type SkillScope,
   type SkillHost,
 } from './state/index.ts'
-import {
-  type PathValue,
-  readOptional,
-  UnsafeDestination,
-  DestinationPlan,
-  stat,
-  fileIdentity,
-} from '../files/index.ts'
 import { ownershipAt, markerText, verifiedCopy } from './ownership.ts'
-import { join } from 'node:path'
 import { marker } from './resources.ts'
 import { type Recovery } from './recovery.ts'
 import { type InstallPlan } from './install-plan.ts'

@@ -1,10 +1,12 @@
+import { resolve, isAbsolute } from 'node:path'
 import {
-  type ProjectContext,
-  withUpgradeLock,
-  manifestLocation,
-  manifestForWrite,
-  readLock,
-} from './project.ts'
+  type PathValue,
+  pathValue,
+  anchorPath,
+  anchorRoute,
+  physicalPath,
+  inside,
+} from '../files/index.ts'
 import {
   type Manifest,
   storedRoute,
@@ -15,17 +17,15 @@ import {
   isLocalSourcePath,
   type SplitSource,
 } from '../manifest/index.ts'
-import {
-  type PathValue,
-  pathValue,
-  anchorPath,
-  anchorRoute,
-  physicalPath,
-  inside,
-} from '../files/index.ts'
-import { resolve, isAbsolute } from 'node:path'
 import { skillsUseSource } from '../skills/index.ts'
 import { resolveGithubCommit } from '../github/index.ts'
+import {
+  type ProjectContext,
+  withUpgradeLock,
+  manifestLocation,
+  manifestForWrite,
+  readLock,
+} from './project.ts'
 import { resolveSelections } from './selection.ts'
 import { write } from './write-plan.ts'
 

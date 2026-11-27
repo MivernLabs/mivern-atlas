@@ -1,7 +1,7 @@
+import { join } from 'node:path'
 import { type Selection } from '../manifest/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { rulesLabel, readRules, scopeRules } from './rules.ts'
-import { join } from 'node:path'
 import { normalize, section } from './sections.ts'
 
 function codeSpan(path: string) {

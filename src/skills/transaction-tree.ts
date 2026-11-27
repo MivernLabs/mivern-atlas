@@ -1,8 +1,8 @@
-import { stat, fileIdentity } from '../files/index.ts'
-import { maxFiles, maxBytes, statePath } from './state/index.ts'
 import { readdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { stat, fileIdentity } from '../files/index.ts'
+import { maxFiles, maxBytes, statePath } from './state/index.ts'
 
 type TreeEntry = {
   path: string

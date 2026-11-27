@@ -1,12 +1,12 @@
+import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { stat } from '../files/index.ts'
 import {
   digest,
   collectLocal,
   marker,
   UnsupportedSkillResource,
 } from './resources.ts'
-import { join } from 'node:path'
-import { stat } from '../files/index.ts'
-import { readFileSync } from 'node:fs'
 
 export function verifiedUnmarked(
   directory: string,

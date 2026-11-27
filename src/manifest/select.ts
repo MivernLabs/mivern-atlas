@@ -1,46 +1,21 @@
-import { identifier, qualified, versionPattern, type Pin } from './parse.ts'
-import { statSync, realpathSync, readFileSync, readdirSync } from 'node:fs'
-import { record } from '../json/index.ts'
+import { realpathSync, readFileSync, readdirSync } from 'node:fs'
+import { join, relative, sep, isAbsolute, resolve } from 'node:path'
 import {
   parseDescriptor,
   type Pack,
   resolvePack,
   materializeDescriptor,
 } from '../catalog/index.ts'
-import { join, relative, sep, isAbsolute, resolve } from 'node:path'
 import {
   type LockedPack,
   guidanceDigest,
   readCachedPack,
 } from '../lock/index.ts'
 import { type PathValue, anchorPath } from '../files/index.ts'
-import { type SourcePaths, isSplitSource } from './sources.ts'
 import { listGithubDirectory, readGithubText } from '../github/index.ts'
-
-export function packRequest(request: string) {
-  const at = request.lastIndexOf('@')
-  const name = at < 0 ? request : request.slice(0, at)
-  const version = at < 0 ? undefined : request.slice(at + 1)
-  if (
-    (!identifier.test(name) && !qualified.test(name)) ||
-    (version !== undefined && !versionPattern.test(version))
-  ) {
-    throw new Error(
-      `Invalid pack request "${request}". Use name, source/name, or append @MAJOR.MINOR.PATCH.`,
-    )
-  }
-  return { name, version }
-}
-
-export function sourceStat(path: string) {
-  try {
-    return statSync(path, { throwIfNoEntry: false })
-  } catch (error) {
-    if (record(error) && (error.code === 'ENOTDIR' || error.code === 'ELOOP'))
-      return undefined
-    throw error
-  }
-}
+import { type SourcePaths, isSplitSource, sourceStat } from './sources.ts'
+import { type Pin } from './parse.ts'
+import { identifier, qualified, versionPattern } from './pack-name.ts'
 
 function chooseVersion(files: string[]) {
   return files

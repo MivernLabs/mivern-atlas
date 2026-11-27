@@ -1,4 +1,3 @@
-import { record } from '../json/index.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import {
   type Stats,
@@ -15,8 +14,9 @@ import {
   linkSync,
   renameSync,
 } from 'node:fs'
-import { type LockedPack, digestPattern } from './lockfile.ts'
 import { join } from 'node:path'
+import { record } from '../json/index.ts'
+import { type LockedPack, digestPattern } from './lockfile.ts'
 
 const maxCacheBytes = 8 * 1024 * 1024
 

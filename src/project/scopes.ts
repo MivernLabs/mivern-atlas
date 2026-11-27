@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   type SectionInsertion,
   type GuidanceTarget,
@@ -6,6 +7,14 @@ import {
   removeScopedSection,
   scopeClaudeBridge,
 } from '../guidance/index.ts'
+import {
+  stat,
+  type DestinationPlan,
+  readBytes,
+  fileIdentity,
+  readOptional,
+} from '../files/index.ts'
+import { type Selection } from '../manifest/index.ts'
 import {
   type ProjectContext,
   destination,
@@ -16,15 +25,6 @@ import {
   manifestForWrite,
   readLock,
 } from './project.ts'
-import { join } from 'node:path'
-import {
-  stat,
-  DestinationPlan,
-  readBytes,
-  fileIdentity,
-  readOptional,
-} from '../files/index.ts'
-import { type Selection } from '../manifest/index.ts'
 import { validateScopePath } from './scope-path.ts'
 import { resolveSelections } from './selection.ts'
 import { writePlan, type FileWrite } from './write-plan.ts'

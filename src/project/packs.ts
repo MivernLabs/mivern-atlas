@@ -1,13 +1,4 @@
 import {
-  type ProjectContext,
-  withUpgradeLock,
-  manifestLocation,
-  manifestForWrite,
-  readLock,
-  scopeFlags,
-} from './project.ts'
-import { validateProjectScope, scopeDirectory } from './scopes.ts'
-import {
   locateDirectPack,
   generatedAlias,
   packRequest,
@@ -16,6 +7,15 @@ import {
   type Pin,
 } from '../manifest/index.ts'
 import { pathValue, shellWord } from '../files/index.ts'
+import {
+  type ProjectContext,
+  withUpgradeLock,
+  manifestLocation,
+  manifestForWrite,
+  readLock,
+  scopeFlags,
+} from './project.ts'
+import { validateProjectScope, scopeDirectory } from './scopes.ts'
 import { duplicateSource, sourceRoot } from './sources.ts'
 import { selectPinnedPack, resolveSelections } from './selection.ts'
 import { write } from './write-plan.ts'

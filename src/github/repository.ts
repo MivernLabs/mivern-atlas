@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { record } from '../json/index.ts'
 import { type Fetch, getJson, privateHint } from './transport.ts'
 import {
   type Target,
@@ -9,8 +11,6 @@ import {
   parsePath,
   unsafeSegment,
 } from './source.ts'
-import { record } from '../json/index.ts'
-import { createHash } from 'node:crypto'
 
 const maxFileBytes = 1024 * 1024
 

@@ -1,27 +1,27 @@
+import { join } from 'node:path'
+import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
 import {
-  type ProjectContext,
-  type ManifestLocation,
-  legacyGuidance,
-  validateState,
-  destination as projectDestination,
-  label,
-} from './project.ts'
-import {
-  planStateIgnore,
+  type planStateIgnore,
   readBytes,
   fileIdentity,
   createFile,
   replaceFile,
   stat,
 } from '../files/index.ts'
+import { type Selection } from '../manifest/index.ts'
+import { type planCachedPackRemoval, writeCachedPack } from '../lock/index.ts'
+import { sectionInsertion } from '../guidance/index.ts'
+import {
+  type ProjectContext,
+  type ManifestLocation,
+  type legacyGuidance,
+  validateState,
+  destination as projectDestination,
+  label,
+} from './project.ts'
 import { type FileWrite } from './write-plan.ts'
 import { type ScopeReceipts, scopeDirectory } from './scopes.ts'
-import { type Selection } from '../manifest/index.ts'
-import { planCachedPackRemoval, writeCachedPack } from '../lock/index.ts'
 import { hostDestination, claudeFiles } from './host-targets.ts'
-import { join } from 'node:path'
-import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
-import { sectionInsertion } from '../guidance/index.ts'
 
 function raceMessage(file: string, written: string[]) {
   return `${file} changed during sync. Rerun the command. Already written: ${written.length ? written.join(', ') : 'none'}.`

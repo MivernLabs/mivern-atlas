@@ -1,3 +1,8 @@
+import { join } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { stat, createFile } from '../files/index.ts'
+import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
+import { personalRules, projectRules } from '../guidance/index.ts'
 import {
   type ProjectContext,
   manifestLocation,
@@ -9,14 +14,9 @@ import {
   withUpgradeLock,
   errorMessage,
 } from './project.ts'
-import { stat, createFile } from '../files/index.ts'
-import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
 import { resolveSelections } from './selection.ts'
-import { join } from 'node:path'
-import { personalRules, projectRules } from '../guidance/index.ts'
 import { claudeFiles, hostDestination } from './host-targets.ts'
 import { writePlan } from './write-plan.ts'
-import { mkdirSync } from 'node:fs'
 import { checkProjectFiles } from './doctor/index.ts'
 
 export type Scaffold = { name: string; path: string; value: string }

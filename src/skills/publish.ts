@@ -1,3 +1,5 @@
+import { renameSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import {
   exchangeDirectories,
   type PathValue,
@@ -10,7 +12,6 @@ import {
 } from '../files/index.ts'
 import { type SkillScope, type Skill } from './state/index.ts'
 import { type InstallPlan } from './install-plan.ts'
-import { renameSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs'
 import { markerText, verifiedUnmarked, verifiedCopy } from './ownership.ts'
 import {
   type Journal,
@@ -18,7 +19,6 @@ import {
   type SkillTransaction,
   removeJournal,
 } from './transactions.ts'
-import { dirname, join } from 'node:path'
 import {
   recordRoute,
   checkSkillRoute,

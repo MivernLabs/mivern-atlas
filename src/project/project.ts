@@ -1,5 +1,6 @@
-import { type Scope, userHome } from '../hosts/index.ts'
 import { resolve, join, relative, isAbsolute, sep } from 'node:path'
+import { mkdirSync, rmdirSync } from 'node:fs'
+import { type Scope, userHome } from '../hosts/index.ts'
 import {
   stat,
   atlasDirectory,
@@ -18,7 +19,6 @@ import {
 } from '../manifest/index.ts'
 import { skillSourceUses, withSkillWriteLock } from '../skills/index.ts'
 import { type Lockfile, parseLockfile } from '../lock/index.ts'
-import { mkdirSync, rmdirSync } from 'node:fs'
 import { assertLegacyGuidance } from '../guidance/index.ts'
 
 export type ManifestLocation = { path: string; label: string }

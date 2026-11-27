@@ -1,5 +1,6 @@
-import { type HostId, hosts, type RegisteredHost } from './registry.ts'
 import { join } from 'node:path'
+import { statSync } from 'node:fs'
+import { type HostId, hosts, type RegisteredHost } from './registry.ts'
 import {
   codexHome,
   copilotHome,
@@ -10,7 +11,6 @@ import {
   userInstruction,
   skillDirs,
 } from './targets.ts'
-import { statSync } from 'node:fs'
 
 export function detectHosts(
   home: string,

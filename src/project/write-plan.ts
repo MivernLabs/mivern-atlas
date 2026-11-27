@@ -1,11 +1,4 @@
-import {
-  type ProjectContext,
-  type ManifestLocation,
-  validateState,
-  legacyGuidance,
-  destination,
-  label,
-} from './project.ts'
+import { join } from 'node:path'
 import {
   type Manifest,
   type PackGroups,
@@ -13,7 +6,6 @@ import {
   parseManifest,
   manifestSchema,
 } from '../manifest/index.ts'
-import { type Scaffold } from './init.ts'
 import {
   DestinationPlan,
   planStateIgnore,
@@ -34,6 +26,15 @@ import {
   scopeClaudeBridge,
 } from '../guidance/index.ts'
 import {
+  type ProjectContext,
+  type ManifestLocation,
+  validateState,
+  legacyGuidance,
+  destination,
+  label,
+} from './project.ts'
+import { type Scaffold } from './init.ts'
+import {
   targetHosts,
   unsupported,
   hostDestination,
@@ -41,7 +42,6 @@ import {
   claudeFiles,
   planCodexConfig,
 } from './host-targets.ts'
-import { join } from 'node:path'
 import { readScopeReceipts, scopeTarget, planScopeRemoval } from './scopes.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { publishWrites } from './publish.ts'

@@ -1,3 +1,6 @@
+import { join } from 'node:path'
+import { targetHosts, projectHostWarnings, targets } from '../host-targets.ts'
+import { allHosts } from '../../hosts/index.ts'
 import {
   type ProjectContext,
   label,
@@ -11,19 +14,13 @@ import {
   readManifest,
   scopeFlags,
 } from '../project.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
-import { allHosts } from '../../hosts/index.ts'
-import { targetHosts, projectHostWarnings, targets } from '../host-targets.ts'
-import { join } from 'node:path'
 import { stat } from '../../files/index.ts'
-import { checkSkills } from './skills.ts'
 import { type Lockfile, serializeLockfile } from '../../lock/index.ts'
 import {
   type PackGroups,
   type Selection,
   isSplitSource,
 } from '../../manifest/index.ts'
-import { checkPackOverlap, checkScope } from './scopes.ts'
 import {
   guidanceRoute,
   generated,
@@ -34,6 +31,9 @@ import {
 import { resolvePacks } from '../selection.ts'
 import { lockSelections } from '../write-plan.ts'
 import { renderGuidance } from '../../guidance/index.ts'
+import { checkPackOverlap, checkScope } from './scopes.ts'
+import { checkSkills } from './skills.ts'
+import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkProjectFiles } from './guidance.ts'
 import { checkUserHosts } from './hosts.ts'
 

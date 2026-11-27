@@ -1,6 +1,6 @@
-import { type SkillState } from './store.ts'
-import { type PathValue, anchorRoute } from '../../files/index.ts'
 import { isAbsolute, resolve } from 'node:path'
+import { type PathValue, anchorRoute } from '../../files/index.ts'
+import { type SkillState } from './store.ts'
 import { type SkillSelection, selectionDigest } from './records.ts'
 
 export function personalSkillSource(

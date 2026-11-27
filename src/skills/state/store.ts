@@ -1,3 +1,23 @@
+import { join, isAbsolute, dirname } from 'node:path'
+import { mkdirSync, lstatSync, rmdirSync, writeFileSync } from 'node:fs'
+import {
+  readOptional,
+  replaceFile,
+  type PathValue,
+  atlasDirectory,
+  writePath,
+  anchorRoute,
+  tryPhysicalPath,
+  validateAtlasState,
+  fileIdentity,
+} from '../../files/index.ts'
+import { coverSkillDirs } from '../../hosts/index.ts'
+import {
+  guidanceDigest,
+  writeCachedPack,
+  readCachedPack,
+} from '../../lock/index.ts'
+import { isResourcePath } from '../../catalog/index.ts'
 import {
   maxBytes,
   maxFiles,
@@ -16,26 +36,6 @@ import {
   type SkillFile,
   skillLimitMessage,
 } from './records.ts'
-import {
-  readOptional,
-  replaceFile,
-  type PathValue,
-  atlasDirectory,
-  writePath,
-  anchorRoute,
-  tryPhysicalPath,
-  validateAtlasState,
-  fileIdentity,
-} from '../../files/index.ts'
-import { join, isAbsolute, dirname } from 'node:path'
-import { mkdirSync, lstatSync, rmdirSync, writeFileSync } from 'node:fs'
-import { coverSkillDirs } from '../../hosts/index.ts'
-import {
-  guidanceDigest,
-  writeCachedPack,
-  readCachedPack,
-} from '../../lock/index.ts'
-import { isResourcePath } from '../../catalog/index.ts'
 
 // Base64 expansion, per-resource padding and JSON metadata.
 const maxBundleBytes = Math.ceil(maxBytes / 3) * 4 + maxFiles * 8192

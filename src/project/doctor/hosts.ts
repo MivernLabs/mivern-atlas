@@ -1,6 +1,5 @@
 import { type ProjectContext, label, errorMessage } from '../project.ts'
 import { type RegisteredHost } from '../../hosts/index.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import {
   projectHostWarnings,
   codexPath,
@@ -9,6 +8,7 @@ import {
 } from '../host-targets.ts'
 import { codexConfig } from '../../guidance/index.ts'
 import { readBytes } from '../../files/index.ts'
+import { type Diagnostic, diagnostic } from './diagnostic.ts'
 
 export function checkUserHosts(
   context: ProjectContext,

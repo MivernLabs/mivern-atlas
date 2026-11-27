@@ -1,3 +1,6 @@
+import { prepareSkillSync } from '../skills/index.ts'
+import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
+import { type LockedPack } from '../lock/index.ts'
 import {
   type ProjectContext,
   validateState,
@@ -10,10 +13,7 @@ import {
   withWriteLock,
 } from './project.ts'
 import { unsupported, targetHosts } from './host-targets.ts'
-import { prepareSkillSync } from '../skills/index.ts'
-import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
 import { hasAbsoluteSources } from './sources.ts'
-import { type LockedPack } from '../lock/index.ts'
 import { resolveSelections } from './selection.ts'
 import { writePlan } from './write-plan.ts'
 

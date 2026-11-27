@@ -1,8 +1,8 @@
 import { type ProjectContext, destination, errorMessage } from '../project.ts'
 import { type RegisteredHost } from '../../hosts/index.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { stat } from '../../files/index.ts'
 import { skillDiagnostics } from '../../skills/index.ts'
+import { type Diagnostic, diagnostic } from './diagnostic.ts'
 
 export function checkSkills(
   context: ProjectContext,

@@ -1,3 +1,5 @@
+import { join, dirname, basename } from 'node:path'
+import { readFileSync, realpathSync } from 'node:fs'
 import {
   type PathValue,
   writePath,
@@ -9,6 +11,7 @@ import {
   atlasDirectory,
   hostWritePath,
 } from '../files/index.ts'
+import { hosts, skillDirs, userHome } from '../hosts/index.ts'
 import {
   type SkillHost,
   type SkillScope,
@@ -18,8 +21,6 @@ import {
   statePath,
   type InstallPath,
 } from './state/index.ts'
-import { hosts, skillDirs, userHome } from '../hosts/index.ts'
-import { join, dirname, basename } from 'node:path'
 import { type InstallItem } from './install-plan.ts'
 import {
   marker,
@@ -28,7 +29,6 @@ import {
   UnsupportedSkillResource,
   HardLinkedResource,
 } from './resources.ts'
-import { readFileSync, realpathSync } from 'node:fs'
 import { isLocalRequest } from './sources.ts'
 
 export function hostUsesRoute(

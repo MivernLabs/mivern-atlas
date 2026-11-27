@@ -1,3 +1,5 @@
+import { DestinationPlan, stat } from '../files/index.ts'
+import { detectHosts } from '../hosts/index.ts'
 import { loadSkill } from './load.ts'
 import {
   SkillState,
@@ -8,7 +10,6 @@ import {
   type SkillPin,
   type SkillHost,
 } from './state/index.ts'
-import { DestinationPlan, stat } from '../files/index.ts'
 import {
   scopeDirectory,
   type SkillRoute,
@@ -21,7 +22,6 @@ import {
   sameSkillSource,
   locateSource,
 } from './sources.ts'
-import { detectHosts } from '../hosts/index.ts'
 import { digest, skillName } from './resources.ts'
 import { planRecovery, recoveryMessage, recoverSkills } from './recovery.ts'
 import { planInstall, reserveRecoveryTargets } from './install-plan.ts'

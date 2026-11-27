@@ -1,19 +1,19 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import {
+  type GithubSource,
+  listGithubEntries,
+  readGithubFile,
+} from '../github/index.ts'
+import { stat } from '../files/index.ts'
+import { isResourcePath } from '../catalog/index.ts'
 import {
   type SkillFile,
   maxFiles,
   maxBytes,
   skillLimitMessage,
 } from './state/index.ts'
-import { readdirSync, readFileSync } from 'node:fs'
-import { isResourcePath } from '../catalog/index.ts'
-import { join } from 'node:path'
-import { stat } from '../files/index.ts'
-import {
-  type GithubSource,
-  listGithubEntries,
-  readGithubFile,
-} from '../github/index.ts'
-import { createHash } from 'node:crypto'
 
 export const marker = '.atlas-skill.json'
 

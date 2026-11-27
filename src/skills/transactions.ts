@@ -1,10 +1,5 @@
-import {
-  type InstallPath,
-  type SkillScope,
-  installPath,
-  statePath,
-} from './state/index.ts'
-import { type Tree, validTree } from './transaction-tree.ts'
+import { join, dirname, basename } from 'node:path'
+import { readdirSync, rmSync } from 'node:fs'
 import {
   type PathValue,
   atlasDirectory,
@@ -12,9 +7,14 @@ import {
   stat,
   readBytes,
 } from '../files/index.ts'
-import { join, dirname, basename } from 'node:path'
+import {
+  type InstallPath,
+  type SkillScope,
+  installPath,
+  statePath,
+} from './state/index.ts'
+import { type Tree, validTree } from './transaction-tree.ts'
 import { type SkillRoute } from './routes.ts'
-import { readdirSync, rmSync } from 'node:fs'
 import { type Recovery } from './recovery.ts'
 
 export const stagingPrefix = '.atlas-staging-'

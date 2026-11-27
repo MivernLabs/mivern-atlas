@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { realpathSync } from 'node:fs'
 import {
   type ProjectContext,
   errorMessage,
@@ -10,11 +12,9 @@ import {
   planGuidance,
   hasClaudeImport,
 } from '../../guidance/index.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { readBytes, stat, readOptional } from '../../files/index.ts'
 import { hostDestination, claudeFiles } from '../host-targets.ts'
-import { join } from 'node:path'
-import { realpathSync } from 'node:fs'
+import { type Diagnostic, diagnostic } from './diagnostic.ts'
 
 export function checkTarget(
   context: ProjectContext,
