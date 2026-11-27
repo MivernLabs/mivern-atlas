@@ -8,7 +8,7 @@ export function hasLegacyLink(current: Buffer) {
   let linked = false
   Bun.markdown.render(authoredText, {
     link: (text, { href }) => {
-      if (href === '.atlas/AGENTS.md' || href === '../.atlas/AGENTS.md')
+      if (href === '.atlas/AGENTS.md' || href === './.atlas/AGENTS.md')
         linked = true
       return text
     },
