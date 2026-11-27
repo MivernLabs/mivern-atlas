@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   writeFileSync,
   readdirSync,
@@ -14,6 +15,11 @@ const { test } = homesSupport
 
 const { fixture, localSkill, run, instructions, selectProjectHosts } =
   skillsSupport
+
+// A file path, because a URL pathname names no drive on Windows.
+const skillsModule = fileURLToPath(
+  new URL('../../src/skills/index.ts', import.meta.url),
+)
 
 test('sync restores a recorded interrupted backup and doctor reports unrecorded and legacy staging', () => {
   const cwd = fixture()
@@ -36,7 +42,7 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
       `
     import { renameSync } from "node:fs";
     import { basename } from "node:path";
-    import { installSkill } from ${JSON.stringify(new URL('../../src/skills/index.ts', import.meta.url).pathname)};
+    import { installSkill } from ${JSON.stringify(skillsModule)};
     await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
       exchange: () => false,
       rename(from, to) {
@@ -110,7 +116,7 @@ function interruptUpdate(
       `
     import { renameSync } from "node:fs";
     import { basename } from "node:path";
-    import { installSkill } from ${JSON.stringify(new URL('../../src/skills/index.ts', import.meta.url).pathname)};
+    import { installSkill } from ${JSON.stringify(skillsModule)};
     await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: [${JSON.stringify(host)}] }, undefined, {
       exchange: () => false,
       rename(from, to) {

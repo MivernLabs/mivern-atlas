@@ -85,80 +85,87 @@ test('source add replaces a split source that no skill uses with one folder', ()
   ).toContain('Source "personal" already exists in atlas.json.')
 })
 
-test('routes that look like a scheme are stored so they parse', () => {
-  // A plain source added from a folder named a:b.
-  const home = directory('atlas-home-')
-  put(join(home, 'a:b/habits/1.0.0.md'), '# Colon habits\n')
-  const run = runner(home)
-  const scope = ['--scope', 'user', '--home', home]
-  expect(run('init', ...scope).code).toBe(0)
-  expect(run('source', 'add', 'colon', './a:b', ...scope).code).toBe(0)
+// Windows cannot create a folder whose name contains ":".
+test.skipIf(process.platform === 'win32')(
+  'routes that look like a scheme are stored so they parse',
+  () => {
+    // A plain source added from a folder named a:b.
+    const home = directory('atlas-home-')
+    put(join(home, 'a:b/habits/1.0.0.md'), '# Colon habits\n')
+    const run = runner(home)
+    const scope = ['--scope', 'user', '--home', home]
+    expect(run('init', ...scope).code).toBe(0)
+    expect(run('source', 'add', 'colon', './a:b', ...scope).code).toBe(0)
 
-  expect(JSON.parse(read(join(home, '.atlas/atlas.json'))).sources).toEqual({
-    colon: './a:b',
-  })
+    expect(JSON.parse(read(join(home, '.atlas/atlas.json'))).sources).toEqual({
+      colon: './a:b',
+    })
 
-  expect(run('add', 'colon/habits', ...scope).code).toBe(0)
-  expect(run('sync', ...scope).code).toBe(0)
-  expect(run('doctor', ...scope).code).toBe(0)
+    expect(run('add', 'colon/habits', ...scope).code).toBe(0)
+    expect(run('sync', ...scope).code).toBe(0)
+    expect(run('doctor', ...scope).code).toBe(0)
 
-  // A split source whose guidance folder is a:b inside the real home.
-  const base = directory('atlas-colon-split-')
-  const real = join(base, 'real/h')
-  mkdirSync(join(real, '.codex'), { recursive: true })
-  symlinkSync(real, join(base, 'link'), 'dir')
-  const link = join(base, 'link')
-  put(join(real, 'a:b/habits/1.0.0.md'), '# Colon habits\n')
+    // A split source whose guidance folder is a:b inside the real home.
+    const base = directory('atlas-colon-split-')
+    const real = join(base, 'real/h')
+    mkdirSync(join(real, '.codex'), { recursive: true })
+    symlinkSync(real, join(base, 'link'), 'dir')
+    const link = join(base, 'link')
+    put(join(real, 'a:b/habits/1.0.0.md'), '# Colon habits\n')
 
-  put(
-    join(base, 'real/real/h/a:b/notes/1.0.0.json'),
-    '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"}]}',
-  )
+    put(
+      join(base, 'real/real/h/a:b/notes/1.0.0.json'),
+      '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"}]}',
+    )
 
-  put(
-    join(base, 'real/real/h/a:b/notes/skills/notes-check/SKILL.md'),
-    '---\nname: notes-check\ndescription: Notes fixture.\n---\n\nBody.\n',
-  )
+    put(
+      join(base, 'real/real/h/a:b/notes/skills/notes-check/SKILL.md'),
+      '---\nname: notes-check\ndescription: Notes fixture.\n---\n\nBody.\n',
+    )
 
-  // 0.1.0 read "../real/h/a:b" from the link for guidance and from the real home for skills.
-  put(
-    join(real, '.atlas/atlas.json'),
-    JSON.stringify({
-      schema: 1,
-      sources: { personal: '../real/h/a:b' },
-      packs: {
-        'personal/habits': { version: '1.0.0', sha256: hash('# Colon habits') },
-      },
-    }),
-  )
+    // 0.1.0 read "../real/h/a:b" from the link for guidance and from the real home for skills.
+    put(
+      join(real, '.atlas/atlas.json'),
+      JSON.stringify({
+        schema: 1,
+        sources: { personal: '../real/h/a:b' },
+        packs: {
+          'personal/habits': {
+            version: '1.0.0',
+            sha256: hash('# Colon habits'),
+          },
+        },
+      }),
+    )
 
-  const split = runner(base)
-  const splitScope = ['--scope', 'user', '--home', link]
+    const split = runner(base)
+    const splitScope = ['--scope', 'user', '--home', link]
 
-  expect(
-    split(
-      'skill',
-      'add',
-      'personal/notes@1.0.0',
-      '--host',
-      'codex',
-      ...splitScope,
-    ).code,
-  ).toBe(0)
+    expect(
+      split(
+        'skill',
+        'add',
+        'personal/notes@1.0.0',
+        '--host',
+        'codex',
+        ...splitScope,
+      ).code,
+    ).toBe(0)
 
-  expect(split('update', ...splitScope).code).toBe(0)
+    expect(split('update', ...splitScope).code).toBe(0)
 
-  expect(JSON.parse(read(join(real, '.atlas/atlas.json'))).sources).toEqual({
-    personal: { guidance: './a:b', skills: '../real/h/a:b' },
-  })
+    expect(JSON.parse(read(join(real, '.atlas/atlas.json'))).sources).toEqual({
+      personal: { guidance: './a:b', skills: '../real/h/a:b' },
+    })
 
-  rmSync(join(real, '.atlas/skill-cache'), { recursive: true, force: true })
-  const synced = split('sync', ...splitScope)
-  expect(synced.stderr).toBe('')
-  expect(synced.code).toBe(0)
-  expect(read(join(real, '.codex/AGENTS.md'))).toContain('# Colon habits')
-  expect(split('doctor', ...splitScope).code).toBe(0)
-})
+    rmSync(join(real, '.atlas/skill-cache'), { recursive: true, force: true })
+    const synced = split('sync', ...splitScope)
+    expect(synced.stderr).toBe('')
+    expect(synced.code).toBe(0)
+    expect(read(join(real, '.codex/AGENTS.md'))).toContain('# Colon habits')
+    expect(split('doctor', ...splitScope).code).toBe(0)
+  },
+)
 
 // main (27b74bd), from links/deeper/x with notes guidance there and a notes
 // skill in real/x/catalog: atlas add ./catalog/notes/1.0.0.json;
