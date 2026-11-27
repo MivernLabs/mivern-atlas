@@ -16,7 +16,7 @@ import { version } from '../package.json'
 import { parseManifest } from '../src/manifest/index.ts'
 import { directory, removeFixtures } from './support/homes.ts'
 
-const cli = join(import.meta.dir, '..', 'src', 'cli.ts')
+const cli = join(import.meta.dir, '../src/main.ts')
 const root = process.getuid?.() === 0
 
 afterEach(removeFixtures)

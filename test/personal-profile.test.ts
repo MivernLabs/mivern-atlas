@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 import { expect } from 'bun:test'
 import { directory, homeDirectory, homeTest } from './support/homes.ts'
 
-const cli = join(import.meta.dir, '../src/cli.ts')
+const cli = join(import.meta.dir, '../src/main.ts')
 const homeCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 const localSkill =
   '---\nname: local-review\ndescription: Local fixture.\n---\n\nLocal skill body.\n'

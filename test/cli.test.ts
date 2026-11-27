@@ -17,7 +17,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { createProject, initProject, addPack } from '../src/project/index.ts'
 import { bundledDescriptors } from '../packs/catalog.generated.ts'
 
-const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+const cli = fileURLToPath(new URL('../src/main.ts', import.meta.url))
 const projects: string[] = []
 
 function fixture() {

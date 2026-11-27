@@ -1,0 +1,157 @@
+import { parseArgs } from 'node:util'
+import { type Scope } from '../hosts/index.ts'
+import { commands, printHelp, usageError, type Command } from './commands.ts'
+
+export function readArguments() {
+  try {
+    return parseArgs({
+      args: Bun.argv.slice(2),
+      options: {
+        help: { type: 'boolean', short: 'h' },
+        version: { type: 'boolean', short: 'v' },
+        json: { type: 'boolean' },
+        offline: { type: 'boolean' },
+        ref: { type: 'string' },
+        path: { type: 'string' },
+        scope: { type: 'string' },
+        host: { type: 'string', multiple: true },
+        'dry-run': { type: 'boolean' },
+        name: { type: 'string' },
+        home: { type: 'string' },
+      },
+      allowPositionals: true,
+    })
+  } catch (error) {
+    usageError(error instanceof Error ? error.message : String(error))
+  }
+}
+
+type Arguments = NonNullable<ReturnType<typeof readArguments>>
+
+export type Invocation = {
+  command: Command
+  values: Arguments['values']
+  positionals: string[]
+  scope: Scope
+}
+
+export function validateArguments(args: Arguments): Invocation | undefined {
+  const { values, positionals } = args
+  const [name, pack] = positionals
+  const command = commands.find((item) => item.name === name)
+  if (name !== undefined && !command) {
+    usageError(`Unknown command "${name}".`)
+    return
+  }
+  if (values.json && command?.name !== 'doctor' && command?.name !== 'hosts') {
+    return usageError(
+      '--json is supported by atlas doctor and atlas hosts.',
+      command,
+    )
+  }
+  if (values.offline && command?.name !== 'sync')
+    return usageError('--offline is supported by atlas sync.', command)
+  if (
+    values.ref !== undefined &&
+    command?.name !== 'source' &&
+    command?.name !== 'skill'
+  ) {
+    return usageError(
+      '--ref is supported by atlas source add and atlas skill add.',
+      command,
+    )
+  }
+  if (
+    values.path !== undefined &&
+    command?.name !== 'source' &&
+    command?.name !== 'skill' &&
+    command?.name !== 'add' &&
+    command?.name !== 'remove'
+  ) {
+    return usageError(
+      '--path is supported by atlas add, atlas remove, atlas source add and atlas skill add.',
+      command,
+    )
+  }
+  if (
+    (values.host !== undefined || values.name !== undefined) &&
+    command?.name !== 'skill'
+  ) {
+    return usageError(
+      '--host and --name are supported by atlas skill add.',
+      command,
+    )
+  }
+  if (
+    values['dry-run'] &&
+    command?.name !== 'skill' &&
+    command?.name !== 'sync'
+  ) {
+    return usageError(
+      '--dry-run is supported by atlas sync and atlas skill add.',
+      command,
+    )
+  }
+  if (
+    command?.name === 'scope' &&
+    (values.scope !== undefined || values.home !== undefined)
+  ) {
+    return usageError(
+      'Per-path scopes apply only to the current project.',
+      command,
+    )
+  }
+  if ((values.scope !== undefined || values.home !== undefined) && !command) {
+    return usageError(
+      '--scope and --home apply to project and user profile commands.',
+      command,
+    )
+  }
+  if (values.help || !command) {
+    printHelp(command)
+    return
+  }
+  const expectedArgs =
+    command.name === 'source'
+      ? 4
+      : command.name === 'skill'
+        ? 3
+        : command.name === 'add' || command.name === 'remove'
+          ? 2
+          : 1
+  const validScopeArgs =
+    (pack === 'list' && positionals.length === 2) ||
+    (pack === 'remove' && positionals.length === 3)
+  if (
+    command.name === 'scope'
+      ? !validScopeArgs
+      : positionals.length !== expectedArgs
+  ) {
+    usageError(`Usage: atlas ${command.usage}.`, command)
+    return
+  }
+  const scope = values.scope ?? 'project'
+  if (scope !== 'project' && scope !== 'user')
+    return usageError('Pass --scope project or --scope user.', command)
+  if (
+    scope === 'user' &&
+    (command.name === 'add' || command.name === 'remove') &&
+    values.path !== undefined
+  ) {
+    return usageError(
+      '--path is only supported for project pack selections.',
+      command,
+    )
+  }
+  if (
+    values.home !== undefined &&
+    scope !== 'user' &&
+    command.name !== 'hosts'
+  ) {
+    return usageError(
+      '--home requires --scope user except when listing hosts.',
+      command,
+    )
+  }
+  return { command, values, positionals, scope }
+}

@@ -21,7 +21,7 @@ import { replaceFile } from '../src/files/index.ts'
 import { installSkill, prepareSkillSync } from '../src/skills/index.ts'
 import { directory, homeDirectory, homeTest, test } from './support/homes.ts'
 
-const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+const cli = fileURLToPath(new URL('../src/main.ts', import.meta.url))
 const instructions =
   '---\nname: review-check\ndescription: Review a bounded change.\n---\n\nReview the diff.\n'
 

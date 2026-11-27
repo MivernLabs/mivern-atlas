@@ -17,7 +17,7 @@ import { directory, removeFixtures } from './support/homes.ts'
 
 // Each case here builds its own linked home, so it runs the same way on every
 // platform. The shared suites also repeat their cases through a linked home.
-const cli = join(import.meta.dir, '..', 'src', 'cli.ts')
+const cli = join(import.meta.dir, '../src/main.ts')
 const instructions =
   '---\nname: review-check\ndescription: Review a bounded change.\n---\n\nReview the diff.\n'
 

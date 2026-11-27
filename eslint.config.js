@@ -12,7 +12,7 @@ export default [
   },
   {
     // A CLI and its build scripts write to the terminal by design.
-    files: ['src/cli.ts', 'scripts/**/*.ts'],
+    files: ['src/main.ts', 'src/cli/**/*.ts', 'scripts/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
   {

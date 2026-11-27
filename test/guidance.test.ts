@@ -22,7 +22,7 @@ import {
 } from '../src/project/index.ts'
 import { directory, homeDirectory, homeTest, test } from './support/homes.ts'
 
-const cli = join(import.meta.dir, '..', 'src', 'cli.ts')
+const cli = join(import.meta.dir, '../src/main.ts')
 
 function fixture() {
   return directory('atlas-guidance-')

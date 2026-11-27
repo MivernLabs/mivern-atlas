@@ -14,7 +14,7 @@ if (`bun@${Bun.version}` !== requiredBun) {
       process.execPath,
       'build',
       '--compile',
-      './src/cli.ts',
+      './src/main.ts',
       '--outfile',
       output,
     ],

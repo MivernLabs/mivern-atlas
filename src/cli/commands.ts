@@ -1,0 +1,96 @@
+import { version } from '../../package.json'
+
+const profileOptions = '[--scope <project|user>] [--home <dir>]'
+
+export const commands = [
+  {
+    name: 'init',
+    usage: `init ${profileOptions}`,
+    description: 'Set up project or personal guidance',
+  },
+  {
+    name: 'add',
+    usage: `add <pack> [--path <scope>] ${profileOptions}`,
+    description:
+      'Select a bundled or sourced pack, optionally at @version, or a local descriptor',
+  },
+  {
+    name: 'remove',
+    usage: `remove <pack> [--path <scope>] ${profileOptions}`,
+    description: 'Remove a pack selection and sync guidance',
+  },
+  {
+    name: 'scope',
+    usage: 'scope list | scope remove <path>',
+    description:
+      'List scoped packs and rules or remove a scope and its managed guidance',
+  },
+  {
+    name: 'source',
+    usage: `source add <alias> <path-or-repo> [--ref <revision>] [--path <dir>] ${profileOptions}`,
+    description:
+      'Register a local catalog or a GitHub catalog pinned to a commit',
+  },
+  {
+    name: 'sync',
+    usage: `sync ${profileOptions} [--offline] [--dry-run]`,
+    description:
+      'Restore root and scoped guidance and skills from pinned content',
+  },
+  {
+    name: 'update',
+    usage: `update ${profileOptions}`,
+    description:
+      'Advance root and scoped pins to the latest available pack versions',
+  },
+  {
+    name: 'doctor',
+    usage: `doctor ${profileOptions} [--json]`,
+    description:
+      'Check pins, guidance and size budgets across scopes, and skill duplicates',
+  },
+  {
+    name: 'hosts',
+    usage: `hosts ${profileOptions} [--json]`,
+    description:
+      'List host detection, instruction paths and skill destinations',
+  },
+  {
+    name: 'skill',
+    usage: `skill add <source> ${profileOptions} [--host <id|all>] [--dry-run]`,
+    description: 'Install a skill from a pack, local directory or GitHub',
+  },
+] as const
+
+export type Command = (typeof commands)[number]
+
+export function printHelp(command?: Command): void {
+  console.log(`Mivern Atlas ${version} — versioned agent guidance\n`)
+  if (command) {
+    console.log(`Usage: atlas ${command.usage}\n\n${command.description}`)
+    if (command.name === 'add')
+      console.log(
+        '\nExamples:\n  atlas add react@1.0.0\n  atlas add rails --path control-plane\n  atlas add team/review\n  atlas add ./packs/react/1.0.0.json',
+      )
+    if (command.name === 'scope')
+      console.log(
+        '\nScope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes. Removal preserves authored guidance and rule files.',
+      )
+    if (command.name === 'skill')
+      console.log(
+        '\nOptions: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to detected hosts. Run atlas hosts for supported IDs. Use --name for a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude',
+      )
+    return
+  }
+  console.log('Usage: atlas <command> [options]\n')
+  for (const item of commands)
+    console.log(`  ${item.usage.padEnd(17)} ${item.description}`)
+  console.log('\nOptions: -h, --help, -v, --version\nExample: atlas add react')
+}
+
+export function usageError(message: string, command?: Command): undefined {
+  console.error(
+    `atlas ${version}: ${message} Run atlas${command ? ` ${command.name}` : ''} --help for usage.`,
+  )
+  process.exitCode = 2
+}

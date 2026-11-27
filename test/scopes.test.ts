@@ -17,7 +17,7 @@ import { parseLockfile, serializeLockfile } from '../src/lock/index.ts'
 import { parseManifest } from '../src/manifest/index.ts'
 import { createProject, syncProject } from '../src/project/index.ts'
 
-const cli = join(import.meta.dir, '..', 'src', 'cli.ts')
+const cli = join(import.meta.dir, '../src/main.ts')
 const fixtures: string[] = []
 
 function fixture() {
