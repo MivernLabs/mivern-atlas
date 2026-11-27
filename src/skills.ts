@@ -10,7 +10,7 @@ import { conflictMessage, isPinned, manifestRoutes, planUpgrade } from "./upgrad
 import { createFile, fileIdentity, readBytes, readOptional, replaceFile, stat, UnsafeDestination, writePath } from "./files.ts";
 import { anchorBase, anchorPath, anchorRoute, displayPath, localRequest, samePlace, shellWord, type PathValue } from "./paths.ts";
 import { atlasDirectory, DestinationPlan, hostWritePath, planStateIgnore, validateAtlasState } from "./destinations.ts";
-import { allHosts, copilotHome, coverSkillDirs, detectHosts, ignoredHostHomes, legacyCodexSkillDirs, skillDirs, userHome } from "./host-targets.ts";
+import { allHosts, copilotHome, coverSkillDirs, detectHosts, legacyCodexSkillDirs, skillDirs, userHome } from "./host-targets.ts";
 
 import { hosts, type RegisteredHost } from "./hosts.ts";
 import { exchangeDirectories, renameDirectoryNoReplace } from "./directory-exchange.ts";
@@ -926,16 +926,16 @@ export async function installSkill(root: string, request: string, options: Optio
   const scope = scopeDirectory(root, options.scope, options.home);
   const ledger = new SkillState(scope, options.scope);
   if (options.dryRun) {
-    const { plan, warnings } = await prepareInstall(root, request, options, scope, ledger);
+    const { plan } = await prepareInstall(root, request, options, scope, ledger);
     const { recoveries, install } = plan();
-    return [...warnings, ...recoveries.map((entry) => recoveryMessage(entry, true)), install.summary,
+    return [...recoveries.map((entry) => recoveryMessage(entry, true)), install.summary,
       ...install.obsolete.map((copy) => obsoleteMessage(copy, true))].join("\n");
   }
   // Read atlas.json, check for a pending split and load the skill under the
   // manifest lock and then the skill lock, the order every writer uses, so an
   // upgrade cannot change a source between this read and the publish.
   return withManifestLock(scope, options.scope === "user", () => ledger.withWrite(async () => {
-    const { plan, home, name, sha256, warnings } = await prepareInstall(root, request, options, scope, ledger);
+    const { plan, home, name, sha256 } = await prepareInstall(root, request, options, scope, ledger);
     const { state, savedHosts, recoveries, install, chosen, selection } = plan();
     const ignore = planStateIgnore(scope.resolved, home !== undefined);
     const { pin, text } = ledger.encode(chosen, sha256, selection);
@@ -949,7 +949,7 @@ export async function installSkill(root: string, request: string, options: Optio
       pins: { ...state.pins, [name]: { ...pin, paths: install.paths } },
     });
     finishTransactions(scope, completed, recoveries.filter((entry) => entry.transaction.name === name));
-    return [...warnings, ...recovered, install.summary, ...obsolete].join("\n");
+    return [...recovered, install.summary, ...obsolete].join("\n");
   }));
 }
 
@@ -1013,7 +1013,6 @@ async function prepareInstall(root: string, request: string, options: Options, s
   const hosts = options.hosts === "all" ? allHosts : options.hosts ??
     (machineHosts ?? allHosts);
   if (hosts.length === 0) throw new Error("No user hosts detected. Run atlas hosts --scope user or select a host with --host.");
-  const warnings = home === undefined ? [] : ignoredHostHomes(home.written, options.home, hosts);
   const catalog = manifest?.sources && !request.startsWith(".") && !isAbsolute(request) &&
     !request.startsWith("https://") && Object.hasOwn(manifest.sources, request.split("/")[0]!);
   const sourceRoot = catalog ? home!.written : root;
@@ -1051,7 +1050,7 @@ async function prepareInstall(root: string, request: string, options: Options, s
     return { state, savedHosts, recoveries, install, chosen, selection };
   }
 
-  return { plan, home, name, sha256, warnings };
+  return { plan, home, name, sha256 };
 }
 
 // The same folder or catalog reached through another spelling is the same
@@ -1065,7 +1064,9 @@ async function recordedSpelling(state: ReturnType<SkillState["read"]>, options: 
   const previous = Object.hasOwn(state.selections, name) ? state.selections[name] : undefined;
   const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
   const locate = (route: string) => locateSource(root, scope, home !== undefined, route);
-  if (!previous || !pin || pin.source === skill.source || !sameSkillSource(pin.source, skill.source, locate)) return undefined;
+  if (!pin || pin.source === skill.source || !sameSkillSource(pin.source, skill.source, locate)) return undefined;
+  // A lock record left by a removed skill: the same folder may come back under any request.
+  if (!previous) return { recorded: pin.source, source: skill.source, selection: next };
   // A directory request and a catalog request lock different revision data, so
   // switching between them records the new request, as its lock expects.
   if (isLocalRequest(previous.request) !== isLocalRequest(next.request)) {
@@ -1097,37 +1098,32 @@ export function skillSourceUses(root: string, scope: SkillScope, home?: string) 
   return uses;
 }
 
-// atlas skill remove: drop a skill's selection and lock record and remove the
-// copies Atlas can show it installed and that have no local edits. It does not
-// read or write atlas.json, so a profile with a source conflict can use it.
+// atlas skill remove drops the skill from atlas.skills.json and runs the skill
+// part of sync under the same locks. The result is the same as deleting the
+// entry by hand and running atlas sync, which keeps the lock record, the install
+// records and the copies of a skill that is no longer selected. It says where
+// each copy was left. An interruption after the selection write leaves a state
+// the next sync or skill remove completes.
 export async function removeSkill(root: string, name: string, options: { scope: SkillScope; home?: string }) {
   const scope = scopeDirectory(root, options.scope, options.home);
   const ledger = new SkillState(scope, options.scope);
   return withManifestLock(scope, options.scope === "user", () => ledger.withWrite(async () => {
     const state = ledger.read();
     if (!Object.hasOwn(state.selections, name) && !Object.hasOwn(state.pins, name)) throw new Error(`Skill "${name}" is not selected.`);
-    const destinations = new DestinationPlan(scope);
-    if (planRecovery(scope, options.scope, destinations).some(({ transaction }) => transaction.name === name)) {
+    if (planRecovery(scope, options.scope, new DestinationPlan(scope)).some(({ transaction }) => transaction.name === name)) {
       throw new Error(`An interrupted install of skill "${name}" needs recovery. Run atlas sync, then remove the skill.`);
     }
+    if (Object.hasOwn(state.selections, name)) {
+      ledger.writeSelections(Object.fromEntries(Object.entries(state.selections).filter(([key]) => key !== name)));
+    }
+    const sync = await prepareSkillSync(root, options.scope, options.home);
+    const synced = sync.apply(sync.validate());
     const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined;
-    // Check every copy before deleting any, the way sync retires an obsolete copy.
-    // An edited or unverified copy is left in place and reported. A copy whose
-    // tree removal cannot read, such as one with a hard-linked file, stops the
-    // command before anything changes, as sync does.
-    const obsolete = (pin?.paths ?? []).flatMap((path) => {
-      const route = { ...path, ...decodeRoute(scope, options.scope, name, path) };
-      const retired = planRetirement({ root: scope, scope: options.scope, route, pin: copyPin(pin!, path), destinations, legacySource: pin!.source });
-      return retired ? [retired] : [];
+    const left = (pin?.paths ?? []).flatMap((path) => {
+      const { destination } = decodeRoute(scope, options.scope, name, path);
+      return stat(destination) ? [`Left the copy at ${destination}. Sync keeps copies of a skill that is no longer selected, so delete it yourself if you no longer need it.`] : [];
     });
-    for (const copy of obsolete) if (copy.removable && stat(copy.destination)) snapshot(copy.destination);
-    // Drop the records first, so they never describe a copy that is gone. Copies
-    // removal leaves behind are then the user's, like any unmanaged folder.
-    const selections = Object.fromEntries(Object.entries(state.selections).filter(([key]) => key !== name));
-    const pins = Object.fromEntries(Object.entries(state.pins).filter(([key]) => key !== name));
-    ledger.write({ ...state, selections, pins });
-    const messages = removeObsolete(scope, options.scope, { items: [], obsolete, legacySource: pin?.source });
-    return [`Removed skill ${name}.`, ...messages].join("\n");
+    return [`Removed ${name} from the skill selections.`, synced, ...left].filter(Boolean).join("\n");
   }));
 }
 

@@ -632,9 +632,13 @@ export class Project {
         const alias = generatedAlias(direct.path, (name) => Object.hasOwn(sources, name) && sources[name] !== direct.path);
         const twin = duplicateSource(manifest, alias, direct.path, direct.descriptor.name);
         if (twin !== undefined) {
-          const path = folder === undefined ? "" : ` --path ${shellWord(folder)}`;
+          // Point at the scope that holds the old selection, which may differ from this one.
+          const key = `${twin}/${direct.descriptor.name}`;
+          const where = Object.hasOwn(manifest.packs, key) ? undefined
+            : Object.entries(manifest.scopes ?? {}).find(([, { packs }]) => Object.hasOwn(packs, key))?.[0];
+          const path = where === undefined ? "" : ` --path ${shellWord(where)}`;
           duplicate = `Pack ${direct.descriptor.name} is now selected from both ${twin} and ${alias}, which name the same folder. ` +
-            `Run atlas remove ${twin}/${direct.descriptor.name}${path}${this.#scopeFlags} to keep only the new source.`;
+            `Run atlas remove ${key}${path}${this.#scopeFlags} to keep only the new source.`;
         }
         sources[alias] = direct.path;
         manifest = { ...manifest, sources };

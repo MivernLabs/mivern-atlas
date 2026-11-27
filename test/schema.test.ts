@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
 import { version } from "../package.json";
@@ -745,7 +745,8 @@ test("a write that meets a source conflict stops, explains it, and works once th
   expect(removed.stderr).toBe("");
   expect(removed.code).toBe(0);
   expect(read(join(state, "atlas.json"))).toBe(main.guidance);
-  expect(existsSync(join(real, ".agents/skills/notes-check"))).toBe(false);
+  // Like sync for a deselected skill, removal keeps the copy and says where.
+  expect(removed.stdout).toContain(`Left the copy at ${join(real, ".agents/skills/notes-check")}.`);
   expect(JSON.parse(read(join(state, "atlas.skills.json"))).skills).toEqual({});
   const update = run("update", ...scope);
   expect(update.stderr).toBe("");
@@ -840,47 +841,8 @@ function installedTwice() {
   return { project, run, files, copies: [join(project, ".agents/skills/review-check"), join(project, ".claude/skills/review-check")] };
 }
 
-test("skill remove stops before deleting anything when a copy has a hard-linked file, as sync does", () => {
-  const { project, run, files, copies } = installedTwice();
-  const before = files.map(read);
-  const linked = join(copies[1]!, "SKILL.md");
-  put(join(project, "other.md"), reviewSkill);
-  rmSync(linked);
-  linkSync(join(project, "other.md"), linked);
-  const removed = run("skill", "remove", "review-check");
-  expect(removed.code).toBe(1);
-  expect(removed.stderr).toContain(`Unexpected entry ${linked}`);
-  for (const copy of copies) expect(existsSync(join(copy, "SKILL.md"))).toBe(true);
-  expect(files.map(read)).toEqual(before);
-});
 
-test("skill remove keeps an edited copy, removes the others and drops every record", () => {
-  const { run, files, copies } = installedTwice();
-  writeFileSync(join(copies[1]!, "SKILL.md"), reviewSkill + "Edited.\n");
-  const removed = run("skill", "remove", "review-check");
-  expect(removed.stderr).toBe("");
-  expect(removed.code).toBe(0);
-  expect(removed.stdout).toContain(`Left obsolete skill copy at ${copies[1]} because it has local edits`);
-  expect(existsSync(copies[0]!)).toBe(false);
-  expect(read(join(copies[1]!, "SKILL.md"))).toContain("Edited.");
-  for (const file of files) expect(JSON.parse(read(file)).skills).toEqual({});
-  expect(run("sync").code).toBe(0);
-  expect(existsSync(copies[0]!)).toBe(false);
-});
 
-test("skill remove keeps an adopted copy", () => {
-  const project = directory("atlas-project-");
-  put(join(project, "review-check/SKILL.md"), reviewSkill);
-  put(join(project, ".claude/skills/review-check/SKILL.md"), reviewSkill);
-  const run = runner(project);
-  expect(run("init").code).toBe(0);
-  expect(run("skill", "add", "./review-check", "--host", "codex", "--host", "claude").stdout).toContain("adopt:");
-  const removed = run("skill", "remove", "review-check");
-  expect(removed.code).toBe(0);
-  expect(removed.stdout).toContain("because it was adopted");
-  expect(existsSync(join(project, ".agents/skills/review-check"))).toBe(false);
-  expect(read(join(project, ".claude/skills/review-check/SKILL.md"))).toBe(reviewSkill);
-});
 
 test("skill remove refuses while an interrupted install needs recovery, and names an unknown skill", () => {
   const { project, run } = installedTwice();
@@ -922,20 +884,138 @@ test("a local skill request on another Windows drive stays absolute", async () =
   expect(localRequest(".", win32)).toBe("./");
 });
 
-test("hosts and skill add warn about an ignored host home that cannot be resolved", () => {
+
+// The files under a root with their content, without skill caches and with
+// inode-based identities hidden, to compare two runs.
+function tree(root: string) {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir).sort()) {
+      const path = join(dir, name);
+      if (name === "skill-cache") continue;
+      const info = lstatSync(path);
+      if (info.isDirectory()) {
+        out.push(`${relative(root, path)}/ ${(info.mode & 0o777).toString(8)}`);
+        walk(path);
+      } else {
+        out.push(`${relative(root, path)} ${info.nlink} ${read(path)}`);
+      }
+    }
+  };
+  walk(root);
+  return out.join("\n").replace(/"identity": "[a-f0-9]{64}"/g, '"identity": "<id>"');
+}
+
+// review-check installed for Codex and Claude, then changed as `kind` says.
+function deselectFixture(scope: "project" | "user", kind: string) {
+  const base = directory("atlas-deselect-");
+  const work = join(base, "work");
+  const home = join(base, "home");
+  put(join(work, "review-check/SKILL.md"), reviewSkill);
+  mkdirSync(home);
+  const flags = scope === "user" ? ["--scope", "user", "--home", home] : [];
+  const root = scope === "user" ? home : work;
+  if (scope === "user") for (const folder of [".codex", ".claude"]) mkdirSync(join(home, folder));
+  const run = runner(work);
+  expect(run("init", ...flags).code).toBe(0);
+  if (kind === "hosts") writeFileSync(join(home, ".atlas/atlas.json"), JSON.stringify({ schema: 2, packs: {}, hosts: ["codex"] }));
+  if (kind === "adopted") put(join(root, ".claude/skills/review-check/SKILL.md"), reviewSkill);
+  expect(run("skill", "add", "./review-check", "--host", "codex", "--host", "claude", ...flags).code).toBe(0);
+  const claude = join(root, ".claude/skills/review-check");
+  if (kind === "edited") writeFileSync(join(claude, "SKILL.md"), reviewSkill + "Edited.\n");
+  if (kind === "hardlink") {
+    put(join(base, "other.md"), reviewSkill);
+    rmSync(join(claude, "SKILL.md"));
+    linkSync(join(base, "other.md"), join(claude, "SKILL.md"));
+  }
+  if (kind === "readonly") chmodSync(join(root, ".claude/skills"), 0o555);
+  const selections = scope === "user" ? join(home, ".atlas/atlas.skills.json") : join(work, "atlas.skills.json");
+  return { root, run, flags, selections, cleanup: () => chmodSync(join(root, ".claude/skills"), 0o755) };
+}
+
+const deselectCases = [
+  ...["clean", "edited", "adopted", "hardlink", "readonly"].map((kind) => ["project", kind] as const),
+  ...["clean", "edited", "adopted", "hardlink", "readonly", "hosts"].map((kind) => ["user", kind] as const),
+];
+
+// main (27b74bd) leaves the copies, the lock record and the install records of
+// a skill deleted from atlas.skills.json, in every case listed here.
+test.each(deselectCases)("skill remove in %s scope, %s case, matches deleting the selection and running sync", (scope, kind) => {
+  const byHand = deselectFixture(scope, kind);
+  const skills = JSON.parse(read(byHand.selections));
+  delete skills.skills["review-check"];
+  writeFileSync(byHand.selections, JSON.stringify(skills, null, 2) + "\n");
+  expect(byHand.run("sync", ...byHand.flags).code).toBe(0);
+  const removed = deselectFixture(scope, kind);
+  const result = removed.run("skill", "remove", "review-check", ...removed.flags);
+  try {
+    expect(result.stderr).toBe("");
+    expect(result.code).toBe(0);
+    expect(tree(removed.root)).toBe(tree(byHand.root));
+    for (const folder of [".agents", ".claude"]) {
+      expect(result.stdout).toContain(`Left the copy at ${join(removed.root, folder, "skills/review-check")}.`);
+    }
+  } finally {
+    byHand.cleanup();
+    removed.cleanup();
+  }
+});
+
+test("skill remove after an interruption past its selection write finishes the job", () => {
+  const fixture = deselectFixture("project", "clean");
+  // The selection write happened, then the process stopped before the sync step.
+  const skills = JSON.parse(read(fixture.selections));
+  delete skills.skills["review-check"];
+  writeFileSync(fixture.selections, JSON.stringify(skills, null, 2) + "\n");
+  const finished = fixture.run("skill", "remove", "review-check");
+  expect(finished.stderr).toBe("");
+  expect(finished.code).toBe(0);
+  const synced = deselectFixture("project", "clean");
+  const again = JSON.parse(read(synced.selections));
+  delete again.skills["review-check"];
+  writeFileSync(synced.selections, JSON.stringify(again, null, 2) + "\n");
+  expect(synced.run("sync").code).toBe(0);
+  expect(tree(fixture.root)).toBe(tree(synced.root));
+});
+
+test("hosts warns about an ignored host home that cannot be resolved, and skill add does not resolve unused ones", () => {
   const home = directory("atlas-home-");
   const outside = directory("atlas-outside-");
   const cwd = directory("atlas-cwd-");
   mkdirSync(join(home, ".codex"));
   put(join(cwd, "review-check/SKILL.md"), reviewSkill);
   symlinkSync(join(outside, "missing"), join(outside, "dangling"));
-  const run = runner(cwd, { CODEX_HOME: join(outside, "dangling") });
-  const warning = `Ignored CODEX_HOME ${join(outside, "dangling")} because it cannot be resolved and is outside the selected home.`;
-  const hosts = run("hosts", "--scope", "user", "--home", home, "--json");
+  const hosts = runner(cwd, { CODEX_HOME: join(outside, "dangling") })("hosts", "--scope", "user", "--home", home, "--json");
   expect(hosts.code).toBe(0);
-  expect(hosts.stderr).toContain(warning);
+  expect(hosts.stderr).toContain(`Ignored CODEX_HOME ${join(outside, "dangling")} because it cannot be resolved and is outside the selected home.`);
   expect(() => JSON.parse(hosts.stdout)).not.toThrow();
-  const added = run("skill", "add", "./review-check", "--host", "codex", "--scope", "user", "--home", home);
-  expect(added.code).toBe(0);
-  expect(added.stdout).toContain(warning);
+  // A profile for Claude only: skill add never looks at CODEX_HOME, even a looping one or one through a file.
+  put(join(home, ".atlas/atlas.json"), '{"schema":2,"packs":{},"hosts":["claude"]}');
+  symlinkSync("loop", join(home, "loop"));
+  put(join(home, "file"), "not a folder\n");
+  for (const value of [join(home, "loop"), join(home, "file/codex")]) {
+    const added = runner(cwd, { CODEX_HOME: value })("skill", "add", "./review-check", "--host", "codex", "--scope", "user", "--home", home);
+    expect(added.stderr).toBe("");
+    expect(added.code).toBe(0);
+  }
+});
+
+test("the duplicate source warning points at the scope of the old selection", () => {
+  const project = directory("atlas-project-");
+  put(join(project, "catalog/notes/1.0.0.json"), JSON.stringify({ schema: 1, name: "notes", version: "1.0.0", resources: [{ kind: "instructions", path: "rules.md" }] }));
+  put(join(project, "catalog/notes/rules.md"), "# Notes\n");
+  mkdirSync(join(project, "feature"));
+  const run = runner(project);
+  expect(run("init").code).toBe(0);
+  // An older generated name for the same route, selected in the feature scope.
+  expect(run("add", "./catalog/notes/1.0.0.json", "--path", "feature").code).toBe(0);
+  const manifest = JSON.parse(read(join(project, "atlas.json")));
+  const [current] = Object.keys(manifest.sources);
+  const old = "local-aaaaaaaaaaaa";
+  writeFileSync(join(project, "atlas.json"), JSON.stringify({ ...manifest, sources: { [old]: "catalog" },
+    scopes: { feature: { packs: { [`${old}/notes`]: manifest.scopes.feature.packs[`${current}/notes`] } } } }));
+  rmSync(join(project, "atlas.lock.json"));
+  const added = run("add", "./catalog/notes/1.0.0.json");
+  expect(added.stderr).toBe("");
+  expect(added.stdout).toContain(`Run atlas remove ${old}/notes --path feature to keep only the new source.`);
 });

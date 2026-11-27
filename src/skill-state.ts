@@ -227,6 +227,12 @@ export class SkillState {
     writeJson(lock, "skills", portable, this.#validatePaths);
   }
 
+  // Replace atlas.skills.json alone, in one atomic write.
+  writeSelections(selections: State["selections"]) {
+    this.#validatePaths();
+    writeJson(writePath(this.#root, this.#manifest, this.#scope === "user"), "skills", selections, this.#validatePaths);
+  }
+
   write(state: State) {
     this.#validatePaths();
     const manifest = writePath(this.#root, this.#manifest, this.#scope === "user");

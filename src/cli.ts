@@ -16,7 +16,7 @@ const commands = [
   { name: "update", usage: `update ${profileOptions}`, description: "Advance root and scoped pins to the latest available pack versions" },
   { name: "doctor", usage: `doctor ${profileOptions} [--json]`, description: "Check pins, guidance and size budgets across scopes, and skill duplicates" },
   { name: "hosts", usage: `hosts ${profileOptions} [--json]`, description: "List host detection, instruction paths and skill destinations" },
-  { name: "skill", usage: `skill add <source> ${profileOptions} [--host <id|all>] [--dry-run] | skill remove <name> ${profileOptions}`, description: "Install a skill from a pack, local directory or GitHub, or remove an installed skill" },
+  { name: "skill", usage: `skill add <source> ${profileOptions} [--host <id|all>] [--dry-run] | skill remove <name> ${profileOptions}`, description: "Install a skill from a pack, local directory or GitHub, or drop one from atlas.skills.json and sync skills" },
 ] as const;
 
 function printHelp(command?: (typeof commands)[number]) {
@@ -131,8 +131,15 @@ async function main() {
     case "hosts": {
       const hosts = listHosts(scope, values.home);
       // The same warning sync and doctor print, on stderr so --json stays valid.
+      // Listing hosts never fails because of it.
       if (scope === "user") {
-        for (const warning of ignoredHostHomes(userHome(values.home), values.home, hosts.filter(({ detected }) => detected).map(({ id }) => id))) console.error(warning);
+        let warnings: string[] = [];
+        try {
+          warnings = ignoredHostHomes(userHome(values.home), values.home, hosts.filter(({ detected }) => detected).map(({ id }) => id));
+        } catch {
+          // The listing above already resolved what it could.
+        }
+        for (const warning of warnings) console.error(warning);
       }
       if (values.json) console.log(JSON.stringify(hosts, null, 2));
       else for (const host of hosts) {
