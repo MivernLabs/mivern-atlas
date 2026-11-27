@@ -48,7 +48,7 @@ try {
   const rootGuidance = readFileSync(join(project, "AGENTS.md"), "utf8");
   assert.match(rootGuidance, /react@1\.0\.0/);
   assert.ok(rootGuidance.includes("Before editing files under `control-plane/`, read `control-plane/AGENTS.md`."));
-  assert.match(readFileSync(join(project, "control-plane", "AGENTS.md"), "utf8"), /<!-- pack: rails@1\.0\.0 -->/);
+  assert.match(readFileSync(join(project, "control-plane", "AGENTS.md"), "utf8"), /<!-- pack: rails@1\.1\.0 -->/);
   assert.equal(readFileSync(join(project, "control-plane", "CLAUDE.md"), "utf8"), "<!-- Atlas scope bridge -->\n@AGENTS.md\n");
   success("skill", "add", "react@1.0.0");
   for (const host of [".agents", ".claude", ".kiro"]) {
