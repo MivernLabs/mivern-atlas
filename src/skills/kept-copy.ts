@@ -14,11 +14,11 @@ export function deleteAdvice(
   scope: SkillScope,
   path: string,
 ): string {
-  const command = deleteCommand(path, {
+  const { command, note } = deleteCommand(path, {
     root: scope === 'project' ? root.resolved : dirname(path),
   })
 
-  return ` To delete it, run: ${command}`
+  return ` To delete it, run: ${command}${note ? `. ${note}` : ''}`
 }
 
 // Why Atlas keeps a copy that its install records do not show it created,
