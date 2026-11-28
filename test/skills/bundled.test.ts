@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
-const { test } = homesSupport
-const { fixture, run } = skillsSupport
+const { test, homeTest } = homesSupport
+const { fixture, homeFixture, run } = skillsSupport
 
 test('installs a pack skill while preserving the existing guidance pin', () => {
   const cwd = fixture()
@@ -83,3 +83,33 @@ test('installs each bundled worked example with its reference and source provena
     expect(JSON.stringify(lock)).toContain(`atlas:${pack}/skills/${name}`)
   }
 })
+
+homeTest(
+  'a personal bundled install inside a project reads the profile pin',
+  () => {
+    const cwd = fixture()
+    const home = homeFixture()
+    const scope = ['--scope', 'user', '--home', home]
+    expect(run(cwd, 'init').code).toBe(0)
+    expect(run(cwd, 'add', 'rails@1.0.0').code).toBe(0)
+    expect(run(cwd, 'init', ...scope).code).toBe(0)
+    expect(run(cwd, 'add', 'rails@1.1.0', ...scope).code).toBe(0)
+
+    expect(
+      run(cwd, 'skill', 'add', 'rails', '--host', 'codex', ...scope).code,
+    ).toBe(0)
+
+    expect(
+      JSON.parse(readFileSync(join(home, '.atlas/atlas.skills.json'), 'utf8'))
+        .skills['active-storage-uploads'].request,
+    ).toBe('rails@1.1.0')
+
+    expect(run(cwd, 'skill', 'add', 'rails', '--host', 'codex').code).toBe(0)
+
+    expect(
+      JSON.parse(readFileSync(join(cwd, 'atlas.skills.json'), 'utf8')).skills[
+        'active-storage-uploads'
+      ].request,
+    ).toBe('rails@1.0.0')
+  },
+)
