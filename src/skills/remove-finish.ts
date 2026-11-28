@@ -14,6 +14,7 @@ import { checkJournal, removeJournal } from './transactions.ts'
 import { matchesTree, remainingTree, removeTree } from './transaction-tree.ts'
 import { checkObsolete, matchingMarker } from './ownership.ts'
 import { deleteAdvice } from './kept-copy.ts'
+import { type Readers } from './readers.ts'
 import { marker } from './resources.ts'
 import { sourceFolder, locateSource } from './sources.ts'
 import {
@@ -36,7 +37,8 @@ export type RemovalStep =
 // fresh removal makes: Atlas keeps it when the skill's source folder now lies
 // inside it, when a host the skill is still selected for reads it, or when
 // it no longer matches the recorded pin. reading holds the physical folders
-// those hosts read. A copy whose deletion started can only be finished.
+// those hosts read. A copy whose deletion started is finished, unless such a
+// host now reads its folder, which stops recovery.
 export function removalStep(
   root: PathValue,
   scope: SkillScope,
@@ -72,9 +74,12 @@ export function removalStep(
     }
   }
 
+  const read = reading.has(physical(route.destination))
+
+  if (!whole && read) throw readWhileRemoved(root, scope, entry)
   if (!whole) return { action: 'finish' }
 
-  if (reading.has(physical(route.destination)))
+  if (read)
     return {
       action: 'keep',
       reason: 'other selected hosts read it',
@@ -92,14 +97,30 @@ export function removalStep(
   return { action: 'finish' }
 }
 
+// A removal deleted part of a copy, and a host the skill is still selected
+// for now reads the copy's folder, as after the user links one host's folder
+// to another's. Atlas neither deletes the rest nor puts a partial copy where
+// that host reads it.
+function readWhileRemoved(
+  root: PathValue,
+  scope: SkillScope,
+  { route, staging, transaction }: RemovalJournal,
+): Error {
+  return new Error(
+    `An interrupted removal deleted part of the skill copy at ${portablePath(route.destination)}, and a host that skill ${transaction.name} is still selected for now reads that folder. Atlas left the rest of the copy in ${portablePath(staging)}. Undo the link that points that host at the folder and rerun the command, or delete the rest of the copy and rerun the command.${deleteAdvice(root, scope, staging)}`,
+  )
+}
+
 // Finishes a journaled removal from any step it reached, or puts a copy that
 // recovery keeps back in place. planned is the step recovery planned to take.
+// readers gives the folders that hosts still selected for the skill read,
+// which Atlas reads again right before it deletes anything.
 export function applyRemoval(
   root: PathValue,
   scope: SkillScope,
   entry: RemovalJournal,
   options: {
-    reading: ReadonlySet<string>
+    readers: Readers
     planned?: RemovalStep
     afterRemove?: (file: string) => void
   },
@@ -110,7 +131,8 @@ export function applyRemoval(
   const { transaction, staging, route } = entry
   const tree = transaction.previous!
   const backup = join(staging, 'previous')
-  const step = removalStep(root, scope, entry, options.reading)
+  const reading = options.readers(transaction.name)
+  const step = removalStep(root, scope, entry, reading)
 
   if (options.planned && options.planned.action !== step.action)
     throw removalChanged(entry)

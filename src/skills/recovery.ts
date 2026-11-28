@@ -48,9 +48,8 @@ export type Recovery = Journal & {
   resume?: boolean
   // The command that deletes a folder recovery leaves, as a sentence.
   advice?: string
-  // For a removal, the physical folders that hosts still selected for the
-  // skill read.
-  reading?: ReadonlySet<string>
+  // For a removal, the folders that hosts still selected for each skill read.
+  readers?: Readers
   adopted?: boolean
   removal?: RemovalStep
 }
@@ -155,8 +154,8 @@ function removalRecovery(
   const backup = join(entry.staging, 'previous')
 
   return removal.action === 'keep' && stat(backup)
-    ? { ...entry, removal, reading, backup }
-    : { ...entry, removal, reading }
+    ? { ...entry, removal, readers, backup }
+    : { ...entry, removal, readers }
 }
 
 export function recoveryMessage(entry: Recovery, dryRun: boolean): string {
@@ -197,7 +196,7 @@ export function cleanTransaction(
 ): void {
   if (entry.transaction.removal) {
     applyRemoval(root, scope, entry, {
-      reading: entry.reading ?? new Set(),
+      readers: entry.readers ?? (() => new Set()),
       planned: entry.removal,
       afterRemove,
     })
