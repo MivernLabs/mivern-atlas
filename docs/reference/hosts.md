@@ -15,7 +15,7 @@ User paths are relative to the selected home unless an environment variable over
 | `cursor` | Cursor | `.agents/skills`, `.claude/skills` | Settings UI | `.agents/skills`, `.claude/skills` | `agent`, `cursor`, `.cursor` | [Instructions](https://cursor.com/docs/context/rules), [skills](https://cursor.com/docs/context/skills), [CLI](https://cursor.com/docs/cli/using) |
 | `copilot` | Copilot | `.agents/skills`, `.claude/skills` | `copilot-instructions.md` under `$COPILOT_HOME` (default `.copilot`) | `.agents/skills` | `copilot`, `.copilot`, configured `COPILOT_HOME` | [Instructions](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions), [skills](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) |
 | `zed` | Zed | `.agents/skills` | `.config/zed/AGENTS.md` | `.agents/skills` | `zed`, `.config/zed` | [Instructions](https://zed.dev/docs/ai/instructions), [skills](https://zed.dev/docs/ai/skills) |
-| `junie` | JetBrains Junie | `.agents/skills` | `.junie/AGENTS.md` | `.agents/skills` | `junie`, `.junie` | [Instructions](https://junie.jetbrains.com/docs/guidelines-and-memory.html), [skills](https://junie.jetbrains.com/docs/agent-skills.html), [subagents](https://junie.jetbrains.com/docs/junie-cli-subagents.html) |
+| `junie` | Junie | `.agents/skills` | `.junie/AGENTS.md` | `.agents/skills` | `junie`, `.junie` | [Instructions](https://junie.jetbrains.com/docs/guidelines-and-memory.html), [skills](https://junie.jetbrains.com/docs/agent-skills.html), [subagents](https://junie.jetbrains.com/docs/junie-cli-subagents.html) |
 | `devin` | Devin Desktop | `.agents/skills` | `.devin/global_rules.md` | `.agents/skills` | `devin`, `devin-desktop`, `windsurf`, `.devin`, `.codeium/windsurf` | [Instructions](https://docs.devin.ai/desktop/cascade/memories), [skills](https://docs.devin.ai/desktop/cascade/skills) |
 | `amp` | Amp | `.agents/skills`, `.claude/skills` | `.config/amp/AGENTS.md` | `.agents/skills`, `.claude/skills` | `amp`, `.config/amp` | [Instructions](https://ampcode.com/docs/customize/agents-md), [skills](https://ampcode.com/docs/customize/skills) |
 | `kiro` | Kiro | `.kiro/skills` | `.kiro/steering/AGENTS.md` | `.kiro/skills` | `.kiro` | [Instructions](https://kiro.dev/docs/steering), [skills](https://kiro.dev/docs/skills) |
@@ -32,7 +32,7 @@ For Gemini CLI project discovery, include `AGENTS.md` in Gemini's `context.fileN
 
 ## Personal instructions
 
-Codex uses a nonempty `AGENTS.override.md` in preference to `AGENTS.md`. For a selected Codex host, Atlas sets a missing top-level `project_doc_max_bytes = 65536` in `config.toml`. Existing values remain in place. Doctor reports values below 65,536 or invalid values. See [environment variables](https://docs.mivern.ai/reference/environment) for home overrides.
+Codex uses a nonempty `AGENTS.override.md` in preference to `AGENTS.md`. For a selected Codex host, Atlas sets a missing top-level `project_doc_max_bytes = 65536` in `config.toml`. Existing values remain in place. Doctor reports values below 65,536 or invalid values. See [environment variables](https://docs.mivern.ai/atlas/reference/environment) for home overrides.
 
 Atlas puts Gemini CLI's managed import in `.gemini/GEMINI.md` and renders shared instructions into `.gemini/AGENTS.md`. Antigravity reads the shared file directly. Keep your own Cline instructions in separate files beside `.cline/rules/atlas.md`.
 

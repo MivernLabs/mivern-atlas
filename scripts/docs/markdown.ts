@@ -1,4 +1,4 @@
-const site = 'https://docs.mivern.ai'
+export const site = 'https://docs.mivern.ai/atlas'
 
 export function pageLink(label: string, path: string): string {
   return `[${label}](${site}/${path})`

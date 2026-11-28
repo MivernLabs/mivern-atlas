@@ -15,4 +15,4 @@ The prefix on a sourced pack is the alias registered in `atlas.json`. Source ali
 
 A GitHub catalog's commit and a pack's version inside that commit are separate pins. Moving a branch or tag on GitHub leaves the registered commit unchanged. A warmed cache lets offline sync restore verified GitHub content. A local catalog must remain available at its configured route.
 
-See [local catalogs](https://docs.mivern.ai/guides/local-sources) or [GitHub catalogs](https://docs.mivern.ai/guides/github-sources) for setup.
+See [local catalogs](https://docs.mivern.ai/atlas/guides/local-sources) or [GitHub catalogs](https://docs.mivern.ai/atlas/guides/github-sources) for setup.

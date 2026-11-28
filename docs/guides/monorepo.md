@@ -14,7 +14,7 @@ atlas scope list
 atlas doctor
 ```
 
-Atlas records each selection under `scopes` in `atlas.json` and writes an independent pin into the lock. It creates `AGENTS.md` and a Claude bridge at each scoped directory. The root `AGENTS.md` links the scopes by path.
+Atlas records each selection under `scopes` in `atlas.json` and writes an independent pin into the lock. It creates `AGENTS.md` at each scoped directory. Atlas creates a scoped Claude bridge only if no supported Claude instruction file exists there. For an existing scoped `CLAUDE.md`, add `@AGENTS.md`. For an existing scoped `.claude/CLAUDE.md`, add `@../AGENTS.md`. The root `AGENTS.md` links the scopes by path.
 
 Add folder-specific instructions to `.atlas/scopes/apps/web/review.md`. Keep shared instructions under `.atlas/rules/`. Run `atlas sync` from the root to refresh every scope.
 
@@ -27,4 +27,4 @@ atlas scope remove apps/web
 atlas scope list
 ```
 
-Atlas removes its verified managed section and preserves authored text and rule files. It deletes an unchanged Atlas-created guidance file or Claude bridge only with a local creation record. A clone without that record keeps the files. Review the resulting diff before committing.
+Atlas preserves authored text and rule files. It deletes an unchanged Atlas-created guidance file or Claude bridge only with a matching local creation record. A clone without that record can keep the old managed section and bridge. Inspect both files and remove obsolete generated output after checking that it contains no authored content. Review the resulting diff before committing.

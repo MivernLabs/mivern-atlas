@@ -29,7 +29,7 @@ Save this descriptor as `team-packs/review/1.0.0.json`.
 }
 ```
 
-The pack name starts with a lowercase letter and uses lowercase letters, digits and hyphens. It must match its folder name. Use an exact stable version in the descriptor and filename. List at least one resource. Use unique paths relative to the pack folder with forward slashes. Atlas joins instruction Markdown files in descriptor order. Each skill resource names a folder. Omit that entry if you only want to share rules.
+The pack name starts with a lowercase letter and uses lowercase letters, digits and hyphens. It must match its folder name. Use an exact stable version in the descriptor and filename. List at least one resource. Use paths relative to the pack folder with forward slashes. Resource paths must be unique even when case is ignored. The descriptor and each resource accept only the fields shown. Instruction paths must end in `.md`. Atlas joins instruction files in descriptor order. Each skill resource names a folder. A pack can contain only skills or only instructions. Skill resources must be regular files or real directories. Atlas rejects symlinks. GitHub sources allow at most 1 MiB per file.
 
 In `1.0.0.md`, write a rule that applies in a specific situation. For example, tell the agent to use the repository's targeted test command before reporting a code change. Keep project-specific decisions in the consuming project's own rule files.
 
@@ -53,6 +53,6 @@ atlas skill add team/review@1.0.0 --host codex
 atlas doctor
 ```
 
-Check that the rule appears in `AGENTS.md` and the skill appears in `.agents/skills/review-checklist/`. Commit the pack files and the consuming project's [shared Atlas files](https://docs.mivern.ai/reference/files).
+Check that the rule appears in `AGENTS.md` and the skill appears in `.agents/skills/review-checklist/`. Commit the pack files and the consuming project's [shared Atlas files](https://docs.mivern.ai/atlas/reference/files).
 
-To publish a change, add a new descriptor and give changed resources new paths so earlier descriptors still read their original content. For example, use `1.1.0.md` for revised instructions. Keep any skill resources required by earlier descriptors available. Keep the version in the descriptor in step with its filename. Consumers can [update their pins](https://docs.mivern.ai/guides/update-packs) when ready.
+To publish a change, add a new descriptor and give changed resources new paths so earlier descriptors still read their original content. For example, use `1.1.0.md` for revised instructions. Keep any skill resources required by earlier descriptors available. Keep the version in the descriptor in step with its filename. Consumers can [update their pins](https://docs.mivern.ai/atlas/guides/update-packs) when ready.

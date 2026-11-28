@@ -1,15 +1,16 @@
 # Release Atlas
 
 1. Use a plain `X.Y.Z` version in the root `package.json`. Add a matching `## [X.Y.Z]` or `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`. Merge both changes into `main`.
-2. In GitHub Actions, open **Release**, select **Run workflow**, and choose `main`. A manual run runs CI, builds and smoke-tests all eight targets, and packs the nine npm tarballs. Check both installed CLI names, Alpine musl on x64 and arm64, the Windows skill update, and the prepared asset checksums. Confirm that the draft, npm publish and GitHub Release jobs are skipped.
-3. Tag the merged commit with `v<version>` and push the tag. The tagged commit must be an ancestor of `origin/main`. For example, after updating your local `main` and verifying its HEAD:
+2. Update the public docs for the release. Run `bun scripts/docs/generate.ts` and `bun run check`, then commit the generated pages with the docs updates before tagging. The docs site builds from the latest release tag.
+3. In GitHub Actions, open **Release**, select **Run workflow**, and choose `main`. A manual run runs CI, builds and smoke-tests all eight targets, and packs the nine npm tarballs. Check both installed CLI names, Alpine musl on x64 and arm64, the Windows skill update, and the prepared asset checksums. Confirm that the draft, npm publish and GitHub Release jobs are skipped.
+4. Tag the merged commit with `v<version>` and push the tag. The tagged commit must be an ancestor of `origin/main`. For example, after updating your local `main` and verifying its HEAD:
 
    ```sh
    git tag v0.2.0
    git push origin v0.2.0
    ```
 
-4. Watch the **Release** workflow. It saves the binaries, checksums, license and all nine npm tarballs on a draft GitHub Release. It checks each package version on GitHub Packages before publishing any package. It publishes the platform packages first, then `@mivernlabs/atlas`, then publishes the draft. The workflow checks the remote tag before each of these jobs makes changes.
+5. Watch the **Release** workflow. It saves the binaries, checksums, license and all nine npm tarballs on a draft GitHub Release. It checks each package version on GitHub Packages before publishing any package. It publishes the platform packages first, then `@mivernlabs/atlas`, then publishes the draft. The workflow checks the remote tag before each of these jobs makes changes.
 
 Use `bun run release:check` to compile your host binary, smoke-test it, and install and check both npm launcher names in a temporary prefix.
 

@@ -3,10 +3,12 @@ title: Skills
 description: Understand skill bundles, host routing, checksums and install ownership.
 ---
 
-A skill is a directory with `SKILL.md` and any supporting files. Atlas copies the bundle to directories read by selected hosts. It records the selection and pin separately from guidance. Atlas copies up to 512 files and 16 MiB per skill. It preserves local executable bits and installs GitHub Contents downloads as regular files without executable bits. Installation copies files without running them.
+A skill is a directory with `SKILL.md` and any supporting files. Atlas copies the bundle to directories read by selected hosts. It records the selection and pin separately from guidance. Atlas copies up to 512 files and 16 MiB per skill. GitHub sources allow at most 1 MiB per file. Use regular files and real folders. Atlas rejects symlinks. It preserves local executable bits and installs GitHub Contents downloads as regular files without executable bits. Installation copies files without running them.
 
-Atlas chooses the fewest eligible directories that cover the selected hosts. Project installs default to all supported hosts. Personal installs without explicit `--host` use the profile's host selection or host detection. See the [host matrix](https://docs.mivern.ai/reference/hosts).
+Atlas chooses the fewest eligible directories that cover the selected hosts. Project installs default to all supported hosts. Personal installs without explicit `--host` use the profile's host selection or host detection. See the [host matrix](https://docs.mivern.ai/atlas/reference/hosts).
 
-Atlas marks managed copies and records local ownership. It can adopt an identical copy and reports a conflict for a differing unmanaged copy or a modified managed copy. A fresh checkout can adopt an exact copy at a recorded route after verifying its marker and complete tree. When host targets change, Atlas keeps adopted copies and retires only copies it recorded creating that still match its records.
+Atlas marks managed copies and records local ownership. To adopt a copy means to record a matching existing installation without replacing its files. A fresh checkout can adopt a matching copy at a recorded install path after verifying its marker and complete tree. To retire a copy means to remove it when its destination is no longer needed. When targets change, Atlas retires only copies it recorded creating that still match its records. It keeps adopted copies.
 
-Use [the installation guide](https://docs.mivern.ai/guides/install-skills) to add or refresh a skill.
+Doctor checks for missing and duplicate copies. Run `atlas sync --dry-run` to catch edited managed instructions or resources and a moved skill lock. To resolve a local edit conflict, follow the [recovery steps](https://docs.mivern.ai/atlas/guides/recovery).
+
+Use [the installation guide](https://docs.mivern.ai/atlas/guides/install-skills) to add or refresh a skill.

@@ -9,35 +9,35 @@ These packs ship with Atlas. Choose a pack for the work it describes and add it 
 
 ## Engineering and workflow
 
-- [core](https://docs.mivern.ai/packs/core). Select this pack for engineering defaults in any language.
-- [agent-workflow](https://docs.mivern.ai/packs/agent-workflow). Select this pack for scoping, delegating, checking and handing off agent work.
-- [engineering-workflows](https://docs.mivern.ai/packs/engineering-workflows). Select this pack for task-matched engineering skills.
-- [git-hygiene](https://docs.mivern.ai/packs/git-hygiene). Select this pack at user or project scope for commit hygiene and deploying branch safeguards.
-- [docs-writing](https://docs.mivern.ai/packs/docs-writing). Select this pack for READMEs, project documents and code comments.
-- [portable-library](https://docs.mivern.ai/packs/portable-library). Select this pack for an SDK or library that supports several hosts or runtimes. The consuming application's layout packs do not apply inside the library.
+- [core](https://docs.mivern.ai/atlas/packs/core). Select this pack for engineering defaults in any language.
+- [agent-workflow](https://docs.mivern.ai/atlas/packs/agent-workflow). Select this pack for scoping, delegating, checking and handing off agent work.
+- [engineering-workflows](https://docs.mivern.ai/atlas/packs/engineering-workflows). Select this pack for task-matched engineering skills.
+- [git-hygiene](https://docs.mivern.ai/atlas/packs/git-hygiene). Select this pack at user or project scope for commit hygiene and deploying branch safeguards.
+- [docs-writing](https://docs.mivern.ai/atlas/packs/docs-writing). Select this pack for READMEs, project documents and code comments.
+- [portable-library](https://docs.mivern.ai/atlas/packs/portable-library). Select this pack for an SDK or library that supports several hosts or runtimes. The consuming application's layout packs do not apply inside the library.
 
 ## Languages
 
-- [python](https://docs.mivern.ai/packs/python). Select this pack for Python code using the project's pinned interpreter and tools.
-- [ruby-sorbet](https://docs.mivern.ai/packs/ruby-sorbet). Select this pack for projects that type Ruby end to end with Sorbet.
-- [rust](https://docs.mivern.ai/packs/rust). Select this pack for Rust code and add `rust-no-std` for freestanding targets.
-- [typescript](https://docs.mivern.ai/packs/typescript). Select this pack for TypeScript code using the project's runtime, module format and schema library.
+- [python](https://docs.mivern.ai/atlas/packs/python). Select this pack for Python code using the project's pinned interpreter and tools.
+- [ruby-sorbet](https://docs.mivern.ai/atlas/packs/ruby-sorbet). Select this pack for projects that type Ruby end to end with Sorbet.
+- [rust](https://docs.mivern.ai/atlas/packs/rust). Select this pack for Rust code and add `rust-no-std` for freestanding targets.
+- [typescript](https://docs.mivern.ai/atlas/packs/typescript). Select this pack for TypeScript code using the project's runtime, module format and schema library.
 
 ## Frameworks and stacks
 
-- [cloudflare-workers](https://docs.mivern.ai/packs/cloudflare-workers). Select this pack for Cloudflare Workers and libraries that support the Workers runtime.
-- [component-library](https://docs.mivern.ai/packs/component-library). Select this pack for published UI component libraries and the applications that consume them.
-- [design-system](https://docs.mivern.ai/packs/design-system). Select this pack, with `component-library`, for the repository or scope that builds a React Aria and Panda design system.
-- [fastapi](https://docs.mivern.ai/packs/fastapi). Select this pack, with `python`, for FastAPI services that separate routers from domain operations.
-- [graphql-api](https://docs.mivern.ai/packs/graphql-api). Select this pack for GraphQL or another typed API published to clients or SDKs.
-- [hono-services](https://docs.mivern.ai/packs/hono-services). Select this pack for Hono HTTP apps that separate route modules from application operations.
-- [ml-experiments](https://docs.mivern.ai/packs/ml-experiments). Select this pack for model training, evaluation and dataset work.
-- [rails](https://docs.mivern.ai/packs/rails). Select this pack for Rails applications.
-- [react](https://docs.mivern.ai/packs/react). Select this pack for React applications using the project's chosen query, form, component and styling libraries.
-- [zod](https://docs.mivern.ai/packs/zod). Select this opt-in pack for TypeScript projects that use Zod for runtime contracts.
+- [cloudflare-workers](https://docs.mivern.ai/atlas/packs/cloudflare-workers). Select this pack for Cloudflare Workers and libraries that support the Workers runtime.
+- [component-library](https://docs.mivern.ai/atlas/packs/component-library). Select this pack for published UI component libraries and the applications that consume them.
+- [design-system](https://docs.mivern.ai/atlas/packs/design-system). Select this pack, with `component-library`, for the repository or scope that builds a React Aria and Panda design system.
+- [fastapi](https://docs.mivern.ai/atlas/packs/fastapi). Select this pack, with `python`, for FastAPI services that separate routers from domain operations.
+- [graphql-api](https://docs.mivern.ai/atlas/packs/graphql-api). Select this pack for GraphQL or another typed API published to clients or SDKs.
+- [hono-services](https://docs.mivern.ai/atlas/packs/hono-services). Select this pack for Hono HTTP apps that separate route modules from application operations.
+- [ml-experiments](https://docs.mivern.ai/atlas/packs/ml-experiments). Select this pack for model training, evaluation and dataset work.
+- [rails](https://docs.mivern.ai/atlas/packs/rails). Select this pack for Rails applications.
+- [react](https://docs.mivern.ai/atlas/packs/react). Select this pack for React applications using the project's chosen query, form, component and styling libraries.
+- [zod](https://docs.mivern.ai/atlas/packs/zod). Select this opt-in pack for TypeScript projects that use Zod for runtime contracts.
 
 ## Layout and runtime alternatives
 
-- [react-type-based](https://docs.mivern.ai/packs/react-type-based). Select this pack when the React project organizes code by artifact type.
-- [rust-no-std](https://docs.mivern.ai/packs/rust-no-std). Select this pack with `rust` for kernels, firmware and other freestanding targets.
-- [typescript-classes](https://docs.mivern.ai/packs/typescript-classes). Select this opt-in pack for TypeScript projects that use classes for contract and stateful units.
+- [react-type-based](https://docs.mivern.ai/atlas/packs/react-type-based). Select this pack when the React project organizes code by artifact type.
+- [rust-no-std](https://docs.mivern.ai/atlas/packs/rust-no-std). Select this pack with `rust` for kernels, firmware and other freestanding targets.
+- [typescript-classes](https://docs.mivern.ai/atlas/packs/typescript-classes). Select this opt-in pack for TypeScript projects that use classes for contract and stateful units.

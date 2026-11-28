@@ -9,4 +9,4 @@ A project can declare scopes for existing subdirectories. The root contains shar
 
 User scope applies across projects. Its pins live in the personal profile and its generated output goes to host user directories. Atlas manages the project and personal pins independently. Hosts decide how to combine instructions from their user and project files.
 
-Use [scoped guidance in a monorepo](https://docs.mivern.ai/guides/monorepo) for stack-specific paths or [a personal profile](https://docs.mivern.ai/getting-started/personal-profile) for your preferences.
+Use [scoped guidance in a monorepo](https://docs.mivern.ai/atlas/guides/monorepo) for stack-specific paths or [a personal profile](https://docs.mivern.ai/atlas/getting-started/personal-profile) for your preferences.

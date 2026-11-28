@@ -36,14 +36,15 @@ const groups = {
 function packPagesFor(name: string, versions: string[]) {
   const pack = resolvePack(name)
   const markdown = pack.markdown.replaceAll('\r\n', '\n').trim()
-  const firstSection = /^(# .+)\n\n([^\n]+)\n\n/.exec(markdown)
+  const firstSection = /^(# .+)\n\n([^\n]+)(?:\n\n|$)/.exec(markdown)
 
-  if (!firstSection)
+  if (markdown && !firstSection) {
     throw new Error(`Expected a title and a short description in pack ${name}.`)
+  }
 
-  const title = firstSection[1]!.slice(2)
-  const description = firstSection[2]!
-  const rules = markdown.slice(firstSection[0].length)
+  const title = firstSection?.[1]?.slice(2) ?? name
+  const description = firstSection?.[2] ?? 'Install skills from this pack.'
+  const rules = firstSection ? markdown.slice(firstSection[0].length) : ''
 
   const earlier = versions
     .filter((version) => version !== pack.version)
@@ -55,21 +56,20 @@ function packPagesFor(name: string, versions: string[]) {
   )
 
   const body = [
-    description,
     `Latest version is \`${pack.version}\`.`,
     earlier.length
       ? `Earlier versions are ${earlier.join(', ')}.`
       : 'This is the first bundled version.',
-    'Select this pack from your project root.',
-    fence(`atlas add ${name}`, 'sh'),
-    ...(skills.length
-      ? ['Use the separate skill command below to install a bundled skill.']
+    ...(markdown
+      ? [
+          'Select this pack from your project root.',
+          fence(`atlas add ${name}`, 'sh'),
+        ]
       : []),
-    rules,
-    '## Bundled skills',
+    ...(rules ? [rules] : []),
     ...(skills.length
-      ? skills.map(skillSection)
-      : ['This pack contains rules.']),
+      ? ['## Bundled skills', ...skills.map(skillSection)]
+      : []),
   ].join('\n\n')
 
   return { description, content: page(title, description, body) }
@@ -95,21 +95,23 @@ function skillSection(skill: (typeof bundledSkills)[number]): string {
     typeof metadata.name !== 'string' ||
     typeof metadata.description !== 'string' ||
     !metadata.description.trim()
-  )
+  ) {
     throw new Error(
       `Expected skill name and description in ${skill.pack}/${skill.path}.`,
     )
+  }
 
-  const names = skill.files.map(({ path }) => `- \`${path}\``).join('\n')
-  const command = `atlas skill add ${skill.pack}@${skill.version} --name ${posix.basename(skill.path)}`
+  const command = `atlas skill add ${skill.pack}@${skill.version} --name ${posix.basename(skill.path)} --host codex`
 
   return [
     `### \`${metadata.name}\``,
     metadata.description.trim(),
     fence(command, 'sh'),
-    'Installed files',
-    names,
-    fence(text, 'markdown'),
+    ...skill.files.map(({ path, data }) => {
+      const content = Buffer.from(data, 'base64').toString('utf8')
+
+      return `#### \`${path}\`\n\n${fence(content, path.endsWith('.md') ? 'markdown' : 'text')}`
+    }),
   ].join('\n\n')
 }
 

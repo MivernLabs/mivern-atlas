@@ -8,7 +8,7 @@ Atlas reads `atlas.json` at the project root or `~/.atlas/atlas.json` for a pers
 ```json
 {
   "schema": 2,
-  "packs": { "core": "1.1.0" },
+  "packs": { "core": "1.2.0" },
   "sources": { "team": "./team-packs" },
   "scopes": {
     "apps/web": { "packs": { "react": "1.0.0" } }
@@ -22,7 +22,7 @@ Atlas reads `atlas.json` at the project root or `~/.atlas/atlas.json` for a pers
 | `packs` | Required object. Use `{}` for no root packs. Object order determines rendering order. |
 | `sources` | Optional object keyed by source alias. |
 | `scopes` | Optional project-only object keyed by normalized project-relative directory. Each entry contains only its own `packs` object. |
-| `hosts` | Optional array of [host IDs](https://docs.mivern.ai/reference/hosts) for personal profiles. Omit to detect hosts. An empty array selects none. |
+| `hosts` | Optional array of [host IDs](https://docs.mivern.ai/atlas/reference/hosts) for personal profiles. Omit to detect hosts. An empty array selects none. |
 
 A pack name or source alias starts with a lowercase letter and contains lowercase letters, digits or hyphens. A bundled pack uses its name as the key and an exact version string as the value. A sourced pack uses `alias/name` as the key and an object with `version` and `sha256` as the value. The checksum is 64 lowercase hexadecimal characters. Atlas writes the checksum when you select a sourced pack.
 

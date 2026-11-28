@@ -7,7 +7,17 @@ description: Interpret command status and use Atlas output in scripts.
 | --- | --- |
 | `0` | Success. Doctor warnings and informational entries also return success if no check failed. |
 | `1` | An operation failed or at least one diagnostic failed. |
-| `2` | Invalid arguments. |
+| `2` | The parser rejected the command, argument count, flag or flag combination. |
+
+Some argument errors occur after parser validation and exit with 1:
+
+- `remove` with a version-qualified pack, or `add` or `remove` with an invalid scope path.
+- `scope remove` with an invalid path or one that is not configured.
+- `source add` with an invalid alias, a GitHub URL without `--ref`, or an invalid GitHub catalog path.
+- `skill add` with missing or invalid direct GitHub options, or with GitHub options on a local or pack source.
+- `skill add` with an unknown or ambiguous skill resource name.
+
+Examples of exit code 2 include unknown commands or flags, missing operands, unsupported values for `--scope` and `--host`, and `--path` on personal pack selections. `--home` without `--scope user` also returns 2 except on `hosts`.
 
 Commands print status on stdout. Atlas writes argument and operational errors to stderr. Doctor prints its diagnostics on stdout even when it returns `1`.
 

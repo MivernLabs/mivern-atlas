@@ -5,6 +5,25 @@ description: Interpret doctor diagnostics and restore guidance, pins and install
 
 Run `atlas doctor` from the project root or `atlas doctor --scope user` for a personal profile. Read the path and message together. A failure produces exit code 1. Warnings and information can appear in a successful run.
 
+## Search by message
+
+The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
+
+| Message | What to do |
+| --- | --- |
+| `Select one skill with --name. Available:` | Pass `--name` with one of the listed skill folder names. |
+| `Source "<alias>" already exists in atlas.json.` | For a GitHub alias, edit its existing `ref` and run `atlas update`. See the [GitHub update steps](https://docs.mivern.ai/atlas/guides/update-packs). |
+| `No user hosts detected. Run atlas hosts --scope user or select a host with --host.` | Set the profile's `hosts` list or make the host detectable so personal sync can find it too. |
+| `"<path>" has local edits. Back it up before reinstalling.` | Back up and remove the installed copy, then sync. See [recovery](https://docs.mivern.ai/atlas/guides/recovery#an-edited-skill-copy). |
+| `The Atlas section in <path> was edited.` | Back up and remove the managed block after saving the intended edits in authored rules. Run sync. |
+| `Missing or stale lock for skill "<name>". Rerun atlas skill add with its pinned source.` | Restore the matching skill lock from Git or rerun the install with the pinned source. |
+| `Skill "<name>" is already declared from a different source.` | Follow [manual removal](https://docs.mivern.ai/atlas/guides/install-skills#remove-a-skill-or-change-its-source) before adding the new source. |
+| `For a GitHub skill, provide --ref and --path to its skill directory.` | Pass an HTTPS GitHub URL, a commit or ref and the path to the directory containing `SKILL.md`. |
+| `Pass --ref with a GitHub commit, tag or branch.` | Provide a ref when registering a GitHub catalog. |
+| `The skill directory is missing SKILL.md.` | Point at the skill directory itself. Use `./` for a relative local folder. |
+| `No verified cached copy of "<name>". Run atlas sync online first.` | Run sync without `--offline` and check your access to the pinned commit. For a skill, Atlas includes the word `skill` before the name. |
+| `Both atlas.json and .atlas/atlas.json exist. Reconcile the files and keep the selection in root atlas.json.` | Preserve the intended selections in root `atlas.json` before moving the legacy file out of the way. |
+
 ## Configuration and packs
 
 | Doctor reports | What to do |
@@ -12,7 +31,7 @@ Run `atlas doctor` from the project root or `atlas doctor --scope user` for a pe
 | Missing project state or manifest | Run `atlas init` from the project root. If you expected an existing project, check your working directory first. |
 | No personal guidance profile | Run `atlas init --scope user`. Use the same `--home` as the other profile commands if you tested in an alternate home. |
 | Both root and legacy manifests exist | Reconcile the selections and keep them in root `atlas.json`. If doctor reports only a legacy manifest, move it to the root before syncing. |
-| Invalid manifest, lock or skill file | Check the named file and schema. Restore a known good copy or correct the reported field. See [configuration](https://docs.mivern.ai/concepts/configuration). |
+| Invalid manifest, lock or skill file | Check the named file and schema. Restore a known good copy or correct the reported field. See [configuration](https://docs.mivern.ai/atlas/concepts/configuration). |
 | Lock is missing or stale | Run sync in the same scope to rebuild the guidance lock from verified selections. |
 | Unknown pack, unavailable version or missing local directory | Check the selected name, the source alias and its path. Restore the required version or use an Atlas build that includes the bundled pin. |
 | No verified cached copy | Run an online sync. Check that the GitHub commit and catalog path still exist and that your token can read them. |
@@ -20,7 +39,7 @@ Run `atlas doctor` from the project root or `atlas doctor --scope user` for a pe
 | The source resolves outside the personal profile | Move or copy the catalog into the profile if it should travel with a clone. Keep the same content for existing pins. |
 | The source reads guidance and skills from different folders | This is informational. Keep both paths available for any selections that use them. |
 | Two generated aliases name the same pack folder | Keep one selection and remove the redundant alias-qualified pack using the command shown. |
-| A scoped directory is missing, unsafe or duplicates the case of another path | Restore the directory or reconcile the manifest with the real path. Use [valid scope paths](https://docs.mivern.ai/guides/monorepo). |
+| A scoped directory is missing, unsafe or duplicates the case of another path | Restore the directory or reconcile the manifest with the real path. Use [valid scope paths](https://docs.mivern.ai/atlas/guides/monorepo). |
 | A pack appears at the root or ancestor and again in a child | Keep the selection at the narrowest level that serves all intended consumers. Remove the redundant selection from its scope. |
 
 ## Guidance and hosts
@@ -28,13 +47,13 @@ Run `atlas doctor` from the project root or `atlas doctor --scope user` for a pe
 | Doctor reports | What to do |
 | --- | --- |
 | Generated guidance is missing or stale | Run sync in the corresponding scope. Review changes to authored rule files and pins. |
-| Managed markers or checksum are invalid | Move edits into authored rules and restore the intact managed section. See [recovery](https://docs.mivern.ai/guides/recovery). |
+| Managed markers or checksum are invalid | Save edits in authored rules, then restore the intact managed section or remove the edited block before syncing. See [recovery](https://docs.mivern.ai/atlas/guides/recovery). |
 | Missing Claude import | Add `@AGENTS.md` to that level's `CLAUDE.md` or `@../AGENTS.md` to its `.claude/CLAUDE.md`. |
 | Old `.atlas/AGENTS.md` or a link to it | Run sync to migrate verified legacy guidance to root `AGENTS.md`. Remove the old link from authored guidance. |
 | Size warning for Antigravity or Codex | Reduce repeated or broad rules. Doctor warns over 24,000 bytes per project instruction file for Antigravity, and over 32,768 bytes per file or root-to-scope chain for Codex's default budget. |
 | Missing or small Codex budget | Run personal sync to set a missing `project_doc_max_bytes`. To change an existing value or fix an invalid one, edit the cited Codex config file. Atlas recommends at least 65,536 bytes. |
 | No personal guidance hosts selected | Check `atlas hosts --scope user` and the manifest's `hosts` field. Add an intended host or leave the profile with no outputs. |
-| A host is unsupported for user guidance | Check its [supported destinations](https://docs.mivern.ai/reference/hosts). Configure personal rules through the host if Atlas has no instruction target. |
+| A host is unsupported for user guidance | Check its [supported destinations](https://docs.mivern.ai/atlas/reference/hosts). Configure personal rules through the host if Atlas has no instruction target. |
 | A home override was ignored or could not be resolved | Check `CODEX_HOME` or `COPILOT_HOME`, its link target and the selected home. |
 | A state or destination path is unsafe | Check the named path for links, invalid file types or destinations outside the allowed root. Use a real `.atlas` directory and regular rule files. |
 
@@ -42,7 +61,7 @@ Run `atlas doctor` from the project root or `atlas doctor --scope user` for a pe
 
 | Doctor reports | What to do |
 | --- | --- |
-| Atlas has a guidance or skill write lock | Wait for the writer. If the process stopped, confirm that no writer remains, then follow [recovery](https://docs.mivern.ai/guides/recovery). |
+| Atlas has a guidance or skill write lock | Wait for the writer. If the process stopped, confirm that no writer remains, then follow [recovery](https://docs.mivern.ai/atlas/guides/recovery). |
 | A recorded skill install is missing | Run sync. If sync reports a missing or stale skill lock, repeat `atlas skill add` with the intended pinned source. |
 | A skill path was skipped | Compare its requested hosts with the current profile and host detection. Legacy paths outside the selected home are skipped. |
 | A transaction or staging directory needs review | Try sync for a recorded transaction. Preserve and inspect the files if Atlas cannot recover it or if the staging directory has no matching record. |

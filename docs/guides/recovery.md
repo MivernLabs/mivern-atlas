@@ -10,8 +10,16 @@ First check which scope the interrupted command used. Run project recovery from 
 3. Run `atlas sync` to reconcile the lock, guidance and skill copies with saved selections. Use an online sync if Atlas reports a missing GitHub cache.
 4. Run doctor again and inspect the changes before committing shared files.
 
-If Atlas reports an edited managed section, save your edits in an authored rule file. Restore the intact section from version control or a backup, preserving the file's authored text. Run sync again.
+## An edited managed section
+
+When Atlas reports `The Atlas section in <file> was edited.`, back up the file and save the intended edits under the appropriate authored rules directory. The error persists after moving edits into rules while the edited section remains. Remove the complete block from `<!-- atlas:begin ... -->` through `<!-- atlas:end -->`, leaving authored text outside the markers in place. Run `atlas sync` to rebuild the block. You can also restore the intact block from version control or a backup before syncing.
+
+## An edited skill copy
+
+When sync reports `"<path>" has local edits. Back it up before reinstalling.`, back up the entire installed directory to a location outside the host's skill directories. Delete the installed copy at the reported path. Run `atlas sync` to restore it from the saved lock. Run `atlas sync --dry-run` and `atlas doctor` again.
+
+## Interrupted skill publication
 
 Atlas can recover verified skill backups using `.atlas/skill-transactions/` records. If sync reports that a recorded transaction or staging directory needs manual review, preserve the record and staged or backed-up files while you compare them with the recorded destination. Doctor also reports orphan staging directories. A retry can recover a verified transaction but cannot infer ownership for an orphan.
 
-See [troubleshooting](https://docs.mivern.ai/troubleshooting) for the symptoms doctor reports.
+See [troubleshooting](https://docs.mivern.ai/atlas/troubleshooting) for the symptoms doctor reports.

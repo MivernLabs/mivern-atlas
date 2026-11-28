@@ -10,8 +10,8 @@ Atlas writes the guidance lock alongside the manifest. Commit it with the manife
   "schema": 1,
   "packs": {
     "core": {
-      "version": "1.1.0",
-      "sha256": "ecbb237a75a09602cccd98fe2359419205342f3f4b70bf1e9b34cd8dcd8ceb62",
+      "version": "1.2.0",
+      "sha256": "fccc961e9005b4ee559c750916d415b0eb2a331ab6b91916d4eafe4d1e348b68",
       "source": "atlas"
     }
   }
@@ -27,6 +27,6 @@ The lock has a required `schema` of `1` and a required root `packs` object. If a
 | `source` | `atlas` for bundled content, `path:<route>` for a local catalog, or `github:<owner>/<repo>:<path>` for a GitHub catalog. The final path may be empty. |
 | `commit` | Git commit for a GitHub entry. Atlas writes the resolved SHA. |
 
-This lock covers pack instructions. Rule files are inputs to the generated guidance checksum. Skills have [separate lock records](https://docs.mivern.ai/reference/skill-files).
+This lock covers pack instructions. Rule files are inputs to the generated guidance checksum. Skills have [separate lock records](https://docs.mivern.ai/atlas/reference/skill-files).
 
 If doctor reports that a valid lock is missing or stale, run `atlas sync` in the same scope. If it reports a checksum mismatch, restore the locked content or select an intentional new version. If the lock is malformed, restore a known good copy before syncing.

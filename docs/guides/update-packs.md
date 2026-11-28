@@ -17,10 +17,12 @@ Atlas validates current selections first and reports each pin whose version chan
 To move just one selected pack, add its exact version again. Use `--path <scope>` for a nested scope and `--scope user` for a personal profile. Use the name alone to remove a pin.
 
 ```sh
-atlas add core@1.1.0
+atlas add core@1.2.0
 atlas remove core
 ```
 
-For a GitHub catalog, `update` searches within the configured commit. To adopt a newer commit, register the same alias with the new ref first. The new catalog snapshot must still contain the unchanged old versions needed by your pins. Then run `atlas update`.
+For a GitHub catalog, `update` searches within the configured commit. To move to a newer commit, edit `sources.<alias>.ref` in `atlas.json`. Use the new full lowercase 40-character commit SHA. Keep the old commit reachable, for example under a tag, so older checkouts and existing locks can still fetch it. The new snapshot must also contain the unchanged old pack versions needed by your pins. Then run `atlas update` and `atlas doctor`.
 
-For installed skills, repeat [the skill install command](https://docs.mivern.ai/guides/install-skills) at the desired version or revision.
+Registering the same alias again fails with `Source "<alias>" already exists in atlas.json.`
+
+For installed skills, repeat [the skill install command](https://docs.mivern.ai/atlas/guides/install-skills) at the desired version or revision.

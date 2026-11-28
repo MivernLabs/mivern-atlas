@@ -3,30 +3,43 @@ title: Install and refresh skills
 description: Install a skill from a pack, a local directory or a GitHub repository and share its pin.
 ---
 
-From the project root, choose a skill from the [pack catalog](https://docs.mivern.ai/packs). Preview the copy routes, then install it for Codex and Claude Code.
+From the project root, choose a skill from the [pack catalog](https://docs.mivern.ai/atlas/packs). Preview the destination and install it for Codex.
 
 ```sh
-atlas skill add react@1.0.0 --host codex --host claude --dry-run
-atlas skill add react@1.0.0 --host codex --host claude
+atlas skill add react@1.0.0 --host codex --dry-run
+atlas skill add react@1.0.0 --host codex
 atlas doctor
 ```
 
-Repeat `--host` to select specific host IDs or use `--host all`. Project scope defaults to all supported hosts. For a pack with multiple skills, pass `--name <skill-folder>`. The same command accepts a sourced pack such as `team/review@1.0.0`. When you omit the version, Atlas uses the root pack pin from the applicable manifest if present. Otherwise it resolves the latest version.
+Repeat `--host` to select several host IDs or use `--host all`. Project scope defaults to all supported hosts. When a pack contains multiple skills, pass `--name <skill-folder>` to select one by folder name.
 
-To install a local skill directly, pass the folder containing `SKILL.md`. For example, use the skill created in the [pack authoring guide](https://docs.mivern.ai/guides/write-a-pack) in a separate project without that skill selection.
+You can pass a sourced pack such as `team/review@1.0.0`. Without an explicit version, Atlas reads the root pin in the project manifest for project installs. A personal install from inside the Atlas project root also reads that project's pin for bundled skills. From the selected home directory it reads the personal pin. For a personal catalog alias registered in the profile, Atlas reads that profile's pin. If there is no applicable pin, Atlas selects the latest available version. Specify `@version` whenever the version matters.
+
+For a local skill, start a relative path with `./` and point it at the folder containing `SKILL.md`. Run this example in a project with the folder from the [pack authoring guide](https://docs.mivern.ai/atlas/guides/write-a-pack) and no selection for that skill.
 
 ```sh
 atlas skill add ./team-packs/review/skills/review-checklist --host codex
 ```
 
-To install directly from GitHub, pass the HTTPS repository URL, a ref and the path to the skill directory. The example uses the private Atlas repository. Substitute a source you can read and follow the [GitHub authentication steps](https://docs.mivern.ai/guides/github-sources) if needed.
+For a direct GitHub skill, pass the HTTPS repository URL with both `--ref` and `--path`. The example uses the tag that matches your installed Atlas release. The Atlas repository is private. Substitute an accessible repository and ref, or follow the [GitHub authentication steps](https://docs.mivern.ai/atlas/guides/github-sources).
 
 ```sh
-atlas skill add https://github.com/MivernLabs/mivern-atlas --ref v0.2.0 --path packs/rails/skills/active-storage-uploads --host codex
+atlas_ref="v$(atlas --version)"
+atlas skill add https://github.com/MivernLabs/mivern-atlas --ref "$atlas_ref" --path packs/rails/skills/active-storage-uploads --host codex
 ```
 
-For a personal installation, add `--scope user`. Without explicit hosts, Atlas uses the personal profile's host array or detects hosts from the selected home and `PATH`. Use `--home <dir>` for an isolated profile. Explicit hosts may add destinations to an existing selection. Check the selected host's skill list in a fresh session.
+For a personal installation, add `--scope user`. With no `--host` option, Atlas uses the profile's `hosts` array when present and otherwise detects hosts from the selected home and `PATH`. When you install with explicit `--host` options, personal sync only restores those copies for hosts pinned in `hosts` or detected when the field is absent. Add the host to the profile's list or make it detectable before syncing. Use `--home <dir>` for an isolated profile.
 
-Repeat `atlas skill add` from the same source to refresh an Atlas-managed copy. For a bundled or catalog skill, specify the new pack version. For a direct GitHub skill, specify the new ref. For a local directory, keep the source path and rerun after changing its files.
+Repeat `atlas skill add` with the same source to refresh an Atlas-managed copy. For a bundled or catalog skill, specify the new pack version. For a direct GitHub skill, specify the new ref. For a local directory, keep the source path and rerun the command after changing its files.
 
-Commit `atlas.skills.json`, `atlas.skills.lock.json` and `.atlas/.gitignore` from a project install. In a fresh checkout, `atlas sync` restores the pinned skills with the guidance. Personal skills sync independently through `atlas sync --scope user`. Preserve old pack versions and GitHub revisions so pins still resolve.
+Commit `atlas.skills.json`, `atlas.skills.lock.json` and `.atlas/.gitignore` from a project install. Commit the installed copies under `.agents/skills/`, `.claude/skills/`, `.kiro/skills/` and any other host skill directories Atlas used, alongside `AGENTS.md` and the Claude bridge. In a fresh checkout, `atlas sync` restores missing copies from the skill pins. Personal skills sync independently through `atlas sync --scope user`.
+
+## Remove a skill or change its source
+
+`skill add` is the only skill subcommand. Remove the old install by hand before adding the same skill name from a different source.
+
+1. Back up the installed copies and configuration. Identify the skill by the `name` in its `SKILL.md`. Find its copies in the lock's `paths` list if present, the local install receipt and the applicable [host directories](https://docs.mivern.ai/atlas/reference/hosts).
+2. Remove that name's entry under `skills` in both `atlas.skills.json` and `atlas.skills.lock.json`. These files are at the project root for project skills and in `~/.atlas/` for personal skills. Keep both `skills` objects, even when empty.
+3. Remove the same name's entry under `skills` in the local `.atlas/skill-installs.json` if it exists. For a personal install this is `~/.atlas/skill-installs.json`. Leave the other entries and the cache in place.
+4. Delete each installed copy for the old selection, including its `.atlas-skill.json` marker if it has one. Keep the original source files.
+5. Run `atlas sync` and `atlas doctor`. Use `--scope user` and the same `--home` override for a personal installation. If changing sources, run `atlas skill add` with the new source after the checks pass.

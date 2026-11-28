@@ -3,25 +3,32 @@ title: Create a personal profile
 description: Write rules that follow you across projects and choose the hosts that receive them.
 ---
 
-Use a personal profile for preferences you want across projects, such as how you want agents to report test results. Atlas stores the profile in `~/.atlas/` and writes guidance in the selected hosts' user directories.
+Atlas stores the profile in `~/.atlas/`. Run `atlas hosts --scope user` to see which hosts Atlas detects. When the profile has no `hosts` field, `init --scope user` immediately writes guidance to every detected host with a supported user instruction file. For Codex, it can also set a missing `project_doc_max_bytes` in `~/.codex/config.toml`.
 
-```sh
-atlas hosts --scope user
-atlas init --scope user
+To limit those first writes, create `~/.atlas/atlas.json` before running init. For example, this manifest selects only Codex:
+
+```json
+{ "schema": 2, "packs": {}, "hosts": ["codex"] }
 ```
 
-Open `~/.atlas/rules/personal.md` and add a preference. The profile starts with no packs. Add `docs-writing` if you want its rules when working on documentation.
+See the [host matrix](https://docs.mivern.ai/atlas/reference/hosts) for IDs and destinations. Use an empty `hosts` array to set up a profile without writing to any host. When the field is absent, Atlas detects hosts again at each sync.
 
 ```sh
+atlas init --scope user
 atlas add docs-writing --scope user
+```
+
+The profile starts with no packs unless you already selected some. The second command adds the docs-writing pack and syncs the profile immediately.
+
+Open `~/.atlas/rules/personal.md` and add a preference. Preview the resulting change, then render it.
+
+```sh
 atlas sync --scope user --dry-run
 atlas sync --scope user
 atlas doctor --scope user
 ```
 
-When you omit `hosts` from `~/.atlas/atlas.json`, Atlas detects hosts on each sync. To choose targets yourself, add a `hosts` field at the top level. For example, `"hosts": ["codex", "claude"]` selects Codex and Claude Code. See the [host matrix](https://docs.mivern.ai/reference/hosts) for the files Atlas writes. Open a fresh session in a selected host to check the guidance.
-
-To try a profile in isolation, create a test home directory. Pass its path as `--home` on every user command.
+Open a fresh session in a selected host to check the guidance. To try the setup in isolation, create a test home and pass `--home` on every user command.
 
 ```sh
 mkdir -p ./atlas-test-home/.codex
@@ -29,4 +36,4 @@ atlas init --scope user --home ./atlas-test-home
 atlas doctor --scope user --home ./atlas-test-home
 ```
 
-You can [keep the profile in Git](https://docs.mivern.ai/guides/clone-profile) to restore it on another machine.
+You can [keep the profile in Git](https://docs.mivern.ai/atlas/guides/clone-profile) to restore it on another machine.

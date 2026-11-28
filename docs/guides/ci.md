@@ -1,22 +1,31 @@
 ---
 title: Check guidance in CI
-description: Fail a build when pins, generated instructions or recorded skills need attention.
+description: Check pins, generated instructions and installed skills on a runner.
 ---
 
-Install the Atlas release your project uses and run doctor from the checkout root. Keep the manifest, lock, generated guidance and any skill selection files in version control.
+Run both `atlas doctor` and `atlas sync --dry-run` from the checkout root. Doctor reports missing or duplicate copies. It can pass when an installed skill's `SKILL.md` or supporting file has local edits, or when someone moved the skill lock. Dry-run sync checks those cases. Inspect the preview for planned writes. A successful preview can still report changes.
 
-```sh
-atlas doctor --json
+Commit configuration, locks, generated guidance and the Claude bridge before running CI. Commit installed skill copies under `.agents/skills/`, `.claude/skills/`, `.kiro/skills/` and any other host skill directories Atlas used.
+
+## GitHub Actions example
+
+Add these steps after checkout on an Ubuntu runner with Node.js 22 or later. Set the repository variable `ATLAS_VERSION` to the exact Atlas release your project uses. Store a classic token with `read:packages` and access to the MivernLabs packages in the `ATLAS_PACKAGES_TOKEN` secret.
+
+```yaml
+- name: Install Atlas
+  env:
+    ATLAS_VERSION: ${{ vars.ATLAS_VERSION }}
+    NODE_AUTH_TOKEN: ${{ secrets.ATLAS_PACKAGES_TOKEN }}
+    NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/atlas.npmrc
+  run: |
+    printf '%s\n' '@mivernlabs:registry=https://npm.pkg.github.com' '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+    npm install -g "@mivernlabs/atlas@${ATLAS_VERSION:?Set the ATLAS_VERSION repository variable}"
+- name: Check Atlas
+  run: |
+    atlas doctor --json
+    atlas sync --dry-run
 ```
 
-Doctor writes a diagnostic array on stdout and exits with status 1 if any result fails. Warnings and information keep a successful exit status. A workflow can check the JSON `level` field for a stricter policy. See [exit codes](https://docs.mivern.ai/reference/exit-codes).
+Doctor writes a diagnostic array on stdout and exits with 1 when any result fails. Warnings and information keep a successful exit status. See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes).
 
-Doctor checks pinned GitHub guidance against verified cached content. If a clean runner has a cold cache or must restore copies of selected skills, run an online sync first. Provide read access for private sources and check for changes to tracked files before accepting doctor output.
-
-```sh
-atlas sync
-git diff --exit-code HEAD
-atlas doctor
-```
-
-The diff checks tracked paths. If your workflow requires generated files to be committed, also inspect `git status --short` for new files. Keep the direct doctor check for projects that can validate from checkout state.
+If GitHub sources need a warm cache on a clean runner, provide read access and run `atlas sync --dry-run` first, then `atlas sync` to populate it. Check that the real sync did not change tracked artifacts with `git diff --exit-code HEAD`. Use `git status --short` to inspect new files. Run doctor and dry-run sync after warming the cache.
