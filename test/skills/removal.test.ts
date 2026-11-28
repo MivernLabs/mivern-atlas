@@ -295,18 +295,33 @@ test('a later skill add finishes an interrupted removal of the same name', () =>
   expect(run(cwd, 'doctor').code).toBe(0)
 })
 
-test('an interrupted removal of a changed copy stays for manual review', () => {
+// The user edits the copy after skill remove saved the state and before it
+// moved the copy. Recovery keeps the copy with the command that deletes it,
+// and drops the journal and the empty staging folder.
+test('an interrupted removal keeps a copy the user changed before it moved', () => {
   const cwd = fixture()
   install(cwd, 'codex')
 
   interruptRemoval(cwd, 'afterWrite')
-  const changed = join(cwd, '.agents/skills/review-check/SKILL.md')
+  const folder = join(cwd, '.agents/skills/review-check')
+  const changed = join(folder, 'SKILL.md')
   writeFileSync(changed, instructions + '\nChanged after the journal.\n')
   const sync = run(cwd, 'sync')
-  expect(sync.code).toBe(1)
-  expect(sync.stderr).toContain('for manual recovery')
+  expect(sync.stderr).toBe('')
+  expect(sync.code).toBe(0)
+
+  expect(sync.stdout).toContain(
+    `Kept skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted. To delete it, run: rm -r ${folder}`,
+  )
+
   expect(readFileSync(changed, 'utf8')).toContain('Changed after the journal.')
-  expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toHaveLength(1)
+  expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
+
+  expect(
+    readdirSync(join(cwd, '.agents/skills')).filter((name) =>
+      name.startsWith('.atlas'),
+    ),
+  ).toEqual([])
 })
 
 // A project set up before removal journals moved to .atlas/skill-removals

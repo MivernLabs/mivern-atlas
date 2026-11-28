@@ -25,21 +25,31 @@ import {
 } from './remove-copy.ts'
 
 // What recovery does with a journaled removal. A journal without a staging
-// identity never moved the copy, so recovery only discards it.
+// identity never moved the copy, so recovery only discards it. leaves marks
+// a removal that deletes only its staged files and leaves the folder that
+// now sits at the copy's path. drop ends a journal whose staging folder is
+// gone, which leaves the copy's path as it is.
 export type RemovalStep =
   | { action: 'discard' }
-  | { action: 'finish' }
+  | { action: 'finish'; leaves?: true }
+  | { action: 'drop' }
   | { action: 'keep'; reason: string; unmark: boolean; advice?: string }
 
 // Decides how recovery ends a journaled removal that inspectRemoval
 // accepted. Skill remove journals a copy only after this machine's install
 // record and the pin showed that Atlas created it, and the journal records
-// the folder's tree with its identity. A copy still whole gets the checks a
-// fresh removal makes: Atlas keeps it when the skill's source folder now lies
-// inside it, when a host the skill is still selected for reads it, or when
-// it no longer matches the recorded pin. reading holds the physical folders
-// those hosts read. A copy whose deletion started is finished, unless such a
-// host now reads its folder, which stops recovery.
+// the folder's tree with its identity.
+//
+// A copy Atlas has not moved yet gets the checks a fresh removal makes:
+// Atlas keeps it when the skill's source folder lies inside it, when a host
+// the skill is still selected for reads it, when the user changed it after
+// the interruption, or when it no longer matches the recorded pin. reading
+// holds the physical folders those hosts read.
+//
+// Once Atlas moved the copy into its staging folder, the staged files are
+// Atlas's own. Recovery deletes them whatever happened between commands and
+// leaves whatever now sits at the copy's path. It moves a whole staged copy
+// back only when that path is free and a check above keeps the copy.
 export function removalStep(
   root: PathValue,
   scope: SkillScope,
@@ -50,10 +60,19 @@ export function removalStep(
 
   if (transaction.identity === undefined) return { action: 'discard' }
 
+  const present = stat(route.destination) !== undefined
+
+  if (!stat(staging)) return present ? { action: 'drop' } : { action: 'finish' }
+
   const backup = join(staging, 'previous')
-  const place = stat(backup) ? backup : route.destination
+  const moved = stat(backup) !== undefined
+  const place = moved ? backup : route.destination
 
   if (!stat(place)) return { action: 'finish' }
+
+  // Atlas moved the copy away, so a folder at its path now came from the
+  // user, a host change or another Atlas version. Atlas leaves it.
+  if (moved && present) return { action: 'finish', leaves: true }
 
   const user = scope === 'user'
   const home = user ? root : undefined
@@ -61,30 +80,34 @@ export function removalStep(
   const whole = matchesTree(place, transaction.previous)
   const physical = (path: string) => tryPhysicalPath(path) ?? path
 
+  if (moved && !whole) return { action: 'finish' }
+
   const source = sourceFolder(ownership.source, (path) =>
     locateSource(root.written, root, user, path),
   )
 
-  if (source !== undefined && inside(physical(place), physical(source))) {
-    if (!whole) throw removalChanged(entry)
-
+  if (source !== undefined && inside(physical(place), physical(source)))
     return {
       action: 'keep',
       reason: "it is the skill's source folder",
       unmark: matchingMarker(place, ownership, home, ownership),
     }
-  }
 
-  const read = reading.has(physical(route.destination))
-
-  if (!whole && read) throw readWhileRemoved(root, scope, entry)
-  if (!whole) return { action: 'finish' }
-
-  if (read)
+  if (reading.has(physical(route.destination)))
     return {
       action: 'keep',
       reason: 'other selected hosts read it',
       unmark: false,
+    }
+
+  const advice = deleteAdvice(root, scope, route.destination)
+
+  if (!whole)
+    return {
+      action: 'keep',
+      reason: 'it changed after the removal was interrupted',
+      unmark: false,
+      advice,
     }
 
   if (!checkObsolete(place, ownership, home, ownership))
@@ -92,24 +115,10 @@ export function removalStep(
       action: 'keep',
       reason: 'Atlas could not verify its ownership',
       unmark: false,
-      advice: deleteAdvice(root, scope, route.destination),
+      advice,
     }
 
   return { action: 'finish' }
-}
-
-// A removal deleted part of a copy, and a host the skill is still selected
-// for now reads the copy's folder, as after the user links one host's folder
-// to another's or selects the host again. Atlas neither deletes the rest nor
-// puts a partial copy where that host reads it.
-function readWhileRemoved(
-  root: PathValue,
-  scope: SkillScope,
-  { route, staging, transaction }: RemovalJournal,
-): Error {
-  return new Error(
-    `An interrupted removal deleted part of the skill copy at ${portablePath(route.destination)}, and a host that skill ${transaction.name} is still selected for now reads that folder. Atlas left the rest of the copy in ${portablePath(staging)}. Delete it, or stop that host from reading the folder, then rerun the command.${deleteAdvice(root, scope, staging)}`,
-  )
 }
 
 // Finishes a journaled removal from any step it reached, or puts a copy that
@@ -155,7 +164,15 @@ export function applyRemoval(
     return step
   }
 
-  if (stat(route.destination)) {
+  if (step.action === 'drop') {
+    removeJournal(root, entry)
+
+    return step
+  }
+
+  // A copy that recovery deletes and Atlas has not moved yet goes into the
+  // staging folder first. Once the copy moved, anything at its path stays.
+  if (!step.leaves && !stat(backup) && stat(route.destination)) {
     checkSkillRoute(root, scope, route)
     renameDirectoryNoReplace(route.destination, backup)
   }
@@ -223,7 +240,14 @@ export function removalMessage(
     return `${kept}${unmarked}${step.advice ?? ''}`
   }
 
-  return `${dryRun ? 'Would finish' : 'Finished'} interrupted removal of skill copy at ${copy}.`
+  if (step.action === 'drop')
+    return `${dryRun ? 'Would drop' : 'Dropped'} the record of an interrupted removal of skill copy at ${copy} because its staging folder is gone. ${dryRun ? 'Would leave' : 'Left'} the folder at that path as it is.`
+
+  const finished = `${dryRun ? 'Would finish' : 'Finished'} interrupted removal of skill copy at ${copy}.`
+
+  return step.leaves
+    ? `${finished} ${dryRun ? 'Would leave' : 'Left'} the folder that now sits at that path as it is.`
+    : finished
 }
 
 // What recovery says when it drops a journal without a staging identity.

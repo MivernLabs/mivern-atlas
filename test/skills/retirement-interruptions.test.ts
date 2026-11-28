@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  cpSync,
   existsSync,
   readdirSync,
   readFileSync,
@@ -8,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { fileIdentity } from '../../src/files/index.ts'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
@@ -17,6 +19,14 @@ const { fixture, localSkill, run, selectProjectHosts, instructions } =
 
 const skillsModule = fileURLToPath(
   new URL('../../src/skills/index.ts', import.meta.url),
+)
+
+const removalModule = fileURLToPath(
+  new URL('../../src/skills/remove-copy.ts', import.meta.url),
+)
+
+const filesModule = fileURLToPath(
+  new URL('../../src/files/index.ts', import.meta.url),
 )
 
 function success(cwd: string, ...args: string[]) {
@@ -47,10 +57,54 @@ await sync.withWrite(async () => sync.apply(sync.validate(), { afterRemove: () =
   rmSync(join(cwd, '.atlas/.skill-write-lock'), { recursive: true })
 }
 
-function staging(cwd: string) {
-  return readdirSync(join(cwd, '.agents/skills')).filter((name) =>
+// Runs the skills part of sync up to the removal journal of the first copy
+// it retires and exits before Atlas moves that copy, as a crash would.
+function journalRetirement(cwd: string) {
+  const child = Bun.spawnSync(
+    [
+      process.execPath,
+      '-e',
+      `import { prepareSkillSync } from ${JSON.stringify(skillsModule)};
+import { journalRemoval } from ${JSON.stringify(removalModule)};
+import { pathValue } from ${JSON.stringify(filesModule)};
+const sync = await prepareSkillSync(process.cwd(), "project");
+await sync.withWrite(async () => {
+  const { plan } = sync.validate().copies[0];
+  const copy = plan.obsolete[0];
+  const { source, revision, sha256 } = copy.pin;
+  journalRemoval({ root: pathValue(process.cwd()), scope: "project", name: copy.name, route: copy, ownership: { source, revision, sha256, legacySource: plan.legacySource, catalogRoot: plan.catalogRoot }, owned: () => true });
+  process.exit(75);
+});`,
+    ],
+    { cwd },
+  )
+
+  expect(child.stderr.toString()).toBe('')
+  expect(child.exitCode).toBe(75)
+  rmSync(join(cwd, '.atlas/.skill-write-lock'), { recursive: true })
+}
+
+function staging(cwd: string, dir = '.agents/skills') {
+  return readdirSync(join(cwd, dir)).filter((name) =>
     name.startsWith('.atlas-staging-'),
   )
+}
+
+function removals(cwd: string) {
+  return readdirSync(join(cwd, '.atlas/skill-removals'))
+}
+
+// Installs a codex copy with a few files, then selects claude instead, so
+// the next sync retires the codex copy.
+function retiring(cwd: string) {
+  const source = localSkill(cwd)
+  for (const name of ['a.md', 'b.md', 'c.md'])
+    writeFileSync(join(source, name), `${name}\n`)
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  selectProjectHosts(cwd, ['claude'])
+
+  return join(cwd, '.agents/skills/review-check')
 }
 
 // A host change retires the codex copy. A kill partway through leaves part
@@ -98,4 +152,101 @@ test('sync retires a copy through a removal journal it then drops', () => {
   expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
   expect(staging(cwd)).toEqual([])
   expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(false)
+})
+
+// The user edits or adds a file in the copy after Atlas journaled its
+// retirement and before it moved anything. Recovery keeps the copy with the
+// command that deletes it and drops the journal and the empty staging folder.
+test.each([
+  ['edits a file', 'a.md'],
+  ['adds a file', 'notes.md'],
+])(
+  'sync keeps a copy whose user %s before an interrupted retirement moved it',
+  (_, file) => {
+    const cwd = fixture()
+    const folder = retiring(cwd)
+    journalRetirement(cwd)
+    expect(removals(cwd)).toHaveLength(1)
+    expect(staging(cwd)).toHaveLength(1)
+    writeFileSync(join(folder, file), 'Mine.\n')
+    const identity = fileIdentity(folder)
+
+    expect(success(cwd, 'sync', '--dry-run')).toContain(
+      `Would keep skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted. To delete it, run: rm -r ${folder}`,
+    )
+
+    const sync = success(cwd, 'sync')
+
+    expect(sync).toContain(
+      `Kept skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted. To delete it, run: rm -r ${folder}`,
+    )
+
+    expect(readFileSync(join(folder, file), 'utf8')).toBe('Mine.\n')
+    expect(fileIdentity(folder)).toBe(identity)
+    expect(removals(cwd)).toEqual([])
+    expect(staging(cwd)).toEqual([])
+    expect(run(cwd, 'sync').code).toBe(0)
+    expect(run(cwd, 'doctor').stdout).not.toContain('skill-removals')
+  },
+)
+
+// OpenCode reads .claude/skills, but sync installs its copy in .agents/skills
+// once Claude goes. Recovery follows the same rule as the retirement.
+test('sync finishes an interrupted retirement of a copy OpenCode also reads', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  success(cwd, 'init')
+
+  success(
+    cwd,
+    'skill',
+    'add',
+    './review-check',
+    '--host',
+    'claude',
+    '--host',
+    'opencode',
+  )
+
+  success(cwd, 'skill', 'remove', 'review-check', '--host', 'claude')
+  const folder = join(cwd, '.claude/skills/review-check')
+  expect(existsSync(folder)).toBe(true)
+  journalRetirement(cwd)
+
+  const sync = success(cwd, 'sync')
+
+  expect(sync).toContain(
+    `Finished interrupted removal of skill copy at ${folder}.`,
+  )
+
+  expect(sync).not.toContain('Kept skill copy')
+  expect(existsSync(folder)).toBe(false)
+  expect(staging(cwd, '.claude/skills')).toEqual([])
+  expect(removals(cwd)).toEqual([])
+
+  expect(
+    readFileSync(join(cwd, '.agents/skills/review-check/SKILL.md'), 'utf8'),
+  ).toBe(instructions)
+
+  expect(run(cwd, 'doctor').code).toBe(0)
+})
+
+// A retirement stopped after its first deletion. The user then selects codex
+// again and Atlas 0.2.0, which does not read removal journals, installs a new
+// copy at the old path. Recovery deletes only its staged files and leaves the
+// new copy alone.
+test('sync finishes a partly deleted retirement and leaves a new copy at its old path', () => {
+  const cwd = fixture()
+  const folder = retiring(cwd)
+  interruptRetirement(cwd, 1)
+  selectProjectHosts(cwd, ['claude', 'codex'])
+  cpSync(join(cwd, 'review-check'), folder, { recursive: true })
+  const identity = fileIdentity(folder)
+  const sync = success(cwd, 'sync')
+  expect(sync).toContain(`Finished interrupted removal of skill copy at ${folder}.`)
+  expect(fileIdentity(folder)).toBe(identity)
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
+  expect(staging(cwd)).toEqual([])
+  expect(removals(cwd)).toEqual([])
+  expect(run(cwd, 'sync').code).toBe(0)
 })
