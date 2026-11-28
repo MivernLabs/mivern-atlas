@@ -32,13 +32,8 @@ import { moveInPlace } from './update-in-place.ts'
 import { removeUnfinished } from './unfinished-staging.ts'
 import { type Readers } from './readers.ts'
 import { deleteAdvice } from './kept-copy.ts'
-import {
-  type RemovalStep,
-  applyRemoval,
-  removalMessage,
-  removalStep,
-  discardMessage,
-} from './remove-finish.ts'
+import { type RemovalStep, applyRemoval, removalStep } from './remove-finish.ts'
+import { removalMessage, discardMessage } from './remove-messages.ts'
 import { emptyFolder } from './remove-copy.ts'
 
 export type Recovery = Journal & {

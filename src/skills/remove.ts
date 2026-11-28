@@ -18,7 +18,8 @@ import {
 import { removeJournal } from './transactions.ts'
 import { marker } from './resources.ts'
 import { type RemovalJournal, journalRemoval } from './remove-copy.ts'
-import { applyRemoval, removalMessage } from './remove-finish.ts'
+import { applyRemoval } from './remove-finish.ts'
+import { removalMessage } from './remove-messages.ts'
 import { withManifestLock } from './install.ts'
 import {
   type RemoveOptions,
