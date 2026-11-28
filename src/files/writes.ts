@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   closeSync,
   fsyncSync,
@@ -24,19 +23,10 @@ import {
   physicalPath,
   type PathValue,
 } from './paths.ts'
+import { fileIdentity } from './file-identity.ts'
 
 export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false })
-}
-
-export function fileIdentity(path: string): string | undefined {
-  const info = stat(path)
-
-  return info
-    ? createHash('sha256')
-        .update(`${info.dev}:${info.ino}:${info.birthtimeMs}`)
-        .digest('hex')
-    : undefined
 }
 
 export function readBytes(path: string): Buffer | undefined {

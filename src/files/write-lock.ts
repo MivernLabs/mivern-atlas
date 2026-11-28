@@ -1,7 +1,8 @@
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { linkSync, readdirSync, rmSync } from 'node:fs'
-import { stat, fileIdentity, readBytes } from './writes.ts'
+import { stat, readBytes } from './writes.ts'
+import { fileIdentity } from './file-identity.ts'
 import {
   DestinationExists,
   renameDirectoryNoReplace,
