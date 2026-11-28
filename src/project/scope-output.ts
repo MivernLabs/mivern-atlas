@@ -1,6 +1,8 @@
 import { join, relative } from 'node:path'
-import { readdirSync, readFileSync } from 'node:fs'
-import { portablePath, stat } from '../files/index.ts'
+import { type Dirent, readdirSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { portablePath, stat, isUnresolvable } from '../files/index.ts'
+import { validateScopePath, reservedScopeFolders } from '../manifest/index.ts'
 import { type ProjectContext, label } from './context.ts'
 
 // The opening of a section Atlas rendered for a scope folder.
@@ -42,38 +44,111 @@ export function scopedSection(
   return rendered?.[2] === folder ? label(context, path) : undefined
 }
 
-// Folders below the project root whose AGENTS.md holds a scoped section. The
-// walk reads each folder once and skips dot folders, node_modules, links and
-// nested Atlas projects, which keep their own atlas.json.
+// Folders below the project root whose AGENTS.md holds a scoped section for
+// that folder, sorted by folder. An unreadable or vanishing folder or file is
+// skipped, so the search never fails.
 export function findScopedSections(
   context: ProjectContext,
 ): { folder: string; file: string }[] {
   const found: { folder: string; file: string }[] = []
-  const pending = [context.root]
 
-  for (let directory = pending.pop(); directory; directory = pending.pop()) {
-    const entries = readdirSync(directory, { withFileTypes: true })
-    const names = new Set(entries.map(({ name }) => name))
-    const nested = directory !== context.root
+  for (const folder of gitCandidates(context.root) ??
+    walkCandidates(context.root)) {
+    try {
+      validateScopePath(folder)
+    } catch {
+      continue
+    }
 
-    if (nested && names.has('atlas.json')) continue
+    let file: string | undefined
 
-    const folder = portablePath(relative(context.root, directory))
+    try {
+      file = scopedSection(context, folder)
+    } catch (error) {
+      if (isUnresolvable(error)) continue
 
-    const file =
-      nested && names.has('AGENTS.md') && scopedSection(context, folder)
+      throw error
+    }
 
     if (file) found.push({ folder, file })
+  }
+
+  return found.sort((a, b) => (a.folder < b.folder ? -1 : 1))
+}
+
+// Git lists tracked and untracked files without entering ignored folders such
+// as build output. The command runs without a shell and returns NUL-separated
+// paths relative to the project root. It returns undefined when git is
+// missing, the project is not in a work tree, or the project root itself is
+// ignored, so the caller walks the tree instead.
+function gitCandidates(root: string): string[] | undefined {
+  const result = spawnSync(
+    'git',
+    [
+      '--glob-pathspecs',
+      'ls-files',
+      '-co',
+      '--exclude-standard',
+      '-z',
+      '--',
+      '**/AGENTS.md',
+      'atlas.json',
+    ],
+    {
+      cwd: root,
+      shell: false,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      // Node's default 1 MiB holds about 30,000 AGENTS.md paths. A larger
+      // list fails and the walk runs instead.
+      maxBuffer: 64 * 1024 * 1024,
+      windowsHide: true,
+    },
+  )
+
+  if (result.error || result.status !== 0) return undefined
+
+  const paths = result.stdout.toString('utf8').split('\0').filter(Boolean)
+
+  if (!paths.includes('atlas.json') && stat(join(root, 'atlas.json')))
+    return undefined
+
+  return paths
+    .filter((path) => path !== 'AGENTS.md' && path.endsWith('/AGENTS.md'))
+    .map((path) => path.slice(0, -'/AGENTS.md'.length))
+}
+
+// Without git, the walk visits each folder once. It skips folders it cannot
+// read, links, and the folders a scope path cannot name, such as .git and
+// node_modules. It does not enter nested Atlas projects, which keep their own
+// atlas.json, but it checks their own AGENTS.md.
+function walkCandidates(root: string): string[] {
+  const folders: string[] = []
+  const pending = [root]
+
+  for (let directory = pending.pop(); directory; directory = pending.pop()) {
+    let entries: Dirent[]
+
+    try {
+      entries = readdirSync(directory, { withFileTypes: true })
+    } catch {
+      continue
+    }
+
+    const names = new Set(entries.map(({ name }) => name))
+
+    if (directory !== root && names.has('AGENTS.md'))
+      folders.push(portablePath(relative(root, directory)))
+
+    if (directory !== root && names.has('atlas.json')) continue
 
     for (const entry of entries) {
       if (
         entry.isDirectory() &&
-        !entry.name.startsWith('.') &&
-        entry.name !== 'node_modules'
+        !reservedScopeFolders.has(entry.name.toLowerCase())
       )
         pending.push(join(directory, entry.name))
     }
   }
 
-  return found.sort((a, b) => (a.folder < b.folder ? -1 : 1))
+  return folders
 }

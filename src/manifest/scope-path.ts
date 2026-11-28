@@ -12,7 +12,8 @@ const skillDirectories = [
   ),
 ].map((directory) => directory.split('/'))
 
-const reserved = new Set([
+// Folder names that no component of a scope path may use.
+export const reservedScopeFolders: ReadonlySet<string> = new Set([
   '.atlas',
   '.agents',
   '.claude',
@@ -28,7 +29,7 @@ export function validateScopePath(path: string): void {
       !part ||
       part === '.' ||
       part === '..' ||
-      reserved.has(part) ||
+      reservedScopeFolders.has(part) ||
       (process.platform === 'win32' &&
         (/[:<>|?*"]/.test(part) || /[. ]$/.test(part))),
   )
