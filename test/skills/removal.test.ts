@@ -311,7 +311,7 @@ test('an interrupted removal keeps a copy the user changed before it moved', () 
   expect(sync.code).toBe(0)
 
   expect(sync.stdout).toContain(
-    `Kept skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted. To delete it, run: rm -r ${folder}`,
+    `Kept skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  rm -r ${folder}`,
   )
 
   expect(readFileSync(changed, 'utf8')).toContain('Changed after the journal.')

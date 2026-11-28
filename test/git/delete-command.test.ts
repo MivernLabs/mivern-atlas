@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { deleteCommand } from '../../src/git/index.ts'
+import { type DeleteCommand, deleteCommand } from '../../src/git/index.ts'
 import { homesSupport } from '../support/index.ts'
 
 const { test, directory } = homesSupport
@@ -38,10 +38,12 @@ test.each([
         .replace('%w', shown(path).replace(/['‘’‚‛]/g, '$&$&'))
 
     expect(deleteCommand(path, { ...options, platform: 'linux' })).toEqual({
+      kind: 'folder',
       command: `rm -r ${fill(posix)}`,
     })
 
     expect(deleteCommand(path, { ...options, platform: 'win32' })).toEqual({
+      kind: 'folder',
       command: `Remove-Item -LiteralPath ${fill(windows)} -Recurse -Force`,
     })
   },
@@ -73,8 +75,17 @@ function repository(name = '') {
   return { root, search, run, commit }
 }
 
+// The one command Atlas prints for a folder or a link.
+function single(result: DeleteCommand): string {
+  if (result.kind !== 'folder' && result.kind !== 'link')
+    throw new Error(`Expected one command, got ${JSON.stringify(result)}`)
+
+  return result.command
+}
+
 // Runs a printed POSIX command in cwd, as a user pastes it into a shell.
-function paste(command: string, cwd: string) {
+function paste(printed: DeleteCommand | string, cwd: string) {
+  const command = typeof printed === 'string' ? printed : single(printed)
   const result = Bun.spawnSync(['/bin/sh', '-c', command], { cwd })
   expect(result.stderr.toString()).toBe('')
   expect(result.exitCode).toBe(0)
@@ -88,20 +99,20 @@ test.skipIf(!git)('deleteCommand gives git rm for a folder git tracks', () => {
 
   expect(
     deleteCommand(path, { root, cwd: root, platform: 'linux', search }),
-  ).toEqual({ command: `git rm -r ${path}` })
+  ).toEqual({ kind: 'folder', command: `git rm -r ${path}` })
 
   const elsewhere = directory('atlas-delete-cwd-')
 
   expect(
     deleteCommand(path, { root, cwd: elsewhere, platform: 'linux', search }),
-  ).toEqual({ command: `git -C ${root} rm -r ${path}` })
+  ).toEqual({ kind: 'folder', command: `git -C ${root} rm -r ${path}` })
 
   // An untracked folder in the same work tree takes rm.
   const untracked = folder(root, 'skills/other')
 
   expect(
     deleteCommand(untracked, { root, cwd: root, platform: 'linux', search }),
-  ).toEqual({ command: `rm -r ${untracked}` })
+  ).toEqual({ kind: 'folder', command: `rm -r ${untracked}` })
 })
 
 // git rm -r leaves these entries, so the folder would survive it.
@@ -129,11 +140,12 @@ test.each([
 
   expect(
     deleteCommand(path, { root, cwd: root, platform: 'linux', search }),
-  ).toEqual({ command: `rm -r ${path}`, note })
+  ).toEqual({ kind: 'folder', command: `rm -r ${path}`, note })
 
   expect(
     deleteCommand(path, { root, cwd: root, platform: 'win32', search }),
   ).toEqual({
+    kind: 'folder',
     command: `Remove-Item -LiteralPath '${shown(path)}' -Recurse -Force`,
     note,
   })
@@ -151,14 +163,17 @@ test.skipIf(!git)(
 
     expect(
       deleteCommand(path, { root, cwd: root, platform: 'linux', search }),
-    ).toEqual({ command: `rm -r '${path}'` })
+    ).toEqual({ kind: 'folder', command: `rm -r '${path}'` })
 
     run('add', '--', ':(literal)skills/a[b]/SKILL.md')
     commit()
 
     expect(
       deleteCommand(path, { root, cwd: root, platform: 'linux', search }),
-    ).toEqual({ command: `git --literal-pathspecs rm -r '${path}'` })
+    ).toEqual({
+      kind: 'folder',
+      command: `git --literal-pathspecs rm -r '${path}'`,
+    })
   },
 )
 
@@ -190,11 +205,12 @@ test.each([
   })
 
   expect(result).toEqual({
+    kind: 'folder',
     command: `rm -r ${path}`,
     note: 'Git then shows its tracked files as deleted, ready to commit.',
   })
 
-  paste(result.command, root)
+  paste(result, root)
   expect(existsSync(path)).toBe(false)
 })
 
@@ -217,29 +233,40 @@ test('deleteCommand keeps a trailing space in the work tree root', () => {
   })
 
   expect(result).toEqual({
+    kind: 'folder',
     command: `git -C '${root}' rm -r '${path}'`,
   })
 
-  paste(result.command, elsewhere)
+  paste(result, elsewhere)
   expect(existsSync(path)).toBe(false)
 })
 
 // Windows PowerShell 5.1 can follow a link inside a folder that Remove-Item
-// deletes with -Recurse, so the note asks the user to delete links first.
-test('deleteCommand warns about links in a folder on Windows', () => {
+// deletes with -Recurse, so a folder with links gets the commands that
+// delete each link and no recursive command.
+test('deleteCommand deletes the links in a folder first on Windows', () => {
   const root = directory('atlas-delete-')
-  const path = folder(root, 'review-check')
+  const path = folder(root, "O'Brien's skill")
   const target = folder(root, 'elsewhere')
   symlinkSync(target, join(path, 'linked'), 'dir')
+  mkdirSync(join(path, 'nested'))
+  symlinkSync(target, join(path, 'nested', "it's linked"), 'dir')
   const options = { root, search: { path: '' } }
+  const result = deleteCommand(path, { ...options, platform: 'win32' })
+  const powerShell = (link: string) => shown(link).replaceAll("'", "''")
 
-  expect(deleteCommand(path, { ...options, platform: 'win32' })).toEqual({
-    command: `Remove-Item -LiteralPath '${shown(path)}' -Recurse -Force`,
-    note: `It holds links, such as ${shown(join(path, 'linked'))}. Windows PowerShell 5.1 can delete the files a link points to, so first delete each link with (Get-Item -LiteralPath '<link>').Delete().`,
-  })
+  expect(result.kind).toBe('links')
+
+  expect(result.kind === 'links' && result.commands.toSorted()).toEqual(
+    [
+      `(Get-Item -LiteralPath '${powerShell(join(path, 'linked'))}' -Force).Delete()`,
+      `(Get-Item -LiteralPath '${powerShell(join(path, 'nested', "it's linked"))}' -Force).Delete()`,
+    ].toSorted(),
+  )
 
   expect(deleteCommand(path, { ...options, platform: 'linux' })).toEqual({
-    command: `rm -r ${path}`,
+    kind: 'folder',
+    command: `rm -r '${path.replaceAll("'", "'\\''")}'`,
   })
 })
 
@@ -254,13 +281,13 @@ test('deleteCommand deletes only the link when the folder is a link', () => {
   const options = { root, search: { path: '' } }
 
   expect(deleteCommand(path, { ...options, platform: 'linux' })).toEqual({
+    kind: 'link',
     command: `rm ${path}`,
-    link: true,
   })
 
   expect(deleteCommand(path, { ...options, platform: 'win32' })).toEqual({
-    command: `(Get-Item -LiteralPath '${shown(path)}').Delete()`,
-    link: true,
+    kind: 'link',
+    command: `(Get-Item -LiteralPath '${shown(path)}' -Force).Delete()`,
   })
 
   if (process.platform === 'win32') return
@@ -293,8 +320,12 @@ test('deleteCommand names the work tree from a nested repository', () => {
     search,
   })
 
-  expect(result).toEqual({ command: `git -C ${root} rm -r ${path}` })
-  paste(result.command, nested)
+  expect(result).toEqual({
+    kind: 'folder',
+    command: `git -C ${root} rm -r ${path}`,
+  })
+
+  paste(result, nested)
   expect(existsSync(path)).toBe(false)
 })
 
@@ -316,8 +347,8 @@ test('deleteCommand keeps a carriage return in the work tree root', () => {
     search,
   })
 
-  expect(result.command).not.toContain('\r')
-  paste(result.command, elsewhere)
+  expect(single(result)).not.toContain('\r')
+  paste(result, elsewhere)
   expect(existsSync(path)).toBe(false)
 })
 
@@ -354,17 +385,18 @@ test('deleteCommand gives rm for a folder that holds a submodule', () => {
   })
 
   expect(result).toEqual({
+    kind: 'folder',
     command: `rm -r ${path}`,
     note: 'Git then shows its tracked files as deleted, ready to commit.',
   })
 
-  paste(result.command, root)
+  paste(result, root)
   expect(existsSync(path)).toBe(false)
 })
 
 // A search that stops before it reads every entry cannot rule out a link,
-// so the note still asks the user to delete links first.
-test('deleteCommand warns about links in a folder too large to search on Windows', () => {
+// so Atlas gives no command on Windows.
+test('deleteCommand gives no command for a folder too large to search on Windows', () => {
   const root = directory('atlas-delete-')
   const path = folder(root, 'review-check')
   const nested = join(path, 'nested')
@@ -375,8 +407,56 @@ test('deleteCommand warns about links in a folder too large to search on Windows
 
   expect(
     deleteCommand(path, { root, search: { path: '' }, platform: 'win32' }),
-  ).toEqual({
-    command: `Remove-Item -LiteralPath '${shown(path)}' -Recurse -Force`,
-    note: "It holds too many entries for Atlas to check for links. Windows PowerShell 5.1 can delete the files a link points to, so first delete each link with (Get-Item -LiteralPath '<link>').Delete().",
-  })
+  ).toEqual({ kind: 'unsearched' })
 }, 60_000)
+
+// git does not read a file whose index entry is marked assume-unchanged or
+// skip-worktree, and git rm -r skips a skip-worktree entry. So such a folder
+// takes rm, and the note says that Git does not show every deletion.
+test.each([
+  [
+    'an edit hidden by assume-unchanged',
+    (run: (...args: string[]) => void, path: string) => {
+      run('update-index', '--assume-unchanged', 'skills/review-check/SKILL.md')
+      writeFileSync(join(path, 'SKILL.md'), 'Edited.\n')
+    },
+  ],
+  [
+    'a skip-worktree entry',
+    (run: (...args: string[]) => void) =>
+      run('update-index', '--skip-worktree', 'skills/review-check/SKILL.md'),
+  ],
+  [
+    'files outside the sparse checkout',
+    (run: (...args: string[]) => void, path: string) => {
+      run('sparse-checkout', 'set', '--no-cone', '/other/')
+      folder(dirname(dirname(path)), 'skills/review-check')
+    },
+  ],
+])('deleteCommand gives rm for a tracked folder with %s', (_, change) => {
+  if (!git || process.platform === 'win32') return
+
+  const { root, search, run, commit } = repository()
+  const path = folder(root, 'skills/review-check')
+  folder(root, 'other')
+  run('add', '.')
+  commit()
+  change(run, path)
+  expect(existsSync(join(path, 'SKILL.md'))).toBe(true)
+
+  const result = deleteCommand(path, {
+    root,
+    cwd: root,
+    platform: 'linux',
+    search,
+  })
+
+  expect(result).toEqual({
+    kind: 'folder',
+    command: `rm -r ${path}`,
+    note: 'Git does not show the deletion of a tracked file that the index marks assume-unchanged or skip-worktree, as a sparse checkout does for files outside it.',
+  })
+
+  paste(result, root)
+  expect(existsSync(path)).toBe(false)
+})
