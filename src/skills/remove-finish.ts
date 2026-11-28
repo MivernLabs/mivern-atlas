@@ -100,15 +100,15 @@ export function removalStep(
 
 // A removal deleted part of a copy, and a host the skill is still selected
 // for now reads the copy's folder, as after the user links one host's folder
-// to another's. Atlas neither deletes the rest nor puts a partial copy where
-// that host reads it.
+// to another's or selects the host again. Atlas neither deletes the rest nor
+// puts a partial copy where that host reads it.
 function readWhileRemoved(
   root: PathValue,
   scope: SkillScope,
   { route, staging, transaction }: RemovalJournal,
 ): Error {
   return new Error(
-    `An interrupted removal deleted part of the skill copy at ${portablePath(route.destination)}, and a host that skill ${transaction.name} is still selected for now reads that folder. Atlas left the rest of the copy in ${portablePath(staging)}. Undo the link that points that host at the folder and rerun the command, or delete the rest of the copy and rerun the command.${deleteAdvice(root, scope, staging)}`,
+    `An interrupted removal deleted part of the skill copy at ${portablePath(route.destination)}, and a host that skill ${transaction.name} is still selected for now reads that folder. Atlas left the rest of the copy in ${portablePath(staging)}. Delete it, or stop that host from reading the folder, then rerun the command.${deleteAdvice(root, scope, staging)}`,
   )
 }
 
