@@ -3,13 +3,13 @@ title: Hosts and discovery
 description: See how Atlas finds coding-agent hosts and chooses where to publish rules and skills.
 ---
 
-A host is an agent application or CLI that reads instructions or discovers skills. Atlas recognizes hosts from registered executables on `PATH` or host-specific directories in the selected home. Run `atlas hosts` for detection and project destinations. Run `atlas hosts --scope user` for detection and default personal skill destinations.
+A host is an agent application or CLI that reads instructions or discovers skills. Atlas recognizes hosts from registered executables on `PATH` or host-specific directories in the selected home. Run `atlas hosts` for detection and project destinations. Run `atlas hosts --scope user` for detection and the personal targets Atlas uses.
 
 Atlas writes shared project guidance regardless of host detection. For personal guidance it uses `hosts` in the profile manifest when present. Otherwise it detects hosts at sync time. An empty `hosts` array selects none. Cursor and Muse Code have skill destinations but no Atlas-managed personal instruction target.
 
 ## Choose personal targets
 
-The host listing reports detection independently of the manifest. A host pinned in the profile can appear as undetected in `atlas hosts --scope user`. Use the manifest to confirm the targets of personal sync. In project mode the listing shows `GEMINI.md` for Gemini CLI. Atlas actually renders project guidance into `AGENTS.md`.
+`atlas hosts --scope user` reports detection and selection separately. When the profile's `hosts` array is set, the listing marks those hosts as selected and shows their skill destinations, even when Atlas does not detect them. A detected host outside the array shows no skill destination. Without the array, the detected hosts are selected. In project mode the listing shows `AGENTS.md` for Gemini CLI, the file Atlas renders. Atlas leaves project `GEMINI.md` to you.
 
 The default home comes from the operating system. Use `--home <dir>` with `--scope user` to try settings in another directory. Codex and Copilot have home overrides. See [environment variables](https://docs.mivern.ai/atlas/reference/environment) for how Atlas handles them.
 
