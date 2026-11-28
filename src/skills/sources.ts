@@ -207,6 +207,52 @@ export function locateSource(
   return user ? anchorPath(scope, route) : resolve(root, route)
 }
 
+// A pack version can move a skill to another folder. The same skill name from
+// the same pack and catalog at a new version is an update, not a different source.
+export function movedPackSkill(
+  previous: SkillSelection | undefined,
+  next: SkillSelection,
+  sources: { recorded: string; loaded: string },
+  locate: (route: string) => string,
+): boolean {
+  const packName = (request: string) =>
+    isLocalRequest(request) || request.startsWith('https://')
+      ? undefined
+      : packRequest(request).name
+
+  if (
+    previous === undefined ||
+    packName(previous.request) === undefined ||
+    packName(previous.request) !== packName(next.request) ||
+    previous.from !== next.from
+  )
+    return false
+
+  const origin = (source: string) => {
+    const separator = source.lastIndexOf(':')
+    const catalog = source.slice(0, separator)
+
+    return {
+      catalog,
+      pack: source.slice(separator + 1).split('/')[0],
+      folder: catalog.startsWith('catalog:')
+        ? locate(catalog.slice(8))
+        : undefined,
+    }
+  }
+
+  const recorded = origin(sources.recorded)
+  const loaded = origin(sources.loaded)
+
+  const sameCatalog =
+    recorded.catalog === loaded.catalog ||
+    (recorded.folder !== undefined &&
+      loaded.folder !== undefined &&
+      samePlace(recorded.folder, loaded.folder))
+
+  return sameCatalog && recorded.pack === loaded.pack
+}
+
 // Two skill sources are the same when their skill folders are the same place,
 // even when they reach it through different catalog roots.
 export function sameSkillSource(
