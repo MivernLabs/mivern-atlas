@@ -1,4 +1,5 @@
 export { installSkill, withSkillWriteLock } from './install.ts'
+export { removeSkill } from './remove.ts'
 export { skillSourceUses, skillsUseSource } from './sources.ts'
 export { prepareSkillSync } from './sync.ts'
 export { skillDiagnostics } from './diagnostics.ts'

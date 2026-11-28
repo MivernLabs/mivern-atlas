@@ -102,7 +102,7 @@ export async function installSkill(
 }
 
 // The same lock Project takes for atlas.json, created with the state folder when needed.
-async function withManifestLock<T>(
+export async function withManifestLock<T>(
   scope: PathValue,
   user: boolean,
   action: () => Promise<T>,

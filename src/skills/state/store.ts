@@ -220,7 +220,12 @@ export class SkillState {
       ),
     )
 
-    if (Object.keys(local).length > 0)
+    // Rewrite existing records even when none remain, so a removed skill
+    // leaves no install record behind.
+    if (
+      Object.keys(local).length > 0 ||
+      lstatSync(this.#routes, { throwIfNoEntry: false })
+    )
       writeJson(this.#routes, 'skills', local, this.#validatePaths)
 
     const portable = Object.fromEntries(

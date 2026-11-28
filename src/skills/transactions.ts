@@ -33,6 +33,7 @@ export type SkillTransaction = {
   identity?: string
   previous?: Tree
   cleaning?: true
+  removal?: true
   publication?: {
     tree: Tree
     source: string
@@ -89,6 +90,11 @@ export function readTransaction(file: string): SkillTransaction {
     (data.identity !== undefined && typeof data.identity !== 'string') ||
     (data.previous !== undefined && !validTree(data.previous)) ||
     (data.cleaning !== undefined && data.cleaning !== true) ||
+    (data.removal !== undefined &&
+      (data.removal !== true ||
+        !validTree(data.previous) ||
+        data.publication !== undefined ||
+        data.adoption !== undefined)) ||
     [data.publication, data.adoption].some(
       (copy) =>
         copy !== undefined &&

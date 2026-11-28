@@ -2,7 +2,7 @@ import { isAbsolute } from 'node:path'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { isHostId } from '../../hosts/index.ts'
-import { installSkill } from '../../skills/index.ts'
+import { installSkill, removeSkill } from '../../skills/index.ts'
 
 export async function runSkill({
   command,
@@ -12,8 +12,20 @@ export async function runSkill({
 }: Invocation): Promise<void> {
   const [, pack, alias] = positionals
 
-  if (pack !== 'add' || alias === undefined)
-    return usageError('Expected skill add.', command)
+  if ((pack !== 'add' && pack !== 'remove') || alias === undefined)
+    return usageError('Expected skill add or skill remove.', command)
+
+  if (
+    pack === 'remove' &&
+    (values.name !== undefined ||
+      values.ref !== undefined ||
+      values.path !== undefined)
+  ) {
+    return usageError(
+      'atlas skill remove takes the skill name and accepts --scope, --home, --host and --dry-run.',
+      command,
+    )
+  }
 
   // A local directory or GitHub URL already names one skill folder, so
   // --name has nothing to select.
@@ -39,6 +51,20 @@ export async function runSkill({
   const hosts = requested.includes('all')
     ? 'all'
     : values.host?.filter(isHostId)
+
+  if (pack === 'remove') {
+    console.log(
+      await removeSkill(process.cwd(), alias, {
+        scope,
+        // --host all removes every copy, as no --host does.
+        hosts: hosts === 'all' ? undefined : hosts,
+        dryRun: values['dry-run'],
+        home: values.home,
+      }),
+    )
+
+    return
+  }
 
   console.log(
     await installSkill(process.cwd(), alias, {

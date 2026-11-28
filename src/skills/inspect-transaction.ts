@@ -10,6 +10,7 @@ import {
 import { marker } from './resources.ts'
 import { markerText, verifiedCopy } from './ownership.ts'
 import { type Recovery } from './recovery.ts'
+import { inspectRemoval } from './remove-copy.ts'
 
 // Checks that a recorded transaction left only what its journal describes,
 // and reports what recovery must still do. Throws for anything unexpected so
@@ -22,6 +23,12 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
     new Error(
       `Unexpected or modified content in skill transaction ${portablePath(record)}. Inspect ${portablePath(staging)} and ${portablePath(destination)} for manual recovery.`,
     )
+
+  if (transaction.removal) {
+    inspectRemoval(entry)
+
+    return entry
+  }
 
   if (transaction.adoption) {
     if (stat(staging)) throw fail()
