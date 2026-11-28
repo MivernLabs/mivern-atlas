@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { isHostId } from '../../hosts/index.ts'
@@ -13,6 +14,18 @@ export async function runSkill({
 
   if (pack !== 'add' || alias === undefined)
     return usageError('Expected skill add.', command)
+
+  // A local directory or GitHub URL already names one skill folder, so
+  // --name has nothing to select.
+  const folderSource =
+    alias.startsWith('.') || isAbsolute(alias) || alias.startsWith('https://')
+
+  if (values.name !== undefined && folderSource) {
+    return usageError(
+      '--name selects a skill from a pack. For a local directory, pass the skill folder as the source. For a GitHub URL, pass the skill folder with --path.',
+      command,
+    )
+  }
 
   const requested = values.host ?? []
 
