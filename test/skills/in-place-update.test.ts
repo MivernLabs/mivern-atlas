@@ -409,3 +409,52 @@ test.each([
     expect(leftovers(cwd)).toEqual([])
   },
 )
+
+// An update that drops a.md and b.md deletes b.md first, the reverse of the
+// recorded tree. The kill lands right after it deleted b.md. Its journal
+// names b.md as the entry it deleted last, so a.md must still be there.
+function stoppedAfterFirstDeletion(cwd: string) {
+  const { source, folder } = adopted(cwd, { 'a.md': 'A.\n', 'b.md': 'B.\n' })
+  writeFileSync(join(source, 'SKILL.md'), updated)
+  rmSync(join(source, 'a.md'))
+  rmSync(join(source, 'b.md'))
+
+  interrupt(
+    cwd,
+    `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterMove: (() => { let n = 0; return () => { if (++n === 2) process.exit(75) } })() })`,
+  )
+
+  expect(existsSync(join(folder, 'b.md'))).toBe(false)
+  expect(readFileSync(join(folder, 'a.md'), 'utf8')).toBe('A.\n')
+
+  return folder
+}
+
+test('recovery stops when the user deleted a dropped file the update had not deleted yet', () => {
+  const cwd = fixture()
+  const folder = stoppedAfterFirstDeletion(cwd)
+  rmSync(join(folder, 'a.md'))
+
+  for (const args of [['sync', '--dry-run'], ['sync'], add]) {
+    const result = run(cwd, ...args)
+    expect(result.code).toBe(1)
+
+    expect(result.stderr).toContain(
+      `${join(folder, 'a.md')} was deleted after an interrupted in-place update of the skill copy at ${folder}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
+    )
+
+    expect(existsSync(join(folder, 'a.md'))).toBe(false)
+  }
+})
+
+test('recovery finishes the deletions of an in-place update that stopped between them', () => {
+  const cwd = fixture()
+  const folder = stoppedAfterFirstDeletion(cwd)
+
+  expect(success(cwd, 'sync')).toContain(
+    `Finished interrupted in-place update of skill copy at ${folder}.`,
+  )
+
+  expect(leftovers(cwd)).toEqual([])
+  expect(run(cwd, 'doctor').code).toBe(0)
+})

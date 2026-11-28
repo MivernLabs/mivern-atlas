@@ -17,10 +17,11 @@ import { type Journal } from './transactions.ts'
 // and moves the marker last. It replaces or deletes only a file whose
 // identity and content still match the recorded tree, which the update
 // verified against the old pin. Recovery finishes an update that moved any
-// file and discards one that moved none. The journal records when the update
-// starts to delete the files the new version drops. Recovery stops when a
-// file of the update was deleted after the interruption, and only discards the staged files when
-// the user moved the copy aside.
+// file and discards one that moved none. Before it deletes each entry the new
+// version drops, the update records that entry's place in the deletion order
+// in the journal. Recovery stops when a file of the update was deleted after
+// the interruption, and only discards the staged files when the user moved
+// the copy aside.
 export type InPlaceJournal = Journal & { route: { destination: string } }
 
 export type InPlaceState = 'untouched' | 'resume' | 'done'
@@ -137,24 +138,20 @@ export function inPlaceState(
     if (missing) throw deletedDuringUpdate(entry, wanted.path)
   }
 
-  // The update records in the journal that it starts to delete the entries
-  // the new version drops, after it moved every new file, and deletes them
-  // in the reverse order of the recorded tree. So before that record every
-  // dropped entry must be there, and after it the missing ones must be the
-  // first ones in that order. Any other missing entry was deleted after the
-  // interruption. A finished update would keep the deletion, and sync would
-  // then restore the locked version with it.
-  const dropping = [...previous!]
-    .reverse()
-    .filter((entry) => entry.path !== '' && !next.has(entry.path))
+  // The update deletes the entries the new version drops after it moved
+  // every new file, in the reverse order of the recorded tree. Before each
+  // deletion it records that entry's place in this order in the journal. So
+  // only entries up to the recorded one can be missing. Any later missing
+  // entry was deleted after the interruption. A finished update would keep
+  // the deletion, and sync would then restore the locked version with it.
+  const reached = entry.transaction.deleting ?? -1
 
-  const deleting = entry.transaction.deleting === true
-  const gone = dropping.map((entry) => !stat(join(destination, entry.path)))
-  const first = gone.indexOf(false)
-  const done = !deleting ? 0 : first === -1 ? gone.length : first
-  const deleted = gone.findIndex((missing, index) => missing && index >= done)
+  const deleted = dropping(previous!, next).find(
+    (dropped, index) =>
+      index > reached && !stat(join(destination, dropped.path)),
+  )
 
-  if (deleted !== -1) throw deletedDuringUpdate(entry, dropping[deleted]!.path)
+  if (deleted) throw deletedDuringUpdate(entry, deleted.path)
 
   // Each new file is in exactly one place. A file in neither is lost, so the
   // update stays for manual recovery.
@@ -235,20 +232,16 @@ export function moveInPlace(
   for (const wanted of publication!.tree.slice(1))
     if (wanted.path !== marker) place(wanted)
 
-  const dropping = [...previous!]
-    .reverse()
-    .filter((dropped) => dropped.path !== '' && !next.has(dropped.path))
-
-  if (dropping.length > 0 && !entry.transaction.deleting) {
-    entry.transaction.deleting = true
-    replaceFile(entry.record, JSON.stringify(entry.transaction) + '\n')
-  }
-
-  for (const dropped of dropping) {
+  for (const [index, dropped] of dropping(previous!, next).entries()) {
     const path = join(destination, dropped.path)
 
     if (!stat(path)) continue
     if (!matches(path, dropped)) throw changed(path)
+
+    if (entry.transaction.deleting !== index) {
+      entry.transaction.deleting = index
+      replaceFile(entry.record, JSON.stringify(entry.transaction) + '\n')
+    }
 
     if (isFile(dropped)) rmSync(path)
     else rmdirSync(path)
@@ -257,6 +250,15 @@ export function moveInPlace(
   }
 
   place(next.get(marker)!)
+}
+
+// The entries of the old version that the new one drops, in the order the
+// update deletes them: the reverse of the recorded tree, so files go before
+// their folders.
+function dropping(previous: Tree, next: Map<string, Entry>): Entry[] {
+  return [...previous]
+    .reverse()
+    .filter((entry) => entry.path !== '' && !next.has(entry.path))
 }
 
 function byPath(tree: Tree): Map<string, Entry> {
