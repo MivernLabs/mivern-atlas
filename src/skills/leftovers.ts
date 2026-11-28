@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs'
 import { type Diagnostic } from '../project/index.ts'
 import {
   type PathValue,
+  DestinationPlan,
   stat,
   fileIdentity,
   tryPhysicalPath,
@@ -14,13 +15,18 @@ import {
   type InstallPath,
   type SkillScope,
   type SkillSelection,
+  type SkillHost,
+  type migrateSkillState,
   installRecords,
+  lockedPin,
 } from './state/index.ts'
 import { stagingPrefix, legacyStagingPrefix } from './transactions.ts'
-import { deleteAdvice, unprovenCopy } from './kept-copy.ts'
-import { decodeRoute } from './routes.ts'
+import { deleteAdvice, selectedSources, unprovenCopy } from './kept-copy.ts'
+import { decodeRoute, selectionRoot } from './routes.ts'
+import { sourceFolder, locateSource } from './sources.ts'
+import { syncHosts } from './sync-hosts.ts'
 import { marker } from './resources.ts'
-import { type ObsoleteCopy } from './retire.ts'
+import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
 import { hasLocalEdits } from './ownership.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
@@ -221,5 +227,72 @@ function hostFolder(
       return undefined
 
     throw error
+  }
+}
+
+// What sync's retirement does with a copy in a folder the skill is no longer
+// selected for, from the same checks and records sync uses, or undefined
+// when sync would not plan its retirement.
+export function retirementCheck(options: {
+  root: PathValue
+  scope: SkillScope
+  state: ReturnType<typeof migrateSkillState>
+  legacyPins: Record<string, { source: string } | undefined>
+  active?: SkillHost[]
+  profile: boolean
+}): (name: string, copy: string) => ObsoleteCopy | undefined {
+  const { root, scope, state, legacyPins, active, profile } = options
+  const user = scope === 'user'
+  const sources = selectedSources(root, user, state.pins, state.selections)
+
+  return (name: string, copy: string): ObsoleteCopy | undefined => {
+    const selection = state.selections[name]!
+
+    try {
+      const pin = lockedPin(state, name, selection)
+      const installs = installRecords(state, name)
+
+      const { machineHosts, skip } = syncHosts({
+        name,
+        selection,
+        installs,
+        active,
+        profile,
+      })
+
+      if (skip) return
+
+      const physical = (path: string) => tryPhysicalPath(path) ?? path
+
+      for (const path of pin.paths ?? []) {
+        const route = { ...path, ...decodeRoute(root, scope, name, path) }
+
+        if (physical(route.destination) !== physical(copy)) continue
+
+        return planRetirement({
+          root,
+          scope,
+          name,
+          route,
+          pin: copyPin(pin, path),
+          destinations: new DestinationPlan(root),
+          machineHosts,
+          local:
+            installs?.some(
+              ({ requested, destination }) =>
+                requested === path.requested &&
+                destination === path.destination,
+            ) ?? false,
+          source: sourceFolder(pin.source, (folder) =>
+            locateSource(root.written, root, user, folder),
+          ),
+          sources,
+          legacySource: legacyPins[name]?.source,
+          catalogRoot: user ? selectionRoot(root, selection) : undefined,
+        })
+      }
+    } catch {
+      // Doctor reports a lock or route that sync cannot read elsewhere.
+    }
   }
 }

@@ -199,7 +199,13 @@ export function planRemoval(
     sourceFolder(pin.source, (route) => locateSource(root, scope, user, route))
 
   // The source folders of the other selected skills, which removal keeps.
-  const others = otherSources(scope, user, state, name)
+  const others = selectedSources(
+    scope,
+    user,
+    state.pins,
+    state.selections,
+    name,
+  )
 
   // A kept copy loses its ownership file when the file holds the bytes Atlas
   // writes, unless Atlas cannot verify the copy at all.
@@ -344,22 +350,6 @@ export function planRemoval(
     ownership,
     others,
   }
-}
-
-// The source folders of the skills the scope selects other than name.
-export function otherSources(
-  scope: PathValue,
-  user: boolean,
-  state: {
-    selections: Record<string, unknown>
-    pins: Record<string, { source: string }>
-  },
-  name: string,
-): Set<string> {
-  const selections = { ...state.selections }
-  delete selections[name]
-
-  return selectedSources(scope, user, state.pins, selections)
 }
 
 const unverified = 'Atlas could not verify its ownership'

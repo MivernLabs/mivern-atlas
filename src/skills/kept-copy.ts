@@ -92,17 +92,20 @@ export function heldSource(
     }
 }
 
-// The local source folders of the skills a scope selects. A GitHub source
-// has none.
+// The local source folders of the skills a scope selects, other than
+// except. A GitHub source has none.
 export function selectedSources(
   scope: PathValue,
   user: boolean,
   pins: Record<string, { source: string }>,
   selections: Record<string, unknown>,
+  except?: string,
 ): Set<string> {
   const folders = new Set<string>()
 
   for (const name of Object.keys(selections)) {
+    if (name === except) continue
+
     const pin = Object.hasOwn(pins, name) ? pins[name] : undefined
 
     const folder =
