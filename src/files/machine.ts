@@ -29,18 +29,13 @@ function readIdentity(): string | undefined {
 
 function rawIdentity(): string | undefined {
   switch (process.platform) {
+    // Two Macs can share a LocalHostName, so a Mac without a readable
+    // IOPlatformUUID has no identity.
     case 'darwin':
-      return (
-        match(
-          run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']),
-          /"IOPlatformUUID"\s*=\s*"([^"]+)"/,
-          'darwin',
-        ) ??
-        match(
-          run('/usr/sbin/scutil', ['--get', 'LocalHostName']),
-          /^(\S+)\s*$/,
-          'darwin-local-host-name',
-        )
+      return match(
+        run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']),
+        /"IOPlatformUUID"\s*=\s*"([^"]+)"/,
+        'darwin',
       )
     case 'win32':
       return match(

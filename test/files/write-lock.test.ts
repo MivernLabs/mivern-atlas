@@ -337,3 +337,21 @@ test('a lock records this machine', () => {
     held.release()
   }
 })
+
+// Two Macs can share a LocalHostName, so a Mac whose IOPlatformUUID Atlas
+// cannot read records no identity, and its stale locks block.
+test.skipIf(process.platform !== 'darwin')(
+  'a Mac without a readable IOPlatformUUID records no machine identity',
+  () => {
+    const machine = fileURLToPath(
+      new URL('./workers/machine-worker.ts', import.meta.url),
+    )
+
+    // The test runner applies the mock to a built-in module, which a plain
+    // run does not.
+    const child = Bun.spawnSync([process.execPath, 'test', machine])
+    const lines = child.stdout.toString().trim().split('\n')
+    expect(lines).toContain('undefined')
+    expect(lines.some((line) => /^[0-9a-f]{64}$/.test(line))).toBe(false)
+  },
+)
