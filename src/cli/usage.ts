@@ -64,24 +64,30 @@ export const commands = [
 
 export type Command = (typeof commands)[number]
 
+export function commandHelp(command: Command): string {
+  const parts = [`Usage: atlas ${command.usage}\n\n${command.description}`]
+
+  if (command.name === 'add')
+    parts.push(
+      'Examples:\n  atlas add react@1.0.0\n  atlas add rails --path control-plane\n  atlas add team/review\n  atlas add ./packs/react/1.0.0.json',
+    )
+  if (command.name === 'scope')
+    parts.push(
+      'Scope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes. Removal preserves authored guidance and rule files.',
+    )
+  if (command.name === 'skill')
+    parts.push(
+      'Options: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to detected hosts. Run atlas hosts for supported IDs. Use --name for a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude',
+    )
+
+  return parts.join('\n\n')
+}
+
 export function printHelp(command?: Command): void {
   console.log(`Mivern Atlas ${version} — versioned agent guidance\n`)
 
   if (command) {
-    console.log(`Usage: atlas ${command.usage}\n\n${command.description}`)
-
-    if (command.name === 'add')
-      console.log(
-        '\nExamples:\n  atlas add react@1.0.0\n  atlas add rails --path control-plane\n  atlas add team/review\n  atlas add ./packs/react/1.0.0.json',
-      )
-    if (command.name === 'scope')
-      console.log(
-        '\nScope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes. Removal preserves authored guidance and rule files.',
-      )
-    if (command.name === 'skill')
-      console.log(
-        '\nOptions: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to detected hosts. Run atlas hosts for supported IDs. Use --name for a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude',
-      )
+    console.log(commandHelp(command))
 
     return
   }

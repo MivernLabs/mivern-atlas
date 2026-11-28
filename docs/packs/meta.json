@@ -1,0 +1,29 @@
+{
+  "title": "Packs",
+  "pages": [
+    "index",
+    "core",
+    "agent-workflow",
+    "engineering-workflows",
+    "git-hygiene",
+    "docs-writing",
+    "portable-library",
+    "python",
+    "ruby-sorbet",
+    "rust",
+    "typescript",
+    "cloudflare-workers",
+    "component-library",
+    "design-system",
+    "fastapi",
+    "graphql-api",
+    "hono-services",
+    "ml-experiments",
+    "rails",
+    "react",
+    "zod",
+    "react-type-based",
+    "rust-no-std",
+    "typescript-classes"
+  ]
+}

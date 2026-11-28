@@ -1,0 +1,16 @@
+{
+  "title": "CLI commands",
+  "pages": [
+    "index",
+    "init",
+    "add",
+    "remove",
+    "scope",
+    "source",
+    "sync",
+    "update",
+    "doctor",
+    "hosts",
+    "skill"
+  ]
+}
