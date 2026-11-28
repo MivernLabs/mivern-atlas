@@ -36,6 +36,7 @@ import {
   removeObsolete,
 } from './retire.ts'
 import { applyInstall } from './publish.ts'
+import { selectedSources } from './kept-copy.ts'
 import { finishTransactions } from './transactions.ts'
 
 export async function prepareSkillSync(
@@ -173,16 +174,17 @@ export async function prepareSkillSync(
       )
     }
 
-    // Recovery keeps a copy that holds the source of a skill sync installs.
-    const loading = new Set(
-      installs.flatMap(({ skill }) => {
-        const folder = sourceFolder(skill.source, (route) =>
-          locateSource(root, scope, user, route),
-        )
+    // Recovery and retirement keep a copy that is or holds the source of a
+    // skill sync installs or of another selected skill.
+    const loading = selectedSources(scope, user, state.pins, state.selections)
 
-        return folder === undefined ? [] : [folder]
-      }),
-    )
+    for (const { skill } of installs) {
+      const folder = sourceFolder(skill.source, (route) =>
+        locateSource(root, scope, user, route),
+      )
+
+      if (folder !== undefined) loading.add(folder)
+    }
 
     const recoveries = planRecovery(
       scope,
@@ -222,6 +224,7 @@ export async function prepareSkillSync(
         legacySource: raw.pins[item.name]?.source,
         catalogRoot: item.catalogRoot,
         adoptRecorded: true,
+        sources: loading,
       }),
     }))
 
@@ -239,6 +242,7 @@ export async function prepareSkillSync(
         ...candidate,
         destinations,
         machineHosts: active,
+        sources: loading,
       })
 
       return retired ? [retired] : []
@@ -250,7 +254,7 @@ export async function prepareSkillSync(
       destinations,
     )
 
-    return { recoveries, copies, retiredPublications }
+    return { recoveries, copies, retiredPublications, sources: loading }
   }
 
   return {
@@ -304,6 +308,7 @@ export async function prepareSkillSync(
         ...removeObsolete(scope, scopeType, {
           items: [],
           obsolete: prepared.retiredPublications,
+          sources: prepared.sources,
         }),
       )
 

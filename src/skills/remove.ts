@@ -27,6 +27,7 @@ import {
   planRemoval,
 } from './remove-plan.ts'
 import { removalReaders, removalContext } from './remove-candidates.ts'
+import { selectedSources } from './kept-copy.ts'
 
 // Tests use these to interrupt a removal after each step.
 export type RemovalHooks = {
@@ -62,7 +63,15 @@ export async function removeSkill(
       options.scope,
       new DestinationPlan(scope),
       removalReaders(root, scope, ledger, options),
-      { only: known ? undefined : name },
+      {
+        only: known ? undefined : name,
+        loading: selectedSources(
+          scope,
+          options.scope === 'user',
+          state.pins,
+          state.selections,
+        ),
+      },
     )
 
     if (known) return recoveries
@@ -129,6 +138,7 @@ export async function removeSkill(
       const removed = journals.map((journal) => {
         const step = applyRemoval(scope, options.scope, journal, {
           readers,
+          loading: plan.others,
           afterRemove: hooks.afterRemove,
         })
 

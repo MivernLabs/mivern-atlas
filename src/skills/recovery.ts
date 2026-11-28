@@ -52,7 +52,8 @@ export type Recovery = Journal & {
   advice?: string
   // For a removal, the folders that hosts still selected for each skill read.
   readers?: Readers
-  // For a removal, the source folders of the skills the command loads.
+  // For a removal, the source folders of the skills the scope selects or the
+  // command loads.
   loading?: ReadonlySet<string>
   adopted?: boolean
   removal?: RemovalStep
@@ -67,7 +68,8 @@ export function stageRoute(route: SkillRoute, stage: string): SkillRoute {
 
 // readers gives the folders the hosts still selected for each skill read,
 // so recovery keeps those copies. loading holds the source folders of the
-// skills the command loads, so recovery keeps a copy that holds one. With
+// skills the scope selects or the command loads, so recovery keeps a copy
+// that is or holds one. With
 // only, recovery plans just the journals of that skill and skips every other
 // record, including one it cannot read, so another skill's journal never
 // stops the command.

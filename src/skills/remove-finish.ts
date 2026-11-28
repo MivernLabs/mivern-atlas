@@ -5,7 +5,6 @@ import {
   type PathValue,
   stat,
   renameDirectoryNoReplace,
-  inside,
   tryPhysicalPath,
 } from '../files/index.ts'
 import { type SkillScope } from './state/index.ts'
@@ -13,7 +12,7 @@ import { checkSkillRoute } from './routes.ts'
 import { checkJournal, removeJournal } from './transactions.ts'
 import { matchesTree, remainingTree, removeTree } from './transaction-tree.ts'
 import { checkObsolete, matchingMarker } from './ownership.ts'
-import { deleteAdvice } from './kept-copy.ts'
+import { deleteAdvice, heldSource } from './kept-copy.ts'
 import { type Readers } from './readers.ts'
 import { marker } from './resources.ts'
 import { sourceFolder, locateSource } from './sources.ts'
@@ -51,9 +50,10 @@ export type RemovalStep =
 // leaves whatever now sits at the copy's path. Only a staged copy that holds
 // the skill's source folder goes back.
 //
-// loading holds the source folders of the skills the current command loads.
-// Recovery never deletes a copy that holds one of them, as for the skill's
-// own source folder.
+// loading holds the source folders of the other skills that the scope
+// selects or the current command loads. Recovery never deletes a copy that is
+// or holds one of them, as for the skill's own source folder, and gives the
+// command that deletes it, as a fresh removal does.
 export function removalStep(
   root: PathValue,
   scope: SkillScope,
@@ -86,30 +86,30 @@ export function removalStep(
     locateSource(root.written, root, user, path),
   )
 
-  const sources = [
-    ...(source === undefined
-      ? []
-      : [{ folder: source, reason: "it is the skill's source folder" }]),
-    ...[...loading].map((folder) => ({
-      folder,
-      reason: 'it holds the source folder of a skill this command loads',
-    })),
-  ]
-
-  const held = sources.find(({ folder }) =>
-    inside(physical(place), physical(folder)),
-  )
+  const held = heldSource(place, source, loading)
+  const read = reading.has(physical(route.destination))
 
   // Atlas never deletes a source folder. A staged copy that holds one goes
   // back to its path, and recovery stops when it cannot. Atlas removes the
-  // marker only through the path it recorded.
+  // marker only through the path it recorded, and never from a copy that a
+  // host still selected for the skill reads.
   if (held) {
     if (moved && !whole) throw removalChanged(entry)
+
+    if (read)
+      return {
+        action: 'keep',
+        reason: 'other selected hosts read it',
+        unmark: false,
+      }
 
     return {
       action: 'keep',
       reason: held.reason,
       unmark: routed && matchingMarker(place, ownership, home, ownership),
+      advice: held.advise
+        ? deleteAdvice(root, scope, route.destination)
+        : undefined,
     }
   }
 
@@ -118,7 +118,7 @@ export function removalStep(
   if (moved)
     return present ? { action: 'finish', leaves: true } : { action: 'finish' }
 
-  if (reading.has(physical(route.destination)))
+  if (read)
     return {
       action: 'keep',
       reason: 'other selected hosts read it',

@@ -5,7 +5,6 @@ import {
   type DestinationPlan,
   stat,
   fileIdentity,
-  inside,
   tryPhysicalPath,
 } from '../files/index.ts'
 import {
@@ -21,7 +20,12 @@ import {
   type SkillHost,
 } from './state/index.ts'
 import { type CopyPin, checkObsolete } from './ownership.ts'
-import { deleteAdvice, unprovenCopy, unprovenReasons } from './kept-copy.ts'
+import {
+  deleteAdvice,
+  heldSource,
+  unprovenCopy,
+  unprovenReasons,
+} from './kept-copy.ts'
 import { type Recovery } from './recovery.ts'
 import { type InstallPlan } from './install-plan.ts'
 import { journalRemoval } from './remove-copy.ts'
@@ -98,6 +102,9 @@ export function planRetirement(options: {
   local?: boolean
   // The skill's source folder, which Atlas never deletes.
   source?: string
+  // The source folders of the other skills the scope selects or the command
+  // loads, which Atlas never deletes either.
+  sources?: ReadonlySet<string>
   backup?: string
   legacySource?: string
   catalogRoot?: string
@@ -145,11 +152,14 @@ export function planRetirement(options: {
 
   const advice = deleteAdvice(root, scope, route.destination)
 
-  if (source !== undefined && inside(physical(existing), physical(source)))
+  const held = heldSource(existing, source, options.sources ?? new Set())
+
+  if (held)
     return {
       ...route,
       removable: false,
-      skip: "it is the skill's source folder",
+      skip: held.reason,
+      advice: held.advise ? advice : undefined,
     }
 
   const unproven = unprovenCopy(local ? route : undefined, identity)
@@ -202,7 +212,7 @@ export function removeObsolete(
   scope: SkillScope,
   plan: Pick<
     InstallPlan,
-    'items' | 'obsolete' | 'legacySource' | 'catalogRoot'
+    'items' | 'obsolete' | 'legacySource' | 'catalogRoot' | 'sources'
   >,
   afterRemove?: (file: string) => void,
 ): string[] {
@@ -246,7 +256,13 @@ export function removeObsolete(
       owned,
     })
 
-    const step = applyRemoval(root, scope, journal, { readers, afterRemove })
+    // Recovery's checks run again right before Atlas moves the copy,
+    // including the source folders of the other skills.
+    const step = applyRemoval(root, scope, journal, {
+      readers,
+      loading: plan.sources,
+      afterRemove,
+    })
 
     if (step.action !== 'keep') return [obsoleteMessage(copy, false)]
 

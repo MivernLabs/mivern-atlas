@@ -5,7 +5,6 @@ import {
   portablePath,
   stat,
   tryPhysicalPath,
-  inside,
   fileIdentity,
 } from '../files/index.ts'
 import { hosts as registry, skillDirs, coverSkillDirs } from '../hosts/index.ts'
@@ -28,7 +27,13 @@ import {
   localEditsMessage,
   atlasMarker,
 } from './ownership.ts'
-import { deleteAdvice, unprovenCopy, unprovenReasons } from './kept-copy.ts'
+import {
+  deleteAdvice,
+  heldSource,
+  selectedSources,
+  unprovenCopy,
+  unprovenReasons,
+} from './kept-copy.ts'
 import { hostLocations } from './readers.ts'
 import { marker } from './resources.ts'
 import { type RemovalOwnership } from './transactions.ts'
@@ -68,7 +73,8 @@ export type RemovalPlan = Extract<
 // It deletes a copy only when this machine's install record shows that Atlas
 // created that folder there, the folder's identity is still the recorded
 // one, its ownership file and files match the pin, no remaining host reads
-// it and it is not the skill's source folder. It keeps every other copy,
+// it and it holds no source folder of a selected skill. It keeps every
+// other copy,
 // says why and gives the command that deletes it by hand. It refuses a copy
 // Atlas created that has local edits.
 export function planRemoval(
@@ -192,6 +198,9 @@ export function planRemoval(
     pin &&
     sourceFolder(pin.source, (route) => locateSource(root, scope, user, route))
 
+  // The source folders of the other selected skills, which removal keeps.
+  const others = otherSources(scope, user, state, name)
+
   // A kept copy loses its ownership file when the file holds the bytes Atlas
   // writes, unless Atlas cannot verify the copy at all.
   const keep = (
@@ -259,10 +268,10 @@ export function planRemoval(
       continue
     }
 
-    if (source !== undefined && inside(place, location(source))) {
-      kept.push(
-        keep(copy, "it is the skill's source folder", { advise: false }),
-      )
+    const held = heldSource(place, source, others)
+
+    if (held) {
+      kept.push(keep(copy, held.reason, { advise: held.advise }))
 
       continue
     }
@@ -333,7 +342,24 @@ export function planRemoval(
     owned,
     markerOwned,
     ownership,
+    others,
   }
+}
+
+// The source folders of the skills the scope selects other than name.
+export function otherSources(
+  scope: PathValue,
+  user: boolean,
+  state: {
+    selections: Record<string, unknown>
+    pins: Record<string, { source: string }>
+  },
+  name: string,
+): Set<string> {
+  const selections = { ...state.selections }
+  delete selections[name]
+
+  return selectedSources(scope, user, state.pins, selections)
 }
 
 const unverified = 'Atlas could not verify its ownership'

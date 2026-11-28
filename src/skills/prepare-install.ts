@@ -19,6 +19,7 @@ import { skillName, digest } from './resources.ts'
 import { planRecovery } from './recovery.ts'
 import { selectedReaders } from './readers.ts'
 import { planInstall, reserveRecoveryTargets } from './install-plan.ts'
+import { selectedSources } from './kept-copy.ts'
 
 export async function prepareInstall(
   root: string,
@@ -135,10 +136,20 @@ export async function prepareInstall(
 
     const destinations = new DestinationPlan(scope)
 
-    // Recovery keeps a copy that holds the source this command loads.
+    // Recovery and retirement keep a copy that is or holds the source this
+    // command loads or the source of another selected skill.
     const loaded = sourceFolder(chosen.source, (route) =>
       locateSource(root, scope, home !== undefined, route),
     )
+
+    const sources = selectedSources(
+      scope,
+      home !== undefined,
+      state.pins,
+      state.selections,
+    )
+
+    if (loaded !== undefined) sources.add(loaded)
 
     const recoveries = planRecovery(
       scope,
@@ -151,7 +162,7 @@ export async function prepareInstall(
         active: machineHosts,
         profile: manifest !== undefined,
       }),
-      { loading: new Set(loaded === undefined ? [] : [loaded]) },
+      { loading: sources },
     )
 
     const install = planInstall({
@@ -164,6 +175,7 @@ export async function prepareInstall(
       previous: oldPin,
       installs: installRecords(state, name),
       recoveries,
+      sources,
       destinations,
       machineHosts:
         home !== undefined && savedHosts.length === 0
