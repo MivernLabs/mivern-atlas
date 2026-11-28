@@ -2,9 +2,7 @@ import { join, dirname } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
 import {
   type PathValue,
-  DestinationPlan,
   displayPath,
-  tryPhysicalPath,
   stat,
   staleLock,
   staleLockMessage,
@@ -33,7 +31,7 @@ import {
   type SkillRoute,
 } from './routes.ts'
 import { transactionRecords, readTransaction } from './transactions.ts'
-import { personalManifest, sourceFolder, locateSource } from './sources.ts'
+import { personalManifest } from './sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import {
   hasLocalEdits,
@@ -41,11 +39,14 @@ import {
   editedMarker,
   editedMarkerMessage,
 } from './ownership.ts'
-import { copyPin, planRetirement } from './retire.ts'
-import { selectedSources } from './kept-copy.ts'
+import { copyPin } from './retire.ts'
 import { marker } from './resources.ts'
 import { duplicateSkillDiagnostics } from './duplicates.ts'
-import { leftoverStaging, leftoverCopies } from './leftovers.ts'
+import {
+  leftoverStaging,
+  leftoverCopies,
+  retirementCheck,
+} from './leftovers.ts'
 
 export function skillDiagnostics(
   directory: string,
@@ -257,61 +258,14 @@ export function skillDiagnostics(
     }
   }
 
-  const user = scope === 'user'
-  const sources = selectedSources(root, user, state.pins, state.selections)
-
-  // What sync's retirement does with a copy in a folder the skill is no
-  // longer selected for, from the same checks and records sync uses.
-  const retirement = (name: string, copy: string) => {
-    const selection = state.selections[name]!
-
-    try {
-      const pin = lockedPin(state, name, selection)
-      const installs = installRecords(state, name)
-
-      const { machineHosts, skip } = syncHosts({
-        name,
-        selection,
-        installs,
-        active: user ? selected : undefined,
-        profile: profile !== undefined,
-      })
-
-      if (skip) return
-
-      const physical = (path: string) => tryPhysicalPath(path) ?? path
-
-      for (const path of pin.paths ?? []) {
-        const route = { ...path, ...decodeRoute(root, scope, name, path) }
-
-        if (physical(route.destination) !== physical(copy)) continue
-
-        return planRetirement({
-          root,
-          scope,
-          name,
-          route,
-          pin: copyPin(pin, path),
-          destinations: new DestinationPlan(root),
-          machineHosts,
-          local:
-            installs?.some(
-              ({ requested, destination }) =>
-                requested === path.requested &&
-                destination === path.destination,
-            ) ?? false,
-          source: sourceFolder(pin.source, (folder) =>
-            locateSource(root.written, root, user, folder),
-          ),
-          sources,
-          legacySource: raw.pins[name]?.source,
-          catalogRoot: user ? selectionRoot(root, selection) : undefined,
-        })
-      }
-    } catch {
-      // Doctor reports a lock or route that sync cannot read elsewhere.
-    }
-  }
+  const retirement = retirementCheck({
+    root,
+    scope,
+    state,
+    legacyPins: raw.pins,
+    active: scope === 'user' ? selected : undefined,
+    profile: profile !== undefined,
+  })
 
   diagnostics.push(
     ...leftoverCopies(root, scope, bases, state, pending, label, retirement),
