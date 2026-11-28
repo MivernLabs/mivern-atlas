@@ -1,12 +1,12 @@
-import { join } from 'node:path'
 import {
   portablePath,
   type PathValue,
-  readOptional,
   UnsafeDestination,
   type DestinationPlan,
   stat,
   fileIdentity,
+  inside,
+  tryPhysicalPath,
 } from '../files/index.ts'
 import {
   type SkillRoute,
@@ -16,18 +16,12 @@ import {
 } from './routes.ts'
 import {
   type SkillPin,
-  personalSkillSource,
   type InstallPath,
   type SkillScope,
   type SkillHost,
 } from './state/index.ts'
-import {
-  ownershipAt,
-  markerText,
-  verifiedCopy,
-  markedAdopted,
-} from './ownership.ts'
-import { marker } from './resources.ts'
+import { type CopyPin, checkObsolete } from './ownership.ts'
+import { deleteAdvice, unprovenCopy, unprovenReasons } from './kept-copy.ts'
 import { type Recovery } from './recovery.ts'
 import { type InstallPlan } from './install-plan.ts'
 import { snapshot, matchesTree, removeTree } from './transaction-tree.ts'
@@ -39,74 +33,8 @@ export type ObsoleteCopy = SkillRoute & {
   keepRecord?: boolean
   pin?: CopyPin
   identity?: string
-}
-
-export type CopyPin = Pick<SkillPin, 'source' | 'revision' | 'sha256'>
-
-// Whether target holds the ownership file Atlas writes for this pin. It does
-// not check the copy's other files.
-export function matchingMarker(
-  target: string,
-  pin: CopyPin,
-  home?: PathValue,
-  options: {
-    legacySource?: string
-    catalogRoot?: string
-  } = {},
-): boolean {
-  try {
-    const installed = ownershipAt(target, home !== undefined)
-
-    if (
-      !installed?.source ||
-      installed.revision !== pin.revision ||
-      installed.sha256 !== pin.sha256
-    )
-      return false
-
-    const source =
-      home === undefined
-        ? installed.source
-        : personalSkillSource(home, installed.source)
-
-    const legacyCatalog =
-      home &&
-      options.catalogRoot &&
-      personalSkillSource(home, installed.source, options.catalogRoot)
-
-    return (
-      (source === pin.source ||
-        legacyCatalog === pin.source ||
-        installed.source === options.legacySource) &&
-      readOptional(join(target, marker)) ===
-        markerText({
-          source: installed.source,
-          revision: installed.revision,
-          sha256: pin.sha256,
-          adopted: installed.adopted === true,
-        })
-    )
-  } catch (error) {
-    if (error instanceof SyntaxError) return false
-
-    throw error
-  }
-}
-
-// Whether target is an unedited copy that Atlas published for this pin.
-export function checkObsolete(
-  target: string,
-  pin: CopyPin,
-  home?: PathValue,
-  options: {
-    legacySource?: string
-    catalogRoot?: string
-  } = {},
-): boolean {
-  return (
-    matchingMarker(target, pin, home, options) &&
-    verifiedCopy(target, pin.sha256, home !== undefined)
-  )
+  // The command that deletes a copy Atlas keeps, as a sentence.
+  advice?: string
 }
 
 export function copyPin(pin: SkillPin, receipt: InstallPath): CopyPin {
@@ -140,10 +68,15 @@ export function publicationCandidate(recovery: Recovery) {
 
   if (!publication) return
 
+  // An in-place update keeps the folder it updated.
+  const root = recovery.transaction.inPlace
+    ? recovery.transaction.previous!
+    : publication.tree
+
   const route = {
     ...recovery.route,
     adopted: publication.adopted,
-    identity: publication.tree[0]!.identity,
+    identity: root[0]!.identity,
   }
 
   return { route, pin: publication }
@@ -156,9 +89,12 @@ export function planRetirement(options: {
   pin: CopyPin
   destinations: DestinationPlan
   machineHosts?: SkillHost[]
-  // Whether the route is one of this machine's install records. A route from
-  // the lock alone is not kept as one.
+  // Whether the route is one of this machine's install records. Only such a
+  // record shows that Atlas created the copy, and a route from the lock alone
+  // is not kept as one.
   local?: boolean
+  // The skill's source folder, which Atlas never deletes.
+  source?: string
   backup?: string
   legacySource?: string
   catalogRoot?: string
@@ -171,6 +107,7 @@ export function planRetirement(options: {
     destinations,
     machineHosts,
     local = true,
+    source,
     backup,
   } = options
 
@@ -196,35 +133,55 @@ export function planRetirement(options: {
 
   if (!stat(existing)) return
 
-  const sameDirectory =
-    route.identity !== undefined && route.identity === fileIdentity(existing)
+  const identity = fileIdentity(existing)
 
-  if (route.adopted || markedAdopted(existing, scope === 'user'))
+  const sameDirectory =
+    route.identity !== undefined && route.identity === identity
+
+  const advice = deleteAdvice(root, scope, route.destination)
+
+  if (source !== undefined && inside(physical(existing), physical(source)))
     return {
       ...route,
-      adopted: true,
       removable: false,
-      keepRecord: sameDirectory,
-      skip: 'it was adopted',
+      skip: "it is the skill's source folder",
     }
 
-  const removable =
-    sameDirectory &&
-    checkObsolete(
-      existing,
-      pin,
-      scope === 'user' ? root : undefined,
-      options,
-    ) === true
+  const unproven = unprovenCopy(local ? route : undefined, identity)
 
-  return { ...route, removable, pin }
+  if (unproven)
+    return {
+      ...route,
+      removable: false,
+      keepRecord: unproven === 'adopted' && sameDirectory,
+      skip:
+        unproven === 'adopted' ? 'it was adopted' : unprovenReasons[unproven],
+      advice,
+    }
+
+  const removable = checkObsolete(
+    existing,
+    pin,
+    scope === 'user' ? root : undefined,
+    options,
+  )
+
+  return removable
+    ? { ...route, removable, pin }
+    : { ...route, removable, pin, advice }
+}
+
+function physical(path: string) {
+  return tryPhysicalPath(path) ?? path
 }
 
 export function obsoleteMessage(copy: ObsoleteCopy, dryRun: boolean): string {
+  const advice = copy.advice ?? ''
+
   if (copy.skip)
-    return `Left recorded skill copy at ${portablePath(copy.destination)} because ${copy.skip}.`
+    return `Left recorded skill copy at ${portablePath(copy.destination)} because ${copy.skip}.${advice}`
   if (!copy.removable)
-    return `Left obsolete skill copy at ${portablePath(copy.destination)} because it has local edits or its ownership could not be verified.`
+    return `Left obsolete skill copy at ${portablePath(copy.destination)} because it has local edits or its ownership could not be verified.${advice}`
 
   return dryRun
     ? `Would remove obsolete skill copy ${portablePath(copy.destination)}`
@@ -271,12 +228,20 @@ export function removeObsolete(
           plan,
         )
       ) {
-        return [obsoleteMessage({ ...copy, removable: false }, false)]
+        return [obsoleteMessage(kept(copy), false)]
       }
 
       removeTree(copy.destination, tree)
     }
 
-    return [obsoleteMessage({ ...copy, removable }, false)]
+    return [obsoleteMessage(removable ? copy : kept(copy), false)]
   })
+
+  function kept(copy: ObsoleteCopy): ObsoleteCopy {
+    return {
+      ...copy,
+      removable: false,
+      advice: copy.advice ?? deleteAdvice(root, scope, copy.destination),
+    }
+  }
 }

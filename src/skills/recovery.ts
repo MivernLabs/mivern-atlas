@@ -28,6 +28,10 @@ import {
 import { type SkillScope } from './state/index.ts'
 import { remainingTree, removeTree } from './transaction-tree.ts'
 import { inspectTransaction } from './inspect-transaction.ts'
+import { moveInPlace } from './update-in-place.ts'
+import { removeUnfinished } from './unfinished-staging.ts'
+import { type Readers } from './readers.ts'
+import { deleteAdvice } from './kept-copy.ts'
 import {
   type RemovalStep,
   applyRemoval,
@@ -40,6 +44,13 @@ export type Recovery = Journal & {
   staging: string
   backup?: string
   published?: boolean
+  // An in-place update that moved some files. Recovery moves the rest.
+  resume?: boolean
+  // The command that deletes a folder recovery leaves, as a sentence.
+  advice?: string
+  // For a removal, the physical folders that hosts still selected for the
+  // skill read.
+  reading?: ReadonlySet<string>
   adopted?: boolean
   removal?: RemovalStep
 }
@@ -51,15 +62,18 @@ export function stageRoute(route: SkillRoute, stage: string): SkillRoute {
   }
 }
 
+// readers gives the folders the hosts still selected for each skill read,
+// so recovery keeps those copies.
 export function planRecovery(
   root: PathValue,
   scope: SkillScope,
   destinations: DestinationPlan,
+  readers: Readers,
 ): Recovery[] {
   const user = scope === 'user'
   const recoveries: Recovery[] = []
 
-  for (const record of transactionRecords(root)) {
+  for (const { record, kind } of transactionRecords(root)) {
     const id = basename(record, '.json')
 
     if (!transactionId.test(id))
@@ -68,8 +82,14 @@ export function planRecovery(
       )
 
     const transaction = readTransaction(record)
+
+    if ((transaction.removal === true) !== (kind === 'removal'))
+      throw new Error(
+        `Skill transaction ${portablePath(record)} is in the wrong folder. Inspect it before running Atlas.`,
+      )
+
     const route = decodeRoute(root, scope, transaction.name, transaction.route)
-    const { staging, backup } = transactionPaths(root, scope, route, id)
+    const { staging, backup } = transactionPaths(root, scope, route, id, kind)
 
     if (
       join(root.resolved, transaction.staging) !== staging ||
@@ -90,10 +110,18 @@ export function planRecovery(
     ])
 
     const entry = { record, transaction, route, staging }
-    const inspected = inspectTransaction(entry, user)
+
+    // A journal saved before Atlas recorded its staging folder leaves any
+    // folder at that path, which the user deletes by hand.
+    const advice =
+      transaction.identity === undefined && stat(staging)
+        ? deleteAdvice(root, scope, staging)
+        : undefined
+
+    const inspected = { ...inspectTransaction(entry, user), advice }
 
     const recovery = transaction.removal
-      ? { ...inspected, removal: removalStep(root, scope, entry) }
+      ? removalRecovery(root, scope, inspected, readers)
       : inspected
 
     if (
@@ -114,6 +142,23 @@ export function planRecovery(
   return recoveries
 }
 
+// A removal that recovery ends by keeping a copy moved into staging puts it
+// back, so an install plans for that copy.
+function removalRecovery(
+  root: PathValue,
+  scope: SkillScope,
+  entry: Recovery,
+  readers: Readers,
+): Recovery {
+  const reading = readers(entry.transaction.name)
+  const removal = removalStep(root, scope, entry, reading)
+  const backup = join(entry.staging, 'previous')
+
+  return removal.action === 'keep' && stat(backup)
+    ? { ...entry, removal, reading, backup }
+    : { ...entry, removal, reading }
+}
+
 export function recoveryMessage(entry: Recovery, dryRun: boolean): string {
   const { transaction, staging, route, backup, published } = entry
 
@@ -125,9 +170,12 @@ export function recoveryMessage(entry: Recovery, dryRun: boolean): string {
     const discarded = `${dryRun ? 'Would discard' : 'Discarded'} the record of an interrupted install at ${portablePath(route.destination)}.`
 
     return stat(staging)
-      ? `${discarded} ${dryRun ? 'Would leave' : 'Left'} the folder ${portablePath(staging)} because Atlas cannot show that it created it.`
+      ? `${discarded} ${dryRun ? 'Would leave' : 'Left'} the folder ${portablePath(staging)} because Atlas cannot show that it created it.${entry.advice ?? ''}`
       : discarded
   }
+
+  if (entry.resume)
+    return `${dryRun ? 'Would finish' : 'Finished'} interrupted in-place update of skill copy at ${portablePath(route.destination)}.`
 
   if (transaction.adoption) {
     return `${dryRun ? 'Would verify' : 'Verified'} interrupted skill adoption at ${portablePath(route.destination)}. Rerun atlas skill add if the selection was not saved.`
@@ -148,7 +196,11 @@ export function cleanTransaction(
   afterRemove?: (file: string) => void,
 ): void {
   if (entry.transaction.removal) {
-    applyRemoval(root, scope, entry, { planned: entry.removal, afterRemove })
+    applyRemoval(root, scope, entry, {
+      reading: entry.reading ?? new Set(),
+      planned: entry.removal,
+      afterRemove,
+    })
 
     return
   }
@@ -157,11 +209,18 @@ export function cleanTransaction(
   checkJournal(root, entry)
 
   const verified = inspectTransaction(
-    { ...entry, backup: undefined, published: undefined, adopted: undefined },
+    {
+      ...entry,
+      backup: undefined,
+      published: undefined,
+      resume: undefined,
+      adopted: undefined,
+    },
     scope === 'user',
   )
 
   const { staging, transaction, route } = verified
+  const staged = join(staging, 'staged')
 
   if (verified.backup) {
     checkSkillRoute(root, scope, route)
@@ -174,12 +233,16 @@ export function cleanTransaction(
     renameDirectoryNoReplace(verified.backup, route.destination)
   }
 
+  if (verified.resume) {
+    checkSkillRoute(root, scope, route)
+    moveInPlace(verified, staged)
+  }
+
   // Without a staging identity, nothing was published, and any folder at the
   // staging path stays because Atlas cannot show that it created it.
   if (transaction.identity !== undefined && stat(staging)) {
     transaction.cleaning = true
     replaceFile(entry.record, JSON.stringify(transaction) + '\n')
-    const staged = join(staging, 'staged')
     const backup = join(staging, 'previous')
 
     if (fileIdentity(staging) !== transaction.identity) {
@@ -188,13 +251,18 @@ export function cleanTransaction(
       )
     }
 
-    const stagedTree = verified.published
-      ? transaction.previous
-      : transaction.publication?.tree
+    // After an exchange, the staged folder holds the copy it replaced. After
+    // an in-place update, it holds the folders the moved files left.
+    const stagedTree =
+      verified.published && !transaction.inPlace
+        ? transaction.previous
+        : transaction.publication?.tree
 
     // inspectTransaction verified what remains, including after an
     // interrupted cleanup, so removal skips entries already gone.
-    if (stat(staged))
+    if (stat(staged) && stagedTree === undefined)
+      removeUnfinished(staged, afterRemove)
+    else if (stat(staged))
       removeTree(staged, remainingTree(staged, stagedTree!), afterRemove)
     if (verified.published && stat(backup))
       removeTree(

@@ -1,6 +1,6 @@
 import { join, dirname, basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs'
 import {
   portablePath,
   type PathValue,
@@ -30,7 +30,8 @@ import {
 } from './transaction-tree.ts'
 
 // A skill copy removal runs in three steps. Each copy first gets a journal
-// with its verified tree, the pin it matched and an empty staging folder.
+// in .atlas/skill-removals with its verified tree, the pin it matched and an
+// empty staging folder.
 // Atlas then writes the skill state. Last, it moves each copy into its staging
 // folder, deletes the recorded tree and removes the journal. Recovery repeats
 // the source folder and ownership checks before it finishes a removal. A tree
@@ -58,6 +59,7 @@ export function journalRemoval(options: {
     scope,
     route,
     randomUUID(),
+    'removal',
   )
 
   const stage = {
@@ -89,9 +91,22 @@ export function journalRemoval(options: {
     )
 
   mkdirSync(staging)
-  afterStaging?.()
-  transaction.identity = fileIdentity(staging)!
-  replaceFile(record, JSON.stringify(transaction) + '\n')
+  // Read before any other step, so a folder that replaces the new one is
+  // never recorded as Atlas's.
+  const created = fileIdentity(staging)!
+
+  try {
+    afterStaging?.()
+    transaction.identity = created
+    replaceFile(record, JSON.stringify(transaction) + '\n')
+  } catch (error) {
+    if (fileIdentity(staging) === created && emptyFolder(staging))
+      rmdirSync(staging)
+
+    rmSync(record, { force: true })
+
+    throw error
+  }
 
   return { record, transaction, route, staging }
 }

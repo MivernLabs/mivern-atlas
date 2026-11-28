@@ -1,3 +1,4 @@
+// This file stays above 300 lines because prepareSkillSync is one closure over the state it read, which validate and apply share.
 import { DestinationPlan, stat } from '../files/index.ts'
 import { detectHosts } from '../hosts/index.ts'
 import { loadSkill } from './load.ts'
@@ -5,7 +6,6 @@ import {
   SkillState,
   lockedPin,
   installRecords,
-  lockedRoutes,
   migrateSkillState,
   type SkillScope,
   type Skill,
@@ -20,6 +20,7 @@ import {
 } from './routes.ts'
 import { personalManifest, sameSkillSource, locateSource } from './sources.ts'
 import { syncHosts } from './sync-hosts.ts'
+import { selectedReaders } from './readers.ts'
 import { digest, skillName } from './resources.ts'
 import { planRecovery, recoveryMessage, recoverSkills } from './recovery.ts'
 import { planInstall, reserveRecoveryTargets } from './install-plan.ts'
@@ -167,7 +168,18 @@ export async function prepareSkillSync(
       )
     }
 
-    const recoveries = planRecovery(scope, scopeType, destinations)
+    const recoveries = planRecovery(
+      scope,
+      scopeType,
+      destinations,
+      selectedReaders({
+        root: scope,
+        scope: scopeType,
+        state,
+        active,
+        profile: manifest !== undefined,
+      }),
+    )
 
     for (const { routes } of skipped) {
       for (const route of routes) {
@@ -187,7 +199,6 @@ export async function prepareSkillSync(
         sha256: item.sha256,
         previous: item.pin,
         installs: installRecords(state, item.name),
-        lockRoutes: lockedRoutes(state, item.name),
         recoveries,
         destinations,
         machineHosts: item.machineHosts,

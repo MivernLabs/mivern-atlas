@@ -2,10 +2,11 @@ import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import {
   portablePath,
+  type PathValue,
   stat,
   readOptional,
-  replaceFile,
 } from '../files/index.ts'
+import { type SkillPin, personalSkillSource } from './state/index.ts'
 import {
   digest,
   collectLocal,
@@ -21,29 +22,19 @@ export function verifiedUnmarked(
   return digest(collectLocal(directory, 'adopt', user)) === sha256
 }
 
-// The ownership file Atlas writes in each copy. A copy Atlas adopted rather
-// than created says so with adopted: true. The file travels with the copy, so
-// a clone knows the folder is the user's. A copy Atlas created has no origin
-// field, as in every file Atlas 0.2.0 wrote.
+// The ownership file Atlas writes in each copy, in the form Atlas 0.2.0
+// wrote. It names the pin and grants no deletion authority, because commits,
+// clones and profile copies carry it to folders Atlas did not create.
 export function markerText({
   source,
   revision,
   sha256,
-  adopted,
 }: {
   source: string
   revision?: string
   sha256: string
-  adopted?: boolean
 }): string {
-  return (
-    JSON.stringify({
-      source,
-      revision,
-      sha256,
-      ...(adopted ? { adopted: true } : {}),
-    }) + '\n'
-  )
+  return JSON.stringify({ source, revision, sha256 }) + '\n'
 }
 
 export function ownershipAt(target: string, user: boolean) {
@@ -56,20 +47,7 @@ export function ownershipAt(target: string, user: boolean) {
     source?: string
     revision?: string
     sha256?: string
-    adopted?: unknown
   } | null
-}
-
-// Whether the ownership file at target says Atlas adopted the copy. An
-// unreadable file says nothing.
-export function markedAdopted(target: string, user: boolean): boolean {
-  try {
-    return ownershipAt(target, user)?.adopted === true
-  } catch (error) {
-    if (error instanceof SyntaxError) return false
-
-    throw error
-  }
 }
 
 // Whether target holds an ownership file in the form Atlas writes, whatever
@@ -86,7 +64,6 @@ export function atlasMarker(target: string, user: boolean): boolean {
           source: installed.source,
           revision: installed.revision,
           sha256: installed.sha256,
-          adopted: installed.adopted === true,
         })
     )
   } catch (error) {
@@ -94,27 +71,6 @@ export function atlasMarker(target: string, user: boolean): boolean {
 
     throw error
   }
-}
-
-// Adds the origin field to an ownership file that Atlas 0.2.0 wrote for a
-// copy it adopted, so the file carries the fact when a record no longer does.
-export function markAdopted(target: string, user: boolean): void {
-  const installed = ownershipAt(target, user)
-
-  if (!atlasMarker(target, user) || !installed?.source || !installed.sha256)
-    throw new Error(
-      `Skill ownership file at ${portablePath(target)} changed. Rerun the command.`,
-    )
-
-  replaceFile(
-    join(target, marker),
-    markerText({
-      source: installed.source,
-      revision: installed.revision,
-      sha256: installed.sha256,
-      adopted: true,
-    }),
-  )
 }
 
 export function verifiedCopy(
@@ -148,5 +104,72 @@ export function hasLocalEdits(target: string, user: boolean): boolean {
   return (
     installed?.sha256 !== undefined &&
     installed.sha256 !== digest(collectLocal(target, 'installed', user))
+  )
+}
+
+export type CopyPin = Pick<SkillPin, 'source' | 'revision' | 'sha256'>
+
+// Whether target holds the ownership file Atlas writes for this pin. It does
+// not check the copy's other files.
+export function matchingMarker(
+  target: string,
+  pin: CopyPin,
+  home?: PathValue,
+  options: {
+    legacySource?: string
+    catalogRoot?: string
+  } = {},
+): boolean {
+  try {
+    const installed = ownershipAt(target, home !== undefined)
+
+    if (
+      !installed?.source ||
+      installed.revision !== pin.revision ||
+      installed.sha256 !== pin.sha256
+    )
+      return false
+
+    const source =
+      home === undefined
+        ? installed.source
+        : personalSkillSource(home, installed.source)
+
+    const legacyCatalog =
+      home &&
+      options.catalogRoot &&
+      personalSkillSource(home, installed.source, options.catalogRoot)
+
+    return (
+      (source === pin.source ||
+        legacyCatalog === pin.source ||
+        installed.source === options.legacySource) &&
+      readOptional(join(target, marker)) ===
+        markerText({
+          source: installed.source,
+          revision: installed.revision,
+          sha256: pin.sha256,
+        })
+    )
+  } catch (error) {
+    if (error instanceof SyntaxError) return false
+
+    throw error
+  }
+}
+
+// Whether target is an unedited copy that Atlas published for this pin.
+export function checkObsolete(
+  target: string,
+  pin: CopyPin,
+  home?: PathValue,
+  options: {
+    legacySource?: string
+    catalogRoot?: string
+  } = {},
+): boolean {
+  return (
+    matchingMarker(target, pin, home, options) &&
+    verifiedCopy(target, pin.sha256, home !== undefined)
   )
 }

@@ -78,12 +78,18 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
     /WARN .atlas\/skill-transactions\/.* needs manual review/,
   )
 
-  expect(doctor.stdout).toContain(
-    'WARN .agents/skills/.atlas-staging-notes: Skill staging directory needs manual review.',
+  // A staging folder that no journal names is left from a crash, and doctor
+  // gives the command that deletes it. The journal's own folder waits for sync.
+  expect(doctor.stdout).toMatch(
+    /WARN .agents\/skills\/.atlas-staging-review-check\.[^:]+: Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it./,
   )
 
   expect(doctor.stdout).toContain(
-    'WARN .agents/.atlas-skill-K89z1A: Skill staging directory needs manual review.',
+    `WARN .agents/skills/.atlas-staging-notes: Skill staging directory is left from an interrupted run. Confirm no Atlas process is running. To delete it, run: rm -r ${join(base, '.atlas-staging-notes')}`,
+  )
+
+  expect(doctor.stdout).toContain(
+    `WARN .agents/.atlas-skill-K89z1A: Skill staging directory is left from an interrupted run. Confirm no Atlas process is running. To delete it, run: rm -r ${join(cwd, '.agents/.atlas-skill-K89z1A')}`,
   )
 
   // skill add holds the manifest lock as well, so the killed process left both.

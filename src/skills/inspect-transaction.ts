@@ -11,6 +11,8 @@ import { marker } from './resources.ts'
 import { markerText, verifiedCopy } from './ownership.ts'
 import { type Recovery } from './recovery.ts'
 import { inspectRemoval, emptyFolder } from './remove-copy.ts'
+import { inPlaceState } from './update-in-place.ts'
+import { unfinishedStaging } from './unfinished-staging.ts'
 
 // Checks that a recorded transaction left only what its journal describes,
 // and reports what recovery must still do. Throws for anything unexpected so
@@ -41,11 +43,8 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
     const ownership = readBytes(join(destination, marker))
     const actual = snapshot(destination).filter(({ path }) => path !== marker)
 
-    // Atlas 0.2.0 wrote the adoption marker without its origin field.
-    const written = [true, false].some((adopted) =>
-      ownership?.equals(
-        Buffer.from(markerText({ source, revision, sha256, adopted })),
-      ),
+    const written = ownership?.equals(
+      Buffer.from(markerText({ source, revision, sha256 })),
     )
 
     if (!written || JSON.stringify(actual) !== JSON.stringify(tree))
@@ -55,6 +54,8 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
   }
 
   const { publication, previous, identity } = transaction
+
+  if (transaction.inPlace) return inspectInPlace(entry, fail)
 
   const published =
     publication !== undefined && matchesTree(destination, publication.tree)
@@ -86,6 +87,16 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
   const staged = join(staging, 'staged')
   const backup = join(staging, 'previous')
   const children = readdirSync(staging)
+
+  // Atlas stopped while it wrote the staged copy, before it recorded the
+  // copy's tree, so it moved nothing and discards what it wrote.
+  if (publication === undefined) {
+    if (children.some((name) => name !== 'staged')) throw fail()
+    if (children.includes('staged') && !unfinishedStaging(staged, transaction))
+      throw fail()
+
+    return { ...entry, published: false }
+  }
 
   // Cleanup starts after the publication or the restored backup is in place,
   // so an interrupted cleanup may leave part of a recorded tree in staging.
@@ -136,4 +147,26 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
     throw fail()
 
   return { ...entry, published }
+}
+
+// An in-place update keeps the user's folder at the destination and moves
+// staged files into it. Its staging folder holds only the staged copy.
+function inspectInPlace(entry: Recovery, fail: () => Error): Recovery {
+  const { transaction, staging } = entry
+  const staged = join(staging, 'staged')
+
+  if (stat(staging)) {
+    if (
+      !stat(staging)?.isDirectory() ||
+      fileIdentity(staging) !== transaction.identity ||
+      readdirSync(staging).some((name) => name !== 'staged')
+    )
+      throw fail()
+  }
+
+  const state = inPlaceState(entry, staged, fail)
+
+  return state === 'untouched'
+    ? { ...entry, published: false }
+    : { ...entry, published: true, resume: state === 'resume' }
 }

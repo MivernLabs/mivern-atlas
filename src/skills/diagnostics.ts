@@ -1,13 +1,6 @@
 import { join, dirname } from 'node:path'
-import { readdirSync } from 'node:fs'
 import { type Diagnostic } from '../project/index.ts'
-import {
-  type PathValue,
-  displayPath,
-  stat,
-  writePath,
-  UnsafeDestination,
-} from '../files/index.ts'
+import { type PathValue, displayPath, stat } from '../files/index.ts'
 import {
   legacyCodexSkillDirs,
   copilotHome,
@@ -30,15 +23,12 @@ import {
   checkSkillRoute,
   type SkillRoute,
 } from './routes.ts'
-import {
-  transactionRecords,
-  stagingPrefix,
-  legacyStagingPrefix,
-} from './transactions.ts'
+import { transactionRecords, readTransaction } from './transactions.ts'
 import { personalManifest } from './sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { hasLocalEdits, localEditsMessage } from './ownership.ts'
 import { duplicateSkillDiagnostics } from './duplicates.ts'
+import { leftoverStaging, leftoverCopies } from './leftovers.ts'
 
 export function skillDiagnostics(
   directory: string,
@@ -68,7 +58,21 @@ export function skillDiagnostics(
     })
   }
 
-  for (const record of transactionRecords(root)) {
+  // A staging folder that a journal names belongs to that journal's
+  // recovery. Any other one is left from a crash, and the user deletes it.
+  const journaled = new Set<string>()
+  // Copies a journal is still changing, which sync finishes first.
+  const pending = new Set<string>()
+
+  for (const { record } of transactionRecords(root)) {
+    try {
+      const transaction = readTransaction(record)
+      journaled.add(join(root.resolved, transaction.staging))
+      pending.add(join(root.resolved, transaction.route.destination))
+    } catch {
+      // The journal's own warning covers a record Atlas cannot read.
+    }
+
     diagnostics.push({
       ok: true,
       level: 'warn',
@@ -88,50 +92,7 @@ export function skillDiagnostics(
       : []),
   ]
 
-  const stagingLocations = [
-    ...bases.map((base) => ({ base, prefix: stagingPrefix })),
-    ...[...new Set(bases.map(dirname))].flatMap((base) => [
-      { base, prefix: legacyStagingPrefix },
-      { base, prefix: stagingPrefix },
-    ]),
-  ]
-
-  const scanned = new Set<string>()
-
-  for (const { base: requested, prefix } of stagingLocations) {
-    let base
-
-    try {
-      base = writePath(root, requested, scope === 'user')
-
-      if (!stat(base)?.isDirectory()) continue
-    } catch (error) {
-      if (
-        !(error instanceof UnsafeDestination) &&
-        (error as NodeJS.ErrnoException).code !== 'ENOTDIR'
-      )
-        throw error
-
-      continue
-    }
-
-    const key = JSON.stringify([base, prefix])
-
-    if (scanned.has(key)) continue
-
-    scanned.add(key)
-
-    for (const entry of readdirSync(base, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue
-
-      diagnostics.push({
-        ok: true,
-        level: 'warn',
-        file: label(join(requested, entry.name)),
-        message: 'Skill staging directory needs manual review.',
-      })
-    }
-  }
+  diagnostics.push(...leftoverStaging(root, scope, bases, journaled, label))
 
   const raw = ledger.read()
   const profile = scope === 'user' ? personalManifest(root) : undefined
@@ -229,11 +190,15 @@ export function skillDiagnostics(
       diagnostics.push(
         ...checkCopy(root, scope, name, route, {
           label: label(file),
-          installed: installDirs.includes(dirname(path.requested)),
+          installed:
+            installDirs.includes(dirname(path.requested)) &&
+            !pending.has(route.destination),
         }),
       )
     }
   }
+
+  diagnostics.push(...leftoverCopies(root, scope, bases, state, pending, label))
 
   return [
     ...diagnostics,

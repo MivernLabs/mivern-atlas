@@ -26,8 +26,8 @@ export type SkillSelection = {
 export type InstallPath = {
   requested: string
   destination: string
-  // Atlas adopted the copy rather than creating it. The copy's ownership file
-  // says so too, except in a file Atlas 0.2.0 wrote.
+  // Atlas adopted the copy rather than creating it. Only this record, kept
+  // in this machine's .atlas/skill-installs.json, shows who created a copy.
   adopted?: boolean
   identity?: string
   sha256?: string
@@ -51,7 +51,7 @@ export type State = {
   installs?: Record<string, InstallPath[]>
   // The routes the lock itself lists, as relative routes, for each entry that
   // has a paths list. In a personal lock they come only from versions before
-  // 0.2.0.
+  // 0.2.0. They help find copies and never show who created one.
   lockRoutes?: Record<string, InstallPath[]>
   legacyRoutes?: boolean
   foreignRoutes?: number
@@ -221,17 +221,6 @@ export function selectionDigest({
   from,
 }: SkillSelection): string {
   return guidanceDigest(JSON.stringify([request, ref, path, name, from]))
-}
-
-// The routes a skill's lock entry lists, or undefined when it has no paths
-// list, as in the oldest lock format and every personal lock since 0.2.0.
-export function lockedRoutes(
-  state: Pick<State, 'lockRoutes'>,
-  name: string,
-): InstallPath[] | undefined {
-  const { lockRoutes = {} } = state
-
-  return Object.hasOwn(lockRoutes, name) ? lockRoutes[name] : undefined
 }
 
 // This machine's install records for a skill.

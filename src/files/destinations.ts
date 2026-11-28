@@ -20,6 +20,7 @@ const machineEntries = [
   '.skill-write-lock/',
   '.atlas-write-*/',
   'skill-transactions/',
+  'skill-removals/',
   'skill-installs.json',
   'scope-installs.json',
 ]

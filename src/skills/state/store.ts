@@ -1,3 +1,4 @@
+// This file stays above 300 lines until the split right after this change moves the bundle cache out.
 import { join, isAbsolute, dirname } from 'node:path'
 import { mkdirSync, lstatSync, rmdirSync, writeFileSync } from 'node:fs'
 import {

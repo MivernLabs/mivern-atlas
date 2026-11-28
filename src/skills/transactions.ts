@@ -14,6 +14,7 @@ import {
   type SkillScope,
   installPath,
   statePath,
+  maxFiles,
 } from './state/index.ts'
 import { type Tree, validTree } from './transaction-tree.ts'
 import { type SkillRoute } from './routes.ts'
@@ -42,7 +43,13 @@ export type SkillTransaction = {
   staging: string
   backup: string
   identity?: string
+  // The files an install writes into its staging folder, saved with the
+  // staging identity, so recovery can discard an unfinished staged copy.
+  files?: string[]
   previous?: Tree
+  // The update replaces files inside an adopted folder instead of replacing
+  // the folder, so the folder stays the user's.
+  inPlace?: true
   cleaning?: true
   removal?: true
   ownership?: RemovalOwnership
@@ -58,9 +65,19 @@ export type SkillTransaction = {
 
 export type Journal = { record: string; transaction: SkillTransaction }
 
-function transactionDirectory(root: PathValue) {
+// Install journals live in skill-transactions. Removal journals live in
+// skill-removals, which Atlas 0.2.0 does not read, so its sync cannot take a
+// removal for an install and drop it.
+export type JournalKind = 'install' | 'removal'
+
+const journalFolders = {
+  install: 'skill-transactions',
+  removal: 'skill-removals',
+} as const
+
+function transactionDirectory(root: PathValue, kind: JournalKind) {
   const state = atlasDirectory(root.resolved)
-  const path = join(state, 'skill-transactions')
+  const path = join(state, journalFolders[kind])
   writePath(root, path, false)
 
   if (stat(path) && !stat(path)?.isDirectory())
@@ -74,8 +91,9 @@ export function transactionPaths(
   scope: SkillScope,
   route: SkillRoute,
   id: string,
+  kind: JournalKind = 'install',
 ) {
-  const directory = transactionDirectory(root)
+  const directory = transactionDirectory(root, kind)
 
   const staging = join(
     dirname(route.destination),
@@ -100,7 +118,12 @@ export function readTransaction(file: string): SkillTransaction {
     !statePath(data.staging) ||
     !statePath(data.backup) ||
     (data.identity !== undefined && typeof data.identity !== 'string') ||
+    (data.files !== undefined && !plannedFiles(data.files)) ||
     (data.previous !== undefined && !validTree(data.previous)) ||
+    (data.inPlace !== undefined &&
+      (data.inPlace !== true ||
+        data.publication === undefined ||
+        !validTree(data.previous))) ||
     (data.cleaning !== undefined && data.cleaning !== true) ||
     (data.removal !== undefined &&
       (data.removal !== true ||
@@ -126,6 +149,15 @@ export function readTransaction(file: string): SkillTransaction {
   return data
 }
 
+function plannedFiles(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= maxFiles + 1 &&
+    new Set(value).size === value.length &&
+    value.every(statePath)
+  )
+}
+
 function removalOwnership(value: unknown): value is RemovalOwnership {
   const text = (field: unknown) =>
     field === undefined || (typeof field === 'string' && field.length > 0)
@@ -142,14 +174,19 @@ function removalOwnership(value: unknown): value is RemovalOwnership {
   )
 }
 
-export function transactionRecords(root: PathValue): string[] {
-  const directory = transactionDirectory(root)
+// Every journal of a scope, install journals first.
+export function transactionRecords(
+  root: PathValue,
+): { record: string; kind: JournalKind }[] {
+  return (['install', 'removal'] as const).flatMap((kind) => {
+    const directory = transactionDirectory(root, kind)
 
-  if (!stat(directory)) return []
+    if (!stat(directory)) return []
 
-  return readdirSync(directory)
-    .filter((name) => name.endsWith('.json'))
-    .map((name) => join(directory, name))
+    return readdirSync(directory)
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => ({ record: join(directory, name), kind }))
+  })
 }
 
 export function checkJournal(

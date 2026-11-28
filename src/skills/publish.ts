@@ -1,3 +1,4 @@
+// This file stays above 300 lines because applyInstall is one publication state machine whose steps share its journal.
 import {
   renameSync,
   mkdirSync,
@@ -19,25 +20,26 @@ import {
 } from '../files/index.ts'
 import { type SkillScope, type Skill } from './state/index.ts'
 import { type InstallPlan } from './install-plan.ts'
-import { markerText, verifiedUnmarked, verifiedCopy } from './ownership.ts'
+import {
+  markerText,
+  verifiedUnmarked,
+  verifiedCopy,
+  checkObsolete,
+} from './ownership.ts'
 import {
   type Journal,
   transactionPaths,
   type SkillTransaction,
   removeJournal,
 } from './transactions.ts'
-import {
-  recordRoute,
-  checkSkillRoute,
-  planTarget,
-  relativePath,
-} from './routes.ts'
-import { checkObsolete } from './retire.ts'
+import { recordRoute, checkSkillRoute, relativePath } from './routes.ts'
+import { planTarget } from './plan-target.ts'
 import { snapshot, matchesTree } from './transaction-tree.ts'
 import { marker } from './resources.ts'
 import { cleanTransaction } from './recovery.ts'
 import { inspectTransaction } from './inspect-transaction.ts'
 import { emptyFolder } from './remove-copy.ts'
+import { checkInPlace, moveInPlace } from './update-in-place.ts'
 
 export type BeforeSkillPublish = (staged: string, target: string) => void
 
@@ -46,7 +48,9 @@ export type PublicationHooks = {
   rename?: (from: string, to: string) => void
   beforeNoReplace?: (target: string) => void
   afterStaging?: () => void
+  afterStagedFile?: (file: string) => void
   afterAdopt?: () => void
+  afterMove?: (file: string) => void
   afterRemove?: (file: string) => void
 }
 
@@ -78,8 +82,9 @@ export function applyInstall(options: {
 
   for (const item of plan.items) {
     const base = dirname(item.destination)
-    // A copy Atlas adopted keeps saying so through every update.
-    const ownership = markerText({ ...copy, adopted: item.adopted })
+    const ownership = markerText(copy)
+    // Atlas updates a copy it adopted inside the user's folder.
+    const inPlace = item.action === 'update' && item.adopted
 
     const remember = (identity?: string) =>
       plan.paths.push({
@@ -183,14 +188,17 @@ export function applyInstall(options: {
     }
 
     let moved = false
-    let created = false
+    // The identity of the staging folder this run created, read before any
+    // other step so a folder that replaces it is never taken for it.
+    let created: string | undefined
 
     try {
       mkdirSync(base, { recursive: true })
       mkdirSync(staging)
-      created = true
+      created = fileIdentity(staging)!
       hooks?.afterStaging?.()
-      transaction.identity = fileIdentity(staging)!
+      transaction.identity = created
+      transaction.files = [...skill.files.map((file) => file.path), marker]
       replaceFile(record, JSON.stringify(transaction) + '\n')
       mkdirSync(staged)
 
@@ -205,9 +213,12 @@ export function applyInstall(options: {
 
         if (process.platform !== 'win32' && file.executable)
           chmodSync(target, 0o755)
+
+        hooks?.afterStagedFile?.(target)
       }
 
       writeFileSync(join(staged, marker), ownership, { flag: 'wx' })
+      hooks?.afterStagedFile?.(join(staged, marker))
 
       if (
         !verifiedCopy(staged, sha256, user) ||
@@ -229,6 +240,16 @@ export function applyInstall(options: {
         check()
       }
 
+      if (inPlace) {
+        checkInPlace(
+          item.destination,
+          transaction.previous!,
+          transaction.publication.tree,
+        )
+
+        transaction.inPlace = true
+      }
+
       replaceFile(record, JSON.stringify(transaction) + '\n')
       beforePublish?.(staged, item.destination)
       check()
@@ -241,6 +262,18 @@ export function applyInstall(options: {
       }
 
       checkSkillRoute(root, scope, item)
+
+      if (inPlace) {
+        moveInPlace(
+          { record, transaction, route: item },
+          staged,
+          hooks?.afterMove,
+        )
+
+        remember(transaction.previous![0]!.identity)
+        completed.push({ record, transaction })
+        continue
+      }
 
       if (item.action === 'update') {
         if (exchange(staged, item.destination)) {
@@ -277,8 +310,14 @@ export function applyInstall(options: {
           hooks?.afterRemove,
         )
       else {
-        // This run created the staging folder, so it removes it.
-        if (created && emptyFolder(staging)) rmdirSync(staging)
+        // This run created the staging folder and removes it only while it
+        // is still that folder and empty.
+        if (
+          created !== undefined &&
+          fileIdentity(staging) === created &&
+          emptyFolder(staging)
+        )
+          rmdirSync(staging)
 
         removeJournal(root, { record, transaction })
       }

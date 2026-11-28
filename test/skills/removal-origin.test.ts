@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -39,16 +40,6 @@ function userFolder(base: string) {
   return folder
 }
 
-// Rewrites a marker in the form Atlas 0.2.0 wrote, which has no origin field.
-function releasedMarker(folder: string) {
-  const { source, revision, sha256 } = json(join(folder, marker))
-
-  writeFileSync(
-    join(folder, marker),
-    JSON.stringify({ source, revision, sha256 }) + '\n',
-  )
-}
-
 // A clone holds the committed files and none of this machine's state.
 function clone(cwd: string) {
   const copy = fixture()
@@ -57,10 +48,12 @@ function clone(cwd: string) {
     'atlas.json',
     'atlas.lock.json',
     'AGENTS.md',
+    'CLAUDE.md',
     'atlas.skills.json',
     'atlas.skills.lock.json',
     'review-check',
     '.agents',
+    '.claude',
   ])
     if (existsSync(join(cwd, path)))
       cpSync(join(cwd, path), join(copy, path), { recursive: true })
@@ -70,45 +63,168 @@ function clone(cwd: string) {
   return copy
 }
 
+// The command a test run prints, which has no git on PATH.
+const command = (path: string) => `To delete it, run: rm -r ${path}`
+
 const unmarked = 'Removed the .atlas-skill.json file that Atlas added to it.'
 
-test('skill add records adoption in the marker, so a clone keeps the adopted folder', () => {
+test('skill add writes the 0.2.0 marker form for adopted and created copies', () => {
   const cwd = fixture()
-  userFolder(join(cwd, '.agents/skills'))
+  const adopted = userFolder(join(cwd, '.agents/skills'))
   localSkill(cwd)
   success(cwd, 'init')
-  expect(success(cwd, 'skill', 'add', './review-check')).toContain('adopt:')
-  const folder = join(cwd, '.agents/skills/review-check')
-  expect(json(join(folder, marker))).toMatchObject({ adopted: true })
+
+  const added = success(
+    cwd,
+    ...[
+      'skill',
+      'add',
+      './review-check',
+      '--host',
+      'codex',
+      '--host',
+      'claude',
+    ],
+  )
+
+  expect(added).toContain('adopt:')
+
+  for (const folder of [adopted, join(cwd, '.claude/skills/review-check')])
+    expect(Object.keys(json(join(folder, marker))).sort()).toEqual([
+      'sha256',
+      'source',
+    ])
+})
+
+// Before this rule, a clone deleted a committed copy whose route the lock
+// listed. Commits copy the marker and the lock, so the clone now keeps every
+// copy and prints the command that deletes it.
+test.each([false, true])(
+  'a clone keeps every committed copy, adopted or created, and prints its delete command (synced: %p)',
+  (synced) => {
+    const cwd = fixture()
+    userFolder(join(cwd, '.agents/skills'))
+    localSkill(cwd)
+    success(cwd, 'init')
+
+    success(
+      cwd,
+      ...[
+        'skill',
+        'add',
+        './review-check',
+        '--host',
+        'codex',
+        '--host',
+        'claude',
+      ],
+    )
+
+    const copy = clone(cwd)
+
+    if (synced) success(copy, 'sync')
+
+    const removed = success(copy, 'skill', 'remove', 'review-check')
+
+    // Sync records a copy without a record of this machine as adopted.
+    const reason = synced
+      ? 'it existed before Atlas adopted it'
+      : 'this machine has no record that Atlas created it'
+
+    for (const dir of ['.agents', '.claude']) {
+      const folder = join(copy, dir, 'skills/review-check')
+
+      expect(removed).toContain(
+        `Kept skill copy at ${folder} because ${reason}. ${unmarked} ${command(folder)}`,
+      )
+
+      expect(readdirSync(folder)).toEqual(['SKILL.md'])
+    }
+
+    expect(removed).not.toContain('Removed skill copy')
+  },
+)
+
+// Before this rule, sync in a clone recorded a listed copy as created, so a
+// host change deleted it.
+test('a host change after a clone keeps the committed copy and prints its delete command', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  success(cwd, 'init')
+
+  success(
+    cwd,
+    ...[
+      'skill',
+      'add',
+      './review-check',
+      '--host',
+      'codex',
+      '--host',
+      'claude',
+    ],
+  )
 
   const copy = clone(cwd)
   success(copy, 'sync')
-  const removed = success(copy, 'skill', 'remove', 'review-check')
-  expect(removed).toContain('because it existed before Atlas adopted it.')
-  expect(removed).toContain(unmarked)
+  const path = join(copy, 'atlas.skills.json')
+  const manifest = json(path)
+  manifest.skills['review-check'].hosts = ['claude']
+  writeFileSync(path, JSON.stringify(manifest))
+  const synced = success(copy, 'sync')
+  const folder = join(copy, '.agents/skills/review-check')
 
-  expect(readdirSync(join(copy, '.agents/skills/review-check'))).toEqual([
-    'SKILL.md',
-  ])
-
-  // A copy Atlas created carries no origin field, so the clone removes it.
-  const created = fixture()
-  localSkill(created)
-  success(created, 'init')
-  success(created, 'skill', 'add', './review-check', '--host', 'codex')
-
-  expect(
-    json(join(created, '.agents/skills/review-check', marker)),
-  ).not.toHaveProperty('adopted')
-
-  const createdClone = clone(created)
-  success(createdClone, 'sync')
-  success(createdClone, 'skill', 'remove', 'review-check')
-
-  expect(existsSync(join(createdClone, '.agents/skills/review-check'))).toBe(
-    false,
+  expect(synced).toContain(
+    `Left recorded skill copy at ${folder} because it was adopted. ${command(folder)}`,
   )
+
+  expect(existsSync(join(folder, 'SKILL.md'))).toBe(true)
+  const doctor = run(copy, 'doctor')
+  expect(doctor.code).toBe(0)
+
+  expect(doctor.stdout).toContain(
+    `WARN .agents/skills/review-check/${marker}: Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder.`,
+  )
+
+  expect(doctor.stdout).toContain(command(folder))
 })
+
+test.each(['listed', 'no paths', 'empty paths'])(
+  'skill remove keeps a user folder with a copied marker and lock (%s)',
+  (form) => {
+    const original = fixture()
+    localSkill(original)
+    success(original, 'init')
+    success(original, 'skill', 'add', './review-check', '--host', 'codex')
+
+    const cwd = fixture()
+    localSkill(cwd)
+    const folder = userFolder(join(cwd, '.agents/skills'))
+    success(cwd, 'init')
+
+    cpSync(
+      join(original, '.agents/skills/review-check', marker),
+      join(folder, marker),
+    )
+
+    cpSync(join(original, 'atlas.skills.json'), join(cwd, 'atlas.skills.json'))
+    const lock = json(join(original, 'atlas.skills.lock.json'))
+    const entry = lock.skills['review-check']
+
+    if (form === 'no paths') delete entry.paths
+    if (form === 'empty paths') entry.paths = []
+
+    writeFileSync(join(cwd, 'atlas.skills.lock.json'), JSON.stringify(lock))
+    const removed = success(cwd, 'skill', 'remove', 'review-check')
+
+    expect(removed).toContain(
+      `Kept skill copy at ${folder} because this machine has no record that Atlas created it. ${unmarked} ${command(folder)}`,
+    )
+
+    expect(readdirSync(folder)).toEqual(['SKILL.md'])
+    expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
+  },
+)
 
 test.each([false, true])(
   'skill remove keeps a replacement folder that copies the marker of a copy Atlas created (synced: %p)',
@@ -129,32 +245,27 @@ test.each([false, true])(
 
     const removed = success(cwd, 'skill', 'remove', 'review-check')
 
-    if (synced) {
-      expect(removed).toContain('because it existed before Atlas adopted it.')
-      expect(readdirSync(folder)).toEqual(['SKILL.md'])
-    } else {
-      expect(removed).toContain('because Atlas could not verify its ownership.')
-      expect(readdirSync(folder).sort()).toEqual([marker, 'SKILL.md'])
-    }
+    const reason = synced
+      ? 'it existed before Atlas adopted it'
+      : 'it is not the folder this machine recorded'
+
+    // The marker holds the bytes Atlas writes, so removal deletes it.
+    expect(removed).toContain(
+      `because ${reason}. ${unmarked} ${command(folder)}`,
+    )
+
+    expect(readdirSync(folder)).toEqual(['SKILL.md'])
   },
 )
 
-test.each([
-  ['missing', 'new'],
-  ['missing', 'released'],
-  ['stale', 'new'],
-  ['stale', 'released'],
-])(
-  'skill remove with a %s lock entry keeps the adoption of a %s marker',
-  (kind, form) => {
+test.each(['missing', 'stale'])(
+  'skill remove with a %s lock entry keeps the adopted folder',
+  (kind) => {
     const cwd = fixture()
     const folder = userFolder(join(cwd, '.agents/skills'))
     localSkill(cwd)
     success(cwd, 'init')
     success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
-
-    if (form === 'released') releasedMarker(folder)
-
     const path = join(cwd, 'atlas.skills.lock.json')
     const lock = json(path)
 
@@ -177,9 +288,9 @@ test.each([
   },
 )
 
-homeTest.each(['new', 'released'])(
-  'skill remove --host keeps the adoption of a %s marker that a linked host still reads',
-  (form) => {
+homeTest(
+  'skill remove --host keeps an adopted copy that a linked host still reads',
+  () => {
     const cwd = fixture()
     const home = homeFixture()
     const scope = ['--scope', 'user', '--home', home]
@@ -192,8 +303,6 @@ homeTest.each(['new', 'released'])(
       ...['skill', 'add', join(cwd, 'review-check'), ...scope],
       ...['--host', 'codex', '--host', 'claude'],
     )
-
-    if (form === 'released') releasedMarker(folder)
 
     renameSync(join(home, '.claude/skills'), join(home, 'previous-claude'))
 
@@ -208,23 +317,30 @@ homeTest.each(['new', 'released'])(
       ...['skill', 'remove', 'review-check', '--host', 'codex', ...scope],
     )
 
+    // Claude still reads the copy, so it keeps its marker.
     expect(removed).toContain('because other selected hosts read it.')
-    expect(json(join(folder, marker))).toMatchObject({ adopted: true })
+    expect(readdirSync(folder).sort()).toEqual([marker, 'SKILL.md'])
+
+    // The Claude record names the folder that the link replaced, so nothing
+    // shows that Atlas created the folder Claude reads now.
     success(cwd, 'sync', ...scope)
     const all = success(cwd, 'skill', 'remove', 'review-check', ...scope)
-    expect(all).toContain('because it existed before Atlas adopted it.')
+
+    expect(all).toContain(
+      'because this machine has no record that Atlas created it.',
+    )
+
     expect(readdirSync(folder)).toEqual(['SKILL.md'])
   },
 )
 
-test('a marker without the origin field follows this machine record, then the marker alone', () => {
+test("this machine's install record decides whether Atlas created a copy", () => {
   // The record says Atlas adopted the copy.
   const adopted = fixture()
   const folder = userFolder(join(adopted, '.agents/skills'))
   localSkill(adopted)
   success(adopted, 'init')
   success(adopted, 'skill', 'add', './review-check', '--host', 'codex')
-  releasedMarker(folder)
   const kept = success(adopted, 'skill', 'remove', 'review-check')
   expect(kept).toContain('because it existed before Atlas adopted it.')
   expect(readdirSync(folder)).toEqual(['SKILL.md'])
@@ -236,4 +352,40 @@ test('a marker without the origin field follows this machine record, then the ma
   success(installed, 'skill', 'add', './review-check', '--host', 'codex')
   success(installed, 'skill', 'remove', 'review-check')
   expect(existsSync(join(installed, '.agents/skills/review-check'))).toBe(false)
+
+  // Without the record, the same copy stays.
+  const unrecorded = fixture()
+  localSkill(unrecorded)
+  success(unrecorded, 'init')
+  success(unrecorded, 'skill', 'add', './review-check', '--host', 'codex')
+  rmSync(join(unrecorded, '.atlas/skill-installs.json'))
+  const left = success(unrecorded, 'skill', 'remove', 'review-check')
+
+  expect(left).toContain(
+    'because this machine has no record that Atlas created it.',
+  )
+
+  expect(
+    existsSync(join(unrecorded, '.agents/skills/review-check/SKILL.md')),
+  ).toBe(true)
+})
+
+test('skill remove leaves a marker whose bytes differ from the file Atlas writes', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  const folder = join(cwd, '.agents/skills/review-check')
+
+  const edited =
+    JSON.stringify({ ...json(join(folder, marker)), adopted: true }) + '\n'
+
+  writeFileSync(join(folder, marker), edited)
+  const removed = success(cwd, 'skill', 'remove', 'review-check')
+
+  expect(removed).toContain(
+    `Kept skill copy at ${folder} because Atlas could not verify its ownership. Left its ${marker} file because it differs from the file Atlas writes. ${command(folder)}`,
+  )
+
+  expect(readFileSync(join(folder, marker), 'utf8')).toBe(edited)
 })
