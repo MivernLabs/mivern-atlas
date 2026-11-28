@@ -130,6 +130,10 @@ export function inspectRemoval(entry: RemovalJournal): void {
   // or when it withdraws a journal before it moved anything.
   if (!stat(staging)) return
 
+  // A copied project or profile carries the journal with a copy of the
+  // staging folder. Recovery drops such a journal.
+  if (copiedStaging(entry)) return
+
   if (
     !stat(staging)?.isDirectory() ||
     fileIdentity(staging) !== transaction.identity
@@ -142,6 +146,17 @@ export function inspectRemoval(entry: RemovalJournal): void {
 
   if (children.includes('previous') && !matchesRemainingTree(backup, tree))
     throw fail()
+}
+
+// Whether the folder at the journal's staging path is a folder, but not the
+// one the journal recorded, as after a copy of the project or profile.
+// Nothing in it is Atlas's own on this machine.
+export function copiedStaging({ transaction, staging }: RemovalJournal) {
+  return (
+    transaction.identity !== undefined &&
+    stat(staging)?.isDirectory() === true &&
+    fileIdentity(staging) !== transaction.identity
+  )
 }
 
 export function removalChanged({

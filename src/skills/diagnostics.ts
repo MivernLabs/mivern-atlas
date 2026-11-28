@@ -31,6 +31,7 @@ import {
   type SkillRoute,
 } from './routes.ts'
 import { transactionRecords, readTransaction } from './transactions.ts'
+import { copiedStaging } from './remove-copy.ts'
 import { personalManifest } from './sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import {
@@ -91,12 +92,31 @@ export function skillDiagnostics(
   const journaled = new Set<string>()
   // Copies a journal is still changing, which sync finishes first.
   const pending = new Set<string>()
+  // Staging folders of removal journals that a copied project or profile
+  // carried, which sync drops.
+  const copied = new Set<string>()
 
   for (const { record } of transactionRecords(root)) {
+    let foreign = false
+
     try {
       const transaction = readTransaction(record)
-      journaled.add(join(root.resolved, transaction.staging))
-      pending.add(join(root.resolved, transaction.route.destination))
+      const staging = join(root.resolved, transaction.staging)
+
+      foreign =
+        transaction.removal === true &&
+        copiedStaging({
+          record,
+          transaction,
+          staging,
+          route: { requested: '', destination: '' },
+        })
+
+      if (foreign) copied.add(staging)
+      else {
+        journaled.add(staging)
+        pending.add(join(root.resolved, transaction.route.destination))
+      }
     } catch {
       // The journal's own warning covers a record Atlas cannot read.
     }
@@ -105,8 +125,9 @@ export function skillDiagnostics(
       ok: true,
       level: 'warn',
       file: label(record),
-      message:
-        'Recorded skill transaction needs manual review if sync cannot recover it.',
+      message: foreign
+        ? 'Recorded skill removal names a staging folder that this machine did not create, as in a copied project or profile. atlas sync drops the record and leaves the skill copy as it is.'
+        : 'Recorded skill transaction needs manual review if sync cannot recover it.',
     })
   }
 
@@ -120,7 +141,9 @@ export function skillDiagnostics(
       : []),
   ]
 
-  diagnostics.push(...leftoverStaging(root, scope, bases, journaled, label))
+  diagnostics.push(
+    ...leftoverStaging(root, scope, bases, { journaled, copied }, label),
+  )
 
   const raw = ledger.read()
   const profile = scope === 'user' ? personalManifest(root) : undefined
