@@ -17,6 +17,8 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | `"<path>" has local edits. Back it up before reinstalling.` | Back up and remove the installed copy, then sync. See [recovery](https://docs.mivern.ai/atlas/guides/recovery#an-edited-skill-copy). |
 | `The Atlas section in <path> was edited.` | Move the edits into the authored rules and run sync. Sync accepts the section once the rules render the same text. To discard edits the rules cannot reproduce, delete the managed block and run sync. |
 | `Missing or stale lock for skill "<name>". Rerun atlas skill add with its pinned source.` | Restore the matching skill lock from Git or rerun the install with the pinned source. |
+| `Skill "<name>" has a lock entry but no selection.` | A removal stopped between its two state writes. Run `atlas skill remove <name>` to clear the entry. |
+| `Skill "<name>" has an interrupted adoption at <path>.` | Rerun `atlas skill add` with the same source and hosts, then rerun the removal. See [recovery](https://docs.mivern.ai/atlas/guides/recovery#interrupted-skill-publication-or-removal). |
 | `Skill "<name>" is already declared from a different source.` | Run `atlas skill remove <name>`, then add the new source. See [remove a skill](https://docs.mivern.ai/atlas/guides/install-skills#remove-a-skill-or-change-its-source). |
 | `For a GitHub skill, provide --ref and --path to its skill directory.` | Pass an HTTPS GitHub URL, a commit or ref and the path to the directory containing `SKILL.md`. |
 | `Pass --ref with a GitHub commit, tag or branch.` | Provide a ref when registering a GitHub catalog. |
