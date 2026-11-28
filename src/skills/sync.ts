@@ -18,7 +18,12 @@ import {
   decodeRoute,
   selectionRoot,
 } from './routes.ts'
-import { personalManifest, sameSkillSource, locateSource } from './sources.ts'
+import {
+  personalManifest,
+  sameSkillSource,
+  locateSource,
+  sourceFolder,
+} from './sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { selectedReaders } from './readers.ts'
 import { digest, skillName } from './resources.ts'
@@ -168,6 +173,17 @@ export async function prepareSkillSync(
       )
     }
 
+    // Recovery keeps a copy that holds the source of a skill sync installs.
+    const loading = new Set(
+      installs.flatMap(({ skill }) => {
+        const folder = sourceFolder(skill.source, (route) =>
+          locateSource(root, scope, user, route),
+        )
+
+        return folder === undefined ? [] : [folder]
+      }),
+    )
+
     const recoveries = planRecovery(
       scope,
       scopeType,
@@ -179,6 +195,7 @@ export async function prepareSkillSync(
         active,
         profile: manifest !== undefined,
       }),
+      { loading },
     )
 
     for (const { routes } of skipped) {

@@ -13,6 +13,7 @@ import {
   recordedSpelling,
   movedPackSkill,
   locateSource,
+  sourceFolder,
 } from './sources.ts'
 import { skillName, digest } from './resources.ts'
 import { planRecovery } from './recovery.ts'
@@ -134,6 +135,11 @@ export async function prepareInstall(
 
     const destinations = new DestinationPlan(scope)
 
+    // Recovery keeps a copy that holds the source this command loads.
+    const loaded = sourceFolder(chosen.source, (route) =>
+      locateSource(root, scope, home !== undefined, route),
+    )
+
     const recoveries = planRecovery(
       scope,
       options.scope,
@@ -145,6 +151,7 @@ export async function prepareInstall(
         active: machineHosts,
         profile: manifest !== undefined,
       }),
+      { loading: new Set(loaded === undefined ? [] : [loaded]) },
     )
 
     const install = planInstall({

@@ -52,6 +52,8 @@ export type Recovery = Journal & {
   advice?: string
   // For a removal, the folders that hosts still selected for each skill read.
   readers?: Readers
+  // For a removal, the source folders of the skills the command loads.
+  loading?: ReadonlySet<string>
   adopted?: boolean
   removal?: RemovalStep
 }
@@ -64,16 +66,19 @@ export function stageRoute(route: SkillRoute, stage: string): SkillRoute {
 }
 
 // readers gives the folders the hosts still selected for each skill read,
-// so recovery keeps those copies. With only, recovery plans just the journals
-// of that skill and skips every other record, including one it cannot read,
-// so another skill's journal never stops the command.
+// so recovery keeps those copies. loading holds the source folders of the
+// skills the command loads, so recovery keeps a copy that holds one. With
+// only, recovery plans just the journals of that skill and skips every other
+// record, including one it cannot read, so another skill's journal never
+// stops the command.
 export function planRecovery(
   root: PathValue,
   scope: SkillScope,
   destinations: DestinationPlan,
   readers: Readers,
-  only?: string,
+  options: { only?: string; loading?: ReadonlySet<string> } = {},
 ): Recovery[] {
+  const { only, loading = new Set<string>() } = options
   const user = scope === 'user'
   const recoveries: Recovery[] = []
 
@@ -107,14 +112,22 @@ export function planRecovery(
       )
     }
 
-    checkSkillRoute(root, scope, route)
     const stage = stageRoute(route, staging)
-    destinations.add(stage.requested, stage.destination)
 
-    skillDestination(root, scope, stage, [
-      'staged/SKILL.md',
-      'previous/SKILL.md',
-    ])
+    // A removal deletes only entries whose identity it recorded, and it
+    // moves a copy only after it checks the copy's path again. The user can
+    // link the copy's path or its host folder between commands, so recovery
+    // does not stop on such a link before it decides what to do.
+    if (!transaction.removal) {
+      checkSkillRoute(root, scope, route)
+
+      skillDestination(root, scope, stage, [
+        'staged/SKILL.md',
+        'previous/SKILL.md',
+      ])
+    }
+
+    destinations.add(stage.requested, stage.destination)
 
     const entry = { record, transaction, route, staging }
 
@@ -131,7 +144,7 @@ export function planRecovery(
     const inspected = { ...inspectTransaction(entry, user), advice }
 
     const recovery = transaction.removal
-      ? removalRecovery(root, scope, inspected, readers)
+      ? removalRecovery(root, scope, { ...inspected, loading }, readers)
       : inspected
 
     if (
@@ -172,7 +185,7 @@ function removalRecovery(
   readers: Readers,
 ): Recovery {
   const reading = readers(entry.transaction.name)
-  const removal = removalStep(root, scope, entry, reading)
+  const removal = removalStep(root, scope, entry, reading, entry.loading)
   const backup = join(entry.staging, 'previous')
 
   return removal.action === 'keep' && stat(backup)
@@ -218,6 +231,7 @@ export function cleanTransaction(
   if (entry.transaction.removal) {
     applyRemoval(root, scope, entry, {
       readers: entry.readers ?? (() => new Set()),
+      loading: entry.loading,
       planned: entry.removal,
       afterRemove,
     })
@@ -308,7 +322,9 @@ export function recoverSkills(
   recoveries: Recovery[],
 ): string[] {
   return recoveries.map((entry) => {
-    checkSkillRoute(root, scope, entry.route)
+    // applyRemoval checks a removal's route itself before it moves a copy.
+    if (!entry.transaction.removal) checkSkillRoute(root, scope, entry.route)
+
     // The message describes the staging folder as recovery found it.
     const message = recoveryMessage(entry, false)
     cleanTransaction(root, scope, entry)
