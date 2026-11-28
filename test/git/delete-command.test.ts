@@ -178,6 +178,7 @@ test.each([
   if (stage !== undefined) {
     commit()
     writeFileSync(join(path, 'SKILL.md'), 'Edited.\n')
+
     if (stage) run('add', 'skills/review-check/SKILL.md')
   }
 
