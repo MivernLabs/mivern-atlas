@@ -48,9 +48,9 @@ export async function removeSkill(
   const label = options.scope === 'user' ? 'profile' : 'project'
 
   // A name without a selection or lock entry is not a skill of this scope,
-  // so the removal recovers only that name's interrupted work and leaves
-  // other skills' journals for their own commands. An empty result means
-  // there is nothing to remove.
+  // so the removal reads only that name's journals and leaves other skills'
+  // journals for their own commands, even one it could not recover. An empty
+  // result means there is nothing to remove.
   const recover = () => {
     const { state } = removalContext(scope, ledger, root, options)
 
@@ -62,15 +62,12 @@ export async function removeSkill(
       options.scope,
       new DestinationPlan(scope),
       removalReaders(root, scope, ledger, options),
-    )
-
-    const own = recoveries.filter(
-      ({ transaction }) => transaction.name === name,
+      known ? undefined : name,
     )
 
     if (known) return recoveries
 
-    return own.length === 0 ? undefined : own
+    return recoveries.length === 0 ? undefined : recoveries
   }
 
   const unknown = `Skill ${name} is not selected in ${options.scope === 'user' ? 'your personal profile' : 'this project'}. Nothing to remove.`

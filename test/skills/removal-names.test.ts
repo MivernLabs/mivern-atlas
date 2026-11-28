@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
@@ -55,6 +55,39 @@ test('skill remove of an unknown name leaves other skills alone', () => {
   )
 
   expect(copies(cwd)).toEqual([])
+})
+
+// Another skill's journal that recovery would refuse must not stop a typo.
+// The second journal names other-skill but the folders of review-check.
+test.each([
+  ['an unreadable journal', (_: string) => '{}\n'],
+  [
+    'a journal of another skill',
+    (journal: string) =>
+      JSON.stringify({ ...JSON.parse(journal), name: 'other-skill' }) + '\n',
+  ],
+])('skill remove of an unknown name does not read %s', (_, change) => {
+  const cwd = fixture()
+  install(cwd)
+  interruptRemoval(cwd, 'afterJournal')
+  const folder = join(cwd, '.atlas/skill-removals')
+  const [name] = readdirSync(folder)
+  const record = join(folder, name!)
+  const text = change(readFileSync(record, 'utf8'))
+  writeFileSync(record, text)
+
+  for (const args of [['--dry-run'], []]) {
+    const result = run(cwd, 'skill', 'remove', 'review-chek', ...args)
+    expect(result.stderr).toBe('')
+    expect(result.code).toBe(0)
+
+    expect(result.stdout).toBe(
+      'Skill review-chek is not selected in this project. Nothing to remove.\n',
+    )
+
+    expect(readFileSync(record, 'utf8')).toBe(text)
+    expect(copies(cwd)).toEqual(['.agents'])
+  }
 })
 
 test('skill remove of an unknown personal skill names the personal profile', () => {

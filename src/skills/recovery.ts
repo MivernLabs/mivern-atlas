@@ -64,25 +64,31 @@ export function stageRoute(route: SkillRoute, stage: string): SkillRoute {
 }
 
 // readers gives the folders the hosts still selected for each skill read,
-// so recovery keeps those copies.
+// so recovery keeps those copies. With only, recovery plans just the journals
+// of that skill and skips every other record, including one it cannot read,
+// so another skill's journal never stops the command.
 export function planRecovery(
   root: PathValue,
   scope: SkillScope,
   destinations: DestinationPlan,
   readers: Readers,
+  only?: string,
 ): Recovery[] {
   const user = scope === 'user'
   const recoveries: Recovery[] = []
 
   for (const { record, kind } of transactionRecords(root)) {
     const id = basename(record, '.json')
+    const own = only === undefined ? undefined : ownTransaction(record, only)
+
+    if (only !== undefined && own === undefined) continue
 
     if (!transactionId.test(id))
       throw new Error(
         `Invalid skill transaction name ${portablePath(record)}. Inspect it before running Atlas.`,
       )
 
-    const transaction = readTransaction(record)
+    const transaction = own ?? readTransaction(record)
 
     if ((transaction.removal === true) !== (kind === 'removal'))
       throw new Error(
@@ -144,6 +150,17 @@ export function planRecovery(
   }
 
   return recoveries
+}
+
+// The record when it is a readable journal of the named skill.
+function ownTransaction(record: string, name: string) {
+  try {
+    const transaction = readTransaction(record)
+
+    return transaction.name === name ? transaction : undefined
+  } catch {
+    return undefined
+  }
 }
 
 // A removal that recovery ends by keeping a copy moved into staging puts it
