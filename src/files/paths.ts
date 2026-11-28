@@ -179,25 +179,6 @@ export function displayPath(
   return portablePath(base === undefined ? path : prefix + relative(base, path))
 }
 
-// Quote a path for a command line the user can paste. A control character,
-// such as a carriage return, would reach the terminal as itself, so a value
-// with one takes ANSI-C quoting, which bash and zsh read, with each control
-// character as an escape.
-export function shellWord(value: string): string {
-  if (/^[\w./@:=+-]+$/.test(value)) return value
-
-  if (!/[\x00-\x1f\x7f]/.test(value))
-    return `'${value.replaceAll("'", "'\\''")}'`
-
-  const escaped = value.replace(/[\\'\x00-\x1f\x7f]/g, (char) =>
-    char === '\\' || char === "'"
-      ? `\\${char}`
-      : `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`,
-  )
-
-  return `$'${escaped}'`
-}
-
 // A local skill request as stored: a route from the home or project with "./",
 // or an absolute path when the skill shares no folder with it, as on another drive.
 export function localRequest(

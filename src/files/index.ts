@@ -15,9 +15,9 @@ export {
   samePlace,
   displayPath,
   portablePath,
-  shellWord,
   localRequest,
 } from './paths.ts'
+export { shellWord } from './shell-word.ts'
 export {
   stat,
   fileIdentity,
