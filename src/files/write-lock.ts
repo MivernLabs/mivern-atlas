@@ -236,6 +236,7 @@ function claimStaleLock(path: string): boolean {
 function publishClaim(folder: string, claim: string): boolean {
   const built = buildLock(folder)
   const file = join(built, ownerFile)
+
   const moved = () =>
     Object.assign(new Error('The lock moved.'), { code: 'ENOENT' })
 

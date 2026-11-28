@@ -11,6 +11,7 @@ import {
   UnsafeDestination,
 } from '../files/index.ts'
 import { coverSkillDirs } from '../hosts/index.ts'
+import { errorMessage } from '../errors/index.ts'
 import {
   type InstallPath,
   type SkillScope,
@@ -30,7 +31,6 @@ import { decodeRoute, selectionRoot, skillRoute } from './routes.ts'
 import { sourceFolder, locateSource } from './sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { planTarget } from './plan-target.ts'
-import { errorMessage } from '../errors/index.ts'
 import { marker } from './resources.ts'
 import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
 import { emptyFolder } from './remove-copy.ts'

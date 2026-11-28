@@ -137,6 +137,7 @@ export function selectedSources(
   except?: string,
 ): SourceFolders {
   const folders = new SourceFolders()
+
   const locate = (route: string) =>
     locateSource(scope.written, scope, user, route)
 
