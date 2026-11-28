@@ -123,3 +123,30 @@ test('doctor uses and names only the active Codex file at each chain level', () 
     'Codex guidance chain (AGENTS.override.md + apps/AGENTS.override.md + apps/ui/AGENTS.md)',
   )
 })
+
+test('doctor fails on managed output left by a scope that atlas.json no longer selects', () => {
+  const cwd = fixture()
+  put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
+  mkdirSync(join(cwd, 'web'))
+  success(cwd, 'add', 'react', '--path', 'web')
+  expect(run(cwd, 'doctor').code).toBe(0)
+  // An older Atlas or a manual edit can drop the scope and leave its output.
+  put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
+  success(cwd, 'sync')
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
+    'FAIL web/AGENTS.md: Managed guidance remains for scope "web", which atlas.json no longer selects. Run atlas scope remove web to delete it.',
+  )
+
+  expect(success(cwd, 'scope', 'remove', 'web')).toContain(
+    'Removed leftover output of scope web and synced guidance.\nDeleted web/AGENTS.md.\nDeleted web/CLAUDE.md.',
+  )
+
+  expect(run(cwd, 'doctor').code).toBe(0)
+
+  expect(run(cwd, 'scope', 'remove', 'web').stderr).toContain(
+    'Unknown scope "web"',
+  )
+})

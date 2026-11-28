@@ -28,7 +28,7 @@ import {
 import { resolvePacks } from '../selection.ts'
 import { lockSelections } from '../write-plan.ts'
 import { renderGuidance } from '../../guidance/index.ts'
-import { checkPackOverlap, checkScope } from './scopes.ts'
+import { checkPackOverlap, checkScope, checkRemovedScopes } from './scopes.ts'
 import { checkSkills } from './skills.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkProjectFiles } from './guidance.ts'
@@ -172,6 +172,9 @@ export async function doctorProject(
         diagnostics.push(diagnostic('fail', folder, errorMessage(error)))
       }
     }
+
+    if (context.scope === 'project')
+      diagnostics.push(...checkRemovedScopes(context, folders))
 
     const packs = await resolvePacks(context, manifest, { lock, offline: true })
 

@@ -4,8 +4,9 @@ import { errorMessage } from '../../errors/index.ts'
 import { type Selection, type Manifest } from '../../manifest/index.ts'
 import { type GuidanceTarget, renderGuidance } from '../../guidance/index.ts'
 import { scopeTarget } from '../scopes.ts'
+import { findScopedSections } from '../scope-output.ts'
 import { activeCodexInstructions } from '../../hosts/index.ts'
-import { readBytes } from '../../files/index.ts'
+import { readBytes, shellWord } from '../../files/index.ts'
 import { hostDestination } from '../host-targets.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkClaude } from './guidance.ts'
@@ -108,4 +109,20 @@ export function checkPackOverlap(manifest: Manifest): Diagnostic[] {
   }
 
   return diagnostics
+}
+
+// A scoped section that a scope left after it was removed from atlas.json.
+export function checkRemovedScopes(
+  context: ProjectContext,
+  folders: string[],
+): Diagnostic[] {
+  return findScopedSections(context)
+    .filter(({ folder }) => !folders.includes(folder))
+    .map(({ folder, file }) =>
+      diagnostic(
+        'fail',
+        file,
+        `Managed guidance remains for scope "${folder}", which atlas.json no longer selects. Run atlas scope remove ${shellWord(folder)} to delete it.`,
+      ),
+    )
 }

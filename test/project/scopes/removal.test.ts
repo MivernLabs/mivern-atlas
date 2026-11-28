@@ -4,6 +4,7 @@ import {
   readFileSync,
   renameSync,
   symlinkSync,
+  rmSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
@@ -183,4 +184,35 @@ test('scope removal rejects linked authored rules even when the project director
   )
 
   expect(read(cwd, 'atlas.json')).toContain('apps/ui')
+})
+
+test('removal without creation records deletes generated-only output and keeps authored content', () => {
+  const cwd = fixture()
+  put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
+  mkdirSync(join(cwd, 'web'))
+  mkdirSync(join(cwd, 'api'))
+  success(cwd, 'add', 'react', '--path', 'web')
+  success(cwd, 'add', 'rails', '--path', 'api')
+
+  put(
+    cwd,
+    'api/AGENTS.md',
+    'Authored API notes.\n\n' + read(cwd, 'api/AGENTS.md'),
+  )
+
+  success(cwd, 'sync')
+  // A fresh clone has no local creation records.
+  rmSync(join(cwd, '.atlas/scope-installs.json'))
+
+  const web = success(cwd, 'scope', 'remove', 'web')
+  expect(web).toContain('Deleted web/AGENTS.md.\nDeleted web/CLAUDE.md.')
+  expect(existsSync(join(cwd, 'web/AGENTS.md'))).toBe(false)
+  expect(existsSync(join(cwd, 'web/CLAUDE.md'))).toBe(false)
+
+  const api = success(cwd, 'scope', 'remove', 'api')
+  expect(api).toContain('Kept api/AGENTS.md with authored content.')
+  expect(api).toContain('Deleted api/CLAUDE.md.')
+  expect(read(cwd, 'api/AGENTS.md')).toStartWith('Authored API notes.\n')
+  expect(read(cwd, 'api/AGENTS.md')).not.toContain('atlas:begin')
+  expect(run(cwd, 'doctor').code).toBe(0)
 })

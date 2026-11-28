@@ -40,6 +40,7 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | The source reads guidance and skills from different folders | This is informational. Keep both paths available for any selections that use them. |
 | Two generated aliases name the same pack folder | Keep one selection and remove the redundant alias-qualified pack using the command shown. |
 | A scoped directory is missing, unsafe or duplicates the case of another path | Restore the directory or reconcile the manifest with the real path. Use [valid scope paths](https://docs.mivern.ai/atlas/guides/monorepo). |
+| Managed guidance remains for a scope that atlas.json no longer selects | Run the `atlas scope remove` command shown. It deletes generated-only output and keeps authored text. |
 | A pack appears at the root or ancestor and again in a child | Keep the selection at the narrowest level that serves all intended consumers. Remove the redundant selection from its scope. |
 
 ## Guidance and hosts

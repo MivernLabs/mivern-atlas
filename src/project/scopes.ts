@@ -27,6 +27,7 @@ import { readLock } from './lockfile.ts'
 import { resolveSelections } from './selection.ts'
 import { writePlan, type FileWrite } from './write-plan.ts'
 import { hostDestination, claudeFiles } from './host-targets.ts'
+import { scopedSection } from './scope-output.ts'
 
 type ScopeReceipt = {
   identity: string
@@ -113,7 +114,11 @@ export function removeScope(
     const location = manifestLocation(context)
     const { scopes = {}, ...manifest } = manifestForWrite(context, location)
 
-    if (!Object.hasOwn(scopes, folder))
+    const known = Object.hasOwn(scopes, folder)
+
+    // A folder that a removed scope left managed output in can be cleaned
+    // the same way.
+    if (!known && scopedSection(context, folder) === undefined)
       throw new Error(`Unknown scope "${folder}". Run atlas scope list.`)
 
     delete scopes[folder]
@@ -131,7 +136,9 @@ export function removeScope(
     plan.apply(context.beforeGuidanceRename)
 
     return [
-      `Removed scope ${folder} and synced guidance.`,
+      known
+        ? `Removed scope ${folder} and synced guidance.`
+        : `Removed leftover output of scope ${folder} and synced guidance.`,
       ...plan.messages,
     ].join('\n')
   })
@@ -153,6 +160,14 @@ export function planScopeRemoval(
   if (stat(directory)?.isDirectory()) {
     const destination = hostDestination(context, agents)
     const current = readBytes(destination)
+    const bridges = claudeFiles(context, directory)
+
+    // A checkout that never set up this scope, such as a fresh clone, has no
+    // records for it. Atlas then deletes files that hold only its verified
+    // output. With records, a file without its own record stays.
+    const unrecorded = [agents, ...bridges].every(
+      (path) => !Object.hasOwn(receipts, label(context, path)),
+    )
 
     if (current !== undefined) {
       const file = label(context, agents)
@@ -167,13 +182,17 @@ export function planScopeRemoval(
         recorded?.insertion,
       )
 
-      const noCreationRecord =
-        !recorded && sectionRemoved.toString('utf8').trim() === ''
+      // removeScopedSection verified the section's checksum, so a file with
+      // nothing else holds only generated output.
+      const generatedOnly =
+        !sectionRemoved.equals(current) &&
+        sectionRemoved.toString('utf8').trim() === ''
 
       const value =
-        recorded?.created && sectionRemoved.length === 0
+        (recorded?.created && sectionRemoved.length === 0) ||
+        (unrecorded && generatedOnly)
           ? undefined
-          : noCreationRecord
+          : !recorded && generatedOnly
             ? current
             : sectionRemoved
 
@@ -191,17 +210,16 @@ export function planScopeRemoval(
         })
       }
 
-      if (noCreationRecord)
-        messages.push(`${file}: no creation record on this machine; kept.`)
-      else
-        messages.push(
-          value === undefined
-            ? `Deleted ${file}.`
+      messages.push(
+        value === undefined
+          ? `Deleted ${file}.`
+          : value === current && generatedOnly
+            ? `${file}: no creation record on this machine; kept.`
             : `Kept ${file} with authored content.`,
-        )
+      )
     }
 
-    for (const path of claudeFiles(context, directory)) {
+    for (const path of bridges) {
       const file = label(context, path)
       const destination = hostDestination(context, path)
       const current = readBytes(destination)
@@ -212,7 +230,7 @@ export function planScopeRemoval(
 
       const generated = current?.equals(Buffer.from(scopeClaudeBridge))
 
-      if (recorded?.created && generated) {
+      if (generated && (recorded?.created || unrecorded)) {
         destinations.add(path, destination)
 
         writes.push({
@@ -222,7 +240,7 @@ export function planScopeRemoval(
           current,
           value: undefined,
           folder,
-          removeIdentity: recorded.identity,
+          removeIdentity: fileIdentity(destination),
         })
 
         messages.push(`Deleted ${file}.`)
