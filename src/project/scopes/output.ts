@@ -123,7 +123,9 @@ function gitCandidates(root: string, search: GitSearch): string[] | undefined {
   // The index can name a path that now runs through a link, such as a folder
   // replaced by a link to another place. Such a folder is not the project's.
   // On a case-insensitive disk the index can spell a folder in another case
-  // than the disk, so the folder takes the disk's spelling.
+  // than the disk, so the folder takes the disk's spelling. macOS resolves a
+  // path to that spelling. Windows keeps the spelling it was given, so Atlas
+  // reads it from the folder entries.
   return paths
     .filter((path) => path !== 'AGENTS.md' && path.endsWith('/AGENTS.md'))
     .flatMap((path) => {
@@ -131,7 +133,8 @@ function gitCandidates(root: string, search: GitSearch): string[] | undefined {
       const expected = join(real, folder)
       const physical = tryPhysicalPath(join(root, folder))
 
-      if (physical === expected) return [folder]
+      if (physical === expected)
+        return [folded ? diskSpelling(real, folder) : folder]
       if (
         folded &&
         physical !== undefined &&
@@ -141,6 +144,33 @@ function gitCandidates(root: string, search: GitSearch): string[] | undefined {
 
       return []
     })
+}
+
+// The spelling of a folder below root that the disk's entries give, for a
+// disk that ignores case. A name with no entry in another case stays as it is.
+function diskSpelling(root: string, folder: string): string {
+  const names: string[] = []
+  let parent = root
+
+  for (const name of folder.split('/')) {
+    let entries: string[] = []
+
+    try {
+      entries = readdirSync(parent)
+    } catch {
+      // An unreadable folder keeps the spelling the index gives.
+    }
+
+    const entry = entries.includes(name)
+      ? name
+      : (entries.find((each) => each.toLowerCase() === name.toLowerCase()) ??
+        name)
+
+    names.push(entry)
+    parent = join(parent, entry)
+  }
+
+  return names.join('/')
 }
 
 // Whether the disk that holds folder ignores case, tested by looking up an
