@@ -1,7 +1,13 @@
 import { join, relative } from 'node:path'
 import { type Dirent, readdirSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { portablePath, stat, isUnresolvable } from '../files/index.ts'
+import {
+  portablePath,
+  stat,
+  isUnresolvable,
+  inside,
+  tryPhysicalPath,
+} from '../files/index.ts'
 import { validateScopePath, reservedScopeFolders } from '../manifest/index.ts'
 import { type ProjectContext, label } from './context.ts'
 
@@ -44,15 +50,20 @@ export function scopedSection(
   return rendered?.[2] === folder ? label(context, path) : undefined
 }
 
+// How doctor runs git: the PATH it resolves git from and how long it waits.
+// Tests pass their own.
+export type GitSearch = { path?: string; timeout?: number }
+
 // Folders below the project root whose AGENTS.md holds a scoped section for
 // that folder, sorted by folder. An unreadable or vanishing folder or file is
 // skipped, so the search never fails.
 export function findScopedSections(
   context: ProjectContext,
+  git: GitSearch = {},
 ): { folder: string; file: string }[] {
   const found: { folder: string; file: string }[] = []
 
-  for (const folder of gitCandidates(context.root) ??
+  for (const folder of gitCandidates(context.root, git) ??
     walkCandidates(context.root)) {
     try {
       validateScopePath(folder)
@@ -77,13 +88,23 @@ export function findScopedSections(
 }
 
 // Git lists tracked and untracked files without entering ignored folders such
-// as build output. The command runs without a shell and returns NUL-separated
-// paths relative to the project root. It returns undefined when git is
-// missing, the project is not in a work tree, or the project root itself is
-// ignored, so the caller walks the tree instead.
-function gitCandidates(root: string): string[] | undefined {
+// as build output. Atlas resolves git from PATH itself and refuses a git
+// inside the project, because Windows would otherwise run a git.exe found in
+// the project root. The command runs without a shell for at most 10 seconds
+// and returns NUL-separated paths relative to the project root. It returns
+// undefined when git is missing or slow, the project is not in a work tree,
+// or the project root itself is ignored, so the caller walks the tree instead.
+function gitCandidates(root: string, search: GitSearch): string[] | undefined {
+  const { path = process.env.PATH ?? '', timeout = 10_000 } = search
+  const real = tryPhysicalPath(root) ?? root
+  const git = path === '' ? null : Bun.which('git', { PATH: path, cwd: root })
+  const resolved = git === null ? undefined : tryPhysicalPath(git)
+
+  if (resolved === undefined || inside(real, resolved) || inside(root, git!))
+    return undefined
+
   const result = spawnSync(
-    'git',
+    resolved,
     [
       '--glob-pathspecs',
       'ls-files',
@@ -101,6 +122,8 @@ function gitCandidates(root: string): string[] | undefined {
       // Node's default 1 MiB holds about 30,000 AGENTS.md paths. A larger
       // list fails and the walk runs instead.
       maxBuffer: 64 * 1024 * 1024,
+      timeout,
+      killSignal: 'SIGKILL',
       windowsHide: true,
     },
   )
@@ -112,15 +135,20 @@ function gitCandidates(root: string): string[] | undefined {
   if (!paths.includes('atlas.json') && stat(join(root, 'atlas.json')))
     return undefined
 
+  // The index can name a path that now runs through a link, such as a folder
+  // replaced by a link to another place. Such a folder is not the project's.
   return paths
     .filter((path) => path !== 'AGENTS.md' && path.endsWith('/AGENTS.md'))
     .map((path) => path.slice(0, -'/AGENTS.md'.length))
+    .filter(
+      (folder) => tryPhysicalPath(join(root, folder)) === join(real, folder),
+    )
 }
 
 // Without git, the walk visits each folder once. It skips folders it cannot
 // read, links, and the folders a scope path cannot name, such as .git and
-// node_modules. It does not enter nested Atlas projects, which keep their own
-// atlas.json, but it checks their own AGENTS.md.
+// node_modules. It enters nested Atlas projects too, so it finds the same
+// scopes as git, and names each folder from the outer project root.
 function walkCandidates(root: string): string[] {
   const folders: string[] = []
   const pending = [root]
@@ -134,12 +162,8 @@ function walkCandidates(root: string): string[] {
       continue
     }
 
-    const names = new Set(entries.map(({ name }) => name))
-
-    if (directory !== root && names.has('AGENTS.md'))
+    if (directory !== root && entries.some(({ name }) => name === 'AGENTS.md'))
       folders.push(portablePath(relative(root, directory)))
-
-    if (directory !== root && names.has('atlas.json')) continue
 
     for (const entry of entries) {
       if (

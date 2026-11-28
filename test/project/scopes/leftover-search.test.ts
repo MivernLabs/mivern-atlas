@@ -1,24 +1,34 @@
-import { mkdirSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
+import { createProject } from '../../../src/project/context.ts'
+import { findScopedSections } from '../../../src/project/scope-output.ts'
 import { scopesSupport, withoutAccess } from '../../support/index.ts'
 
-const { removeFixtures, fixture, put, success, cli } = scopesSupport
+const { removeFixtures, fixture, put, read, success, cli } = scopesSupport
 
 afterEach(removeFixtures)
 
 const git = Bun.which('git')
 
 // Doctor lists candidate files with git in a work tree and walks the tree
-// otherwise. Without git on PATH, it always walks.
+// otherwise. Atlas resolves git from PATH itself, so a PATH that names only an
+// empty folder forces the walk.
 const modes = [['git'], ['walk']] as const
 
-function doctor(cwd: string, mode: 'git' | 'walk') {
+function doctor(cwd: string, mode: 'git' | 'walk', path?: string) {
   const result = Bun.spawnSync([process.execPath, cli, 'doctor'], {
     cwd,
     env: {
       ...process.env,
-      PATH: mode === 'git' ? dirname(git!) : '',
+      PATH: path ?? (mode === 'git' ? dirname(git!) : fixture()),
       CODEX_HOME: '',
       COPILOT_HOME: '',
     },
@@ -42,23 +52,37 @@ test.skipIf(!git).each(modes)(
   'doctor with %s finds leftover output of hidden scopes and scopes with their own atlas.json',
   (mode) => {
     const cwd = project(mode)
+    const folders = ['.hidden', 'nested', 'nested/inner']
     mkdirSync(join(cwd, '.hidden'))
+    mkdirSync(join(cwd, 'nested/inner'), { recursive: true })
     put(cwd, 'nested/atlas.json', '{"schema":2,"packs":{}}\n')
-    success(cwd, 'add', 'react', '--path', '.hidden')
-    success(cwd, 'add', 'react', '--path', 'nested')
+
+    for (const folder of folders) success(cwd, 'add', 'react', '--path', folder)
+
+    // A section the nested project rendered for its own scope web names the
+    // folder from the nested root, so it is not the outer scope nested/web.
+    put(
+      cwd,
+      'nested/web/AGENTS.md',
+      read(cwd, '.hidden/AGENTS.md').replace('`.hidden`', '`web`'),
+    )
+
+    expect(read(cwd, 'nested/web/AGENTS.md')).toContain('for `web` from')
+
     expect(doctor(cwd, mode).code).toBe(0)
     put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
     success(cwd, 'sync')
     const report = doctor(cwd, mode)
     expect(report.code).toBe(1)
 
-    for (const folder of ['.hidden', 'nested'])
+    for (const folder of folders)
       expect(report.stdout).toContain(
         `FAIL ${folder}/AGENTS.md: Managed guidance remains for scope "${folder}"`,
       )
 
-    for (const folder of ['.hidden', 'nested'])
-      success(cwd, 'scope', 'remove', folder)
+    expect(report.stdout).not.toContain('nested/web')
+
+    for (const folder of folders) success(cwd, 'scope', 'remove', folder)
 
     expect(doctor(cwd, mode).code).toBe(0)
   },
@@ -85,5 +109,70 @@ test.skipIf(!git || process.getuid?.() === 0).each(modes)(
     )
 
     expect(report.stdout).toContain('OK AGENTS.md:')
+  },
+)
+
+// A shell script stands in for git, so these cases run where /bin/sh exists.
+const posix = process.platform !== 'win32'
+
+function fakeGit(folder: string, body: string) {
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'git'), `#!/bin/sh\n${body}\n`)
+  chmodSync(join(folder, 'git'), 0o755)
+}
+
+function leftover(cwd: string) {
+  mkdirSync(join(cwd, 'web'))
+  success(cwd, 'add', 'react', '--path', 'web')
+  put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
+  success(cwd, 'sync')
+}
+
+test.skipIf(!posix)('doctor never runs a git inside the project', () => {
+  const cwd = project('walk')
+  leftover(cwd)
+  // A shell redirection needs no other command on PATH.
+  fakeGit(join(cwd, 'bin'), `: > "${join(cwd, 'ran')}"`)
+  const report = doctor(cwd, 'walk', join(cwd, 'bin'))
+  expect(existsSync(join(cwd, 'ran'))).toBe(false)
+  expect(report.stdout).toContain('Managed guidance remains for scope "web"')
+})
+
+test.skipIf(!posix)(
+  'the scope search walks the tree when git is too slow',
+  () => {
+    const cwd = project('walk')
+    leftover(cwd)
+    const bin = fixture()
+    fakeGit(bin, 'exec sleep 30')
+    const started = Date.now()
+
+    const found = findScopedSections(createProject(cwd), {
+      path: bin,
+      timeout: 200,
+    })
+
+    expect(Date.now() - started).toBeLessThan(10_000)
+    expect(found.map(({ folder }) => folder)).toEqual(['web'])
+  },
+)
+
+test.skipIf(!git).each(modes)(
+  'doctor with %s skips an AGENTS.md that git lists through a linked folder',
+  (mode) => {
+    const cwd = project(mode)
+    leftover(cwd)
+
+    if (mode === 'git')
+      expect(
+        Bun.spawnSync([git!, 'add', 'web/AGENTS.md'], { cwd }).exitCode,
+      ).toBe(0)
+
+    const outside = fixture()
+    renameSync(join(cwd, 'web'), join(outside, 'web'))
+    symlinkSync(join(outside, 'web'), join(cwd, 'web'), 'dir')
+    const report = doctor(cwd, mode)
+    expect(report.stdout).not.toContain('web/AGENTS.md')
+    expect(report.code).toBe(0)
   },
 )
