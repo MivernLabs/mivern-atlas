@@ -1,0 +1,27 @@
+name: Publish docs
+
+# Asks MivernLabs/mivern-ai to copy docs/ into docs.mivern.ai. Its "Sync
+# product docs" workflow clones this repository at the ref its manifest
+# names, builds the site and pushes the result.
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**']
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # DOCS_DISPATCH_TOKEN is a fine-grained token for mivern-ai only, with
+      # Contents read and write, which GitHub requires to send the event.
+      - name: Ask mivern-ai to sync the Atlas docs
+        env:
+          GH_TOKEN: ${{ secrets.DOCS_DISPATCH_TOKEN }}
+        run: |
+          gh api repos/MivernLabs/mivern-ai/dispatches \
+            -f event_type=docs-updated -f 'client_payload[slug]=atlas'
