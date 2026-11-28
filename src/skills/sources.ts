@@ -209,6 +209,7 @@ export function locateSource(
 
 // A pack version can move a skill to another folder. The same skill name from
 // the same pack and catalog at a new version is an update, not a different source.
+// At the same version, a different folder stays a different source.
 export function movedPackSkill(
   previous: SkillSelection | undefined,
   next: SkillSelection,
@@ -224,6 +225,8 @@ export function movedPackSkill(
     previous === undefined ||
     packName(previous.request) === undefined ||
     packName(previous.request) !== packName(next.request) ||
+    packRequest(previous.request).version ===
+      packRequest(next.request).version ||
     previous.from !== next.from
   )
     return false
