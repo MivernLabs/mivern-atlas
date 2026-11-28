@@ -12,7 +12,7 @@ First check which scope the interrupted command used. Run project recovery from 
 
 ## An edited managed section
 
-When Atlas reports `The Atlas section in <file> was edited.`, back up the file and save the intended edits under the appropriate authored rules directory. The error persists after moving edits into rules while the edited section remains. Remove the complete block from `<!-- atlas:begin ... -->` through `<!-- atlas:end -->`, leaving authored text outside the markers in place. Run `atlas sync` to rebuild the block. You can also restore the intact block from version control or a backup before syncing.
+When Atlas reports `The Atlas section in <file> was edited.`, back up the file and save the intended edits under the authored rules directory that the message names. Put each edit where the rules render it in the section. Then run `atlas sync`. Sync accepts the edited section when its text equals the section the rules now render, and rewrites only its checksum. If an edit cannot be reproduced from the rules, such as a change to pack text, delete the complete block from `<!-- atlas:begin ... -->` through `<!-- atlas:end -->` and leave authored text outside the markers in place. Run `atlas sync` to rebuild the block. You can also restore the intact block from version control or a backup before syncing.
 
 ## An edited skill copy
 
