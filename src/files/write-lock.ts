@@ -75,6 +75,10 @@ export function takeLock(path: string, held: () => Error): HeldLock {
   throw held()
 }
 
+// What doctor reports for a lock that staleLock accepts.
+export const staleLockMessage =
+  'Atlas has a write lock of a process that no longer runs on this machine. The next Atlas command takes it over.'
+
 // Whether the lock at path belongs to a process of this machine that is no
 // longer running. A lock without a readable owner file is never stale.
 export function staleLock(path: string): LockOwner | undefined {
