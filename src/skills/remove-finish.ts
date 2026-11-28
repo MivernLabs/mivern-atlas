@@ -21,6 +21,7 @@ import {
   inspectRemoval,
   removalChanged,
   emptyFolder,
+  copiedStaging,
 } from './remove-copy.ts'
 
 // What recovery does with a journaled removal. A journal without a staging
@@ -30,6 +31,7 @@ import {
 // gone, which leaves the copy's path as it is.
 export type RemovalStep =
   | { action: 'discard' }
+  | { action: 'disown'; advice?: string }
   | { action: 'finish'; leaves?: true }
   | { action: 'drop' }
   | { action: 'keep'; reason: string; unmark: boolean; advice?: string }
@@ -64,6 +66,17 @@ export function removalStep(
   const { transaction, staging, route } = entry
 
   if (transaction.identity === undefined) return { action: 'discard' }
+
+  // The staging folder came with a copy of the project or profile. Recovery
+  // drops the journal, removes the folder while it is empty and leaves the
+  // copy's path as it is.
+  if (copiedStaging(entry))
+    return {
+      action: 'disown',
+      advice: emptyFolder(staging)
+        ? undefined
+        : deleteAdvice(root, scope, staging),
+    }
 
   const present = stat(route.destination) !== undefined
 
@@ -223,6 +236,14 @@ export function applyRemoval(
     return step
   }
 
+  if (step.action === 'disown') {
+    removeJournal(root, entry)
+
+    if (emptyFolder(staging)) rmdirSync(staging)
+
+    return step
+  }
+
   if (step.action === 'keep') {
     keepCopy(root, scope, entry, step.unmark)
 
@@ -292,6 +313,13 @@ export function removalMessage(
     return discardMessage(
       `the record of an interrupted removal that had not started at ${copy}`,
       { staging, advice },
+      dryRun,
+    )
+
+  if (step.action === 'disown')
+    return discardMessage(
+      `the record of an interrupted removal of skill copy at ${copy} because its staging folder is not the one this machine created, as in a copied project or profile`,
+      { staging, advice: step.advice },
       dryRun,
     )
 

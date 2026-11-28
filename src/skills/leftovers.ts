@@ -27,6 +27,7 @@ import { sourceFolder, locateSource } from './sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { marker } from './resources.ts'
 import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
+import { emptyFolder } from './remove-copy.ts'
 import { hasLocalEdits } from './ownership.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
@@ -34,12 +35,13 @@ import { hasLocalEdits } from './ownership.ts'
 // that deletes it by hand.
 
 // Staging folders in the host skill folders and the folders above them. A
-// staging folder that a journal names waits for that journal's recovery.
+// staging folder that a journal names waits for that journal's recovery,
+// unless it came with a copied project or profile, which sync drops.
 export function leftoverStaging(
   root: PathValue,
   scope: SkillScope,
   bases: string[],
-  journaled: ReadonlySet<string>,
+  records: { journaled: ReadonlySet<string>; copied: ReadonlySet<string> },
   label: (file: string) => string,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
@@ -71,9 +73,11 @@ export function leftoverStaging(
         ok: true,
         level: 'warn',
         file: label(join(requested, entry.name)),
-        message: journaled.has(folder)
+        message: records.journaled.has(folder)
           ? 'Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it.'
-          : `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.${deleteAdvice(root, scope, folder)}`,
+          : records.copied.has(folder)
+            ? `Skill staging directory belongs to a recorded removal that this machine did not start, as in a copied project or profile. atlas sync drops the record and ${emptyFolder(folder) ? 'removes this empty folder.' : `leaves this folder.${deleteAdvice(root, scope, folder)}`}`
+            : `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.${deleteAdvice(root, scope, folder)}`,
       })
     }
   }
