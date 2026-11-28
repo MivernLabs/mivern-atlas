@@ -140,10 +140,7 @@ mock.module('node:fs', () => ({
     return (readdirSync as (...args: unknown[]) => unknown)(path, ...rest)
   },
   lstatSync(path: string, ...rest: unknown[]) {
-    const result = (lstatSync as (...args: unknown[]) => unknown)(
-      path,
-      ...rest,
-    )
+    const result = (lstatSync as (...args: unknown[]) => unknown)(path, ...rest)
 
     if (mode === 'no-renames' && claimPath(path) && !result && !rivalWritten) {
       rivalWritten = true

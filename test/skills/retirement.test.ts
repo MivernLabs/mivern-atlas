@@ -246,7 +246,11 @@ test('sync retirement gives the link command for a copy replaced with a link', (
   mkdirSync(mine)
   writeFileSync(join(mine, 'SKILL.md'), `${instructions}Mine.\n`)
   expect(run(cwd, 'init').code).toBe(0)
-  expect(run(cwd, 'skill', 'add', './review-check', '--host', 'claude').code).toBe(0)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'claude').code,
+  ).toBe(0)
+
   const copy = join(cwd, '.claude/skills/review-check')
   rmSync(copy, { recursive: true })
   symlinkSync(mine, copy, 'dir')

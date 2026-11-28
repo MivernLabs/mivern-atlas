@@ -169,14 +169,15 @@ test('a command without hard links or no-replace renames leaves a stale lock hel
 
   expect(await output(start('no-renames', lock, signals))).toBe('Error: held')
   expect(readFileSync(join(lock, 'owner.json'))).toEqual(owner)
+
   expect(readdirSync(lock).filter((name) => name !== 'claim-1.json')).toEqual([
     'owner.json',
   ])
 
   if (existsSync(join(lock, 'claim-1.json')))
-    expect(JSON.parse(readFileSync(join(lock, 'claim-1.json'), 'utf8')).host).toBe(
-      'rival',
-    )
+    expect(
+      JSON.parse(readFileSync(join(lock, 'claim-1.json'), 'utf8')).host,
+    ).toBe('rival')
 
   expect(readdirSync(folder).sort()).toEqual(['.write-lock', 'signals'])
 })

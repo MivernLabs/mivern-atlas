@@ -13,8 +13,15 @@ import { homesSupport, skillsSupport } from '../support/index.ts'
 // is no longer selected for, because it makes the same checks, including
 // that the copy's files match the pin.
 const { test } = homesSupport
-const { fixture, homeFixture, localSkill, run, selectProjectHosts, instructions } =
-  skillsSupport
+
+const {
+  fixture,
+  homeFixture,
+  localSkill,
+  run,
+  selectProjectHosts,
+  instructions,
+} = skillsSupport
 
 function success(cwd: string, ...args: string[]) {
   const result = run(cwd, ...args)
@@ -129,6 +136,7 @@ test('doctor reports no leftover for a copy that a linked host folder leads to',
   expect(doctor).not.toContain('rm -r')
 
   success(cwd, 'sync', ...scope)
+
   expect(existsSync(join(home, '.agents/skills/review-check/SKILL.md'))).toBe(
     true,
   )
