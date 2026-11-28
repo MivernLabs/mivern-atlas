@@ -1,8 +1,11 @@
-import { isAbsolute } from 'node:path'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { isHostId } from '../../hosts/index.ts'
-import { installSkill, removeSkill } from '../../skills/index.ts'
+import {
+  installSkill,
+  removeSkill,
+  isLocalRequest,
+} from '../../skills/index.ts'
 
 export async function runSkill({
   command,
@@ -29,8 +32,7 @@ export async function runSkill({
 
   // A local directory or GitHub URL already names one skill folder, so
   // --name has nothing to select.
-  const folderSource =
-    alias.startsWith('.') || isAbsolute(alias) || alias.startsWith('https://')
+  const folderSource = isLocalRequest(alias) || alias.startsWith('https://')
 
   if (values.name !== undefined && folderSource) {
     return usageError(

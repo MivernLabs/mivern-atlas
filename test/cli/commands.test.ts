@@ -55,3 +55,10 @@ test('skill add rejects --name for a local directory or GitHub URL', () => {
     )
   }
 })
+
+test('the command list shows each form of a command on its own line', () => {
+  const help = run(fixture(), '--help').stdout
+  expect(help).toContain('\n  scope list\n  scope remove <path> ')
+  expect(help).toContain('\n  skill remove <name> ')
+  expect(help).not.toContain('| atlas')
+})

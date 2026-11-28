@@ -23,7 +23,7 @@ export function snapshot(path: string): Tree {
 
     if (!info || (!info.isDirectory() && (!info.isFile() || info.nlink > 1))) {
       throw new Error(
-        `Unexpected entry ${portablePath(file)} in skill transaction. Inspect it before running Atlas.`,
+        `${portablePath(file)} is a link, a hard-linked file or another entry that Atlas does not publish or remove in a skill copy. Replace it with a standalone file or folder, or move the copy aside, then rerun the command.`,
       )
     }
 

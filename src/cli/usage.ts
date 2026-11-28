@@ -94,8 +94,17 @@ export function printHelp(command?: Command): void {
   }
 
   console.log('Usage: atlas <command> [options]\n')
-  for (const item of commands)
-    console.log(`  ${item.usage.padEnd(17)} ${item.description}`)
+
+  // A command with several forms lists each on its own line, as the other
+  // commands do, and describes them after the last form.
+  for (const item of commands) {
+    const forms = item.usage.split(' | atlas ')
+    const last = forms.pop()!
+
+    for (const form of forms) console.log(`  ${form}`)
+    console.log(`  ${last.padEnd(17)} ${item.description}`)
+  }
+
   console.log('\nOptions: -h, --help, -v, --version\nExample: atlas add react')
 }
 
