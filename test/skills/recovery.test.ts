@@ -68,7 +68,8 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
 
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(1)
-  expect(doctor.stdout).toContain('FAIL .atlas/.skill-write-lock:')
+  // The process stopped, so the next command takes its locks over.
+  expect(doctor.stdout).toContain('WARN .atlas/.skill-write-lock:')
 
   expect(doctor.stdout).toContain(
     'Skill "review-check" is missing from its recorded install path.',
@@ -93,7 +94,7 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
   )
 
   // skill add holds the manifest lock as well, so the killed process left both.
-  expect(doctor.stdout).toContain('FAIL .atlas/.write-lock:')
+  expect(doctor.stdout).toContain('WARN .atlas/.write-lock:')
   for (const lock of ['.skill-write-lock', '.write-lock'])
     rmSync(join(cwd, '.atlas', lock), { recursive: true })
   const preview = run(cwd, 'sync', '--dry-run')

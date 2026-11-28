@@ -1,6 +1,12 @@
 import { join, dirname } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
-import { type PathValue, displayPath, stat } from '../files/index.ts'
+import {
+  type PathValue,
+  displayPath,
+  stat,
+  staleLock,
+  staleLockMessage,
+} from '../files/index.ts'
 import {
   legacyCodexSkillDirs,
   copilotHome,
@@ -56,14 +62,24 @@ export function skillDiagnostics(
   const label = (file: string) =>
     displayPath(root, file, scope === 'user' ? '~/' : '')
 
+  // The next command takes over a lock whose process stopped here.
   if (stat(ledger.writeLock)) {
-    diagnostics.push({
-      ok: false,
-      level: 'fail',
-      file: label(ledger.writeLock),
-      message:
-        'Atlas has a skill write lock. Confirm no Atlas process is writing before removing the lock.',
-    })
+    diagnostics.push(
+      staleLock(ledger.writeLock)
+        ? {
+            ok: true,
+            level: 'warn',
+            file: label(ledger.writeLock),
+            message: staleLockMessage,
+          }
+        : {
+            ok: false,
+            level: 'fail',
+            file: label(ledger.writeLock),
+            message:
+              'Atlas has a skill write lock. Confirm no Atlas process is writing before removing the lock.',
+          },
+    )
   }
 
   // A staging folder that a journal names belongs to that journal's

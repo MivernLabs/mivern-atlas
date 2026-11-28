@@ -126,3 +126,33 @@ test('a stale skill write lock alone is taken over', () => {
   expect(add.code).toBe(0)
   expect(existsSync(folder)).toBe(false)
 })
+
+// The next command takes over a lock whose process stopped on this machine,
+// so doctor warns instead of failing and gives no removal step.
+test('doctor warns that the next command takes over a stale write lock', () => {
+  const cwd = project()
+
+  for (const lock of locks) {
+    const folder = join(cwd, '.atlas', lock)
+    mkdirSync(folder)
+
+    writeFileSync(
+      join(folder, 'owner.json'),
+      JSON.stringify({
+        pid: exitedPid(),
+        host: hostname(),
+        started: new Date().toISOString(),
+      }),
+    )
+  }
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(0)
+
+  for (const lock of locks)
+    expect(doctor.stdout).toContain(
+      `WARN .atlas/${lock}: Atlas has a write lock of a process that no longer runs on this machine. The next Atlas command takes it over.`,
+    )
+
+  expect(doctor.stdout).not.toContain('FAIL')
+})

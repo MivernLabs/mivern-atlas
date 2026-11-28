@@ -6,7 +6,7 @@ description: Restore verified guidance and skills after an interrupted Atlas ope
 First check which scope the interrupted command used. Run project recovery from the project root. For a personal profile, add `--scope user` and pass the same `--home` as before if you selected one.
 
 1. Wait for any active Atlas writer to finish.
-2. Run `atlas doctor` to identify the affected files. An interrupted process can leave `.atlas/.write-lock` or `.atlas/.skill-write-lock`. Each lock records the process that took it, and the next Atlas command takes over a lock whose process no longer runs on this machine. A lock that another machine took, or one without that record, such as a lock from Atlas 0.2.0, still blocks. Confirm that no Atlas process is writing before you remove it.
+2. Run `atlas doctor` to identify the affected files. An interrupted process can leave `.atlas/.write-lock` or `.atlas/.skill-write-lock`. Each lock records the process that took it, and the next Atlas command takes over a lock whose process no longer runs on this machine. Doctor reports such a lock as a warning. A lock that another machine took, or one without that record, such as a lock from Atlas 0.2.0, still blocks, and doctor reports it as a failure. Confirm that no Atlas process is writing before you remove it.
 3. Run `atlas sync` to reconcile the lock, guidance and skill copies with saved selections. Use an online sync if Atlas reports a missing GitHub cache.
 4. Run doctor again and inspect the changes before committing shared files.
 

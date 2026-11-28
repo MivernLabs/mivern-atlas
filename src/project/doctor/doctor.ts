@@ -11,7 +11,12 @@ import { validateState, lockMessage, hasDirectory } from '../write-lock.ts'
 import { manifestLocation, readManifest } from '../manifest-file.ts'
 import { readLock } from '../lockfile.ts'
 import { errorMessage } from '../../errors/index.ts'
-import { portablePath, stat } from '../../files/index.ts'
+import {
+  portablePath,
+  stat,
+  staleLock,
+  staleLockMessage,
+} from '../../files/index.ts'
 import { type Lockfile, serializeLockfile } from '../../lock/index.ts'
 import {
   type PackGroups,
@@ -51,9 +56,12 @@ export async function doctorProject(
     validateState(context)
     const writeLock = join(context.directory, '.write-lock')
 
+    // The next command takes over a lock whose process stopped here.
     if (stat(writeLock))
       diagnostics.push(
-        diagnostic('fail', label(context, writeLock), lockMessage(context)),
+        staleLock(writeLock)
+          ? diagnostic('warn', label(context, writeLock), staleLockMessage)
+          : diagnostic('fail', label(context, writeLock), lockMessage(context)),
       )
 
     if (context.scope === 'user' && !stat(context.manifest)) {

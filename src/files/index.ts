@@ -40,4 +40,9 @@ export {
   exchangeDirectories,
   renameDirectoryNoReplace,
 } from './directory-exchange.ts'
-export { type HeldLock, takeLock, staleLock } from './write-lock.ts'
+export {
+  type HeldLock,
+  takeLock,
+  staleLock,
+  staleLockMessage,
+} from './write-lock.ts'
