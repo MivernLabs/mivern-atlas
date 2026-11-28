@@ -1,0 +1,326 @@
+// Keep the publication state machine together because rollback and cleanup share its journal and staging identity.
+import {
+  renameSync,
+  mkdirSync,
+  writeFileSync,
+  chmodSync,
+  rmdirSync,
+} from 'node:fs'
+import { dirname, join } from 'node:path'
+import {
+  portablePath,
+  exchangeDirectories,
+  type PathValue,
+  renameDirectoryNoReplace,
+  fileIdentity,
+  stat,
+  createFile,
+  replaceFile,
+  readBytes,
+} from '../../files/index.ts'
+import { type SkillScope, type Skill } from '../state/index.ts'
+import {
+  markerText,
+  verifiedUnmarked,
+  verifiedCopy,
+  checkObsolete,
+} from '../ownership.ts'
+import {
+  type Journal,
+  transactionPaths,
+  type SkillTransaction,
+  removeJournal,
+} from '../transactions.ts'
+import { recordRoute, checkSkillRoute, relativePath } from '../routes.ts'
+import { snapshot, matchesTree } from '../transaction-tree.ts'
+import { marker } from '../resources.ts'
+import { cleanTransaction, inspectTransaction } from '../recovery/index.ts'
+import { emptyFolder } from '../removal/index.ts'
+import { planTarget } from './target.ts'
+import { type InstallPlan } from './plan.ts'
+import { checkInPlace, moveInPlace } from './in-place.ts'
+
+export type BeforeSkillPublish = (staged: string, target: string) => void
+
+export type PublicationHooks = {
+  exchange?: typeof exchangeDirectories
+  rename?: (from: string, to: string) => void
+  beforeNoReplace?: (target: string) => void
+  afterStaging?: () => void
+  afterStagedFile?: (file: string) => void
+  afterAdopt?: () => void
+  afterMove?: (file: string) => void
+  afterRemove?: (file: string) => void
+}
+
+export function applyInstall(options: {
+  root: PathValue
+  scope: SkillScope
+  plan: InstallPlan
+  name: string
+  skill: Skill
+  sha256: string
+  beforePublish?: BeforeSkillPublish
+  hooks?: PublicationHooks
+}): Journal[] {
+  const { root, scope, plan, name, skill, sha256, beforePublish, hooks } =
+    options
+
+  const user = scope === 'user'
+  const exchange = hooks?.exchange ?? exchangeDirectories
+  const rename = hooks?.rename ?? renameSync
+
+  const publish = (from: string, to: string) => {
+    hooks?.beforeNoReplace?.(to)
+
+    ;(hooks?.rename ?? renameDirectoryNoReplace)(from, to)
+  }
+
+  const copy = { source: skill.source, revision: skill.revision, sha256 }
+  const completed: Journal[] = []
+
+  for (const item of plan.items) {
+    const base = dirname(item.destination)
+    const ownership = markerText(copy)
+    // Atlas updates a copy it adopted inside the user's folder.
+    const inPlace = item.action === 'update' && item.adopted
+
+    const remember = (identity?: string) =>
+      plan.paths.push({
+        ...recordRoute(root, item),
+        identity,
+        adopted: item.adopted || undefined,
+        sha256: identity === undefined ? undefined : sha256,
+        revision: identity === undefined ? undefined : skill.revision,
+      })
+
+    const check = () => {
+      checkSkillRoute(root, scope, item)
+
+      const action = planTarget({
+        target: item.destination,
+        skill,
+        sha256,
+        home: user ? root : undefined,
+        legacySource: plan.legacySource,
+        catalogRoot: plan.catalogRoot,
+      })
+
+      if (
+        action !== item.action ||
+        (item.identity !== undefined &&
+          (fileIdentity(item.destination) !== item.identity ||
+            !checkObsolete(
+              item.destination,
+              item.expected!,
+              user ? root : undefined,
+              plan,
+            )))
+      ) {
+        throw new Error(
+          `Skill destination "${portablePath(item.requested)}" changed during installation. Rerun the command.`,
+        )
+      }
+    }
+
+    check()
+
+    if (item.action === 'current') {
+      remember(item.identity ?? item.editedMarker)
+      continue
+    }
+
+    const { record, staging, backup } = transactionPaths(
+      root,
+      scope,
+      item,
+      item.id!,
+    )
+
+    const staged = join(staging, 'staged')
+
+    const transaction: SkillTransaction = {
+      name,
+      route: recordRoute(root, item),
+      staging: relativePath(root, staging),
+      backup: relativePath(root, backup),
+    }
+
+    if (
+      stat(staging) ||
+      !createFile(record, JSON.stringify(transaction) + '\n')
+    ) {
+      throw new Error(
+        `Skill transaction path already exists at ${portablePath(staging)} or ${portablePath(record)}. Rerun the command.`,
+      )
+    }
+
+    if (item.action === 'adopt') {
+      transaction.adoption = { tree: snapshot(item.destination), ...copy }
+
+      if (
+        !verifiedUnmarked(item.destination, sha256, user) ||
+        !matchesTree(item.destination, transaction.adoption.tree)
+      ) {
+        throw new Error(
+          `Skill at ${portablePath(item.requested)} changed during adoption. Inspect ${portablePath(record)} before retrying.`,
+        )
+      }
+
+      replaceFile(record, JSON.stringify(transaction) + '\n')
+      checkSkillRoute(root, scope, item)
+
+      if (
+        !matchesTree(item.destination, transaction.adoption.tree) ||
+        !createFile(join(item.destination, marker), ownership)
+      ) {
+        throw new Error(
+          `Skill ownership at ${portablePath(item.requested)} changed during adoption. Inspect ${portablePath(record)} before retrying.`,
+        )
+      }
+
+      hooks?.afterAdopt?.()
+      inspectTransaction({ record, transaction, route: item, staging }, user)
+      remember(transaction.adoption.tree[0]!.identity)
+      completed.push({ record, transaction })
+      continue
+    }
+
+    let moved = false
+    // The identity of the staging folder this run created, read before any
+    // other step so a folder that replaces it is never taken for it.
+    let created: string | undefined
+
+    try {
+      mkdirSync(base, { recursive: true })
+      mkdirSync(staging)
+      created = fileIdentity(staging)!
+      hooks?.afterStaging?.()
+      transaction.identity = created
+      transaction.files = [...skill.files.map((file) => file.path), marker]
+      replaceFile(record, JSON.stringify(transaction) + '\n')
+      mkdirSync(staged)
+
+      for (const file of skill.files) {
+        const target = join(staged, file.path)
+        mkdirSync(dirname(target), { recursive: true })
+
+        writeFileSync(target, file.bytes, {
+          flag: 'wx',
+          mode: file.executable ? 0o755 : 0o644,
+        })
+
+        if (process.platform !== 'win32' && file.executable)
+          chmodSync(target, 0o755)
+
+        hooks?.afterStagedFile?.(target)
+      }
+
+      writeFileSync(join(staged, marker), ownership, { flag: 'wx' })
+      hooks?.afterStagedFile?.(join(staged, marker))
+
+      if (
+        !verifiedCopy(staged, sha256, user) ||
+        readBytes(join(staged, marker))?.equals(Buffer.from(ownership)) !== true
+      ) {
+        throw new Error(
+          `Skill staging at ${portablePath(staging)} changed. Inspect ${portablePath(record)} before retrying.`,
+        )
+      }
+
+      // These checks run before the journal records the publication, so a
+      // refusal reaches the user with its own message and recovery discards
+      // the staged copy as unfinished.
+      const publication = {
+        tree: snapshot(staged),
+        ...copy,
+        adopted: item.adopted,
+      }
+
+      const previous =
+        item.action === 'update' ? snapshot(item.destination) : undefined
+
+      if (previous) check()
+      if (inPlace) checkInPlace(item.destination, previous!, publication.tree)
+
+      transaction.publication = publication
+
+      if (previous) transaction.previous = previous
+      if (inPlace) transaction.inPlace = true
+
+      replaceFile(record, JSON.stringify(transaction) + '\n')
+      beforePublish?.(staged, item.destination)
+      check()
+      inspectTransaction({ record, transaction, route: item, staging }, user)
+
+      if (!matchesTree(staged, transaction.publication.tree) || stat(backup)) {
+        throw new Error(
+          `Skill staging at ${portablePath(staging)} changed during publication. Inspect its transaction before retrying.`,
+        )
+      }
+
+      checkSkillRoute(root, scope, item)
+
+      if (inPlace) {
+        moveInPlace(
+          { record, transaction, route: item },
+          staged,
+          hooks?.afterMove,
+        )
+
+        remember(transaction.previous![0]!.identity)
+        completed.push({ record, transaction })
+        continue
+      }
+
+      if (item.action === 'update') {
+        if (exchange(staged, item.destination)) {
+          remember(transaction.publication.tree[0]!.identity)
+          completed.push({ record, transaction })
+          continue
+        }
+
+        rename(item.destination, backup)
+        moved = true
+      }
+
+      publish(staged, item.destination)
+      moved = false
+      remember(transaction.publication.tree[0]!.identity)
+      completed.push({ record, transaction })
+    } finally {
+      if (moved) {
+        if (stat(item.destination)) {
+          throw new Error(
+            `Skill destination ${portablePath(item.destination)} appeared during publication. Inspect the recorded backup at ${portablePath(backup)}.`,
+          )
+        }
+
+        inspectTransaction({ record, transaction, route: item, staging }, user)
+        publish(backup, item.destination)
+      }
+
+      if (transaction.identity)
+        cleanTransaction(
+          root,
+          scope,
+          { record, transaction, route: item, staging },
+          hooks?.afterRemove,
+        )
+      else {
+        // This run created the staging folder and removes it only while it
+        // is still that folder and empty.
+        if (
+          created !== undefined &&
+          fileIdentity(staging) === created &&
+          emptyFolder(staging)
+        )
+          rmdirSync(staging)
+
+        removeJournal(root, { record, transaction })
+      }
+    }
+  }
+
+  return completed
+}

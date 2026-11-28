@@ -6,7 +6,7 @@ import {
   transactionRecords,
   readTransaction,
 } from './transactions.ts'
-import { copiedStaging } from './remove-copy.ts'
+import { copiedStaging } from './removal/index.ts'
 
 export function scanSkillJournals(
   root: PathValue,

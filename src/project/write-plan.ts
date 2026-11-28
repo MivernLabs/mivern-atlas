@@ -34,8 +34,11 @@ import {
   targets,
   planCodexConfig,
 } from './host-targets.ts'
-import { scopeTarget, planScopeRemoval } from './scopes.ts'
-import { readScopeReceipts } from './scope-receipts.ts'
+import {
+  scopeTarget,
+  planScopeRemoval,
+  readScopeReceipts,
+} from './scopes/index.ts'
 import { planGuidanceWrites } from './plan-guidance-writes.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { publishWrites } from './publish.ts'

@@ -20,8 +20,7 @@ import { type ManifestLocation } from './manifest-file.ts'
 import { type LegacyGuidance } from './legacy-guidance.ts'
 import { validateState } from './write-lock.ts'
 import { type FileWrite } from './write-plan.ts'
-import { scopeDirectory } from './scopes.ts'
-import { type ScopeReceipts } from './scope-receipts.ts'
+import { scopeDirectory, type ScopeReceipts } from './scopes/index.ts'
 import { hostDestination, claudeFiles } from './host-targets.ts'
 
 function raceMessage(file: string, written: string[]) {

@@ -9,7 +9,7 @@ import {
 import { dirname, join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import { createProject } from '../../../src/project/context.ts'
-import { findScopedSections } from '../../../src/project/scope-output.ts'
+import { findScopedSections } from '../../../src/project/scopes/index.ts'
 import { scopesSupport, withoutAccess } from '../../support/index.ts'
 
 const { removeFixtures, fixture, put, read, success, cli } = scopesSupport

@@ -38,11 +38,14 @@ import {
   editedMarker,
   editedMarkerMessage,
 } from './ownership.ts'
-import { copyPin } from './retire.ts'
+import {
+  copyPin,
+  leftoverStaging,
+  leftoverCopies,
+  retirementCheck,
+} from './retirement/index.ts'
 import { marker } from './resources.ts'
 import { duplicateSkillDiagnostics } from './duplicates.ts'
-import { leftoverStaging, leftoverCopies } from './leftovers.ts'
-import { retirementCheck } from './retirement-check.ts'
 import { scanSkillJournals } from './journal-diagnostics.ts'
 
 export function skillDiagnostics(

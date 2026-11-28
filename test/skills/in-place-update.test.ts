@@ -13,7 +13,7 @@ import {
 import { expect } from 'bun:test'
 import { fileIdentity } from '../../src/files/index.ts'
 import { snapshot } from '../../src/skills/transaction-tree.ts'
-import { checkInPlace } from '../../src/skills/update-in-place.ts'
+import { checkInPlace } from '../../src/skills/install/index.ts'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
