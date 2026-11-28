@@ -242,3 +242,138 @@ test('deleteCommand warns about links in a folder on Windows', () => {
     command: `rm -r ${path}`,
   })
 })
+
+// A link at the folder's path leads to a folder of the user's. The printed
+// command deletes the link only, so pasting it keeps that folder.
+test('deleteCommand deletes only the link when the folder is a link', () => {
+  const root = directory('atlas-delete-')
+  const target = folder(root, 'mine')
+  const path = join(root, 'skills/review-check')
+  mkdirSync(dirname(path))
+  symlinkSync(target, path, 'dir')
+  const options = { root, search: { path: '' } }
+
+  expect(deleteCommand(path, { ...options, platform: 'linux' })).toEqual({
+    command: `rm ${path}`,
+    link: true,
+  })
+
+  expect(deleteCommand(path, { ...options, platform: 'win32' })).toEqual({
+    command: `(Get-Item -LiteralPath '${shown(path)}').Delete()`,
+    link: true,
+  })
+
+  if (process.platform === 'win32') return
+
+  paste(`rm ${path}`, root)
+  expect(existsSync(path)).toBe(false)
+  expect(existsSync(join(target, 'SKILL.md'))).toBe(true)
+})
+
+// A repository nested in the work tree, such as a project inside a home
+// that a dotfiles repository tracks, is not the work tree git -C must name.
+test('deleteCommand names the work tree from a nested repository', () => {
+  if (!git || process.platform === 'win32') return
+
+  const { root, search, run, commit } = repository()
+  const path = folder(root, '.agents/skills/review-check')
+  run('add', '.agents/skills/review-check/SKILL.md')
+  commit()
+  const nested = join(root, 'project')
+  mkdirSync(nested)
+  expect(Bun.spawnSync([git, 'init', '--quiet'], { cwd: nested }).exitCode).toBe(0)
+
+  const result = deleteCommand(path, {
+    root,
+    cwd: nested,
+    platform: 'linux',
+    search,
+  })
+
+  expect(result).toEqual({ command: `git -C ${root} rm -r ${path}` })
+  paste(result.command, nested)
+  expect(existsSync(path)).toBe(false)
+})
+
+// Only the final newline of git's output goes, so a carriage return at the
+// end of the work tree's name stays in the printed command.
+test('deleteCommand keeps a carriage return in the work tree root', () => {
+  if (!git || process.platform === 'win32') return
+
+  const { root, search, run, commit } = repository('work tree\r')
+  const path = folder(root, 'skills/review-check')
+  run('add', 'skills/review-check/SKILL.md')
+  commit()
+  const elsewhere = directory('atlas-delete-cwd-')
+
+  const result = deleteCommand(path, {
+    root,
+    cwd: elsewhere,
+    platform: 'linux',
+    search,
+  })
+
+  expect(result.command).not.toContain('\r')
+  paste(result.command, elsewhere)
+  expect(existsSync(path)).toBe(false)
+})
+
+// git rm -r removes a submodule's gitlink but keeps its folder, so a folder
+// that holds one takes rm.
+test('deleteCommand gives rm for a folder that holds a submodule', () => {
+  if (!git || process.platform === 'win32') return
+
+  const donor = repository()
+  folder(donor.root, 'data')
+  donor.run('add', '.')
+  donor.commit()
+  const { root, search, run, commit } = repository()
+  const path = folder(root, 'skills/review-check')
+
+  run(
+    '-c',
+    'protocol.file.allow=always',
+    'submodule',
+    'add',
+    '--quiet',
+    donor.root,
+    'skills/review-check/reference',
+  )
+
+  run('add', '.')
+  commit()
+
+  const result = deleteCommand(path, {
+    root,
+    cwd: root,
+    platform: 'linux',
+    search,
+  })
+
+  expect(result).toEqual({
+    command: `rm -r ${path}`,
+    note: 'Git then shows its tracked files as deleted, ready to commit.',
+  })
+
+  paste(result.command, root)
+  expect(existsSync(path)).toBe(false)
+})
+
+// A search that stops before it reads every entry cannot rule out a link,
+// so the note still asks the user to delete links first.
+test('deleteCommand warns about links in a folder too large to search on Windows', () => {
+  const root = directory('atlas-delete-')
+  const path = folder(root, 'review-check')
+  const nested = join(path, 'nested')
+  mkdirSync(nested)
+  symlinkSync(folder(root, 'elsewhere'), join(nested, 'linked'), 'dir')
+  for (let index = 0; index < 100_000; index++)
+    writeFileSync(join(path, `file-${index}`), '')
+
+  expect(
+    deleteCommand(path, { root, search: { path: '' }, platform: 'win32' }),
+  ).toEqual({
+    command: `Remove-Item -LiteralPath '${shown(path)}' -Recurse -Force`,
+    note: "It holds too many entries for Atlas to check for links. Windows PowerShell 5.1 can delete the files a link points to, so first delete each link with (Get-Item -LiteralPath '<link>').Delete().",
+  })
+}, 60_000)

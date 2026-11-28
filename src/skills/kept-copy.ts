@@ -14,11 +14,15 @@ export function deleteAdvice(
   scope: SkillScope,
   path: string,
 ): string {
-  const { command, note } = deleteCommand(path, {
+  const { command, note, link } = deleteCommand(path, {
     root: scope === 'project' ? root.resolved : dirname(path),
   })
 
-  return ` To delete it, run: ${command}${note ? `. ${note}` : ''}`
+  // A link leads to a folder Atlas never checked, so the command deletes
+  // only the link.
+  const what = link ? 'the link' : 'it'
+
+  return ` To delete ${what}, run: ${command}${note ? `. ${note}` : ''}`
 }
 
 // Why Atlas keeps a copy that its install records do not show it created,
