@@ -20,6 +20,9 @@ export function atomicNoReplaceAvailable(): boolean {
   return nativeRenames() !== null
 }
 
+// A rename that refused an existing destination.
+export class DestinationExists extends Error {}
+
 function failure(
   operation: string,
   first: string,
@@ -27,7 +30,7 @@ function failure(
   outcome: Exclude<RenameOutcome, 'renamed' | 'unsupported'>,
 ) {
   if (outcome === 'exists')
-    return new Error(
+    return new DestinationExists(
       `Skill destination ${portablePath(second)} already exists. Kept the existing destination.`,
     )
 

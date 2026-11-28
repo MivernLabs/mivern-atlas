@@ -26,8 +26,11 @@ const lockFolder = (path: string) =>
   path === lock ||
   (dirname(path) === state && basename(path).startsWith('.atlas-write-lock-'))
 
-const { readFileSync, renameSync, mkdirSync, rmSync, writeFileSync } = fs
+const { readFileSync, renameSync, mkdirSync, rmSync, writeFileSync, linkSync } =
+  fs
+
 let paused = false
+let owners = 0
 
 mock.module('node:fs', () => ({
   ...fs,
@@ -78,10 +81,25 @@ mock.module('node:fs', () => ({
       kill()
   },
   writeFileSync(path: string, ...rest: unknown[]) {
-    ;(writeFileSync as (...args: unknown[]) => unknown)(path, ...rest)
-
-    if (mode === 'kill-after-claim' && basename(path).startsWith('claim-'))
+    // A kill right after the claim file is created and before it is
+    // written. The command writes its lock's owner file first and its
+    // claim next, as a claim file or as the owner file of a folder.
+    if (
+      mode === 'kill-creating-claim' &&
+      (basename(path).startsWith('claim-') ||
+        (basename(path) === 'owner.json' && ++owners === 2))
+    ) {
+      fs.closeSync(fs.openSync(path, 'wx'))
       kill()
+    }
+
+    ;(writeFileSync as (...args: unknown[]) => unknown)(path, ...rest)
+  },
+  // A claim reaches its path through a link.
+  linkSync(from: string, to: string) {
+    linkSync(from, to)
+
+    if (mode === 'kill-after-claim' && basename(to).startsWith('claim-')) kill()
   },
 }))
 

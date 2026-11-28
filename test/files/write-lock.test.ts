@@ -5,10 +5,12 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect } from 'bun:test'
+import { machineIdentity, takeLock } from '../../src/files/index.ts'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test, directory } = homesSupport
@@ -16,6 +18,10 @@ const { fixture, run } = skillsSupport
 
 const worker = fileURLToPath(
   new URL('./workers/lock-worker.ts', import.meta.url),
+)
+
+const stress = fileURLToPath(
+  new URL('./workers/lock-stress.ts', import.meta.url),
 )
 
 // The pid of a process that has exited.
@@ -130,4 +136,157 @@ test.each([
       name.startsWith('.atlas-write-'),
     ),
   ).toEqual([])
+})
+
+const lockLeftovers = (cwd: string) =>
+  readdirSync(join(cwd, '.atlas')).filter((name) =>
+    name.startsWith('.atlas-write-'),
+  )
+
+// A claim file appears at its path only with its content, so a kill while a
+// command publishes its claim never leaves an empty claim that blocks a
+// rerun. A temporary file the kill left stays until it is a minute old,
+// because a running command may still be writing it.
+test('a rerun runs right after a kill while a command published its claim', async () => {
+  const cwd = fixture()
+  expect(run(cwd, 'init').code).toBe(0)
+  const lock = join(cwd, '.atlas/.write-lock')
+  const signals = directory('atlas-lock-signals-')
+  staleLock(lock)
+
+  const child = start('kill-creating-claim', lock, signals)
+  await child.exited
+  expect(child.signalCode).toBe('SIGKILL')
+
+  const sync = run(cwd, 'sync')
+  expect(sync.stderr).toBe('')
+  expect(sync.code).toBe(0)
+  expect(existsSync(lock)).toBe(false)
+
+  // The killed command's claim folder holds its unwritten owner file.
+  expect(lockLeftovers(cwd)).toHaveLength(1)
+  const old = new Date(Date.now() - 120_000)
+
+  for (const name of lockLeftovers(cwd))
+    for (const file of readdirSync(join(cwd, '.atlas', name)))
+      utimesSync(join(cwd, '.atlas', name, file), old, old)
+
+  expect(run(cwd, 'sync').code).toBe(0)
+  expect(lockLeftovers(cwd)).toEqual([])
+})
+
+// Commands that contend for the lock, also while some of them die holding
+// it, each either take it or report it held. None fails with a file error
+// from a lock that moved between two reads, and none holds it while another
+// running command does.
+test.each([
+  ['', '0'],
+  [' while holders die', '1'],
+])(
+  'contending commands%s take the lock or report it held',
+  async (_, crash) => {
+    const folder = directory('atlas-lock-stress-')
+    mkdirSync(join(folder, '.atlas'))
+
+    const workers = Array.from({ length: 6 }, () =>
+      Bun.spawn([process.execPath, stress, folder, '100', crash], {
+        stdout: 'pipe',
+        stderr: 'pipe',
+      }),
+    )
+
+    await Promise.all(workers.map((child) => child.exited))
+
+    for (const child of workers)
+      expect(await new Response(child.stderr).text()).toBe('')
+
+    const results = readFileSync(join(folder, 'results'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, number>)
+
+    expect(results).toHaveLength(6)
+
+    for (const counts of results)
+      for (const key of Object.keys(counts))
+        expect(['acquired', 'held']).toContain(key)
+
+    expect(results.some((counts) => (counts.acquired ?? 0) > 0)).toBe(true)
+
+    // A lock that a dead holder left is taken over once all of them stopped.
+    takeLock(
+      join(folder, '.atlas/.write-lock'),
+      () => new Error('held'),
+    ).release()
+
+    expect(readdirSync(join(folder, '.atlas'))).toEqual([])
+  },
+  60_000,
+)
+
+function machineLock(lock: string, owner: object) {
+  mkdirSync(lock)
+
+  writeFileSync(
+    join(lock, 'owner.json'),
+    JSON.stringify({
+      pid: exitedPid(),
+      started: new Date().toISOString(),
+      ...owner,
+    }),
+  )
+}
+
+// macOS changes the host name with the network, such as Mac.lan and
+// Mac.local, so a lock names this machine by an identity that stays.
+test.skipIf(machineIdentity() === undefined)(
+  'a stale lock of this machine under an older host name is taken over',
+  () => {
+    const cwd = fixture()
+    expect(run(cwd, 'init').code).toBe(0)
+    const lock = join(cwd, '.atlas/.write-lock')
+
+    machineLock(lock, {
+      host: `${hostname()}-on-another-network`,
+      machine: machineIdentity(),
+    })
+
+    const sync = run(cwd, 'sync')
+    expect(sync.stderr).toBe('')
+    expect(sync.code).toBe(0)
+    expect(existsSync(lock)).toBe(false)
+  },
+)
+
+// A copied project carries its lock to a machine that may share the host
+// name. The identity tells them apart.
+test('a lock of another machine with this host name still blocks', () => {
+  const cwd = fixture()
+  expect(run(cwd, 'init').code).toBe(0)
+  const lock = join(cwd, '.atlas/.write-lock')
+  machineLock(lock, { host: hostname(), machine: 'another-machine' })
+
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  expect(sync.stderr).toContain('Atlas has a write lock.')
+  expect(existsSync(lock)).toBe(true)
+})
+
+// Each lock records the identity of the machine next to its host name.
+test('a lock records this machine', () => {
+  const folder = directory('atlas-lock-')
+  const lock = join(folder, '.write-lock')
+  const held = takeLock(lock, () => new Error('held'))
+
+  try {
+    const owner = JSON.parse(readFileSync(join(lock, 'owner.json'), 'utf8'))
+
+    expect(owner).toMatchObject({
+      pid: process.pid,
+      host: hostname(),
+      machine: machineIdentity() ?? null,
+    })
+  } finally {
+    held.release()
+  }
 })
