@@ -1,15 +1,25 @@
 import { type Invocation } from '../arguments.ts'
 import { ignoredHostHomes, listHosts, userHome } from '../../hosts/index.ts'
 import { type ProjectContext, pinnedHosts } from '../../project/index.ts'
+import { errorMessage } from '../../errors/index.ts'
 
 export function runHosts(
   { values, scope }: Invocation,
   project: ProjectContext,
 ): void {
-  const hosts = listHosts(scope, {
-    override: values.home,
-    pinned: pinnedHosts(project),
-  })
+  // An invalid profile must not hide the host IDs its error asks the user to
+  // look up, so the listing falls back to detection and warns.
+  let pinned: ReturnType<typeof pinnedHosts>
+
+  try {
+    pinned = pinnedHosts(project)
+  } catch (error) {
+    console.error(
+      `Warning: ${errorMessage(error)} Listing detected hosts instead of the profile's hosts.`,
+    )
+  }
+
+  const hosts = listHosts(scope, { override: values.home, pinned })
 
   // The same warning sync and doctor print, on stderr so --json stays valid.
   // Listing hosts never fails because of it.

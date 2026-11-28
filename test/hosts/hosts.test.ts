@@ -267,3 +267,51 @@ homeTest(
     )
   },
 )
+
+homeTest(
+  'user hosts still lists hosts and warns when the profile hosts are invalid',
+  () => {
+    const home = homeDirectory('atlas-invalid-hosts-')
+    const cli = join(import.meta.dir, '../../src/main.ts')
+    mkdirSync(join(home, '.claude'))
+    mkdirSync(join(home, '.atlas'))
+
+    writeFileSync(
+      join(home, '.atlas/atlas.json'),
+      JSON.stringify({ schema: 2, hosts: ['not-a-host'], packs: {} }),
+    )
+
+    const listed = Bun.spawnSync(
+      [
+        process.execPath,
+        cli,
+        'hosts',
+        '--scope',
+        'user',
+        '--home',
+        home,
+        '--json',
+      ],
+      {
+        cwd: home,
+        env: { ...process.env, PATH: '', CODEX_HOME: '', COPILOT_HOME: '' },
+      },
+    )
+
+    expect(listed.exitCode).toBe(0)
+
+    expect(listed.stderr.toString()).toContain(
+      "Run atlas hosts for the supported IDs. Listing detected hosts instead of the profile's hosts.",
+    )
+
+    const items = JSON.parse(listed.stdout.toString())
+    expect(items.map(({ id }: { id: string }) => id)).toEqual(allHosts)
+
+    expect(
+      items.find(({ id }: { id: string }) => id === 'claude'),
+    ).toMatchObject({
+      detected: true,
+      selected: true,
+    })
+  },
+)
