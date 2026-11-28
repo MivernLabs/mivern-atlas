@@ -85,6 +85,7 @@ export function planCopyRemoval(options: {
     remaining,
     removed,
   } = options
+
   const user = scopeType === 'user'
 
   const location = (path: string) => tryPhysicalPath(path) ?? path

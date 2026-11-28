@@ -1,4 +1,4 @@
-import { join, dirname } from 'node:path'
+import { dirname } from 'node:path'
 import { type PathValue } from '../files/index.ts'
 import { hosts as registry, skillDirs } from '../hosts/index.ts'
 import {
@@ -97,6 +97,7 @@ export function planRemoval(
       .flatMap((host) => skillDirs(host, options.scope))
 
   const keptDirs = new Set(dirsOf(remaining))
+
   const { copies, kept, owned, markerOwned, ownership, others } =
     planCopyRemoval({
       root,
