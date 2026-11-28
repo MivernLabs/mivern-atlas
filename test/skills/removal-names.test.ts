@@ -11,6 +11,7 @@ const { fixture, homeFixture, localSkill, run, interruptRemoval } =
 function install(cwd: string) {
   localSkill(cwd)
   expect(run(cwd, 'init').code).toBe(0)
+
   expect(
     run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
   ).toBe(0)

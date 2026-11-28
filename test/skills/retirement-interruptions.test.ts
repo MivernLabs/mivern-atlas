@@ -11,6 +11,7 @@ import { expect } from 'bun:test'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
+
 const { fixture, localSkill, run, selectProjectHosts, instructions } =
   skillsSupport
 
@@ -67,9 +68,11 @@ test.each([1, 3])(
     interruptRetirement(cwd, count)
     expect(staging(cwd)).toHaveLength(1)
     expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toHaveLength(1)
+
     expect(success(cwd, 'sync', '--dry-run')).toContain(
       'Would finish interrupted removal',
     )
+
     const sync = success(cwd, 'sync')
     expect(sync).toContain('Finished interrupted removal of skill copy at')
     expect(sync).not.toContain('local edits')

@@ -79,6 +79,7 @@ export async function removeSkill(
     const recoveries = recover()
 
     if (!recoveries) return unknown
+
     const messages = recoveries.map((entry) => recoveryMessage(entry, true))
     const plan = planRemoval(root, scope, ledger, name, options)
 

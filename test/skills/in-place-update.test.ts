@@ -139,6 +139,7 @@ test('checkInPlace accepts a new version that keeps each entry kind', () => {
   mkdirSync(join(next, 'ref'), { recursive: true })
   writeFileSync(join(next, 'ref/a.md'), 'Changed.\n')
   writeFileSync(join(next, 'added.md'), 'Added.\n')
+
   expect(() =>
     checkInPlace(folder, snapshot(folder), snapshot(next)),
   ).not.toThrow()
@@ -172,6 +173,7 @@ test('an adopted update with a case-only rename changes nothing on a case-insens
 
   if (!caseInsensitive(cwd)) {
     expect(result.code).toBe(0)
+
     expect(readdirSync(folder).sort()).toEqual([
       '.atlas-skill.json',
       'SKILL.md',
@@ -188,11 +190,13 @@ test('an adopted update with a case-only rename changes nothing on a case-insens
   )
 
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
+
   expect(readdirSync(folder).sort()).toEqual([
     '.atlas-skill.json',
     'SKILL.md',
     'zeta.md',
   ])
+
   expect(leftovers(cwd)).toEqual([])
   expect(success(cwd, 'sync')).toContain('current:')
 })
@@ -210,11 +214,13 @@ test('a personal copy Atlas created takes a case-only rename', () => {
   writeFileSync(join(source, 'SKILL.md'), updated)
   expect(success(cwd, ...add, ...scope)).toContain('update:')
   const folder = join(home, '.agents/skills/review-check')
+
   expect(readdirSync(folder).sort()).toEqual([
     '.atlas-skill.json',
     'SKILL.md',
     'Zeta.md',
   ])
+
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
 })
 

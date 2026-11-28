@@ -66,6 +66,7 @@ test('sync keeps the record of a copy whose marker was edited and reports the ed
   // A restored marker lets the update and the removal use the record.
   writeFileSync(join(folder, marker), written)
   expect(success(cwd, ...add)).toContain('update:')
+
   expect(success(cwd, 'skill', 'remove', 'review-check')).toContain(
     `Removed skill copy at ${folder}.`,
   )
@@ -99,6 +100,7 @@ test('a copy deleted after its marker was edited installs again on sync', () => 
   success(cwd, 'sync')
   rmSync(folder, { recursive: true })
   expect(success(cwd, 'sync')).toContain('install:')
+
   expect(success(cwd, 'sync')).not.toContain(
     'differs from the file Atlas writes',
   )
