@@ -4,13 +4,21 @@ import { type Diagnostic } from '../project/index.ts'
 import {
   type PathValue,
   stat,
+  fileIdentity,
+  tryPhysicalPath,
   writePath,
   UnsafeDestination,
 } from '../files/index.ts'
 import { coverSkillDirs } from '../hosts/index.ts'
-import { type SkillScope, type SkillSelection } from './state/index.ts'
+import {
+  type InstallPath,
+  type SkillScope,
+  type SkillSelection,
+  installRecords,
+} from './state/index.ts'
 import { stagingPrefix, legacyStagingPrefix } from './transactions.ts'
-import { deleteAdvice } from './kept-copy.ts'
+import { deleteAdvice, unprovenCopy } from './kept-copy.ts'
+import { decodeRoute } from './routes.ts'
 import { marker } from './resources.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
@@ -72,7 +80,10 @@ export function leftoverCopies(
   root: PathValue,
   scope: SkillScope,
   bases: string[],
-  state: { selections: Record<string, SkillSelection> },
+  state: {
+    selections: Record<string, SkillSelection>
+    installs?: Record<string, InstallPath[]>
+  },
   pending: ReadonlySet<string>,
   label: (file: string) => string,
 ): Diagnostic[] {
@@ -117,18 +128,49 @@ export function leftoverCopies(
 
       if (portable || dirs.includes(requested)) continue
 
+      const message = pending.has(copy)
+        ? `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Run atlas sync to finish its recorded removal.`
+        : selection && recordedCopy(root, scope, entry.name, copy, state)
+          ? `Skill copy "${entry.name}" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, and atlas sync moves or removes it.`
+          : `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.${deleteAdvice(root, scope, copy)}`
+
       diagnostics.push({
         ok: true,
         level: 'warn',
         file: label(join(requested, entry.name, marker)),
-        message: pending.has(copy)
-          ? `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Run atlas sync to finish its recorded removal.`
-          : `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.${deleteAdvice(root, scope, copy)}`,
+        message,
       })
     }
   }
 
   return diagnostics
+}
+
+// Whether this machine's install record shows that Atlas created the copy:
+// the record names its path, the folder is still the recorded one and Atlas
+// did not adopt it. Sync then moves or retires the copy itself.
+function recordedCopy(
+  root: PathValue,
+  scope: SkillScope,
+  name: string,
+  copy: string,
+  state: { installs?: Record<string, InstallPath[]> },
+): boolean {
+  const identity = fileIdentity(copy)
+  const physical = (path: string) => tryPhysicalPath(path) ?? path
+
+  return (installRecords(state, name) ?? []).some((record) => {
+    try {
+      const route = decodeRoute(root, scope, name, record)
+
+      return (
+        physical(route.destination) === physical(copy) &&
+        unprovenCopy(record, identity) === undefined
+      )
+    } catch {
+      return false
+    }
+  })
 }
 
 // The folder Atlas would write for a host skill folder, or undefined when it

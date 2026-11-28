@@ -196,3 +196,30 @@ test('skill remove --host keeps a copy that a remaining host read before the com
     readFileSync(join(home, '.claude/skills/review-check/SKILL.md'), 'utf8'),
   ).toBe(instructions)
 })
+
+// OpenCode reads .claude/skills until sync moves its copy to .agents/skills.
+// This machine's install record shows that Atlas created the copy, so
+// doctor says sync handles it and prints no delete command.
+test('doctor leaves a recorded copy that sync moves to sync', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  success(cwd, 'init')
+
+  success(
+    cwd,
+    ...['skill', 'add', './review-check', '--host', 'claude'],
+    ...['--host', 'opencode'],
+  )
+
+  success(cwd, 'skill', 'remove', 'review-check', '--host', 'claude')
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(0)
+
+  expect(doctor.stdout).toContain(
+    'WARN .claude/skills/review-check/.atlas-skill.json: Skill copy "review-check" is in a folder the skill is no longer selected for. This machine\'s install record shows that Atlas created it, and atlas sync moves or removes it.',
+  )
+
+  expect(doctor.stdout).not.toContain('To delete it')
+  success(cwd, 'sync')
+  expect(run(cwd, 'doctor').stdout).not.toContain('Skill copy "review-check"')
+})
