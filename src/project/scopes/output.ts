@@ -118,14 +118,14 @@ function gitCandidates(root: string, search: GitSearch): string[] | undefined {
   if (!paths.includes('atlas.json') && stat(join(root, 'atlas.json')))
     return undefined
 
-  const folded = caseInsensitive(real)
+  const spelling = diskCase(real)
 
   // The index can name a path that now runs through a link, such as a folder
   // replaced by a link to another place. Such a folder is not the project's.
   // On a case-insensitive disk the index can spell a folder in another case
   // than the disk, so the folder takes the disk's spelling. macOS resolves a
-  // path to that spelling. Windows keeps the spelling it was given, so Atlas
-  // reads it from the folder entries.
+  // path to that spelling. Windows keeps the spelling it was given, so there
+  // Atlas reads it from the folder entries.
   return paths
     .filter((path) => path !== 'AGENTS.md' && path.endsWith('/AGENTS.md'))
     .flatMap((path) => {
@@ -134,9 +134,9 @@ function gitCandidates(root: string, search: GitSearch): string[] | undefined {
       const physical = tryPhysicalPath(join(root, folder))
 
       if (physical === expected)
-        return [folded ? diskSpelling(real, folder) : folder]
+        return [spelling === 'kept' ? diskSpelling(real, folder) : folder]
       if (
-        folded &&
+        spelling !== 'sensitive' &&
         physical !== undefined &&
         physical.toLowerCase() === expected.toLowerCase()
       )
@@ -173,29 +173,35 @@ function diskSpelling(root: string, folder: string): string {
   return names.join('/')
 }
 
-// Whether the disk that holds folder ignores case, tested by looking up an
-// entry of the folder under its name with the letters' case swapped. A
-// project root holds atlas.json, so an entry with a letter exists even when
-// the folder's own name has none, as in 2024.
-function caseInsensitive(folder: string): boolean {
+// How the disk that holds folder treats case: "sensitive", or for a disk
+// that ignores case, whether resolving a path gives the disk's spelling
+// ("resolved", as on macOS) or keeps the one given ("kept", as on Windows).
+// Atlas looks up an entry of the folder under its name with the letters'
+// case swapped. A project root holds atlas.json, so an entry with a letter
+// exists even when the folder's own name has none, as in 2024.
+function diskCase(folder: string): 'sensitive' | 'resolved' | 'kept' {
   let names: string[]
 
   try {
     names = readdirSync(folder)
   } catch {
-    return false
+    return 'sensitive'
   }
 
   const name = names.find((entry) => swapCase(entry) !== entry)
 
-  if (name === undefined) return false
+  if (name === undefined) return 'sensitive'
 
-  const identity = fileIdentity(join(folder, name))
+  const entry = join(folder, name)
+  const swapped = join(folder, swapCase(name))
+  const identity = fileIdentity(entry)
 
-  return (
-    identity !== undefined &&
-    fileIdentity(join(folder, swapCase(name))) === identity
-  )
+  if (identity === undefined || fileIdentity(swapped) !== identity)
+    return 'sensitive'
+
+  return tryPhysicalPath(swapped) === tryPhysicalPath(entry)
+    ? 'resolved'
+    : 'kept'
 }
 
 function swapCase(name: string): string {
