@@ -3,7 +3,6 @@ import { readdirSync } from 'node:fs'
 import { type Diagnostic } from '../project/index.ts'
 import {
   type PathValue,
-  DestinationPlan,
   stat,
   fileIdentity,
   tryPhysicalPath,
@@ -11,30 +10,24 @@ import {
   UnsafeDestination,
 } from '../files/index.ts'
 import { coverSkillDirs } from '../hosts/index.ts'
-import { errorMessage } from '../errors/index.ts'
 import {
   type InstallPath,
   type SkillScope,
   type SkillSelection,
-  type SkillHost,
-  type migrateSkillState,
   installRecords,
-  lockedPin,
 } from './state/index.ts'
 import {
   type JournalKind,
   stagingPrefix,
   legacyStagingPrefix,
 } from './transactions.ts'
-import { deleteAdvice, selectedSources, unprovenCopy } from './kept-copy.ts'
-import { decodeRoute, selectionRoot, skillRoute } from './routes.ts'
-import { sourceFolder, locateSource } from './sources.ts'
-import { syncHosts } from './sync-hosts.ts'
-import { planTarget } from './plan-target.ts'
+import { deleteAdvice, unprovenCopy } from './kept-copy.ts'
+import { decodeRoute } from './routes.ts'
 import { marker } from './resources.ts'
-import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
+import { type ObsoleteCopy } from './retire.ts'
 import { emptyFolder } from './remove-copy.ts'
 import { hasLocalEdits } from './ownership.ts'
+import { type RetirementCheck } from './retirement-check.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
 // skill folders. Atlas deletes neither, so each finding gives the command
@@ -152,7 +145,10 @@ export function leftoverCopies(
 
       // A linked host folder can lead a host sync installs for to this same
       // folder. Sync keeps using it, so it is no leftover.
-      if (selection && retirement.targets(entry.name).has(physical(copy)))
+      if (
+        selection &&
+        retirement.targets(entry.name).has(tryPhysicalPath(copy) ?? copy)
+      )
         continue
 
       // A copy that this machine's install record shows Atlas created gets
@@ -250,133 +246,4 @@ function hostFolder(
 
     throw error
   }
-}
-
-function physical(path: string): string {
-  return tryPhysicalPath(path) ?? path
-}
-
-// What sync's retirement does with a copy, from the same checks and records
-// sync uses. targets gives the physical folders sync installs a skill into,
-// so a copy that one of them leads to is not retired. retire gives the
-// retirement sync plans for a copy, or undefined when sync would not plan
-// one. failed means that sync cannot read the skill's lock or route, which
-// doctor reports elsewhere. blocked holds the message of a check that stops
-// sync before it retires anything, such as an unmanaged folder at a new
-// destination.
-export type RetirementCheck = {
-  targets: (name: string) => ReadonlySet<string>
-  retire: (
-    name: string,
-    copy: string,
-  ) => { copy: ObsoleteCopy; blocked?: string } | 'failed' | undefined
-}
-
-export function retirementCheck(options: {
-  root: PathValue
-  scope: SkillScope
-  state: ReturnType<typeof migrateSkillState>
-  legacyPins: Record<string, { source: string } | undefined>
-  active?: SkillHost[]
-  profile: boolean
-}): RetirementCheck {
-  const { root, scope, state, legacyPins, active, profile } = options
-  const user = scope === 'user'
-  const sources = selectedSources(root, user, state.pins, state.selections)
-
-  const hosts = (name: string) =>
-    syncHosts({
-      name,
-      selection: state.selections[name]!,
-      installs: installRecords(state, name),
-      active,
-      profile,
-    })
-
-  // The folders sync installs the skill into for its hosts on this machine.
-  const requests = (name: string) => {
-    const planned = hosts(name)
-
-    return planned.skip
-      ? []
-      : coverSkillDirs(planned.hosts, scope).map((dir) =>
-          join(root.written, dir, name),
-        )
-  }
-
-  const targets = (name: string) =>
-    new Set(requests(name).map((requested) => physical(requested)))
-
-  // The message of the first install check that stops sync, as planTarget
-  // throws it for the skill's new folders.
-  const blocked = (
-    name: string,
-    pin: ReturnType<typeof lockedPin>,
-  ): string | undefined => {
-    const selection = state.selections[name]!
-
-    for (const requested of requests(name)) {
-      try {
-        const { destination } = skillRoute(root, scope, requested)
-
-        planTarget({
-          target: destination,
-          skill: { source: pin.source, revision: pin.revision, files: [] },
-          sha256: pin.sha256,
-          home: user ? root : undefined,
-          legacySource: legacyPins[name]?.source,
-          catalogRoot: user ? selectionRoot(root, selection) : undefined,
-        })
-      } catch (error) {
-        return errorMessage(error)
-      }
-    }
-  }
-
-  const retire = (name: string, copy: string) => {
-    const selection = state.selections[name]!
-
-    try {
-      const pin = lockedPin(state, name, selection)
-      const installs = installRecords(state, name)
-      const { machineHosts, skip } = hosts(name)
-
-      if (skip) return
-
-      for (const path of pin.paths ?? []) {
-        const route = { ...path, ...decodeRoute(root, scope, name, path) }
-
-        if (physical(route.destination) !== physical(copy)) continue
-
-        const retired = planRetirement({
-          root,
-          scope,
-          name,
-          route,
-          pin: copyPin(pin, path),
-          destinations: new DestinationPlan(root),
-          machineHosts,
-          local:
-            installs?.some(
-              ({ requested, destination }) =>
-                requested === path.requested &&
-                destination === path.destination,
-            ) ?? false,
-          source: sourceFolder(pin.source, (folder) =>
-            locateSource(root.written, root, user, folder),
-          ),
-          sources,
-          legacySource: legacyPins[name]?.source,
-          catalogRoot: user ? selectionRoot(root, selection) : undefined,
-        })
-
-        return retired && { copy: retired, blocked: blocked(name, pin) }
-      }
-    } catch {
-      // Doctor reports a lock or route that sync cannot read elsewhere.
-      return 'failed' as const
-    }
-  }
-
-  return { targets, retire }
 }
