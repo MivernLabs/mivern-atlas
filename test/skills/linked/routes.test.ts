@@ -136,7 +136,7 @@ test('a legacy route for an inactive host stays in the lock until skill remove h
   expect(removed.stderr).toBe('')
 
   expect(removed.stdout).toContain(
-    `because this machine has no record that Atlas created it. Removed the .atlas-skill.json file that Atlas added to it. To delete it, run: rm -r ${copy}`,
+    `because this machine has no record that Atlas created it. Removed the .atlas-skill.json file that Atlas added to it.\nTo delete it, run:\n  rm -r ${copy}`,
   )
 
   expect(readdirSync(copy)).toEqual(['SKILL.md'])

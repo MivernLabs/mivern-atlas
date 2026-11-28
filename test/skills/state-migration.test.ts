@@ -231,7 +231,7 @@ test.each(['main', 'f06a97c', 'f06a97c-adopted'])(
     const switched = run(cwd, 'sync').stdout
 
     expect(switched).toContain(
-      `because it was adopted. To delete it, run: rm -r ${bases[1]}`,
+      `because it was adopted.\nTo delete it, run:\n  rm -r ${bases[1]}`,
     )
 
     expect(readFileSync(join(bases[1]!, 'SKILL.md'), 'utf8')).toBe(upgraded)

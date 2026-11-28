@@ -141,7 +141,7 @@ test('recovery keeps a copy that gained a link before the move', () => {
   symlinkSync(join(mine, 'notes.md'), join(setup.copy, 'linked.md'))
 
   expect(rerunsSucceed(setup)).toContain(
-    `Kept skill copy at ${setup.copy} from an interrupted removal because it changed after the removal was interrupted. To delete it, run: rm -r ${setup.copy}`,
+    `Kept skill copy at ${setup.copy} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  rm -r ${setup.copy}`,
   )
 
   expect(readFileSync(join(setup.copy, 'SKILL.md'), 'utf8')).toBe(instructions)

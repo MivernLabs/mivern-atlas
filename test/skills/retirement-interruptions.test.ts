@@ -172,13 +172,13 @@ test.each([
     const identity = fileIdentity(folder)
 
     expect(success(cwd, 'sync', '--dry-run')).toContain(
-      `Would keep skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted. To delete it, run: rm -r ${folder}`,
+      `Would keep skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  rm -r ${folder}`,
     )
 
     const sync = success(cwd, 'sync')
 
     expect(sync).toContain(
-      `Kept skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted. To delete it, run: rm -r ${folder}`,
+      `Kept skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  rm -r ${folder}`,
     )
 
     expect(readFileSync(join(folder, file), 'utf8')).toBe('Mine.\n')

@@ -171,7 +171,7 @@ test('skill remove keeps a committed copy that a checkout without records adopte
   const folder = join(cwd, '.agents/skills/review-check')
 
   expect(removed).toContain(
-    `${kept('it existed before Atlas adopted it')} To delete it, run: rm -r ${folder}`,
+    `${kept('it existed before Atlas adopted it')}\nTo delete it, run:\n  rm -r ${folder}`,
   )
 
   expect(readdirSync(folder)).toEqual(['SKILL.md'])
