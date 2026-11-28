@@ -54,6 +54,7 @@ jobs:
           $env:TMP = $tmp
           $env:TMPDIR = $tmp
           Get-Volume -DriveLetter $env:DEV_DRIVE[0] | Format-List DriveLetter, FileSystem
+          bun scripts/probe-file-id.ts
           bun test test/files test/skills
       - run: bun run smoke
       - run: node --test test/release/launcher.node.mjs
