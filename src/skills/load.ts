@@ -116,7 +116,14 @@ export async function loadSkill(
   }
 
   const { name, version } = packRequest(request)
-  const personal = home !== undefined && isHome(home, root) ? home : undefined
+
+  // A personal install reads the profile's pin for a bundled pack wherever it
+  // runs. A sourced pack reads the manifest that registers its source: the
+  // profile from the home, or the project that a personal selection came from.
+  const personal =
+    home !== undefined && (isHome(home, root) || !name.includes('/'))
+      ? home
+      : undefined
 
   const manifest = personal
     ? personalManifest(personal)
