@@ -10,7 +10,7 @@ import {
 import { marker } from './resources.ts'
 import { markerText, verifiedCopy } from './ownership.ts'
 import { type Recovery } from './recovery.ts'
-import { inspectRemoval, emptyFolder } from './remove-copy.ts'
+import { inspectRemoval } from './remove-copy.ts'
 import { inPlaceState } from './update-in-place.ts'
 import { unfinishedStaging } from './unfinished-staging.ts'
 
@@ -74,9 +74,10 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
   }
 
   // The journal was saved before Atlas recorded its new staging folder, so
-  // nothing was published and the folder is still empty.
+  // nothing was published. Atlas wrote nothing into the folder, and recovery
+  // removes it only while it is empty.
   if (identity === undefined) {
-    if (publication || !emptyFolder(staging)) throw fail()
+    if (publication) throw fail()
 
     return { ...entry, published: false }
   }

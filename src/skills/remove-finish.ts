@@ -21,6 +21,7 @@ import {
   type RemovalJournal,
   inspectRemoval,
   removalChanged,
+  emptyFolder,
 } from './remove-copy.ts'
 
 // What recovery does with a journaled removal. A journal without a staging
@@ -138,8 +139,11 @@ export function applyRemoval(
     throw removalChanged(entry)
 
   // Without a staging identity, Atlas cannot show that it created the folder
-  // at the staging path, so it leaves any folder there.
+  // at the staging path. rmdir removes only an empty folder, so Atlas removes
+  // it while it is empty and leaves anything else there.
   if (step.action === 'discard') {
+    if (emptyFolder(staging)) rmdirSync(staging)
+
     removeJournal(root, entry)
 
     return step
@@ -202,13 +206,12 @@ export function removalMessage(
 ): string {
   const copy = portablePath(route.destination)
 
-  if (step.action === 'discard') {
-    const discarded = `${dryRun ? 'Would discard' : 'Discarded'} the record of an interrupted removal that had not started at ${copy}.`
-
-    return stat(staging)
-      ? `${discarded} ${dryRun ? 'Would leave' : 'Left'} the folder ${portablePath(staging)} because Atlas cannot show that it created it.${advice ?? ''}`
-      : discarded
-  }
+  if (step.action === 'discard')
+    return discardMessage(
+      `the record of an interrupted removal that had not started at ${copy}`,
+      { staging, advice },
+      dryRun,
+    )
 
   if (step.action === 'keep') {
     const kept = `${dryRun ? 'Would keep' : 'Kept'} skill copy at ${copy} from an interrupted removal because ${step.reason}.`
@@ -221,4 +224,22 @@ export function removalMessage(
   }
 
   return `${dryRun ? 'Would finish' : 'Finished'} interrupted removal of skill copy at ${copy}.`
+}
+
+// What recovery says when it drops a journal without a staging identity.
+// advice is set when the folder at the staging path holds anything, so
+// Atlas leaves it. An empty folder there is removed.
+export function discardMessage(
+  record: string,
+  { staging, advice }: { staging: string; advice?: string },
+  dryRun: boolean,
+): string {
+  const discarded = `${dryRun ? 'Would discard' : 'Discarded'} ${record}.`
+
+  if (advice !== undefined)
+    return `${discarded} ${dryRun ? 'Would leave' : 'Left'} the folder ${portablePath(staging)} because Atlas cannot show that it created it.${advice}`
+
+  return emptyFolder(staging)
+    ? `${discarded} ${dryRun ? 'Would remove' : 'Removed'} its empty staging folder.`
+    : discarded
 }
