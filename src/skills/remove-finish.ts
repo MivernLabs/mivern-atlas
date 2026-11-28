@@ -12,8 +12,8 @@ import { type SkillScope } from './state/index.ts'
 import { checkSkillRoute } from './routes.ts'
 import { checkJournal, removeJournal } from './transactions.ts'
 import { matchesTree, remainingTree, removeTree } from './transaction-tree.ts'
-import { checkObsolete, matchingMarker } from './retire.ts'
-import { markedAdopted } from './ownership.ts'
+import { checkObsolete, matchingMarker } from './ownership.ts'
+import { deleteAdvice } from './kept-copy.ts'
 import { marker } from './resources.ts'
 import { sourceFolder, locateSource } from './sources.ts'
 import {
@@ -27,17 +27,21 @@ import {
 export type RemovalStep =
   | { action: 'discard' }
   | { action: 'finish' }
-  | { action: 'keep'; reason: string; unmark: boolean }
+  | { action: 'keep'; reason: string; unmark: boolean; advice?: string }
 
 // Decides how recovery ends a journaled removal that inspectRemoval
-// accepted. A copy still whole gets the checks skill remove made: Atlas keeps
-// it when the skill's source folder now lies inside it, when its marker says
-// Atlas adopted it, or when it no longer matches the recorded pin. A copy
-// whose deletion started can only be finished.
+// accepted. Skill remove journals a copy only after this machine's install
+// record and the pin showed that Atlas created it, and the journal records
+// the folder's tree with its identity. A copy still whole gets the checks a
+// fresh removal makes: Atlas keeps it when the skill's source folder now lies
+// inside it, when a host the skill is still selected for reads it, or when
+// it no longer matches the recorded pin. reading holds the physical folders
+// those hosts read. A copy whose deletion started can only be finished.
 export function removalStep(
   root: PathValue,
   scope: SkillScope,
   entry: RemovalJournal,
+  reading: ReadonlySet<string>,
 ): RemovalStep {
   const { transaction, staging, route } = entry
 
@@ -70,11 +74,11 @@ export function removalStep(
 
   if (!whole) return { action: 'finish' }
 
-  if (markedAdopted(place, user))
+  if (reading.has(physical(route.destination)))
     return {
       action: 'keep',
-      reason: 'it existed before Atlas adopted it',
-      unmark: matchingMarker(place, ownership, home, ownership),
+      reason: 'other selected hosts read it',
+      unmark: false,
     }
 
   if (!checkObsolete(place, ownership, home, ownership))
@@ -82,6 +86,7 @@ export function removalStep(
       action: 'keep',
       reason: 'Atlas could not verify its ownership',
       unmark: false,
+      advice: deleteAdvice(root, scope, route.destination),
     }
 
   return { action: 'finish' }
@@ -93,7 +98,11 @@ export function applyRemoval(
   root: PathValue,
   scope: SkillScope,
   entry: RemovalJournal,
-  options: { planned?: RemovalStep; afterRemove?: (file: string) => void } = {},
+  options: {
+    reading: ReadonlySet<string>
+    planned?: RemovalStep
+    afterRemove?: (file: string) => void
+  },
 ): RemovalStep {
   checkJournal(root, entry)
   inspectRemoval(entry)
@@ -101,7 +110,7 @@ export function applyRemoval(
   const { transaction, staging, route } = entry
   const tree = transaction.previous!
   const backup = join(staging, 'previous')
-  const step = removalStep(root, scope, entry)
+  const step = removalStep(root, scope, entry, options.reading)
 
   if (options.planned && options.planned.action !== step.action)
     throw removalChanged(entry)
@@ -136,14 +145,17 @@ export function applyRemoval(
 }
 
 // Moves a kept copy back if needed, then drops the journal before it touches
-// the copy, so an interruption leaves the copy whole with its marker.
+// the copy, so an interruption leaves the copy whole with its marker. Atlas
+// removes the marker only while its bytes are still the ones Atlas wrote.
 function keepCopy(
   root: PathValue,
   scope: SkillScope,
   entry: RemovalJournal,
   unmark: boolean,
 ): void {
-  const { staging, route } = entry
+  const { staging, route, transaction } = entry
+  const ownership = transaction.ownership!
+  const home = scope === 'user' ? root : undefined
   const backup = join(staging, 'previous')
 
   if (stat(backup)) {
@@ -156,11 +168,13 @@ function keepCopy(
   removeJournal(root, entry)
 
   if (stat(staging)) rmdirSync(staging)
-  if (unmark) rmSync(join(route.destination, marker))
+
+  if (unmark && matchingMarker(route.destination, ownership, home, ownership))
+    rmSync(join(route.destination, marker))
 }
 
 export function removalMessage(
-  { route, staging }: RemovalJournal,
+  { route, staging, advice }: RemovalJournal & { advice?: string },
   step: RemovalStep,
   dryRun: boolean,
 ): string {
@@ -170,16 +184,18 @@ export function removalMessage(
     const discarded = `${dryRun ? 'Would discard' : 'Discarded'} the record of an interrupted removal that had not started at ${copy}.`
 
     return stat(staging)
-      ? `${discarded} ${dryRun ? 'Would leave' : 'Left'} the folder ${portablePath(staging)} because Atlas cannot show that it created it.`
+      ? `${discarded} ${dryRun ? 'Would leave' : 'Left'} the folder ${portablePath(staging)} because Atlas cannot show that it created it.${advice ?? ''}`
       : discarded
   }
 
   if (step.action === 'keep') {
     const kept = `${dryRun ? 'Would keep' : 'Kept'} skill copy at ${copy} from an interrupted removal because ${step.reason}.`
 
-    return step.unmark
-      ? `${kept} ${dryRun ? 'Would remove' : 'Removed'} the ${marker} file that Atlas added to it.`
-      : kept
+    const unmarked = step.unmark
+      ? ` ${dryRun ? 'Would remove' : 'Removed'} the ${marker} file that Atlas added to it.`
+      : ''
+
+    return `${kept}${unmarked}${step.advice ?? ''}`
   }
 
   return `${dryRun ? 'Would finish' : 'Finished'} interrupted removal of skill copy at ${copy}.`

@@ -1,0 +1,154 @@
+import { join, dirname } from 'node:path'
+import { readdirSync } from 'node:fs'
+import { type Diagnostic } from '../project/index.ts'
+import {
+  type PathValue,
+  stat,
+  writePath,
+  UnsafeDestination,
+} from '../files/index.ts'
+import { coverSkillDirs } from '../hosts/index.ts'
+import { type SkillScope, type SkillSelection } from './state/index.ts'
+import { stagingPrefix, legacyStagingPrefix } from './transactions.ts'
+import { deleteAdvice } from './kept-copy.ts'
+import { marker } from './resources.ts'
+
+// Doctor's report of what interrupted runs and kept copies leave in host
+// skill folders. Atlas deletes neither, so each finding gives the command
+// that deletes it by hand.
+
+// Staging folders in the host skill folders and the folders above them. A
+// staging folder that a journal names waits for that journal's recovery.
+export function leftoverStaging(
+  root: PathValue,
+  scope: SkillScope,
+  bases: string[],
+  journaled: ReadonlySet<string>,
+  label: (file: string) => string,
+): Diagnostic[] {
+  const diagnostics: Diagnostic[] = []
+
+  const locations = [
+    ...bases.map((base) => ({ base, prefix: stagingPrefix })),
+    ...[...new Set(bases.map(dirname))].flatMap((base) => [
+      { base, prefix: legacyStagingPrefix },
+      { base, prefix: stagingPrefix },
+    ]),
+  ]
+
+  const scanned = new Set<string>()
+
+  for (const { base: requested, prefix } of locations) {
+    const base = hostFolder(root, scope, requested)
+    const key = JSON.stringify([base, prefix])
+
+    if (base === undefined || scanned.has(key)) continue
+
+    scanned.add(key)
+
+    for (const entry of readdirSync(base, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue
+
+      const folder = join(base, entry.name)
+
+      diagnostics.push({
+        ok: true,
+        level: 'warn',
+        file: label(join(requested, entry.name)),
+        message: journaled.has(folder)
+          ? 'Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it.'
+          : `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.${deleteAdvice(root, scope, folder)}`,
+      })
+    }
+  }
+
+  return diagnostics
+}
+
+// Skill copies that still hold an Atlas ownership file in a host folder the
+// skill is no longer selected for. Atlas keeps a copy it cannot show it
+// created, so a removal, a host change or an older Atlas can leave one.
+export function leftoverCopies(
+  root: PathValue,
+  scope: SkillScope,
+  bases: string[],
+  state: { selections: Record<string, SkillSelection> },
+  pending: ReadonlySet<string>,
+  label: (file: string) => string,
+): Diagnostic[] {
+  const diagnostics: Diagnostic[] = []
+  const seen = new Set<string>()
+
+  for (const requested of bases) {
+    const base = hostFolder(root, scope, requested)
+
+    if (base === undefined) continue
+
+    for (const entry of readdirSync(base, { withFileTypes: true })) {
+      const copy = join(base, entry.name)
+
+      if (
+        !entry.isDirectory() ||
+        entry.name.startsWith('.') ||
+        seen.has(copy) ||
+        !stat(join(copy, marker))?.isFile()
+      )
+        continue
+
+      seen.add(copy)
+
+      const selection = Object.hasOwn(state.selections, entry.name)
+        ? state.selections[entry.name]!
+        : undefined
+
+      // A personal selection without hosts follows whichever hosts are
+      // active, so every host folder is selected for it.
+      const portable =
+        selection !== undefined &&
+        scope === 'user' &&
+        !selection.fixedHosts &&
+        selection.hosts.length === 0
+
+      const dirs = selection
+        ? coverSkillDirs(selection.hosts, scope).map((dir) =>
+            join(root.written, dir),
+          )
+        : []
+
+      if (portable || dirs.includes(requested)) continue
+
+      diagnostics.push({
+        ok: true,
+        level: 'warn',
+        file: label(join(requested, entry.name, marker)),
+        message: pending.has(copy)
+          ? `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Run atlas sync to finish its recorded removal.`
+          : `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.${deleteAdvice(root, scope, copy)}`,
+      })
+    }
+  }
+
+  return diagnostics
+}
+
+// The folder Atlas would write for a host skill folder, or undefined when it
+// is missing or unsafe to read.
+function hostFolder(
+  root: PathValue,
+  scope: SkillScope,
+  requested: string,
+): string | undefined {
+  try {
+    const base = writePath(root, requested, scope === 'user')
+
+    return stat(base)?.isDirectory() ? base : undefined
+  } catch (error) {
+    if (
+      error instanceof UnsafeDestination ||
+      (error as NodeJS.ErrnoException).code === 'ENOTDIR'
+    )
+      return undefined
+
+    throw error
+  }
+}

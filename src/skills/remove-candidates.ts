@@ -1,12 +1,17 @@
 import { join, dirname } from 'node:path'
 import { type PathValue } from '../files/index.ts'
-import { coverSkillDirs } from '../hosts/index.ts'
+import { coverSkillDirs, detectHosts } from '../hosts/index.ts'
 import {
   type SkillScope,
   type SkillHost,
   type SkillSelection,
   type InstallPath,
+  type SkillState,
+  migrateSkillState,
 } from './state/index.ts'
+import { personalManifest } from './sources.ts'
+import { type Readers, selectedReaders } from './readers.ts'
+import { type RemoveOptions } from './remove-plan.ts'
 import { type SkillRoute, decodeRoute, skillRoute } from './routes.ts'
 import { hasLocalEdits } from './ownership.ts'
 import { UnsupportedSkillResource } from './resources.ts'
@@ -61,16 +66,17 @@ export function copyCandidates(options: {
   return [...copies.values()]
 }
 
-// The hosts that keep the selection, or undefined when the whole skill goes.
+// The hosts that keep the selection, or undefined when the whole skill goes,
+// the requested hosts the selection names and those it does not name.
 // Explicit personal hosts and project hosts are recorded in the selection. A
 // personal selection without them follows the active hosts.
 export function remainingHosts(
   name: string,
   selection: SkillSelection | undefined,
   current: SkillHost[],
-  removed: SkillHost[] | undefined,
-): SkillHost[] | undefined {
-  if (removed === undefined) return undefined
+  requested: SkillHost[] | undefined,
+): { remaining?: SkillHost[]; removed?: SkillHost[]; absent: SkillHost[] } {
+  if (requested === undefined) return { absent: [] }
 
   if (!selection)
     throw new Error(
@@ -82,16 +88,15 @@ export function remainingHosts(
       ? selection.hosts
       : current
 
-  const unknown = removed.filter((host) => !base.includes(host))
-
-  if (unknown.length > 0)
-    throw new Error(
-      `Skill "${name}" is not selected for ${unknown.join(', ')}. Its hosts are ${base.join(', ') || 'none'}.`,
-    )
-
+  const removed = requested.filter((host) => base.includes(host))
+  const absent = requested.filter((host) => !base.includes(host))
   const remaining = base.filter((host) => !removed.includes(host))
 
-  return remaining.length === 0 ? undefined : remaining
+  return {
+    remaining: remaining.length === 0 ? undefined : remaining,
+    removed,
+    absent,
+  }
 }
 
 // Sync refuses an edited Atlas copy, and removal refuses it with the same advice.
@@ -107,4 +112,53 @@ export function editedCopy(destination: string, user: boolean): boolean {
 
     throw error
   }
+}
+
+// The skill state and the hosts removal plans with.
+export function removalContext(
+  scope: PathValue,
+  ledger: SkillState,
+  root: string,
+  options: RemoveOptions,
+) {
+  const user = options.scope === 'user'
+  const raw = ledger.read()
+  const manifest = user ? personalManifest(scope) : undefined
+
+  const active = user
+    ? (manifest?.hosts ??
+      detectHosts(scope.written, process.env.PATH ?? '', root, options.home))
+    : undefined
+
+  const state = migrateSkillState(
+    raw,
+    user ? scope : undefined,
+    manifest !== undefined,
+  )
+
+  return { raw, state, active, profile: manifest !== undefined }
+}
+
+// The folders that the hosts still selected for each skill read, for
+// recovery before a removal.
+export function removalReaders(
+  root: string,
+  scope: PathValue,
+  ledger: SkillState,
+  options: RemoveOptions,
+): Readers {
+  const { state, active, profile } = removalContext(
+    scope,
+    ledger,
+    root,
+    options,
+  )
+
+  return selectedReaders({
+    root: scope,
+    scope: options.scope,
+    state,
+    active,
+    profile,
+  })
 }

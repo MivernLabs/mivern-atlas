@@ -1,5 +1,5 @@
 import { join, dirname, basename } from 'node:path'
-import { readFileSync, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import {
   portablePath,
   type PathValue,
@@ -13,26 +13,15 @@ import {
   hostWritePath,
 } from '../files/index.ts'
 import { hosts, skillDirs, userHome } from '../hosts/index.ts'
-import { errorMessage } from '../errors/index.ts'
 import {
   type SkillHost,
   type SkillScope,
-  type Skill,
-  personalSkillSource,
   type SkillSelection,
   statePath,
   type InstallPath,
 } from './state/index.ts'
-import { type InstallItem } from './install-plan.ts'
-import {
-  marker,
-  digest,
-  collectLocal,
-  UnsupportedSkillResource,
-  HardLinkedResource,
-} from './resources.ts'
+
 import { isLocalRequest } from './sources.ts'
-import { localEditsMessage } from './ownership.ts'
 
 export function hostUsesRoute(
   root: PathValue,
@@ -62,99 +51,6 @@ function destinationBase(
     )
 
   return destination
-}
-
-export function planTarget(options: {
-  target: string
-  skill: Skill
-  sha256: string
-  home?: PathValue
-  restored?: string
-  legacySource?: string
-  catalogRoot?: string
-}): InstallItem['action'] {
-  const { target, skill, sha256, home, restored, legacySource, catalogRoot } =
-    options
-
-  const user = home !== undefined
-  const existing = restored ?? target
-  const entry = stat(existing)
-
-  if (!entry) return 'install'
-
-  const ownership = entry.isDirectory()
-    ? stat(join(existing, marker))
-    : undefined
-
-  if (!ownership?.isFile()) {
-    if (entry.isDirectory() && !ownership) {
-      try {
-        if (digest(collectLocal(existing, 'adopt', user)) === sha256)
-          return 'adopt'
-      } catch (error) {
-        if (!(error instanceof UnsupportedSkillResource)) {
-          throw new Error(
-            `Cannot check unmanaged skill "${portablePath(target)}": ${errorMessage(error)}`,
-            { cause: error },
-          )
-        }
-
-        if (user && error instanceof HardLinkedResource) throw error
-      }
-    }
-
-    throw new Error(
-      `An unmanaged skill exists at "${portablePath(target)}". Move it aside before installing with Atlas.`,
-    )
-  }
-
-  if (user && ownership.nlink > 1)
-    throw new Error(
-      `Skill ownership file at "${portablePath(target)}" has multiple hard links. Replace it with a standalone file.`,
-    )
-
-  const installed = JSON.parse(readFileSync(join(existing, marker), 'utf8'))
-
-  const installedSource =
-    installed &&
-    (home === undefined
-      ? installed.source
-      : personalSkillSource(home, installed.source ?? ''))
-
-  const legacyCatalog =
-    home &&
-    catalogRoot &&
-    installed?.source &&
-    personalSkillSource(home, installed.source, catalogRoot)
-
-  if (
-    !installed ||
-    (installedSource !== skill.source &&
-      legacyCatalog !== skill.source &&
-      (legacySource === undefined || installedSource !== legacySource))
-  )
-    throw new Error(
-      `"${portablePath(target)}" belongs to a different skill source.`,
-    )
-
-  if (installed.sha256 !== digest(collectLocal(existing, 'installed', user)))
-    throw new Error(localEditsMessage(target))
-
-  const unchanged = installed.sha256 === sha256
-
-  if (
-    !unchanged &&
-    skill.revision !== undefined &&
-    installed.revision === skill.revision
-  ) {
-    throw new Error(
-      `Skill "${basename(target)}" changed under the installed revision. Restore its contents or publish a new version.`,
-    )
-  }
-
-  return unchanged && skill.revision === installed.revision
-    ? 'current'
-    : 'update'
 }
 
 // Host routes keep the home's spelling. Destinations, staging and state use its resolved form.

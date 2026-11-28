@@ -57,6 +57,7 @@ test('skill remove deletes managed copies and records, then allows another sourc
   expect(json(join(cwd, 'atlas.skills.lock.json'))).toEqual(empty)
   expect(json(join(cwd, '.atlas/skill-installs.json'))).toEqual(empty)
   expect(readdirSync(join(cwd, '.atlas/skill-transactions'))).toEqual([])
+  expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
   expect(run(cwd, 'sync').code).toBe(0)
   expect(copies(cwd)).toEqual([])
   expect(run(cwd, 'doctor').code).toBe(0)
@@ -82,8 +83,13 @@ test('skill remove deletes managed copies and records, then allows another sourc
 
   expect(run(cwd, 'doctor').code).toBe(0)
 
-  expect(run(cwd, 'skill', 'remove', 'missing').stderr).toContain(
-    'Skill "missing" is not installed in this project.',
+  // A rerun after sync finished a removal finds nothing, so a skill without
+  // a selection or lock entry reports a complete removal.
+  const missing = run(cwd, 'skill', 'remove', 'missing')
+  expect(missing.code).toBe(0)
+
+  expect(missing.stdout).toContain(
+    'Skill missing has no selection or lock entry in this project, so its removal is complete.',
   )
 })
 
@@ -123,9 +129,20 @@ test('skill remove --host removes only copies that no remaining host reads', () 
   expect(run(shared, 'sync').code).toBe(0)
   expect(run(shared, 'doctor').code).toBe(0)
 
-  expect(
-    run(shared, 'skill', 'remove', 'review-check', '--host', 'kiro').stderr,
-  ).toContain('Skill "review-check" is not selected for kiro.')
+  const before = copies(shared)
+
+  const unselected = run(
+    shared,
+    ...['skill', 'remove', 'review-check', '--host', 'kiro'],
+  )
+
+  expect(unselected.code).toBe(0)
+
+  expect(unselected.stdout).toContain(
+    'Skill review-check is not selected for kiro, so its removal for it is complete. It stays selected for opencode.',
+  )
+
+  expect(copies(shared)).toEqual(before)
 })
 
 test('skill remove refuses an edited copy and changes nothing', () => {
@@ -185,7 +202,6 @@ homeTest('personal skill remove clears the local install records', () => {
 })
 
 test.each([
-  ['after the first journal', 'afterJournal'],
   ['after the state write', 'afterWrite'],
   ['during deletion', 'afterRemove'],
 ])('sync finishes a removal interrupted %s', (_, hook) => {
@@ -194,10 +210,7 @@ test.each([
 
   interruptRemoval(cwd, hook)
 
-  expect(readdirSync(join(cwd, '.atlas/skill-transactions')).length).toBe(
-    hook.startsWith('afterJournal') ? 1 : 2,
-  )
-
+  expect(readdirSync(join(cwd, '.atlas/skill-removals')).length).toBe(2)
   const doctor = run(cwd, 'doctor')
 
   expect(doctor.stdout).toContain(
@@ -210,21 +223,52 @@ test.each([
   expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
   expect(sync.stdout).toContain('Finished interrupted removal')
-  expect(readdirSync(join(cwd, '.atlas/skill-transactions'))).toEqual([])
+  expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
 
   for (const dir of ['.agents/skills', '.claude/skills'])
     expect(
       readdirSync(join(cwd, dir)).filter((name) => name.startsWith('.atlas')),
     ).toEqual([])
 
-  // Interrupted before the state write, the skill stays selected and sync
-  // reinstalls the copy that recovery removed.
-  if (hook.startsWith('afterJournal')) {
-    expect(copies(cwd)).toEqual(['.agents', '.claude'])
-    expect(run(cwd, 'doctor').code).toBe(0)
-    expect(run(cwd, 'skill', 'remove', 'review-check').code).toBe(0)
-  }
+  expect(copies(cwd)).toEqual([])
+  expect(json(join(cwd, 'atlas.skills.json'))).toEqual(empty)
+  expect(run(cwd, 'doctor').code).toBe(0)
+})
 
+// Interrupted before the state write, the skill stays selected for every
+// host. Recovery applies the remaining-host check of a fresh removal, so it
+// keeps each copy and a rerun removes the skill.
+test('sync keeps the copies of a removal interrupted after the first journal', () => {
+  const cwd = fixture()
+  install(cwd, 'codex', 'claude')
+
+  interruptRemoval(cwd, 'afterJournal')
+  expect(readdirSync(join(cwd, '.atlas/skill-removals')).length).toBe(1)
+  const preview = run(cwd, 'sync', '--dry-run')
+
+  expect(preview.stdout).toContain(
+    'from an interrupted removal because other selected hosts read it.',
+  )
+
+  const sync = run(cwd, 'sync')
+  expect(sync.stderr).toBe('')
+  expect(sync.code).toBe(0)
+
+  expect(sync.stdout).toContain(
+    'from an interrupted removal because other selected hosts read it.',
+  )
+
+  expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
+  expect(sync.stdout).not.toContain('install:')
+  expect(copies(cwd)).toEqual(['.agents', '.claude'])
+
+  for (const dir of ['.agents/skills', '.claude/skills'])
+    expect(
+      readdirSync(join(cwd, dir)).filter((name) => name.startsWith('.atlas')),
+    ).toEqual([])
+
+  expect(run(cwd, 'doctor').code).toBe(0)
+  expect(run(cwd, 'skill', 'remove', 'review-check').code).toBe(0)
   expect(copies(cwd)).toEqual([])
   expect(json(join(cwd, 'atlas.skills.json'))).toEqual(empty)
   expect(run(cwd, 'doctor').code).toBe(0)
@@ -254,5 +298,23 @@ test('an interrupted removal of a changed copy stays for manual review', () => {
   expect(sync.code).toBe(1)
   expect(sync.stderr).toContain('for manual recovery')
   expect(readFileSync(changed, 'utf8')).toContain('Changed after the journal.')
-  expect(readdirSync(join(cwd, '.atlas/skill-transactions'))).toHaveLength(1)
+  expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toHaveLength(1)
+})
+
+// A project set up before removal journals moved to .atlas/skill-removals
+// has an ignore file without that folder.
+test('skill remove adds its journal folder to the state ignore file', () => {
+  const cwd = fixture()
+  install(cwd, 'codex')
+  const ignore = join(cwd, '.atlas/.gitignore')
+  const lines = readFileSync(ignore, 'utf8').split('\n')
+  expect(lines).toContain('/skill-removals/')
+
+  writeFileSync(
+    ignore,
+    lines.filter((line) => line !== '/skill-removals/').join('\n'),
+  )
+
+  expect(run(cwd, 'skill', 'remove', 'review-check').code).toBe(0)
+  expect(readFileSync(ignore, 'utf8').split('\n')).toContain('/skill-removals/')
 })

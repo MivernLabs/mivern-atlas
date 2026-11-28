@@ -85,9 +85,12 @@ test('skill remove keeps a folder that Atlas adopted and removes only its owners
     }),
   )
 
-  expect(json(join(adopted, '.atlas-skill.json'))).toMatchObject({
-    adopted: true,
-  })
+  // The marker keeps the 0.2.0 form. Only the install record says that
+  // Atlas adopted the folder.
+  expect(Object.keys(json(join(adopted, '.atlas-skill.json'))).sort()).toEqual([
+    'sha256',
+    'source',
+  ])
 
   const preview = success(cwd, 'skill', 'remove', 'review-check', '--dry-run')
 
@@ -153,20 +156,25 @@ homeTest(
   },
 )
 
-test('skill remove deletes a committed copy that a checkout without records adopted', () => {
+test('skill remove keeps a committed copy that a checkout without records adopted', () => {
   const cwd = fixture()
   install(cwd, 'codex')
   // A fresh clone has the committed copy and lock but no install records.
   rmSync(join(cwd, '.atlas/skill-installs.json'))
   success(cwd, 'sync')
 
-  // The lock lists the copy's route and the marker names the pin, so the
-  // checkout records the copy as one Atlas created.
-  expect(records(cwd)).toEqual([expect.not.objectContaining({ adopted: true })])
+  // Nothing on this machine shows that Atlas created the copy, so the
+  // checkout records it as adopted, as Atlas 0.2.0 did.
+  expect(records(cwd)).toEqual([expect.objectContaining({ adopted: true })])
 
   const removed = success(cwd, 'skill', 'remove', 'review-check')
-  expect(removed).toContain('Removed skill copy at')
-  expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(false)
+  const folder = join(cwd, '.agents/skills/review-check')
+
+  expect(removed).toContain(
+    `${kept('it existed before Atlas adopted it')} To delete it, run: rm -r ${folder}`,
+  )
+
+  expect(readdirSync(folder)).toEqual(['SKILL.md'])
 })
 
 test('skill remove keeps a copy whose install record says Atlas adopted it', () => {

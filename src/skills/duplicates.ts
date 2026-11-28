@@ -17,7 +17,7 @@ import {
 } from './state/index.ts'
 import { stagingPrefix } from './transactions.ts'
 import { declaredSkillName } from './resources.ts'
-import { checkObsolete } from './retire.ts'
+import { checkObsolete } from './ownership.ts'
 
 export function duplicateSkillDiagnostics(
   root: PathValue,

@@ -1,3 +1,4 @@
+// This file stays above 300 lines until the split right after this change moves retirement planning out.
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
@@ -12,17 +13,16 @@ import {
   decodeRoute,
   skillRoute,
   skillDestination,
-  planTarget,
   recordRoute,
 } from './routes.ts'
+import { planTarget } from './plan-target.ts'
 import {
-  type CopyPin,
   type ObsoleteCopy,
   copyPin,
-  checkObsolete,
   publicationCandidate,
   planRetirement,
 } from './retire.ts'
+import { type CopyPin, checkObsolete } from './ownership.ts'
 import {
   type InstallPath,
   type SkillScope,
@@ -32,8 +32,8 @@ import {
 } from './state/index.ts'
 import { type Recovery, stageRoute } from './recovery.ts'
 import { marker } from './resources.ts'
-import { markedAdopted } from './ownership.ts'
 import { transactionPaths } from './transactions.ts'
+import { sourceFolder, locateSource } from './sources.ts'
 
 export type InstallItem = SkillRoute & {
   action: 'install' | 'adopt' | 'current' | 'update'
@@ -61,7 +61,6 @@ export function planInstall(options: {
   sha256: string
   previous: SkillPin | undefined
   installs?: InstallPath[]
-  lockRoutes?: InstallPath[]
   recoveries: Recovery[]
   destinations: DestinationPlan
   machineHosts?: SkillHost[]
@@ -108,12 +107,16 @@ export function planInstall(options: {
     const existing = recovery?.backup ?? route.destination
     const identity = fileIdentity(existing)
 
-    // Recovery finishes a journaled removal before this install publishes. A
-    // removal record without a staging identity never moved the copy, and
-    // recovery only discards it.
-    const removing =
-      recovery?.transaction.removal === true &&
-      recovery.transaction.identity !== undefined
+    // Recovery finishes a journaled removal before this install publishes,
+    // unless it keeps the copy. A removal record without a staging identity
+    // never moved the copy, and recovery only discards it.
+    const removing = recovery?.removal?.action === 'finish'
+
+    // An interrupted in-place update that recovery finishes leaves the
+    // recorded publication in the copy, which is still mixed on disk.
+    const settled = recovery?.resume
+      ? recovery.transaction.publication
+      : undefined
 
     const action = removing
       ? 'install'
@@ -123,6 +126,7 @@ export function planInstall(options: {
           sha256,
           home: user ? root : undefined,
           restored: recovery?.backup,
+          settled,
           legacySource,
           catalogRoot,
         })
@@ -147,8 +151,10 @@ export function planInstall(options: {
     const lockedCopy =
       receipt?.identity === undefined ? undefined : copyPin(previous!, receipt)
 
-    // A portable lock can identify the exact copy to adopt, but cannot prove who created it.
-    // Older Atlas versions omitted routes for copies they adopted.
+    // Sync takes over a verified copy that has no install record of this
+    // machine for this folder, as in a fresh clone or a copied profile, at a
+    // route the lock lists or for a lock without routes. It records the copy
+    // as adopted, because nothing on this machine shows that Atlas created it.
     const adoptionPin =
       options.adoptRecorded &&
       action === 'current' &&
@@ -161,10 +167,12 @@ export function planInstall(options: {
 
     const expected = recoveredCopy ?? lockedCopy ?? adoptionPin
 
+    // Inspection verified every file of a settled publication.
     const authorized =
       !removing &&
       expected !== undefined &&
-      checkObsolete(existing, expected, user ? root : undefined, options)
+      (settled !== undefined ||
+        checkObsolete(existing, expected, user ? root : undefined, options))
 
     if (action === 'update' && !authorized) {
       throw new Error(
@@ -174,47 +182,12 @@ export function planInstall(options: {
 
     // An update or a recovered publication keeps what the copy's earlier
     // record says about adoption.
-    const carried =
-      action === 'install'
-        ? undefined
-        : (recovery?.transaction.publication ??
-          (recovery?.adopted ? { adopted: true } : receipt))
-
-    const spelled = recordRoute(root, route)
-
-    const machineRecord = options.installs?.find(
-      ({ requested, destination }) =>
-        requested === spelled.requested && destination === spelled.destination,
-    )
-
-    // This machine recorded another folder at this route, so Atlas cannot
-    // show that it created the folder there now.
-    const replaced =
-      action !== 'install' &&
-      action !== 'adopt' &&
-      !recoveredCopy &&
-      machineRecord?.identity !== undefined &&
-      machineRecord.identity !== identity
-
-    // A marked copy without a record of this machine, as in a fresh clone,
-    // counts as one Atlas created when the lock lists its route. Atlas 0.2.0
-    // and later list every route they install, and older versions omitted
-    // the routes of copies they adopted.
-    const unlisted =
-      adoptionPin !== undefined &&
-      options.lockRoutes !== undefined &&
-      !options.lockRoutes.some((path) =>
-        sameRoute(decodeRoute(root, scope, name, path)),
-      )
-
-    // The marker says whether Atlas adopted the copy. A marker from Atlas
-    // 0.2.0 has no origin field, so this machine's record decides.
     const adopted =
       action === 'adopt' ||
+      (adoptionPin !== undefined && authorized) ||
       (action !== 'install' &&
-        (markedAdopted(existing, user) || (carried?.adopted ?? false))) ||
-      replaced ||
-      (authorized && unlisted)
+        (recovery?.transaction.publication?.adopted ??
+          (recovery?.adopted || receipt?.adopted || false)))
 
     const item = {
       ...route,
@@ -292,6 +265,9 @@ export function planInstall(options: {
       destinations,
       machineHosts,
       local,
+      source: sourceFolder(pin.source, (path) =>
+        locateSource(root.written, root, user, path),
+      ),
       backup,
       legacySource,
       catalogRoot,
@@ -303,7 +279,7 @@ export function planInstall(options: {
       paths.push({
         ...recordRoute(root, route),
         identity: route.identity,
-        adopted: route.adopted || retired.adopted,
+        adopted: route.adopted,
         sha256: pin.sha256,
         revision: pin.revision,
       })

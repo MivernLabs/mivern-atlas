@@ -1,4 +1,5 @@
 import {
+  readdirSync,
   existsSync,
   mkdirSync,
   symlinkSync,
@@ -91,7 +92,8 @@ test('legacy skill routes keep their recorded host route through a linked home a
 
 // Without a profile pin, codex is not active, so sync skips the selection. The
 // lock keeps the route an older version listed while its copy exists, and
-// skill remove still finds that copy.
+// skill remove still finds that copy. A route in the lock shows no install on
+// this machine, so skill remove keeps the copy and prints its delete command.
 test('a legacy route for an inactive host stays in the lock until skill remove handles its copy', () => {
   const { real, link } = linkedHome()
   const cwd = directory('atlas-cwd-')
@@ -132,8 +134,12 @@ test('a legacy route for an inactive host stays in the lock until skill remove h
   expect(run('doctor', ...scope).code).toBe(0)
   const removed = run('skill', 'remove', 'review-check', ...scope)
   expect(removed.stderr).toBe('')
-  expect(removed.stdout).toContain('Removed skill copy at')
-  expect(existsSync(copy)).toBe(false)
+
+  expect(removed.stdout).toContain(
+    `because this machine has no record that Atlas created it. Removed the .atlas-skill.json file that Atlas added to it. To delete it, run: rm -r ${copy}`,
+  )
+
+  expect(readdirSync(copy)).toEqual(['SKILL.md'])
   expect(json(lockPath).skills).toEqual({})
 })
 

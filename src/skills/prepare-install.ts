@@ -6,7 +6,6 @@ import {
   type SkillState,
   migrateSkillState,
   installRecords,
-  lockedRoutes,
 } from './state/index.ts'
 import {
   personalManifest,
@@ -17,6 +16,7 @@ import {
 } from './sources.ts'
 import { skillName, digest } from './resources.ts'
 import { planRecovery } from './recovery.ts'
+import { selectedReaders } from './readers.ts'
 import { planInstall, reserveRecoveryTargets } from './install-plan.ts'
 
 export async function prepareInstall(
@@ -133,7 +133,19 @@ export async function prepareInstall(
         : savedHosts
 
     const destinations = new DestinationPlan(scope)
-    const recoveries = planRecovery(scope, options.scope, destinations)
+
+    const recoveries = planRecovery(
+      scope,
+      options.scope,
+      destinations,
+      selectedReaders({
+        root: scope,
+        scope: options.scope,
+        state,
+        active: machineHosts,
+        profile: manifest !== undefined,
+      }),
+    )
 
     const install = planInstall({
       root: scope,
@@ -144,7 +156,6 @@ export async function prepareInstall(
       sha256,
       previous: oldPin,
       installs: installRecords(state, name),
-      lockRoutes: lockedRoutes(state, name),
       recoveries,
       destinations,
       machineHosts:

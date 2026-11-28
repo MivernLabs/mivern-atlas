@@ -1,13 +1,13 @@
+// This file stays above 300 lines until the split right after this change moves the copy decisions out.
 import { join, dirname } from 'node:path'
 import {
   type PathValue,
-  portablePath,
   stat,
   tryPhysicalPath,
   inside,
   fileIdentity,
 } from '../files/index.ts'
-import { detectHosts, hosts as registry, skillDirs } from '../hosts/index.ts'
+import { hosts as registry, skillDirs } from '../hosts/index.ts'
 import {
   type SkillState,
   type SkillScope,
@@ -15,25 +15,28 @@ import {
   type InstallPath,
   matchingPin,
   installRecords,
-  lockedRoutes,
-  migrateSkillState,
 } from './state/index.ts'
-import { selectionRoot, decodeRoute } from './routes.ts'
-import { personalManifest, sourceFolder, locateSource } from './sources.ts'
+import { selectionRoot } from './routes.ts'
+import { sourceFolder, locateSource } from './sources.ts'
 import { syncHosts } from './sync-hosts.ts'
+import { copyPin } from './retire.ts'
 import {
   type CopyPin,
   checkObsolete,
   matchingMarker,
-  copyPin,
-} from './retire.ts'
-import { localEditsMessage, markedAdopted, atlasMarker } from './ownership.ts'
+  localEditsMessage,
+  atlasMarker,
+} from './ownership.ts'
+import { deleteAdvice, unprovenCopy, unprovenReasons } from './kept-copy.ts'
+import { hostLocations } from './readers.ts'
+import { marker } from './resources.ts'
 import { type RemovalOwnership } from './transactions.ts'
 import {
   type Copy,
   copyCandidates,
   remainingHosts,
   editedCopy,
+  removalContext,
 } from './remove-candidates.ts'
 
 export type RemoveOptions = {
@@ -43,22 +46,30 @@ export type RemoveOptions = {
   dryRun?: boolean
 }
 
-// A copy that removal keeps, and whether it also removes the ownership file
-// Atlas added to it, or adds the origin field to that file.
+// A copy that removal keeps. unmark says that removal also deletes the
+// ownership file, whose bytes are the ones Atlas writes. editedMarker says
+// that the copy holds an ownership file Atlas did not write in that form, so
+// removal leaves it. advice gives the command that deletes the copy by hand.
 export type KeptCopy = {
   copy: Copy
   reason: string
   unmark: boolean
-  relabel?: boolean
+  editedMarker?: boolean
+  advice?: string
 }
 
-export type RemovalPlan = ReturnType<typeof planRemoval>
+export type RemovalPlan = Extract<
+  ReturnType<typeof planRemoval>,
+  { kind: 'plan' }
+>
 
 // Decides which copies of a skill to delete and the skill state afterwards.
-// It deletes only copies whose ownership file and files match the pin, and
-// refuses a managed copy with local edits. It keeps a copy that another
-// selected host reads, the skill's own source folder, and a folder Atlas
-// adopted rather than created.
+// It deletes a copy only when this machine's install record shows that Atlas
+// created that folder there, the folder's identity is still the recorded
+// one, its ownership file and files match the pin, no remaining host reads
+// it and it is not the skill's source folder. It keeps every other copy,
+// says why and gives the command that deletes it by hand. It refuses a copy
+// Atlas created that has local edits.
 export function planRemoval(
   root: string,
   scope: PathValue,
@@ -67,18 +78,12 @@ export function planRemoval(
   options: RemoveOptions,
 ) {
   const user = options.scope === 'user'
-  const raw = ledger.read()
-  const manifest = user ? personalManifest(scope) : undefined
 
-  const active = user
-    ? (manifest?.hosts ??
-      detectHosts(scope.written, process.env.PATH ?? '', root, options.home))
-    : undefined
-
-  const state = migrateSkillState(
-    raw,
-    user ? scope : undefined,
-    manifest !== undefined,
+  const { raw, state, active, profile } = removalContext(
+    scope,
+    ledger,
+    root,
+    options,
   )
 
   const selection = Object.hasOwn(state.selections, name)
@@ -89,10 +94,8 @@ export function planRemoval(
     ? state.pins[name]
     : undefined
 
-  if (!selection && !recordedPin)
-    throw new Error(
-      `Skill "${name}" is not installed in this ${user ? 'profile' : 'project'}.`,
-    )
+  // A rerun after sync finished an interrupted removal finds nothing left.
+  if (!selection && !recordedPin) return { kind: 'absent' as const }
 
   // Without a lock entry for this selection, nothing proves which copies
   // Atlas published, so removal keeps them all.
@@ -109,14 +112,20 @@ export function planRemoval(
         selection,
         installs: installRecords(state, name),
         active,
-        profile: manifest !== undefined,
+        profile,
       }).hosts
     : []
 
-  const remaining = remainingHosts(name, selection, current, options.hosts)
+  const { remaining, removed, absent } = remainingHosts(
+    name,
+    selection,
+    current,
+    options.hosts,
+  )
 
-  // Host folders can be links to one another, so copies compare by the
-  // physical location they occupy.
+  if (removed !== undefined && removed.length === 0)
+    return { kind: 'unselected' as const, absent, hosts: remaining ?? [] }
+
   const location = (path: string) => tryPhysicalPath(path) ?? path
 
   const dirsOf = (ids: readonly SkillHost[] | undefined) =>
@@ -124,12 +133,9 @@ export function planRemoval(
       .filter(({ id }) => ids?.includes(id))
       .flatMap((host) => skillDirs(host, options.scope))
 
-  const locationsOf = (ids: readonly SkillHost[] | undefined) =>
-    new Set(dirsOf(ids).map((dir) => location(join(scope.written, dir, name))))
-
   const keptDirs = new Set(dirsOf(remaining))
-  const keptLocations = locationsOf(remaining)
-  const removedLocations = locationsOf(options.hosts)
+  const keptLocations = hostLocations(scope, options.scope, name, remaining)
+  const removedLocations = hostLocations(scope, options.scope, name, removed)
 
   const candidates = copyCandidates({
     scope,
@@ -141,7 +147,7 @@ export function planRemoval(
   })
 
   const pinFor = (copy: Copy): CopyPin | undefined =>
-    pin && copy.recorded ? copyPin(pin, copy.recorded) : pin
+    pin && copy.recorded ? copyPin(pin, copy.machine ?? copy.recorded) : pin
 
   const checks = {
     legacySource: raw.pins[name]?.source,
@@ -151,42 +157,22 @@ export function planRemoval(
 
   const home = user ? scope : undefined
 
-  // The marker says whether Atlas adopted a copy. A marker from Atlas 0.2.0
-  // has no origin field, so this machine's record decides.
-  const adopted = (copy: Copy) =>
-    markedAdopted(copy.destination, user) || copy.machine?.adopted === true
-
-  const routes = lockedRoutes(state, name)
-
-  // Atlas 0.2.0 and later list every route they install in the lock. Older
-  // versions omitted the routes of copies they adopted.
-  const listed = (copy: Copy) =>
-    routes === undefined ||
-    routes.some(
-      (path) =>
-        decodeRoute(scope, options.scope, name, path).destination ===
-        copy.destination,
-    )
-
-  // Atlas created a copy when its marker names this pin without an origin
-  // field and its files match. Where this machine recorded the folder, the
-  // record must name this same folder. A copy without such a record, as in a
-  // fresh clone, counts as created when the lock lists its route.
+  // Only this machine's install record can show that Atlas created a copy.
+  // The record must say Atlas created it rather than adopted it and name
+  // this same folder, and the copy must still match the pin.
   const owned = (copy: Copy) => {
     const expected = pinFor(copy)
-    const recorded = copy.machine?.identity
 
     return (
       expected !== undefined &&
-      !adopted(copy) &&
-      (recorded === undefined
-        ? listed(copy)
-        : recorded === fileIdentity(copy.destination)) &&
+      unprovenCopy(copy.machine, fileIdentity(copy.destination)) ===
+        undefined &&
       checkObsolete(copy.destination, expected, home, checks)
     )
   }
 
-  // Without a pin, only the form of the file shows that Atlas wrote it.
+  // Whether the copy's ownership file holds the bytes Atlas writes. Without a
+  // pin, only the form of the file shows that.
   const markerOwned = (copy: Copy) => {
     const expected = pinFor(copy)
 
@@ -205,16 +191,29 @@ export function planRemoval(
     pin &&
     sourceFolder(pin.source, (route) => locateSource(root, scope, user, route))
 
-  // The folders this machine's records say Atlas adopted, by location.
-  const adoptedPlaces = new Set(
-    candidates
-      .filter((copy) => copy.machine?.adopted && stat(copy.destination))
-      .map((copy) => location(copy.destination)),
-  )
+  // A kept copy loses its ownership file when the file holds the bytes Atlas
+  // writes, unless Atlas cannot verify the copy at all.
+  const keep = (
+    copy: Copy,
+    reason: string,
+    { advise = true, verified = true } = {},
+  ): KeptCopy => {
+    const unmark = verified && markerOwned(copy)
+
+    return {
+      copy,
+      reason,
+      unmark,
+      editedMarker:
+        !unmark && stat(join(copy.destination, marker)) !== undefined,
+      advice: advise
+        ? deleteAdvice(scope, options.scope, copy.destination)
+        : undefined,
+    }
+  }
 
   const copies: Copy[] = []
   const kept: KeptCopy[] = []
-  const messages: string[] = []
   const seen = new Set<string>()
 
   for (const copy of candidates) {
@@ -225,37 +224,38 @@ export function planRemoval(
     seen.add(place)
 
     if (keptLocations.has(place)) {
-      if (!removedLocations.has(place)) continue
-
-      // The records of the removed hosts go, so the marker must say that
-      // Atlas adopted the folder.
-      const relabel =
-        adoptedPlaces.has(place) &&
-        !markedAdopted(copy.destination, user) &&
-        markerOwned(copy)
-
-      kept.push({
-        copy,
-        reason: 'other selected hosts read it',
-        unmark: false,
-        relabel,
-      })
+      if (removedLocations.has(place))
+        kept.push({
+          copy,
+          reason: 'other selected hosts read it',
+          unmark: false,
+        })
 
       continue
     }
+
+    if (source !== undefined && inside(place, location(source))) {
+      kept.push(
+        keep(copy, "it is the skill's source folder", { advise: false }),
+      )
+
+      continue
+    }
+
+    const unproven = unprovenCopy(copy.machine, fileIdentity(copy.destination))
 
     if (!pin) {
-      if (adopted(copy) && markerOwned(copy))
-        kept.push({ copy, reason: adoptedReason, unmark: true })
-      else messages.push(unverifiedMessage(copy))
+      kept.push(
+        unproven === 'adopted'
+          ? keep(copy, unprovenReasons.adopted)
+          : keep(copy, unverified, { verified: false }),
+      )
 
       continue
     }
 
-    const reason = keepReason(adopted(copy), source && location(source), place)
-
-    if (reason) {
-      kept.push({ copy, reason, unmark: markerOwned(copy) })
+    if (unproven) {
+      kept.push(keep(copy, unprovenReasons[unproven]))
       continue
     }
 
@@ -267,7 +267,7 @@ export function planRemoval(
     if (editedCopy(copy.destination, user))
       throw new Error(localEditsMessage(copy.destination, 'removing the skill'))
 
-    messages.push(unverifiedMessage(copy))
+    kept.push(keep(copy, unverified, { verified: false }))
   }
 
   const selections = { ...state.selections }
@@ -296,13 +296,15 @@ export function planRemoval(
   const summary =
     remaining === undefined
       ? `Removed skill ${name} from its selection and lock.`
-      : `Removed ${options.hosts!.join(', ')} from skill ${name}. It stays selected for ${remaining.join(', ')}.`
+      : `Removed ${removed!.join(', ')} from skill ${name}. It stays selected for ${remaining.join(', ')}.`
 
   return {
+    kind: 'plan' as const,
     state: { selections, pins, installs, lockRoutes },
     copies,
     kept,
-    messages,
+    absent,
+    keptLocations,
     summary,
     owned,
     markerOwned,
@@ -310,22 +312,4 @@ export function planRemoval(
   }
 }
 
-const adoptedReason = 'it existed before Atlas adopted it'
-
-function unverifiedMessage(copy: Copy): string {
-  return `Left skill copy at ${portablePath(copy.destination)} because Atlas could not verify its ownership.`
-}
-
-// Why removal keeps a copy that matches the pin, if it does. Atlas never
-// deletes the folder the skill is read from or a folder that contains it, and
-// never a folder it adopted.
-function keepReason(
-  adopted: boolean,
-  source: string | undefined,
-  place: string,
-): string | undefined {
-  if (source !== undefined && inside(place, source))
-    return "it is the skill's source folder"
-
-  if (adopted) return adoptedReason
-}
+const unverified = 'Atlas could not verify its ownership'

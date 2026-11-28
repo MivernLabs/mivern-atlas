@@ -6,6 +6,7 @@ import {
   writeFileSync,
   mkdirSync,
   rmdirSync,
+  rmSync,
   renameSync,
   symlinkSync,
 } from 'node:fs'
@@ -38,8 +39,13 @@ function install(cwd: string) {
   success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
 }
 
+// Install journals and removal journals, which live in separate folders.
 function transactions(cwd: string) {
-  return readdirSync(join(cwd, '.atlas/skill-transactions'))
+  return ['skill-transactions', 'skill-removals'].flatMap((folder) =>
+    existsSync(join(cwd, '.atlas', folder))
+      ? readdirSync(join(cwd, '.atlas', folder))
+      : [],
+  )
 }
 
 function staging(cwd: string) {
@@ -141,7 +147,11 @@ test('a removal rerun after the lock write reports the finished removal', () => 
   interruptRemoval(cwd, 'afterWrite')
   const removed = success(cwd, 'skill', 'remove', 'review-check')
   expect(removed).toContain('Finished interrupted removal of skill copy at')
-  expect(removed).toContain('Removed skill review-check from its selection')
+
+  expect(removed).toContain(
+    'Skill review-check has no selection or lock entry in this project, so its removal is complete.',
+  )
+
   expect(copy(cwd)).toBe(false)
   expect(transactions(cwd)).toEqual([])
   expect(run(cwd, 'doctor').code).toBe(0)
@@ -169,7 +179,7 @@ test('a removal rerun after the lock write reports the finished removal', () => 
   expect(rerun).toContain('Finished interrupted removal of skill copy at')
 
   expect(rerun).toContain(
-    'Removed codex from skill review-check. It stays selected for claude.',
+    'Skill review-check is not selected for codex, so its removal for it is complete. It stays selected for claude.',
   )
 
   expect(copy(hosts)).toBe(false)
@@ -267,4 +277,128 @@ test('an update interrupted before it records its staging folder keeps the insta
   expect(staging(cwd)).toHaveLength(1)
   expect(readFileSync(target, 'utf8')).toBe(`${installed}\nUpdated.\n`)
   expect(run(cwd, 'doctor').code).toBe(0)
+})
+
+// A --host removal stopped after its state write. Before the rerun, the
+// Claude folder became a link to the codex folder, so Claude now reads the
+// journaled copy. Recovery applies the remaining-host check of a fresh
+// removal and keeps it.
+test('recovery keeps a journaled copy that a remaining host now reads through a link', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  success(cwd, 'init')
+
+  success(
+    cwd,
+    'skill',
+    'add',
+    './review-check',
+    '--host',
+    'codex',
+    '--host',
+    'claude',
+  )
+
+  interrupt(
+    cwd,
+    'removeSkill(process.cwd(), "review-check", { scope: "project", hosts: ["codex"] }, { afterWrite: () => process.exit(75) })',
+  )
+
+  renameSync(join(cwd, '.claude/skills'), join(cwd, 'saved-claude-skills'))
+  symlinkSync(join(cwd, '.agents/skills'), join(cwd, '.claude/skills'), 'dir')
+
+  const rerun = success(
+    cwd,
+    'skill',
+    'remove',
+    'review-check',
+    '--host',
+    'codex',
+  )
+
+  expect(rerun).toContain(
+    'from an interrupted removal because other selected hosts read it.',
+  )
+
+  expect(rerun).toContain(
+    'Skill review-check is not selected for codex, so its removal for it is complete. It stays selected for claude.',
+  )
+
+  expect(
+    readFileSync(join(cwd, '.claude/skills/review-check/SKILL.md'), 'utf8'),
+  ).toBe(instructions)
+
+  expect(transactions(cwd)).toEqual([])
+  expect(staging(cwd)).toEqual([])
+})
+
+// Sync finishes the removal first, so the rerun finds nothing left and
+// reports success.
+test.each([[[]], [['--host', 'codex']]])(
+  'a removal rerun after sync finished it reports a complete removal (%p)',
+  (hosts) => {
+    const cwd = fixture()
+    localSkill(cwd)
+    success(cwd, 'init')
+
+    success(
+      cwd,
+      'skill',
+      'add',
+      './review-check',
+      '--host',
+      'codex',
+      '--host',
+      'claude',
+    )
+
+    const selected = hosts.length > 0 ? ', hosts: ["codex"]' : ''
+
+    interrupt(
+      cwd,
+      `removeSkill(process.cwd(), "review-check", { scope: "project"${selected} }, { afterWrite: () => process.exit(75) })`,
+    )
+
+    expect(success(cwd, 'sync')).toContain('Finished interrupted removal')
+    const rerun = success(cwd, 'skill', 'remove', 'review-check', ...hosts)
+
+    expect(rerun).toBe(
+      hosts.length > 0
+        ? 'Skill review-check is not selected for codex, so its removal for it is complete. It stays selected for claude.\n'
+        : 'Skill review-check has no selection or lock entry in this project, so its removal is complete.\n',
+    )
+
+    expect(copy(cwd)).toBe(false)
+  },
+)
+
+// Atlas 0.2.0 sync took a removal journal for an install journal and
+// dropped it. Removal journals now live where 0.2.0 does not look, and a copy
+// left without its journal is an orphan that doctor reports.
+test('doctor reports a marked copy of a deselected skill that lost its removal journal', () => {
+  const cwd = fixture()
+  install(cwd)
+  interruptRemoval(cwd, 'afterWrite')
+  expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toHaveLength(1)
+  expect(readdirSync(join(cwd, '.atlas/skill-transactions'))).toEqual([])
+  const folder = join(cwd, '.agents/skills/review-check')
+
+  expect(run(cwd, 'doctor').stdout).toContain(
+    'WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. Run atlas sync to finish its recorded removal.',
+  )
+
+  // What Atlas 0.2.0 sync did to the journal.
+  for (const name of readdirSync(join(cwd, '.atlas/skill-removals')))
+    rmSync(join(cwd, '.atlas/skill-removals', name))
+  for (const name of staging(cwd)) rmdirSync(join(cwd, '.agents/skills', name))
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(0)
+
+  expect(doctor.stdout).toContain(
+    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine. To delete it, run: rm -r ${folder}`,
+  )
+
+  expect(success(cwd, 'sync')).not.toContain('Removed')
+  expect(copy(cwd)).toBe(true)
 })
