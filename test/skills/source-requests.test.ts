@@ -136,3 +136,59 @@ test('skill add of a bundled pack ignores a source alias with the same name', ()
 
   expect(JSON.parse(read(join(state, 'atlas.json'))).schema).toBe(1)
 })
+
+test('a pack version that moves a skill folder updates the installed skill', () => {
+  const project = directory('atlas-moved-skill-')
+
+  const skill = (body: string) =>
+    `---\nname: notes-check\ndescription: Notes.\n---\n\n${body}\n`
+
+  const descriptor = (catalog: string, version: string, path: string) =>
+    put(
+      join(project, catalog, `notes/${version}.json`),
+      JSON.stringify({
+        schema: 1,
+        name: 'notes',
+        version,
+        resources: [{ kind: 'skill', path }],
+      }),
+    )
+
+  descriptor('catalog', '1.0.0', 'skills/notes-check')
+  descriptor('catalog', '1.1.0', 'moved/notes-check')
+  descriptor('other', '1.2.0', 'skills/notes-check')
+  put(join(project, 'catalog/notes/skills/notes-check/SKILL.md'), skill('One.'))
+  put(join(project, 'catalog/notes/moved/notes-check/SKILL.md'), skill('Two.'))
+  put(join(project, 'other/notes/skills/notes-check/SKILL.md'), skill('Other.'))
+  const run = runner(project)
+  expect(run('init').code).toBe(0)
+  expect(run('source', 'add', 'team', './catalog').code).toBe(0)
+  expect(run('source', 'add', 'other', './other').code).toBe(0)
+
+  expect(run('skill', 'add', 'team/notes@1.0.0', '--host', 'codex').code).toBe(
+    0,
+  )
+
+  const moved = run('skill', 'add', 'team/notes@1.1.0', '--host', 'codex')
+  expect(moved.stderr).toBe('')
+  expect(moved.stdout).toContain('update:')
+  const installed = join(project, '.agents/skills/notes-check/SKILL.md')
+  expect(read(installed)).toBe(skill('Two.'))
+
+  expect(JSON.parse(read(join(project, 'atlas.skills.lock.json')))).toEqual({
+    schema: 1,
+    skills: {
+      'notes-check': expect.objectContaining({
+        source: 'catalog:./catalog:notes/moved/notes-check',
+        revision: '1.1.0',
+      }),
+    },
+  })
+
+  expect(run('sync').code).toBe(0)
+  expect(run('doctor').code).toBe(0)
+  const other = run('skill', 'add', 'other/notes@1.2.0', '--host', 'codex')
+  expect(other.code).toBe(1)
+  expect(other.stderr).toContain('already declared from a different source')
+  expect(read(installed)).toBe(skill('Two.'))
+})

@@ -7,6 +7,8 @@ import {
   personalManifest,
   exactSelection,
   recordedSpelling,
+  movedPackSkill,
+  locateSource,
 } from './sources.ts'
 import { skillName, digest } from './resources.ts'
 import { planRecovery } from './recovery.ts'
@@ -90,7 +92,16 @@ export async function prepareInstall(
     const chosen = respelled ? { ...skill, source: respelling.source } : skill
     const selection = respelled ? respelling.selection : next
 
-    if (oldPin && oldPin.source !== chosen.source && !respelled)
+    const moved =
+      oldPin !== undefined &&
+      movedPackSkill(
+        previous,
+        selection,
+        { recorded: oldPin.source, loaded: chosen.source },
+        (route) => locateSource(root, scope, home !== undefined, route),
+      )
+
+    if (oldPin && oldPin.source !== chosen.source && !respelled && !moved)
       throw new Error(
         `Skill "${name}" is already declared from a different source.`,
       )
