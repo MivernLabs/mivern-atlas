@@ -219,7 +219,14 @@ jobs:
           persist-credentials: false
       - run: |
           bash scripts/release/verify-tag.sh
-          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          source scripts/release/github-release.sh
+          release=$(find_release)
+          if [[ -z "$release" ]]; then
+            echo "No release exists for $TAG. See Manual recovery in docs/releasing.md." >&2
+            exit 1
+          fi
+          draft=$(jq -r .draft <<< "$release")
           if [[ "$draft" == true ]]; then
-            gh release edit "$TAG" --draft=false
+            release_id=$(jq -er .id <<< "$release")
+            gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -F draft=false
           fi

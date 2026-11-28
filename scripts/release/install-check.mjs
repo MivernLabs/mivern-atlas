@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -105,6 +106,7 @@ async function checkInstalled(packages, target, version) {
           '--no-audit',
           '--no-fund',
           '--include=optional',
+          '--noproxy=127.0.0.1,localhost',
           launcher,
         ]
 
@@ -115,6 +117,25 @@ async function checkInstalled(packages, target, version) {
         process.stdout.write(stdout)
       },
     )
+
+    const globalPackages = run([npm, 'root', '-g', '--prefix', prefix], {
+      cwd: temporary,
+      env,
+    })
+
+    const launcherPackages = join(
+      globalPackages,
+      '@mivernlabs/atlas/node_modules',
+    )
+
+    const platformInstalled = [launcherPackages, globalPackages].some(
+      (directory) => existsSync(join(directory, manifest.name, 'package.json')),
+    )
+
+    if (!platformInstalled)
+      throw new Error(
+        `npm did not install the optional platform package ${manifest.name}@${version} from the local registry.`,
+      )
 
     for (const name of ['atlas', 'mivern-atlas']) {
       const executable = windows ? `${name}.cmd` : join('bin', name)

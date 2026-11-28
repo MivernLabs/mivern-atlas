@@ -10,4 +10,4 @@ const target = targets.find((candidate) => targetName(candidate) === name)
 if (!target) throw new Error(`Unknown release target "${name}".`)
 
 compile(join('dist', 'release', binaryName(target)), compileTarget(target))
-await generatePackages('dist/release', [target], 'dist/npm')
+generatePackages('dist/release', [target], 'dist/npm')

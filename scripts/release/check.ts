@@ -38,7 +38,7 @@ try {
   const packages = join(temporary, 'npm')
 
   compile(binary, compileTarget(host))
-  await generatePackages(temporary, [host], packages)
+  generatePackages(temporary, [host], packages)
   console.log(runNode(['scripts/release/smoke.mjs', binary, version]))
 
   console.log(

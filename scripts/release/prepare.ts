@@ -15,4 +15,4 @@ for (const target of targets) {
 }
 
 writeFileSync(join(binaries, 'SHA256SUMS'), sums.join('\n') + '\n')
-await generatePackages(binaries, targets, 'dist/npm')
+generatePackages(binaries, targets, 'dist/npm')

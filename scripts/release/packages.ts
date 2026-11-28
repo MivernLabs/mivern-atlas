@@ -1,7 +1,6 @@
 import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { version } from '../../package.json'
-import { sha256File } from './checksum'
 import {
   binaryName,
   npmOs,
@@ -21,11 +20,11 @@ const metadata = {
   publishConfig: { registry: 'https://npm.pkg.github.com' },
 }
 
-export async function generatePackages(
+export function generatePackages(
   binaries: string,
   selected: readonly ReleaseTarget[],
   output: string,
-): Promise<void> {
+): void {
   for (const target of selected) {
     const name = `atlas-${targetName(target)}`
     const directory = join(output, name)
@@ -41,7 +40,6 @@ export async function generatePackages(
       cpu: [target.cpu],
       libc: target.libc ? [target.libc] : undefined,
       files: [binary, 'LICENSE'],
-      atlasBinarySha256: await sha256File(join(directory, binary)),
     })
   }
 

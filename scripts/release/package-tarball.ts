@@ -1,50 +1,38 @@
 type PackageManifest = {
   name?: unknown
   version?: unknown
-  atlasBinarySha256?: string
 }
 
 export function packageManifest(tarball: string): PackageManifest {
-  return JSON.parse(tarEntry(tarball, 'package.json'))
-}
-
-export function tarEntry(tarball: string, file: string): string {
-  const result = Bun.spawnSync(['tar', '-xOf', tarball, `package/${file}`], {
-    stderr: 'inherit',
-  })
+  const result = Bun.spawnSync(
+    ['tar', '-xOf', tarball, 'package/package.json'],
+    { stderr: 'inherit' },
+  )
 
   if (!result.success)
-    throw new Error(`Could not read ${file} from ${tarball}.`)
+    throw new Error(`Could not read package.json from ${tarball}.`)
 
-  return result.stdout.toString()
+  return JSON.parse(result.stdout.toString())
 }
 
-export async function binarySha256(
-  tarball: string,
-  binary: string,
-): Promise<string> {
-  const archive = Bun.spawn(['tar', '-xOf', tarball, `package/${binary}`], {
-    stdout: 'pipe',
-    stderr: 'inherit',
-  })
+async function tarballIntegrity(tarball: string): Promise<string> {
+  const hash = new Bun.CryptoHasher('sha512')
 
-  const hash = new Bun.CryptoHasher('sha256')
+  for await (const chunk of Bun.file(tarball).stream()) hash.update(chunk)
 
-  for await (const chunk of archive.stdout) hash.update(chunk)
-
-  if ((await archive.exited) !== 0)
-    throw new Error(`Could not read ${binary} from ${tarball}.`)
-
-  return hash.digest('hex')
+  return `sha512-${hash.digest('base64')}`
 }
 
-export async function matchesPlatformBinary(
-  tarball: string,
-  binary: string,
-  draftHash: string,
+export async function matchesPackageTarball(
+  draft: string,
+  published: string,
+  advertisedIntegrity?: unknown,
 ): Promise<boolean> {
-  const actual = packageManifest(tarball)
-  const registryHash = await binarySha256(tarball, binary)
+  const expected = await tarballIntegrity(draft)
+  const actual = await tarballIntegrity(published)
 
-  return registryHash === actual.atlasBinarySha256 && registryHash === draftHash
+  return (
+    actual === expected &&
+    (advertisedIntegrity === undefined || advertisedIntegrity === actual)
+  )
 }

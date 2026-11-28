@@ -3,25 +3,16 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { version } from '../../package.json'
-import { binaryName, targetName, targets } from './targets'
-import {
-  binarySha256,
-  matchesPlatformBinary,
-  packageManifest,
-  tarEntry,
-} from './package-tarball'
+import { targetName, targets } from './targets'
+import { matchesPackageTarball, packageManifest } from './package-tarball'
 
 const directory = 'dist/tarballs'
 
 const packages = [
-  ...targets.map((target) => ({
-    name: `atlas-${targetName(target)}`,
-    binary: binaryName(target),
-  })),
-  { name: 'atlas', binary: undefined },
-].map(({ name, binary }) => ({
+  ...targets.map((target) => `atlas-${targetName(target)}`),
+  'atlas',
+].map((name) => ({
   name: `@mivernlabs/${name}`,
-  binary,
   file: `mivernlabs-${name}-${version}.tgz`,
 }))
 
@@ -31,13 +22,14 @@ if (!isDeepStrictEqual(readdirSync(directory).sort(), [...tarballs].sort()))
   throw new Error('Expected all nine Atlas npm tarballs.')
 
 const temporary = mkdtempSync(join(tmpdir(), 'atlas-publish-'))
+// An empty cache makes npm fetch the registry tarball even if it has seen that integrity before.
+const registryOptions = ['--prefer-online', '--cache', join(temporary, 'cache')]
 
 try {
   const pending: string[] = []
 
-  for (const { name, binary, file } of packages) {
-    if (await needsPublish(join(directory, file), name, binary))
-      pending.push(file)
+  for (const { name, file } of packages) {
+    if (await needsPublish(join(directory, file), name)) pending.push(file)
   }
 
   for (const tarball of pending) {
@@ -47,30 +39,21 @@ try {
   rmSync(temporary, { recursive: true, force: true })
 }
 
-async function needsPublish(
-  tarball: string,
-  name: string,
-  binary: string | undefined,
-): Promise<boolean> {
+async function needsPublish(tarball: string, name: string): Promise<boolean> {
   const spec = `${name}@${version}`
   const expected = packageManifest(tarball)
 
   if (expected.name !== name || expected.version !== version)
     throw new Error(`Expected ${spec} in ${tarball}.`)
 
-  const draftHash =
-    binary === undefined ? undefined : await binarySha256(tarball, binary)
-
-  if (draftHash !== expected.atlasBinarySha256)
-    throw new Error(`${tarball} has an incorrect atlasBinarySha256.`)
-
   const lookup = Bun.spawnSync([
     'npm',
     'view',
     spec,
     'version',
+    'dist.integrity',
     '--json',
-    '--prefer-online',
+    ...registryOptions,
   ])
 
   const output = lookup.stdout.toString()
@@ -85,7 +68,13 @@ async function needsPublish(
     throw new Error(`Could not check ${spec}. ${lookup.stderr.toString()}`)
   }
 
-  if (!output || JSON.parse(output) !== version)
+  // npm prints a string when the registry only supplies the version.
+  const metadata = output ? JSON.parse(output) : undefined
+
+  const registryVersion =
+    typeof metadata === 'string' ? metadata : metadata?.version
+
+  if (registryVersion !== version)
     throw new Error(`Unexpected version response for ${spec}.`)
 
   const packed = JSON.parse(
@@ -94,7 +83,8 @@ async function needsPublish(
       'pack',
       spec,
       '--json',
-      '--prefer-online',
+      '--ignore-scripts',
+      ...registryOptions,
       '--pack-destination',
       temporary,
     ]),
@@ -106,19 +96,14 @@ async function needsPublish(
     throw new Error(`Unexpected tarball name for ${spec}.`)
 
   const published = join(temporary, filename)
-  const actual = packageManifest(published)
 
-  const matches =
-    actual.name === name &&
-    actual.version === version &&
-    (binary !== undefined && draftHash !== undefined
-      ? await matchesPlatformBinary(published, binary, draftHash)
-      : isDeepStrictEqual(actual, expected) &&
-        ['atlas.mjs', 'libc.mjs', 'LICENSE'].every(
-          (file) => tarEntry(tarball, file) === tarEntry(published, file),
-        ))
-
-  if (!matches)
+  if (
+    !(await matchesPackageTarball(
+      tarball,
+      published,
+      metadata?.['dist.integrity'],
+    ))
+  )
     throw new Error(
       `${spec} differs from the draft release package. No packages were published.`,
     )
