@@ -10,7 +10,7 @@ import {
 import { marker } from './resources.ts'
 import { markerText, verifiedCopy } from './ownership.ts'
 import { type Recovery } from './recovery.ts'
-import { inspectRemoval } from './remove-copy.ts'
+import { inspectRemoval, copiedStaging } from './remove-copy.ts'
 import { inPlaceState } from './update-in-place.ts'
 import { unfinishedStaging } from './unfinished-staging.ts'
 
@@ -52,6 +52,12 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
 
     return { ...entry, adopted: true }
   }
+
+  // A copied project or profile carries the journal with a copy of its
+  // staging folder. Nothing in that folder is Atlas's own on this machine, so
+  // recovery drops the journal and leaves the copy's path as it is, as it
+  // does for a copied removal journal.
+  if (copiedStaging(entry)) return { ...entry, published: false, copied: true }
 
   const { publication, previous, identity } = transaction
 

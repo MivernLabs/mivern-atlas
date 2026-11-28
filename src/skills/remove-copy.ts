@@ -150,8 +150,15 @@ export function inspectRemoval(entry: RemovalJournal): void {
 
 // Whether the folder at the journal's staging path is a folder, but not the
 // one the journal recorded, as after a copy of the project or profile.
-// Nothing in it is Atlas's own on this machine.
-export function copiedStaging({ transaction, staging }: RemovalJournal) {
+// Nothing in it is Atlas's own on this machine. Install and removal journals
+// share this rule.
+export function copiedStaging({
+  transaction,
+  staging,
+}: {
+  transaction: SkillTransaction
+  staging: string
+}) {
   return (
     transaction.identity !== undefined &&
     stat(staging)?.isDirectory() === true &&
