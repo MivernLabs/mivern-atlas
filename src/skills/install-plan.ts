@@ -1,4 +1,3 @@
-// This file stays above 300 lines until the split right after this change moves retirement planning out.
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
@@ -13,15 +12,9 @@ import {
   decodeRoute,
   skillRoute,
   skillDestination,
-  recordRoute,
 } from './routes.ts'
 import { planTarget } from './plan-target.ts'
-import {
-  type ObsoleteCopy,
-  copyPin,
-  publicationCandidate,
-  planRetirement,
-} from './retire.ts'
+import { type ObsoleteCopy, copyPin } from './retire.ts'
 import {
   type CopyPin,
   checkObsolete,
@@ -38,7 +31,7 @@ import {
 import { type Recovery, stageRoute } from './recovery.ts'
 import { marker } from './resources.ts'
 import { transactionPaths } from './transactions.ts'
-import { sourceFolder, locateSource } from './sources.ts'
+import { planRetirements } from './plan-retirements.ts'
 
 export type InstallItem = SkillRoute & {
   action: 'install' | 'adopt' | 'current' | 'update'
@@ -90,7 +83,6 @@ export function planInstall(options: {
     previous,
     recoveries,
     destinations,
-    machineHosts,
     legacySource,
     catalogRoot,
   } = options
@@ -104,7 +96,6 @@ export function planInstall(options: {
     })) ?? []
 
   const items: InstallItem[] = []
-  const paths: InstallPath[] = []
   const resources = [...skill.files.map((file) => file.path), marker]
 
   for (const dir of coverSkillDirs(selected, scope)) {
@@ -246,79 +237,11 @@ export function planInstall(options: {
     }
   }
 
-  const obsolete: ObsoleteCopy[] = []
-
-  // Only this machine's records, or its own interrupted publications, may stay
-  // as install records for a copy no host on this machine uses.
-  const local = (route: InstallPath) =>
-    options.installs?.some(
-      ({ requested, destination }) =>
-        requested === route.requested && destination === route.destination,
-    ) ?? false
-
-  const candidates = new Map<
-    string,
-    { route: SkillRoute & InstallPath; pin: CopyPin; local: boolean }
-  >(
-    (previous?.paths ?? []).map((path, index) => [
-      recorded[index]!.destination,
-      {
-        route: recorded[index]!,
-        pin: copyPin(previous!, path),
-        local: local(path),
-      },
-    ]),
-  )
-
-  for (const recovery of recoveries) {
-    if (recovery.transaction.name !== name) continue
-
-    const candidate = publicationCandidate(recovery)
-
-    if (candidate)
-      candidates.set(candidate.route.destination, { ...candidate, local: true })
-  }
-
-  for (const { route, pin, local } of candidates.values()) {
-    if (items.some(({ destination }) => destination === route.destination))
-      continue
-
-    const backup = recoveries.find(
-      (entry) => entry.route.destination === route.destination,
-    )?.backup
-
-    const retired = planRetirement({
-      root,
-      scope,
-      name,
-      route,
-      pin,
-      destinations,
-      machineHosts,
-      local,
-      source: sourceFolder(pin.source, (path) =>
-        locateSource(root.written, root, user, path),
-      ),
-      sources: options.sources,
-      backup,
-      legacySource,
-      catalogRoot,
-    })
-
-    if (!retired) continue
-
-    if (retired.keepRecord) {
-      paths.push({
-        ...recordRoute(root, route),
-        identity: route.identity,
-        adopted: route.adopted,
-        sha256: pin.sha256,
-        revision: pin.revision,
-      })
-    }
-
-    obsolete.push(retired)
-  }
+  const { obsolete, paths } = planRetirements({
+    ...options,
+    recorded,
+    items,
+  })
 
   const summary = items
     .flatMap(({ requested, destination, action, editedMarker }) => [
