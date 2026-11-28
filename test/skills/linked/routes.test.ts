@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   symlinkSync,
   writeFileSync,
@@ -86,6 +87,99 @@ test('legacy skill routes keep their recorded host route through a linked home a
     expect(readFileSync(lockPath, 'utf8')).not.toContain('paths')
     expect(run('doctor', ...scope).code).toBe(0)
   }
+})
+
+// Without a profile pin, codex is not active, so sync skips the selection. The
+// lock keeps the route an older version listed while its copy exists, and
+// skill remove still finds that copy.
+test('a legacy route for an inactive host stays in the lock until skill remove handles its copy', () => {
+  const { real, link } = linkedHome()
+  const cwd = directory('atlas-cwd-')
+  skill(cwd)
+  const run = runner(cwd)
+  const scope = ['--scope', 'user', '--home', link]
+
+  expect(
+    run('skill', 'add', './review-check', ...scope, '--host', 'codex').code,
+  ).toBe(0)
+
+  const state = join(real, '.atlas')
+  const lockPath = join(state, 'atlas.skills.lock.json')
+  const installs = join(state, 'skill-installs.json')
+  const copy = join(real, '.agents/skills/review-check')
+  const lock = json(lockPath)
+  const legacy = { requested: join(link, '.agents/skills/review-check') }
+
+  lock.skills['review-check'].paths = [
+    { ...legacy, destination: legacy.requested },
+  ]
+
+  writeFileSync(lockPath, JSON.stringify(lock))
+  rmSync(installs)
+  const synced = run('sync', ...scope)
+  expect(synced.stderr).toBe('')
+  expect(synced.stdout).toContain('Skipped review-check')
+  expect(existsSync(join(copy, 'SKILL.md'))).toBe(true)
+
+  expect(json(lockPath).skills['review-check'].paths).toEqual([
+    {
+      requested: '.agents/skills/review-check',
+      destination: '.agents/skills/review-check',
+    },
+  ])
+
+  expect(existsSync(installs)).toBe(false)
+  expect(run('doctor', ...scope).code).toBe(0)
+  const removed = run('skill', 'remove', 'review-check', ...scope)
+  expect(removed.stderr).toBe('')
+  expect(removed.stdout).toContain('Removed skill copy at')
+  expect(existsSync(copy)).toBe(false)
+  expect(json(lockPath).skills).toEqual({})
+})
+
+// Removing one skill must not turn another skill's legacy lock route into an
+// install record, which would make sync install it for an inactive host.
+test('skill remove keeps legacy lock routes of other skills out of the install records', () => {
+  const { real, link } = linkedHome()
+  const cwd = directory('atlas-cwd-')
+  skill(cwd)
+  const second = join(cwd, 'second')
+  mkdirSync(second)
+
+  writeFileSync(
+    join(second, 'SKILL.md'),
+    readFileSync(join(cwd, 'review-check/SKILL.md'), 'utf8').replace(
+      'name: review-check',
+      'name: second',
+    ),
+  )
+
+  profile(link, [])
+  const run = runner(cwd)
+  const scope = ['--scope', 'user', '--home', link]
+
+  const add = (path: string, host: string) =>
+    run('skill', 'add', path, ...scope, '--host', host).code
+
+  expect(add('./review-check', 'codex')).toBe(0)
+  expect(add('./second', 'claude')).toBe(0)
+  const state = join(real, '.atlas')
+  const lockPath = join(state, 'atlas.skills.lock.json')
+  const installs = join(state, 'skill-installs.json')
+  const copy = join(real, '.agents/skills/review-check')
+  const lock = json(lockPath)
+  const route = join(link, '.agents/skills/review-check')
+  lock.skills['review-check'].paths = [{ requested: route, destination: route }]
+  writeFileSync(lockPath, JSON.stringify(lock))
+  const local = json(installs)
+  delete local.skills['review-check']
+  writeFileSync(installs, JSON.stringify(local))
+  rmSync(copy, { recursive: true })
+  expect(run('skill', 'remove', 'second', ...scope).code).toBe(0)
+  expect(json(installs).skills).toEqual({})
+  const synced = run('sync', ...scope)
+  expect(synced.stdout).toContain('Skipped review-check')
+  expect(existsSync(copy)).toBe(false)
 })
 
 test('a skill added through a linked folder keeps its spelled source in both scopes', () => {

@@ -88,6 +88,8 @@ export async function installSkill(
           },
         },
         pins: { ...state.pins, [name]: { ...pin, paths: install.paths } },
+        installs: { ...state.installs, [name]: install.paths },
+        lockRoutes: state.lockRoutes,
       })
 
       finishTransactions(

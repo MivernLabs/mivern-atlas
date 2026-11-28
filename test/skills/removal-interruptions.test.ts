@@ -1,11 +1,22 @@
 import { join } from 'node:path'
-import { readdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  readdirSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  rmdirSync,
+  renameSync,
+  symlinkSync,
+} from 'node:fs'
 import { expect } from 'bun:test'
+import { fileIdentity } from '../../src/files/index.ts'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 
-const { fixture, localSkill, run, interrupt, interruptRemoval } = skillsSupport
+const { fixture, localSkill, run, interrupt, interruptRemoval, instructions } =
+  skillsSupport
 
 const empty = { schema: 1, skills: {} }
 
@@ -39,6 +50,11 @@ function staging(cwd: string) {
 
 const copy = (cwd: string) =>
   existsSync(join(cwd, '.agents/skills/review-check/SKILL.md'))
+
+const leftFolder = 'because Atlas cannot show that it created it.'
+
+const sourceKept =
+  "from an interrupted removal because it is the skill's source folder. Removed the .atlas-skill.json file that Atlas added to it."
 
 test('a removal interrupted between the selection and lock writes finishes on sync and a rerun', () => {
   const cwd = fixture()
@@ -92,13 +108,101 @@ test('a removal interrupted before it records its staging folder is discarded', 
 
   const sync = success(cwd, 'sync')
   expect(sync).toContain('Discarded the record of an interrupted removal')
+  expect(sync).toContain(leftFolder)
   expect(transactions(cwd)).toEqual([])
-  expect(staging(cwd)).toEqual([])
+  // The journal names no staging identity, so Atlas cannot show that it
+  // created the folder and leaves it.
+  expect(staging(cwd)).toHaveLength(1)
   // The removal stopped before the state write, so the skill stays.
   expect(copy(cwd)).toBe(true)
   expect(run(cwd, 'doctor').code).toBe(0)
   success(cwd, 'skill', 'remove', 'review-check')
   expect(copy(cwd)).toBe(false)
+})
+
+test('recovery leaves a folder that replaced a staging folder it has no identity for', () => {
+  const cwd = fixture()
+  install(cwd)
+  interruptRemoval(cwd, 'afterStaging')
+  const [name] = staging(cwd)
+  const folder = join(cwd, '.agents/skills', name!)
+  rmdirSync(folder)
+  mkdirSync(folder)
+  const identity = fileIdentity(folder)
+  expect(success(cwd, 'sync')).toContain(leftFolder)
+  expect(transactions(cwd)).toEqual([])
+  expect(fileIdentity(folder)).toBe(identity)
+  expect(copy(cwd)).toBe(true)
+})
+
+test('a removal rerun after the lock write reports the finished removal', () => {
+  const cwd = fixture()
+  install(cwd)
+  interruptRemoval(cwd, 'afterWrite')
+  const removed = success(cwd, 'skill', 'remove', 'review-check')
+  expect(removed).toContain('Finished interrupted removal of skill copy at')
+  expect(removed).toContain('Removed skill review-check from its selection')
+  expect(copy(cwd)).toBe(false)
+  expect(transactions(cwd)).toEqual([])
+  expect(run(cwd, 'doctor').code).toBe(0)
+
+  const hosts = fixture()
+  localSkill(hosts)
+  success(hosts, 'init')
+  const add = ['skill', 'add', './review-check', '--host', 'codex']
+  success(hosts, ...add, '--host', 'claude')
+
+  interrupt(
+    hosts,
+    'removeSkill(process.cwd(), "review-check", { scope: "project", hosts: ["codex"] }, { afterWrite: () => process.exit(75) })',
+  )
+
+  const rerun = success(
+    hosts,
+    'skill',
+    'remove',
+    'review-check',
+    '--host',
+    'codex',
+  )
+
+  expect(rerun).toContain('Finished interrupted removal of skill copy at')
+
+  expect(rerun).toContain(
+    'Removed codex from skill review-check. It stays selected for claude.',
+  )
+
+  expect(copy(hosts)).toBe(false)
+
+  expect(existsSync(join(hosts, '.claude/skills/review-check/SKILL.md'))).toBe(
+    true,
+  )
+})
+
+test('recovery keeps a journaled copy that now contains the skill source', () => {
+  const cwd = fixture()
+  const source = localSkill(cwd)
+  mkdirSync(join(source, 'inner'))
+  writeFileSync(join(source, 'inner/SKILL.md'), instructions)
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  interruptRemoval(cwd, 'afterWrite')
+  renameSync(source, join(cwd, 'previous-source'))
+  symlinkSync(join(cwd, '.agents/skills/review-check/inner'), source, 'dir')
+  const preview = success(cwd, 'sync', '--dry-run')
+  expect(preview).toContain('Would keep skill copy at')
+  expect(preview).toContain(sourceKept.replace('Removed', 'Would remove'))
+  const sync = success(cwd, 'sync')
+  expect(sync).toContain('Kept skill copy at')
+  expect(sync).toContain(sourceKept)
+  expect(transactions(cwd)).toEqual([])
+  expect(staging(cwd)).toEqual([])
+  expect(readFileSync(join(source, 'SKILL.md'), 'utf8')).toBe(instructions)
+
+  expect(readdirSync(join(cwd, '.agents/skills/review-check')).sort()).toEqual([
+    'SKILL.md',
+    'inner',
+  ])
 })
 
 test('an install interrupted before it records its staging folder is discarded', () => {
@@ -113,9 +217,11 @@ test('an install interrupted before it records its staging folder is discarded',
 
   expect(transactions(cwd)).toHaveLength(1)
   expect(staging(cwd)).toHaveLength(1)
-  expect(success(cwd, 'sync')).toContain('Cleaned recorded skill staging')
+  const sync = success(cwd, 'sync')
+  expect(sync).toContain('Discarded the record of an interrupted install')
+  expect(sync).toContain(leftFolder)
   expect(transactions(cwd)).toEqual([])
-  expect(staging(cwd)).toEqual([])
+  expect(staging(cwd)).toHaveLength(1)
 
   const added = success(
     cwd,
@@ -155,10 +261,10 @@ test('an update interrupted before it records its staging folder keeps the insta
     'codex',
   )
 
-  expect(added).toContain('Cleaned recorded skill staging')
+  expect(added).toContain('Discarded the record of an interrupted install')
   expect(added).toContain('update:')
   expect(transactions(cwd)).toEqual([])
-  expect(staging(cwd)).toEqual([])
+  expect(staging(cwd)).toHaveLength(1)
   expect(readFileSync(target, 'utf8')).toBe(`${installed}\nUpdated.\n`)
   expect(run(cwd, 'doctor').code).toBe(0)
 })

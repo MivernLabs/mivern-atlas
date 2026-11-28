@@ -5,6 +5,7 @@ import {
   SkillState,
   lockedPin,
   installRecords,
+  lockedRoutes,
   migrateSkillState,
   type SkillScope,
   type Skill,
@@ -58,12 +59,7 @@ export async function prepareSkillSync(
     ? 'Skipped legacy skill paths outside this home.'
     : ''
 
-  const skipped: {
-    name: string
-    pin: SkillPin
-    message: string
-    routes: SkillRoute[]
-  }[] = []
+  const skipped: { message: string; routes: SkillRoute[] }[] = []
 
   const installs: {
     name: string
@@ -89,8 +85,6 @@ export async function prepareSkillSync(
 
     if (skip) {
       skipped.push({
-        name,
-        pin,
         message: skip,
         routes: (pin.paths ?? []).map((path) =>
           decodeRoute(scope, scopeType, name, path),
@@ -193,6 +187,7 @@ export async function prepareSkillSync(
         sha256: item.sha256,
         previous: item.pin,
         installs: installRecords(state, item.name),
+        lockRoutes: lockedRoutes(state, item.name),
         recoveries,
         destinations,
         machineHosts: item.machineHosts,
@@ -280,21 +275,30 @@ export async function prepareSkillSync(
       )
 
       const pins = { ...state.pins }
-      for (const { name, pin, plan } of prepared.copies)
-        pins[name] = { ...pin, paths: plan.paths }
+      const records = { ...state.installs }
 
-      // A skipped personal selection keeps only this machine's records, so
-      // routes from an older lock do not become install records here.
-      for (const { name, pin } of skipped)
-        pins[name] = { ...pin, paths: installRecords(state, name) }
+      for (const { name, pin, plan } of prepared.copies) {
+        pins[name] = { ...pin, paths: plan.paths }
+        records[name] = plan.paths
+      }
+
+      // A skipped personal selection keeps its install records, and the lock
+      // keeps the routes an older version listed while their copies exist.
+      const next = {
+        selections: state.selections,
+        pins,
+        installs: records,
+        lockRoutes: state.lockRoutes,
+      }
+
+      const changed =
+        raw.legacyRoutes ||
+        JSON.stringify(pins) !== JSON.stringify(raw.pins) ||
+        JSON.stringify(records) !== JSON.stringify(raw.installs)
 
       if (JSON.stringify(state.selections) !== JSON.stringify(raw.selections))
-        ledger.write({ selections: state.selections, pins })
-      else if (
-        raw.legacyRoutes ||
-        JSON.stringify(pins) !== JSON.stringify(raw.pins)
-      )
-        ledger.writePins(pins, state.selections)
+        ledger.write(next)
+      else if (changed) ledger.writePins(next)
 
       finishTransactions(
         scope,

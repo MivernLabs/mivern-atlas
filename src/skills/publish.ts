@@ -74,20 +74,18 @@ export function applyInstall(options: {
   }
 
   const copy = { source: skill.source, revision: skill.revision, sha256 }
-  const ownership = markerText(copy)
   const completed: Journal[] = []
 
   for (const item of plan.items) {
     const base = dirname(item.destination)
+    // A copy Atlas adopted keeps saying so through every update.
+    const ownership = markerText({ ...copy, adopted: item.adopted })
 
     const remember = (identity?: string) =>
       plan.paths.push({
         ...recordRoute(root, item),
         identity,
         adopted: item.adopted || undefined,
-        markedBeforeAdoption: item.adopted
-          ? item.markedBeforeAdoption
-          : undefined,
         sha256: identity === undefined ? undefined : sha256,
         revision: identity === undefined ? undefined : skill.revision,
       })
@@ -185,10 +183,12 @@ export function applyInstall(options: {
     }
 
     let moved = false
+    let created = false
 
     try {
       mkdirSync(base, { recursive: true })
       mkdirSync(staging)
+      created = true
       hooks?.afterStaging?.()
       transaction.identity = fileIdentity(staging)!
       replaceFile(record, JSON.stringify(transaction) + '\n')
@@ -222,7 +222,6 @@ export function applyInstall(options: {
         tree: snapshot(staged),
         ...copy,
         adopted: item.adopted,
-        markedBeforeAdoption: item.markedBeforeAdoption,
       }
 
       if (item.action === 'update') {
@@ -278,7 +277,8 @@ export function applyInstall(options: {
           hooks?.afterRemove,
         )
       else {
-        if (emptyFolder(staging)) rmdirSync(staging)
+        // This run created the staging folder, so it removes it.
+        if (created && emptyFolder(staging)) rmdirSync(staging)
 
         removeJournal(root, { record, transaction })
       }

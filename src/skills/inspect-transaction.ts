@@ -41,12 +41,14 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
     const ownership = readBytes(join(destination, marker))
     const actual = snapshot(destination).filter(({ path }) => path !== marker)
 
-    if (
-      !ownership?.equals(
-        Buffer.from(markerText({ source, revision, sha256 })),
-      ) ||
-      JSON.stringify(actual) !== JSON.stringify(tree)
+    // Atlas 0.2.0 wrote the adoption marker without its origin field.
+    const written = [true, false].some((adopted) =>
+      ownership?.equals(
+        Buffer.from(markerText({ source, revision, sha256, adopted })),
+      ),
     )
+
+    if (!written || JSON.stringify(actual) !== JSON.stringify(tree))
       throw fail()
 
     return { ...entry, adopted: true }
