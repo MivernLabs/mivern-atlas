@@ -40,7 +40,7 @@ export function deleteAdvice(
       return lines(
         'Windows PowerShell 5.1 can delete the files a link points to, so first delete the links in it:',
         ...found.commands.map((command) => `  ${command}`),
-        `Then run atlas doctor${scope === 'user' ? ' --scope user' : ''} again for the command that deletes the folder.`,
+        'Then delete the folder.',
       )
     case 'unsearched':
       return lines(
