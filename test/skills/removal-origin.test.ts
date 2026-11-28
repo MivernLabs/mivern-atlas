@@ -15,8 +15,14 @@ import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 
-const { fixture, homeFixture, localSkill, run, instructions, selectProjectHosts } =
-  skillsSupport
+const {
+  fixture,
+  homeFixture,
+  localSkill,
+  run,
+  instructions,
+  selectProjectHosts,
+} = skillsSupport
 
 const marker = '.atlas-skill.json'
 

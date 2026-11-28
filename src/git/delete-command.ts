@@ -46,7 +46,10 @@ export function deleteCommand(
 
   if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
     const parent = dirname(path)
-    const shown = portablePath(join(tryPhysicalPath(parent) ?? parent, basename(path)))
+
+    const shown = portablePath(
+      join(tryPhysicalPath(parent) ?? parent, basename(path)),
+    )
 
     return {
       command: windows

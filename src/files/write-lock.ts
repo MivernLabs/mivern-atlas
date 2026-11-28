@@ -207,8 +207,7 @@ function clearStaleLock(path: string): boolean {
 
   const newest = numbers.at(-1) ?? 0
 
-  if (newest > 0 && !abandoned(join(path, `claim-${newest}.json`)))
-    return false
+  if (newest > 0 && !abandoned(join(path, `claim-${newest}.json`))) return false
 
   const name = `claim-${newest + 1}.json`
   const claim = join(path, name)
