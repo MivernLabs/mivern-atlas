@@ -1,4 +1,4 @@
-// This file stays above 300 lines because applyInstall is one publication state machine whose steps share its journal.
+// Keep the publication state machine together because rollback and cleanup share its journal and staging identity.
 import {
   renameSync,
   mkdirSync,

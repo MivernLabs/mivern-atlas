@@ -1,4 +1,4 @@
-// Keep the complete host registry together so the host IDs derive from one table.
+// Keep the host registry in one table because it defines the host IDs and their display order.
 const checked = '2026-11-25'
 
 type Host = {
