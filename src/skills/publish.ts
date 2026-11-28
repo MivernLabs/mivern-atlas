@@ -229,26 +229,24 @@ export function applyInstall(options: {
         )
       }
 
-      transaction.publication = {
+      // These checks run before the journal records the publication, so a
+      // refusal reaches the user with its own message and recovery discards
+      // the staged copy as unfinished.
+      const publication = {
         tree: snapshot(staged),
         ...copy,
         adopted: item.adopted,
       }
 
-      if (item.action === 'update') {
-        transaction.previous = snapshot(item.destination)
-        check()
-      }
+      const previous =
+        item.action === 'update' ? snapshot(item.destination) : undefined
 
-      if (inPlace) {
-        checkInPlace(
-          item.destination,
-          transaction.previous!,
-          transaction.publication.tree,
-        )
+      if (previous) check()
+      if (inPlace) checkInPlace(item.destination, previous!, publication.tree)
 
-        transaction.inPlace = true
-      }
+      transaction.publication = publication
+      if (previous) transaction.previous = previous
+      if (inPlace) transaction.inPlace = true
 
       replaceFile(record, JSON.stringify(transaction) + '\n')
       beforePublish?.(staged, item.destination)

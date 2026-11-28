@@ -11,6 +11,7 @@ import {
   UnsafeDestination,
   atlasDirectory,
   hostWritePath,
+  inside,
 } from '../files/index.ts'
 import { hosts, skillDirs, userHome } from '../hosts/index.ts'
 import {
@@ -184,15 +185,47 @@ export function skillDestination(
   const user = scope === 'user'
 
   for (const file of files) {
-    const requested = join(route.requested, file)
-    const expected = join(route.destination, file)
+    const below = entriesBelow(route.destination, file)
+    // Nothing exists below a file, and a new version may turn the file into
+    // a folder, so Atlas checks the path up to that file.
+    const checked = below.file ?? file
+    const requested = join(route.requested, checked)
+    const expected = join(route.destination, checked)
     // Check both the host route and the exact physical location Atlas will write.
     const resolved = hostWritePath(root, requested, user)
 
-    if (resolved !== expected) {
+    // A case-insensitive or normalizing disk spells an existing entry its
+    // own way. Without a link below the copy's folder, that spelling names
+    // the same entry inside the copy.
+    const sameEntry = !below.link && inside(route.destination, resolved)
+
+    if (resolved !== expected && !sameEntry) {
       throw new UnsafeDestination(
         `Skill resource ${portablePath(requested)} resolves to ${portablePath(resolved)} instead of ${portablePath(expected)}. Replace the link before running Atlas.`,
       )
     }
   }
+}
+
+// The existing entries on the way from a copy's folder to one of its files:
+// whether one is a link, and the first file that stands where the path needs
+// a folder.
+function entriesBelow(
+  destination: string,
+  file: string,
+): { link: boolean; file?: string } {
+  const parts = file.split(/[\\/]/)
+  let current = destination
+
+  for (const [index, part] of parts.entries()) {
+    current = join(current, part)
+    const info = stat(current)
+
+    if (!info) return { link: false }
+    if (info.isSymbolicLink()) return { link: true }
+    if (!info.isDirectory() && index < parts.length - 1)
+      return { link: false, file: parts.slice(0, index + 1).join('/') }
+  }
+
+  return { link: false }
 }

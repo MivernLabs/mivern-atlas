@@ -12,7 +12,9 @@ import { type Journal } from './transactions.ts'
 // and moves the marker last. It replaces or deletes only a file whose
 // identity and content still match the recorded tree, which the update
 // verified against the old pin. Recovery finishes an update that moved any
-// file and discards one that moved none.
+// file and discards one that moved none. It stops when a file of the update
+// was deleted after the interruption, and only discards the staged files when
+// the user moved the copy aside.
 export type InPlaceJournal = Journal & { route: { destination: string } }
 
 export type InPlaceState = 'untouched' | 'resume' | 'done'
@@ -20,7 +22,10 @@ export type InPlaceState = 'untouched' | 'resume' | 'done'
 type Entry = Tree[number]
 
 // The new version must not turn a file of the old one into a folder, or a
-// folder into a file, because the move could not keep both.
+// folder into a file, because the move could not keep both. It must not
+// rename an entry to a name that the disk treats as the old one, such as
+// zeta.md to Zeta.md on a case-insensitive disk, because the new file would
+// land on the old one. Atlas checks both before it moves anything.
 export function checkInPlace(destination: string, previous: Tree, next: Tree) {
   const kinds = new Map(previous.map((entry) => [entry.path, isFile(entry)]))
 
@@ -32,6 +37,20 @@ export function checkInPlace(destination: string, previous: Tree, next: Tree) {
         `The new version of the skill at ${portablePath(destination)} turns ${entry.path} into a ${isFile(entry) ? 'file' : 'folder'}. Move the adopted copy aside, then rerun the command.`,
       )
   }
+
+  for (const entry of next) {
+    if (kinds.has(entry.path)) continue
+
+    const identity = fileIdentity(join(destination, entry.path))
+
+    if (identity === undefined) continue
+
+    const alias = previous.find((old) => old.identity === identity)
+
+    throw new Error(
+      `The new version of the skill at ${portablePath(destination)} renames ${alias?.path ?? 'an entry'} to ${entry.path}, and this disk treats both names as the same entry. Atlas changed nothing. Move the adopted copy aside, then rerun the command.`,
+    )
+  }
 }
 
 // Classifies what an interrupted in-place update left, or throws when the
@@ -41,15 +60,10 @@ export function inPlaceState(
   staged: string,
   fail: () => Error,
 ): InPlaceState {
-  const { previous, publication } = entry.transaction
+  const { previous, publication, cleaning } = entry.transaction
   const destination = entry.route.destination
   const old = byPath(previous!)
   const next = byPath(publication!.tree)
-
-  if (!stat(destination)?.isDirectory()) throw fail()
-  if (fileIdentity(destination) !== previous![0]!.identity) throw fail()
-
-  const present = snapshot(destination).slice(1)
   const waiting = stat(staged) ? snapshot(staged) : []
 
   if (
@@ -58,6 +72,29 @@ export function inPlaceState(
   )
     throw fail()
 
+  for (const found of waiting.slice(1)) {
+    const expected = next.get(found.path)
+
+    if (!expected || isFile(found) !== isFile(expected)) throw fail()
+    if (isFile(found) && !sameEntry(found, expected)) throw fail()
+  }
+
+  // The user moved the copy aside, with any files the update moved into it.
+  // The staged files are Atlas's, so recovery only discards them.
+  if (fileIdentity(destination) !== previous![0]!.identity) return 'untouched'
+
+  // Cleanup starts after the update moved every file, or before it moved
+  // any, and the marker moves last, so the marker tells which. Cleanup
+  // touches only the staging folder, so the copy's other files do not matter.
+  if (cleaning)
+    return matches(join(destination, marker), next.get(marker)!)
+      ? 'done'
+      : 'untouched'
+
+  if (!stat(destination)?.isDirectory()) throw fail()
+
+  const present = snapshot(destination).slice(1)
+
   for (const found of present) {
     const known = [old.get(found.path), next.get(found.path)]
 
@@ -65,13 +102,6 @@ export function inPlaceState(
       if (!known.some((entry) => entry && sameEntry(found, entry))) throw fail()
     } else if (known.every((entry) => entry === undefined || isFile(entry)))
       throw fail()
-  }
-
-  for (const found of waiting.slice(1)) {
-    const expected = next.get(found.path)
-
-    if (!expected || isFile(found) !== isFile(expected)) throw fail()
-    if (isFile(found) && !sameEntry(found, expected)) throw fail()
   }
 
   const moved = (entry: Entry) =>
@@ -86,6 +116,18 @@ export function inPlaceState(
 
   const files = publication!.tree.slice(1).filter(isFile)
 
+  // A rename replaces an old file with its new version in one step, and the
+  // update never removes a folder that the new version keeps. So an entry of
+  // both versions that is missing, or a new file in neither place, was
+  // deleted after the interruption. Atlas does not put it back.
+  for (const wanted of publication!.tree.slice(1)) {
+    const missing = old.has(wanted.path)
+      ? stat(join(destination, wanted.path)) === undefined
+      : isFile(wanted) && !moved(wanted) && !staying(wanted)
+
+    if (missing) throw deletedDuringUpdate(entry, wanted.path)
+  }
+
   // Each new file is in exactly one place. A file in neither is lost, so the
   // update stays for manual recovery.
   for (const file of files) if (moved(file) === staying(file)) throw fail()
@@ -99,6 +141,14 @@ export function inPlaceState(
     .some((entry) => stat(join(destination, entry.path)) !== undefined)
 
   return files.every(moved) && !dropped ? 'done' : 'resume'
+}
+
+function deletedDuringUpdate(entry: InPlaceJournal, path: string): Error {
+  const copy = entry.route.destination
+
+  return new Error(
+    `${portablePath(join(copy, path))} was deleted after an interrupted in-place update of the skill copy at ${portablePath(copy)}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
+  )
 }
 
 // Moves the staged files into the folder from any point the update reached.

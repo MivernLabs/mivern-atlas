@@ -1,0 +1,312 @@
+import { join } from 'node:path'
+import {
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { expect } from 'bun:test'
+import { fileIdentity } from '../../src/files/index.ts'
+import { snapshot } from '../../src/skills/transaction-tree.ts'
+import { checkInPlace } from '../../src/skills/update-in-place.ts'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+const { test } = homesSupport
+
+const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
+  skillsSupport
+
+const add = ['skill', 'add', './review-check', '--host', 'codex']
+const options = '{ scope: "project", hosts: ["codex"] }'
+const updated = instructions + '\nVersion two.\n'
+
+function success(cwd: string, ...args: string[]) {
+  const result = run(cwd, ...args)
+  expect(result.stderr).toBe('')
+  expect(result.code).toBe(0)
+
+  return result.stdout
+}
+
+function leftovers(cwd: string) {
+  return [
+    ...readdirSync(join(cwd, '.agents/skills')).filter((name) =>
+      name.startsWith('.atlas'),
+    ),
+    ...readdirSync(join(cwd, '.atlas/skill-transactions')),
+  ]
+}
+
+// Every entry below folder with each file's content, so a test can show
+// that nothing changed.
+function contents(folder: string) {
+  return Object.fromEntries(
+    readdirSync(folder, { recursive: true, encoding: 'utf8' })
+      .sort()
+      .map((path) => {
+        const file = join(folder, path)
+
+        return [
+          path,
+          lstatSync(file).isDirectory() ? '/' : readFileSync(file, 'utf8'),
+        ]
+      }),
+  )
+}
+
+// A skill with the given files beside SKILL.md, adopted from an identical
+// folder the user made in .agents/skills.
+function adopted(cwd: string, files: Record<string, string>) {
+  const source = localSkill(cwd)
+
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(source, path, '..'), { recursive: true })
+    writeFileSync(join(source, path), text)
+  }
+
+  const folder = join(cwd, '.agents/skills/review-check')
+  mkdirSync(join(cwd, '.agents/skills'), { recursive: true })
+  Bun.spawnSync(['cp', '-R', source, folder])
+  success(cwd, 'init')
+  expect(success(cwd, ...add)).toContain('adopt:')
+
+  return { source, folder }
+}
+
+// Whether the disk that holds folder treats names that differ only in case
+// as one entry.
+function caseInsensitive(folder: string) {
+  const probe = join(folder, 'case-probe')
+  writeFileSync(probe, '')
+  const folded = existsSync(join(folder, 'CASE-PROBE'))
+  rmSync(probe)
+
+  return folded
+}
+
+test.each([
+  ['a folder into a file', 'ref/a.md', 'ref', 'turns ref into a file.'],
+  ['a file into a folder', 'ref', 'ref/a.md', 'turns ref into a folder.'],
+])(
+  'an adopted update that turns %s is refused with its own message',
+  (_, before, after, message) => {
+    const cwd = fixture()
+    const { source, folder } = adopted(cwd, { [before]: 'Old.\n' })
+    const kept = contents(folder)
+    rmSync(join(source, 'ref'), { recursive: true })
+    mkdirSync(join(source, after, '..'), { recursive: true })
+    writeFileSync(join(source, after), 'New.\n')
+    writeFileSync(join(source, 'SKILL.md'), updated)
+    const result = run(cwd, ...add)
+    expect(result.code).toBe(1)
+
+    expect(result.stderr).toContain(
+      `The new version of the skill at ${folder} ${message} Move the adopted copy aside, then rerun the command.`,
+    )
+
+    expect(contents(folder)).toEqual(kept)
+    expect(leftovers(cwd)).toEqual([])
+  },
+)
+
+test('an adopted update reports a hard-linked file in the copy and changes nothing', () => {
+  const cwd = fixture()
+  const { source, folder } = adopted(cwd, { 'extra.md': 'Extra.\n' })
+  linkSync(join(folder, 'extra.md'), join(cwd, 'hard-link'))
+  writeFileSync(join(source, 'SKILL.md'), updated)
+  const result = run(cwd, ...add)
+  expect(result.code).toBe(1)
+
+  expect(result.stderr).toContain(
+    `${join(folder, 'extra.md')} is a link, a hard-linked file or another entry that Atlas does not publish or remove in a skill copy.`,
+  )
+
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
+  expect(leftovers(cwd)).toEqual([])
+})
+
+test('checkInPlace accepts a new version that keeps each entry kind', () => {
+  const cwd = fixture()
+  const folder = join(cwd, 'copy')
+  mkdirSync(join(folder, 'ref'), { recursive: true })
+  writeFileSync(join(folder, 'ref/a.md'), 'A.\n')
+  const next = join(cwd, 'next')
+  mkdirSync(join(next, 'ref'), { recursive: true })
+  writeFileSync(join(next, 'ref/a.md'), 'Changed.\n')
+  writeFileSync(join(next, 'added.md'), 'Added.\n')
+  expect(() =>
+    checkInPlace(folder, snapshot(folder), snapshot(next)),
+  ).not.toThrow()
+})
+
+test('checkInPlace refuses a rename to a name the disk folds into the old one', () => {
+  const cwd = fixture()
+  const folder = join(cwd, 'copy')
+  mkdirSync(folder)
+
+  if (!caseInsensitive(folder)) return
+
+  writeFileSync(join(folder, 'zeta.md'), 'Z.\n')
+  const next = join(cwd, 'next')
+  mkdirSync(next)
+  writeFileSync(join(next, 'Zeta.md'), 'Z.\n')
+
+  expect(() => checkInPlace(folder, snapshot(folder), snapshot(next))).toThrow(
+    'renames zeta.md to Zeta.md, and this disk treats both names as the same entry. Atlas changed nothing.',
+  )
+})
+
+// On a case-insensitive disk the new Zeta.md would land on the old zeta.md,
+// so the update stops before it moves the changed SKILL.md.
+test('an adopted update with a case-only rename changes nothing on a case-insensitive disk', () => {
+  const cwd = fixture()
+  const { source, folder } = adopted(cwd, { 'zeta.md': 'Zeta.\n' })
+  renameSync(join(source, 'zeta.md'), join(source, 'Zeta.md'))
+  writeFileSync(join(source, 'SKILL.md'), updated)
+  const result = run(cwd, ...add)
+
+  if (!caseInsensitive(cwd)) {
+    expect(result.code).toBe(0)
+    expect(readdirSync(folder).sort()).toEqual([
+      '.atlas-skill.json',
+      'SKILL.md',
+      'Zeta.md',
+    ])
+
+    return
+  }
+
+  expect(result.code).toBe(1)
+
+  expect(result.stderr).toContain(
+    'renames zeta.md to Zeta.md, and this disk treats both names as the same entry.',
+  )
+
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
+  expect(readdirSync(folder).sort()).toEqual([
+    '.atlas-skill.json',
+    'SKILL.md',
+    'zeta.md',
+  ])
+  expect(leftovers(cwd)).toEqual([])
+  expect(success(cwd, 'sync')).toContain('current:')
+})
+
+// A personal copy resolves through the disk's spelling, which is not a link.
+test('a personal copy Atlas created takes a case-only rename', () => {
+  const cwd = fixture()
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+  const source = localSkill(cwd)
+  writeFileSync(join(source, 'zeta.md'), 'Zeta.\n')
+  success(cwd, 'init', ...scope)
+  success(cwd, ...add, ...scope)
+  renameSync(join(source, 'zeta.md'), join(source, 'Zeta.md'))
+  writeFileSync(join(source, 'SKILL.md'), updated)
+  expect(success(cwd, ...add, ...scope)).toContain('update:')
+  const folder = join(home, '.agents/skills/review-check')
+  expect(readdirSync(folder).sort()).toEqual([
+    '.atlas-skill.json',
+    'SKILL.md',
+    'Zeta.md',
+  ])
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
+})
+
+test('a created copy takes a new version that turns a file into a folder', () => {
+  const cwd = fixture()
+  const source = localSkill(cwd)
+  writeFileSync(join(source, 'ref'), 'Old.\n')
+  success(cwd, 'init')
+  success(cwd, ...add)
+  rmSync(join(source, 'ref'))
+  mkdirSync(join(source, 'ref'))
+  writeFileSync(join(source, 'ref/a.md'), 'New.\n')
+  expect(success(cwd, ...add)).toContain('update:')
+
+  expect(
+    readFileSync(join(cwd, '.agents/skills/review-check/ref/a.md'), 'utf8'),
+  ).toBe('New.\n')
+})
+
+// The update moved SKILL.md before the kill. The user then deleted extra.md,
+// which still held the old version. Recovery does not put it back.
+test('recovery stops when a file of an interrupted in-place update was deleted', () => {
+  const cwd = fixture()
+  const { source, folder } = adopted(cwd, { 'extra.md': 'Extra.\n' })
+  const identity = fileIdentity(folder)
+  writeFileSync(join(source, 'SKILL.md'), updated)
+  writeFileSync(join(source, 'extra.md'), 'Extra two.\n')
+
+  interrupt(
+    cwd,
+    `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterMove: () => process.exit(75) })`,
+  )
+
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
+  rmSync(join(folder, 'extra.md'))
+
+  for (const args of [['sync', '--dry-run'], ['sync'], add]) {
+    const result = run(cwd, ...args)
+    expect(result.code).toBe(1)
+
+    expect(result.stderr).toContain(
+      `${join(folder, 'extra.md')} was deleted after an interrupted in-place update of the skill copy at ${folder}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
+    )
+
+    expect(existsSync(join(folder, 'extra.md'))).toBe(false)
+  }
+
+  // With the copy moved aside, recovery discards only the staged files.
+  const aside = join(cwd, 'aside')
+  renameSync(folder, aside)
+  const kept = contents(aside)
+  expect(success(cwd, 'sync')).toContain('install:')
+  expect(contents(aside)).toEqual(kept)
+  expect(fileIdentity(aside)).toBe(identity)
+  expect(leftovers(cwd)).toEqual([])
+  expect(readFileSync(join(folder, 'extra.md'), 'utf8')).toBe('Extra.\n')
+})
+
+// The update stops before its first move, and the kill lands while cleanup
+// deletes the staged files.
+test('sync resumes the cleanup of an adopted update that stopped before its first move', () => {
+  const cwd = fixture()
+  const { source, folder } = adopted(cwd, { 'extra.md': 'Extra.\n' })
+  writeFileSync(join(source, 'SKILL.md'), updated)
+
+  interrupt(
+    cwd,
+    `installSkill(process.cwd(), "./review-check", ${options}, () => { throw new Error("stop") }, { afterRemove: () => process.exit(75) })`,
+  )
+
+  expect(leftovers(cwd)).toHaveLength(2)
+  expect(success(cwd, 'sync')).toContain('Cleaned recorded skill staging')
+  expect(leftovers(cwd)).toEqual([])
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
+  expect(run(cwd, 'doctor').code).toBe(0)
+})
+
+test('sync resumes the cleanup of an adopted update that moved every file', () => {
+  const cwd = fixture()
+  const { source, folder } = adopted(cwd, { 'extra.md': 'Extra.\n' })
+  writeFileSync(join(source, 'SKILL.md'), updated)
+
+  interrupt(
+    cwd,
+    `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterRemove: () => process.exit(75) })`,
+  )
+
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
+  const sync = success(cwd, 'sync')
+  expect(sync).toContain('Recovered recorded skill publication')
+  expect(leftovers(cwd)).toEqual([])
+  // skill add never saved the new pin, so sync returns to the locked version.
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
+  expect(run(cwd, 'doctor').code).toBe(0)
+})
