@@ -11,7 +11,7 @@ atlas skill add react@1.0.0 --host codex
 atlas doctor
 ```
 
-Repeat `--host` to select several host IDs or use `--host all`. Project scope defaults to all supported hosts. When a pack contains multiple skills, pass `--name <skill-folder>` to select one by folder name.
+Repeat `--host` to select several host IDs or use `--host all`. Project scope defaults to all supported hosts. When a pack contains multiple skills, pass `--name <skill-folder>` to select one by folder name. `--name` applies only to packs. For a local directory or GitHub URL, point the source at the skill folder.
 
 You can pass a sourced pack such as `team/review@1.0.0`. Without an explicit version, Atlas reads the root pin in the project manifest for project installs. A personal install with `--scope user` reads the profile's pin for a bundled pack, wherever you run it. For a personal catalog alias registered in the profile, Atlas reads that profile's pin. For an alias registered only in the current project, it reads that project's pin. If there is no applicable pin, Atlas selects the latest available version. Specify `@version` whenever the version matters.
 

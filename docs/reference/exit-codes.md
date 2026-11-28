@@ -17,7 +17,7 @@ Some argument errors occur after parser validation and exit with 1:
 - `skill add` with missing or invalid direct GitHub options, or with GitHub options on a local or pack source.
 - `skill add` with an unknown or ambiguous skill resource name.
 
-Examples of exit code 2 include unknown commands or flags, missing operands, unsupported values for `--scope` and `--host`, and `--path` on personal pack selections. `--home` without `--scope user` also returns 2 except on `hosts`.
+Examples of exit code 2 include unknown commands or flags, missing operands, unsupported values for `--scope` and `--host`, `--path` on personal pack selections, and `--name` with a local directory or GitHub URL in `skill add`. `--home` without `--scope user` also returns 2 except on `hosts`.
 
 Commands print status on stdout. Atlas writes argument and operational errors to stderr. Doctor prints its diagnostics on stdout even when it returns `1`.
 

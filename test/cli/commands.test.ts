@@ -38,3 +38,20 @@ test('doctor preserves structured output for broken project paths', () => {
     { ok: false, file: 'CLAUDE.md' },
   ])
 })
+
+test('skill add rejects --name for a local directory or GitHub URL', () => {
+  const cwd = fixture()
+
+  for (const source of [
+    './skills',
+    join(cwd, 'skills'),
+    'https://github.com/example/skills',
+  ]) {
+    const result = run(cwd, 'skill', 'add', source, '--name', 'review')
+    expect(result.code).toBe(2)
+
+    expect(result.stderr).toContain(
+      '--name selects a skill from a pack. For a local directory, pass the skill folder as the source. For a GitHub URL, pass the skill folder with --path.',
+    )
+  }
+})
