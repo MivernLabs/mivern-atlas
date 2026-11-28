@@ -243,9 +243,11 @@ test('sync finishes a partly deleted retirement and leaves a new copy at its old
   cpSync(join(cwd, 'review-check'), folder, { recursive: true })
   const identity = fileIdentity(folder)
   const sync = success(cwd, 'sync')
+
   expect(sync).toContain(
     `Finished interrupted removal of skill copy at ${folder}.`,
   )
+
   expect(fileIdentity(folder)).toBe(identity)
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
   expect(staging(cwd)).toEqual([])

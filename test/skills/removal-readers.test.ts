@@ -72,6 +72,7 @@ test.each([1, 3])(
     installBoth(cwd)
     interrupt(cwd, removeCodex(afterDeletions(count)))
     const [stage] = staging(cwd)
+
     expect(existsSync(join(cwd, '.agents/skills', stage!, 'previous'))).toBe(
       true,
     )

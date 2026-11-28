@@ -66,6 +66,7 @@ await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: [
   expect(sync.code).toBe(0)
   for (const lock of locks)
     expect(existsSync(join(cwd, '.atlas', lock))).toBe(false)
+
   expect(
     readdirSync(join(cwd, '.atlas')).filter((name) =>
       name.startsWith('.atlas-write-'),

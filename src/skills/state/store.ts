@@ -200,6 +200,7 @@ export class SkillState {
   async withWrite<T>(action: () => T | Promise<T>): Promise<T> {
     this.#validatePaths()
     mkdirSync(this.#directory, { recursive: true, mode: 0o700 })
+
     const held = takeLock(
       this.writeLock,
       () =>
