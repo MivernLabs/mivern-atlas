@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 const { fixture, localSkill, run, instructions } = skillsSupport
@@ -33,7 +33,7 @@ function editMarker(folder: string) {
 }
 
 const edited = (folder: string) =>
-  `The ${marker} file of the skill copy at ${folder} differs from the file Atlas writes, so Atlas does not update or remove the copy. Restore the file, or delete the copy and run atlas sync to install it again.`
+  `The ${marker} file of the skill copy at ${shownPath(folder)} differs from the file Atlas writes, so Atlas does not update or remove the copy. Restore the file, or delete the copy and run atlas sync to install it again.`
 
 test('sync keeps the record of a copy whose marker was edited and reports the edit', () => {
   const cwd = fixture()
@@ -68,7 +68,7 @@ test('sync keeps the record of a copy whose marker was edited and reports the ed
   expect(success(cwd, ...add)).toContain('update:')
 
   expect(success(cwd, 'skill', 'remove', 'review-check')).toContain(
-    `Removed skill copy at ${folder}.`,
+    `Removed skill copy at ${shownPath(folder)}.`,
   )
 
   expect(existsSync(folder)).toBe(false)
@@ -86,7 +86,7 @@ test('skill remove keeps a created copy whose marker was edited and names the re
   expect(removed).not.toContain('this machine has no record')
 
   expect(removed).toContain(
-    `Kept skill copy at ${folder} because Atlas could not verify its ownership. Left its ${marker} file because it differs from the file Atlas writes.`,
+    `Kept skill copy at ${shownPath(folder)} because Atlas could not verify its ownership. Left its ${marker} file because it differs from the file Atlas writes.`,
   )
 })
 

@@ -10,7 +10,11 @@ import {
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { installSkill } from '../../src/skills/index.ts'
-import { skillsSupport, homesSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { fixture, localSkill, run, instructions, selectProjectHosts } =
   skillsSupport
@@ -231,7 +235,7 @@ test.each(['main', 'f06a97c', 'f06a97c-adopted'])(
     const switched = run(cwd, 'sync').stdout
 
     expect(switched).toContain(
-      `because it was adopted.\nTo delete it, run:\n  rm -r ${bases[1]}`,
+      `because it was adopted.\nTo delete it, run:\n  ${folderDeleteCommand(bases[1]!)}`,
     )
 
     expect(readFileSync(join(bases[1]!, 'SKILL.md'), 'utf8')).toBe(upgraded)

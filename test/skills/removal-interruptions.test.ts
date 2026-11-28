@@ -12,7 +12,11 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { fileIdentity } from '../../src/files/index.ts'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -142,7 +146,7 @@ test('recovery leaves a folder with content at a staging path it has no identity
   const identity = fileIdentity(folder)
   const sync = success(cwd, 'sync')
   expect(sync).toContain(leftFolder)
-  expect(sync).toContain(`To delete it, run:\n  rm -r ${folder}`)
+  expect(sync).toContain(`To delete it, run:\n  ${folderDeleteCommand(folder)}`)
   expect(transactions(cwd)).toEqual([])
   expect(fileIdentity(folder)).toBe(identity)
   expect(readFileSync(join(folder, 'notes.md'), 'utf8')).toBe('Mine.\n')
@@ -406,7 +410,7 @@ test('doctor reports a marked copy of a deselected skill that lost its removal j
   expect(doctor.code).toBe(0)
 
   expect(doctor.stdout).toContain(
-    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.\nTo delete it, run:\n  rm -r ${folder}`,
+    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
   )
 
   expect(success(cwd, 'sync')).not.toContain('Removed')

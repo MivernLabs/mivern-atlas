@@ -11,7 +11,13 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  linkDeleteCommand,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 
@@ -71,7 +77,8 @@ function clone(cwd: string) {
 }
 
 // The command a test run prints, which has no git on PATH.
-const command = (path: string) => `\nTo delete it, run:\n  rm -r ${path}`
+const command = (path: string) =>
+  `\nTo delete it, run:\n  ${folderDeleteCommand(path)}`
 
 const unmarked = 'Removed the .atlas-skill.json file that Atlas added to it.'
 
@@ -142,7 +149,7 @@ test.each([false, true])(
       const folder = join(copy, dir, 'skills/review-check')
 
       expect(removed).toContain(
-        `Kept skill copy at ${folder} because ${reason}. ${unmarked}${command(folder)}`,
+        `Kept skill copy at ${shownPath(folder)} because ${reason}. ${unmarked}${command(folder)}`,
       )
 
       expect(readdirSync(folder)).toEqual(['SKILL.md'])
@@ -182,7 +189,7 @@ test('a host change after a clone keeps the committed copy and prints its delete
   const folder = join(copy, '.agents/skills/review-check')
 
   expect(synced).toContain(
-    `Left recorded skill copy at ${folder} because it was adopted.${command(folder)}`,
+    `Left recorded skill copy at ${shownPath(folder)} because it was adopted.${command(folder)}`,
   )
 
   expect(existsSync(join(folder, 'SKILL.md'))).toBe(true)
@@ -225,7 +232,7 @@ test.each(['listed', 'no paths', 'empty paths'])(
     const removed = success(cwd, 'skill', 'remove', 'review-check')
 
     expect(removed).toContain(
-      `Kept skill copy at ${folder} because this machine has no record that Atlas created it. ${unmarked}${command(folder)}`,
+      `Kept skill copy at ${shownPath(folder)} because this machine has no record that Atlas created it. ${unmarked}${command(folder)}`,
     )
 
     expect(readdirSync(folder)).toEqual(['SKILL.md'])
@@ -391,7 +398,7 @@ test('skill remove leaves a marker whose bytes differ from the file Atlas writes
   const removed = success(cwd, 'skill', 'remove', 'review-check')
 
   expect(removed).toContain(
-    `Kept skill copy at ${folder} because Atlas could not verify its ownership. Left its ${marker} file because it differs from the file Atlas writes.${command(folder)}`,
+    `Kept skill copy at ${shownPath(folder)} because Atlas could not verify its ownership. Left its ${marker} file because it differs from the file Atlas writes.${command(folder)}`,
   )
 
   expect(readFileSync(join(folder, marker), 'utf8')).toBe(edited)
@@ -454,7 +461,7 @@ test('skill remove gives a command that deletes only a link at the copy path', (
   const removed = success(cwd, 'skill', 'remove', 'review-check')
 
   expect(removed).toContain(
-    `Kept skill copy at ${folder} because it is not the folder this machine recorded.\nTo delete the link, run:\n  rm ${folder}`,
+    `Kept skill copy at ${shownPath(folder)} because it is not the folder this machine recorded.\nTo delete the link, run:\n  ${linkDeleteCommand(folder)}`,
   )
 
   if (process.platform === 'win32') return

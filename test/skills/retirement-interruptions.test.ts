@@ -10,7 +10,12 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { fileIdentity } from '../../src/files/index.ts'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -172,13 +177,13 @@ test.each([
     const identity = fileIdentity(folder)
 
     expect(success(cwd, 'sync', '--dry-run')).toContain(
-      `Would keep skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  rm -r ${folder}`,
+      `Would keep skill copy at ${shownPath(folder)} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
     )
 
     const sync = success(cwd, 'sync')
 
     expect(sync).toContain(
-      `Kept skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  rm -r ${folder}`,
+      `Kept skill copy at ${shownPath(folder)} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
     )
 
     expect(readFileSync(join(folder, file), 'utf8')).toBe('Mine.\n')
@@ -216,7 +221,7 @@ test('sync finishes an interrupted retirement of a copy OpenCode also reads', ()
   const sync = success(cwd, 'sync')
 
   expect(sync).toContain(
-    `Finished interrupted removal of skill copy at ${folder}.`,
+    `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
   )
 
   expect(sync).not.toContain('Kept skill copy')
@@ -245,7 +250,7 @@ test('sync finishes a partly deleted retirement and leaves a new copy at its old
   const sync = success(cwd, 'sync')
 
   expect(sync).toContain(
-    `Finished interrupted removal of skill copy at ${folder}.`,
+    `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
   )
 
   expect(fileIdentity(folder)).toBe(identity)

@@ -1,7 +1,12 @@
 import { join } from 'node:path'
 import { cpSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 // A project or profile copied while a removal journal waits for recovery
 // carries the journal and its staging folder. The copied folder is not the
@@ -80,19 +85,19 @@ test.each([
 
     expect(doctor).toContain(
       moved
-        ? `atlas sync drops the record and leaves this folder.\nTo delete it, run:\n  rm -r ${staging}`
+        ? `atlas sync drops the record and leaves this folder.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`
         : 'atlas sync drops the record and removes this empty folder.',
     )
 
     const sync = success(copiedCwd, 'sync', ...scope(copied))
 
     expect(sync).toContain(
-      `Discarded the record of an interrupted removal of skill copy at ${join(copied, '.agents/skills/review-check')} because its staging folder is not the one this machine created, as in a copied project or profile.`,
+      `Discarded the record of an interrupted removal of skill copy at ${shownPath(join(copied, '.agents/skills/review-check'))} because its staging folder is not the one this machine created, as in a copied project or profile.`,
     )
 
     if (moved) {
       expect(sync).toContain(
-        `Left the folder ${staging} because Atlas cannot show that it created it.\nTo delete it, run:\n  rm -r ${staging}`,
+        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
       )
 
       expect(existsSync(staging)).toBe(true)
@@ -171,13 +176,13 @@ test.each([
     expect(doctor).toContain(
       empty
         ? 'atlas sync drops the record and removes this empty folder.'
-        : `atlas sync drops the record and leaves this folder.\nTo delete it, run:\n  rm -r ${staging}`,
+        : `atlas sync drops the record and leaves this folder.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
     )
 
     const sync = success(copiedCwd, 'sync', ...scope(copied))
 
     expect(sync).toContain(
-      `Discarded the record of an interrupted install at ${join(copied, '.agents/skills/review-check')} because its staging folder is not the one this machine created, as in a copied project or profile.`,
+      `Discarded the record of an interrupted install at ${shownPath(join(copied, '.agents/skills/review-check'))} because its staging folder is not the one this machine created, as in a copied project or profile.`,
     )
 
     if (empty) {
@@ -185,7 +190,7 @@ test.each([
       expect(existsSync(staging)).toBe(false)
     } else {
       expect(sync).toContain(
-        `Left the folder ${staging} because Atlas cannot show that it created it.\nTo delete it, run:\n  rm -r ${staging}`,
+        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
       )
 
       expect(existsSync(staging)).toBe(true)
