@@ -1,10 +1,9 @@
 import { join } from 'node:path'
-import { mkdirSync, rmdirSync } from 'node:fs'
 import {
   stat,
   atlasDirectory,
   validateAtlasState,
-  fileIdentity,
+  takeLock,
 } from '../files/index.ts'
 import { withSkillWriteLock } from '../skills/index.ts'
 import {
@@ -63,24 +62,11 @@ export async function withWriteLock<T>(
   }
 
   const lock = join(destination(context, context.directory), '.write-lock')
-
-  try {
-    mkdirSync(lock)
-  } catch (error) {
-    if (stat(lock)) throw new Error(lockMessage(context))
-
-    throw error
-  }
-
-  const identity = fileIdentity(lock)
+  const held = takeLock(lock, () => new Error(lockMessage(context)))
 
   try {
     return await action()
   } finally {
-    if (
-      stat(context.directory)?.isDirectory() &&
-      fileIdentity(lock) === identity
-    )
-      rmdirSync(lock)
+    if (stat(context.directory)?.isDirectory()) held.release()
   }
 }

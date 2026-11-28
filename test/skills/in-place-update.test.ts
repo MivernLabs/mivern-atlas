@@ -368,7 +368,11 @@ test.each([
     'extra.md',
     'changed after an interrupted in-place update',
   ],
-  ['an added file', 'notes.md', 'was added after an interrupted in-place update'],
+  [
+    'an added file',
+    'notes.md',
+    'was added after an interrupted in-place update',
+  ],
 ])(
   'recovery names %s in a copy after an interrupted in-place update',
   (_, file, message) => {

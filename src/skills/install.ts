@@ -6,7 +6,7 @@ import {
   validateAtlasState,
   atlasDirectory,
   stat,
-  fileIdentity,
+  takeLock,
 } from '../files/index.ts'
 import { type Options } from './load.ts'
 import {
@@ -114,27 +114,20 @@ export async function withManifestLock<T>(
   const created = !stat(directory)
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const lock = join(directory, '.write-lock')
+  const label = user ? '~/.atlas/.write-lock' : '.atlas/.write-lock'
 
-  try {
-    mkdirSync(lock)
-  } catch (error) {
-    if (stat(lock)) {
-      const label = user ? '~/.atlas/.write-lock' : '.atlas/.write-lock'
-      throw new Error(
+  const held = takeLock(
+    lock,
+    () =>
+      new Error(
         `Atlas has a write lock. Wait for the active command to finish. If it was interrupted, confirm no Atlas process is writing, remove ${label}, then rerun your command.`,
-      )
-    }
-
-    throw error
-  }
-
-  const identity = fileIdentity(lock)
+      ),
+  )
 
   try {
     return await action()
   } finally {
-    if (stat(directory)?.isDirectory() && fileIdentity(lock) === identity)
-      rmdirSync(lock)
+    if (stat(directory)?.isDirectory()) held.release()
     // A refused install leaves no state folder behind when it made one only for its locks.
     if (
       created &&

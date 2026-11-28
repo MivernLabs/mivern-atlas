@@ -1,6 +1,6 @@
 // This file stays above 300 lines until the split right after this change moves the bundle cache out.
 import { join, isAbsolute, dirname } from 'node:path'
-import { mkdirSync, lstatSync, rmdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, lstatSync, writeFileSync } from 'node:fs'
 import {
   portablePath,
   readOptional,
@@ -11,7 +11,7 @@ import {
   anchorRoute,
   tryPhysicalPath,
   validateAtlasState,
-  fileIdentity,
+  takeLock,
 } from '../../files/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
 import {
@@ -200,30 +200,19 @@ export class SkillState {
   async withWrite<T>(action: () => T | Promise<T>): Promise<T> {
     this.#validatePaths()
     mkdirSync(this.#directory, { recursive: true, mode: 0o700 })
-    const lock = this.writeLock
-
-    try {
-      mkdirSync(lock)
-    } catch (error) {
-      if (lstatSync(lock, { throwIfNoEntry: false })) {
-        throw new Error(
+    const held = takeLock(
+      this.writeLock,
+      () =>
+        new Error(
           'Atlas has a skill write lock. If the install was interrupted, confirm no Atlas process is writing before removing .atlas/.skill-write-lock.',
-        )
-      }
-
-      throw error
-    }
-
-    const identity = fileIdentity(lock)
+        ),
+    )
 
     try {
       return await action()
     } finally {
-      if (
-        lstatSync(this.#directory, { throwIfNoEntry: false })?.isDirectory() &&
-        fileIdentity(lock) === identity
-      )
-        rmdirSync(lock)
+      if (lstatSync(this.#directory, { throwIfNoEntry: false })?.isDirectory())
+        held.release()
     }
   }
 

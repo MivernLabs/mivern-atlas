@@ -1,0 +1,127 @@
+import { join } from 'node:path'
+import { hostname } from 'node:os'
+import { fileURLToPath } from 'node:url'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
+import { expect } from 'bun:test'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+const { test } = homesSupport
+const { fixture, localSkill, run } = skillsSupport
+
+const skillsModule = fileURLToPath(
+  new URL('../../src/skills/index.ts', import.meta.url),
+)
+
+const locks = ['.write-lock', '.skill-write-lock']
+
+// The pid of a process that has exited.
+function exitedPid() {
+  const child = Bun.spawnSync([process.execPath, '-e', ''])
+  expect(child.exitCode).toBe(0)
+
+  return child.pid
+}
+
+function project() {
+  const cwd = fixture()
+  localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  return cwd
+}
+
+// A skill add killed with SIGKILL before it publishes leaves both locks with
+// the pid of the killed process. A plain rerun takes them over.
+test('a rerun takes over the write locks of a killed Atlas process', () => {
+  const cwd = project()
+
+  const child = Bun.spawnSync(
+    [
+      process.execPath,
+      '-e',
+      `import { installSkill } from ${JSON.stringify(skillsModule)};
+await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, () => process.kill(process.pid, "SIGKILL"));`,
+    ],
+    { cwd },
+  )
+
+  expect(child.signalCode).toBe('SIGKILL')
+
+  for (const lock of locks) {
+    const owner = JSON.parse(
+      readFileSync(join(cwd, '.atlas', lock, 'owner.json'), 'utf8'),
+    )
+
+    expect(owner).toMatchObject({ pid: child.pid, host: hostname() })
+  }
+
+  const sync = run(cwd, 'sync')
+  expect(sync.stderr).toBe('')
+  expect(sync.code).toBe(0)
+  for (const lock of locks)
+    expect(existsSync(join(cwd, '.atlas', lock))).toBe(false)
+  expect(
+    readdirSync(join(cwd, '.atlas')).filter((name) =>
+      name.startsWith('.atlas-write-'),
+    ),
+  ).toEqual([])
+
+  const add = run(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  expect(add.stderr).toBe('')
+  expect(add.code).toBe(0)
+})
+
+test.each([
+  ['a running process', () => ({ pid: process.pid, host: hostname() })],
+  [
+    'another machine',
+    () => ({ pid: exitedPid(), host: `${hostname()}-elsewhere` }),
+  ],
+  ['no owner file', () => undefined],
+])('a write lock of %s still blocks a command', (_, owner) => {
+  const cwd = project()
+
+  for (const lock of locks) {
+    const folder = join(cwd, '.atlas', lock)
+    mkdirSync(folder)
+    const data = owner()
+
+    if (data)
+      writeFileSync(
+        join(folder, 'owner.json'),
+        JSON.stringify({ ...data, started: new Date().toISOString() }),
+      )
+  }
+
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  expect(sync.stderr).toContain('Atlas has a write lock.')
+  for (const lock of locks)
+    expect(existsSync(join(cwd, '.atlas', lock))).toBe(true)
+})
+
+test('a stale skill write lock alone is taken over', () => {
+  const cwd = project()
+  const folder = join(cwd, '.atlas/.skill-write-lock')
+  mkdirSync(folder)
+
+  writeFileSync(
+    join(folder, 'owner.json'),
+    JSON.stringify({
+      pid: exitedPid(),
+      host: hostname(),
+      started: new Date().toISOString(),
+    }),
+  )
+
+  const add = run(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  expect(add.stderr).toBe('')
+  expect(add.code).toBe(0)
+  expect(existsSync(folder)).toBe(false)
+})

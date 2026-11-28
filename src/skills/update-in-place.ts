@@ -142,9 +142,7 @@ export function inPlaceState(
     .filter((entry) => entry.path !== '' && !next.has(entry.path))
 
   // The marker moves after the deletions.
-  const deleting = files
-    .filter((file) => file.path !== marker)
-    .every(moved)
+  const deleting = files.filter((file) => file.path !== marker).every(moved)
 
   const gone = dropping.map((entry) => !stat(join(destination, entry.path)))
   const first = gone.indexOf(false)
