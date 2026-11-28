@@ -24,7 +24,7 @@ Atlas stores machine-local state in the project's `.atlas/` or the selected home
 | `scope-installs.json` | Project scoped guidance creation records. |
 | `skill-transactions/` | Skill install recovery records. |
 | `skill-removals/` | Skill removal recovery records. |
-| `.write-lock/`, `.skill-write-lock/` | Lock directories for operations in progress. |
+| `.write-lock/`, `.skill-write-lock/` | Lock directories for operations in progress. Each holds `owner.json` with the process ID, host name and start time of the command that took it. |
 
 Atlas uses temporary `.atlas-write-*/` staging directories next to destination files. Keep them out of Git.
 
