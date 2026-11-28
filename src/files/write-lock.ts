@@ -13,6 +13,8 @@ import { stat, fileIdentity, readBytes } from './writes.ts'
 import {
   DestinationExists,
   renameDirectoryNoReplace,
+  renameNoReplaceOnly,
+  atomicNoReplaceAvailable,
 } from './directory-exchange.ts'
 import {
   ownerFile,
@@ -86,9 +88,17 @@ export function takeLock(path: string, held: () => Error): HeldLock {
   throw held()
 }
 
-// What doctor reports for a lock that staleLock accepts.
-export const staleLockMessage =
-  'Atlas has a write lock of a process that no longer runs on this machine. The next Atlas command takes it over.'
+// What doctor reports for a lock that staleLock accepts. Without an atomic
+// no-replace rename, a takeover needs hard links, which doctor cannot test
+// without writing.
+export function staleLockMessage(): string {
+  const message =
+    'Atlas has a write lock of a process that no longer runs on this machine.'
+
+  return atomicNoReplaceAvailable()
+    ? `${message} The next Atlas command takes it over.`
+    : `${message} The next Atlas command takes it over where the disk supports hard links. Otherwise confirm that no Atlas process is writing and remove the lock.`
+}
 
 // Whether the next command takes over the lock at path. Doctor asks this,
 // and clearStaleLock takes over only a lock it accepts.
@@ -218,11 +228,16 @@ function claimStaleLock(path: string): boolean {
 // Builds this process's owner file in a temporary lock folder next to the
 // lock, then links it to claim, which fails when claim exists. Returns false
 // when another command took that claim first. Where the file system has no
-// hard links, a rename that refuses an existing file takes its place. A lock
-// folder that moved away throws ENOENT.
+// hard links, a rename that refuses an existing file takes its place. A
+// replacing rename never does, because it could replace a rival's claim, so
+// without both the command keeps the lock held and the held message gives
+// the manual step. A lock folder that moved away throws ENOENT, also when
+// macOS reports EINVAL for the link.
 function publishClaim(folder: string, claim: string): boolean {
   const built = buildLock(folder)
   const file = join(built, ownerFile)
+  const moved = () =>
+    Object.assign(new Error('The lock moved.'), { code: 'ENOENT' })
 
   try {
     try {
@@ -233,18 +248,16 @@ function publishClaim(folder: string, claim: string): boolean {
       const code = (error as NodeJS.ErrnoException).code
 
       if (code === 'EEXIST') return false
+      if (!stat(dirname(claim))) throw moved()
       if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EXDEV')
         throw error
     }
 
     try {
-      renameDirectoryNoReplace(file, claim)
-
-      return true
+      return renameNoReplaceOnly(file, claim)
     } catch (error) {
       if (error instanceof DestinationExists) return false
-      if (!stat(dirname(claim)))
-        throw Object.assign(new Error('The lock moved.'), { code: 'ENOENT' })
+      if (!stat(dirname(claim))) throw moved()
 
       throw error
     }
@@ -256,8 +269,18 @@ function publishClaim(folder: string, claim: string): boolean {
 // Deletes the owner and claim files of a lock folder that this process
 // moved aside or built, then the folder. rmdir keeps a folder that still
 // holds anything, such as a claim that another command is about to remove.
+// Another command's cleanup may already have removed the folder once it was
+// empty, as after this command's claim moved out of it.
 function removeOwned(folder: string): void {
-  const names = readdirSync(folder)
+  let names: string[]
+
+  try {
+    names = readdirSync(folder)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+
+    throw error
+  }
 
   for (const name of names)
     if (name === ownerFile || claimName.test(name))

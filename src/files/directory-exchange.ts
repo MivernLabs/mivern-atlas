@@ -59,6 +59,18 @@ export function renameDirectoryNoReplace(first: string, second: string): void {
   throw failure('rename', first, second, outcome)
 }
 
+// A rename that refuses an existing destination of any kind, or false where
+// the platform or file system has none. A replacing rename never takes its
+// place, so a file created at second by another process always survives.
+export function renameNoReplaceOnly(first: string, second: string): boolean {
+  const outcome = nativeRenames()?.noReplace(first, second) ?? 'unsupported'
+
+  if (outcome === 'renamed') return true
+  if (outcome === 'unsupported') return false
+
+  throw failure('rename', first, second, outcome)
+}
+
 // Without an atomic no-replace rename, Atlas checks the destination first. A
 // destination created after the check survives unless it is an empty folder,
 // because rename refuses to replace a file or a folder with content.

@@ -60,7 +60,7 @@ export async function doctorProject(
     if (stat(writeLock))
       diagnostics.push(
         staleLock(writeLock)
-          ? diagnostic('warn', label(context, writeLock), staleLockMessage)
+          ? diagnostic('warn', label(context, writeLock), staleLockMessage())
           : diagnostic('fail', label(context, writeLock), lockMessage(context)),
       )
 
