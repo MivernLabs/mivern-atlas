@@ -13,12 +13,14 @@ const wait = (name: string) => {
 
   while (!fs.existsSync(join(signals, name))) {
     if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${name}`)
+
     Bun.sleepSync(5)
   }
 }
 
 const state = dirname(lock)
 const kill = () => process.kill(process.pid, 'SIGKILL')
+
 // A folder the lock takes shape in or moves to before it reaches its path.
 const lockFolder = (path: string) =>
   path === lock ||
@@ -36,7 +38,11 @@ mock.module('node:fs', () => ({
       ...rest,
     )
 
-    if (mode === 'pause-after-read' && !paused && path === join(lock, 'owner.json')) {
+    if (
+      mode === 'pause-after-read' &&
+      !paused &&
+      path === join(lock, 'owner.json')
+    ) {
       paused = true
       mark('read')
       wait('resume')
@@ -83,7 +89,7 @@ const { takeLock } = await import('../../../src/files/write-lock.ts')
 
 try {
   const held = takeLock(lock, () => new Error('held'))
-  console.log('acquired')
+  process.stdout.write('acquired\n')
 
   if (mode === 'hold') {
     mark('holding')
@@ -92,5 +98,5 @@ try {
 
   held.release()
 } catch (error) {
-  console.log(String(error))
+  process.stdout.write(`${String(error)}\n`)
 }

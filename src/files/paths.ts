@@ -186,17 +186,13 @@ export function displayPath(
 export function shellWord(value: string): string {
   if (/^[\w./@:=+-]+$/.test(value)) return value
 
-  // eslint-disable-next-line no-control-regex
   if (!/[\x00-\x1f\x7f]/.test(value))
     return `'${value.replaceAll("'", "'\\''")}'`
 
-  const escaped = value.replace(
-    // eslint-disable-next-line no-control-regex
-    /[\\'\x00-\x1f\x7f]/g,
-    (char) =>
-      char === '\\' || char === "'"
-        ? `\\${char}`
-        : `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`,
+  const escaped = value.replace(/[\\'\x00-\x1f\x7f]/g, (char) =>
+    char === '\\' || char === "'"
+      ? `\\${char}`
+      : `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`,
   )
 
   return `$'${escaped}'`

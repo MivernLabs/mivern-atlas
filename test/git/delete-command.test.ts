@@ -281,7 +281,10 @@ test('deleteCommand names the work tree from a nested repository', () => {
   commit()
   const nested = join(root, 'project')
   mkdirSync(nested)
-  expect(Bun.spawnSync([git, 'init', '--quiet'], { cwd: nested }).exitCode).toBe(0)
+
+  expect(
+    Bun.spawnSync([git, 'init', '--quiet'], { cwd: nested }).exitCode,
+  ).toBe(0)
 
   const result = deleteCommand(path, {
     root,
