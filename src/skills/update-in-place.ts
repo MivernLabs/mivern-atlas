@@ -95,13 +95,16 @@ export function inPlaceState(
 
   const present = snapshot(destination).slice(1)
 
+  // A file that matches neither version, or an entry of neither, is the
+  // user's change after the interruption. Atlas keeps it and names it.
   for (const found of present) {
     const known = [old.get(found.path), next.get(found.path)]
 
     if (isFile(found)) {
-      if (!known.some((entry) => entry && sameEntry(found, entry))) throw fail()
+      if (!known.some((entry) => entry && sameEntry(found, entry)))
+        throw changedDuringUpdate(entry, found.path, known.some(Boolean))
     } else if (known.every((entry) => entry === undefined || isFile(entry)))
-      throw fail()
+      throw changedDuringUpdate(entry, found.path, known.some(Boolean))
   }
 
   const moved = (entry: Entry) =>
@@ -128,6 +131,28 @@ export function inPlaceState(
     if (missing) throw deletedDuringUpdate(entry, wanted.path)
   }
 
+  // The update deletes the entries the new version drops only after it moved
+  // every new file, in the reverse order of the recorded tree. So while a new
+  // file is still staged, every dropped entry must be there, and after that
+  // the missing ones must be the first ones in that order. Any other missing
+  // entry was deleted after the interruption. A finished update would leave
+  // the deletion, and sync would then restore the locked version with it.
+  const dropping = [...previous!]
+    .reverse()
+    .filter((entry) => entry.path !== '' && !next.has(entry.path))
+
+  // The marker moves after the deletions.
+  const deleting = files
+    .filter((file) => file.path !== marker)
+    .every(moved)
+
+  const gone = dropping.map((entry) => !stat(join(destination, entry.path)))
+  const first = gone.indexOf(false)
+  const done = !deleting ? 0 : first === -1 ? gone.length : first
+  const deleted = gone.findIndex((missing, index) => missing && index >= done)
+
+  if (deleted !== -1) throw deletedDuringUpdate(entry, dropping[deleted]!.path)
+
   // Each new file is in exactly one place. A file in neither is lost, so the
   // update stays for manual recovery.
   for (const file of files) if (moved(file) === staying(file)) throw fail()
@@ -141,6 +166,22 @@ export function inPlaceState(
     .some((entry) => stat(join(destination, entry.path)) !== undefined)
 
   return files.every(moved) && !dropped ? 'done' : 'resume'
+}
+
+function changedDuringUpdate(
+  entry: InPlaceJournal,
+  path: string,
+  known: boolean,
+): Error {
+  const copy = entry.route.destination
+
+  const what = known
+    ? 'changed after an interrupted in-place update'
+    : 'was added after an interrupted in-place update'
+
+  return new Error(
+    `${portablePath(join(copy, path))} ${what} of the skill copy at ${portablePath(copy)}. Atlas keeps it. Move the copy aside to keep it as it is, then rerun the command.`,
+  )
 }
 
 function deletedDuringUpdate(entry: InPlaceJournal, path: string): Error {

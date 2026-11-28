@@ -316,3 +316,87 @@ test('sync resumes the cleanup of an adopted update that moved every file', () =
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
   expect(run(cwd, 'doctor').code).toBe(0)
 })
+
+// An update that drops old.md and adds new.md and zz.md, stopped after it
+// moved SKILL.md. new.md and zz.md are still staged, so the update had not
+// started to delete the old files.
+function stoppedAfterFirstMove(cwd: string) {
+  const { source, folder } = adopted(cwd, {
+    'extra.md': 'Extra.\n',
+    'old.md': 'Old.\n',
+  })
+
+  writeFileSync(join(source, 'SKILL.md'), updated)
+  rmSync(join(source, 'old.md'))
+  writeFileSync(join(source, 'new.md'), 'New.\n')
+  writeFileSync(join(source, 'zz.md'), 'Last.\n')
+
+  interrupt(
+    cwd,
+    `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterMove: () => process.exit(75) })`,
+  )
+
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
+  expect(readFileSync(join(folder, 'old.md'), 'utf8')).toBe('Old.\n')
+  expect(existsSync(join(folder, 'zz.md'))).toBe(false)
+
+  return folder
+}
+
+// Sync would finish the update, then return the copy to the locked version,
+// which brings old.md back.
+test('recovery stops when a file the update drops was deleted before the update deleted any', () => {
+  const cwd = fixture()
+  const folder = stoppedAfterFirstMove(cwd)
+  rmSync(join(folder, 'old.md'))
+
+  for (const args of [['sync', '--dry-run'], ['sync'], add]) {
+    const result = run(cwd, ...args)
+    expect(result.code).toBe(1)
+
+    expect(result.stderr).toContain(
+      `${join(folder, 'old.md')} was deleted after an interrupted in-place update of the skill copy at ${folder}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
+    )
+
+    expect(existsSync(join(folder, 'old.md'))).toBe(false)
+  }
+})
+
+test.each([
+  [
+    'an edited file',
+    'extra.md',
+    'changed after an interrupted in-place update',
+  ],
+  ['an added file', 'notes.md', 'was added after an interrupted in-place update'],
+])(
+  'recovery names %s in a copy after an interrupted in-place update',
+  (_, file, message) => {
+    const cwd = fixture()
+    const folder = stoppedAfterFirstMove(cwd)
+    writeFileSync(join(folder, file), 'Mine.\n')
+
+    for (const args of [['sync', '--dry-run'], ['sync'], add]) {
+      const result = run(cwd, ...args)
+      expect(result.code).toBe(1)
+
+      expect(result.stderr).toContain(
+        `${join(folder, file)} ${message} of the skill copy at ${folder}.`,
+      )
+
+      expect(result.stderr).toContain(
+        'Move the copy aside to keep it as it is, then rerun the command.',
+      )
+
+      expect(readFileSync(join(folder, file), 'utf8')).toBe('Mine.\n')
+    }
+
+    // With the copy moved aside, recovery discards only the staged files.
+    const aside = join(cwd, 'aside')
+    renameSync(folder, aside)
+    const kept = contents(aside)
+    expect(success(cwd, 'sync')).toContain('install:')
+    expect(contents(aside)).toEqual(kept)
+    expect(leftovers(cwd)).toEqual([])
+  },
+)
