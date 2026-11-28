@@ -112,8 +112,11 @@ export function journalRemoval(options: {
 }
 
 // Checks that an interrupted removal left only what its journal describes.
+// The copy's path is not checked here. Before the move, removalStep keeps a
+// copy the user changed. After the move, recovery deletes only the staged
+// files and leaves whatever now sits at that path.
 export function inspectRemoval(entry: RemovalJournal): void {
-  const { transaction, staging, route } = entry
+  const { transaction, staging } = entry
   const tree = transaction.previous
   const backup = join(staging, 'previous')
   const fail = () => removalChanged(entry)
@@ -123,11 +126,9 @@ export function inspectRemoval(entry: RemovalJournal): void {
   // while it is empty.
   if (transaction.identity === undefined) return
 
-  if (!stat(staging)) {
-    if (stat(route.destination)) throw fail()
-
-    return
-  }
+  // Atlas removes the staging folder only after it deleted the staged copy,
+  // or when it withdraws a journal before it moved anything.
+  if (!stat(staging)) return
 
   if (
     !stat(staging)?.isDirectory() ||
@@ -139,15 +140,7 @@ export function inspectRemoval(entry: RemovalJournal): void {
 
   if (children.some((child) => child !== 'previous')) throw fail()
 
-  const moved = children.includes('previous')
-
-  if (moved && (stat(route.destination) || !matchesRemainingTree(backup, tree)))
-    throw fail()
-  if (
-    !moved &&
-    stat(route.destination) &&
-    !matchesTree(route.destination, tree)
-  )
+  if (children.includes('previous') && !matchesRemainingTree(backup, tree))
     throw fail()
 }
 

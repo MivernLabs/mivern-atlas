@@ -57,9 +57,10 @@ const skillsModule = fileURLToPath(
 )
 
 // Runs one skills module call in a child process that exits at a hook, as a
-// crash would. The process leaves both write locks, which a user removes after
-// confirming that no Atlas process runs.
-export function interrupt(cwd: string, call: string) {
+// crash would. The process leaves both write locks in the .atlas folder of
+// state, the project or the home. A user removes them after confirming that
+// no Atlas process runs.
+export function interrupt(cwd: string, call: string, state = cwd) {
   const child = Bun.spawnSync(
     [
       process.execPath,
@@ -73,8 +74,8 @@ export function interrupt(cwd: string, call: string) {
   expect(child.exitCode).toBe(75)
 
   for (const lock of ['.skill-write-lock', '.write-lock']) {
-    expect(existsSync(join(cwd, '.atlas', lock))).toBe(true)
-    rmSync(join(cwd, '.atlas', lock), { recursive: true })
+    expect(existsSync(join(state, '.atlas', lock))).toBe(true)
+    rmSync(join(state, '.atlas', lock), { recursive: true })
   }
 }
 

@@ -118,7 +118,8 @@ export function planInstall(options: {
     // Recovery finishes a journaled removal before this install publishes,
     // unless it keeps the copy. A removal record without a staging identity
     // never moved the copy, and recovery only discards it.
-    const removing = recovery?.removal?.action === 'finish'
+    const removing =
+      recovery?.removal?.action === 'finish' && !recovery.removal.leaves
 
     // An interrupted in-place update that recovery finishes leaves the
     // recorded publication in the copy, which is still mixed on disk.

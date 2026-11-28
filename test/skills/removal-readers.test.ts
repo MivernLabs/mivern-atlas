@@ -4,7 +4,6 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -13,8 +12,15 @@ import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 
-const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
-  skillsSupport
+const {
+  fixture,
+  homeFixture,
+  localSkill,
+  run,
+  interrupt,
+  instructions,
+  selectProjectHosts,
+} = skillsSupport
 
 function success(cwd: string, ...args: string[]) {
   const result = run(cwd, ...args)
@@ -41,14 +47,12 @@ const add = [
   'claude',
 ]
 
+// A removal hook that exits after the given number of deletions.
+const afterDeletions = (count: number) =>
+  `afterRemove: (() => { let n = 0; return () => { if (++n === ${count}) process.exit(75) } })()`
+
 const removeCodex = (hooks: string) =>
   `removeSkill(process.cwd(), "review-check", { scope: "project", hosts: ["codex"] }, { ${hooks} })`
-
-// Makes Claude read the codex folder, as a user who links the two does.
-function linkClaude(cwd: string) {
-  renameSync(join(cwd, '.claude/skills'), join(cwd, 'saved-claude-skills'))
-  symlinkSync(join(cwd, '.agents/skills'), join(cwd, '.claude/skills'), 'dir')
-}
 
 function staging(cwd: string) {
   return readdirSync(join(cwd, '.agents/skills')).filter((name) =>
@@ -56,41 +60,73 @@ function staging(cwd: string) {
   )
 }
 
-// A removal killed after its first deletion leaves the rest of the copy in
-// staging. When Claude now reads the copy's folder, recovery neither deletes
-// the rest nor puts the partial copy where Claude reads.
-test('recovery stops when a remaining host reads the folder of a partly deleted copy', () => {
-  const cwd = fixture()
-  installBoth(cwd)
-  interrupt(cwd, removeCodex('afterRemove: () => process.exit(75)'))
-  const [stage] = staging(cwd)
-  const left = readdirSync(join(cwd, '.agents/skills', stage!, 'previous'))
-  expect(left.length).toBeGreaterThan(0)
-  linkClaude(cwd)
-
-  for (const args of [['sync'], ['skill', 'remove', 'review-check']]) {
-    const result = run(cwd, ...args)
-    expect(result.code).toBe(1)
-
-    expect(result.stderr).toContain(
-      `An interrupted removal deleted part of the skill copy at ${join(cwd, '.agents/skills/review-check')}, and a host that skill review-check is still selected for now reads that folder.`,
+// A removal killed after some deletions leaves the rest of the copy in
+// staging. The user then selects codex again, so a remaining host reads the
+// copy's folder. Recovery deletes only its own staged files, and sync
+// installs a new copy. After three deletions only the empty previous folder
+// is left.
+test.each([1, 3])(
+  'recovery finishes a copy partly deleted after %p deletions when its host is selected again',
+  (count) => {
+    const cwd = fixture()
+    installBoth(cwd)
+    interrupt(cwd, removeCodex(afterDeletions(count)))
+    const [stage] = staging(cwd)
+    expect(existsSync(join(cwd, '.agents/skills', stage!, 'previous'))).toBe(
+      true,
     )
 
-    expect(
-      readdirSync(join(cwd, '.agents/skills', stage!, 'previous')),
-    ).toEqual(left)
-  }
+    selectProjectHosts(cwd, ['claude', 'codex'])
+    const folder = join(cwd, '.agents/skills/review-check')
+    const sync = success(cwd, 'sync')
 
-  // Undoing the link lets recovery finish the removal.
-  rmSync(join(cwd, '.claude/skills'))
-  renameSync(join(cwd, 'saved-claude-skills'), join(cwd, '.claude/skills'))
-  expect(success(cwd, 'sync')).toContain('Finished interrupted removal')
-  expect(staging(cwd)).toEqual([])
-  expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(false)
+    expect(sync).toContain(
+      `Finished interrupted removal of skill copy at ${folder}.`,
+    )
+
+    expect(sync).toContain(`install: ${folder}`)
+    expect(sync).not.toContain('left the rest')
+    expect(staging(cwd)).toEqual([])
+    expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
+    expect(readFileSync(join(folder, 'extra.md'), 'utf8')).toBe('Extra.\n')
+    expect(run(cwd, 'doctor').code).toBe(0)
+  },
+)
+
+// Project scope refuses a linked host folder, so the link is personal. Claude
+// reads the codex folder through it after the kill. Recovery deletes the
+// staged files and puts nothing where Claude reads.
+test('recovery finishes a partly deleted personal copy whose folder a remaining host now reads', () => {
+  const cwd = fixture()
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+  localSkill(cwd)
+  writeFileSync(join(cwd, 'review-check/extra.md'), 'Extra.\n')
+  success(cwd, 'init', ...scope)
+  success(cwd, ...add, ...scope)
+
+  interrupt(
+    cwd,
+    `removeSkill(process.cwd(), "review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["codex"] }, { ${afterDeletions(1)} })`,
+    home,
+  )
+
+  renameSync(join(home, '.claude/skills'), join(home, 'saved-claude-skills'))
+  symlinkSync(join(home, '.agents/skills'), join(home, '.claude/skills'), 'dir')
+  const folder = join(home, '.agents/skills/review-check')
+  const sync = success(cwd, 'sync', ...scope)
+
+  expect(sync).toContain(
+    `Finished interrupted removal of skill copy at ${folder}.`,
+  )
 
   expect(
-    readFileSync(join(cwd, '.claude/skills/review-check/SKILL.md'), 'utf8'),
-  ).toBe(instructions)
+    readdirSync(join(home, '.agents/skills')).filter((name) =>
+      name.startsWith('.atlas-staging-'),
+    ),
+  ).toEqual([])
+
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
 })
 
 test('recovery finishes a partly deleted copy that no remaining host reads', () => {
