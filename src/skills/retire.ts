@@ -136,8 +136,18 @@ export function planRetirement(options: {
     }
   }
 
+  // A link the user put in place of the copy leads to a folder Atlas never
+  // checked. Sync drops the record, so it gives the command that deletes
+  // only the link first.
   if (!obsoleteRouteAvailable(root, scope, route)) {
-    return { ...route, removable: false, skip: 'its recorded route changed' }
+    const linked = stat(route.destination)?.isSymbolicLink() === true
+
+    return {
+      ...route,
+      removable: false,
+      skip: 'its recorded route changed',
+      advice: linked ? deleteAdvice(root, scope, route.destination) : undefined,
+    }
   }
 
   destinations.add(route.requested, route.destination)

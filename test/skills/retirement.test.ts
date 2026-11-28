@@ -235,3 +235,29 @@ test('sync reports and drops a linked obsolete route while preserving its target
   expect(readFileSync(join(linked, 'SKILL.md'), 'utf8')).toBe(instructions)
   expect(run(cwd, 'sync').stdout).not.toContain('its recorded route changed')
 })
+
+// A link the user put in place of a copy leads to a folder Atlas never
+// checked. Sync's retirement leaves it and drops the record, so it prints
+// the command that deletes only the link first.
+test('sync retirement gives the link command for a copy replaced with a link', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  const mine = join(cwd, 'mine')
+  mkdirSync(mine)
+  writeFileSync(join(mine, 'SKILL.md'), `${instructions}Mine.\n`)
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'skill', 'add', './review-check', '--host', 'claude').code).toBe(0)
+  const copy = join(cwd, '.claude/skills/review-check')
+  rmSync(copy, { recursive: true })
+  symlinkSync(mine, copy, 'dir')
+  selectProjectHosts(cwd, ['codex'])
+
+  const sync = run(cwd, 'sync')
+  expect(sync.stderr).toBe('')
+
+  expect(sync.stdout).toContain(
+    `Left recorded skill copy at ${copy} because its recorded route changed.\nTo delete the link, run:\n  rm ${copy}`,
+  )
+
+  expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toContain('Mine.')
+})
