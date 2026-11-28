@@ -48,8 +48,8 @@ export type RemovalStep =
 //
 // Once Atlas moved the copy into its staging folder, the staged files are
 // Atlas's own. Recovery deletes them whatever happened between commands and
-// leaves whatever now sits at the copy's path. It moves a whole staged copy
-// back only when that path is free and a check above keeps the copy.
+// leaves whatever now sits at the copy's path. Only a staged copy that holds
+// the skill's source folder goes back.
 export function removalStep(
   root: PathValue,
   scope: SkillScope,
@@ -70,28 +70,32 @@ export function removalStep(
 
   if (!stat(place)) return { action: 'finish' }
 
-  // Atlas moved the copy away, so a folder at its path now came from the
-  // user, a host change or another Atlas version. Atlas leaves it.
-  if (moved && present) return { action: 'finish', leaves: true }
-
   const user = scope === 'user'
   const home = user ? root : undefined
   const ownership = transaction.ownership!
   const whole = matchesTree(place, transaction.previous)
   const physical = (path: string) => tryPhysicalPath(path) ?? path
 
-  if (moved && !whole) return { action: 'finish' }
-
   const source = sourceFolder(ownership.source, (path) =>
     locateSource(root.written, root, user, path),
   )
 
-  if (source !== undefined && inside(physical(place), physical(source)))
+  // Atlas never deletes the skill's source folder. A staged copy that holds
+  // it goes back to its path, and recovery stops when it cannot.
+  if (source !== undefined && inside(physical(place), physical(source))) {
+    if (moved && !whole) throw removalChanged(entry)
+
     return {
       action: 'keep',
       reason: "it is the skill's source folder",
       unmark: matchingMarker(place, ownership, home, ownership),
     }
+  }
+
+  // Atlas moved the copy away, so a folder at its path now came from the
+  // user, a host change or another Atlas version. Atlas leaves it.
+  if (moved)
+    return present ? { action: 'finish', leaves: true } : { action: 'finish' }
 
   if (reading.has(physical(route.destination)))
     return {
