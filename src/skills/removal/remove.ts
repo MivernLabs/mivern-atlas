@@ -6,29 +6,25 @@ import {
   portablePath,
   fileIdentity,
   planStateIgnore,
-} from '../files/index.ts'
-import { SkillState, type SkillScope } from './state/index.ts'
-import { checkSkillRoute, scopeDirectory } from './routes.ts'
+} from '../../files/index.ts'
+import { SkillState, type SkillScope } from '../state/index.ts'
+import { checkSkillRoute, scopeDirectory } from '../routes.ts'
 import {
   type Recovery,
-  planRecovery,
   recoveryMessage,
   recoverSkills,
-} from './recovery.ts'
-import { removeJournal } from './transactions.ts'
-import { marker } from './resources.ts'
-import { type RemovalJournal, journalRemoval } from './remove-copy.ts'
-import { applyRemoval } from './remove-finish.ts'
-import { removalMessage } from './remove-messages.ts'
-import { withManifestLock } from './install.ts'
-import {
-  type RemoveOptions,
-  type RemovalPlan,
-  type KeptCopy,
-  planRemoval,
-} from './remove-plan.ts'
-import { removalReaders, removalContext } from './remove-candidates.ts'
-import { selectedSources } from './kept-copy.ts'
+  planRecovery,
+} from '../recovery/index.ts'
+import { removeJournal } from '../transactions.ts'
+import { marker } from '../resources.ts'
+import { withManifestLock } from '../install/index.ts'
+import { selectedSources } from '../kept-copy.ts'
+import { type RemovalJournal, journalRemoval } from './copy.ts'
+import { applyRemoval } from './finish.ts'
+import { removalMessage } from './messages.ts'
+import { type RemoveOptions, type RemovalPlan, planRemoval } from './plan.ts'
+import { type KeptCopy } from './copy-plan.ts'
+import { removalReaders, removalContext } from './candidates.ts'
 
 // Tests use these to interrupt a removal after each step.
 export type RemovalHooks = {

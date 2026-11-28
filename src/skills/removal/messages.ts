@@ -1,7 +1,7 @@
-import { portablePath } from '../files/index.ts'
-import { type RemovalStep } from './remove-finish.ts'
-import { type RemovalJournal, emptyFolder } from './remove-copy.ts'
-import { marker } from './resources.ts'
+import { portablePath } from '../../files/index.ts'
+import { marker } from '../resources.ts'
+import { type RemovalStep } from './step.ts'
+import { type RemovalJournal, emptyFolder } from './copy.ts'
 
 // Why recovery drops a journal that a copied project or profile carried.
 export const copiedReason =

@@ -1,6 +1,6 @@
 import { join, dirname } from 'node:path'
-import { type PathValue } from '../files/index.ts'
-import { coverSkillDirs, detectHosts } from '../hosts/index.ts'
+import { type PathValue } from '../../files/index.ts'
+import { coverSkillDirs, detectHosts } from '../../hosts/index.ts'
 import {
   type SkillScope,
   type SkillHost,
@@ -8,13 +8,13 @@ import {
   type InstallPath,
   type SkillState,
   migrateSkillState,
-} from './state/index.ts'
-import { personalManifest } from './sources.ts'
-import { type Readers, selectedReaders } from './readers.ts'
-import { type RemoveOptions } from './remove-plan.ts'
-import { type SkillRoute, decodeRoute, skillRoute } from './routes.ts'
-import { hasLocalEdits } from './ownership.ts'
-import { UnsupportedSkillResource } from './resources.ts'
+} from '../state/index.ts'
+import { personalManifest } from '../sources.ts'
+import { type Readers, selectedReaders } from '../readers.ts'
+import { type SkillRoute, decodeRoute, skillRoute } from '../routes.ts'
+import { hasLocalEdits } from '../ownership.ts'
+import { UnsupportedSkillResource } from '../resources.ts'
+import { type RemoveOptions } from './plan.ts'
 
 // A copy skill remove considers. recorded is the first route that names its
 // destination. machine is this machine's install record for it, the only

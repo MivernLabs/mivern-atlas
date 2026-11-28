@@ -7,19 +7,19 @@ import {
   atlasDirectory,
   stat,
   takeLock,
-} from '../files/index.ts'
-import { type Options } from './load.ts'
+} from '../../files/index.ts'
+import { type Options } from '../load.ts'
+import { scopeDirectory } from '../routes.ts'
+import { SkillState, type SkillScope } from '../state/index.ts'
+import { recoveryMessage, recoverSkills } from '../recovery/index.ts'
+import { obsoleteMessage, removeObsolete } from '../retirement/index.ts'
+import { finishTransactions } from '../transactions.ts'
+import { prepareInstall } from './prepare.ts'
 import {
   type BeforeSkillPublish,
   type PublicationHooks,
   applyInstall,
 } from './publish.ts'
-import { scopeDirectory } from './routes.ts'
-import { SkillState, type SkillScope } from './state/index.ts'
-import { prepareInstall } from './prepare-install.ts'
-import { recoveryMessage, recoverSkills } from './recovery.ts'
-import { obsoleteMessage, removeObsolete } from './retire.ts'
-import { finishTransactions } from './transactions.ts'
 
 export async function installSkill(
   root: string,

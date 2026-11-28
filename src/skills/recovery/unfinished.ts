@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { readdirSync, rmdirSync, rmSync } from 'node:fs'
-import { stat } from '../files/index.ts'
-import { type SkillTransaction } from './transactions.ts'
+import { stat } from '../../files/index.ts'
+import { type SkillTransaction } from '../transactions.ts'
 
 // An install journal records the files it plans to stage with the staging
 // folder's identity. A crash while Atlas writes them leaves part of them,

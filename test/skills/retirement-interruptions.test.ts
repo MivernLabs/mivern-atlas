@@ -22,7 +22,7 @@ const skillsModule = fileURLToPath(
 )
 
 const removalModule = fileURLToPath(
-  new URL('../../src/skills/remove-copy.ts', import.meta.url),
+  new URL('../../src/skills/removal/index.ts', import.meta.url),
 )
 
 const filesModule = fileURLToPath(

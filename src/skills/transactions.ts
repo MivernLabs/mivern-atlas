@@ -18,7 +18,7 @@ import {
 } from './state/index.ts'
 import { type Tree, validTree } from './transaction-tree.ts'
 import { type SkillRoute } from './routes.ts'
-import { type Recovery } from './recovery.ts'
+import { type Recovery } from './recovery/index.ts'
 
 export const stagingPrefix = '.atlas-staging-'
 

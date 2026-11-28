@@ -8,26 +8,26 @@ import {
   fileIdentity,
   createFile,
   replaceFile,
-} from '../files/index.ts'
-import { type SkillScope } from './state/index.ts'
+} from '../../files/index.ts'
+import { type SkillScope } from '../state/index.ts'
 import {
   type SkillRoute,
   checkSkillRoute,
   recordRoute,
   relativePath,
   skillDestination,
-} from './routes.ts'
+} from '../routes.ts'
 import {
   type Journal,
   type SkillTransaction,
   type RemovalOwnership,
   transactionPaths,
-} from './transactions.ts'
+} from '../transactions.ts'
 import {
   snapshot,
   matchesTree,
   matchesRemainingTree,
-} from './transaction-tree.ts'
+} from '../transaction-tree.ts'
 
 // A skill copy removal runs in three steps. Each copy first gets a journal
 // in .atlas/skill-removals with its verified tree, the pin it matched and an

@@ -1,12 +1,16 @@
 import { isAbsolute } from 'node:path'
-import { type PathValue, DestinationPlan, anchorPath } from '../files/index.ts'
-import { detectHosts, allHosts } from '../hosts/index.ts'
-import { loadSkill, type Options } from './load.ts'
+import {
+  type PathValue,
+  DestinationPlan,
+  anchorPath,
+} from '../../files/index.ts'
+import { detectHosts, allHosts } from '../../hosts/index.ts'
+import { loadSkill, type Options } from '../load.ts'
 import {
   type SkillState,
   migrateSkillState,
   installRecords,
-} from './state/index.ts'
+} from '../state/index.ts'
 import {
   personalManifest,
   exactSelection,
@@ -14,12 +18,12 @@ import {
   movedPackSkill,
   locateSource,
   sourceFolder,
-} from './sources.ts'
-import { skillName, digest } from './resources.ts'
-import { planRecovery } from './recovery.ts'
-import { selectedReaders } from './readers.ts'
-import { planInstall, reserveRecoveryTargets } from './install-plan.ts'
-import { selectedSources } from './kept-copy.ts'
+} from '../sources.ts'
+import { skillName, digest } from '../resources.ts'
+import { planRecovery } from '../recovery/index.ts'
+import { selectedReaders } from '../readers.ts'
+import { selectedSources } from '../kept-copy.ts'
+import { planInstall, reserveRecoveryTargets } from './plan.ts'
 
 export async function prepareInstall(
   root: string,

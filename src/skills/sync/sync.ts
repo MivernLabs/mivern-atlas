@@ -1,7 +1,6 @@
-// This file stays above 300 lines because prepareSkillSync is one closure over the state it read, which validate and apply share.
-import { DestinationPlan, stat } from '../files/index.ts'
-import { detectHosts } from '../hosts/index.ts'
-import { loadSkill } from './load.ts'
+import { DestinationPlan, stat } from '../../files/index.ts'
+import { detectHosts } from '../../hosts/index.ts'
+import { loadSkill } from '../load.ts'
 import {
   SkillState,
   lockedPin,
@@ -11,33 +10,31 @@ import {
   type Skill,
   type SkillPin,
   type SkillHost,
-} from './state/index.ts'
+} from '../state/index.ts'
 import {
   scopeDirectory,
   type SkillRoute,
   decodeRoute,
   selectionRoot,
-} from './routes.ts'
+} from '../routes.ts'
 import {
   personalManifest,
   sameSkillSource,
   locateSource,
   sourceFolder,
-} from './sources.ts'
-import { syncHosts } from './sync-hosts.ts'
-import { selectedReaders } from './readers.ts'
-import { digest, skillName } from './resources.ts'
-import { planRecovery, recoveryMessage, recoverSkills } from './recovery.ts'
-import { planInstall, reserveRecoveryTargets } from './install-plan.ts'
+} from '../sources.ts'
+import { syncHosts } from '../sync-hosts.ts'
+import { selectedReaders } from '../readers.ts'
+import { digest, skillName } from '../resources.ts'
+import { recoveryMessage, planRecovery } from '../recovery/index.ts'
+import { planInstall, reserveRecoveryTargets } from '../install/index.ts'
 import {
   publicationCandidate,
   planRetirement,
   obsoleteMessage,
-  removeObsolete,
-} from './retire.ts'
-import { applyInstall } from './publish.ts'
-import { selectedSources } from './kept-copy.ts'
-import { finishTransactions } from './transactions.ts'
+} from '../retirement/index.ts'
+import { selectedSources } from '../kept-copy.ts'
+import { applySkillSync } from './apply.ts'
 
 export async function prepareSkillSync(
   root: string,
@@ -283,79 +280,17 @@ export async function prepareSkillSync(
       prepared: ReturnType<typeof validate>,
       hooks: { afterRemove?: (file: string) => void } = {},
     ) {
-      const recovered = recoverSkills(scope, scopeType, prepared.recoveries)
-
-      const completed = prepared.copies.flatMap(
-        ({ plan, name, skill, sha256, pin, text }) => {
-          ledger.cache(pin, text)
-
-          return applyInstall({
-            root: scope,
-            scope: scopeType,
-            plan,
-            name,
-            skill,
-            sha256,
-          })
-        },
-      )
-
-      const obsolete = prepared.copies.flatMap(({ plan }) =>
-        removeObsolete(scope, scopeType, plan, hooks.afterRemove),
-      )
-
-      obsolete.push(
-        ...removeObsolete(scope, scopeType, {
-          items: [],
-          obsolete: prepared.retiredPublications,
-          sources: prepared.sources,
-        }),
-      )
-
-      const pins = { ...state.pins }
-      const records = { ...state.installs }
-
-      for (const { name, pin, plan } of prepared.copies) {
-        pins[name] = { ...pin, paths: plan.paths }
-        records[name] = plan.paths
-      }
-
-      // A skipped personal selection keeps its install records, and the lock
-      // keeps the routes an older version listed while their copies exist.
-      const next = {
-        selections: state.selections,
-        pins,
-        installs: records,
-        lockRoutes: state.lockRoutes,
-      }
-
-      const changed =
-        raw.legacyRoutes ||
-        JSON.stringify(pins) !== JSON.stringify(raw.pins) ||
-        JSON.stringify(records) !== JSON.stringify(raw.installs)
-
-      if (JSON.stringify(state.selections) !== JSON.stringify(raw.selections))
-        ledger.write(next)
-      else if (changed) ledger.writePins(next)
-
-      finishTransactions(
+      return applySkillSync({
         scope,
-        completed,
-        prepared.recoveries.filter(
-          ({ transaction, adopted }) =>
-            !adopted || Object.hasOwn(state.selections, transaction.name),
-        ),
-      )
-
-      return [
+        scopeType,
+        ledger,
+        raw,
+        state,
+        prepared,
+        hooks,
         migrationMessage,
-        ...skipped.map(({ message }) => message),
-        ...recovered,
-        ...prepared.copies.map(({ plan }) => plan.summary),
-        ...obsolete,
-      ]
-        .filter(Boolean)
-        .join('\n')
+        skipped,
+      })
     },
   }
 }

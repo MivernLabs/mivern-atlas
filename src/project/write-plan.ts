@@ -21,12 +21,8 @@ import {
   readCachedPack,
   type Lockfile,
 } from '../lock/index.ts'
-import {
-  renderGuidance,
-  planGuidance,
-  scopeClaudeBridge,
-} from '../guidance/index.ts'
-import { type ProjectContext, destination, label } from './context.ts'
+import { renderGuidance } from '../guidance/index.ts'
+import { type ProjectContext, destination } from './context.ts'
 import { type ManifestLocation } from './manifest-file.ts'
 import { validateState } from './write-lock.ts'
 import { legacyGuidance } from './legacy-guidance.ts'
@@ -36,10 +32,14 @@ import {
   unsupported,
   hostDestination,
   targets,
-  claudeFiles,
   planCodexConfig,
 } from './host-targets.ts'
-import { readScopeReceipts, scopeTarget, planScopeRemoval } from './scopes.ts'
+import {
+  scopeTarget,
+  planScopeRemoval,
+  readScopeReceipts,
+} from './scopes/index.ts'
+import { planGuidanceWrites } from './plan-guidance-writes.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { publishWrites } from './publish.ts'
 
@@ -109,73 +109,15 @@ export function writePlan(
     scopeTarget(context, folder, resolved.scopes![folder]!.packs, knownScopes),
   )
 
-  for (const target of [
-    ...targets(context, hosts, section),
-    ...scopedTargets,
-  ]) {
-    const destination = hostDestination(context, target.path, target.boundary)
-    destinations.add(target.path, destination)
-    const current = readBytes(destination)
-
-    const value = planGuidance(
-      target,
-      current,
-      context.scope,
-      target.folder === undefined && legacy !== undefined,
-    )
-
-    const route =
-      destination === target.path
-        ? target.file
-        : portablePath(`${target.path} -> ${destination}`)
-
-    if (value !== undefined) {
-      writes.push({
-        path: target.path,
-        destination,
-        file: target.file,
-        current,
-        value,
-        folder: target.folder,
-        boundary: target.boundary,
-      })
-    }
-
-    if (
-      context.scope === 'user' &&
-      (value !== undefined || destination !== target.path)
-    ) {
-      messages.push(
-        value === undefined
-          ? `Current: ${route}`
-          : `${dryRun ? 'Would write' : 'Wrote'} ${route}.`,
-      )
-    }
-  }
-
-  for (const folder of folders) {
-    const directory = join(context.root, folder)
-
-    if (claudeFiles(context, directory).length > 0) continue
-
-    hostDestination(context, join(directory, '.claude', 'CLAUDE.md'))
-    const path = join(directory, 'CLAUDE.md')
-    const destination = hostDestination(context, path)
-    const file = label(context, path)
-    destinations.add(path, destination)
-
-    writes.push({
-      path,
-      destination,
-      file,
-      folder,
-      value: scopeClaudeBridge,
-      current: undefined,
-      bridge: true,
-    })
-
-    messages.push(`${dryRun ? 'Would create' : 'Created'} ${file}.`)
-  }
+  planGuidanceWrites(context, {
+    guidance: [...targets(context, hosts, section), ...scopedTargets],
+    folders,
+    destinations,
+    writes,
+    messages,
+    dryRun,
+    legacy: legacy !== undefined,
+  })
 
   if (removeFolder !== undefined)
     planScopeRemoval(

@@ -1,4 +1,4 @@
-// This file stays above 300 lines because applyInstall is one publication state machine whose steps share its journal.
+// Keep the publication state machine together because rollback and cleanup share its journal and staging identity.
 import {
   renameSync,
   mkdirSync,
@@ -17,29 +17,28 @@ import {
   createFile,
   replaceFile,
   readBytes,
-} from '../files/index.ts'
-import { type SkillScope, type Skill } from './state/index.ts'
-import { type InstallPlan } from './install-plan.ts'
+} from '../../files/index.ts'
+import { type SkillScope, type Skill } from '../state/index.ts'
 import {
   markerText,
   verifiedUnmarked,
   verifiedCopy,
   checkObsolete,
-} from './ownership.ts'
+} from '../ownership.ts'
 import {
   type Journal,
   transactionPaths,
   type SkillTransaction,
   removeJournal,
-} from './transactions.ts'
-import { recordRoute, checkSkillRoute, relativePath } from './routes.ts'
-import { planTarget } from './plan-target.ts'
-import { snapshot, matchesTree } from './transaction-tree.ts'
-import { marker } from './resources.ts'
-import { cleanTransaction } from './recovery.ts'
-import { inspectTransaction } from './inspect-transaction.ts'
-import { emptyFolder } from './remove-copy.ts'
-import { checkInPlace, moveInPlace } from './update-in-place.ts'
+} from '../transactions.ts'
+import { recordRoute, checkSkillRoute, relativePath } from '../routes.ts'
+import { snapshot, matchesTree } from '../transaction-tree.ts'
+import { marker } from '../resources.ts'
+import { cleanTransaction, inspectTransaction } from '../recovery/index.ts'
+import { emptyFolder } from '../removal/index.ts'
+import { planTarget } from './target.ts'
+import { type InstallPlan } from './plan.ts'
+import { checkInPlace, moveInPlace } from './in-place.ts'
 
 export type BeforeSkillPublish = (staged: string, target: string) => void
 

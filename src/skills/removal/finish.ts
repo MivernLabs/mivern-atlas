@@ -1,0 +1,125 @@
+import { join } from 'node:path'
+import { rmdirSync, rmSync } from 'node:fs'
+import {
+  type PathValue,
+  stat,
+  renameDirectoryNoReplace,
+} from '../../files/index.ts'
+import { type SkillScope } from '../state/index.ts'
+import { checkSkillRoute } from '../routes.ts'
+import { checkJournal, removeJournal } from '../transactions.ts'
+import { remainingTree, removeTree } from '../transaction-tree.ts'
+import { matchingMarker } from '../ownership.ts'
+import { type Readers } from '../readers.ts'
+import { marker } from '../resources.ts'
+import { type RemovalStep, removalStep } from './step.ts'
+import {
+  type RemovalJournal,
+  inspectRemoval,
+  removalChanged,
+  emptyFolder,
+} from './copy.ts'
+
+// Finishes a journaled removal from any step it reached, or puts a copy that
+// recovery keeps back in place. planned is the step recovery planned to take.
+// readers gives the folders that hosts still selected for the skill read,
+// which Atlas reads again right before it deletes anything.
+export function applyRemoval(
+  root: PathValue,
+  scope: SkillScope,
+  entry: RemovalJournal,
+  options: {
+    readers: Readers
+    loading?: ReadonlySet<string>
+    planned?: RemovalStep
+    afterRemove?: (file: string) => void
+  },
+): RemovalStep {
+  checkJournal(root, entry)
+  inspectRemoval(entry)
+
+  const { transaction, staging, route } = entry
+  const tree = transaction.previous!
+  const backup = join(staging, 'previous')
+  const reading = options.readers(transaction.name)
+  const step = removalStep(root, scope, entry, reading, options.loading)
+
+  if (options.planned && options.planned.action !== step.action)
+    throw removalChanged(entry)
+
+  // Without a staging identity, Atlas cannot show that it created the folder
+  // at the staging path. rmdir removes only an empty folder, so Atlas removes
+  // it while it is empty and leaves anything else there.
+  if (step.action === 'discard') {
+    if (emptyFolder(staging)) rmdirSync(staging)
+
+    removeJournal(root, entry)
+
+    return step
+  }
+
+  if (step.action === 'disown') {
+    removeJournal(root, entry)
+
+    if (emptyFolder(staging)) rmdirSync(staging)
+
+    return step
+  }
+
+  if (step.action === 'keep') {
+    keepCopy(root, scope, entry, step.unmark)
+
+    return step
+  }
+
+  if (step.action === 'drop') {
+    removeJournal(root, entry)
+
+    return step
+  }
+
+  // A copy that recovery deletes and Atlas has not moved yet goes into the
+  // staging folder first. Once the copy moved, anything at its path stays.
+  if (!step.leaves && !stat(backup) && stat(route.destination)) {
+    checkSkillRoute(root, scope, route)
+    renameDirectoryNoReplace(route.destination, backup)
+  }
+
+  if (stat(backup))
+    removeTree(backup, remainingTree(backup, tree), options.afterRemove)
+
+  if (stat(staging)) rmdirSync(staging)
+
+  removeJournal(root, entry)
+
+  return step
+}
+
+// Moves a kept copy back if needed, then drops the journal before it touches
+// the copy, so an interruption leaves the copy whole with its marker. Atlas
+// removes the marker only while its bytes are still the ones Atlas wrote.
+function keepCopy(
+  root: PathValue,
+  scope: SkillScope,
+  entry: RemovalJournal,
+  unmark: boolean,
+): void {
+  const { staging, route, transaction } = entry
+  const ownership = transaction.ownership!
+  const home = scope === 'user' ? root : undefined
+  const backup = join(staging, 'previous')
+
+  if (stat(backup)) {
+    if (stat(route.destination)) throw removalChanged(entry)
+
+    checkSkillRoute(root, scope, route)
+    renameDirectoryNoReplace(backup, route.destination)
+  }
+
+  removeJournal(root, entry)
+
+  if (stat(staging)) rmdirSync(staging)
+
+  if (unmark && matchingMarker(route.destination, ownership, home, ownership))
+    rmSync(join(route.destination, marker))
+}

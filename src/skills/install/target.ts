@@ -1,17 +1,17 @@
 import { join, basename } from 'node:path'
 import { readFileSync } from 'node:fs'
-import { portablePath, type PathValue, stat } from '../files/index.ts'
-import { errorMessage } from '../errors/index.ts'
-import { type Skill, personalSkillSource } from './state/index.ts'
-import { type InstallItem } from './install-plan.ts'
+import { portablePath, type PathValue, stat } from '../../files/index.ts'
+import { errorMessage } from '../../errors/index.ts'
+import { type Skill, personalSkillSource } from '../state/index.ts'
 import {
   marker,
   digest,
   collectLocal,
   UnsupportedSkillResource,
   HardLinkedResource,
-} from './resources.ts'
-import { localEditsMessage } from './ownership.ts'
+} from '../resources.ts'
+import { localEditsMessage } from '../ownership.ts'
+import { type InstallItem } from './plan.ts'
 
 // What an install does at a skill destination: install where nothing is,
 // adopt an identical folder without a marker, and keep or update a copy whose

@@ -6,30 +6,29 @@ import {
   stat,
   fileIdentity,
   tryPhysicalPath,
-} from '../files/index.ts'
+} from '../../files/index.ts'
 import {
   type SkillRoute,
   skillRoute,
   hostUsesRoute,
   checkSkillRoute,
-} from './routes.ts'
+} from '../routes.ts'
 import {
   type SkillPin,
   type InstallPath,
   type SkillScope,
   type SkillHost,
-} from './state/index.ts'
-import { type CopyPin, checkObsolete } from './ownership.ts'
+} from '../state/index.ts'
+import { type CopyPin, checkObsolete } from '../ownership.ts'
 import {
   deleteAdvice,
   heldSource,
   unprovenCopy,
   unprovenReasons,
-} from './kept-copy.ts'
-import { type Recovery } from './recovery.ts'
-import { type InstallPlan } from './install-plan.ts'
-import { journalRemoval } from './remove-copy.ts'
-import { applyRemoval } from './remove-finish.ts'
+} from '../kept-copy.ts'
+import { type Recovery } from '../recovery/index.ts'
+import { type InstallPlan } from '../install/index.ts'
+import { journalRemoval, applyRemoval } from '../removal/index.ts'
 
 export type ObsoleteCopy = SkillRoute & {
   name: string

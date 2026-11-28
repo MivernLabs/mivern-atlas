@@ -1,41 +1,31 @@
 import { join } from 'node:path'
 import {
-  type SectionInsertion,
   type GuidanceTarget,
   renderGuidance,
   scopeRules,
   removeScopedSection,
   scopeClaudeBridge,
-} from '../guidance/index.ts'
+} from '../../guidance/index.ts'
 import {
-  portablePath,
   stat,
   type DestinationPlan,
   readBytes,
   fileIdentity,
-  readOptional,
-} from '../files/index.ts'
-import { type Selection, validateScopePath } from '../manifest/index.ts'
-import { type ProjectContext, destination, label } from './context.ts'
+} from '../../files/index.ts'
+import { type Selection, validateScopePath } from '../../manifest/index.ts'
+import { type ProjectContext, destination, label } from '../context.ts'
 import {
   readManifest,
   manifestLocation,
   manifestForWrite,
-} from './manifest-file.ts'
-import { withUpgradeLock } from './write-lock.ts'
-import { readLock } from './lockfile.ts'
-import { resolveSelections } from './selection.ts'
-import { writePlan, type FileWrite } from './write-plan.ts'
-import { hostDestination, claudeFiles } from './host-targets.ts'
-import { scopedSection, foreignSection } from './scope-output.ts'
-
-type ScopeReceipt = {
-  identity: string
-  created: boolean
-  insertion?: SectionInsertion
-}
-
-export type ScopeReceipts = Record<string, ScopeReceipt>
+} from '../manifest-file.ts'
+import { withUpgradeLock } from '../write-lock.ts'
+import { readLock } from '../lockfile.ts'
+import { resolveSelections } from '../selection.ts'
+import { writePlan, type FileWrite } from '../write-plan.ts'
+import { hostDestination, claudeFiles } from '../host-targets.ts'
+import { scopedSection, foreignSection } from './output.ts'
+import { type ScopeReceipts } from './receipts.ts'
 
 export function scopeDirectory(
   context: ProjectContext,
@@ -279,42 +269,4 @@ export function planScopeRemoval(
 
   if (scopeRules(context.root, folder, knownScopes).length)
     messages.push(`Kept authored rules in ${rules}.`)
-}
-
-export function readScopeReceipts(path?: string): ScopeReceipts {
-  if (path === undefined) return Object.create(null)
-
-  const raw = readOptional(path)
-  const parsed = raw === undefined ? {} : JSON.parse(raw)
-
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-    throw new Error(`Invalid scope ownership records in ${portablePath(path)}.`)
-
-  for (const receipt of Object.values(parsed) as ScopeReceipt[]) {
-    if (
-      !receipt ||
-      !/^[a-f0-9]{64}$/.test(receipt.identity) ||
-      typeof receipt.created !== 'boolean'
-    ) {
-      throw new Error(
-        `Invalid scope ownership record in ${portablePath(path)}.`,
-      )
-    }
-
-    const { insertion } = receipt
-
-    if (
-      insertion !== undefined &&
-      (!insertion ||
-        !/^[a-f0-9]{64}$/.test(insertion.prefix) ||
-        !/^(?:\r?\n){0,2}$/.test(insertion.gap) ||
-        !/^(?:\r?\n)$/.test(insertion.newline))
-    ) {
-      throw new Error(
-        `Invalid scope insertion record in ${portablePath(path)}.`,
-      )
-    }
-  }
-
-  return Object.assign(Object.create(null), parsed)
 }

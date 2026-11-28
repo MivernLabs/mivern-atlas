@@ -1,56 +1,46 @@
-// This file stays above 300 lines until the split right after this change moves the copy decisions out.
-import { join, dirname } from 'node:path'
+import { join } from 'node:path'
 import {
   type PathValue,
   portablePath,
   stat,
   tryPhysicalPath,
   fileIdentity,
-} from '../files/index.ts'
-import { hosts as registry, skillDirs, coverSkillDirs } from '../hosts/index.ts'
+} from '../../files/index.ts'
+import {
+  hosts as registry,
+  skillDirs,
+  coverSkillDirs,
+} from '../../hosts/index.ts'
 import {
   type SkillState,
   type SkillScope,
   type SkillHost,
-  type InstallPath,
-  matchingPin,
+  type SkillPin,
+  type SkillSelection,
+  type migrateSkillState,
   installRecords,
-} from './state/index.ts'
-import { selectionRoot } from './routes.ts'
-import { sourceFolder, locateSource } from './sources.ts'
-import { syncHosts } from './sync-hosts.ts'
-import { copyPin } from './retire.ts'
+} from '../state/index.ts'
+import { selectionRoot } from '../routes.ts'
+import { sourceFolder, locateSource } from '../sources.ts'
+import { copyPin } from '../retirement/index.ts'
 import {
   type CopyPin,
   checkObsolete,
   matchingMarker,
   localEditsMessage,
   atlasMarker,
-} from './ownership.ts'
+} from '../ownership.ts'
 import {
   deleteAdvice,
   heldSource,
   selectedSources,
   unprovenCopy,
   unprovenReasons,
-} from './kept-copy.ts'
-import { hostLocations } from './readers.ts'
-import { marker } from './resources.ts'
-import { type RemovalOwnership } from './transactions.ts'
-import {
-  type Copy,
-  copyCandidates,
-  remainingHosts,
-  editedCopy,
-  removalContext,
-} from './remove-candidates.ts'
-
-export type RemoveOptions = {
-  scope: SkillScope
-  home?: string
-  hosts?: SkillHost[]
-  dryRun?: boolean
-}
+} from '../kept-copy.ts'
+import { hostLocations } from '../readers.ts'
+import { marker } from '../resources.ts'
+import { type RemovalOwnership } from '../transactions.ts'
+import { type Copy, copyCandidates, editedCopy } from './candidates.ts'
 
 // A copy that removal keeps. unmark says that removal also deletes the
 // ownership file, whose bytes are the ones Atlas writes. editedMarker says
@@ -64,89 +54,52 @@ export type KeptCopy = {
   advice?: string
 }
 
-export type RemovalPlan = Extract<
-  ReturnType<typeof planRemoval>,
-  { kind: 'plan' }
->
-
-// Decides which copies of a skill to delete and the skill state afterwards.
-// It deletes a copy only when this machine's install record shows that Atlas
-// created that folder there, the folder's identity is still the recorded
-// one, its ownership file and files match the pin, no remaining host reads
-// it and it holds no source folder of a selected skill. It keeps every
-// other copy,
-// says why and gives the command that deletes it by hand. It refuses a copy
-// Atlas created that has local edits.
-export function planRemoval(
-  root: string,
-  scope: PathValue,
-  ledger: SkillState,
-  name: string,
-  options: RemoveOptions,
-) {
-  const user = options.scope === 'user'
-
-  const { raw, state, active, profile } = removalContext(
-    scope,
-    ledger,
+export function planCopyRemoval(options: {
+  root: string
+  scope: PathValue
+  scopeType: SkillScope
+  name: string
+  raw: ReturnType<SkillState['read']>
+  state: ReturnType<typeof migrateSkillState>
+  selection: SkillSelection | undefined
+  pin: SkillPin | undefined
+  recordedPin: SkillPin | undefined
+  current: SkillHost[]
+  remaining: SkillHost[] | undefined
+  removed: SkillHost[] | undefined
+}): {
+  copies: Copy[]
+  kept: KeptCopy[]
+  owned: (copy: Copy) => boolean
+  markerOwned: (copy: Copy) => boolean
+  ownership: (copy: Copy) => RemovalOwnership
+  others: ReadonlySet<string>
+} {
+  const {
     root,
-    options,
-  )
-
-  const selection = Object.hasOwn(state.selections, name)
-    ? state.selections[name]
-    : undefined
-
-  const recordedPin = Object.hasOwn(state.pins, name)
-    ? state.pins[name]
-    : undefined
-
-  // A rerun after sync finished an interrupted removal finds nothing left.
-  if (!selection && !recordedPin) return { kind: 'absent' as const }
-
-  // Without a lock entry for this selection, nothing proves which copies
-  // Atlas published, so removal keeps them all.
-  const pin = selection ? matchingPin(state, name, selection) : recordedPin
-
-  if (!pin && options.hosts)
-    throw new Error(
-      `Skill "${name}" has a missing or stale lock entry. Run atlas skill remove ${name} without --host to remove its selection and lock entry.`,
-    )
-
-  const current = selection
-    ? syncHosts({
-        name,
-        selection,
-        installs: installRecords(state, name),
-        active,
-        profile,
-      }).hosts
-    : []
-
-  const { remaining, removed, absent } = remainingHosts(
+    scope,
+    scopeType,
     name,
+    raw,
+    state,
     selection,
+    pin,
+    recordedPin,
     current,
-    options.hosts,
-  )
+    remaining,
+    removed,
+  } = options
 
-  if (removed !== undefined && removed.length === 0)
-    return { kind: 'unselected' as const, absent, hosts: remaining ?? [] }
+  const user = scopeType === 'user'
 
   const location = (path: string) => tryPhysicalPath(path) ?? path
 
-  const dirsOf = (ids: readonly SkillHost[] | undefined) =>
-    registry
-      .filter(({ id }) => ids?.includes(id))
-      .flatMap((host) => skillDirs(host, options.scope))
-
-  const keptDirs = new Set(dirsOf(remaining))
-  const keptLocations = hostLocations(scope, options.scope, name, remaining)
-  const removedLocations = hostLocations(scope, options.scope, name, removed)
+  const keptLocations = hostLocations(scope, scopeType, name, remaining)
+  const removedLocations = hostLocations(scope, scopeType, name, removed)
 
   const candidates = copyCandidates({
     scope,
-    scopeType: options.scope,
+    scopeType,
     name,
     paths: recordedPin?.paths ?? [],
     installs: installRecords(state, name) ?? [],
@@ -223,7 +176,7 @@ export function planRemoval(
       editedMarker:
         !unmark && stat(join(copy.destination, marker)) !== undefined,
       advice: advise
-        ? deleteAdvice(scope, options.scope, copy.destination)
+        ? deleteAdvice(scope, scopeType, copy.destination)
         : undefined,
     }
   }
@@ -232,7 +185,7 @@ export function planRemoval(
   // another one gets its copy there on the next sync, which then retires
   // this one. OpenCode reads .claude/skills and .agents/skills, for example,
   // and takes .agents/skills once Claude goes.
-  const covering = coverSkillDirs(remaining ?? [], options.scope)
+  const covering = coverSkillDirs(remaining ?? [], scopeType)
 
   const readerReason = (copy: Copy, place: string) => {
     if (covering.includes(copy.dir)) return 'other selected hosts read it'
@@ -240,11 +193,11 @@ export function planRemoval(
     const readers = registry.filter(
       ({ id }) =>
         remaining?.includes(id) &&
-        hostLocations(scope, options.scope, name, [id]).has(place),
+        hostLocations(scope, scopeType, name, [id]).has(place),
     )
 
     const target = covering.find((dir) =>
-      readers.some((host) => skillDirs(host, options.scope).includes(dir)),
+      readers.some((host) => skillDirs(host, scopeType).includes(dir)),
     )
 
     const moved = target && join(scope.written, target, name)
@@ -310,46 +263,7 @@ export function planRemoval(
     kept.push(keep(copy, unverified, { verified: false }))
   }
 
-  const selections = { ...state.selections }
-  const pins = { ...state.pins }
-  const installs = { ...state.installs }
-  const lockRoutes = { ...state.lockRoutes }
-
-  if (remaining === undefined) {
-    for (const map of [selections, pins, installs, lockRoutes]) delete map[name]
-  } else {
-    const keptRoute = ({ requested }: InstallPath) =>
-      keptDirs.has(dirname(requested))
-
-    selections[name] = {
-      ...selection!,
-      hosts: [...remaining].sort(),
-      ...(user ? { fixedHosts: true as const } : {}),
-    }
-
-    pins[name] = { ...pin!, paths: pin!.paths?.filter(keptRoute) }
-
-    for (const map of [installs, lockRoutes])
-      if (Object.hasOwn(map, name)) map[name] = map[name]!.filter(keptRoute)
-  }
-
-  const summary =
-    remaining === undefined
-      ? `Removed skill ${name} from its selection and lock.`
-      : `Removed ${removed!.join(', ')} from skill ${name}. It stays selected for ${remaining.join(', ')}.`
-
-  return {
-    kind: 'plan' as const,
-    state: { selections, pins, installs, lockRoutes },
-    copies,
-    kept,
-    absent,
-    summary,
-    owned,
-    markerOwned,
-    ownership,
-    others,
-  }
+  return { copies, kept, owned, markerOwned, ownership, others }
 }
 
 const unverified = 'Atlas could not verify its ownership'

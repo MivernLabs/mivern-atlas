@@ -180,3 +180,26 @@ export async function getJson(
     )
   }
 }
+
+export function encode(segments: string[]): string {
+  return segments.map(encodeURIComponent).join('/')
+}
+
+export function unexpected(context: string): Error {
+  return new Error(
+    `Could not ${context}. GitHub returned an unexpected response.`,
+  )
+}
+
+export async function repositoryMissing(
+  fetcher: Fetch,
+  target: Target,
+): Promise<Error | undefined> {
+  const context = `check ${target.label}`
+
+  return (await getJson(fetcher, target, '', context)) === undefined
+    ? new Error(
+        `Cannot find GitHub repository ${target.label}.${privateHint(target)}`,
+      )
+    : undefined
+}

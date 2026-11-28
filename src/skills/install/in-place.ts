@@ -6,10 +6,10 @@ import {
   stat,
   fileIdentity,
   replaceFile,
-} from '../files/index.ts'
-import { type Tree, snapshot, matchesTree } from './transaction-tree.ts'
-import { marker } from './resources.ts'
-import { type Journal } from './transactions.ts'
+} from '../../files/index.ts'
+import { type Tree, snapshot, matchesTree } from '../transaction-tree.ts'
+import { marker } from '../resources.ts'
+import { type Journal } from '../transactions.ts'
 
 // An update of a copy Atlas adopted keeps the user's folder. Atlas stages
 // the new files, records the staged tree and the folder's tree, then moves

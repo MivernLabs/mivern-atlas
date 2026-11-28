@@ -1,18 +1,23 @@
 import { join } from 'node:path'
 import { readdirSync } from 'node:fs'
-import { portablePath, stat, fileIdentity, readBytes } from '../files/index.ts'
+import {
+  portablePath,
+  stat,
+  fileIdentity,
+  readBytes,
+} from '../../files/index.ts'
 import {
   type Tree,
   matchesTree,
   matchesRemainingTree,
   snapshot,
-} from './transaction-tree.ts'
-import { marker } from './resources.ts'
-import { markerText, verifiedCopy } from './ownership.ts'
+} from '../transaction-tree.ts'
+import { marker } from '../resources.ts'
+import { markerText, verifiedCopy } from '../ownership.ts'
+import { inspectRemoval, copiedStaging } from '../removal/index.ts'
+import { inPlaceState } from '../install/index.ts'
 import { type Recovery } from './recovery.ts'
-import { inspectRemoval, copiedStaging } from './remove-copy.ts'
-import { inPlaceState } from './update-in-place.ts'
-import { unfinishedStaging } from './unfinished-staging.ts'
+import { unfinishedStaging } from './unfinished.ts'
 
 // Checks that a recorded transaction left only what its journal describes,
 // and reports what recovery must still do. Throws for anything unexpected so

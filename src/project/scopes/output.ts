@@ -6,10 +6,13 @@ import {
   isUnresolvable,
   tryPhysicalPath,
   fileIdentity,
-} from '../files/index.ts'
-import { type GitSearch, runGit } from '../git/index.ts'
-import { validateScopePath, reservedScopeFolders } from '../manifest/index.ts'
-import { type ProjectContext, label } from './context.ts'
+} from '../../files/index.ts'
+import { type GitSearch, runGit } from '../../git/index.ts'
+import {
+  validateScopePath,
+  reservedScopeFolders,
+} from '../../manifest/index.ts'
+import { type ProjectContext, label } from '../context.ts'
 
 // The opening of a section Atlas rendered for a scope folder.
 const scopedPreamble =
