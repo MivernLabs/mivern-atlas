@@ -138,6 +138,49 @@ test.each([
   ).toEqual([])
 })
 
+// A lock folder that another command removes while this one links its claim
+// counts as free, also when macOS reports EINVAL for it. A claim folder that
+// another command's cleanup removes once the claim left it does not undo the
+// claim.
+test.each([
+  ['the lock folder vanishes while it links its claim', 'einval-claim'],
+  ['its claim folder is removed by another command', 'claim-folder-removed'],
+])('a command takes a stale lock when %s', async (_, mode) => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+  staleLock(lock)
+
+  expect(await output(start(mode, lock, signals))).toBe('acquired')
+  expect(readdirSync(folder)).toEqual(['signals'])
+})
+
+// Without hard links and without an atomic no-replace rename, a claim could
+// replace a rival's claim. The command keeps the lock held instead, and the
+// held message gives the manual step.
+test('a command without hard links or no-replace renames leaves a stale lock held', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+  staleLock(lock)
+  const owner = readFileSync(join(lock, 'owner.json'))
+
+  expect(await output(start('no-renames', lock, signals))).toBe('Error: held')
+  expect(readFileSync(join(lock, 'owner.json'))).toEqual(owner)
+  expect(readdirSync(lock).filter((name) => name !== 'claim-1.json')).toEqual([
+    'owner.json',
+  ])
+
+  if (existsSync(join(lock, 'claim-1.json')))
+    expect(JSON.parse(readFileSync(join(lock, 'claim-1.json'), 'utf8')).host).toBe(
+      'rival',
+    )
+
+  expect(readdirSync(folder).sort()).toEqual(['.write-lock', 'signals'])
+})
+
 const lockLeftovers = (cwd: string) =>
   readdirSync(join(cwd, '.atlas')).filter((name) =>
     name.startsWith('.atlas-write-'),
@@ -207,9 +250,13 @@ test.each([
 
     expect(results).toHaveLength(6)
 
+    // A file error, such as ENOENT or EINVAL from a lock folder that moved
+    // away, shows up as another outcome.
     for (const counts of results)
-      for (const key of Object.keys(counts))
+      for (const key of Object.keys(counts)) {
+        expect(key).not.toMatch(/ENOENT|EINVAL/)
         expect(['acquired', 'held']).toContain(key)
+      }
 
     expect(results.some((counts) => (counts.acquired ?? 0) > 0)).toBe(true)
 

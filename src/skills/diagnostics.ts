@@ -79,7 +79,7 @@ export function skillDiagnostics(
             ok: true,
             level: 'warn',
             file: label(ledger.writeLock),
-            message: staleLockMessage,
+            message: staleLockMessage(),
           }
         : {
             ok: false,

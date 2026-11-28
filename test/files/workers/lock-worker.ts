@@ -26,8 +26,39 @@ const lockFolder = (path: string) =>
   path === lock ||
   (dirname(path) === state && basename(path).startsWith('.atlas-write-lock-'))
 
-const { readFileSync, renameSync, mkdirSync, rmSync, writeFileSync, linkSync } =
-  fs
+const {
+  readFileSync,
+  readdirSync,
+  renameSync,
+  mkdirSync,
+  rmSync,
+  rmdirSync,
+  writeFileSync,
+  linkSync,
+  lstatSync,
+} = fs
+
+const claimPath = (path: string) =>
+  dirname(path) === lock && basename(path).startsWith('claim-')
+
+// no-links and no-renames run on a file system without hard links, and
+// no-renames also without an atomic no-replace rename.
+const linkless = mode === 'no-renames' || mode === 'claim-folder-removed'
+
+if (mode === 'no-renames')
+  mock.module('../../../src/files/native-rename.ts', () => ({
+    bindNativeRenames: () => undefined,
+  }))
+
+// A rival command's claim, which no-renames publishes at the moment its own
+// check finds the claim path free.
+const rival = JSON.stringify({
+  pid: process.ppid,
+  host: 'rival',
+  started: new Date().toISOString(),
+})
+
+let rivalWritten = false
 
 let paused = false
 let owners = 0
@@ -95,8 +126,49 @@ mock.module('node:fs', () => ({
 
     ;(writeFileSync as (...args: unknown[]) => unknown)(path, ...rest)
   },
+  readdirSync(path: string, ...rest: unknown[]) {
+    // Another command's cleanup removes a claim folder as soon as the claim
+    // left it empty.
+    if (
+      mode === 'claim-folder-removed' &&
+      lockFolder(path) &&
+      path !== lock &&
+      readdirSync(path).length === 0
+    )
+      rmdirSync(path)
+
+    return (readdirSync as (...args: unknown[]) => unknown)(path, ...rest)
+  },
+  lstatSync(path: string, ...rest: unknown[]) {
+    const result = (lstatSync as (...args: unknown[]) => unknown)(
+      path,
+      ...rest,
+    )
+
+    if (mode === 'no-renames' && claimPath(path) && !result && !rivalWritten) {
+      rivalWritten = true
+      writeFileSync(path, rival, { flag: 'wx' })
+    }
+
+    return result
+  },
   // A claim reaches its path through a link.
   linkSync(from: string, to: string) {
+    if (linkless)
+      throw Object.assign(new Error('ENOTSUP: hard links'), {
+        code: 'ENOTSUP',
+      })
+
+    // macOS reports EINVAL from link when another command removes the lock
+    // folder at that moment.
+    if (mode === 'einval-claim' && claimPath(to)) {
+      rmSync(lock, { recursive: true })
+
+      throw Object.assign(new Error('EINVAL: invalid argument, link'), {
+        code: 'EINVAL',
+      })
+    }
+
     linkSync(from, to)
 
     if (mode === 'kill-after-claim' && basename(to).startsWith('claim-')) kill()
