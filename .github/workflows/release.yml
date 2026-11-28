@@ -222,7 +222,7 @@ jobs:
           source scripts/release/github-release.sh
           release=$(find_release)
           if [[ -z "$release" ]]; then
-            echo "No release exists for $TAG. See Manual recovery in docs/releasing.md." >&2
+            echo "No release exists for $TAG. See Manual recovery in contributing/releasing.md." >&2
             exit 1
           fi
           draft=$(jq -r .draft <<< "$release")

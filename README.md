@@ -2,8 +2,8 @@
 
 Atlas manages versioned agent guidance and skills for projects and personal profiles. Select packs, author local rules in `.atlas/rules/`, and sync the managed section of `AGENTS.md` or your hosts' global instruction files.
 
-See the [package manager roadmap](docs/roadmap.md) for declarative pack sources, user and project skill installation, distribution, and agent tooling.
-The [design handbook](docs/design/README.md) carries the reviewed decisions and examples from Mivern Playbook.
+See the [package manager roadmap](contributing/roadmap.md) for declarative pack sources, user and project skill installation, distribution, and agent tooling.
+The [design handbook](contributing/design/README.md) carries the reviewed decisions and examples from Mivern Playbook.
 
 ## Install Atlas
 
@@ -53,7 +53,7 @@ atlas doctor
 | `doctor [--json]` | Checks pins, guidance drift, Claude bridges, guidance size budgets, overlapping pack selections, and skill duplicates. Warnings keep exit status 0. |
 | `hosts [--scope project\|user] [--json] [--home <dir>]` | Lists all hosts, their detection status, instruction paths, and chosen skill directories, with notes and documentation. |
 
-Commit root `atlas.json`, `atlas.lock.json`, `AGENTS.md`, the Claude bridge, and authored files under `.atlas/rules/`. Atlas renders rules in filename order, then packs in manifest order. It checks the managed section's checksum before replacing it and preserves the surrounding text. See the [catalog](docs/design/catalog.md) and [guidance authoring guide](docs/guidance.md).
+Commit root `atlas.json`, `atlas.lock.json`, `AGENTS.md`, the Claude bridge, and authored files under `.atlas/rules/`. Atlas renders rules in filename order, then packs in manifest order. It checks the managed section's checksum before replacing it and preserves the surrounding text. See the [catalog](contributing/design/catalog.md) and [guidance authoring guide](contributing/pack-maintenance.md).
 
 Projects with a legacy `.atlas/atlas.json` can move it to root `atlas.json` and run `atlas sync`. Sync migrates a verified `.atlas/AGENTS.md` into the root file. Delete the old Markdown link from your authored guidance. For an existing Claude file, add `@AGENTS.md` in root `CLAUDE.md` or `@../AGENTS.md` in `.claude/CLAUDE.md`. [Claude Code import guidance](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
 
@@ -98,7 +98,7 @@ atlas sync --scope user --dry-run
 atlas doctor --scope user
 ```
 
-`init`, `add`, `remove`, `sync`, `update`, and `doctor` accept `--scope user` and optional `--home <dir>`. A new personal profile starts with no packs. The personal manifest, lock, rules and cache live under `~/.atlas/` or the supplied home. Add a `"hosts": ["codex", "claude"]` field to `~/.atlas/atlas.json` to pin the targets. With the field omitted, Atlas detects targets from executable names on PATH and host directories in the selected home each time it renders guidance. Use `atlas hosts --scope user --json` to inspect detection and the default skill covering set. See the [host matrix](docs/design/hosts.md) for global instruction paths, Gemini CLI setup, and host limitations.
+`init`, `add`, `remove`, `sync`, `update`, and `doctor` accept `--scope user` and optional `--home <dir>`. A new personal profile starts with no packs. The personal manifest, lock, rules and cache live under `~/.atlas/` or the supplied home. Add a `"hosts": ["codex", "claude"]` field to `~/.atlas/atlas.json` to pin the targets. With the field omitted, Atlas detects targets from executable names on PATH and host directories in the selected home each time it renders guidance. Use `atlas hosts --scope user --json` to inspect detection and the default skill covering set. See the [host matrix](contributing/design/hosts.md) for global instruction paths, Gemini CLI setup, and host limitations.
 
 ### Clone a personal profile
 

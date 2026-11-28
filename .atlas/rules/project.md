@@ -1,6 +1,6 @@
 # Mivern Atlas project guidance
 
-Atlas manages agent guidance for projects. Read [the README](README.md) for the command contracts and [the authoring guide](docs/guidance.md) before editing a pack.
+Atlas manages agent guidance for projects. Read [the README](README.md) for the command contracts and [the authoring guide](contributing/pack-maintenance.md) before editing a pack.
 
 - Use TypeScript and Bun. Keep the CLI entrypoint responsible for arguments and reporting. Keep pack selection, rendering and project file ownership separate.
 - Apply the [Node.js CLI Best Practices skill](https://github.com/lirantal/nodejs-cli-apps-best-practices/tree/6a3735f18eca55a0712aef9d3d6017b6b8346f7f/skills/nodejs-cli-best-practices) to CLI work through Bun. Prefer built-in argument parsing, contextual help, actionable errors and structured output for diagnostic commands.

@@ -47,7 +47,7 @@ check_unlisted_assets() {
   ' <<< "$assets")
 
   if [[ -n "$unlisted" ]]; then
-    echo "The release for $TAG contains unlisted asset $unlisted. See Manual recovery in docs/releasing.md." >&2
+    echo "The release for $TAG contains unlisted asset $unlisted. See Manual recovery in contributing/releasing.md." >&2
     exit 1
   fi
 }
@@ -102,7 +102,7 @@ manifest_hash=$(sha256sum "$prepared/$manifest" | awk '{print $1}')
 if ! matches_prepared "$manifest" "$metadata" "$manifest_hash"; then
   # The uploaded manifest fixes the release bytes once other assets exist.
   if jq -e --arg name "$manifest" 'any(.[][]; .name != $name)' <<< "$assets" > /dev/null; then
-    echo "The release for $TAG has other assets and its $manifest does not match. See Manual recovery in docs/releasing.md." >&2
+    echo "The release for $TAG has other assets and its $manifest does not match. See Manual recovery in contributing/releasing.md." >&2
     exit 1
   fi
 

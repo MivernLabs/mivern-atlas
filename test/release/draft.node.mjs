@@ -219,7 +219,7 @@ test('stops for manual recovery when the manifest differs and other assets exist
 
   runDraft(
     root,
-    /other assets and its RELEASE_ASSET_SHA256SUMS does not match.*Manual recovery in docs\/releasing\.md/,
+    /other assets and its RELEASE_ASSET_SHA256SUMS does not match.*Manual recovery in contributing\/releasing\.md/,
   )
 })
 
@@ -240,7 +240,7 @@ test('leaves a complete draft intact when the rebuilt bytes differ', (t) => {
 
   runDraft(
     root,
-    /RELEASE_ASSET_SHA256SUMS does not match.*Manual recovery in docs\/releasing\.md/,
+    /RELEASE_ASSET_SHA256SUMS does not match.*Manual recovery in contributing\/releasing\.md/,
   )
 
   assert.equal(readFileSync(join(root, 'remote', 'binary'), 'utf8'), 'abc')
@@ -260,7 +260,7 @@ test('names an unlisted draft asset and stops for manual recovery', (t) => {
 
   runDraft(
     root,
-    /unlisted asset extra\.tgz.*Manual recovery in docs\/releasing\.md/,
+    /unlisted asset extra\.tgz.*Manual recovery in contributing\/releasing\.md/,
   )
 })
 

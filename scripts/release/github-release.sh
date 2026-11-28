@@ -7,7 +7,7 @@ find_release() {
     jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag) | {id, draft, upload_url}]') || return 1
 
   if [[ $(jq length <<< "$releases") -gt 1 ]]; then
-    echo "Multiple releases exist for $TAG. See Manual recovery in docs/releasing.md." >&2
+    echo "Multiple releases exist for $TAG. See Manual recovery in contributing/releasing.md." >&2
     return 1
   fi
 
