@@ -176,3 +176,80 @@ test.skipIf(!git).each(modes)(
     expect(report.code).toBe(0)
   },
 )
+
+// Git leaves out ignored folders, which the walk enters. A leftover only the
+// walk reports shows that git mode lists files with git.
+test.skipIf(!git)(
+  'doctor with git skips a leftover in an ignored folder that the walk reports',
+  () => {
+    const cwd = project('git')
+    leftover(cwd)
+    put(cwd, '.gitignore', 'web/\n')
+    const message = 'Managed guidance remains for scope "web"'
+    expect(doctor(cwd, 'git').stdout).not.toContain(message)
+    expect(doctor(cwd, 'walk').stdout).toContain(message)
+  },
+)
+
+test.skipIf(!git || !posix)(
+  'doctor never runs the fsmonitor program a repository configures',
+  () => {
+    const cwd = project('git')
+    leftover(cwd)
+    const bin = fixture()
+    const ran = join(bin, 'ran')
+    fakeGit(bin, `: > "${ran}"`)
+
+    expect(
+      Bun.spawnSync([git!, 'config', 'core.fsmonitor', join(bin, 'git')], {
+        cwd,
+      }).exitCode,
+    ).toBe(0)
+
+    const report = doctor(cwd, 'git')
+    expect(existsSync(ran)).toBe(false)
+    expect(report.stdout).toContain('Managed guidance remains for scope "web"')
+  },
+)
+
+// Whether this disk finds a file under a name in another case.
+function caseInsensitiveDisk() {
+  const folder = fixture()
+  writeFileSync(join(folder, 'probe'), '')
+
+  return existsSync(join(folder, 'PROBE'))
+}
+
+// On a case-insensitive disk the index can spell a folder in another case
+// than the disk. Doctor matches the two and reports the disk's spelling.
+test.skipIf(!git || !caseInsensitiveDisk())(
+  'doctor with git finds a leftover that the index spells in another case',
+  () => {
+    const cwd = project('git')
+    leftover(cwd)
+
+    const gitIn = (...args: string[]) => {
+      const result = Bun.spawnSync([git!, ...args], { cwd })
+      expect(result.exitCode).toBe(0)
+
+      return result.stdout.toString().trim()
+    }
+
+    const blob = gitIn('hash-object', '-w', 'web/AGENTS.md')
+
+    gitIn(
+      'update-index',
+      '--add',
+      '--cacheinfo',
+      `100644,${blob},Web/AGENTS.md`,
+    )
+
+    expect(
+      gitIn('ls-files', '-co', '--exclude-standard', '--', '*AGENTS.md'),
+    ).toBe('AGENTS.md\nWeb/AGENTS.md')
+
+    expect(doctor(cwd, 'git').stdout).toContain(
+      'FAIL web/AGENTS.md: Managed guidance remains for scope "web"',
+    )
+  },
+)

@@ -1,13 +1,13 @@
-import { join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { type Dirent, readdirSync, readFileSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
 import {
   portablePath,
   stat,
   isUnresolvable,
-  inside,
   tryPhysicalPath,
+  fileIdentity,
 } from '../files/index.ts'
+import { type GitSearch, runGit } from '../git/index.ts'
 import { validateScopePath, reservedScopeFolders } from '../manifest/index.ts'
 import { type ProjectContext, label } from './context.ts'
 
@@ -50,10 +50,6 @@ export function scopedSection(
   return rendered?.[2] === folder ? label(context, path) : undefined
 }
 
-// How doctor runs git: the PATH it resolves git from and how long it waits.
-// Tests pass their own.
-export type GitSearch = { path?: string; timeout?: number }
-
 // Folders below the project root whose AGENTS.md holds a scoped section for
 // that folder, sorted by folder. An unreadable or vanishing folder or file is
 // skipped, so the search never fails.
@@ -88,24 +84,19 @@ export function findScopedSections(
 }
 
 // Git lists tracked and untracked files without entering ignored folders such
-// as build output. Atlas resolves git from PATH itself and refuses a git
-// inside the project, because Windows would otherwise run a git.exe found in
-// the project root. The command runs without a shell for at most 10 seconds
-// and returns NUL-separated paths relative to the project root. It returns
-// undefined when git is missing or slow, the project is not in a work tree,
-// or the project root itself is ignored, so the caller walks the tree instead.
+// as build output. runGit resolves git from PATH, refuses a git inside the
+// project and waits at most 10 seconds. The paths are NUL-separated and
+// relative to the project root. It returns undefined when git is missing or
+// slow, the project is not in a work tree, or the project root itself is
+// ignored, so the caller walks the tree instead.
 function gitCandidates(root: string, search: GitSearch): string[] | undefined {
-  const { path = process.env.PATH ?? '', timeout = 10_000 } = search
   const real = tryPhysicalPath(root) ?? root
-  const git = path === '' ? null : Bun.which('git', { PATH: path, cwd: root })
-  const resolved = git === null ? undefined : tryPhysicalPath(git)
 
-  if (resolved === undefined || inside(real, resolved) || inside(root, git!))
-    return undefined
-
-  const result = spawnSync(
-    resolved,
-    [
+  const output = runGit({
+    root,
+    cwd: root,
+    search,
+    args: [
       '--glob-pathspecs',
       'ls-files',
       '-co',
@@ -115,34 +106,61 @@ function gitCandidates(root: string, search: GitSearch): string[] | undefined {
       '**/AGENTS.md',
       'atlas.json',
     ],
-    {
-      cwd: root,
-      shell: false,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      // Node's default 1 MiB holds about 30,000 AGENTS.md paths. A larger
-      // list fails and the walk runs instead.
-      maxBuffer: 64 * 1024 * 1024,
-      timeout,
-      killSignal: 'SIGKILL',
-      windowsHide: true,
-    },
-  )
+  })
 
-  if (result.error || result.status !== 0) return undefined
+  if (output === undefined) return undefined
 
-  const paths = result.stdout.toString('utf8').split('\0').filter(Boolean)
+  const paths = output.toString('utf8').split('\0').filter(Boolean)
 
   if (!paths.includes('atlas.json') && stat(join(root, 'atlas.json')))
     return undefined
 
+  const folded = caseInsensitive(real)
+
   // The index can name a path that now runs through a link, such as a folder
   // replaced by a link to another place. Such a folder is not the project's.
+  // On a case-insensitive disk the index can spell a folder in another case
+  // than the disk, so the folder takes the disk's spelling.
   return paths
     .filter((path) => path !== 'AGENTS.md' && path.endsWith('/AGENTS.md'))
-    .map((path) => path.slice(0, -'/AGENTS.md'.length))
-    .filter(
-      (folder) => tryPhysicalPath(join(root, folder)) === join(real, folder),
+    .flatMap((path) => {
+      const folder = path.slice(0, -'/AGENTS.md'.length)
+      const expected = join(real, folder)
+      const physical = tryPhysicalPath(join(root, folder))
+
+      if (physical === expected) return [folder]
+      if (
+        folded &&
+        physical !== undefined &&
+        physical.toLowerCase() === expected.toLowerCase()
+      )
+        return [portablePath(relative(real, physical))]
+
+      return []
+    })
+}
+
+// Whether the disk that holds folder ignores case, tested by looking up the
+// folder under a name with its letters' case swapped.
+function caseInsensitive(folder: string): boolean {
+  const name = basename(folder)
+
+  const swapped = [...name]
+    .map((letter) =>
+      letter === letter.toLowerCase()
+        ? letter.toUpperCase()
+        : letter.toLowerCase(),
     )
+    .join('')
+
+  if (swapped === name) return false
+
+  const identity = fileIdentity(folder)
+
+  return (
+    identity !== undefined &&
+    fileIdentity(join(dirname(folder), swapped)) === identity
+  )
 }
 
 // Without git, the walk visits each folder once. It skips folders it cannot
