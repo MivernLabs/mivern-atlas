@@ -186,10 +186,22 @@ export function sectionInsertion(
   folder: string,
 ): SectionInsertion | undefined {
   const prefix = current ?? Buffer.alloc(0)
-
-  if (readSection(prefix, file, 'project', { folder })) return
-
   const { start, finish } = readSection(rendered, file, 'project', { folder })!
+
+  // The file Atlas just replaced may hold an edited section that equals the
+  // rendered one, which sync accepts. It still had a section to replace.
+  const header = rendered
+    .subarray(start, finish)
+    .toString('latin1')
+    .split(/\r?\n/, 1)[0]!
+
+  if (
+    readSection(prefix, file, 'project', {
+      folder,
+      rendered: begin.exec(header)?.[1],
+    })
+  )
+    return
 
   return {
     prefix: sha256(prefix),
