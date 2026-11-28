@@ -1,8 +1,10 @@
-import { dirname } from 'node:path'
+import { dirname, parse } from 'node:path'
 import { type PathValue, inside, tryPhysicalPath } from '../files/index.ts'
 import { deleteCommand } from '../git/index.ts'
-import { type SkillScope } from './state/index.ts'
-import { sourceFolder, locateSource } from './sources.ts'
+import { type SkillScope, type SkillSelection } from './state/index.ts'
+import { sourceFolder, locateSource, isLocalRequest } from './sources.ts'
+import { localPackFolder } from './load.ts'
+import { selectionRoot } from './routes.ts'
 
 // Atlas deletes a skill copy only when this machine's install records show
 // that it created that folder there, the folder is still the recorded one,
@@ -68,6 +70,21 @@ export const unprovenReasons = {
   replaced: 'it is not the folder this machine recorded',
 } as const
 
+// The source folders of the skills a scope selects or a command loads.
+// regions holds, for each selected skill whose source folder Atlas cannot
+// find, a folder that its source may lie in. A copy that overlaps a region
+// may hold that source, so Atlas keeps it.
+export class SourceFolders extends Set<string> {
+  readonly regions = new Map<string, string>()
+
+  // Records the source folder that a command loaded for the skill name.
+  found(name: string, folder: string | undefined): void {
+    this.regions.delete(name)
+
+    if (folder !== undefined) this.add(folder)
+  }
+}
+
 // Why Atlas keeps a copy at place because it is or holds a source folder, or
 // undefined when it holds none. Removal, retirement and recovery share this
 // rule. own is the skill's own source folder, which Atlas keeps without a
@@ -90,31 +107,64 @@ export function heldSource(
       reason: 'it is or holds the source folder of another skill',
       advise: true,
     }
+
+  const regions = others instanceof SourceFolders ? others.regions : new Map()
+
+  const overlaps = (region: string) =>
+    holds(region) || inside(physical(region), physical(place))
+
+  if ([...regions.values()].some(overlaps))
+    return {
+      reason:
+        'it may hold the source folder of another selected skill that the lock does not pin',
+      advise: true,
+    }
 }
 
 // The local source folders of the skills a scope selects, other than
-// except. A GitHub source has none.
+// except. A GitHub source and a bundled pack have none. Atlas reads them
+// from the pins and from the selections, because the user can restore an
+// older lock that lacks a pin or pins another folder. A local request names
+// its folder. A sourced pack in a local catalog without a pin lies somewhere
+// in its pack folder. When Atlas cannot read where a pack
+// request leads, the region is the whole file system, so Atlas keeps every
+// copy.
 export function selectedSources(
   scope: PathValue,
   user: boolean,
   pins: Record<string, { source: string }>,
-  selections: Record<string, unknown>,
+  selections: Record<string, SkillSelection>,
   except?: string,
-): Set<string> {
-  const folders = new Set<string>()
+): SourceFolders {
+  const folders = new SourceFolders()
+  const locate = (route: string) =>
+    locateSource(scope.written, scope, user, route)
 
-  for (const name of Object.keys(selections)) {
+  for (const [name, selection] of Object.entries(selections)) {
     if (name === except) continue
 
     const pin = Object.hasOwn(pins, name) ? pins[name] : undefined
-
-    const folder =
-      pin &&
-      sourceFolder(pin.source, (route) =>
-        locateSource(scope.written, scope, user, route),
-      )
+    const folder = pin && sourceFolder(pin.source, locate)
+    const { request } = selection
 
     if (folder !== undefined) folders.add(folder)
+
+    // A restored lock can pin an older folder than the one the selection
+    // names, so Atlas keeps both.
+    if (isLocalRequest(request))
+      folders.add(locate(request.replace(/^\.\//, '') || '.'))
+
+    if (pin || isLocalRequest(request) || request.startsWith('https://'))
+      continue
+
+    try {
+      const root = user ? selectionRoot(scope, selection) : scope.written
+      const region = localPackFolder(root, request, user ? scope : undefined)
+
+      if (region !== undefined) folders.regions.set(name, region)
+    } catch {
+      folders.regions.set(name, parse(scope.resolved).root)
+    }
   }
 
   return folders

@@ -149,7 +149,7 @@ export async function prepareInstall(
       state.selections,
     )
 
-    if (loaded !== undefined) sources.add(loaded)
+    sources.found(name, loaded)
 
     const recoveries = planRecovery(
       scope,

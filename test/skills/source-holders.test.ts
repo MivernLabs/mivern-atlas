@@ -118,3 +118,83 @@ test('recovery keeps the marker of a copy that a selected host reads again', () 
   expect(success(cwd, 'sync')).toContain(`current: ${copy}`)
   expect(existsSync(source)).toBe(true)
 })
+
+// A lock restored from version control can lack the pin of a selected skill.
+// Atlas then finds a local source from the selection's request.
+test('skill remove keeps a copy that holds the source of a selected skill without a pin', () => {
+  const cwd = fixture()
+  const nested = join(localSkill(cwd), 'nested')
+  mkdirSync(nested)
+
+  writeFileSync(
+    join(nested, 'SKILL.md'),
+    instructions.replace('name: review-check', 'name: nested-check'),
+  )
+
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  const lock = join(cwd, 'atlas.skills.lock.json')
+  const older = readFileSync(lock)
+  const copy = join(cwd, '.agents/skills/review-check')
+
+  success(
+    cwd,
+    'skill',
+    'add',
+    './.agents/skills/review-check/nested',
+    '--host',
+    'codex',
+  )
+
+  writeFileSync(lock, older)
+
+  expect(success(cwd, 'skill', 'remove', 'review-check')).toContain(
+    `Kept skill copy at ${copy} because ${reason}.`,
+  )
+
+  expect(existsSync(join(copy, 'nested/SKILL.md'))).toBe(true)
+})
+
+// A sourced pack skill without a pin reads a catalog folder that Atlas finds
+// from the manifest. A copy that holds that folder may hold the skill's
+// source, so removal keeps it.
+test('skill remove keeps a copy that holds the catalog of a selected pack skill without a pin', () => {
+  const cwd = fixture()
+  const catalog = join(localSkill(cwd), 'catalog')
+
+  mkdirSync(join(catalog, 'notes/skills/notes-check'), { recursive: true })
+
+  writeFileSync(
+    join(catalog, 'notes/1.0.0.json'),
+    '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"}]}',
+  )
+
+  writeFileSync(
+    join(catalog, 'notes/skills/notes-check/SKILL.md'),
+    instructions.replace('name: review-check', 'name: notes-check'),
+  )
+
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  const lock = join(cwd, 'atlas.skills.lock.json')
+  const older = readFileSync(lock)
+  const copy = join(cwd, '.agents/skills/review-check')
+  const manifest = JSON.parse(readFileSync(join(cwd, 'atlas.json'), 'utf8'))
+
+  writeFileSync(
+    join(cwd, 'atlas.json'),
+    JSON.stringify({
+      ...manifest,
+      sources: { team: './.agents/skills/review-check/catalog' },
+    }),
+  )
+
+  success(cwd, 'skill', 'add', 'team/notes@1.0.0', '--host', 'codex')
+  writeFileSync(lock, older)
+
+  expect(success(cwd, 'skill', 'remove', 'review-check')).toContain(
+    `Kept skill copy at ${copy} because it may hold the source folder of another selected skill that the lock does not pin. Removed the .atlas-skill.json file that Atlas added to it.${advice(copy)}`,
+  )
+
+  expect(existsSync(join(copy, 'catalog/notes/1.0.0.json'))).toBe(true)
+})
