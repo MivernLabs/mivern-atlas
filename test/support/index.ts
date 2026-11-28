@@ -15,6 +15,7 @@ import * as skills from './skills.ts'
 export { addHostBinary } from './host-binaries.ts'
 export { withoutAccess, deniedError } from './access.ts'
 export { shownPath } from './shown-path.ts'
+export { expectKilled } from './killed.ts'
 
 export {
   cli as cliSupport,

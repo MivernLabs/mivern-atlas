@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { expectKilled, homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 const { fixture, localSkill, run } = skillsSupport
@@ -51,7 +51,9 @@ await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: [
     { cwd },
   )
 
-  expect(child.signalCode).toBe('SIGKILL')
+  // On Windows a kill exits with 1 like an error, which would print one.
+  expect(child.stderr.toString()).toBe('')
+  expectKilled(child)
 
   for (const lock of locks) {
     const owner = JSON.parse(

@@ -11,7 +11,7 @@ import {
 import { fileURLToPath } from 'node:url'
 import { expect } from 'bun:test'
 import { machineIdentity, takeLock } from '../../src/files/index.ts'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { expectKilled, homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test, directory } = homesSupport
 const { fixture, run } = skillsSupport
@@ -124,7 +124,7 @@ test.each([
 
   const child = start(mode, lock, signals)
   await child.exited
-  expect(child.signalCode).toBe('SIGKILL')
+  expectKilled(child)
 
   const sync = run(cwd, 'sync')
   expect(sync.stderr).toBe('')
@@ -200,7 +200,7 @@ test('a rerun runs right after a kill while a command published its claim', asyn
 
   const child = start('kill-creating-claim', lock, signals)
   await child.exited
-  expect(child.signalCode).toBe('SIGKILL')
+  expectKilled(child)
 
   const sync = run(cwd, 'sync')
   expect(sync.stderr).toBe('')
