@@ -109,7 +109,8 @@ test('skill remove --host removes only copies that no remaining host reads', () 
   expect(copies(cwd)).toEqual(['.claude', '.kiro'])
   expect(run(cwd, 'doctor').code).toBe(0)
 
-  // OpenCode also reads .claude/skills, so that copy stays.
+  // OpenCode also reads .claude/skills, so that copy stays until sync moves
+  // it to .agents/skills, OpenCode's covering folder without Claude.
   const shared = fixture()
   install(shared, 'claude', 'opencode')
 
@@ -123,9 +124,17 @@ test('skill remove --host removes only copies that no remaining host reads', () 
   )
 
   expect(kept.code).toBe(0)
-  expect(kept.stdout).toContain('because other selected hosts read it')
+
+  expect(kept.stdout).toContain(
+    `Kept skill copy at ${join(shared, '.claude/skills/review-check')} because OpenCode reads it until atlas sync moves the copy to ${join(shared, '.agents/skills/review-check')}.`,
+  )
+
+  expect(kept.stdout).not.toContain('other selected hosts')
   expect(copies(shared)).toEqual(['.claude'])
-  expect(run(shared, 'sync').code).toBe(0)
+  const moved = run(shared, 'sync')
+  expect(moved.code).toBe(0)
+  expect(moved.stdout).toContain('Removed obsolete skill copy at')
+  expect(copies(shared)).toEqual(['.agents'])
   expect(run(shared, 'doctor').code).toBe(0)
 
   const before = copies(shared)
