@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { deleteCommand } from '../../../src/git/index.ts'
-import { homesSupport } from '../../support/index.ts'
-import { git, folder, shown, repository, single, paste } from './support.ts'
+import { homesSupport, shellQuoted, shownPath } from '../../support/index.ts'
+import { git, folder, repository, single, paste } from './support.ts'
 
 const { test, directory } = homesSupport
 
@@ -19,11 +19,15 @@ test.each([
     const path = folder(root, name)
     const options = { root, search: { path: '' } }
 
+    // A bare %s takes quotes only when the folder above needs them, as a
+    // Windows temp folder with ~ in its short name does.
     const fill = (form: string) =>
-      form
-        .replace('%s', shown(path))
-        .replace('%q', shown(path).replaceAll("'", "'\\''"))
-        .replace('%w', shown(path).replace(/['‘’‚‛]/g, '$&$&'))
+      form === '%s'
+        ? shellQuoted(path)
+        : form
+            .replace('%s', shownPath(path))
+            .replace('%q', shownPath(path).replaceAll("'", "'\\''"))
+            .replace('%w', shownPath(path).replace(/['‘’‚‛]/g, '$&$&'))
 
     expect(deleteCommand(path, { ...options, platform: 'linux' })).toEqual({
       kind: 'folder',
@@ -49,7 +53,7 @@ test.skipIf(!git)(
 
     expect(
       deleteCommand(path, { root, cwd: root, platform: 'linux', search }),
-    ).toEqual({ kind: 'folder', command: `rm -r '${path}'` })
+    ).toEqual({ kind: 'folder', command: `rm -r ${shellQuoted(path)}` })
 
     run('add', '--', ':(literal)skills/a[b]/SKILL.md')
     commit()
@@ -58,13 +62,13 @@ test.skipIf(!git)(
       deleteCommand(path, { root, cwd: root, platform: 'linux', search }),
     ).toEqual({
       kind: 'folder',
-      command: `git --literal-pathspecs rm -r '${path}'`,
+      command: `git --literal-pathspecs rm -r ${shellQuoted(path)}`,
     })
   },
 )
 
-// git rev-parse ends its output with a newline. The work tree's own name can
-// end with a space, which the printed git -C command keeps.
+// The work tree's own name can end with a space, which the printed git -C
+// command keeps.
 test('deleteCommand keeps a trailing space in the work tree root', () => {
   if (!git || process.platform === 'win32') return
 
@@ -90,8 +94,8 @@ test('deleteCommand keeps a trailing space in the work tree root', () => {
   expect(existsSync(path)).toBe(false)
 })
 
-// Only the final newline of git's output goes, so a carriage return at the
-// end of the work tree's name stays in the printed command.
+// A carriage return at the end of the work tree's name stays in the printed
+// command, quoted so that dash, the sh of Debian and Ubuntu, reads it.
 test('deleteCommand keeps a carriage return in the work tree root', () => {
   if (!git || process.platform === 'win32') return
 
@@ -109,6 +113,30 @@ test('deleteCommand keeps a carriage return in the work tree root', () => {
   })
 
   expect(single(result)).not.toContain('\r')
+  paste(result, elsewhere)
+  expect(existsSync(path)).toBe(false)
+})
+
+// No command line quotes a path that ends with a newline on one line, so a
+// work tree named so takes rm, which names only the folder.
+test('deleteCommand gives rm in a work tree whose name ends with a newline', () => {
+  if (!git || process.platform === 'win32') return
+
+  const { root, search, run, commit } = repository('work tree\n')
+  const path = folder(root, 'skills/review-check')
+  run('add', 'skills/review-check/SKILL.md')
+  commit()
+  const elsewhere = directory('atlas-delete-cwd-')
+
+  const result = deleteCommand(path, {
+    root,
+    cwd: elsewhere,
+    platform: 'linux',
+    search,
+  })
+
+  expect(single(result)).toStartWith('rm -r ')
+  expect(single(result)).not.toContain('\n')
   paste(result, elsewhere)
   expect(existsSync(path)).toBe(false)
 })

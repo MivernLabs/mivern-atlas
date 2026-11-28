@@ -163,15 +163,25 @@ function trackedWorkTree(
 
   if (!listed || listed.length === 0) return undefined
 
-  // Only the final newline goes. A folder name can end with a space or a
-  // carriage return.
-  const top = git(['rev-parse', '--show-toplevel'])
-    ?.toString('utf8')
-    .replace(/\n$/, '')
+  // The work tree lies one folder above cwd for each folder in the prefix
+  // git reports, so Atlas names it in the path's spelling. git prints the
+  // work tree's own path in git's spelling, which on Windows can differ, as
+  // C:/Users/runneradmin does from the short name C:/Users/RUNNER~1 in the
+  // same path. Atlas would then fail to see that the path lies inside it. The
+  // prefix ends each folder with a "/", and git adds a newline.
+  const prefix = git(['rev-parse', '--show-prefix'])?.toString('utf8')
 
-  if (!top) return undefined
+  if (prefix === undefined) return undefined
 
-  const work = tryPhysicalPath(top) ?? top
+  const levels = prefix.split('/').length - 1
+  let work = cwd
+
+  for (let level = 0; level < levels; level++) work = dirname(work)
+
+  // A command line cannot quote a path that ends with a newline on one line
+  // (see shellWord), so a work tree named so takes rm, which names only the
+  // folder.
+  if (work.endsWith('\n')) return { work, untracked: 'shown' }
 
   // -v tags each entry. A lowercase tag marks an assume-unchanged entry,
   // whose edit git does not see, and S marks a skip-worktree entry. git rm

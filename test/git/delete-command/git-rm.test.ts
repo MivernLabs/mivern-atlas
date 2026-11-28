@@ -2,8 +2,12 @@ import { dirname, join } from 'node:path'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { deleteCommand } from '../../../src/git/index.ts'
-import { homesSupport } from '../../support/index.ts'
-import { git, folder, shown, repository, paste } from './support.ts'
+import {
+  homesSupport,
+  powerShellQuoted,
+  shellQuoted,
+} from '../../support/index.ts'
+import { git, folder, repository, paste } from './support.ts'
 
 const { test, directory } = homesSupport
 
@@ -15,20 +19,23 @@ test.skipIf(!git)('deleteCommand gives git rm for a folder git tracks', () => {
 
   expect(
     deleteCommand(path, { root, cwd: root, platform: 'linux', search }),
-  ).toEqual({ kind: 'folder', command: `git rm -r ${path}` })
+  ).toEqual({ kind: 'folder', command: `git rm -r ${shellQuoted(path)}` })
 
   const elsewhere = directory('atlas-delete-cwd-')
 
   expect(
     deleteCommand(path, { root, cwd: elsewhere, platform: 'linux', search }),
-  ).toEqual({ kind: 'folder', command: `git -C ${root} rm -r ${path}` })
+  ).toEqual({
+    kind: 'folder',
+    command: `git -C ${shellQuoted(root)} rm -r ${shellQuoted(path)}`,
+  })
 
   // An untracked folder in the same work tree takes rm.
   const untracked = folder(root, 'skills/other')
 
   expect(
     deleteCommand(untracked, { root, cwd: root, platform: 'linux', search }),
-  ).toEqual({ kind: 'folder', command: `rm -r ${untracked}` })
+  ).toEqual({ kind: 'folder', command: `rm -r ${shellQuoted(untracked)}` })
 })
 
 // git rm -r leaves these entries, so the folder would survive it.
@@ -56,13 +63,13 @@ test.each([
 
   expect(
     deleteCommand(path, { root, cwd: root, platform: 'linux', search }),
-  ).toEqual({ kind: 'folder', command: `rm -r ${path}`, note })
+  ).toEqual({ kind: 'folder', command: `rm -r ${shellQuoted(path)}`, note })
 
   expect(
     deleteCommand(path, { root, cwd: root, platform: 'win32', search }),
   ).toEqual({
     kind: 'folder',
-    command: `Remove-Item -LiteralPath '${shown(path)}' -Recurse -Force`,
+    command: `Remove-Item -LiteralPath ${powerShellQuoted(path)} -Recurse -Force`,
     note,
   })
 })
@@ -96,7 +103,7 @@ test.each([
 
   expect(result).toEqual({
     kind: 'folder',
-    command: `rm -r ${path}`,
+    command: `rm -r ${shellQuoted(path)}`,
     note: 'Git then shows its tracked files as deleted, ready to commit.',
   })
 
@@ -129,7 +136,7 @@ test('deleteCommand names the work tree from a nested repository', () => {
 
   expect(result).toEqual({
     kind: 'folder',
-    command: `git -C ${root} rm -r ${path}`,
+    command: `git -C ${shellQuoted(root)} rm -r ${shellQuoted(path)}`,
   })
 
   paste(result, nested)
@@ -170,7 +177,7 @@ test('deleteCommand gives rm for a folder that holds a submodule', () => {
 
   expect(result).toEqual({
     kind: 'folder',
-    command: `rm -r ${path}`,
+    command: `rm -r ${shellQuoted(path)}`,
     note: 'Git then shows its tracked files as deleted, ready to commit.',
   })
 
@@ -221,7 +228,7 @@ test.each([
 
   expect(result).toEqual({
     kind: 'folder',
-    command: `rm -r ${path}`,
+    command: `rm -r ${shellQuoted(path)}`,
     note: 'Git does not show the deletion of a tracked file that the index marks assume-unchanged or skip-worktree, as a sparse checkout does for files outside it.',
   })
 

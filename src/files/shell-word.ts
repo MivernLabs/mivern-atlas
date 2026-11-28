@@ -4,9 +4,9 @@
 // Debian and Ubuntu, does not read bash's $'...'. So a value with a control
 // character is the output of printf, whose format writes each control
 // character as an escape, quoted as one word. Command substitution drops
-// trailing newlines, so such a value cannot end with a newline. Atlas never
-// prints one: Git drops that newline from a work tree's name first, and the
-// folders Atlas deletes end in a skill or staging name without one.
+// trailing newlines, so the value must not end with one. The folders Atlas
+// deletes end in a skill or staging name, and deleteCommand gives rm for a
+// work tree whose name ends with a newline.
 export function shellWord(value: string): string {
   if (/^[\w./@:=+-]+$/.test(value)) return value
 

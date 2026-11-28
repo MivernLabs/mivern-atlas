@@ -2,8 +2,20 @@ import { join } from 'node:path'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { deleteCommand } from '../../../src/git/index.ts'
-import { homesSupport } from '../../support/index.ts'
-import { git, folder, shown, repository, paste } from './support.ts'
+import {
+  homesSupport,
+  powerShellQuoted,
+  powerShellWord,
+  shellQuoted,
+} from '../../support/index.ts'
+import {
+  git,
+  folder,
+  repository,
+  paste,
+  pastePowerShell,
+  powerShellTimeout,
+} from './support.ts'
 
 const { test, directory } = homesSupport
 
@@ -30,50 +42,67 @@ test.skipIf(!git)(
 
       expect(result).toEqual({
         kind: 'folder',
-        command: `cd ${root} && git rm -r ${path}`,
+        command: `cd ${shellQuoted(root)} && git rm -r ${shellQuoted(path)}`,
       })
 
       expect(
         deleteCommand(path, { root, cwd, platform: 'win32', search }),
       ).toEqual({
         kind: 'folder',
-        command: `Set-Location -LiteralPath '${shown(root)}'; git rm -r ${shown(path)}`,
+        command: `Set-Location -LiteralPath ${powerShellQuoted(root)}; git rm -r ${powerShellWord(path)}`,
       })
     }
 
-    paste(
-      deleteCommand(path, { root, cwd: inner, platform: 'linux', search }),
-      inner,
-    )
+    // The shell runs in a folder that the command deletes.
+    if (process.platform === 'win32')
+      pastePowerShell(
+        deleteCommand(path, { root, cwd: inner, platform: 'win32', search }),
+        inner,
+      )
+    else
+      paste(
+        deleteCommand(path, { root, cwd: inner, platform: 'linux', search }),
+        inner,
+      )
 
     expect(existsSync(path)).toBe(false)
   },
+  powerShellTimeout,
 )
 
 // Remove-Item cannot delete the folder PowerShell runs in either.
-test('deleteCommand leaves the folder first on Windows when run from inside it', () => {
-  const root = directory('atlas-delete-')
-  const path = folder(root, 'review-check')
+test(
+  'deleteCommand leaves the folder first on Windows when run from inside it',
+  () => {
+    const root = directory('atlas-delete-')
+    const path = folder(root, 'review-check')
 
-  expect(
-    deleteCommand(path, {
+    const result = deleteCommand(path, {
       root,
       cwd: path,
       search: { path: '' },
       platform: 'win32',
-    }),
-  ).toEqual({
-    kind: 'folder',
-    command: `Set-Location -LiteralPath '${shown(root)}'; Remove-Item -LiteralPath '${shown(path)}' -Recurse -Force`,
-  })
+    })
 
-  // rm deletes the folder a POSIX shell runs in.
-  expect(
-    deleteCommand(path, {
-      root,
-      cwd: path,
-      search: { path: '' },
-      platform: 'linux',
-    }),
-  ).toEqual({ kind: 'folder', command: `rm -r ${path}` })
-})
+    expect(result).toEqual({
+      kind: 'folder',
+      command: `Set-Location -LiteralPath ${powerShellQuoted(root)}; Remove-Item -LiteralPath ${powerShellQuoted(path)} -Recurse -Force`,
+    })
+
+    // rm deletes the folder a POSIX shell runs in.
+    expect(
+      deleteCommand(path, {
+        root,
+        cwd: path,
+        search: { path: '' },
+        platform: 'linux',
+      }),
+    ).toEqual({ kind: 'folder', command: `rm -r ${shellQuoted(path)}` })
+
+    if (process.platform !== 'win32') return
+
+    pastePowerShell(result, path)
+    expect(existsSync(path)).toBe(false)
+  },
+  powerShellTimeout,
+)
