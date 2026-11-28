@@ -27,4 +27,4 @@ atlas scope remove apps/web
 atlas scope list
 ```
 
-Atlas preserves authored text and rule files. It deletes an unchanged Atlas-created guidance file or Claude bridge only with a matching local creation record. A clone without that record can keep the old managed section and bridge. Inspect both files and remove obsolete generated output after checking that it contains no authored content. Review the resulting diff before committing.
+Atlas preserves authored text and rule files. It deletes an Atlas-created guidance file or Claude bridge that it recorded creating. In a checkout with no records for the scope, such as a fresh clone, it deletes `AGENTS.md` when it holds only the verified Atlas section, and the bridge when it holds only the generated import. When `AGENTS.md` also holds authored text, Atlas removes its section, keeps the file and says so. A file that the checkout has records for but did not create stays. Doctor fails when an `AGENTS.md` still holds the section of a scope that `atlas.json` no longer selects. Run `atlas scope remove <path>` to remove that leftover output too. Review the resulting diff before committing.

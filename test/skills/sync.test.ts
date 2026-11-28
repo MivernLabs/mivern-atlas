@@ -259,21 +259,14 @@ test('a project clone syncs cleanly, updates committed skills and keeps scopes w
   git(cwd, 'clone', '--quiet', cwd, clone)
   expect(run(clone, 'sync').code).toBe(0)
   expect(git(clone, 'status', '--porcelain', '--untracked-files=all')).toBe('')
-  const agents = readFileSync(join(clone, 'web/AGENTS.md'))
-  const bridge = readFileSync(join(clone, 'web/CLAUDE.md'))
+  // The clone has no creation records, but both files hold only generated output.
   const remove = run(clone, 'scope', 'remove', 'web')
   expect(remove.code).toBe(0)
-
-  expect(remove.stdout).toContain(
-    'web/AGENTS.md: no creation record on this machine; kept.',
-  )
-
-  expect(remove.stdout).toContain(
-    'web/CLAUDE.md: no creation record on this machine; kept.',
-  )
-
-  expect(readFileSync(join(clone, 'web/AGENTS.md'))).toEqual(agents)
-  expect(readFileSync(join(clone, 'web/CLAUDE.md'))).toEqual(bridge)
+  expect(remove.stdout).toContain('Deleted web/AGENTS.md.')
+  expect(remove.stdout).toContain('Deleted web/CLAUDE.md.')
+  expect(existsSync(join(clone, 'web/AGENTS.md'))).toBe(false)
+  expect(existsSync(join(clone, 'web/CLAUDE.md'))).toBe(false)
+  expect(run(clone, 'doctor').code).toBe(0)
   const updated = instructions + '\nVersion two.\n'
   writeFileSync(join(clone, 'review-check/SKILL.md'), updated)
 
