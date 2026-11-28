@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto'
 import {
   mkdirSync,
   readdirSync,
-  renameSync,
   rmdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
 import { stat } from './writes.ts'
+import { busy, warnLeftLockFolder } from './lock-moves.ts'
 import {
   ownerFile,
   claimName,
@@ -51,45 +51,17 @@ export function buildLock(folder: string): string {
   }
 }
 
-// Windows refuses to rename a folder while another process has a file in it
-// open. A command that reads the owner file of a lock holds it open for a
-// moment, so moving that lock aside can fail with EPERM, EACCES or EBUSY.
-// Atlas tries again for up to a second, as graceful-fs does for npm on
-// Windows. Other platforms rename an open folder, so they never wait.
-const busyCodes = new Set(['EPERM', 'EACCES', 'EBUSY'])
-
-function busy(error: unknown): boolean {
-  return (
-    process.platform === 'win32' &&
-    busyCodes.has((error as NodeJS.ErrnoException).code ?? '')
-  )
-}
-
-export function moveLockFolder(from: string, to: string): void {
-  const deadline = Date.now() + 1000
-
-  for (let wait = 1; ; wait = Math.min(wait * 2, 50)) {
-    try {
-      renameSync(from, to)
-
-      return
-    } catch (error) {
-      if (!busy(error) || Date.now() >= deadline) throw error
-    }
-
-    Bun.sleepSync(wait)
-  }
-}
-
 // Deletes the owner and claim files of a lock folder that this process
 // moved aside or built, then the folder. rmdir keeps a folder that still
 // holds anything, such as a claim that another command is about to remove.
 // Another command's cleanup may already have removed the folder once it was
 // empty, as after this command's claim moved out of it. On Windows a folder
-// or file that another command reads at that moment stays too. The folder
-// sits aside, and removeLeftovers deletes it once no running command holds
-// what it contains.
+// or file that another command reads at that moment stays too, and Atlas
+// says so. The folder sits aside, and removeLeftovers deletes it once no
+// running command holds what it contains.
 export function removeOwned(folder: string): void {
+  const inUse = 'Windows reports it in use. The next Atlas command deletes it'
+
   let names: string[]
 
   try {
@@ -107,6 +79,10 @@ export function removeOwned(folder: string): void {
       rmSync(join(folder, name), { force: true })
     } catch (error) {
       if (!busy(error)) throw error
+
+      warnLeftLockFolder(folder, inUse)
+
+      return
     }
   }
 
@@ -117,6 +93,8 @@ export function removeOwned(folder: string): void {
 
     if (code === 'ENOTEMPTY' || code === 'EEXIST' || code === 'ENOENT') return
     if (!busy(error)) throw error
+
+    warnLeftLockFolder(folder, inUse)
   }
 }
 

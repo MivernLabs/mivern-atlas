@@ -19,10 +19,10 @@ import {
 import {
   asidePrefix,
   buildLock,
-  moveLockFolder,
   removeOwned,
   removeLeftovers,
 } from './lock-folders.ts'
+import { moveLockFolder, warnLeftLockFolder } from './lock-moves.ts'
 
 // Atlas builds a write lock under a temporary name with owner.json inside,
 // then moves it to the lock path with a rename that refuses an existing
@@ -67,12 +67,15 @@ export function takeLock(path: string, held: () => Error): HeldLock {
     return {
       // The lock moves aside before Atlas deletes its owner file, so the
       // lock path never holds a lock without an owner.
+      // A folder that replaced the lock while it moved goes back.
       release() {
-        if (fileIdentity(path) !== identity) return
+        if (identity === undefined || fileIdentity(path) !== identity) return
 
         const aside = join(folder, `${asidePrefix}${randomUUID()}`)
-        moveLockFolder(path, aside)
-        removeOwned(aside)
+        const moved = moveLockFolder(path, aside, identity)
+
+        if (moved === 'moved') removeOwned(aside)
+        else if (moved === 'other') restoreLock(aside, path)
       },
     }
   }
@@ -154,7 +157,7 @@ function claimStaleLock(path: string): boolean {
   const identity = fileIdentity(path)
   const found = takeover(path)
 
-  if (!found) return !stat(path)
+  if (!found || identity === undefined) return !stat(path)
 
   const { owner, newest } = found
   const name = `claim-${newest + 1}.json`
@@ -163,6 +166,9 @@ function claimStaleLock(path: string): boolean {
   if (!publishClaim(dirname(path), claim)) return false
 
   const claimed = fileIdentity(claim)
+
+  // The claim moved away with its lock, so the lock is no longer the stale one.
+  if (claimed === undefined) return false
 
   const holds = (folder: string) =>
     fileIdentity(join(folder, name)) === claimed &&
@@ -176,14 +182,12 @@ function claimStaleLock(path: string): boolean {
   }
 
   const aside = join(dirname(path), `${asidePrefix}${randomUUID()}`)
-  moveLockFolder(path, aside)
+  const moved = moveLockFolder(path, aside, identity)
 
-  if (!holds(aside)) {
-    try {
-      renameDirectoryNoReplace(aside, path)
-    } catch {
-      // The lock path is taken again, and the folder stays aside.
-    }
+  if (moved === 'changed') return false
+
+  if (moved === 'other' || !holds(aside)) {
+    restoreLock(aside, path)
 
     return false
   }
@@ -191,6 +195,20 @@ function claimStaleLock(path: string): boolean {
   removeOwned(aside)
 
   return true
+}
+
+// Puts a lock folder that another command placed at the lock path back
+// there. When the path is taken again, the folder stays aside, unchanged,
+// and Atlas says so.
+function restoreLock(aside: string, path: string): void {
+  try {
+    renameDirectoryNoReplace(aside, path)
+  } catch {
+    warnLeftLockFolder(
+      aside,
+      'it is not the lock this command held and the lock path is taken again. Confirm that no Atlas process is running, then delete it',
+    )
+  }
 }
 
 // Builds this process's owner file in a temporary lock folder next to the

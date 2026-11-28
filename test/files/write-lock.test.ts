@@ -46,6 +46,9 @@ function staleLock(lock: string) {
   )
 }
 
+const leftInUse =
+  /^Warning: Atlas left the lock folder .+, because Windows reports it in use\. The next Atlas command deletes it\.$/
+
 function start(mode: string, lock: string, signals: string) {
   return Bun.spawn([process.execPath, worker, mode, lock, signals], {
     stdout: 'pipe',
@@ -124,6 +127,8 @@ test.each([
 
   const child = start(mode, lock, signals)
   await child.exited
+  // On Windows a kill exits with 1 like an error, which would print one.
+  expect(await new Response(child.stderr).text()).toBe('')
   expectKilled(child)
 
   const sync = run(cwd, 'sync')
@@ -200,6 +205,8 @@ test('a rerun runs right after a kill while a command published its claim', asyn
 
   const child = start('kill-creating-claim', lock, signals)
   await child.exited
+  // On Windows a kill exits with 1 like an error, which would print one.
+  expect(await new Response(child.stderr).text()).toBe('')
   expectKilled(child)
 
   const sync = run(cwd, 'sync')
@@ -241,8 +248,15 @@ test.each([
 
     await Promise.all(workers.map((child) => child.exited))
 
-    for (const child of workers)
-      expect(await new Response(child.stderr).text()).toBe('')
+    // On Windows a command may find a moved-aside lock folder in use and
+    // leave it with a warning, which the next command's cleanup handles.
+    for (const child of workers) {
+      const lines = (await new Response(child.stderr).text())
+        .split('\n')
+        .filter((line) => line !== '' && !leftInUse.test(line))
+
+      expect(lines).toEqual([])
+    }
 
     const results = readFileSync(join(folder, 'results'), 'utf8')
       .trim()
