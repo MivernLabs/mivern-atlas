@@ -83,13 +83,12 @@ test('skill remove deletes managed copies and records, then allows another sourc
 
   expect(run(cwd, 'doctor').code).toBe(0)
 
-  // A rerun after sync finished a removal finds nothing, so a skill without
-  // a selection or lock entry reports a complete removal.
+  // A name without a selection, lock entry or journal has nothing to remove.
   const missing = run(cwd, 'skill', 'remove', 'missing')
   expect(missing.code).toBe(0)
 
-  expect(missing.stdout).toContain(
-    'Skill missing has no selection or lock entry in this project, so its removal is complete.',
+  expect(missing.stdout).toBe(
+    'Skill missing is not selected in this project. Nothing to remove.\n',
   )
 })
 

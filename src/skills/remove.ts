@@ -26,7 +26,7 @@ import {
   type KeptCopy,
   planRemoval,
 } from './remove-plan.ts'
-import { removalReaders } from './remove-candidates.ts'
+import { removalReaders, removalContext } from './remove-candidates.ts'
 
 // Tests use these to interrupt a removal after each step.
 export type RemovalHooks = {
@@ -47,16 +47,38 @@ export async function removeSkill(
   const ledger = new SkillState(scope, options.scope)
   const label = options.scope === 'user' ? 'profile' : 'project'
 
-  const recover = () =>
-    planRecovery(
+  // A name without a selection or lock entry is not a skill of this scope,
+  // so the removal recovers only that name's interrupted work and leaves
+  // other skills' journals for their own commands. An empty result means
+  // there is nothing to remove.
+  const recover = () => {
+    const { state } = removalContext(scope, ledger, root, options)
+
+    const known =
+      Object.hasOwn(state.selections, name) || Object.hasOwn(state.pins, name)
+
+    const recoveries = planRecovery(
       scope,
       options.scope,
       new DestinationPlan(scope),
       removalReaders(root, scope, ledger, options),
     )
 
+    const own = recoveries.filter(
+      ({ transaction }) => transaction.name === name,
+    )
+
+    if (known) return recoveries
+
+    return own.length === 0 ? undefined : own
+  }
+
+  const unknown = `Skill ${name} is not selected in ${options.scope === 'user' ? 'your personal profile' : 'this project'}. Nothing to remove.`
+
   if (options.dryRun) {
     const recoveries = recover()
+
+    if (!recoveries) return unknown
     const messages = recoveries.map((entry) => recoveryMessage(entry, true))
     const plan = planRemoval(root, scope, ledger, name, options)
 
@@ -78,6 +100,8 @@ export async function removeSkill(
   return withManifestLock(scope, options.scope === 'user', () =>
     ledger.withWrite(async () => {
       const recoveries = recover()
+
+      if (!recoveries) return unknown
 
       checkInterruptedInstall(name, recoveries)
 
