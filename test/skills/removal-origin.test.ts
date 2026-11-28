@@ -15,7 +15,8 @@ import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 
-const { fixture, homeFixture, localSkill, run, instructions } = skillsSupport
+const { fixture, homeFixture, localSkill, run, instructions, selectProjectHosts } =
+  skillsSupport
 
 const marker = '.atlas-skill.json'
 
@@ -427,3 +428,33 @@ test.each([false, true])(
     expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
   },
 )
+
+// The user replaced the copy Atlas recorded with a link to a folder of their
+// own and moved the skill to Claude. The advice deletes only the link, so
+// pasting it keeps that folder.
+test('skill remove gives a command that deletes only a link at the copy path', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  const folder = join(cwd, '.agents/skills/review-check')
+  renameSync(folder, join(cwd, 'previous'))
+  const mine = join(cwd, 'mine')
+  mkdirSync(mine)
+  writeFileSync(join(mine, 'notes.md'), 'Mine.\n')
+  symlinkSync(mine, folder, 'dir')
+  selectProjectHosts(cwd, ['claude'])
+
+  const removed = success(cwd, 'skill', 'remove', 'review-check')
+
+  expect(removed).toContain(
+    `Kept skill copy at ${folder} because it is not the folder this machine recorded. To delete the link, run: rm ${folder}`,
+  )
+
+  if (process.platform === 'win32') return
+
+  const command = removed.match(/run: (rm [^\n]+)/)![1]!
+  expect(Bun.spawnSync(['/bin/sh', '-c', command], { cwd }).exitCode).toBe(0)
+  expect(existsSync(folder)).toBe(false)
+  expect(readFileSync(join(mine, 'notes.md'), 'utf8')).toBe('Mine.\n')
+})

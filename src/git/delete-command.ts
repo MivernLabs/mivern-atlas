@@ -1,5 +1,5 @@
 import { basename, dirname, join } from 'node:path'
-import { lstatSync, readdirSync } from 'node:fs'
+import { type Stats, lstatSync, readdirSync } from 'node:fs'
 import {
   inside,
   portablePath,
@@ -9,8 +9,9 @@ import {
 import { type GitSearch, runGit } from './command.ts'
 
 // How to delete a folder that Atlas keeps. note says what git shows
-// afterwards, when the command is not git rm.
-export type DeleteCommand = { command: string; note?: string }
+// afterwards, when the command is not git rm. link is set when the path is a
+// link, and the command then deletes only the link.
+export type DeleteCommand = { command: string; note?: string; link?: true }
 
 // The command a user runs to delete a folder that Atlas keeps. git rm -r
 // deletes it when git tracks every entry in it and each file matches the
@@ -26,6 +27,10 @@ export type DeleteCommand = { command: string; note?: string }
 // can follow a link inside the folder and delete the files it points to,
 // which PowerShell 6 fixed (PowerShell issue 621), so the note asks the user
 // to delete those links first. rm never follows a link inside the folder.
+//
+// A link at the path itself leads to a folder Atlas never checked, such as
+// the user's own. Its physical path would name that folder, so Atlas prints
+// a command that deletes only the link.
 export function deleteCommand(
   path: string,
   options: {
@@ -38,6 +43,19 @@ export function deleteCommand(
   const { root, cwd = process.cwd(), platform = process.platform } = options
   const windows = platform === 'win32'
   const quote = windows ? powerShellWord : shellWord
+
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    const parent = dirname(path)
+    const shown = portablePath(join(tryPhysicalPath(parent) ?? parent, basename(path)))
+
+    return {
+      command: windows
+        ? `(Get-Item -LiteralPath ${powerShellString(shown)}).Delete()`
+        : `rm ${quote(shown)}`,
+      link: true,
+    }
+  }
+
   const physical = tryPhysicalPath(path) ?? path
   const tracked = trackedWorkTree(physical, root, options.search)
   const shown = portablePath(physical)
@@ -48,12 +66,15 @@ export function deleteCommand(
     ? `Remove-Item -LiteralPath ${powerShellString(shown)} -Recurse -Force`
     : `rm -r ${target}`
 
+  const advice =
+    "Windows PowerShell 5.1 can delete the files a link points to, so first delete each link with (Get-Item -LiteralPath '<link>').Delete()."
+
   const links =
     link === undefined
       ? []
-      : [
-          `It holds links, such as ${portablePath(link)}. Windows PowerShell 5.1 can delete the files a link points to, so first delete each link with (Get-Item -LiteralPath '<link>').Delete().`,
-        ]
+      : link === 'unknown'
+        ? [`It holds too many entries for Atlas to check for links. ${advice}`]
+        : [`It holds links, such as ${portablePath(link)}. ${advice}`]
 
   const command = (notes: string[]) =>
     notes.length === 0
@@ -72,7 +93,7 @@ export function deleteCommand(
   // A pathspec with these characters is a pattern that can match other paths.
   const literal = /[*?[\\]/.test(shown) ? '--literal-pathspecs ' : ''
 
-  return inside(tracked.work, here)
+  return inside(tracked.work, here) && !nestedRepository(tracked.work, here)
     ? { command: `git ${literal}rm -r ${target}` }
     : {
         command: `git -C ${quote(portablePath(tracked.work))} ${literal}rm -r ${target}`,
@@ -98,10 +119,11 @@ function trackedWorkTree(
 
   if (!listed || listed.length === 0) return undefined
 
-  // Only the final newline goes. A folder name can end with a space.
+  // Only the final newline goes. A folder name can end with a space or a
+  // carriage return.
   const top = git(['rev-parse', '--show-toplevel'])
     ?.toString('utf8')
-    .replace(/\r?\n$/, '')
+    .replace(/\n$/, '')
 
   if (!top) return undefined
 
@@ -115,19 +137,67 @@ function trackedWorkTree(
     git(['diff', '--cached', '--name-only', '-z', 'HEAD', '--', name]),
   ]
 
+  // git rm -r removes a submodule's gitlink and keeps the folder that holds
+  // its checkout, so a folder with a submodule or a nested repository takes
+  // rm too.
+  const staged = git(['ls-files', '-z', '--stage', '--', name])
+
+  const submodule =
+    staged === undefined ||
+    staged
+      .toString('utf8')
+      .split('\0')
+      .some((line) => line.startsWith('160000 ')) ||
+    holdsRepository(path)
+
   return {
     work: tryPhysicalPath(top) ?? top,
-    untracked: others.some((found) => found === undefined || found.length > 0),
+    untracked:
+      submodule ||
+      others.some((found) => found === undefined || found.length > 0),
   }
 }
 
-// The first link below path, or undefined. The search stops after a
-// bounded number of entries, which skill copies stay far below.
-function firstLink(path: string): string | undefined {
+// Whether a folder between here and the work tree, here included, holds its
+// own repository. git then runs in that repository, which does not track the
+// path, so the command must name the work tree with git -C.
+function nestedRepository(work: string, here: string): boolean {
+  for (let folder = here; folder !== work; folder = dirname(folder)) {
+    if (lstatSync(join(folder, '.git'), { throwIfNoEntry: false })) return true
+    if (dirname(folder) === folder) return true
+  }
+
+  return false
+}
+
+// Whether a .git entry lies below path. The search stops after a bounded
+// number of entries, which skill copies stay far below.
+function holdsRepository(path: string): boolean {
+  return findBelow(path, (name) => name === '.git') !== undefined
+}
+
+// The first link below path, or undefined.
+function firstLink(path: string): Found {
+  return findBelow(path, (_, info) => info?.isSymbolicLink() === true)
+}
+
+// The first entry a search found, undefined when there is none, or
+// "unknown" when the search stopped before it read every entry.
+type Found = string | 'unknown' | undefined
+
+// The first entry below path that found accepts. The search does not follow
+// links and stops after a bounded number of entries. A skill copy stays far
+// below that bound, but a folder the user changed may not.
+function findBelow(
+  path: string,
+  found: (name: string, info: Stats | undefined) => boolean,
+): Found {
   const pending = [path]
   let seen = 0
 
-  while (pending.length > 0 && seen < 100_000) {
+  while (pending.length > 0) {
+    if (seen >= 100_000) return 'unknown'
+
     const folder = pending.pop()!
     let names: string[]
 
@@ -142,7 +212,7 @@ function firstLink(path: string): string | undefined {
       const info = lstatSync(entry, { throwIfNoEntry: false })
       seen++
 
-      if (info?.isSymbolicLink()) return entry
+      if (found(name, info)) return entry
       if (info?.isDirectory()) pending.push(entry)
     }
   }
