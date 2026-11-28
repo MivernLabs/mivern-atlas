@@ -15,10 +15,8 @@ export function commandPages(): Record<string, string> {
 
     const help = commandHelp(command).split('\n\n', 1)[0]!
 
-    const synopsis = help.replace(
-      ' | scope remove',
-      '\n       atlas scope remove',
-    )
+    // A command with several forms lists each on its own line.
+    const synopsis = help.replaceAll(' | atlas ', '\n       atlas ')
 
     const details = readFileSync(
       new URL(`./cli/${command.name}.md`, import.meta.url),

@@ -21,7 +21,7 @@ export const commands = [
   },
   {
     name: 'scope',
-    usage: 'scope list | scope remove <path>',
+    usage: 'scope list | atlas scope remove <path>',
     description:
       'List scoped packs and rules or remove a scope and its managed guidance',
   },
@@ -57,7 +57,7 @@ export const commands = [
   },
   {
     name: 'skill',
-    usage: `skill add <source> ${profileOptions} [--host <id|all>] [--dry-run]`,
+    usage: `skill add <source> ${profileOptions} [--host <id|all>] [--name <folder>] [--ref <revision>] [--path <dir>] [--dry-run]`,
     description: 'Install a skill from a pack, local directory or GitHub',
   },
 ] as const
@@ -77,14 +77,14 @@ export function commandHelp(command: Command): string {
     )
   if (command.name === 'skill')
     parts.push(
-      'Options: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to detected hosts. Run atlas hosts for supported IDs. Use --name for a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude',
+      "Options: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to the profile's hosts array, or to detected hosts when the profile has none. Run atlas hosts for supported IDs. Use --name to pick one skill folder from a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude",
     )
 
   return parts.join('\n\n')
 }
 
 export function printHelp(command?: Command): void {
-  console.log(`Mivern Atlas ${version} — versioned agent guidance\n`)
+  console.log(`Mivern Atlas ${version}, versioned agent guidance\n`)
 
   if (command) {
     console.log(commandHelp(command))
