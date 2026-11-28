@@ -100,9 +100,13 @@ export async function removeSkill(
       ledger.writeRemoval(plan.state, hooks.afterSelections)
       hooks.afterWrite?.()
 
+      // The hosts that keep the skill, from the state just written. Each copy
+      // reads their folders again right before Atlas deletes it.
+      const readers = removalReaders(root, scope, ledger, options)
+
       const removed = journals.map((journal) => {
         const step = applyRemoval(scope, options.scope, journal, {
-          reading: plan.keptLocations,
+          readers,
           afterRemove: hooks.afterRemove,
         })
 

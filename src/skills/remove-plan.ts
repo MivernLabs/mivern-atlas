@@ -304,7 +304,6 @@ export function planRemoval(
     copies,
     kept,
     absent,
-    keptLocations,
     summary,
     owned,
     markerOwned,
