@@ -189,7 +189,7 @@ export function obsoleteMessage(copy: ObsoleteCopy, dryRun: boolean): string {
     return `Left obsolete skill copy at ${portablePath(copy.destination)} because it has local edits or its ownership could not be verified.${advice}`
 
   return dryRun
-    ? `Would remove obsolete skill copy ${portablePath(copy.destination)}`
+    ? `Would remove obsolete skill copy at ${portablePath(copy.destination)}.`
     : `Removed obsolete skill copy at ${portablePath(copy.destination)}.`
 }
 
