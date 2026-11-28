@@ -178,12 +178,12 @@ export async function prepareSkillSync(
     // skill sync installs or of another selected skill.
     const loading = selectedSources(scope, user, state.pins, state.selections)
 
-    for (const { skill } of installs) {
+    for (const { name, skill } of installs) {
       const folder = sourceFolder(skill.source, (route) =>
         locateSource(root, scope, user, route),
       )
 
-      if (folder !== undefined) loading.add(folder)
+      loading.found(name, folder)
     }
 
     const recoveries = planRecovery(

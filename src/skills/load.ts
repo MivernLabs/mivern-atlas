@@ -77,6 +77,36 @@ function readProjectManifest(root: string) {
   return parseManifest(readFileSync(file, 'utf8'), 'atlas.json')
 }
 
+// The folder of a sourced pack in a local catalog, which holds the source
+// folder of each skill the pack request selects. It is undefined for a
+// bundled pack or a GitHub catalog. It reads the manifest as loadSkill does,
+// and throws when that manifest does not name the source.
+export function localPackFolder(
+  root: string,
+  request: string,
+  home?: PathValue,
+): string | undefined {
+  const { name } = packRequest(request)
+  const [alias, packName] = name.split('/')
+
+  if (!packName) return undefined
+
+  const personal = home !== undefined && isHome(home, root) ? home : undefined
+
+  const manifest = personal
+    ? personalManifest(personal)
+    : readProjectManifest(root)
+
+  if (!alias || !manifest?.sources || !Object.hasOwn(manifest.sources, alias))
+    throw new Error(`Configure the source for "${name}" in atlas.json.`)
+
+  const source = skillSources(manifest.sources)![alias]!
+
+  return typeof source === 'string'
+    ? join(resolve(personal?.resolved ?? root, source), packName)
+    : undefined
+}
+
 export async function loadSkill(
   root: string,
   request: string,
