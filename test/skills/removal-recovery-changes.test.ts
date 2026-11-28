@@ -199,7 +199,7 @@ test('recovery keeps an unmoved copy that holds the source skill add loads', () 
   )
 
   expect(added).toContain(
-    `Kept skill copy at ${copy} from an interrupted removal because it holds the source folder of a skill this command loads.`,
+    `Kept skill copy at ${copy} from an interrupted removal because it is or holds the source folder of another skill. Removed the .atlas-skill.json file that Atlas added to it.\nTo delete it, run:\n  rm -r ${copy}`,
   )
 
   expect(existsSync(join(copy, 'nested/SKILL.md'))).toBe(true)

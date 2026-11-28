@@ -58,6 +58,9 @@ export type InstallPlan = {
   summary: string
   legacySource?: string
   catalogRoot?: string
+  // The source folders of the other skills the scope selects or the command
+  // loads. Retirement keeps a copy that is or holds one.
+  sources?: ReadonlySet<string>
 }
 
 export function planInstall(options: {
@@ -75,6 +78,7 @@ export function planInstall(options: {
   legacySource?: string
   catalogRoot?: string
   adoptRecorded?: boolean
+  sources?: ReadonlySet<string>
 }): InstallPlan {
   const {
     root,
@@ -295,6 +299,7 @@ export function planInstall(options: {
       source: sourceFolder(pin.source, (path) =>
         locateSource(root.written, root, user, path),
       ),
+      sources: options.sources,
       backup,
       legacySource,
       catalogRoot,
@@ -322,7 +327,15 @@ export function planInstall(options: {
     ])
     .join('\n')
 
-  return { items, summary, obsolete, paths, legacySource, catalogRoot }
+  return {
+    items,
+    summary,
+    obsolete,
+    paths,
+    legacySource,
+    catalogRoot,
+    sources: options.sources,
+  }
 }
 
 export function reserveRecoveryTargets(

@@ -1,7 +1,8 @@
 import { dirname } from 'node:path'
-import { type PathValue } from '../files/index.ts'
+import { type PathValue, inside, tryPhysicalPath } from '../files/index.ts'
 import { deleteCommand } from '../git/index.ts'
 import { type SkillScope } from './state/index.ts'
+import { sourceFolder, locateSource } from './sources.ts'
 
 // Atlas deletes a skill copy only when this machine's install records show
 // that it created that folder there, the folder is still the recorded one,
@@ -66,3 +67,52 @@ export const unprovenReasons = {
   unrecorded: 'this machine has no record that Atlas created it',
   replaced: 'it is not the folder this machine recorded',
 } as const
+
+// Why Atlas keeps a copy at place because it is or holds a source folder, or
+// undefined when it holds none. Removal, retirement and recovery share this
+// rule. own is the skill's own source folder, which Atlas keeps without a
+// delete command. others holds the source folders of the other skills that
+// the scope selects or the command loads. Deleting such a copy would delete
+// that skill's source, so Atlas keeps it and gives the delete command.
+export function heldSource(
+  place: string,
+  own: string | undefined,
+  others: ReadonlySet<string>,
+): { reason: string; advise: boolean } | undefined {
+  const physical = (path: string) => tryPhysicalPath(path) ?? path
+  const holds = (folder: string) => inside(physical(place), physical(folder))
+
+  if (own !== undefined && holds(own))
+    return { reason: "it is the skill's source folder", advise: false }
+
+  if ([...others].some(holds))
+    return {
+      reason: 'it is or holds the source folder of another skill',
+      advise: true,
+    }
+}
+
+// The local source folders of the skills a scope selects. A GitHub source
+// has none.
+export function selectedSources(
+  scope: PathValue,
+  user: boolean,
+  pins: Record<string, { source: string }>,
+  selections: Record<string, unknown>,
+): Set<string> {
+  const folders = new Set<string>()
+
+  for (const name of Object.keys(selections)) {
+    const pin = Object.hasOwn(pins, name) ? pins[name] : undefined
+
+    const folder =
+      pin &&
+      sourceFolder(pin.source, (route) =>
+        locateSource(scope.written, scope, user, route),
+      )
+
+    if (folder !== undefined) folders.add(folder)
+  }
+
+  return folders
+}
