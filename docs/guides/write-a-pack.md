@@ -1,0 +1,58 @@
+---
+title: Write your own pack
+description: Create a versioned descriptor with instructions and an optional skill, then try it locally.
+---
+
+Use a pack when you want to share the same rules or skill with several projects. Work in a project initialized with Atlas. Create this layout in its root.
+
+```text
+team-packs/
+  review/
+    1.0.0.json
+    1.0.0.md
+    skills/
+      review-checklist/
+        SKILL.md
+```
+
+Save this descriptor as `team-packs/review/1.0.0.json`.
+
+```json
+{
+  "schema": 1,
+  "name": "review",
+  "version": "1.0.0",
+  "resources": [
+    { "kind": "instructions", "path": "1.0.0.md" },
+    { "kind": "skill", "path": "skills/review-checklist" }
+  ]
+}
+```
+
+The pack name starts with a lowercase letter and uses lowercase letters, digits and hyphens. It must match its folder name. Use an exact stable version in the descriptor and filename. List at least one resource. Use unique paths relative to the pack folder with forward slashes. Atlas joins instruction Markdown files in descriptor order. Each skill resource names a folder. Omit that entry if you only want to share rules.
+
+In `1.0.0.md`, write a rule that applies in a specific situation. For example, tell the agent to use the repository's targeted test command before reporting a code change. Keep project-specific decisions in the consuming project's own rule files.
+
+Save this example as `skills/review-checklist/SKILL.md` inside the pack. Use the same name for the resource folder and the skill so readers can select it by name.
+
+```text
+---
+name: review-checklist
+description: Review a change and report which checks exercised the changed behavior.
+---
+
+Read the changed files. Run the project's targeted checks and record what passed.
+```
+
+Register the catalog, render the rule, then install the skill for Codex.
+
+```sh
+atlas source add team ./team-packs
+atlas add team/review@1.0.0
+atlas skill add team/review@1.0.0 --host codex
+atlas doctor
+```
+
+Check that the rule appears in `AGENTS.md` and the skill appears in `.agents/skills/review-checklist/`. Commit the pack files and the consuming project's [shared Atlas files](https://docs.mivern.ai/reference/files).
+
+To publish a change, add a new descriptor and give changed resources new paths so earlier descriptors still read their original content. For example, use `1.1.0.md` for revised instructions. Keep any skill resources required by earlier descriptors available. Keep the version in the descriptor in step with its filename. Consumers can [update their pins](https://docs.mivern.ai/guides/update-packs) when ready.

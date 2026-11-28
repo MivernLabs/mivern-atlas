@@ -1,0 +1,28 @@
+---
+title: File locations
+description: Find shared configuration, authored rules, generated output and machine-local files.
+---
+
+| Purpose | Project | Personal profile |
+| --- | --- | --- |
+| Guidance configuration | `atlas.json`, `atlas.lock.json` | `~/.atlas/atlas.json`, `~/.atlas/atlas.lock.json` |
+| Skill configuration | `atlas.skills.json`, `atlas.skills.lock.json` | `~/.atlas/atlas.skills.json`, `~/.atlas/atlas.skills.lock.json` |
+| Authored rules | `.atlas/rules/*.md` and `.atlas/scopes/<path>/*.md` | `~/.atlas/rules/*.md` |
+| Generated instructions | Root and scoped `AGENTS.md` and Claude bridges | [Host instruction files](https://docs.mivern.ai/reference/hosts) |
+| Installed skills | [Project skill directories](https://docs.mivern.ai/reference/hosts) | [User skill directories](https://docs.mivern.ai/reference/hosts) |
+| Ignore file | `.atlas/.gitignore` | `~/.atlas/.gitignore` |
+
+Commit the project configuration, authored rules, generated instructions, and ignore file. The skill manifest and lock are the shared records used to restore installs. A personal profile repository contains its configuration, authored rules, ignore file and local sources. Host outputs live outside it.
+
+Atlas stores machine-local state in the project's `.atlas/` or the selected home's `.atlas/`. Both require a real directory.
+
+| Under `.atlas/` | Purpose |
+| --- | --- |
+| `cache/` | Verified cached GitHub instruction content. |
+| `skill-cache/` | Cached skill bundles. |
+| `skill-installs.json` | Skill install receipts. |
+| `scope-installs.json` | Project scoped guidance creation records. |
+| `skill-transactions/` | Skill recovery records. |
+| `.write-lock/`, `.skill-write-lock/` | Lock directories for operations in progress. |
+
+Paths in examples use the default home. With `--home`, substitute the selected directory for `~`.

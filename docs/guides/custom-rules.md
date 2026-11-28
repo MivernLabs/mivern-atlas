@@ -1,0 +1,32 @@
+---
+title: Write and override rules
+description: Add local instructions and tell agents which pack rule a local decision replaces.
+---
+
+Choose where the rule applies.
+
+| Applies to | Author the rule in | Render from |
+| --- | --- | --- |
+| A whole project | `.atlas/rules/*.md` | The project root |
+| A selected project directory | `.atlas/scopes/<path>/*.md` | The project root |
+| Your personal profile | `~/.atlas/rules/*.md` | Any directory |
+
+Use a regular Markdown file in the immediate rule directory. Atlas reads filenames in alphabetical order. Keep root project and personal rule directories flat. Use the [monorepo guide](https://docs.mivern.ai/guides/monorepo) to configure per-path rules.
+
+Write a condition and the action you want the agent to take. If a rule replaces a pack rule, name the pack rule and spell out the replacement. For example, if the pack's standard test instruction conflicts with your repository's workflow, give the exact command for the files the agent changes.
+
+Render project rules and verify the result.
+
+```sh
+atlas sync
+atlas doctor
+```
+
+For a personal rule, render the profile instead.
+
+```sh
+atlas sync --scope user
+atlas doctor --scope user
+```
+
+Keep authored rules in Git with the appropriate [manifest and lock](https://docs.mivern.ai/concepts/configuration). If someone edited generated text directly, see [recovery](https://docs.mivern.ai/guides/recovery).

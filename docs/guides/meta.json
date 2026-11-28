@@ -1,0 +1,4 @@
+{
+  "title": "Guides",
+  "pages": ["custom-rules", "write-a-pack", "local-sources", "github-sources", "install-skills", "monorepo", "update-packs", "ci", "recovery", "windows", "clone-profile"]
+}

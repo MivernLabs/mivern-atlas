@@ -1,0 +1,4 @@
+{
+  "title": "Reference",
+  "pages": ["cli", "manifest", "lockfile", "skill-files", "hosts", "exit-codes", "environment", "files"]
+}
