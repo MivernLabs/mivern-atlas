@@ -170,7 +170,8 @@ export function planScopeRemoval(
       (path) => !Object.hasOwn(receipts, label(context, path)),
     )
 
-    let agentsDeleted = false
+    // The bridge imports AGENTS.md, so it stays while AGENTS.md stays.
+    let agentsKept = current !== undefined
 
     if (current !== undefined) {
       const file = agentsFile
@@ -219,7 +220,7 @@ export function planScopeRemoval(
           })
         }
 
-        agentsDeleted = value === undefined
+        agentsKept = value !== undefined
 
         messages.push(
           value === undefined
@@ -242,9 +243,11 @@ export function planScopeRemoval(
 
       const generated = current?.equals(Buffer.from(scopeClaudeBridge))
 
-      // Without records, the bridge goes only with the AGENTS.md it imports.
+      // Atlas deletes the bridge only when the AGENTS.md it imports goes in
+      // this removal or is already absent. Then a recorded bridge goes, and
+      // without records an exact generated bridge goes.
       const removable =
-        generated && (recorded?.created || (unrecorded && agentsDeleted))
+        generated && !agentsKept && (recorded?.created || unrecorded)
 
       if (removable) {
         destinations.add(path, destination)
@@ -260,7 +263,7 @@ export function planScopeRemoval(
         })
 
         messages.push(`Deleted ${file}.`)
-      } else if (generated && unrecorded) {
+      } else if (generated && agentsKept) {
         messages.push(
           `Kept ${file} because Atlas kept ${agentsFile}, which it imports.`,
         )

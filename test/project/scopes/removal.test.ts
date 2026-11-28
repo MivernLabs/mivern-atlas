@@ -302,8 +302,9 @@ test('removal keeps generated output that this checkout has no creation record f
     'web/AGENTS.md: no creation record on this machine; kept.',
   )
 
+  // The bridge stays with the AGENTS.md it imports.
   expect(web).toContain(
-    'web/CLAUDE.md: no creation record on this machine; kept.',
+    'Kept web/CLAUDE.md because Atlas kept web/AGENTS.md, which it imports.',
   )
 
   expect(read(cwd, 'web/AGENTS.md')).toBe(agents)
