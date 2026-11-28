@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { linkSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { linkSync, readdirSync, rmSync } from 'node:fs'
 import { stat, fileIdentity, readBytes } from './writes.ts'
 import {
   DestinationExists,
@@ -18,6 +18,7 @@ import {
 import {
   asidePrefix,
   buildLock,
+  moveLockFolder,
   removeOwned,
   removeLeftovers,
 } from './lock-folders.ts'
@@ -69,7 +70,7 @@ export function takeLock(path: string, held: () => Error): HeldLock {
         if (fileIdentity(path) !== identity) return
 
         const aside = join(folder, `${asidePrefix}${randomUUID()}`)
-        renameSync(path, aside)
+        moveLockFolder(path, aside)
         removeOwned(aside)
       },
     }
@@ -174,7 +175,7 @@ function claimStaleLock(path: string): boolean {
   }
 
   const aside = join(dirname(path), `${asidePrefix}${randomUUID()}`)
-  renameSync(path, aside)
+  moveLockFolder(path, aside)
 
   if (!holds(aside)) {
     try {
