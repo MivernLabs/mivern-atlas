@@ -62,7 +62,7 @@ export async function removeSkill(
       options.scope,
       new DestinationPlan(scope),
       removalReaders(root, scope, ledger, options),
-      known ? undefined : name,
+      { only: known ? undefined : name },
     )
 
     if (known) return recoveries

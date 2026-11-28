@@ -1,0 +1,214 @@
+import { join } from 'node:path'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { expect } from 'bun:test'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+// What the user does between an interrupted skill remove and the next
+// command: link the copy's path or its host folder elsewhere, add a link
+// inside the copy or load a skill from inside the copy. Recovery never stops
+// for good and never deletes what the user added or loads.
+const { test } = homesSupport
+
+const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
+  skillsSupport
+
+function success(cwd: string, ...args: string[]) {
+  const result = run(cwd, ...args)
+  expect(result.stderr).toBe('')
+  expect(result.code).toBe(0)
+
+  return result.stdout
+}
+
+// A skill installed for codex, with args for the scope, and the folders
+// that hold its state and its copy.
+function installed(user: boolean) {
+  const cwd = fixture()
+  const home = user ? homeFixture() : cwd
+  const args = user ? ['--scope', 'user', '--home', home] : []
+  localSkill(cwd)
+  success(cwd, 'init', ...args)
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex', ...args)
+  const copy = join(home, '.agents/skills/review-check')
+
+  return { cwd, home, args, copy }
+}
+
+function removeStopped(
+  setup: ReturnType<typeof installed>,
+  hook: 'afterWrite' | 'afterRemove',
+) {
+  const scope = setup.args.length
+    ? `{ scope: "user", home: ${JSON.stringify(setup.home)} }`
+    : '{ scope: "project" }'
+
+  interrupt(
+    setup.cwd,
+    `removeSkill(process.cwd(), "review-check", ${scope}, { ${hook}: () => process.exit(75) })`,
+    setup.home,
+  )
+}
+
+function journals(home: string) {
+  const folder = join(home, '.atlas/skill-removals')
+
+  return existsSync(folder) ? readdirSync(folder) : []
+}
+
+// A folder of the user's with one file in it.
+function userFolder(home: string) {
+  const mine = join(home, 'mine')
+  mkdirSync(mine)
+  writeFileSync(join(mine, 'notes.md'), 'Mine.\n')
+
+  return mine
+}
+
+function rerunsSucceed(setup: ReturnType<typeof installed>) {
+  const { cwd, args } = setup
+  const first = success(cwd, 'sync', ...args)
+  success(cwd, 'sync', ...args)
+
+  expect(success(cwd, 'skill', 'remove', 'review-check', ...args)).toContain(
+    'Skill review-check is not selected',
+  )
+
+  return first
+}
+
+// The removal moved the copy into staging and deleted part of it. The user
+// then put a link to a folder of theirs at the copy's path. Recovery deletes
+// the staged files and leaves the link.
+test.each([false, true])(
+  'recovery leaves a link that replaced a moved copy (personal: %p)',
+  (user) => {
+    const setup = installed(user)
+    removeStopped(setup, 'afterRemove')
+    const mine = userFolder(setup.home)
+    symlinkSync(mine, setup.copy, 'dir')
+
+    expect(rerunsSucceed(setup)).toContain(
+      `Finished interrupted removal of skill copy at ${setup.copy}. Left what now sits at that path as it is.`,
+    )
+
+    expect(lstatSync(setup.copy).isSymbolicLink()).toBe(true)
+    expect(readFileSync(join(mine, 'notes.md'), 'utf8')).toBe('Mine.\n')
+    expect(journals(setup.home)).toEqual([])
+
+    expect(
+      readdirSync(join(setup.home, '.agents/skills')).filter((name) =>
+        name.startsWith('.atlas'),
+      ),
+    ).toEqual([])
+  },
+)
+
+// The user moved the host folder that held the staged copy and put a link to
+// a folder of theirs in its place. The journal's staging folder is no longer
+// at its path, so recovery drops the journal and leaves both folders.
+test.each([false, true])(
+  'recovery drops a moved removal whose host folder became a link (personal: %p)',
+  (user) => {
+    const setup = installed(user)
+    removeStopped(setup, 'afterRemove')
+    const mine = userFolder(setup.home)
+    const skills = join(setup.home, '.agents/skills')
+    renameSync(skills, join(setup.home, 'saved-skills'))
+    symlinkSync(mine, skills, 'dir')
+
+    rerunsSucceed(setup)
+
+    expect(readdirSync(mine)).toEqual(['notes.md'])
+    expect(journals(setup.home)).toEqual([])
+  },
+)
+
+// The removal stopped before it moved the copy. The user then added a link
+// inside it. Recovery keeps the copy, as for an added file.
+test('recovery keeps a copy that gained a link before the move', () => {
+  const setup = installed(false)
+  removeStopped(setup, 'afterWrite')
+  const mine = userFolder(setup.home)
+  symlinkSync(join(mine, 'notes.md'), join(setup.copy, 'linked.md'))
+
+  expect(rerunsSucceed(setup)).toContain(
+    `Kept skill copy at ${setup.copy} from an interrupted removal because it changed after the removal was interrupted. To delete it, run: rm -r ${setup.copy}`,
+  )
+
+  expect(readFileSync(join(setup.copy, 'SKILL.md'), 'utf8')).toBe(instructions)
+  expect(lstatSync(join(setup.copy, 'linked.md')).isSymbolicLink()).toBe(true)
+  expect(readFileSync(join(mine, 'notes.md'), 'utf8')).toBe('Mine.\n')
+  expect(journals(setup.home)).toEqual([])
+})
+
+// The removal stopped before it moved the copy. The user then linked the
+// copy's host folder to the folder that holds it. Atlas does not move a copy
+// through a link, so recovery keeps it.
+test('recovery keeps an unmoved copy whose host folder became a link', () => {
+  const setup = installed(true)
+  removeStopped(setup, 'afterWrite')
+  const skills = join(setup.home, '.agents/skills')
+  const saved = join(setup.home, 'saved-skills')
+  renameSync(skills, saved)
+  symlinkSync(saved, skills, 'dir')
+
+  expect(rerunsSucceed(setup)).toContain(
+    `Kept skill copy at ${setup.copy} from an interrupted removal because its path now leads through a link.`,
+  )
+
+  expect(readFileSync(join(saved, 'review-check/SKILL.md'), 'utf8')).toBe(
+    instructions,
+  )
+
+  expect(journals(setup.home)).toEqual([])
+})
+
+// skill add loads a skill from a folder inside a copy whose removal stopped
+// before the move. Recovery keeps that copy, so the source stays.
+test('recovery keeps an unmoved copy that holds the source skill add loads', () => {
+  const cwd = fixture()
+  const nested = join(localSkill(cwd), 'nested')
+  mkdirSync(nested)
+
+  writeFileSync(
+    join(nested, 'SKILL.md'),
+    instructions.replace('name: review-check', 'name: nested-check'),
+  )
+
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  const copy = join(cwd, '.agents/skills/review-check')
+  removeStopped({ cwd, home: cwd, args: [], copy }, 'afterWrite')
+
+  const added = success(
+    cwd,
+    'skill',
+    'add',
+    './.agents/skills/review-check/nested',
+    '--host',
+    'codex',
+  )
+
+  expect(added).toContain(
+    `Kept skill copy at ${copy} from an interrupted removal because it holds the source folder of a skill this command loads.`,
+  )
+
+  expect(existsSync(join(copy, 'nested/SKILL.md'))).toBe(true)
+
+  expect(existsSync(join(cwd, '.agents/skills/nested-check/SKILL.md'))).toBe(
+    true,
+  )
+
+  expect(journals(cwd)).toEqual([])
+  success(cwd, 'sync')
+  expect(existsSync(join(copy, 'nested/SKILL.md'))).toBe(true)
+})

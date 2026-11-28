@@ -50,11 +50,16 @@ export type RemovalStep =
 // Atlas's own. Recovery deletes them whatever happened between commands and
 // leaves whatever now sits at the copy's path. Only a staged copy that holds
 // the skill's source folder goes back.
+//
+// loading holds the source folders of the skills the current command loads.
+// Recovery never deletes a copy that holds one of them, as for the skill's
+// own source folder.
 export function removalStep(
   root: PathValue,
   scope: SkillScope,
   entry: RemovalJournal,
   reading: ReadonlySet<string>,
+  loading: ReadonlySet<string> = new Set(),
 ): RemovalStep {
   const { transaction, staging, route } = entry
 
@@ -73,27 +78,43 @@ export function removalStep(
   const user = scope === 'user'
   const home = user ? root : undefined
   const ownership = transaction.ownership!
-  const whole = matchesTree(place, transaction.previous)
+  const whole = unchangedTree(place, transaction.previous)
   const physical = (path: string) => tryPhysicalPath(path) ?? path
+  const routed = routeHolds(root, scope, route)
 
   const source = sourceFolder(ownership.source, (path) =>
     locateSource(root.written, root, user, path),
   )
 
-  // Atlas never deletes the skill's source folder. A staged copy that holds
-  // it goes back to its path, and recovery stops when it cannot.
-  if (source !== undefined && inside(physical(place), physical(source))) {
+  const sources = [
+    ...(source === undefined
+      ? []
+      : [{ folder: source, reason: "it is the skill's source folder" }]),
+    ...[...loading].map((folder) => ({
+      folder,
+      reason: 'it holds the source folder of a skill this command loads',
+    })),
+  ]
+
+  const held = sources.find(({ folder }) =>
+    inside(physical(place), physical(folder)),
+  )
+
+  // Atlas never deletes a source folder. A staged copy that holds one goes
+  // back to its path, and recovery stops when it cannot. Atlas removes the
+  // marker only through the path it recorded.
+  if (held) {
     if (moved && !whole) throw removalChanged(entry)
 
     return {
       action: 'keep',
-      reason: "it is the skill's source folder",
-      unmark: matchingMarker(place, ownership, home, ownership),
+      reason: held.reason,
+      unmark: routed && matchingMarker(place, ownership, home, ownership),
     }
   }
 
-  // Atlas moved the copy away, so a folder at its path now came from the
-  // user, a host change or another Atlas version. Atlas leaves it.
+  // Atlas moved the copy away, so whatever sits at its path now came from
+  // the user, a host change or another Atlas version. Atlas leaves it.
   if (moved)
     return present ? { action: 'finish', leaves: true } : { action: 'finish' }
 
@@ -105,6 +126,16 @@ export function removalStep(
     }
 
   const advice = deleteAdvice(root, scope, route.destination)
+
+  // Atlas moves a copy only through the path it recorded. The user linked
+  // the copy or a folder above it elsewhere after the interruption.
+  if (!routed)
+    return {
+      action: 'keep',
+      reason: 'its path now leads through a link',
+      unmark: false,
+      advice,
+    }
 
   if (!whole)
     return {
@@ -125,6 +156,35 @@ export function removalStep(
   return { action: 'finish' }
 }
 
+// Whether the copy's path still leads to the folder the journal recorded,
+// with no link on the way.
+function routeHolds(
+  root: PathValue,
+  scope: SkillScope,
+  route: RemovalJournal['route'],
+): boolean {
+  try {
+    checkSkillRoute(root, scope, route)
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Whether path still holds the recorded tree. A link or another entry Atlas
+// does not copy, added after the interruption, is a change too.
+function unchangedTree(
+  path: string,
+  tree: RemovalJournal['transaction']['previous'],
+): boolean {
+  try {
+    return matchesTree(path, tree)
+  } catch {
+    return false
+  }
+}
+
 // Finishes a journaled removal from any step it reached, or puts a copy that
 // recovery keeps back in place. planned is the step recovery planned to take.
 // readers gives the folders that hosts still selected for the skill read,
@@ -135,6 +195,7 @@ export function applyRemoval(
   entry: RemovalJournal,
   options: {
     readers: Readers
+    loading?: ReadonlySet<string>
     planned?: RemovalStep
     afterRemove?: (file: string) => void
   },
@@ -146,7 +207,7 @@ export function applyRemoval(
   const tree = transaction.previous!
   const backup = join(staging, 'previous')
   const reading = options.readers(transaction.name)
-  const step = removalStep(root, scope, entry, reading)
+  const step = removalStep(root, scope, entry, reading, options.loading)
 
   if (options.planned && options.planned.action !== step.action)
     throw removalChanged(entry)
@@ -250,7 +311,7 @@ export function removalMessage(
   const finished = `${dryRun ? 'Would finish' : 'Finished'} interrupted removal of skill copy at ${copy}.`
 
   return step.leaves
-    ? `${finished} ${dryRun ? 'Would leave' : 'Left'} the folder that now sits at that path as it is.`
+    ? `${finished} ${dryRun ? 'Would leave' : 'Left'} what now sits at that path as it is.`
     : finished
 }
 
