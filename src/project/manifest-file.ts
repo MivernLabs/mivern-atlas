@@ -7,6 +7,7 @@ import {
   planUpgrade,
 } from '../manifest/index.ts'
 import { skillSourceUses } from '../skills/index.ts'
+import { type HostId } from '../hosts/index.ts'
 import {
   type ProjectContext,
   label,
@@ -53,6 +54,14 @@ export function readManifest(
     context.root,
     context.scope === 'user',
   )
+}
+
+// The hosts a personal profile pins, or undefined without a profile or a hosts array.
+export function pinnedHosts(context: ProjectContext): HostId[] | undefined {
+  if (context.scope !== 'user' || !stat(destination(context, context.manifest)))
+    return undefined
+
+  return readManifest(context, manifestLocation(context)).hosts
 }
 
 // See planUpgrade in upgrade.ts.

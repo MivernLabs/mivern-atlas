@@ -3,7 +3,7 @@ title: Host support and file paths
 description: Find Atlas host IDs, detection signals, instruction files and skill directories.
 ---
 
-User paths are relative to the selected home unless an environment variable overrides them. Project paths are relative to the project root. Detection looks for an executable on `PATH` or a directory in the selected home. Use `atlas hosts --scope user --json` to inspect detection and the default skill directory for each host.
+User paths are relative to the selected home unless an environment variable overrides them. Project paths are relative to the project root. Detection looks for an executable on `PATH` or a directory in the selected home. Use `atlas hosts --scope user --json` to inspect detection, the profile's selection and the skill directory Atlas uses for each host.
 
 | ID | Host | Project skill dirs | User instruction file | User skill dirs | Detection | Sources |
 |---|---|---|---|---|---|---|

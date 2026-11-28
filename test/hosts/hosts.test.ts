@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { allHosts, coverSkillDirs } from '../../src/hosts/index.ts'
@@ -172,5 +172,98 @@ homeTest(
 
     mkdirSync(join(home, '.codeium/windsurf'), { recursive: true })
     expect(detect()).toEqual(['antigravity', 'devin'])
+  },
+)
+
+homeTest(
+  'user hosts list the profile hosts that installs target and project hosts list AGENTS.md for Gemini',
+  () => {
+    const home = homeDirectory('atlas-pinned-hosts-')
+    const cli = join(import.meta.dir, '../../src/main.ts')
+    mkdirSync(join(home, '.claude'))
+    mkdirSync(join(home, '.atlas'))
+
+    writeFileSync(
+      join(home, '.atlas/atlas.json'),
+      JSON.stringify({ schema: 2, hosts: ['codex', 'kiro'], packs: {} }),
+    )
+
+    mkdirSync(join(home, 'review-check'))
+
+    writeFileSync(
+      join(home, 'review-check/SKILL.md'),
+      '---\nname: review-check\ndescription: Review.\n---\n\nReview.\n',
+    )
+
+    const atlas = (...args: string[]) =>
+      Bun.spawnSync([process.execPath, cli, ...args], {
+        cwd: home,
+        env: { ...process.env, PATH: '', CODEX_HOME: '', COPILOT_HOME: '' },
+      })
+
+    const listed = atlas('hosts', '--scope', 'user', '--home', home, '--json')
+    expect(listed.exitCode).toBe(0)
+    const items = JSON.parse(listed.stdout.toString())
+
+    const pick = (id: string) =>
+      items.find((item: { id: string }) => item.id === id)
+
+    expect(pick('codex')).toMatchObject({
+      detected: false,
+      selected: true,
+      skillDirectory: '.agents/skills',
+    })
+
+    expect(pick('kiro')).toMatchObject({
+      detected: false,
+      selected: true,
+      skillDirectory: '.kiro/skills',
+    })
+
+    expect(pick('claude')).toMatchObject({
+      detected: true,
+      selected: false,
+      skillDirectory: null,
+    })
+
+    const preview = atlas(
+      'skill',
+      'add',
+      './review-check',
+      '--scope',
+      'user',
+      '--home',
+      home,
+      '--dry-run',
+    )
+
+    expect(preview.exitCode).toBe(0)
+
+    const planned = items
+      .filter((item: { skillDirectory: string | null }) => item.skillDirectory)
+      .map(({ skillDirectory }: { skillDirectory: string }) => skillDirectory)
+
+    const lines = preview.stdout.toString().trim().split('\n')
+    expect(planned).toEqual(['.agents/skills', '.kiro/skills'])
+    expect(lines).toHaveLength(planned.length)
+
+    for (const [index, dir] of planned.entries())
+      expect(lines[index]).toEndWith(`/${dir}/review-check`)
+
+    const text = atlas('hosts', '--scope', 'user', '--home', home)
+
+    expect(text.stdout.toString()).toContain(
+      'codex (Codex, not detected, selected by the profile)',
+    )
+
+    expect(text.stdout.toString()).toContain(
+      'claude (Claude Code, detected, not selected by the profile)',
+    )
+
+    const project = atlas('hosts', '--json')
+
+    expect(JSON.parse(project.stdout.toString())).toContainEqual(
+      expect.objectContaining({ id: 'gemini', instructionFile: 'AGENTS.md' }),
+    )
   },
 )

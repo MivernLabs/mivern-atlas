@@ -9,9 +9,9 @@ description: "List host detection, instruction paths and skill destinations."
 Usage: atlas hosts [--scope <project|user>] [--home <dir>] [--json]
 ```
 
-List host IDs, detection status, instruction targets, preferred skill destinations and setup links. Detection uses host executables on `PATH` and directories in the selected home. The listing shows detection even when the profile pins a different host list.
+List host IDs, detection status, selection, instruction targets, skill destinations and setup links. Detection uses host executables on `PATH` and directories in the selected home. In user scope, the profile's `hosts` array selects hosts when it is set, and detection selects them otherwise. The listing shows the skill destination Atlas installs to for each selected host.
 
-- `--scope project|user` defaults to project paths. Pass `--scope user` for personal paths and detected personal skill destinations.
+- `--scope project|user` defaults to project paths. Pass `--scope user` for personal paths and the skill destinations of the selected personal hosts.
 - `--home <dir>` sets the home used for detection. This command accepts it in either scope.
 - `--json` writes a host array to stdout. Text output is the default. Ignored home override warnings go to stderr.
 
@@ -19,6 +19,6 @@ List host IDs, detection status, instruction targets, preferred skill destinatio
 atlas hosts --scope user --json
 ```
 
-Atlas exits with 0 for a successful listing, including when no hosts are detected, 1 for operation errors and 2 for rejected command syntax or flags.
+An invalid personal manifest stops the listing with exit code 1, as it stops sync. Atlas exits with 0 for a successful listing, including when no hosts are detected, 1 for operation errors and 2 for rejected command syntax or flags.
 
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for parser errors and output formats.

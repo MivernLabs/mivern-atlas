@@ -35,19 +35,24 @@ function isDirectory(path: string) {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
 }
 
+// Lists every host with the targets Atlas uses for it. Project guidance and
+// skills target all hosts. Personal ones target the profile's hosts array when
+// it is set, and the detected hosts otherwise.
 export function listHosts(
   scope: Scope,
-  override?: string,
-  path = process.env.PATH ?? '',
-  cwd = process.cwd(),
+  options: {
+    override?: string
+    pinned?: readonly HostId[]
+    path?: string
+    cwd?: string
+  } = {},
 ) {
+  const { override, pinned, path = process.env.PATH ?? '' } = options
+  const cwd = options.cwd ?? process.cwd()
   const home = userHome(override)
   const detected = detectHosts(home, path, cwd, override)
-
-  const covering = coverSkillDirs(
-    scope === 'project' ? allHosts : detected,
-    scope,
-  )
+  const selected = scope === 'project' ? allHosts : (pinned ?? detected)
+  const covering = coverSkillDirs(selected, scope)
 
   const claudeInDotDir =
     !statSync(join(cwd, 'CLAUDE.md'), { throwIfNoEntry: false }) &&
@@ -61,6 +66,9 @@ export function listHosts(
     name: host.name,
     checked: host.checked,
     detected: detected.includes(host.id),
+    selected: selected.includes(host.id),
+    // Atlas renders project guidance into AGENTS.md and checks the Claude
+    // bridge. It leaves project GEMINI.md to the user.
     instructionFile:
       scope === 'user'
         ? (userInstruction(host, home, override) ?? null)
@@ -68,14 +76,10 @@ export function listHosts(
           ? claudeInDotDir
             ? '.claude/CLAUDE.md'
             : 'CLAUDE.md'
-          : host.id === 'gemini'
-            ? 'GEMINI.md'
-            : 'AGENTS.md',
-    skillDirectory:
-      scope === 'user' && !detected.includes(host.id)
-        ? null
-        : (skillDirs(host, scope).find((dir) => covering.includes(dir)) ??
-          null),
+          : 'AGENTS.md',
+    skillDirectory: selected.includes(host.id)
+      ? (skillDirs(host, scope).find((dir) => covering.includes(dir)) ?? null)
+      : null,
     notes:
       scope === 'user' && !host.userInstruction
         ? `Unsupported, skipped. ${host.notes}`
