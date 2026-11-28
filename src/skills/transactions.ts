@@ -50,6 +50,9 @@ export type SkillTransaction = {
   // The update replaces files inside an adopted folder instead of replacing
   // the folder, so the folder stays the user's.
   inPlace?: true
+  // An in-place update sets this before it deletes the files the new
+  // version drops, so recovery can tell its deletions from the user's.
+  deleting?: true
   cleaning?: true
   removal?: true
   ownership?: RemovalOwnership
@@ -124,6 +127,8 @@ export function readTransaction(file: string): SkillTransaction {
       (data.inPlace !== true ||
         data.publication === undefined ||
         !validTree(data.previous))) ||
+    (data.deleting !== undefined &&
+      (data.deleting !== true || data.inPlace !== true)) ||
     (data.cleaning !== undefined && data.cleaning !== true) ||
     (data.removal !== undefined &&
       (data.removal !== true ||

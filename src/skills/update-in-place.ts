@@ -1,7 +1,12 @@
 import { join } from 'node:path'
 import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { portablePath, stat, fileIdentity } from '../files/index.ts'
+import {
+  portablePath,
+  stat,
+  fileIdentity,
+  replaceFile,
+} from '../files/index.ts'
 import { type Tree, snapshot, matchesTree } from './transaction-tree.ts'
 import { marker } from './resources.ts'
 import { type Journal } from './transactions.ts'
@@ -12,8 +17,9 @@ import { type Journal } from './transactions.ts'
 // and moves the marker last. It replaces or deletes only a file whose
 // identity and content still match the recorded tree, which the update
 // verified against the old pin. Recovery finishes an update that moved any
-// file and discards one that moved none. It stops when a file of the update
-// was deleted after the interruption, and only discards the staged files when
+// file and discards one that moved none. The journal records when the update
+// starts to delete the files the new version drops. Recovery stops when a
+// file of the update was deleted after the interruption, and only discards the staged files when
 // the user moved the copy aside.
 export type InPlaceJournal = Journal & { route: { destination: string } }
 
@@ -131,19 +137,18 @@ export function inPlaceState(
     if (missing) throw deletedDuringUpdate(entry, wanted.path)
   }
 
-  // The update deletes the entries the new version drops only after it moved
-  // every new file, in the reverse order of the recorded tree. So while a new
-  // file is still staged, every dropped entry must be there, and after that
-  // the missing ones must be the first ones in that order. Any other missing
-  // entry was deleted after the interruption. A finished update would leave
-  // the deletion, and sync would then restore the locked version with it.
+  // The update records in the journal that it starts to delete the entries
+  // the new version drops, after it moved every new file, and deletes them
+  // in the reverse order of the recorded tree. So before that record every
+  // dropped entry must be there, and after it the missing ones must be the
+  // first ones in that order. Any other missing entry was deleted after the
+  // interruption. A finished update would keep the deletion, and sync would
+  // then restore the locked version with it.
   const dropping = [...previous!]
     .reverse()
     .filter((entry) => entry.path !== '' && !next.has(entry.path))
 
-  // The marker moves after the deletions.
-  const deleting = files.filter((file) => file.path !== marker).every(moved)
-
+  const deleting = entry.transaction.deleting === true
   const gone = dropping.map((entry) => !stat(join(destination, entry.path)))
   const first = gone.indexOf(false)
   const done = !deleting ? 0 : first === -1 ? gone.length : first
@@ -230,9 +235,16 @@ export function moveInPlace(
   for (const wanted of publication!.tree.slice(1))
     if (wanted.path !== marker) place(wanted)
 
-  for (const dropped of [...previous!].reverse()) {
-    if (dropped.path === '' || next.has(dropped.path)) continue
+  const dropping = [...previous!]
+    .reverse()
+    .filter((dropped) => dropped.path !== '' && !next.has(dropped.path))
 
+  if (dropping.length > 0 && !entry.transaction.deleting) {
+    entry.transaction.deleting = true
+    replaceFile(entry.record, JSON.stringify(entry.transaction) + '\n')
+  }
+
+  for (const dropped of dropping) {
     const path = join(destination, dropped.path)
 
     if (!stat(path)) continue

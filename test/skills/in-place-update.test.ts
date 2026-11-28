@@ -320,7 +320,7 @@ test('sync resumes the cleanup of an adopted update that moved every file', () =
 // An update that drops old.md and adds new.md and zz.md, stopped after it
 // moved SKILL.md. new.md and zz.md are still staged, so the update had not
 // started to delete the old files.
-function stoppedAfterFirstMove(cwd: string) {
+function stoppedAfterFirstMove(cwd: string, moves = 1) {
   const { source, folder } = adopted(cwd, {
     'extra.md': 'Extra.\n',
     'old.md': 'Old.\n',
@@ -333,34 +333,39 @@ function stoppedAfterFirstMove(cwd: string) {
 
   interrupt(
     cwd,
-    `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterMove: () => process.exit(75) })`,
+    `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterMove: (() => { let n = 0; return () => { if (++n === ${moves}) process.exit(75) } })() })`,
   )
 
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
   expect(readFileSync(join(folder, 'old.md'), 'utf8')).toBe('Old.\n')
-  expect(existsSync(join(folder, 'zz.md'))).toBe(false)
+  expect(existsSync(join(folder, 'zz.md'))).toBe(moves === 4)
 
   return folder
 }
 
 // Sync would finish the update, then return the copy to the locked version,
 // which brings old.md back.
-test('recovery stops when a file the update drops was deleted before the update deleted any', () => {
-  const cwd = fixture()
-  const folder = stoppedAfterFirstMove(cwd)
-  rmSync(join(folder, 'old.md'))
+// After four moves every new file is in place, and the update stopped right
+// before it deleted old.md. The journal says whether the deletions started.
+test.each([1, 4])(
+  'recovery stops when a file the update drops was deleted before the update deleted any, after %p moves',
+  (moves) => {
+    const cwd = fixture()
+    const folder = stoppedAfterFirstMove(cwd, moves)
+    rmSync(join(folder, 'old.md'))
 
-  for (const args of [['sync', '--dry-run'], ['sync'], add]) {
-    const result = run(cwd, ...args)
-    expect(result.code).toBe(1)
+    for (const args of [['sync', '--dry-run'], ['sync'], add]) {
+      const result = run(cwd, ...args)
+      expect(result.code).toBe(1)
 
-    expect(result.stderr).toContain(
-      `${join(folder, 'old.md')} was deleted after an interrupted in-place update of the skill copy at ${folder}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
-    )
+      expect(result.stderr).toContain(
+        `${join(folder, 'old.md')} was deleted after an interrupted in-place update of the skill copy at ${folder}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
+      )
 
-    expect(existsSync(join(folder, 'old.md'))).toBe(false)
-  }
-})
+      expect(existsSync(join(folder, 'old.md'))).toBe(false)
+    }
+  },
+)
 
 test.each([
   [
