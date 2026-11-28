@@ -1,4 +1,5 @@
-import { basename, dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { lstatSync, readdirSync } from 'node:fs'
 import {
   inside,
   portablePath,
@@ -12,12 +13,19 @@ import { type GitSearch, runGit } from './command.ts'
 export type DeleteCommand = { command: string; note?: string }
 
 // The command a user runs to delete a folder that Atlas keeps. git rm -r
-// deletes it when git tracks every entry in it. git rm leaves untracked and
-// ignored files and empty folders, so a folder that holds any of them takes
+// deletes it when git tracks every entry in it and each file matches the
+// last commit. git rm leaves untracked and ignored files and empty folders,
+// and it refuses a file with an edit or a staged change. Such a folder takes
 // rm on POSIX and Remove-Item on Windows, which delete the whole folder.
 // root is the project or home the folder belongs to, so Atlas never runs a
 // git found there. The path is absolute, so the command works from any
 // folder inside the same work tree.
+//
+// Remove-Item needs -Force for hidden and read-only files. The path is the
+// folder's physical path, so it is not a link itself. Windows PowerShell 5.1
+// can follow a link inside the folder and delete the files it points to,
+// which PowerShell 6 fixed (PowerShell issue 621), so the note asks the user
+// to delete those links first. rm never follows a link inside the folder.
 export function deleteCommand(
   path: string,
   options: {
@@ -34,18 +42,31 @@ export function deleteCommand(
   const tracked = trackedWorkTree(physical, root, options.search)
   const shown = portablePath(physical)
   const target = quote(shown)
+  const link = windows ? firstLink(physical) : undefined
 
   const removal = windows
-    ? `Remove-Item -LiteralPath ${powerShellString(shown)} -Recurse`
+    ? `Remove-Item -LiteralPath ${powerShellString(shown)} -Recurse -Force`
     : `rm -r ${target}`
 
-  if (tracked === undefined) return { command: removal }
+  const links =
+    link === undefined
+      ? []
+      : [
+          `It holds links, such as ${portablePath(link)}. Windows PowerShell 5.1 can delete the files a link points to, so first delete each link with (Get-Item -LiteralPath '<link>').Delete().`,
+        ]
+
+  const command = (notes: string[]) =>
+    notes.length === 0
+      ? { command: removal }
+      : { command: removal, note: notes.join(' ') }
+
+  if (tracked === undefined) return command(links)
 
   if (tracked.untracked)
-    return {
-      command: removal,
-      note: 'Git then shows its tracked files as deleted, ready to commit.',
-    }
+    return command([
+      'Git then shows its tracked files as deleted, ready to commit.',
+      ...links,
+    ])
 
   const here = tryPhysicalPath(cwd) ?? cwd
   // A pathspec with these characters is a pattern that can match other paths.
@@ -59,8 +80,9 @@ export function deleteCommand(
 }
 
 // The work tree that tracks files below path and whether the folder also
-// holds entries git does not track, or undefined when git tracks none or
-// cannot tell. An error while listing the other entries counts as some.
+// holds entries git rm -r would leave or refuse, or undefined when git tracks
+// none or cannot tell. An error while listing the other entries counts as
+// some, as does a repository without a commit.
 function trackedWorkTree(
   path: string,
   root: string,
@@ -76,17 +98,53 @@ function trackedWorkTree(
 
   if (!listed || listed.length === 0) return undefined
 
-  const top = git(['rev-parse', '--show-toplevel'])?.toString('utf8').trim()
+  // Only the final newline goes. A folder name can end with a space.
+  const top = git(['rev-parse', '--show-toplevel'])
+    ?.toString('utf8')
+    .replace(/\r?\n$/, '')
 
   if (!top) return undefined
 
   // Without exclude options, --others lists ignored files too. --directory
-  // also lists empty folders.
-  const others = git(['ls-files', '-z', '--others', '--directory', '--', name])
+  // also lists empty folders. --modified lists files that differ from the
+  // index, and the cached diff lists those whose index entry differs from
+  // the last commit.
+  const others = [
+    git(['ls-files', '-z', '--others', '--directory', '--', name]),
+    git(['ls-files', '-z', '--modified', '--', name]),
+    git(['diff', '--cached', '--name-only', '-z', 'HEAD', '--', name]),
+  ]
 
   return {
     work: tryPhysicalPath(top) ?? top,
-    untracked: others === undefined || others.length > 0,
+    untracked: others.some((found) => found === undefined || found.length > 0),
+  }
+}
+
+// The first link below path, or undefined. The search stops after a
+// bounded number of entries, which skill copies stay far below.
+function firstLink(path: string): string | undefined {
+  const pending = [path]
+  let seen = 0
+
+  while (pending.length > 0 && seen < 100_000) {
+    const folder = pending.pop()!
+    let names: string[]
+
+    try {
+      names = readdirSync(folder)
+    } catch {
+      continue
+    }
+
+    for (const name of names) {
+      const entry = join(folder, name)
+      const info = lstatSync(entry, { throwIfNoEntry: false })
+      seen++
+
+      if (info?.isSymbolicLink()) return entry
+      if (info?.isDirectory()) pending.push(entry)
+    }
   }
 }
 

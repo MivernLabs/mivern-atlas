@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { deleteCommand } from '../../src/git/index.ts'
 import { homesSupport } from '../support/index.ts'
@@ -42,13 +42,14 @@ test.each([
     })
 
     expect(deleteCommand(path, { ...options, platform: 'win32' })).toEqual({
-      command: `Remove-Item -LiteralPath ${fill(windows)} -Recurse`,
+      command: `Remove-Item -LiteralPath ${fill(windows)} -Recurse -Force`,
     })
   },
 )
 
-function repository() {
-  const root = directory('atlas-delete-')
+function repository(name = '') {
+  const root = join(directory('atlas-delete-'), name)
+  mkdirSync(root, { recursive: true })
   const search = { path: dirname(git!) }
 
   const run = (...args: string[]) =>
@@ -56,13 +57,34 @@ function repository() {
 
   run('init', '--quiet')
 
-  return { root, search, run }
+  const commit = () =>
+    run(
+      '-c',
+      'user.name=Atlas Test',
+      '-c',
+      'user.email=atlas@example.invalid',
+      'commit',
+      '--quiet',
+      '--no-gpg-sign',
+      '-m',
+      'Add files',
+    )
+
+  return { root, search, run, commit }
+}
+
+// Runs a printed POSIX command in cwd, as a user pastes it into a shell.
+function paste(command: string, cwd: string) {
+  const result = Bun.spawnSync(['/bin/sh', '-c', command], { cwd })
+  expect(result.stderr.toString()).toBe('')
+  expect(result.exitCode).toBe(0)
 }
 
 test.skipIf(!git)('deleteCommand gives git rm for a folder git tracks', () => {
-  const { root, search, run } = repository()
+  const { root, search, run, commit } = repository()
   const path = folder(root, 'skills/review-check')
   run('add', 'skills/review-check/SKILL.md')
+  commit()
 
   expect(
     deleteCommand(path, { root, cwd: root, platform: 'linux', search }),
@@ -96,10 +118,11 @@ test.each([
 ])('deleteCommand deletes the whole folder when it holds %s', (_, add) => {
   if (!git) return
 
-  const { root, search, run } = repository()
+  const { root, search, run, commit } = repository()
   const path = folder(root, 'skills/review-check')
   writeFileSync(join(root, '.gitignore'), '*.log\n')
   run('add', '.gitignore', 'skills/review-check/SKILL.md')
+  commit()
   add(path)
 
   const note = 'Git then shows its tracked files as deleted, ready to commit.'
@@ -111,7 +134,7 @@ test.each([
   expect(
     deleteCommand(path, { root, cwd: root, platform: 'win32', search }),
   ).toEqual({
-    command: `Remove-Item -LiteralPath '${shown(path)}' -Recurse`,
+    command: `Remove-Item -LiteralPath '${shown(path)}' -Recurse -Force`,
     note,
   })
 })
@@ -120,9 +143,10 @@ test.each([
 test.skipIf(!git)(
   'deleteCommand reads a folder name with brackets literally',
   () => {
-    const { root, search, run } = repository()
+    const { root, search, run, commit } = repository()
     folder(root, 'skills/ab')
     run('add', 'skills/ab/SKILL.md')
+    commit()
     const path = folder(root, 'skills/a[b]')
 
     expect(
@@ -130,9 +154,90 @@ test.skipIf(!git)(
     ).toEqual({ command: `rm -r '${path}'` })
 
     run('add', '--', ':(literal)skills/a[b]/SKILL.md')
+    commit()
 
     expect(
       deleteCommand(path, { root, cwd: root, platform: 'linux', search }),
     ).toEqual({ command: `git --literal-pathspecs rm -r '${path}'` })
   },
 )
+
+// git rm -r refuses a file whose content differs from the last commit, so
+// such a folder takes rm, and the printed command deletes it.
+test.each([
+  ['an edited file', false],
+  ['a staged change', true],
+  ['a file never committed', undefined],
+])('deleteCommand gives rm for a tracked folder with %s', (_, stage) => {
+  if (!git || process.platform === 'win32') return
+
+  const { root, search, run, commit } = repository()
+  const path = folder(root, 'skills/review-check')
+  run('add', 'skills/review-check/SKILL.md')
+
+  if (stage !== undefined) {
+    commit()
+    writeFileSync(join(path, 'SKILL.md'), 'Edited.\n')
+    if (stage) run('add', 'skills/review-check/SKILL.md')
+  }
+
+  const result = deleteCommand(path, {
+    root,
+    cwd: root,
+    platform: 'linux',
+    search,
+  })
+
+  expect(result).toEqual({
+    command: `rm -r ${path}`,
+    note: 'Git then shows its tracked files as deleted, ready to commit.',
+  })
+
+  paste(result.command, root)
+  expect(existsSync(path)).toBe(false)
+})
+
+// git rev-parse ends its output with a newline. The work tree's own name can
+// end with a space, which the printed git -C command keeps.
+test('deleteCommand keeps a trailing space in the work tree root', () => {
+  if (!git || process.platform === 'win32') return
+
+  const { root, search, run, commit } = repository('work tree ')
+  const path = folder(root, 'skills/review-check')
+  run('add', 'skills/review-check/SKILL.md')
+  commit()
+  const elsewhere = directory('atlas-delete-cwd-')
+
+  const result = deleteCommand(path, {
+    root,
+    cwd: elsewhere,
+    platform: 'linux',
+    search,
+  })
+
+  expect(result).toEqual({
+    command: `git -C '${root}' rm -r '${path}'`,
+  })
+
+  paste(result.command, elsewhere)
+  expect(existsSync(path)).toBe(false)
+})
+
+// Windows PowerShell 5.1 can follow a link inside a folder that Remove-Item
+// deletes with -Recurse, so the note asks the user to delete links first.
+test('deleteCommand warns about links in a folder on Windows', () => {
+  const root = directory('atlas-delete-')
+  const path = folder(root, 'review-check')
+  const target = folder(root, 'elsewhere')
+  symlinkSync(target, join(path, 'linked'), 'dir')
+  const options = { root, search: { path: '' } }
+
+  expect(deleteCommand(path, { ...options, platform: 'win32' })).toEqual({
+    command: `Remove-Item -LiteralPath '${shown(path)}' -Recurse -Force`,
+    note: `It holds links, such as ${shown(join(path, 'linked'))}. Windows PowerShell 5.1 can delete the files a link points to, so first delete each link with (Get-Item -LiteralPath '<link>').Delete().`,
+  })
+
+  expect(deleteCommand(path, { ...options, platform: 'linux' })).toEqual({
+    command: `rm -r ${path}`,
+  })
+})
