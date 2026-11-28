@@ -22,7 +22,12 @@ import {
   publicationCandidate,
   planRetirement,
 } from './retire.ts'
-import { type CopyPin, checkObsolete } from './ownership.ts'
+import {
+  type CopyPin,
+  checkObsolete,
+  editedMarker,
+  editedMarkerMessage,
+} from './ownership.ts'
 import {
   type InstallPath,
   type SkillScope,
@@ -41,6 +46,9 @@ export type InstallItem = SkillRoute & {
   adopted: boolean
   identity?: string
   expected?: CopyPin
+  // The folder identity the record keeps for a copy whose ownership file
+  // was edited. Atlas reports the edit and leaves the copy as it is.
+  editedMarker?: string
 }
 
 export type InstallPlan = {
@@ -174,6 +182,22 @@ export function planInstall(options: {
       (settled !== undefined ||
         checkObsolete(existing, expected, user ? root : undefined, options))
 
+    const edited =
+      !authorized &&
+      !removing &&
+      lockedCopy !== undefined &&
+      expected === lockedCopy &&
+      editedMarker(
+        existing,
+        lockedCopy,
+        receipt?.identity,
+        user ? root : undefined,
+        options,
+      )
+
+    if (action === 'update' && edited)
+      throw new Error(editedMarkerMessage(route.destination))
+
     if (action === 'update' && !authorized) {
       throw new Error(
         `Atlas did not record publishing or adopting ${portablePath(route.destination)}. Move the existing skill aside before installing this version.`,
@@ -195,6 +219,7 @@ export function planInstall(options: {
       adopted,
       identity: authorized ? identity : undefined,
       expected,
+      editedMarker: edited ? identity : undefined,
     }
 
     if (action !== 'current') {
@@ -290,10 +315,10 @@ export function planInstall(options: {
   }
 
   const summary = items
-    .map(
-      ({ requested, destination, action }) =>
-        `${action}: ${requested === destination ? portablePath(destination) : `${portablePath(requested)} -> ${portablePath(destination)}`}`,
-    )
+    .flatMap(({ requested, destination, action, editedMarker }) => [
+      `${action}: ${requested === destination ? portablePath(destination) : `${portablePath(requested)} -> ${portablePath(destination)}`}`,
+      ...(editedMarker ? [editedMarkerMessage(destination)] : []),
+    ])
     .join('\n')
 
   return { items, summary, obsolete, paths, legacySource, catalogRoot }

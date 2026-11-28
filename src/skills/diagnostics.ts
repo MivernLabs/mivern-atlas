@@ -21,12 +21,20 @@ import {
   decodeRoute,
   hostUsesRoute,
   checkSkillRoute,
+  selectionRoot,
   type SkillRoute,
 } from './routes.ts'
 import { transactionRecords, readTransaction } from './transactions.ts'
 import { personalManifest } from './sources.ts'
 import { syncHosts } from './sync-hosts.ts'
-import { hasLocalEdits, localEditsMessage } from './ownership.ts'
+import {
+  hasLocalEdits,
+  localEditsMessage,
+  editedMarker,
+  editedMarkerMessage,
+} from './ownership.ts'
+import { copyPin } from './retire.ts'
+import { marker } from './resources.ts'
 import { duplicateSkillDiagnostics } from './duplicates.ts'
 import { leftoverStaging, leftoverCopies } from './leftovers.ts'
 
@@ -187,13 +195,45 @@ export function skillDiagnostics(
         continue
       }
 
+      const installed =
+        installDirs.includes(dirname(path.requested)) &&
+        !pending.has(route.destination)
+
+      const record = installRecords(state, name)?.find(
+        ({ requested, destination }) =>
+          requested === path.requested && destination === path.destination,
+      )
+
+      const edited =
+        installed &&
+        record !== undefined &&
+        editedMarker(
+          route.destination,
+          copyPin(pin, record),
+          record.identity,
+          scope === 'user' ? root : undefined,
+          {
+            legacySource: raw.pins[name]?.source,
+            catalogRoot:
+              scope === 'user' ? selectionRoot(root, selection) : undefined,
+          },
+        )
+
       diagnostics.push(
         ...checkCopy(root, scope, name, route, {
           label: label(file),
-          installed:
-            installDirs.includes(dirname(path.requested)) &&
-            !pending.has(route.destination),
+          installed,
         }),
+        ...(edited
+          ? [
+              {
+                ok: true,
+                level: 'warn' as const,
+                file: label(join(route.destination, marker)),
+                message: editedMarkerMessage(route.destination),
+              },
+            ]
+          : []),
       )
     }
   }

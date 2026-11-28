@@ -127,7 +127,7 @@ export function applyInstall(options: {
     check()
 
     if (item.action === 'current') {
-      remember(item.identity)
+      remember(item.identity ?? item.editedMarker)
       continue
     }
 
