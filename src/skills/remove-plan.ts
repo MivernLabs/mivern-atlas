@@ -11,8 +11,6 @@ import {
 } from './state/index.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { planCopyRemoval } from './plan-copy-removal.ts'
-
-export type { KeptCopy } from './plan-copy-removal.ts'
 import { remainingHosts, removalContext } from './remove-candidates.ts'
 
 export type RemoveOptions = {

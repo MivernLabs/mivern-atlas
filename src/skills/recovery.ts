@@ -26,8 +26,6 @@ import {
 } from './remove-messages.ts'
 import { emptyFolder } from './remove-copy.ts'
 
-export { planRecovery, stageRoute } from './plan-recovery.ts'
-
 export type Recovery = Journal & {
   route: SkillRoute
   staging: string

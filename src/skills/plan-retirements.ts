@@ -16,34 +16,40 @@ import {
 import { type Recovery } from './recovery.ts'
 import { sourceFolder, locateSource } from './sources.ts'
 
-export function planRetirements(options: {
-  root: PathValue
-  scope: SkillScope
-  name: string
-  previous: SkillPin | undefined
-  installs?: InstallPath[]
-  recorded: (SkillRoute & InstallPath)[]
-  items: SkillRoute[]
-  recoveries: Recovery[]
-  destinations: DestinationPlan
-  machineHosts?: SkillHost[]
-  legacySource?: string
-  catalogRoot?: string
-  sources?: ReadonlySet<string>
-}): { obsolete: ObsoleteCopy[]; paths: InstallPath[] } {
+// It reads the options object planInstall received, so it sees the same
+// values planInstall reads.
+export function planRetirements(
+  options: {
+    root: PathValue
+    scope: SkillScope
+    name: string
+    previous: SkillPin | undefined
+    installs?: InstallPath[]
+    recoveries: Recovery[]
+    destinations: DestinationPlan
+    machineHosts?: SkillHost[]
+    legacySource?: string
+    catalogRoot?: string
+    sources?: ReadonlySet<string>
+  },
+  planned: {
+    recorded: (SkillRoute & InstallPath)[]
+    items: SkillRoute[]
+  },
+): { obsolete: ObsoleteCopy[]; paths: InstallPath[] } {
   const {
     root,
     scope,
     name,
     previous,
-    recorded,
-    items,
     recoveries,
     destinations,
     machineHosts,
     legacySource,
     catalogRoot,
   } = options
+
+  const { recorded, items } = planned
 
   const user = scope === 'user'
   const obsolete: ObsoleteCopy[] = []

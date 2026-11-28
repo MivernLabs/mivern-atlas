@@ -238,11 +238,7 @@ export function planInstall(options: {
     }
   }
 
-  const { obsolete, paths } = planRetirements({
-    ...options,
-    recorded,
-    items,
-  })
+  const { obsolete, paths } = planRetirements(options, { recorded, items })
 
   const summary = items
     .flatMap(({ requested, destination, action, editedMarker }) => [

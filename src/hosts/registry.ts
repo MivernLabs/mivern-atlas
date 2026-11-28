@@ -1,7 +1,21 @@
-import { type Host } from './host-definition.ts'
-
-// Keep the host registry in one table because it defines the host IDs and their display order.
+// Keep the complete host registry together so the host IDs derive from one table.
 const checked = '2026-11-25'
+
+type Host = {
+  id: string
+  name: string
+  docs: readonly string[]
+  checked: string
+  detection: { binaries?: readonly string[]; paths?: readonly string[] }
+  projectSkillDirs: readonly string[]
+  userInstruction?: string
+  userSkillDirs: readonly string[]
+  additionalSkillDirs?: {
+    project?: readonly string[]
+    user?: readonly string[]
+  }
+  notes: string
+}
 
 export const hosts = [
   {

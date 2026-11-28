@@ -20,9 +20,9 @@ import { withManifestLock } from './install.ts'
 import {
   type RemoveOptions,
   type RemovalPlan,
-  type KeptCopy,
   planRemoval,
 } from './remove-plan.ts'
+import { type KeptCopy } from './plan-copy-removal.ts'
 import { removalReaders, removalContext } from './remove-candidates.ts'
 import { selectedSources } from './kept-copy.ts'
 
