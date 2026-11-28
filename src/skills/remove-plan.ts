@@ -2,12 +2,13 @@
 import { join, dirname } from 'node:path'
 import {
   type PathValue,
+  portablePath,
   stat,
   tryPhysicalPath,
   inside,
   fileIdentity,
 } from '../files/index.ts'
-import { hosts as registry, skillDirs } from '../hosts/index.ts'
+import { hosts as registry, skillDirs, coverSkillDirs } from '../hosts/index.ts'
 import {
   type SkillState,
   type SkillScope,
@@ -212,6 +213,34 @@ export function planRemoval(
     }
   }
 
+  // A remaining host that reads the copy but whose covering folder is
+  // another one gets its copy there on the next sync, which then retires
+  // this one. OpenCode reads .claude/skills and .agents/skills, for example,
+  // and takes .agents/skills once Claude goes.
+  const covering = coverSkillDirs(remaining ?? [], options.scope)
+
+  const readerReason = (copy: Copy, place: string) => {
+    if (covering.includes(copy.dir)) return 'other selected hosts read it'
+
+    const readers = registry.filter(
+      ({ id }) =>
+        remaining?.includes(id) &&
+        hostLocations(scope, options.scope, name, [id]).has(place),
+    )
+
+    const target = covering.find((dir) =>
+      readers.some((host) => skillDirs(host, options.scope).includes(dir)),
+    )
+
+    const moved = target && join(scope.written, target, name)
+
+    // Through a link, the covering folder can be this same folder.
+    if (!moved || location(moved) === place)
+      return 'other selected hosts read it'
+
+    return `${readers.map((host) => host.name).join(' and ')} ${readers.length > 1 ? 'read' : 'reads'} it until atlas sync moves the copy to ${portablePath(moved)}`
+  }
+
   const copies: Copy[] = []
   const kept: KeptCopy[] = []
   const seen = new Set<string>()
@@ -225,11 +254,7 @@ export function planRemoval(
 
     if (keptLocations.has(place)) {
       if (removedLocations.has(place))
-        kept.push({
-          copy,
-          reason: 'other selected hosts read it',
-          unmark: false,
-        })
+        kept.push({ copy, reason: readerReason(copy, place), unmark: false })
 
       continue
     }
