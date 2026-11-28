@@ -1,0 +1,72 @@
+import { join } from 'node:path'
+import { hosts as registry, skillDirs } from '../hosts/index.ts'
+import {
+  type SkillHost,
+  type SkillPin,
+  type SkillSelection,
+} from './state/index.ts'
+
+export type SyncHosts = {
+  hosts: SkillHost[]
+  machineHosts?: SkillHost[]
+  skip?: string
+}
+
+// The hosts a personal selection with explicit --host options has copies for
+// on this machine. Only this machine's install records name personal routes,
+// so a profile cloned to another machine records none.
+function recordedHosts(
+  name: string,
+  selection: SkillSelection,
+  pin: SkillPin | undefined,
+): SkillHost[] {
+  const routes = (pin?.paths ?? []).map(({ requested }) => join(requested))
+
+  return registry
+    .filter(
+      (host) =>
+        selection.hosts.includes(host.id) &&
+        skillDirs(host, 'user').some((dir) => routes.includes(join(dir, name))),
+    )
+    .map(({ id }) => id)
+}
+
+// The hosts sync installs a selection for. A project selection names its
+// hosts. A personal selection without explicit hosts follows the active hosts:
+// the profile's hosts array, or detection when the profile has none. A
+// personal selection with explicit hosts installs for those that are active
+// and for those this machine already installed.
+export function syncHosts(options: {
+  name: string
+  selection: SkillSelection
+  pin: SkillPin | undefined
+  active: SkillHost[] | undefined
+  profile: boolean
+}): SyncHosts {
+  const { name, selection, pin, active, profile } = options
+
+  if (active === undefined) return { hosts: selection.hosts }
+
+  if (!selection.fixedHosts) {
+    const portable = profile || selection.hosts.length === 0
+
+    return portable
+      ? { hosts: active, machineHosts: active }
+      : { hosts: selection.hosts }
+  }
+
+  const recorded = recordedHosts(name, selection, pin)
+
+  const hosts = selection.hosts.filter(
+    (id) => active.includes(id) || recorded.includes(id),
+  )
+
+  if (hosts.length === 0) {
+    return {
+      hosts,
+      skip: `Skipped ${name}: its hosts (${selection.hosts.join(', ')}) are not active on this machine.`,
+    }
+  }
+
+  return { hosts, machineHosts: [...new Set([...active, ...hosts])] }
+}

@@ -9,7 +9,7 @@ description: "Check pins, guidance and size budgets across scopes, and skill dup
 Usage: atlas doctor [--scope <project|user>] [--home <dir>] [--json]
 ```
 
-Check pins, generated instructions, host configuration, size budgets and recorded skill destinations. Doctor reports missing and duplicate skill copies. Use `atlas sync --dry-run` as a separate check for edits in a managed `SKILL.md` or supporting file and for a moved skill lock. Doctor can pass in both cases.
+Check pins, generated instructions, host configuration, size budgets and recorded skill destinations. Doctor reports missing, edited and duplicate skill copies and a missing or stale skill lock. An edit to a managed `SKILL.md` or supporting file, or a moved skill lock, fails with the next step sync gives.
 
 - `--scope project|user` checks the current project by default or the personal profile.
 - `--home <dir>` overrides the home. It requires `--scope user`.

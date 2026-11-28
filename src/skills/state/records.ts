@@ -213,3 +213,21 @@ export function selectionDigest({
 }: SkillSelection): string {
   return guidanceDigest(JSON.stringify([request, ref, path, name, from]))
 }
+
+// The lock entry recorded for a selection. A missing entry, or one recorded
+// for another request, stops sync and fails doctor with the same next step.
+export function lockedPin(
+  state: Pick<State, 'pins'>,
+  name: string,
+  selected: SkillSelection,
+): SkillPin {
+  const locked = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined
+
+  if (!locked || locked.selection !== selectionDigest(selected)) {
+    throw new Error(
+      `Missing or stale lock for skill "${name}". Rerun atlas skill add with its pinned source.`,
+    )
+  }
+
+  return locked
+}

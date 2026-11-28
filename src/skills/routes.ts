@@ -32,6 +32,7 @@ import {
   HardLinkedResource,
 } from './resources.ts'
 import { isLocalRequest } from './sources.ts'
+import { localEditsMessage } from './ownership.ts'
 
 export function hostUsesRoute(
   root: PathValue,
@@ -136,11 +137,8 @@ export function planTarget(options: {
       `"${portablePath(target)}" belongs to a different skill source.`,
     )
 
-  if (installed.sha256 !== digest(collectLocal(existing, 'installed', user))) {
-    throw new Error(
-      `"${portablePath(target)}" has local edits. Back it up before reinstalling.`,
-    )
-  }
+  if (installed.sha256 !== digest(collectLocal(existing, 'installed', user)))
+    throw new Error(localEditsMessage(target))
 
   const unchanged = installed.sha256 === sha256
 

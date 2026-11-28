@@ -9,6 +9,6 @@ Atlas chooses the fewest eligible directories that cover the selected hosts. Pro
 
 Atlas marks managed copies and records local ownership. To adopt a copy means to record a matching existing installation without replacing its files. A fresh checkout can adopt a matching copy at a recorded install path after verifying its marker and complete tree. To retire a copy means to remove it when its destination is no longer needed. When targets change, Atlas retires only copies it recorded creating that still match its records. It keeps adopted copies.
 
-Doctor checks for missing and duplicate copies. Run `atlas sync --dry-run` to catch edited managed instructions or resources and a moved skill lock. To resolve a local edit conflict, follow the [recovery steps](https://docs.mivern.ai/atlas/guides/recovery).
+Doctor checks for missing, edited and duplicate copies and for a missing or stale skill lock. It fails on an edited `SKILL.md` or supporting file and on a moved skill lock with the same next step sync gives. To resolve a local edit conflict, follow the [recovery steps](https://docs.mivern.ai/atlas/guides/recovery).
 
 Use [the installation guide](https://docs.mivern.ai/atlas/guides/install-skills) to add or refresh a skill.

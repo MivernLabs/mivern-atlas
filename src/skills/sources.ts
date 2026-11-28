@@ -21,20 +21,6 @@ import {
 import { loadSkill, type Options } from './load.ts'
 import { selectionRoot, scopeDirectory } from './routes.ts'
 
-export function inactiveSkill(
-  name: string,
-  selection: SkillSelection,
-  active?: SkillHost[],
-): string | undefined {
-  if (
-    active &&
-    selection.fixedHosts &&
-    !selection.hosts.some((host) => active.includes(host))
-  ) {
-    return `Skipped ${name}: its hosts (${selection.hosts.join(', ')}) are not active on this machine.`
-  }
-}
-
 export function personalManifest(home: PathValue): Manifest | undefined {
   validateAtlasState(home.resolved, true)
   const file = writePath(home, join(home.resolved, '.atlas/atlas.json'), true)

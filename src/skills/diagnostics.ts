@@ -2,6 +2,7 @@ import { join, dirname } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { type Diagnostic } from '../project/index.ts'
 import {
+  type PathValue,
   displayPath,
   stat,
   writePath,
@@ -13,20 +14,29 @@ import {
   coverSkillDirs,
 } from '../hosts/index.ts'
 import { errorMessage } from '../errors/index.ts'
-import { type SkillScope, type SkillHost, SkillState } from './state/index.ts'
+import {
+  type SkillScope,
+  type SkillHost,
+  SkillState,
+  lockedPin,
+  migrateSkillState,
+} from './state/index.ts'
 import {
   scopeDirectory,
   requestedBases,
   decodeRoute,
   hostUsesRoute,
   checkSkillRoute,
+  type SkillRoute,
 } from './routes.ts'
 import {
   transactionRecords,
   stagingPrefix,
   legacyStagingPrefix,
 } from './transactions.ts'
-import { personalManifest, inactiveSkill } from './sources.ts'
+import { personalManifest } from './sources.ts'
+import { syncHosts } from './sync-hosts.ts'
+import { hasLocalEdits, localEditsMessage } from './ownership.ts'
 import { duplicateSkillDiagnostics } from './duplicates.ts'
 
 export function skillDiagnostics(
@@ -122,10 +132,16 @@ export function skillDiagnostics(
     }
   }
 
-  const state = ledger.read()
+  const raw = ledger.read()
   const profile = scope === 'user' ? personalManifest(root) : undefined
 
-  if (state.foreignRoutes)
+  const state = migrateSkillState(
+    raw,
+    scope === 'user' ? root : undefined,
+    profile !== undefined,
+  )
+
+  if (raw.foreignRoutes)
     diagnostics.push({
       ok: true,
       level: 'warn',
@@ -133,15 +149,29 @@ export function skillDiagnostics(
       message: 'Skipped legacy skill paths outside this home.',
     })
 
-  for (const name of Object.keys(state.selections)) {
-    const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined
-    const selection = state.selections[name]!
+  for (const [name, selection] of Object.entries(state.selections)) {
+    let pin
 
-    const skip = inactiveSkill(
+    try {
+      pin = lockedPin(state, name, selection)
+    } catch (error) {
+      diagnostics.push({
+        ok: false,
+        level: 'fail',
+        file: label(ledger.lock),
+        message: errorMessage(error),
+      })
+
+      continue
+    }
+
+    const { hosts, machineHosts, skip } = syncHosts({
       name,
       selection,
-      scope === 'user' ? selected : undefined,
-    )
+      pin,
+      active: scope === 'user' ? selected : undefined,
+      profile: profile !== undefined,
+    })
 
     if (skip) {
       diagnostics.push({
@@ -154,14 +184,13 @@ export function skillDiagnostics(
       continue
     }
 
-    const currentDirs =
-      scope === 'project' ? coverSkillDirs(selection.hosts, scope) : undefined
+    const installDirs = coverSkillDirs(hosts, scope)
 
-    for (const path of pin?.paths ?? []) {
+    for (const path of pin.paths ?? []) {
       if (
         path.adopted &&
-        currentDirs &&
-        !currentDirs.includes(dirname(path.requested))
+        scope === 'project' &&
+        !installDirs.includes(dirname(path.requested))
       )
         continue
 
@@ -169,9 +198,8 @@ export function skillDiagnostics(
       const file = join(route.destination, 'SKILL.md')
 
       if (
-        scope === 'user' &&
-        (selection.hosts.length === 0 || selection.fixedHosts || profile) &&
-        !hostUsesRoute(root, route, selected)
+        machineHosts !== undefined &&
+        !hostUsesRoute(root, route, machineHosts)
       ) {
         diagnostics.push({
           ok: true,
@@ -184,30 +212,46 @@ export function skillDiagnostics(
         continue
       }
 
-      try {
-        checkSkillRoute(root, scope, route)
-
-        if (stat(file)?.isFile()) continue
-
-        diagnostics.push({
-          ok: false,
-          level: 'fail',
-          file: label(file),
-          message: `Skill "${name}" is missing from its recorded install path. Run atlas sync.`,
-        })
-      } catch (error) {
-        diagnostics.push({
-          ok: false,
-          level: 'fail',
-          file: label(file),
-          message: errorMessage(error),
-        })
-      }
+      diagnostics.push(
+        ...checkCopy(root, scope, name, route, {
+          label: label(file),
+          installed: installDirs.includes(dirname(path.requested)),
+        }),
+      )
     }
   }
 
   return [
     ...diagnostics,
-    ...duplicateSkillDiagnostics(root, scope, selected, state, home),
+    ...duplicateSkillDiagnostics(root, scope, selected, raw, home),
   ]
+}
+
+// Sync installs this route, so a missing or edited copy stops it.
+function checkCopy(
+  root: PathValue,
+  scope: SkillScope,
+  name: string,
+  route: SkillRoute,
+  options: { label: string; installed: boolean },
+): Diagnostic[] {
+  const fail = (message: string): Diagnostic[] => [
+    { ok: false, level: 'fail', file: options.label, message },
+  ]
+
+  try {
+    checkSkillRoute(root, scope, route)
+
+    if (!stat(join(route.destination, 'SKILL.md'))?.isFile())
+      return fail(
+        `Skill "${name}" is missing from its recorded install path. Run atlas sync.`,
+      )
+
+    if (options.installed && hasLocalEdits(route.destination, scope === 'user'))
+      return fail(localEditsMessage(route.destination))
+
+    return []
+  } catch (error) {
+    return fail(errorMessage(error))
+  }
 }

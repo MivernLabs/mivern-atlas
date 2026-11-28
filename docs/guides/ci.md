@@ -3,7 +3,7 @@ title: Check guidance in CI
 description: Check pins, generated instructions and installed skills on a runner.
 ---
 
-Run both `atlas doctor` and `atlas sync --dry-run` from the checkout root. Doctor reports missing or duplicate copies. It can pass when an installed skill's `SKILL.md` or supporting file has local edits, or when someone moved the skill lock. Dry-run sync checks those cases. Inspect the preview for planned writes. A successful preview can still report changes.
+Run both `atlas doctor` and `atlas sync --dry-run` from the checkout root. Doctor fails when an installed skill copy is missing, when its `SKILL.md` or a supporting file has local edits, or when the skill lock is missing or stale. Dry-run sync also checks that pinned sources still match their locks. Inspect the preview for planned writes. A successful preview can still report changes.
 
 Commit configuration, locks, generated guidance and the Claude bridge before running CI. Commit installed skill copies under `.agents/skills/`, `.claude/skills/`, `.kiro/skills/` and any other host skill directories Atlas used.
 

@@ -171,6 +171,10 @@ export class SkillState {
     return join(this.#directory, 'skill-installs.json')
   }
 
+  get lock() {
+    return this.#lock
+  }
+
   get writeLock() {
     return join(this.#directory, '.skill-write-lock')
   }
