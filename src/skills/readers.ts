@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { type PathValue, tryPhysicalPath } from '../files/index.ts'
-import { hosts as registry, skillDirs } from '../hosts/index.ts'
+import { hosts as registry, skillDirs, coverSkillDirs } from '../hosts/index.ts'
 import {
   type SkillHost,
   type SkillScope,
@@ -30,9 +30,30 @@ export function hostLocations(
   )
 }
 
-// The physical folders read by the hosts each skill is still selected for:
-// the hosts its selection names and those sync installs it for on this
-// machine. Recovery keeps a copy in such a folder, as a fresh removal does.
+// The physical folders sync installs a skill into for the given hosts. A
+// host can read more folders than this. OpenCode reads .claude/skills and
+// .agents/skills, for example, and sync moves its copy to .agents/skills
+// once Claude goes.
+export function targetLocations(
+  root: PathValue,
+  scope: SkillScope,
+  name: string,
+  ids: readonly SkillHost[],
+): Set<string> {
+  return new Set(
+    coverSkillDirs(ids, scope).map((dir) => {
+      const path = join(root.written, dir, name)
+
+      return tryPhysicalPath(path) ?? path
+    }),
+  )
+}
+
+// The physical folders sync installs each skill into on this machine, for
+// the hosts it is still selected for. Recovery keeps a copy Atlas has not
+// moved yet in such a folder. Sync's retirement keeps the same copies, so a
+// rerun finishes the retirement it started. A selection whose hosts are not
+// active here keeps the folders of its saved hosts.
 export type Readers = (name: string) => ReadonlySet<string>
 
 export function selectedReaders(options: {
@@ -62,6 +83,11 @@ export function selectedReaders(options: {
       profile,
     })
 
-    return hostLocations(root, scope, name, [...selection.hosts, ...hosts])
+    return targetLocations(
+      root,
+      scope,
+      name,
+      hosts.length > 0 ? hosts : selection.hosts,
+    )
   }
 }
