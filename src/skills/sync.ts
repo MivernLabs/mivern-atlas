@@ -3,7 +3,7 @@ import { detectHosts } from '../hosts/index.ts'
 import { loadSkill } from './load.ts'
 import {
   SkillState,
-  selectionDigest,
+  lockedPin,
   migrateSkillState,
   type SkillScope,
   type Skill,
@@ -16,12 +16,8 @@ import {
   decodeRoute,
   selectionRoot,
 } from './routes.ts'
-import {
-  personalManifest,
-  inactiveSkill,
-  sameSkillSource,
-  locateSource,
-} from './sources.ts'
+import { personalManifest, sameSkillSource, locateSource } from './sources.ts'
+import { syncHosts } from './sync-hosts.ts'
 import { digest, skillName } from './resources.ts'
 import { planRecovery, recoveryMessage, recoverSkills } from './recovery.ts'
 import { planInstall, reserveRecoveryTargets } from './install-plan.ts'
@@ -75,15 +71,15 @@ export async function prepareSkillSync(
   }[] = []
 
   for (const [name, selection] of Object.entries(state.selections)) {
-    const pin = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined
+    const pin = lockedPin(state, name, selection)
 
-    if (!pin || pin.selection !== selectionDigest(selection)) {
-      throw new Error(
-        `Missing or stale lock for skill "${name}". Rerun atlas skill add with its pinned source.`,
-      )
-    }
-
-    const skip = inactiveSkill(name, selection, active)
+    const { hosts, machineHosts, skip } = syncHosts({
+      name,
+      selection,
+      pin,
+      active,
+      profile: manifest !== undefined,
+    })
 
     if (skip) {
       skipped.push({
@@ -150,25 +146,14 @@ export async function prepareSkillSync(
         `Skill "${name}" resources differ from the locked bundle.`,
       )
 
-    const selectionIsPortable =
-      user && (manifest !== undefined || selection.hosts.length === 0)
-
-    const selectedHosts = selectionIsPortable ? active! : selection.hosts
-
-    const selected =
-      selection.fixedHosts && active
-        ? active.filter((id) => selection.hosts.includes(id))
-        : selectedHosts
-
     installs.push({
       name,
       skill,
       sha256,
       pin,
       text,
-      hosts: selected,
-      machineHosts:
-        selectionIsPortable || selection.fixedHosts ? active : undefined,
+      hosts,
+      machineHosts,
       catalogRoot: user ? sourceRoot : undefined,
     })
   }

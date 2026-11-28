@@ -28,7 +28,7 @@ atlas_ref="v$(atlas --version)"
 atlas skill add https://github.com/MivernLabs/mivern-atlas --ref "$atlas_ref" --path packs/rails/skills/active-storage-uploads --host codex
 ```
 
-For a personal installation, add `--scope user`. With no `--host` option, Atlas uses the profile's `hosts` array when present and otherwise detects hosts from the selected home and `PATH`. When you install with explicit `--host` options, personal sync only restores those copies for hosts pinned in `hosts` or detected when the field is absent. Add the host to the profile's list or make it detectable before syncing. Use `--home <dir>` for an isolated profile.
+For a personal installation, add `--scope user`. With no `--host` option, Atlas uses the profile's `hosts` array when present and otherwise detects hosts from the selected home and `PATH`. When you install with explicit `--host` options, personal sync restores those copies on the machine that installed them, using its local install records. On another machine that shares the profile, sync installs an explicit host only when the profile's `hosts` array pins it or, when the field is absent, Atlas detects it. Use `--home <dir>` for an isolated profile.
 
 Repeat `atlas skill add` with the same source to refresh an Atlas-managed copy. For a bundled or catalog skill, specify the new pack version. For a direct GitHub skill, specify the new ref. For a local directory, keep the source path and rerun the command after changing its files.
 

@@ -28,7 +28,7 @@ homeTest(
 )
 
 homeTest(
-  'personal sync and doctor report a fixed-host skill when that host is absent',
+  'personal sync restores an explicit host that this machine installed',
   () => {
     const cwd = fixture()
     const home = homeFixture()
@@ -42,6 +42,39 @@ homeTest(
     ).toBe(0)
 
     rmSync(join(home, '.agents'), { recursive: true })
+    const doctor = run(['doctor'])
+    expect(doctor.code).toBe(1)
+    expect(doctor.stdout).toContain('missing from its recorded install path')
+    expect(run(['sync', '--dry-run']).stdout).toContain('install:')
+    const synced = run(['sync'])
+    expect(synced.code).toBe(0)
+    expect(synced.stdout).not.toContain('Skipped')
+
+    expect(existsSync(join(home, '.agents/skills/local-review/SKILL.md'))).toBe(
+      true,
+    )
+
+    expect(run(['doctor']).code).toBe(0)
+  },
+)
+
+homeTest(
+  'personal sync and doctor skip an explicit host that a cloned profile never installed',
+  () => {
+    const cwd = fixture()
+    const home = homeFixture()
+    mkdirSync(join(home, '.claude'))
+    put(join(cwd, 'local-review/SKILL.md'), localSkill)
+    const run = runner(cwd, home)
+    expect(run(['init']).code).toBe(0)
+
+    expect(
+      run(['skill', 'add', './local-review', '--host', 'codex']).code,
+    ).toBe(0)
+
+    // A clone carries the portable profile files but not this machine's install records.
+    rmSync(join(home, '.agents'), { recursive: true })
+    rmSync(join(home, '.atlas/skill-installs.json'))
 
     const note =
       'Skipped local-review: its hosts (codex) are not active on this machine.'

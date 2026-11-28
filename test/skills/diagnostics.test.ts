@@ -4,6 +4,7 @@ import {
   cpSync,
   writeFileSync,
   readFileSync,
+  renameSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
@@ -202,3 +203,97 @@ test.skipIf(process.getuid?.() === 0)(
     expect(readFileSync(installed, 'utf8')).toBe(instructions)
   },
 )
+
+test.each(['SKILL.md', 'reference.md'])(
+  'doctor fails like sync when a managed copy has an edited %s',
+  (edited) => {
+    const cwd = fixture()
+    const skill = localSkill(cwd)
+    writeFileSync(join(skill, 'reference.md'), 'Reference.\n')
+    expect(run(cwd, 'init').code).toBe(0)
+
+    expect(
+      run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+    ).toBe(0)
+
+    expect(run(cwd, 'doctor').code).toBe(0)
+    writeFileSync(join(cwd, '.agents/skills/review-check', edited), 'Edited.\n')
+    const sync = run(cwd, 'sync', '--dry-run')
+    expect(sync.code).toBe(1)
+    const doctor = run(cwd, 'doctor', '--json')
+    expect(doctor.code).toBe(1)
+
+    expect(JSON.parse(doctor.stdout)).toContainEqual({
+      ok: false,
+      level: 'fail',
+      file: '.agents/skills/review-check/SKILL.md',
+      message: sync.stderr.replace(/^atlas [^:]+: /, '').trim(),
+    })
+  },
+)
+
+test('doctor fails like sync when a supporting file is added to a managed copy', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+  ).toBe(0)
+
+  writeFileSync(join(cwd, '.agents/skills/review-check/notes.md'), 'Mine.\n')
+  expect(run(cwd, 'sync').stderr).toContain('has local edits')
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
+    'has local edits. Back it up before reinstalling.',
+  )
+})
+
+homeTest('doctor fails like sync when the skill lock is moved aside', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+
+  const cases = [
+    {
+      args: [] as string[],
+      lock: join(cwd, 'atlas.skills.lock.json'),
+      file: 'atlas.skills.lock.json',
+    },
+    {
+      args: scope,
+      lock: join(home, '.atlas/atlas.skills.lock.json'),
+      file: '~/.atlas/atlas.skills.lock.json',
+    },
+  ]
+
+  for (const { args, lock, file } of cases) {
+    expect(run(cwd, 'init', ...args).code).toBe(0)
+
+    expect(
+      run(cwd, 'skill', 'add', './review-check', '--host', 'codex', ...args)
+        .code,
+    ).toBe(0)
+
+    renameSync(lock, `${lock}.bak`)
+    const sync = run(cwd, 'sync', '--dry-run', ...args)
+    expect(sync.code).toBe(1)
+    const doctor = run(cwd, 'doctor', '--json', ...args)
+    expect(doctor.code).toBe(1)
+
+    expect(JSON.parse(doctor.stdout)).toContainEqual({
+      ok: false,
+      level: 'fail',
+      file,
+      message:
+        'Missing or stale lock for skill "review-check". Rerun atlas skill add with its pinned source.',
+    })
+
+    expect(sync.stderr).toContain(
+      'Missing or stale lock for skill "review-check". Rerun atlas skill add with its pinned source.',
+    )
+  }
+})
