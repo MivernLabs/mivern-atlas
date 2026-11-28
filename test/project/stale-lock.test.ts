@@ -156,3 +156,53 @@ test('doctor warns that the next command takes over a stale write lock', () => {
 
   expect(doctor.stdout).not.toContain('FAIL')
 })
+
+// Doctor promises a takeover only when the next command takes the lock
+// over: the folder holds only owner and claim files, and the newest claim
+// belongs to a stopped process.
+test.each([
+  [
+    'a file Atlas did not write',
+    (folder: string) => writeFileSync(join(folder, '.DS_Store'), ''),
+  ],
+  [
+    'a claim of a running process',
+    (folder: string) =>
+      writeFileSync(
+        join(folder, 'claim-1.json'),
+        JSON.stringify({
+          pid: process.pid,
+          host: hostname(),
+          started: new Date().toISOString(),
+        }),
+      ),
+  ],
+])('doctor fails for a stale write lock that holds %s', (_, add) => {
+  const cwd = project()
+
+  for (const lock of locks) {
+    const folder = join(cwd, '.atlas', lock)
+    mkdirSync(folder)
+
+    writeFileSync(
+      join(folder, 'owner.json'),
+      JSON.stringify({
+        pid: exitedPid(),
+        host: hostname(),
+        started: new Date().toISOString(),
+      }),
+    )
+
+    add(folder)
+  }
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.stdout).not.toContain('takes it over')
+
+  for (const lock of locks)
+    expect(doctor.stdout).toContain(`FAIL .atlas/${lock}:`)
+
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  expect(sync.stderr).toContain('Atlas has a write lock.')
+})

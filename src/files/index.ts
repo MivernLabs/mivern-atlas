@@ -39,7 +39,9 @@ export {
   atomicNoReplaceAvailable,
   exchangeDirectories,
   renameDirectoryNoReplace,
+  DestinationExists,
 } from './directory-exchange.ts'
+export { machineIdentity } from './machine.ts'
 export {
   type HeldLock,
   takeLock,
