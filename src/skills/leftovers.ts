@@ -20,6 +20,8 @@ import { stagingPrefix, legacyStagingPrefix } from './transactions.ts'
 import { deleteAdvice, unprovenCopy } from './kept-copy.ts'
 import { decodeRoute } from './routes.ts'
 import { marker } from './resources.ts'
+import { type ObsoleteCopy } from './retire.ts'
+import { hasLocalEdits } from './ownership.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
 // skill folders. Atlas deletes neither, so each finding gives the command
@@ -86,6 +88,7 @@ export function leftoverCopies(
   },
   pending: ReadonlySet<string>,
   label: (file: string) => string,
+  retirement: (name: string, copy: string) => ObsoleteCopy | undefined,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   const seen = new Set<string>()
@@ -128,11 +131,24 @@ export function leftoverCopies(
 
       if (portable || dirs.includes(requested)) continue
 
+      // A copy that this machine's install record shows Atlas created gets
+      // the checks sync's retirement makes, so doctor says what sync does.
+      const retired =
+        !pending.has(copy) &&
+        selection &&
+        recordedCopy(root, scope, entry.name, copy, state)
+          ? retirement(entry.name, copy)
+          : undefined
+
+      const recorded = `Skill copy "${entry.name}" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it`
+
       const message = pending.has(copy)
         ? `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Run atlas sync to finish its recorded removal.`
-        : selection && recordedCopy(root, scope, entry.name, copy, state)
-          ? `Skill copy "${entry.name}" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, and atlas sync moves or removes it.`
-          : `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.${deleteAdvice(root, scope, copy)}`
+        : retired?.removable
+          ? `${recorded}, and atlas sync moves or removes it.`
+          : retired
+            ? `${recorded}, but atlas sync keeps it because ${keptReason(retired, copy, scope)}.${retired.advice ?? ''}`
+            : `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.${deleteAdvice(root, scope, copy)}`
 
       diagnostics.push({
         ok: true,
@@ -144,6 +160,19 @@ export function leftoverCopies(
   }
 
   return diagnostics
+}
+
+// Why sync keeps a copy it retires, as sync's own message says it.
+function keptReason(
+  retired: ObsoleteCopy,
+  copy: string,
+  scope: SkillScope,
+): string {
+  if (retired.skip) return retired.skip
+
+  return hasLocalEdits(copy, scope === 'user')
+    ? 'it has local edits. Back it up before you delete it'
+    : 'its ownership could not be verified'
 }
 
 // Whether this machine's install record shows that Atlas created the copy:
