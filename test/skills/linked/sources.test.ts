@@ -164,6 +164,8 @@ function homeLayouts() {
   ]
 }
 
+// Each home layout runs Atlas about eight times. A Windows runner starts
+// each process in up to a second, which can pass the default 5 seconds.
 test('skill sources an earlier version recorded through the home link read back without the cache', () => {
   for (const { base, link, real } of homeLayouts()) {
     const scope = ['--scope', 'user', '--home', link]
@@ -278,7 +280,7 @@ test('skill sources an earlier version recorded through the home link read back 
       json(join(state, 'atlas.skills.lock.json')).skills['local-review'].source,
     ).toBe(source)
   }
-})
+}, 20_000)
 
 test('a catalog skill installs from a pack whose guidance resource is missing', () => {
   const project = directory('atlas-project-')
