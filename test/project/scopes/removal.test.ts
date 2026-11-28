@@ -5,6 +5,7 @@ import {
   renameSync,
   symlinkSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
@@ -209,10 +210,102 @@ test('removal without creation records deletes generated-only output and keeps a
   expect(existsSync(join(cwd, 'web/AGENTS.md'))).toBe(false)
   expect(existsSync(join(cwd, 'web/CLAUDE.md'))).toBe(false)
 
+  // Without records, the bridge stays with the AGENTS.md it imports.
   const api = success(cwd, 'scope', 'remove', 'api')
   expect(api).toContain('Kept api/AGENTS.md with authored content.')
-  expect(api).toContain('Deleted api/CLAUDE.md.')
+
+  expect(api).toContain(
+    'Kept api/CLAUDE.md because Atlas kept api/AGENTS.md, which it imports.',
+  )
+
+  expect(read(cwd, 'api/CLAUDE.md')).toBe(
+    '<!-- Atlas scope bridge -->\n@AGENTS.md\n',
+  )
+
   expect(read(cwd, 'api/AGENTS.md')).toStartWith('Authored API notes.\n')
   expect(read(cwd, 'api/AGENTS.md')).not.toContain('atlas:begin')
   expect(run(cwd, 'doctor').code).toBe(0)
+})
+
+test.each([
+  ['without records', true],
+  ['with records', false],
+])('removal keeps an AGENTS.md copied from another scope %s', (_, clone) => {
+  const cwd = fixture()
+  put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
+  mkdirSync(join(cwd, 'web'))
+  mkdirSync(join(cwd, 'api'))
+  success(cwd, 'add', 'react', '--path', 'web')
+  success(cwd, 'add', 'rails', '--path', 'api')
+  // Writing over the file keeps its identity, so its creation record matches.
+  const copied = read(cwd, 'api/AGENTS.md')
+  writeFileSync(join(cwd, 'web/AGENTS.md'), copied)
+
+  if (clone) rmSync(join(cwd, '.atlas/scope-installs.json'))
+
+  const web = success(cwd, 'scope', 'remove', 'web')
+
+  expect(web).toContain(
+    'Kept web/AGENTS.md because its Atlas section belongs to scope api.',
+  )
+
+  expect(read(cwd, 'web/AGENTS.md')).toBe(copied)
+
+  if (clone) {
+    expect(web).toContain(
+      'Kept web/CLAUDE.md because Atlas kept web/AGENTS.md, which it imports.',
+    )
+
+    expect(existsSync(join(cwd, 'web/CLAUDE.md'))).toBe(true)
+  }
+})
+
+test('removal without records keeps an AGENTS.md whose section was rendered for the root', () => {
+  const cwd = fixture()
+  put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
+  mkdirSync(join(cwd, 'web'))
+  success(cwd, 'add', 'react', '--path', 'web')
+  const root = read(cwd, 'AGENTS.md')
+  put(cwd, 'web/AGENTS.md', root)
+  rmSync(join(cwd, '.atlas/scope-installs.json'))
+  const web = success(cwd, 'scope', 'remove', 'web')
+
+  expect(web).toContain(
+    'Kept web/AGENTS.md because its Atlas section was not rendered for scope web.',
+  )
+
+  expect(read(cwd, 'web/AGENTS.md')).toBe(root)
+  expect(existsSync(join(cwd, 'web/CLAUDE.md'))).toBe(true)
+})
+
+test('removal keeps generated output that this checkout has no creation record for', () => {
+  const cwd = fixture()
+  put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
+  mkdirSync(join(cwd, 'web'))
+  success(cwd, 'add', 'react', '--path', 'web')
+  const agents = read(cwd, 'web/AGENTS.md')
+  const bridge = read(cwd, 'web/CLAUDE.md')
+
+  // Renaming a new file over each one gives it a new identity, so the records
+  // no longer match, while they still show that this checkout set up the scope.
+  for (const [file, text] of [
+    ['web/AGENTS.md', agents],
+    ['web/CLAUDE.md', bridge],
+  ] as const) {
+    put(cwd, `${file}.new`, text)
+    renameSync(join(cwd, `${file}.new`), join(cwd, file))
+  }
+
+  const web = success(cwd, 'scope', 'remove', 'web')
+
+  expect(web).toContain(
+    'web/AGENTS.md: no creation record on this machine; kept.',
+  )
+
+  expect(web).toContain(
+    'web/CLAUDE.md: no creation record on this machine; kept.',
+  )
+
+  expect(read(cwd, 'web/AGENTS.md')).toBe(agents)
+  expect(read(cwd, 'web/CLAUDE.md')).toBe(bridge)
 })

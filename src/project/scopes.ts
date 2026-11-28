@@ -27,7 +27,7 @@ import { readLock } from './lockfile.ts'
 import { resolveSelections } from './selection.ts'
 import { writePlan, type FileWrite } from './write-plan.ts'
 import { hostDestination, claudeFiles } from './host-targets.ts'
-import { scopedSection } from './scope-output.ts'
+import { scopedSection, foreignSection } from './scope-output.ts'
 
 type ScopeReceipt = {
   identity: string
@@ -161,62 +161,74 @@ export function planScopeRemoval(
     const destination = hostDestination(context, agents)
     const current = readBytes(destination)
     const bridges = claudeFiles(context, directory)
+    const agentsFile = label(context, agents)
 
     // A checkout that never set up this scope, such as a fresh clone, has no
     // records for it. Atlas then deletes files that hold only its verified
-    // output. With records, a file without its own record stays.
+    // output for this scope. With records, a file without its own record stays.
     const unrecorded = [agents, ...bridges].every(
       (path) => !Object.hasOwn(receipts, label(context, path)),
     )
 
+    let agentsDeleted = false
+
     if (current !== undefined) {
-      const file = label(context, agents)
+      const file = agentsFile
       const receipt = receipts[file]
       const identity = fileIdentity(destination)
       const recorded = receipt?.identity === identity ? receipt : undefined
+      const foreign = foreignSection(current, folder)
 
-      const sectionRemoved = removeScopedSection(
-        current,
-        file,
-        folder,
-        recorded?.insertion,
-      )
-
-      // removeScopedSection verified the section's checksum, so a file with
-      // nothing else holds only generated output.
-      const generatedOnly =
-        !sectionRemoved.equals(current) &&
-        sectionRemoved.toString('utf8').trim() === ''
-
-      const value =
-        (recorded?.created && sectionRemoved.length === 0) ||
-        (unrecorded && generatedOnly)
-          ? undefined
-          : !recorded && generatedOnly
-            ? current
-            : sectionRemoved
-
-      if (value !== current) {
-        destinations.add(agents, destination)
-
-        writes.push({
-          path: agents,
-          destination,
-          file,
+      if (foreign !== undefined) {
+        // A section rendered for another scope or for the root, such as a
+        // file copied from api/ into web/, is not this scope's output.
+        messages.push(`Kept ${file} because its Atlas section ${foreign}.`)
+      } else {
+        const sectionRemoved = removeScopedSection(
           current,
-          value,
+          file,
           folder,
-          removeIdentity: value === undefined ? identity : undefined,
-        })
-      }
+          recorded?.insertion,
+        )
 
-      messages.push(
-        value === undefined
-          ? `Deleted ${file}.`
-          : value === current && generatedOnly
-            ? `${file}: no creation record on this machine; kept.`
-            : `Kept ${file} with authored content.`,
-      )
+        // removeScopedSection verified the section's checksum, so a file with
+        // nothing else holds only generated output.
+        const generatedOnly =
+          !sectionRemoved.equals(current) &&
+          sectionRemoved.toString('utf8').trim() === ''
+
+        const value =
+          (recorded?.created && sectionRemoved.length === 0) ||
+          (unrecorded && generatedOnly)
+            ? undefined
+            : !recorded && generatedOnly
+              ? current
+              : sectionRemoved
+
+        if (value !== current) {
+          destinations.add(agents, destination)
+
+          writes.push({
+            path: agents,
+            destination,
+            file,
+            current,
+            value,
+            folder,
+            removeIdentity: value === undefined ? identity : undefined,
+          })
+        }
+
+        agentsDeleted = value === undefined
+
+        messages.push(
+          value === undefined
+            ? `Deleted ${file}.`
+            : value === current && generatedOnly
+              ? `${file}: no creation record on this machine; kept.`
+              : `Kept ${file} with authored content.`,
+        )
+      }
     }
 
     for (const path of bridges) {
@@ -230,7 +242,11 @@ export function planScopeRemoval(
 
       const generated = current?.equals(Buffer.from(scopeClaudeBridge))
 
-      if (generated && (recorded?.created || unrecorded)) {
+      // Without records, the bridge goes only with the AGENTS.md it imports.
+      const removable =
+        generated && (recorded?.created || (unrecorded && agentsDeleted))
+
+      if (removable) {
         destinations.add(path, destination)
 
         writes.push({
@@ -240,10 +256,14 @@ export function planScopeRemoval(
           current,
           value: undefined,
           folder,
-          removeIdentity: fileIdentity(destination),
+          removeIdentity: recorded?.identity ?? fileIdentity(destination),
         })
 
         messages.push(`Deleted ${file}.`)
+      } else if (generated && unrecorded) {
+        messages.push(
+          `Kept ${file} because Atlas kept ${agentsFile}, which it imports.`,
+        )
       } else if (generated && !recorded) {
         messages.push(`${file}: no creation record on this machine; kept.`)
       } else {
