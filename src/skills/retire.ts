@@ -24,9 +24,11 @@ import { type CopyPin, checkObsolete } from './ownership.ts'
 import { deleteAdvice, unprovenCopy, unprovenReasons } from './kept-copy.ts'
 import { type Recovery } from './recovery.ts'
 import { type InstallPlan } from './install-plan.ts'
-import { snapshot, matchesTree, removeTree } from './transaction-tree.ts'
+import { journalRemoval } from './remove-copy.ts'
+import { applyRemoval } from './remove-finish.ts'
 
 export type ObsoleteCopy = SkillRoute & {
+  name: string
   adopted?: boolean
   removable: boolean
   skip?: string
@@ -85,6 +87,7 @@ export function publicationCandidate(recovery: Recovery) {
 export function planRetirement(options: {
   root: PathValue
   scope: SkillScope
+  name: string
   route: SkillRoute & { adopted?: boolean; identity?: string }
   pin: CopyPin
   destinations: DestinationPlan
@@ -102,7 +105,7 @@ export function planRetirement(options: {
   const {
     root,
     scope,
-    route,
+    name,
     pin,
     destinations,
     machineHosts,
@@ -110,6 +113,8 @@ export function planRetirement(options: {
     source,
     backup,
   } = options
+
+  const route = { ...options.route, name }
 
   if (machineHosts && !hostUsesRoute(root, route, machineHosts)) {
     // Copies for other machines confer no cleanup authority here.
@@ -188,6 +193,10 @@ export function obsoleteMessage(copy: ObsoleteCopy, dryRun: boolean): string {
     : `Removed obsolete skill copy at ${portablePath(copy.destination)}.`
 }
 
+// Retires the copies a plan no longer uses. Each removable copy gets a
+// removal journal before Atlas moves it, as skill remove does, so the next
+// sync finishes a retirement that stopped partway with the same checks.
+// afterRemove lets tests interrupt the deletion.
 export function removeObsolete(
   root: PathValue,
   scope: SkillScope,
@@ -195,8 +204,16 @@ export function removeObsolete(
     InstallPlan,
     'items' | 'obsolete' | 'legacySource' | 'catalogRoot'
   >,
+  afterRemove?: (file: string) => void,
 ): string[] {
   for (const item of plan.items) checkSkillRoute(root, scope, item)
+
+  const home = scope === 'user' ? root : undefined
+
+  // The copies this plan installs are the ones that selected hosts read.
+  // Atlas resolves their folders again right before it deletes a copy.
+  const readers = () =>
+    new Set(plan.items.map(({ destination }) => physical(destination)))
 
   return plan.obsolete.flatMap((copy) => {
     if (copy.skip) return [obsoleteMessage(copy, false)]
@@ -205,36 +222,37 @@ export function removeObsolete(
 
     if (!stat(copy.destination)) return []
 
-    const removable =
+    const owned = () =>
       copy.removable &&
       copy.identity === fileIdentity(copy.destination) &&
-      checkObsolete(
-        copy.destination,
-        copy.pin!,
-        scope === 'user' ? root : undefined,
-        plan,
-      ) === true
+      checkObsolete(copy.destination, copy.pin!, home, plan)
 
-    if (removable) {
-      checkSkillRoute(root, scope, copy)
-      const tree = snapshot(copy.destination)
+    if (!owned()) return [obsoleteMessage(kept(copy), false)]
 
-      if (
-        !matchesTree(copy.destination, tree) ||
-        !checkObsolete(
-          copy.destination,
-          copy.pin!,
-          scope === 'user' ? root : undefined,
-          plan,
-        )
-      ) {
-        return [obsoleteMessage(kept(copy), false)]
-      }
+    const { source, revision, sha256 } = copy.pin!
 
-      removeTree(copy.destination, tree)
-    }
+    const journal = journalRemoval({
+      root,
+      scope,
+      name: copy.name,
+      route: copy,
+      ownership: {
+        source,
+        revision,
+        sha256,
+        legacySource: plan.legacySource,
+        catalogRoot: plan.catalogRoot,
+      },
+      owned,
+    })
 
-    return [obsoleteMessage(removable ? copy : kept(copy), false)]
+    const step = applyRemoval(root, scope, journal, { readers, afterRemove })
+
+    if (step.action !== 'keep') return [obsoleteMessage(copy, false)]
+
+    return [
+      `Left obsolete skill copy at ${portablePath(copy.destination)} because ${step.reason}.${step.advice ?? ''}`,
+    ]
   })
 
   function kept(copy: ObsoleteCopy): ObsoleteCopy {

@@ -260,6 +260,7 @@ export function planInstall(options: {
     const retired = planRetirement({
       root,
       scope,
+      name,
       route,
       pin,
       destinations,
