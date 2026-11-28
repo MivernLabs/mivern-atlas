@@ -48,11 +48,15 @@ export function section(body: string): string {
 
 export const geminiImport = section('@AGENTS.md\n')
 
+// A section is unedited when its body matches the checksum in its header.
+// Sync also accepts a body that matches the checksum of the section it renders
+// now, given as rendered: replacing that body loses no text, which is how
+// edits moved into the rule files clear the edit check.
 function readSection(
   content: Buffer,
   file: string,
   scope: Scope,
-  folder?: string,
+  options: { folder?: string; rendered?: string } = {},
 ) {
   // Latin-1 gives the marker scan byte offsets, including when authored text
   // contains multibyte characters or bytes that cannot be decoded as UTF-8.
@@ -76,13 +80,15 @@ function readSection(
   const endStart = last.index + offset
   const finish = endStart + end.length
 
-  if (
-    sha256(
-      Buffer.from(normalize(text.slice(bodyStart, endStart)), 'latin1'),
-    ) !== opening[1]
-  ) {
+  const body = sha256(
+    Buffer.from(normalize(text.slice(bodyStart, endStart)), 'latin1'),
+  )
+
+  if (body !== opening[1] && body !== options.rendered) {
+    const command = `atlas sync${scope === 'user' ? ' --scope user' : ''}`
+
     throw new Error(
-      `The Atlas section in ${portablePath(file)} was edited. Move those edits into ${rulesLabel(scope, folder)}/*.md, then run atlas sync${scope === 'user' ? ' --scope user' : ''}.`,
+      `The Atlas section in ${portablePath(file)} was edited. Move those edits into ${rulesLabel(scope, options.folder)}/*.md, then run ${command}. Sync replaces the section once the rules render the same text. To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ${command}.`,
     )
   }
 
@@ -110,7 +116,11 @@ export function planGuidance(
 ) {
   const current = bytes ?? Buffer.alloc(0)
   const offset = bomLength(current)
-  const location = readSection(current, file, scope, folder)
+
+  const location = readSection(current, file, scope, {
+    folder,
+    rendered: begin.exec(expected.split('\n', 1)[0]!)?.[1],
+  })
 
   if (
     whole &&
@@ -177,9 +187,9 @@ export function sectionInsertion(
 ): SectionInsertion | undefined {
   const prefix = current ?? Buffer.alloc(0)
 
-  if (readSection(prefix, file, 'project', folder)) return
+  if (readSection(prefix, file, 'project', { folder })) return
 
-  const { start, finish } = readSection(rendered, file, 'project', folder)!
+  const { start, finish } = readSection(rendered, file, 'project', { folder })!
 
   return {
     prefix: sha256(prefix),
@@ -194,7 +204,7 @@ export function removeScopedSection(
   folder: string,
   insertion?: SectionInsertion,
 ) {
-  const location = readSection(current, file, 'project', folder)
+  const location = readSection(current, file, 'project', { folder })
 
   if (!location) return current
 

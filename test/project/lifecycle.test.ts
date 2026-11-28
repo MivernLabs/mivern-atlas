@@ -102,6 +102,51 @@ test('preserves authored instructions and detects local edits before changing pi
   expect(readFileSync(authored, 'utf8')).toContain('A local change.')
 })
 
+test('the edited-section advice clears the error by moving edits into rules or by deleting the section', () => {
+  const cwd = fixture()
+  const agents = join(cwd, 'AGENTS.md')
+  const rules = join(cwd, '.atlas/rules/project.md')
+  writeFileSync(agents, '# Local policy\n')
+  expect(run(cwd, 'init').code).toBe(0)
+  const heading = '## Sources of truth\n'
+  const edit = '- Read docs/spec.md first.\n'
+  const insert = (text: string) => text.replace(heading, heading + edit)
+  writeFileSync(agents, insert(readFileSync(agents, 'utf8')))
+  const edited = run(cwd, 'sync')
+  expect(edited.code).toBe(1)
+
+  expect(edited.stderr).toContain(
+    'The Atlas section in AGENTS.md was edited. Move those edits into .atlas/rules/*.md, then run atlas sync.',
+  )
+
+  expect(run(cwd, 'doctor').code).toBe(1)
+  writeFileSync(rules, insert(readFileSync(rules, 'utf8')))
+  const moved = run(cwd, 'sync')
+  expect(moved.stderr).toBe('')
+  expect(moved.code).toBe(0)
+  expect(run(cwd, 'doctor').code).toBe(0)
+  expect(readFileSync(agents, 'utf8')).toStartWith('# Local policy\n\n')
+  expect(readFileSync(agents, 'utf8').split(edit)).toHaveLength(2)
+
+  // An edit that the rules cannot render needs the discard step.
+  writeFileSync(
+    agents,
+    readFileSync(agents, 'utf8').replace(
+      '<!-- atlas:end -->',
+      'A pack edit.\n<!-- atlas:end -->',
+    ),
+  )
+
+  expect(run(cwd, 'sync').stderr).toContain(
+    'To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run atlas sync.',
+  )
+
+  writeFileSync(agents, '# Local policy\n')
+  expect(run(cwd, 'sync').code).toBe(0)
+  expect(run(cwd, 'doctor').code).toBe(0)
+  expect(readFileSync(agents, 'utf8')).not.toContain('A pack edit.')
+})
+
 test('rejects an unavailable pin without silently downgrading it', () => {
   const cwd = fixture()
   expect(run(cwd, 'init').code).toBe(0)

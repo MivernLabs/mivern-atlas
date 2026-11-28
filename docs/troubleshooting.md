@@ -15,7 +15,7 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | `Source "<alias>" already exists in atlas.json.` | For a GitHub alias, edit its existing `ref` and run `atlas update`. See the [GitHub update steps](https://docs.mivern.ai/atlas/guides/update-packs). |
 | `No user hosts detected. Run atlas hosts --scope user or select a host with --host.` | Set the profile's `hosts` list or make the host detectable so personal sync can find it too. |
 | `"<path>" has local edits. Back it up before reinstalling.` | Back up and remove the installed copy, then sync. See [recovery](https://docs.mivern.ai/atlas/guides/recovery#an-edited-skill-copy). |
-| `The Atlas section in <path> was edited.` | Back up and remove the managed block after saving the intended edits in authored rules. Run sync. |
+| `The Atlas section in <path> was edited.` | Move the edits into the authored rules and run sync. Sync accepts the section once the rules render the same text. To discard edits the rules cannot reproduce, delete the managed block and run sync. |
 | `Missing or stale lock for skill "<name>". Rerun atlas skill add with its pinned source.` | Restore the matching skill lock from Git or rerun the install with the pinned source. |
 | `Skill "<name>" is already declared from a different source.` | Follow [manual removal](https://docs.mivern.ai/atlas/guides/install-skills#remove-a-skill-or-change-its-source) before adding the new source. |
 | `For a GitHub skill, provide --ref and --path to its skill directory.` | Pass an HTTPS GitHub URL, a commit or ref and the path to the directory containing `SKILL.md`. |
