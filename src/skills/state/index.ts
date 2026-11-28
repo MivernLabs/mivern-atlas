@@ -13,6 +13,8 @@ export {
   installPath,
   selectionDigest,
   lockedPin,
+  matchingPin,
+  installRecords,
 } from './records.ts'
 export {
   migrateSkillState,

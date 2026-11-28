@@ -253,6 +253,20 @@ export function movedPackSkill(
   return sameCatalog && recorded.pack === loaded.pack
 }
 
+// The local folder a skill source reads: a directory source or a skill in a
+// local catalog. GitHub sources have none.
+export function sourceFolder(
+  source: string,
+  locate: (route: string) => string,
+): string | undefined {
+  if (source.startsWith('path:')) return locate(source.slice(5))
+  if (!source.startsWith('catalog:')) return undefined
+
+  const separator = source.lastIndexOf(':')
+
+  return join(locate(source.slice(8, separator)), source.slice(separator + 1))
+}
+
 // Two skill sources are the same when their skill folders are the same place,
 // even when they reach it through different catalog roots.
 export function sameSkillSource(
@@ -260,17 +274,8 @@ export function sameSkillSource(
   second: string,
   locate: (route: string) => string,
 ): boolean {
-  const folder = (source: string) => {
-    if (source.startsWith('path:')) return locate(source.slice(5))
-    if (!source.startsWith('catalog:')) return undefined
-
-    const separator = source.lastIndexOf(':')
-
-    return join(locate(source.slice(8, separator)), source.slice(separator + 1))
-  }
-
-  const one = folder(first)
-  const other = folder(second)
+  const one = sourceFolder(first, locate)
+  const other = sourceFolder(second, locate)
 
   return one !== undefined && other !== undefined && samePlace(one, other)
 }

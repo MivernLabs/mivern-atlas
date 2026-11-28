@@ -27,6 +27,10 @@ export type InstallPath = {
   requested: string
   destination: string
   adopted?: boolean
+  // Set with adopted: whether the copy already held an Atlas ownership file,
+  // such as a committed copy in a fresh clone. Records from older versions
+  // omit it, and skill remove then keeps the copy as one Atlas did not create.
+  markedBeforeAdoption?: boolean
   identity?: string
   sha256?: string
   revision?: string
@@ -44,6 +48,9 @@ export type SkillPin = {
 export type State = {
   selections: Record<string, SkillSelection>
   pins: Record<string, SkillPin>
+  // This machine's install records from .atlas/skill-installs.json. Routes in
+  // the lock travel with clones, so only these show what this machine installed.
+  installs?: Record<string, InstallPath[]>
   legacyRoutes?: boolean
   foreignRoutes?: number
 }
@@ -151,6 +158,7 @@ export function installPath(value: unknown): value is InstallPath {
         'requested',
         'destination',
         'adopted',
+        'markedBeforeAdoption',
         'identity',
         'sha256',
         'revision',
@@ -159,6 +167,8 @@ export function installPath(value: unknown): value is InstallPath {
     statePath(value.requested) &&
     statePath(value.destination) &&
     (value.adopted === undefined || typeof value.adopted === 'boolean') &&
+    (value.markedBeforeAdoption === undefined ||
+      typeof value.markedBeforeAdoption === 'boolean') &&
     optionalText(value.identity) &&
     (value.sha256 === undefined ||
       (typeof value.sha256 === 'string' && sha.test(value.sha256))) &&
@@ -214,6 +224,28 @@ export function selectionDigest({
   return guidanceDigest(JSON.stringify([request, ref, path, name, from]))
 }
 
+// This machine's install records for a skill.
+export function installRecords(
+  state: Pick<State, 'installs'>,
+  name: string,
+): InstallPath[] | undefined {
+  const { installs = {} } = state
+
+  return Object.hasOwn(installs, name) ? installs[name] : undefined
+}
+
+// The lock entry recorded for this selection, or undefined when the entry is
+// missing or was recorded for another request.
+export function matchingPin(
+  state: Pick<State, 'pins'>,
+  name: string,
+  selected: SkillSelection,
+): SkillPin | undefined {
+  const locked = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined
+
+  return locked?.selection === selectionDigest(selected) ? locked : undefined
+}
+
 // The lock entry recorded for a selection. A missing entry, or one recorded
 // for another request, stops sync and fails doctor with the same next step.
 export function lockedPin(
@@ -221,9 +253,9 @@ export function lockedPin(
   name: string,
   selected: SkillSelection,
 ): SkillPin {
-  const locked = Object.hasOwn(state.pins, name) ? state.pins[name] : undefined
+  const locked = matchingPin(state, name, selected)
 
-  if (!locked || locked.selection !== selectionDigest(selected)) {
+  if (!locked) {
     throw new Error(
       `Missing or stale lock for skill "${name}". Rerun atlas skill add with its pinned source.`,
     )

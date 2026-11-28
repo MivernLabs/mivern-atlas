@@ -1,4 +1,5 @@
-import { rmdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { rmdirSync, rmSync } from 'node:fs'
 import {
   type PathValue,
   DestinationPlan,
@@ -6,9 +7,15 @@ import {
   fileIdentity,
 } from '../files/index.ts'
 import { SkillState, type SkillScope } from './state/index.ts'
-import { scopeDirectory } from './routes.ts'
-import { planRecovery, recoveryMessage, recoverSkills } from './recovery.ts'
+import { checkSkillRoute, scopeDirectory } from './routes.ts'
+import {
+  type Recovery,
+  planRecovery,
+  recoveryMessage,
+  recoverSkills,
+} from './recovery.ts'
 import { removeJournal } from './transactions.ts'
+import { marker } from './resources.ts'
 import {
   type RemovalJournal,
   journalRemoval,
@@ -18,12 +25,15 @@ import { withManifestLock } from './install.ts'
 import {
   type RemoveOptions,
   type RemovalPlan,
+  type KeptCopy,
   planRemoval,
 } from './remove-plan.ts'
 
 // Tests use these to interrupt a removal after each step.
 export type RemovalHooks = {
+  afterStaging?: () => void
   afterJournal?: (journal: RemovalJournal) => void
+  afterSelections?: () => void
   afterWrite?: () => void
   afterRemove?: (file: string) => void
 }
@@ -52,6 +62,7 @@ export async function removeSkill(
         ({ destination }) =>
           `Would remove skill copy at ${portablePath(destination)}.`,
       ),
+      ...plan.kept.map((entry) => keptMessage(entry, true)),
       ...plan.messages,
       plan.summary.replace(/^Removed/, 'Would remove'),
     ].join('\n')
@@ -65,22 +76,18 @@ export async function removeSkill(
         new DestinationPlan(scope),
       )
 
-      if (
-        recoveries.some(
-          ({ transaction, published, adopted }) =>
-            transaction.name === name && (published || adopted),
-        )
-      ) {
-        throw new Error(
-          `Skill "${name}" has an interrupted install. Run atlas sync in the same scope, then rerun the command.`,
-        )
-      }
+      checkInterruptedInstall(name, recoveries)
 
       const recovered = recoverSkills(scope, options.scope, recoveries)
       const plan = planRemoval(root, scope, ledger, name, options)
       const journals = journalCopies(scope, options.scope, name, plan, hooks)
 
-      ledger.write(plan.state)
+      // A kept copy loses the ownership file before the state changes. If the
+      // removal stops here, the skill stays selected and sync adopts the copy
+      // again.
+      unmarkKeptCopies(scope, options.scope, plan)
+
+      ledger.writeRemoval(plan.state, hooks.afterSelections)
       hooks.afterWrite?.()
 
       for (const journal of journals)
@@ -92,11 +99,59 @@ export async function removeSkill(
           ({ destination }) =>
             `Removed skill copy at ${portablePath(destination)}.`,
         ),
+        ...plan.kept.map((entry) => keptMessage(entry, false)),
         ...plan.messages,
         plan.summary,
       ].join('\n')
     }),
   )
+}
+
+// skill add marks an adopted copy before it saves the selection. Sync cannot
+// save that selection, so the next step is to rerun skill add.
+function checkInterruptedInstall(name: string, recoveries: Recovery[]): void {
+  const interrupted = recoveries.find(
+    ({ transaction, published, adopted }) =>
+      transaction.name === name && (published || adopted),
+  )
+
+  if (!interrupted) return
+
+  if (interrupted.adopted)
+    throw new Error(
+      `Skill "${name}" has an interrupted adoption at ${portablePath(interrupted.route.destination)}. Rerun atlas skill add with the same source and hosts to finish it, then rerun the command.`,
+    )
+
+  throw new Error(
+    `Skill "${name}" has an interrupted install. Run atlas sync in the same scope, then rerun the command.`,
+  )
+}
+
+function keptMessage({ copy, reason, unmark }: KeptCopy, dryRun: boolean) {
+  const kept = `${dryRun ? 'Would keep' : 'Kept'} skill copy at ${portablePath(copy.destination)} because ${reason}.`
+
+  if (!unmark) return kept
+
+  return `${kept} ${dryRun ? 'Would remove' : 'Removed'} the ${marker} file that Atlas added to it.`
+}
+
+function unmarkKeptCopies(
+  scope: PathValue,
+  scopeType: SkillScope,
+  plan: RemovalPlan,
+): void {
+  for (const { copy, unmark } of plan.kept) {
+    if (!unmark) continue
+
+    checkSkillRoute(scope, scopeType, copy)
+
+    if (!plan.markerOwned(copy))
+      throw new Error(
+        `Skill copy at ${portablePath(copy.destination)} changed during removal. Rerun the command.`,
+      )
+
+    rmSync(join(copy.destination, marker))
+  }
 }
 
 // Journals every copy before the state changes. When one copy fails its
@@ -119,6 +174,7 @@ function journalCopies(
           name,
           route: copy,
           owned: () => plan.owned(copy),
+          afterStaging: hooks.afterStaging,
         }),
       )
 

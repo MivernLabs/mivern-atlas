@@ -37,7 +37,9 @@ export type ObsoleteCopy = SkillRoute & {
 
 export type CopyPin = Pick<SkillPin, 'source' | 'revision' | 'sha256'>
 
-export function checkObsolete(
+// Whether target holds the ownership file Atlas writes for this pin. It does
+// not check the copy's other files.
+export function matchingMarker(
   target: string,
   pin: CopyPin,
   home?: PathValue,
@@ -75,14 +77,29 @@ export function checkObsolete(
           source: installed.source,
           revision: installed.revision,
           sha256: pin.sha256,
-        }) &&
-      verifiedCopy(target, pin.sha256, home !== undefined)
+        })
     )
   } catch (error) {
     if (error instanceof SyntaxError) return false
 
     throw error
   }
+}
+
+// Whether target is an unedited copy that Atlas published for this pin.
+export function checkObsolete(
+  target: string,
+  pin: CopyPin,
+  home?: PathValue,
+  options: {
+    legacySource?: string
+    catalogRoot?: string
+  } = {},
+): boolean {
+  return (
+    matchingMarker(target, pin, home, options) &&
+    verifiedCopy(target, pin.sha256, home !== undefined)
+  )
 }
 
 export function copyPin(pin: SkillPin, receipt: InstallPath): CopyPin {
@@ -119,6 +136,7 @@ export function publicationCandidate(recovery: Recovery) {
   const route = {
     ...recovery.route,
     adopted: publication.adopted,
+    markedBeforeAdoption: publication.markedBeforeAdoption,
     identity: publication.tree[0]!.identity,
   }
 
@@ -132,12 +150,23 @@ export function planRetirement(options: {
   pin: CopyPin
   destinations: DestinationPlan
   machineHosts?: SkillHost[]
+  // Whether the route is one of this machine's install records. A route from
+  // the lock alone is not kept as one.
+  local?: boolean
   backup?: string
   legacySource?: string
   catalogRoot?: string
 }): ObsoleteCopy | undefined {
-  const { root, scope, route, pin, destinations, machineHosts, backup } =
-    options
+  const {
+    root,
+    scope,
+    route,
+    pin,
+    destinations,
+    machineHosts,
+    local = true,
+    backup,
+  } = options
 
   if (machineHosts && !hostUsesRoute(root, route, machineHosts)) {
     // Copies for other machines confer no cleanup authority here.
@@ -147,7 +176,7 @@ export function planRetirement(options: {
     return {
       ...route,
       removable: false,
-      keepRecord: true,
+      keepRecord: local,
       skip: 'no selected host on this machine uses it',
     }
   }

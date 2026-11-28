@@ -1,23 +1,24 @@
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   writeFileSync,
   readdirSync,
   existsSync,
   mkdirSync,
   readFileSync,
-  rmSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
-const { fixture, homeFixture, localSkill, run, instructions } = skillsSupport
 
-// A file path, because a URL pathname names no drive on Windows.
-const skillsModule = fileURLToPath(
-  new URL('../../src/skills/index.ts', import.meta.url),
-)
+const {
+  fixture,
+  homeFixture,
+  localSkill,
+  run,
+  instructions,
+  interruptRemoval,
+} = skillsSupport
 
 const empty = { schema: 1, skills: {} }
 
@@ -31,29 +32,6 @@ function install(cwd: string, ...hosts: string[]) {
 
   const args = hosts.flatMap((host) => ['--host', host])
   expect(run(cwd, 'skill', 'add', './review-check', ...args).code).toBe(0)
-}
-
-// Kills a removal at a hook, as a crash would. The process leaves both write
-// locks, which a user removes after confirming that no Atlas process runs.
-function interrupt(cwd: string, hook: string) {
-  const child = Bun.spawnSync(
-    [
-      process.execPath,
-      '-e',
-      `
-    import { removeSkill } from ${JSON.stringify(skillsModule)};
-    await removeSkill(process.cwd(), "review-check", { scope: "project" }, { ${hook}: () => process.exit(75) });
-  `,
-    ],
-    { cwd },
-  )
-
-  expect(child.exitCode).toBe(75)
-
-  for (const lock of ['.skill-write-lock', '.write-lock']) {
-    expect(existsSync(join(cwd, '.atlas', lock))).toBe(true)
-    rmSync(join(cwd, '.atlas', lock), { recursive: true })
-  }
 }
 
 function copies(cwd: string) {
@@ -214,7 +192,7 @@ test.each([
   const cwd = fixture()
   install(cwd, 'codex', 'claude')
 
-  interrupt(cwd, hook)
+  interruptRemoval(cwd, hook)
 
   expect(readdirSync(join(cwd, '.atlas/skill-transactions')).length).toBe(
     hook.startsWith('afterJournal') ? 1 : 2,
@@ -256,7 +234,7 @@ test('a later skill add finishes an interrupted removal of the same name', () =>
   const cwd = fixture()
   install(cwd, 'codex')
 
-  interrupt(cwd, 'afterWrite')
+  interruptRemoval(cwd, 'afterWrite')
   const added = run(cwd, 'skill', 'add', './review-check', '--host', 'codex')
   expect(added.stderr).toBe('')
   expect(added.stdout).toContain('Finished interrupted removal')
@@ -269,7 +247,7 @@ test('an interrupted removal of a changed copy stays for manual review', () => {
   const cwd = fixture()
   install(cwd, 'codex')
 
-  interrupt(cwd, 'afterWrite')
+  interruptRemoval(cwd, 'afterWrite')
   const changed = join(cwd, '.agents/skills/review-check/SKILL.md')
   writeFileSync(changed, instructions + '\nChanged after the journal.\n')
   const sync = run(cwd, 'sync')
