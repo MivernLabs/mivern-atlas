@@ -218,6 +218,7 @@ export async function prepareSkillSync(
       const retired = planRetirement({
         root: scope,
         scope: scopeType,
+        name: entry.transaction.name,
         ...candidate,
         destinations,
         machineHosts: active,
@@ -256,7 +257,11 @@ export async function prepareSkillSync(
       return ledger.withWrite(action)
     },
     validate,
-    apply(prepared: ReturnType<typeof validate>) {
+    // afterRemove lets tests interrupt the retirement of a copy.
+    apply(
+      prepared: ReturnType<typeof validate>,
+      hooks: { afterRemove?: (file: string) => void } = {},
+    ) {
       const recovered = recoverSkills(scope, scopeType, prepared.recoveries)
 
       const completed = prepared.copies.flatMap(
@@ -275,7 +280,7 @@ export async function prepareSkillSync(
       )
 
       const obsolete = prepared.copies.flatMap(({ plan }) =>
-        removeObsolete(scope, scopeType, plan),
+        removeObsolete(scope, scopeType, plan, hooks.afterRemove),
       )
 
       obsolete.push(
