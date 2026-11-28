@@ -1,3 +1,4 @@
+import { lstatSync } from 'node:fs'
 import { win32 } from 'node:path'
 import { dlopen } from 'bun:ffi'
 import { portablePath } from './paths.ts'
@@ -17,9 +18,6 @@ const fileIdInfo = 18 // FILE_INFO_BY_HANDLE_CLASS FileIdInfo
 const fileIdInfoSize = 24
 const invalidHandle = -1n
 
-// ERROR_FILE_NOT_FOUND and ERROR_PATH_NOT_FOUND: nothing is at the path.
-const missing = new Set([2, 3])
-
 function bindKernel() {
   return dlopen('kernel32.dll', {
     CreateFileW: {
@@ -37,18 +35,26 @@ function bindKernel() {
 
 let kernel: ReturnType<typeof bindKernel> | undefined
 
-function unreadable(path: string, code: number): Error {
+function unreadable(path: string, why: string): Error {
   return new Error(
-    `Atlas cannot read the Windows file ID of ${portablePath(path)} (Windows error ${code}). Atlas needs it to show which folders it created, so it stops here. Close any program that holds the entry, or move the project to an NTFS or ReFS drive, then run the command again.`,
+    `Atlas cannot read the Windows file ID of ${portablePath(path)}: ${why}. Atlas needs it to show which folders it created, so it stops here. Close any program that holds the entry, or move the project to an NTFS or ReFS drive, then run the command again.`,
   )
+}
+
+// Some network shares report a file ID of all zeros, and the ID of all ones
+// means none, so neither tells entries apart.
+function placeholder(id: Buffer): boolean {
+  return id.every((byte) => byte === 0) || id.every((byte) => byte === 0xff)
 }
 
 // The file ID of the entry at path, or undefined when nothing is there. The
 // handle opens the entry itself, not the target of a link at the path, as
 // lstat does, and backup semantics let it open a folder. The handle asks
 // only for attributes and shares every access, so it never blocks another
-// program. Any other failure throws, because Atlas must not take an entry it
-// cannot identify for a missing one.
+// program. JavaScript runs between the failed call and GetLastError, which
+// can change the error code, so lstat decides whether the entry is missing,
+// and the code only names the failure. Any other failure throws, because
+// Atlas must not take an entry it cannot identify for a missing one.
 export function windowsFileId(path: string): WindowsFileId | undefined {
   kernel ??= bindKernel()
 
@@ -70,9 +76,9 @@ export function windowsFileId(path: string): WindowsFileId | undefined {
   if (handle === invalidHandle) {
     const code = kernel.GetLastError()
 
-    if (missing.has(code)) return undefined
+    if (!lstatSync(path, { throwIfNoEntry: false })) return undefined
 
-    throw unreadable(path, code)
+    throw unreadable(path, `Windows reported error ${code}`)
   }
 
   try {
@@ -86,12 +92,17 @@ export function windowsFileId(path: string): WindowsFileId | undefined {
         fileIdInfoSize,
       ) === 0
     )
-      throw unreadable(path, kernel.GetLastError())
+      throw unreadable(path, `Windows reported error ${kernel.GetLastError()}`)
 
-    return {
-      volume: info.readBigUInt64LE(0),
-      id: info.subarray(8).toString('hex'),
-    }
+    const id = info.subarray(8)
+
+    if (placeholder(id))
+      throw unreadable(
+        path,
+        'the drive gives no file ID, as some network shares do',
+      )
+
+    return { volume: info.readBigUInt64LE(0), id: id.toString('hex') }
   } finally {
     kernel.CloseHandle(handle)
   }
