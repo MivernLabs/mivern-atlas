@@ -64,7 +64,7 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 
 | Doctor reports | What to do |
 | --- | --- |
-| Atlas has a guidance or skill write lock | Wait for the writer. If the process stopped, confirm that no writer remains, then follow [recovery](https://docs.mivern.ai/atlas/guides/recovery). |
+| Atlas has a guidance or skill write lock | Wait for the writer. The next command takes over a lock whose process stopped on this machine. For a lock from another machine or an older Atlas, confirm that no writer remains, then follow [recovery](https://docs.mivern.ai/atlas/guides/recovery). |
 | A recorded skill install is missing | Run sync. |
 | Missing or stale lock for a skill | Restore `atlas.skills.lock.json` from version control, or repeat `atlas skill add` with the intended pinned source. |
 | A managed skill copy has local edits | Follow [recovery](https://docs.mivern.ai/atlas/guides/recovery) to back up the copy before sync restores it. |
