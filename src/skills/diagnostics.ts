@@ -30,7 +30,11 @@ import {
   selectionRoot,
   type SkillRoute,
 } from './routes.ts'
-import { transactionRecords, readTransaction } from './transactions.ts'
+import {
+  type JournalKind,
+  transactionRecords,
+  readTransaction,
+} from './transactions.ts'
 import { copiedStaging } from './remove-copy.ts'
 import { personalManifest } from './sources.ts'
 import { syncHosts } from './sync-hosts.ts'
@@ -92,27 +96,20 @@ export function skillDiagnostics(
   const journaled = new Set<string>()
   // Copies a journal is still changing, which sync finishes first.
   const pending = new Set<string>()
-  // Staging folders of removal journals that a copied project or profile
-  // carried, which sync drops.
-  const copied = new Set<string>()
+  // Staging folders of journals that a copied project or profile carried,
+  // which sync drops, with the kind of each journal.
+  const copied = new Map<string, JournalKind>()
 
-  for (const { record } of transactionRecords(root)) {
+  for (const { record, kind } of transactionRecords(root)) {
     let foreign = false
 
     try {
       const transaction = readTransaction(record)
       const staging = join(root.resolved, transaction.staging)
 
-      foreign =
-        transaction.removal === true &&
-        copiedStaging({
-          record,
-          transaction,
-          staging,
-          route: { requested: '', destination: '' },
-        })
+      foreign = copiedStaging({ transaction, staging })
 
-      if (foreign) copied.add(staging)
+      if (foreign) copied.set(staging, kind)
       else {
         journaled.add(staging)
         pending.add(join(root.resolved, transaction.route.destination))
@@ -126,7 +123,7 @@ export function skillDiagnostics(
       level: 'warn',
       file: label(record),
       message: foreign
-        ? 'Recorded skill removal names a staging folder that this machine did not create, as in a copied project or profile. atlas sync drops the record and leaves the skill copy as it is.'
+        ? `Recorded skill ${kind} names a staging folder that this machine did not create, as in a copied project or profile. atlas sync drops the record and leaves the skill copy as it is.`
         : 'Recorded skill transaction needs manual review if sync cannot recover it.',
     })
   }

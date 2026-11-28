@@ -3,6 +3,10 @@ import { type RemovalStep } from './remove-finish.ts'
 import { type RemovalJournal, emptyFolder } from './remove-copy.ts'
 import { marker } from './resources.ts'
 
+// Why recovery drops a journal that a copied project or profile carried.
+export const copiedReason =
+  'its staging folder is not the one this machine created, as in a copied project or profile'
+
 // What recovery and skill remove say about a journaled removal.
 export function removalMessage(
   { route, staging, advice }: RemovalJournal & { advice?: string },
@@ -20,7 +24,7 @@ export function removalMessage(
 
   if (step.action === 'disown')
     return discardMessage(
-      `the record of an interrupted removal of skill copy at ${copy} because its staging folder is not the one this machine created, as in a copied project or profile`,
+      `the record of an interrupted removal of skill copy at ${copy} because ${copiedReason}`,
       { staging, advice: step.advice },
       dryRun,
     )

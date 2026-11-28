@@ -33,7 +33,11 @@ import { removeUnfinished } from './unfinished-staging.ts'
 import { type Readers } from './readers.ts'
 import { deleteAdvice } from './kept-copy.ts'
 import { type RemovalStep, applyRemoval, removalStep } from './remove-finish.ts'
-import { removalMessage, discardMessage } from './remove-messages.ts'
+import {
+  removalMessage,
+  discardMessage,
+  copiedReason,
+} from './remove-messages.ts'
 import { emptyFolder } from './remove-copy.ts'
 
 export type Recovery = Journal & {
@@ -51,6 +55,9 @@ export type Recovery = Journal & {
   // command loads.
   loading?: ReadonlySet<string>
   adopted?: boolean
+  // An install journal whose staging folder came with a copied project or
+  // profile. Recovery drops it.
+  copied?: boolean
   removal?: RemovalStep
 }
 
@@ -127,18 +134,20 @@ export function planRecovery(
     destinations.add(stage.requested, stage.destination)
 
     const entry = { record, transaction, route, staging }
+    const found = inspectTransaction(entry, user)
 
-    // A journal saved before Atlas recorded its staging folder leaves a
-    // folder at that path that holds anything, which the user deletes by
-    // hand. Recovery removes an empty one.
+    // A journal saved before Atlas recorded its staging folder, or one that
+    // came with a copied project or profile, leaves a folder at that path
+    // that holds anything, which the user deletes by hand. Recovery removes
+    // an empty one.
     const advice =
-      transaction.identity === undefined &&
+      (transaction.identity === undefined || found.copied) &&
       stat(staging) &&
       !emptyFolder(staging)
         ? deleteAdvice(root, scope, staging)
         : undefined
 
-    const inspected = { ...inspectTransaction(entry, user), advice }
+    const inspected = { ...found, advice }
 
     const recovery = transaction.removal
       ? removalRecovery(root, scope, { ...inspected, loading }, readers)
@@ -194,6 +203,13 @@ export function recoveryMessage(entry: Recovery, dryRun: boolean): string {
   const { transaction, staging, route, backup, published } = entry
 
   if (entry.removal) return removalMessage(entry, entry.removal, dryRun)
+
+  if (entry.copied)
+    return discardMessage(
+      `the record of an interrupted install at ${portablePath(route.destination)} because ${copiedReason}`,
+      entry,
+      dryRun,
+    )
 
   // Without a staging identity, Atlas cannot show that it created the folder
   // at the staging path, so recovery removes it only while it is empty.
@@ -252,6 +268,16 @@ export function cleanTransaction(
 
   const { staging, transaction, route } = verified
   const staged = join(staging, 'staged')
+
+  // rmdir removes only an empty folder, so this keeps a copied staging
+  // folder that holds anything.
+  if (verified.copied) {
+    removeJournal(root, entry)
+
+    if (emptyFolder(staging)) rmdirSync(staging)
+
+    return
+  }
 
   if (verified.backup) {
     checkSkillRoute(root, scope, route)

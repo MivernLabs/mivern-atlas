@@ -20,7 +20,11 @@ import {
   installRecords,
   lockedPin,
 } from './state/index.ts'
-import { stagingPrefix, legacyStagingPrefix } from './transactions.ts'
+import {
+  type JournalKind,
+  stagingPrefix,
+  legacyStagingPrefix,
+} from './transactions.ts'
 import { deleteAdvice, selectedSources, unprovenCopy } from './kept-copy.ts'
 import { decodeRoute, selectionRoot } from './routes.ts'
 import { sourceFolder, locateSource } from './sources.ts'
@@ -41,7 +45,10 @@ export function leftoverStaging(
   root: PathValue,
   scope: SkillScope,
   bases: string[],
-  records: { journaled: ReadonlySet<string>; copied: ReadonlySet<string> },
+  records: {
+    journaled: ReadonlySet<string>
+    copied: ReadonlyMap<string, JournalKind>
+  },
   label: (file: string) => string,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
@@ -76,7 +83,7 @@ export function leftoverStaging(
         message: records.journaled.has(folder)
           ? 'Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it.'
           : records.copied.has(folder)
-            ? `Skill staging directory belongs to a recorded removal that this machine did not start, as in a copied project or profile. atlas sync drops the record and ${emptyFolder(folder) ? 'removes this empty folder.' : `leaves this folder.${deleteAdvice(root, scope, folder)}`}`
+            ? `Skill staging directory belongs to a recorded ${records.copied.get(folder)} that this machine did not start, as in a copied project or profile. atlas sync drops the record and ${emptyFolder(folder) ? 'removes this empty folder.' : `leaves this folder.${deleteAdvice(root, scope, folder)}`}`
             : `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.${deleteAdvice(root, scope, folder)}`,
       })
     }
