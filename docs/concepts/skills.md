@@ -11,4 +11,4 @@ Atlas marks managed copies and records local ownership. To adopt a copy means to
 
 Doctor checks for missing, edited and duplicate copies and for a missing or stale skill lock. It fails on an edited `SKILL.md` or supporting file and on a moved skill lock with the same next step sync gives. To resolve a local edit conflict, follow the [recovery steps](https://docs.mivern.ai/atlas/guides/recovery).
 
-Use [the installation guide](https://docs.mivern.ai/atlas/guides/install-skills) to add or refresh a skill.
+Use [the installation guide](https://docs.mivern.ai/atlas/guides/install-skills) to add, refresh or remove a skill. `atlas skill remove` deletes only copies that match the pin, refuses an edited copy and journals each deletion so an interrupted removal can finish.

@@ -16,6 +16,7 @@ Some argument errors occur after parser validation and exit with 1:
 - `source add` with an invalid alias, a GitHub URL without `--ref`, or an invalid GitHub catalog path.
 - `skill add` with missing or invalid direct GitHub options, or with GitHub options on a local or pack source.
 - `skill add` with an unknown or ambiguous skill resource name.
+- `skill remove` with a name that is not installed, a host the skill is not selected for, or an edited copy.
 
 Examples of exit code 2 include unknown commands or flags, missing operands, unsupported values for `--scope` and `--host`, `--path` on personal pack selections, and `--name` with a local directory or GitHub URL in `skill add`. `--home` without `--scope user` also returns 2 except on `hosts`.
 

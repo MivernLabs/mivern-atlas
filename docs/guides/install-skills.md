@@ -36,10 +36,15 @@ Commit `atlas.skills.json`, `atlas.skills.lock.json` and `.atlas/.gitignore` fro
 
 ## Remove a skill or change its source
 
-`skill add` is the only skill subcommand. Remove the old install by hand before adding the same skill name from a different source.
+Remove a skill by the `name` in its `SKILL.md`. Preview the change first. Use `--scope user` and the same `--home` override for a personal installation.
 
-1. Back up the installed copies and configuration. Identify the skill by the `name` in its `SKILL.md`. Find its copies in the lock's `paths` list if present, the local install receipt and the applicable [host directories](https://docs.mivern.ai/atlas/reference/hosts).
-2. Remove that name's entry under `skills` in both `atlas.skills.json` and `atlas.skills.lock.json`. These files are at the project root for project skills and in `~/.atlas/` for personal skills. Keep both `skills` objects, even when empty.
-3. Remove the same name's entry under `skills` in the local `.atlas/skill-installs.json` if it exists. For a personal install this is `~/.atlas/skill-installs.json`. Leave the other entries and the cache in place.
-4. Delete each installed copy for the old selection, including its `.atlas-skill.json` marker if it has one. Keep the original source files.
-5. Run `atlas sync` and `atlas doctor`. Use `--scope user` and the same `--home` override for a personal installation. If changing sources, run `atlas skill add` with the new source after the checks pass.
+```sh
+atlas skill remove review-checklist --dry-run
+atlas skill remove review-checklist
+```
+
+The command removes the skill's selection from `atlas.skills.json`, its entry in `atlas.skills.lock.json` and its local install records. It deletes each installed copy whose `.atlas-skill.json` marker and files match the pin. It leaves a copy whose ownership it cannot verify and says so. It refuses to delete a copy with local edits and makes no change. Back up that copy outside the host's skill directories, delete it, then rerun the command.
+
+Pass `--host` to remove only some hosts. Atlas keeps the selection for the other hosts and deletes only the copies that no remaining host reads. A personal selection that followed the profile's hosts then records the remaining hosts explicitly.
+
+To change a skill's source, remove the skill, then run `atlas skill add` with the new source. If the removal is interrupted, the next `atlas sync`, `atlas skill add` or `atlas skill remove` in that scope finishes it from its records in `.atlas/skill-transactions/`.

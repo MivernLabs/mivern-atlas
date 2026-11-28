@@ -18,8 +18,8 @@ When Atlas reports `The Atlas section in <file> was edited.`, back up the file a
 
 When sync reports `"<path>" has local edits. Back it up before reinstalling.`, back up the entire installed directory to a location outside the host's skill directories. Delete the installed copy at the reported path. Run `atlas sync` to restore it from the saved lock. Run `atlas sync --dry-run` and `atlas doctor` again.
 
-## Interrupted skill publication
+## Interrupted skill publication or removal
 
-Atlas can recover verified skill backups using `.atlas/skill-transactions/` records. If sync reports that a recorded transaction or staging directory needs manual review, preserve the record and staged or backed-up files while you compare them with the recorded destination. Doctor also reports orphan staging directories. A retry can recover a verified transaction but cannot infer ownership for an orphan.
+Atlas can recover verified skill backups using `.atlas/skill-transactions/` records. An interrupted `atlas skill remove` leaves a record for each copy it journaled. The next sync, skill add or skill remove in that scope finishes the removal when the copy still matches its record. If the removal stopped before it saved the skill state, the skill stays selected and sync installs the copy again. Rerun the removal. If sync reports that a recorded transaction or staging directory needs manual review, preserve the record and staged or backed-up files while you compare them with the recorded destination. Doctor also reports orphan staging directories. A retry can recover a verified transaction but cannot infer ownership for an orphan.
 
 See [troubleshooting](https://docs.mivern.ai/atlas/troubleshooting) for the symptoms doctor reports.

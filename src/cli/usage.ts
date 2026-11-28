@@ -57,8 +57,9 @@ export const commands = [
   },
   {
     name: 'skill',
-    usage: `skill add <source> ${profileOptions} [--host <id|all>] [--name <folder>] [--ref <revision>] [--path <dir>] [--dry-run]`,
-    description: 'Install a skill from a pack, local directory or GitHub',
+    usage: `skill add <source> ${profileOptions} [--host <id|all>] [--name <folder>] [--ref <revision>] [--path <dir>] [--dry-run] | atlas skill remove <name> ${profileOptions} [--host <id|all>] [--dry-run]`,
+    description:
+      'Install a skill from a pack, local directory or GitHub, or remove an installed skill',
   },
 ] as const
 
@@ -77,7 +78,7 @@ export function commandHelp(command: Command): string {
     )
   if (command.name === 'skill')
     parts.push(
-      "Options: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to the profile's hosts array, or to detected hosts when the profile has none. Run atlas hosts for supported IDs. Use --name to pick one skill folder from a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nExample: atlas skill add react@1.0.0 --scope project --host codex --host claude",
+      "Options: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to the profile's hosts array, or to detected hosts when the profile has none. Run atlas hosts for supported IDs. Use --name to pick one skill folder from a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nRemove takes the skill name from SKILL.md. Without --host it removes the selection, its lock entry, its install records and the copies Atlas manages. With --host it removes only the copies those hosts alone read. It refuses to delete an edited copy.\nExamples:\n  atlas skill add react@1.0.0 --scope project --host codex --host claude\n  atlas skill remove remote-data-ownership --dry-run",
     )
 
   return parts.join('\n\n')

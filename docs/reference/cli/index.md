@@ -16,6 +16,6 @@ Run project commands from the project root. Use `atlas --help` to list commands,
 - [atlas update](https://docs.mivern.ai/atlas/reference/cli/update). Advance root and scoped pins to the latest available pack versions.
 - [atlas doctor](https://docs.mivern.ai/atlas/reference/cli/doctor). Check pins, guidance and size budgets across scopes, and skill duplicates.
 - [atlas hosts](https://docs.mivern.ai/atlas/reference/cli/hosts). List host detection, instruction paths and skill destinations.
-- [atlas skill](https://docs.mivern.ai/atlas/reference/cli/skill). Install a skill from a pack, local directory or GitHub.
+- [atlas skill](https://docs.mivern.ai/atlas/reference/cli/skill). Install a skill from a pack, local directory or GitHub, or remove an installed skill.
 
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for scripting details.

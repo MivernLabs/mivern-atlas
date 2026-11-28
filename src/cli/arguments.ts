@@ -96,7 +96,7 @@ export function validateArguments(args: Arguments): Invocation | undefined {
     command?.name !== 'skill'
   ) {
     return usageError(
-      '--host and --name are supported by atlas skill add.',
+      '--host is supported by atlas skill add and atlas skill remove. --name is supported by atlas skill add.',
       command,
     )
   }
@@ -107,7 +107,7 @@ export function validateArguments(args: Arguments): Invocation | undefined {
     command?.name !== 'sync'
   ) {
     return usageError(
-      '--dry-run is supported by atlas sync and atlas skill add.',
+      '--dry-run is supported by atlas sync, atlas skill add and atlas skill remove.',
       command,
     )
   }

@@ -28,6 +28,7 @@ import {
 import { type SkillScope } from './state/index.ts'
 import { remainingTree, removeTree } from './transaction-tree.ts'
 import { inspectTransaction } from './inspect-transaction.ts'
+import { applyRemoval, removalMessage } from './remove-copy.ts'
 
 export type Recovery = Journal & {
   route: SkillRoute
@@ -103,10 +104,11 @@ export function planRecovery(
   return recoveries
 }
 
-export function recoveryMessage(
-  { transaction, staging, route, backup, published }: Recovery,
-  dryRun: boolean,
-): string {
+export function recoveryMessage(entry: Recovery, dryRun: boolean): string {
+  const { transaction, staging, route, backup, published } = entry
+
+  if (transaction.removal) return removalMessage(entry, dryRun)
+
   if (transaction.adoption) {
     return `${dryRun ? 'Would verify' : 'Verified'} interrupted skill adoption at ${portablePath(route.destination)}. Rerun atlas skill add if the selection was not saved.`
   }
@@ -125,6 +127,9 @@ export function cleanTransaction(
   entry: Recovery,
   afterRemove?: (file: string) => void,
 ): void {
+  if (entry.transaction.removal)
+    return applyRemoval(root, scope, entry, afterRemove)
+
   writePath(root, entry.staging, false)
   checkJournal(root, entry)
 

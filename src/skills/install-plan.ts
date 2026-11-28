@@ -105,15 +105,18 @@ export function planInstall(options: {
     const existing = recovery?.backup ?? route.destination
     const identity = fileIdentity(existing)
 
-    const action = planTarget({
-      target: route.destination,
-      skill,
-      sha256,
-      home: user ? root : undefined,
-      restored: recovery?.backup,
-      legacySource,
-      catalogRoot,
-    })
+    // Recovery finishes a journaled removal before this install publishes.
+    const action = recovery?.transaction.removal
+      ? 'install'
+      : planTarget({
+          target: route.destination,
+          skill,
+          sha256,
+          home: user ? root : undefined,
+          restored: recovery?.backup,
+          legacySource,
+          catalogRoot,
+        })
 
     const sameRoute = (copy: SkillRoute) =>
       copy.requested === route.requested &&
@@ -150,6 +153,7 @@ export function planInstall(options: {
     const expected = recoveredCopy ?? lockedCopy ?? adoptionPin
 
     const authorized =
+      !recovery?.transaction.removal &&
       expected !== undefined &&
       checkObsolete(existing, expected, user ? root : undefined, options)
 
