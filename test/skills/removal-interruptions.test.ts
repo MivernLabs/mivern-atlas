@@ -59,6 +59,8 @@ const copy = (cwd: string) =>
 
 const leftFolder = 'because Atlas cannot show that it created it.'
 
+const emptied = 'Removed its empty staging folder.'
+
 const sourceKept =
   "from an interrupted removal because it is the skill's source folder. Removed the .atlas-skill.json file that Atlas added to it."
 
@@ -112,13 +114,15 @@ test('a removal interrupted before it records its staging folder is discarded', 
     'Would discard the record of an interrupted removal',
   )
 
+  expect(preview).toContain('Would remove its empty staging folder.')
+  expect(staging(cwd)).toHaveLength(1)
   const sync = success(cwd, 'sync')
   expect(sync).toContain('Discarded the record of an interrupted removal')
-  expect(sync).toContain(leftFolder)
+  expect(sync).toContain(emptied)
   expect(transactions(cwd)).toEqual([])
   // The journal names no staging identity, so Atlas cannot show that it
-  // created the folder and leaves it.
-  expect(staging(cwd)).toHaveLength(1)
+  // created the folder. rmdir removes it only because it is empty.
+  expect(staging(cwd)).toEqual([])
   // The removal stopped before the state write, so the skill stays.
   expect(copy(cwd)).toBe(true)
   expect(run(cwd, 'doctor').code).toBe(0)
@@ -126,7 +130,7 @@ test('a removal interrupted before it records its staging folder is discarded', 
   expect(copy(cwd)).toBe(false)
 })
 
-test('recovery leaves a folder that replaced a staging folder it has no identity for', () => {
+test('recovery leaves a folder with content at a staging path it has no identity for', () => {
   const cwd = fixture()
   install(cwd)
   interruptRemoval(cwd, 'afterStaging')
@@ -134,10 +138,14 @@ test('recovery leaves a folder that replaced a staging folder it has no identity
   const folder = join(cwd, '.agents/skills', name!)
   rmdirSync(folder)
   mkdirSync(folder)
+  writeFileSync(join(folder, 'notes.md'), 'Mine.\n')
   const identity = fileIdentity(folder)
-  expect(success(cwd, 'sync')).toContain(leftFolder)
+  const sync = success(cwd, 'sync')
+  expect(sync).toContain(leftFolder)
+  expect(sync).toContain(`To delete it, run: rm -r ${folder}`)
   expect(transactions(cwd)).toEqual([])
   expect(fileIdentity(folder)).toBe(identity)
+  expect(readFileSync(join(folder, 'notes.md'), 'utf8')).toBe('Mine.\n')
   expect(copy(cwd)).toBe(true)
 })
 
@@ -229,9 +237,9 @@ test('an install interrupted before it records its staging folder is discarded',
   expect(staging(cwd)).toHaveLength(1)
   const sync = success(cwd, 'sync')
   expect(sync).toContain('Discarded the record of an interrupted install')
-  expect(sync).toContain(leftFolder)
+  expect(sync).toContain(emptied)
   expect(transactions(cwd)).toEqual([])
-  expect(staging(cwd)).toHaveLength(1)
+  expect(staging(cwd)).toEqual([])
 
   const added = success(
     cwd,
@@ -272,9 +280,10 @@ test('an update interrupted before it records its staging folder keeps the insta
   )
 
   expect(added).toContain('Discarded the record of an interrupted install')
+  expect(added).toContain(emptied)
   expect(added).toContain('update:')
   expect(transactions(cwd)).toEqual([])
-  expect(staging(cwd)).toHaveLength(1)
+  expect(staging(cwd)).toEqual([])
   expect(readFileSync(target, 'utf8')).toBe(`${installed}\nUpdated.\n`)
   expect(run(cwd, 'doctor').code).toBe(0)
 })

@@ -119,12 +119,9 @@ export function inspectRemoval(entry: RemovalJournal): void {
   const fail = () => removalChanged(entry)
 
   // The journal was saved before Atlas recorded its staging folder, so the
-  // copy is untouched and the folder, if Atlas created it, is still empty.
-  if (transaction.identity === undefined) {
-    if (stat(staging) && !emptyFolder(staging)) throw fail()
-
-    return
-  }
+  // copy is untouched. Recovery drops the journal and removes the folder only
+  // while it is empty.
+  if (transaction.identity === undefined) return
 
   if (!stat(staging)) {
     if (stat(route.destination)) throw fail()

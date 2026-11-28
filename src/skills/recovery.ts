@@ -37,7 +37,9 @@ import {
   applyRemoval,
   removalMessage,
   removalStep,
+  discardMessage,
 } from './remove-finish.ts'
+import { emptyFolder } from './remove-copy.ts'
 
 export type Recovery = Journal & {
   route: SkillRoute
@@ -110,10 +112,13 @@ export function planRecovery(
 
     const entry = { record, transaction, route, staging }
 
-    // A journal saved before Atlas recorded its staging folder leaves any
-    // folder at that path, which the user deletes by hand.
+    // A journal saved before Atlas recorded its staging folder leaves a
+    // folder at that path that holds anything, which the user deletes by
+    // hand. Recovery removes an empty one.
     const advice =
-      transaction.identity === undefined && stat(staging)
+      transaction.identity === undefined &&
+      stat(staging) &&
+      !emptyFolder(staging)
         ? deleteAdvice(root, scope, staging)
         : undefined
 
@@ -164,14 +169,13 @@ export function recoveryMessage(entry: Recovery, dryRun: boolean): string {
   if (entry.removal) return removalMessage(entry, entry.removal, dryRun)
 
   // Without a staging identity, Atlas cannot show that it created the folder
-  // at the staging path, so recovery leaves it.
-  if (transaction.identity === undefined && !transaction.adoption) {
-    const discarded = `${dryRun ? 'Would discard' : 'Discarded'} the record of an interrupted install at ${portablePath(route.destination)}.`
-
-    return stat(staging)
-      ? `${discarded} ${dryRun ? 'Would leave' : 'Left'} the folder ${portablePath(staging)} because Atlas cannot show that it created it.${entry.advice ?? ''}`
-      : discarded
-  }
+  // at the staging path, so recovery removes it only while it is empty.
+  if (transaction.identity === undefined && !transaction.adoption)
+    return discardMessage(
+      `the record of an interrupted install at ${portablePath(route.destination)}`,
+      entry,
+      dryRun,
+    )
 
   if (entry.resume)
     return `${dryRun ? 'Would finish' : 'Finished'} interrupted in-place update of skill copy at ${portablePath(route.destination)}.`
@@ -273,6 +277,11 @@ export function cleanTransaction(
     rmdirSync(staging)
   }
 
+  // rmdir removes only an empty folder, so this keeps anything else at the
+  // staging path of a journal without a staging identity.
+  if (transaction.identity === undefined && emptyFolder(staging))
+    rmdirSync(staging)
+
   if (!verified.published && !verified.adopted) removeJournal(root, entry)
 }
 
@@ -283,8 +292,10 @@ export function recoverSkills(
 ): string[] {
   return recoveries.map((entry) => {
     checkSkillRoute(root, scope, entry.route)
+    // The message describes the staging folder as recovery found it.
+    const message = recoveryMessage(entry, false)
     cleanTransaction(root, scope, entry)
 
-    return recoveryMessage(entry, false)
+    return message
   })
 }
