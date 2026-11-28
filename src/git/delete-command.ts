@@ -42,6 +42,11 @@ export type DeleteCommand =
 // A link at the path itself leads to a folder Atlas never checked, such as
 // the user's own. Its physical path would name that folder, so Atlas prints
 // a command that deletes only the link.
+//
+// git rm cannot delete the folder the shell runs in, and Remove-Item cannot
+// delete the folder PowerShell runs in. From inside the folder, the command
+// first changes to a folder outside it, on the same line. rm deletes the
+// folder a POSIX shell runs in.
 export function deleteCommand(
   path: string,
   options: {
@@ -49,6 +54,8 @@ export function deleteCommand(
     cwd?: string
     platform?: NodeJS.Platform
     search?: GitSearch
+    // How many entries the link search reads before it stops. Tests lower it.
+    limit?: number
   },
 ): DeleteCommand {
   const { root, cwd = process.cwd(), platform = process.platform } = options
@@ -71,27 +78,34 @@ export function deleteCommand(
   }
 
   const physical = tryPhysicalPath(path) ?? path
-  const tracked = trackedWorkTree(physical, root, options.search)
   const shown = portablePath(physical)
   const target = quote(shown)
+  const here = tryPhysicalPath(cwd) ?? cwd
+  const within = inside(physical, here)
 
+  // Windows PowerShell 5.1 can follow a link that Remove-Item meets, so
+  // Atlas searches the folder for links before it chooses any command.
+  const links = windows ? linksBelow(physical, options.limit) : []
+
+  if (links === 'unknown') return { kind: 'unsearched' }
+
+  const leave = (folder: string) =>
+    windows
+      ? `Set-Location -LiteralPath ${powerShellString(portablePath(folder))}; `
+      : `cd ${quote(portablePath(folder))} && `
+
+  const tracked = trackedWorkTree(physical, root, options.search)
   const untracked = tracked === undefined ? undefined : tracked.untracked
 
   if (tracked === undefined || untracked !== undefined) {
-    if (windows) {
-      const links = linksBelow(physical)
-
-      if (links === 'unknown') return { kind: 'unsearched' }
-
-      if (links.length > 0)
-        return {
-          kind: 'links',
-          commands: links.map((link) => deleteLink(portablePath(link))),
-        }
-    }
+    if (links.length > 0)
+      return {
+        kind: 'links',
+        commands: links.map((link) => deleteLink(portablePath(link))),
+      }
 
     const command = windows
-      ? `Remove-Item -LiteralPath ${powerShellString(shown)} -Recurse -Force`
+      ? `${within ? leave(dirname(physical)) : ''}Remove-Item -LiteralPath ${powerShellString(shown)} -Recurse -Force`
       : `rm -r ${target}`
 
     return untracked === undefined
@@ -99,9 +113,16 @@ export function deleteCommand(
       : { kind: 'folder', command, note: notes[untracked] }
   }
 
-  const here = tryPhysicalPath(cwd) ?? cwd
   // A pathspec with these characters is a pattern that can match other paths.
   const literal = /[*?[\\]/.test(shown) ? '--literal-pathspecs ' : ''
+
+  // git rm -r deletes a tracked link's entry and not the folder it leads to,
+  // so a folder that Git tracks whole takes git rm with links too.
+  if (within)
+    return {
+      kind: 'folder',
+      command: `${leave(tracked.work)}git ${literal}rm -r ${target}`,
+    }
 
   return inside(tracked.work, here) && !nestedRepository(tracked.work, here)
     ? { kind: 'folder', command: `git ${literal}rm -r ${target}` }
@@ -219,14 +240,18 @@ function holdsRepository(path: string): boolean {
 // The links below path, or "unknown" when the search stopped before it read
 // every entry. The search does not enter a link, so deleting these links
 // leaves the folder without any.
-function linksBelow(path: string): string[] | 'unknown' {
+function linksBelow(path: string, limit?: number): string[] | 'unknown' {
   const links: string[] = []
 
-  const searched = findBelow(path, (entry, info) => {
-    if (info?.isSymbolicLink()) links.push(entry)
+  const searched = findBelow(
+    path,
+    (entry, info) => {
+      if (info?.isSymbolicLink()) links.push(entry)
 
-    return false
-  })
+      return false
+    },
+    limit,
+  )
 
   return searched === 'unknown' ? 'unknown' : links
 }
@@ -237,16 +262,18 @@ type Found = string | 'unknown' | undefined
 
 // The first entry below path that found accepts. The search does not follow
 // links and stops after a bounded number of entries. A skill copy stays far
-// below that bound, but a folder the user changed may not.
+// below that bound, but a folder the user changed may not. A folder it cannot
+// read may hold anything, so the search then counts as stopped too.
 function findBelow(
   path: string,
   found: (entry: string, info: Stats | undefined) => boolean,
+  limit = 100_000,
 ): Found {
   const pending = [path]
   let seen = 0
 
   while (pending.length > 0) {
-    if (seen >= 100_000) return 'unknown'
+    if (seen >= limit) return 'unknown'
 
     const folder = pending.pop()!
     let names: string[]
@@ -254,7 +281,7 @@ function findBelow(
     try {
       names = readdirSync(folder)
     } catch {
-      continue
+      return 'unknown'
     }
 
     for (const name of names) {
