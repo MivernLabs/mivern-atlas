@@ -117,9 +117,10 @@ test('deleteCommand keeps a carriage return in the work tree root', () => {
   expect(existsSync(path)).toBe(false)
 })
 
-// No command line quotes a path that ends with a newline on one line, so a
-// work tree named so takes rm, which names only the folder.
-test('deleteCommand gives rm in a work tree whose name ends with a newline', () => {
+// No word on one line names a work tree whose name ends with a newline, so
+// Atlas prints no git -C command for it. Inside the work tree, git rm needs
+// no work tree, and the note stays the one Git's state gives.
+test('deleteCommand prints no git -C command for a work tree whose name ends with a newline', () => {
   if (!git || process.platform === 'win32') return
 
   const { root, search, run, commit } = repository('work tree\n')
@@ -127,16 +128,14 @@ test('deleteCommand gives rm in a work tree whose name ends with a newline', () 
   run('add', 'skills/review-check/SKILL.md')
   commit()
   const elsewhere = directory('atlas-delete-cwd-')
+  const options = { root, platform: 'linux' as const, search }
 
-  const result = deleteCommand(path, {
-    root,
-    cwd: elsewhere,
-    platform: 'linux',
-    search,
+  expect(deleteCommand(path, { ...options, cwd: elsewhere })).toEqual({
+    kind: 'unprintable',
   })
 
-  expect(single(result)).toStartWith('rm -r ')
-  expect(single(result)).not.toContain('\n')
-  paste(result, elsewhere)
+  const inside = deleteCommand(path, { ...options, cwd: root })
+  expect(single(inside)).toStartWith('git rm -r ')
+  paste(inside, root)
   expect(existsSync(path)).toBe(false)
 })

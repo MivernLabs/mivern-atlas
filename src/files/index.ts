@@ -17,7 +17,7 @@ export {
   portablePath,
   localRequest,
 } from './paths.ts'
-export { shellWord } from './shell-word.ts'
+export { lineBreakReason, shellWord } from './shell-word.ts'
 export { fileIdentity } from './file-identity.ts'
 export {
   stat,
