@@ -221,11 +221,15 @@ function caseInsensitiveDisk() {
 }
 
 // On a case-insensitive disk the index can spell a folder in another case
-// than the disk. Doctor matches the two and reports the disk's spelling.
-test.skipIf(!git || !caseInsensitiveDisk())(
-  'doctor with git finds a leftover that the index spells in another case',
-  () => {
-    const cwd = project('git')
+// than the disk. Doctor matches the two and reports the disk's spelling. A
+// project folder whose name has no letters must not hide that.
+test.skipIf(!git || !caseInsensitiveDisk()).each([[''], ['2024']])(
+  'doctor with git finds a leftover that the index spells in another case (folder %p)',
+  (name) => {
+    const cwd = join(project('walk'), name)
+    mkdirSync(join(cwd, '.atlas'), { recursive: true })
+    put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
+    expect(Bun.spawnSync([git!, 'init', '--quiet'], { cwd }).exitCode).toBe(0)
     leftover(cwd)
 
     const gitIn = (...args: string[]) => {
