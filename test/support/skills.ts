@@ -1,6 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  rmSync,
+} from 'node:fs'
+import { expect } from 'bun:test'
 import { directory, homeDirectory } from './homes.ts'
 
 export const cli = fileURLToPath(new URL('../../src/main.ts', import.meta.url))
@@ -42,4 +49,39 @@ export function selectProjectHosts(cwd: string, hosts: string[]) {
   const manifest = JSON.parse(readFileSync(path, 'utf8'))
   manifest.skills['review-check'].hosts = hosts
   writeFileSync(path, JSON.stringify(manifest))
+}
+
+// A file path, because a URL pathname names no drive on Windows.
+const skillsModule = fileURLToPath(
+  new URL('../../src/skills/index.ts', import.meta.url),
+)
+
+// Runs one skills module call in a child process that exits at a hook, as a
+// crash would. The process leaves both write locks, which a user removes after
+// confirming that no Atlas process runs.
+export function interrupt(cwd: string, call: string) {
+  const child = Bun.spawnSync(
+    [
+      process.execPath,
+      '-e',
+      `import * as skills from ${JSON.stringify(skillsModule)};\nawait skills.${call};`,
+    ],
+    { cwd },
+  )
+
+  expect(child.stderr.toString()).toBe('')
+  expect(child.exitCode).toBe(75)
+
+  for (const lock of ['.skill-write-lock', '.write-lock']) {
+    expect(existsSync(join(cwd, '.atlas', lock))).toBe(true)
+    rmSync(join(cwd, '.atlas', lock), { recursive: true })
+  }
+}
+
+// Interrupts skill remove of review-check in a project at a removal hook.
+export function interruptRemoval(cwd: string, hook: string) {
+  interrupt(
+    cwd,
+    `removeSkill(process.cwd(), "review-check", { scope: "project" }, { ${hook}: () => process.exit(75) })`,
+  )
 }

@@ -26,6 +26,9 @@ test('legacy skill routes keep their recorded host route through a linked home a
   symlinkSync('dotfiles/agents', join(real, '.agents'), 'dir')
   const run = runner(cwd)
   const scope = ['--scope', 'user', '--home', link]
+  // Sync installs codex because the profile pins it. Routes in the lock do not
+  // count as this machine's install records.
+  profile(link, ['codex'])
 
   expect(
     run('skill', 'add', './review-check', ...scope, '--host', 'codex').code,

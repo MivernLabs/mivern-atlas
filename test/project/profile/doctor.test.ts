@@ -4,7 +4,9 @@ import { expect } from 'bun:test'
 import { homesSupport, personalProfileSupport } from '../../support/index.ts'
 
 const { homeTest } = homesSupport
-const { fixture, homeFixture, put, localSkill, runner } = personalProfileSupport
+
+const { fixture, homeFixture, put, localSkill, runner, json } =
+  personalProfileSupport
 
 homeTest(
   'doctor warns about a missing guidance manifest for a home with only skills',
@@ -86,6 +88,46 @@ homeTest(
     }
 
     expect(existsSync(join(home, '.agents'))).toBe(false)
+  },
+)
+
+homeTest.each([[['codex']], [['codex', 'claude']]])(
+  'personal sync with --host %s does not count skill routes from an older lock as install records',
+  (hosts: string[]) => {
+    const cwd = fixture()
+    const home = homeFixture()
+    mkdirSync(join(home, '.claude'))
+    put(join(cwd, 'local-review/SKILL.md'), localSkill)
+    const run = runner(cwd, home)
+    expect(run(['init']).code).toBe(0)
+    const add = ['skill', 'add', './local-review']
+    expect(run([...add, ...hosts.flatMap((id) => ['--host', id])]).code).toBe(0)
+
+    // A cloned profile whose lock still holds a codex route from an older
+    // version. Claude is detected on this machine, codex is not.
+    rmSync(join(home, '.agents'), { recursive: true })
+    rmSync(join(home, '.atlas/skill-installs.json'))
+    const lockPath = join(home, '.atlas/atlas.skills.lock.json')
+    const lock = json(lockPath)
+    const route = '.agents/skills/local-review'
+
+    lock.skills['local-review'].paths = [
+      { requested: route, destination: route },
+    ]
+
+    put(lockPath, JSON.stringify(lock))
+
+    for (const args of [['sync'], ['sync'], ['doctor']]) {
+      const result = run(args)
+      expect(result.stderr).toBe('')
+      expect(result.code).toBe(0)
+    }
+
+    expect(existsSync(join(home, '.agents'))).toBe(false)
+
+    expect(existsSync(join(home, '.claude/skills/local-review/SKILL.md'))).toBe(
+      hosts.includes('claude'),
+    )
   },
 )
 

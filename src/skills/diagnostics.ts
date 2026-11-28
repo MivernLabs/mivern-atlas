@@ -19,6 +19,7 @@ import {
   type SkillHost,
   SkillState,
   lockedPin,
+  installRecords,
   migrateSkillState,
 } from './state/index.ts'
 import {
@@ -149,6 +150,19 @@ export function skillDiagnostics(
       message: 'Skipped legacy skill paths outside this home.',
     })
 
+  // A removal interrupted between its two state writes leaves a lock entry
+  // without a selection. Sync ignores it, and skill remove clears it.
+  for (const name of Object.keys(state.pins)) {
+    if (Object.hasOwn(state.selections, name)) continue
+
+    diagnostics.push({
+      ok: true,
+      level: 'warn',
+      file: label(ledger.lock),
+      message: `Skill "${name}" has a lock entry but no selection. Run atlas skill remove ${name}${scope === 'user' ? ' --scope user' : ''} to clear it.`,
+    })
+  }
+
   for (const [name, selection] of Object.entries(state.selections)) {
     let pin
 
@@ -168,7 +182,7 @@ export function skillDiagnostics(
     const { hosts, machineHosts, skip } = syncHosts({
       name,
       selection,
-      pin,
+      installs: installRecords(state, name),
       active: scope === 'user' ? selected : undefined,
       profile: profile !== undefined,
     })

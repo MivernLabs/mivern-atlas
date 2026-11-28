@@ -40,6 +40,7 @@ export type SkillTransaction = {
     sha256: string
     revision?: string
     adopted: boolean
+    markedBeforeAdoption?: boolean
   }
   adoption?: { tree: Tree; source: string; sha256: string; revision?: string }
 }

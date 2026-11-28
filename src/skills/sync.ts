@@ -4,6 +4,7 @@ import { loadSkill } from './load.ts'
 import {
   SkillState,
   lockedPin,
+  installRecords,
   migrateSkillState,
   type SkillScope,
   type Skill,
@@ -57,7 +58,12 @@ export async function prepareSkillSync(
     ? 'Skipped legacy skill paths outside this home.'
     : ''
 
-  const skipped: { message: string; routes: SkillRoute[] }[] = []
+  const skipped: {
+    name: string
+    pin: SkillPin
+    message: string
+    routes: SkillRoute[]
+  }[] = []
 
   const installs: {
     name: string
@@ -76,13 +82,15 @@ export async function prepareSkillSync(
     const { hosts, machineHosts, skip } = syncHosts({
       name,
       selection,
-      pin,
+      installs: installRecords(state, name),
       active,
       profile: manifest !== undefined,
     })
 
     if (skip) {
       skipped.push({
+        name,
+        pin,
         message: skip,
         routes: (pin.paths ?? []).map((path) =>
           decodeRoute(scope, scopeType, name, path),
@@ -184,6 +192,7 @@ export async function prepareSkillSync(
         skill: item.skill,
         sha256: item.sha256,
         previous: item.pin,
+        installs: installRecords(state, item.name),
         recoveries,
         destinations,
         machineHosts: item.machineHosts,
@@ -273,6 +282,11 @@ export async function prepareSkillSync(
       const pins = { ...state.pins }
       for (const { name, pin, plan } of prepared.copies)
         pins[name] = { ...pin, paths: plan.paths }
+
+      // A skipped personal selection keeps only this machine's records, so
+      // routes from an older lock do not become install records here.
+      for (const { name, pin } of skipped)
+        pins[name] = { ...pin, paths: installRecords(state, name) }
 
       if (JSON.stringify(state.selections) !== JSON.stringify(raw.selections))
         ledger.write({ selections: state.selections, pins })

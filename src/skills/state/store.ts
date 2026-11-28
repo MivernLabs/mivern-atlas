@@ -146,7 +146,7 @@ export class SkillState {
       ]
     }
 
-    return { selections, pins, legacyRoutes, foreignRoutes }
+    return { selections, pins, installs: routes, legacyRoutes, foreignRoutes }
   }
 
   // Legacy records hold absolute paths, possibly spelled through another form of
@@ -254,7 +254,23 @@ export class SkillState {
     writeJson(lock, 'skills', portable, this.#validatePaths)
   }
 
+  // Adding a skill writes its lock entry before its selection, so a crash
+  // between the two never leaves a selection without a pin.
   write(state: State) {
+    this.writePins(state.pins, state.selections)
+    this.#writeSelections(state.selections)
+  }
+
+  // Removing a skill writes its selection first. A crash before the lock
+  // write leaves a lock entry without a selection, which sync ignores and a
+  // rerun of skill remove clears.
+  writeRemoval(state: State, afterSelections?: () => void) {
+    this.#writeSelections(state.selections)
+    afterSelections?.()
+    this.writePins(state.pins, state.selections)
+  }
+
+  #writeSelections(selections: State['selections']) {
     this.#validatePaths()
 
     const manifest = writePath(
@@ -263,8 +279,7 @@ export class SkillState {
       this.#scope === 'user',
     )
 
-    this.writePins(state.pins, state.selections)
-    writeJson(manifest, 'skills', state.selections, this.#validatePaths)
+    writeJson(manifest, 'skills', selections, this.#validatePaths)
   }
 
   encode(skill: Skill, sha256: string, selection: SkillSelection) {

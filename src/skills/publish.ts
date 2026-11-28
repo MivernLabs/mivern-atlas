@@ -1,4 +1,10 @@
-import { renameSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs'
+import {
+  renameSync,
+  mkdirSync,
+  writeFileSync,
+  chmodSync,
+  rmdirSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   portablePath,
@@ -31,6 +37,7 @@ import { snapshot, matchesTree } from './transaction-tree.ts'
 import { marker } from './resources.ts'
 import { cleanTransaction } from './recovery.ts'
 import { inspectTransaction } from './inspect-transaction.ts'
+import { emptyFolder } from './remove-copy.ts'
 
 export type BeforeSkillPublish = (staged: string, target: string) => void
 
@@ -38,6 +45,7 @@ export type PublicationHooks = {
   exchange?: typeof exchangeDirectories
   rename?: (from: string, to: string) => void
   beforeNoReplace?: (target: string) => void
+  afterStaging?: () => void
   afterAdopt?: () => void
   afterRemove?: (file: string) => void
 }
@@ -77,6 +85,9 @@ export function applyInstall(options: {
         ...recordRoute(root, item),
         identity,
         adopted: item.adopted || undefined,
+        markedBeforeAdoption: item.adopted
+          ? item.markedBeforeAdoption
+          : undefined,
         sha256: identity === undefined ? undefined : sha256,
         revision: identity === undefined ? undefined : skill.revision,
       })
@@ -178,6 +189,7 @@ export function applyInstall(options: {
     try {
       mkdirSync(base, { recursive: true })
       mkdirSync(staging)
+      hooks?.afterStaging?.()
       transaction.identity = fileIdentity(staging)!
       replaceFile(record, JSON.stringify(transaction) + '\n')
       mkdirSync(staged)
@@ -210,6 +222,7 @@ export function applyInstall(options: {
         tree: snapshot(staged),
         ...copy,
         adopted: item.adopted,
+        markedBeforeAdoption: item.markedBeforeAdoption,
       }
 
       if (item.action === 'update') {
@@ -264,7 +277,11 @@ export function applyInstall(options: {
           { record, transaction, route: item, staging },
           hooks?.afterRemove,
         )
-      else removeJournal(root, { record, transaction })
+      else {
+        if (emptyFolder(staging)) rmdirSync(staging)
+
+        removeJournal(root, { record, transaction })
+      }
     }
   }
 

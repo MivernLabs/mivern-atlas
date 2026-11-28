@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { hosts as registry, skillDirs } from '../hosts/index.ts'
 import {
   type SkillHost,
-  type SkillPin,
+  type InstallPath,
   type SkillSelection,
 } from './state/index.ts'
 
@@ -13,14 +13,14 @@ export type SyncHosts = {
 }
 
 // The hosts a personal selection with explicit --host options has copies for
-// on this machine. Only this machine's install records name personal routes,
-// so a profile cloned to another machine records none.
+// on this machine. Only this machine's install records count. Routes in the
+// lock, including those of older versions, travel with a cloned profile.
 function recordedHosts(
   name: string,
   selection: SkillSelection,
-  pin: SkillPin | undefined,
+  installs: InstallPath[] | undefined,
 ): SkillHost[] {
-  const routes = (pin?.paths ?? []).map(({ requested }) => join(requested))
+  const routes = (installs ?? []).map(({ requested }) => join(requested))
 
   return registry
     .filter(
@@ -39,11 +39,11 @@ function recordedHosts(
 export function syncHosts(options: {
   name: string
   selection: SkillSelection
-  pin: SkillPin | undefined
+  installs: InstallPath[] | undefined
   active: SkillHost[] | undefined
   profile: boolean
 }): SyncHosts {
-  const { name, selection, pin, active, profile } = options
+  const { name, selection, installs, active, profile } = options
 
   if (active === undefined) return { hosts: selection.hosts }
 
@@ -55,7 +55,7 @@ export function syncHosts(options: {
       : { hosts: selection.hosts }
   }
 
-  const recorded = recordedHosts(name, selection, pin)
+  const recorded = recordedHosts(name, selection, installs)
 
   const hosts = selection.hosts.filter(
     (id) => active.includes(id) || recorded.includes(id),

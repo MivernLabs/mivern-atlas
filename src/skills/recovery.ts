@@ -151,6 +151,10 @@ export function cleanTransaction(
     renameDirectoryNoReplace(verified.backup, route.destination)
   }
 
+  // inspectTransaction found this staging folder empty. Atlas created it but
+  // stopped before recording its identity.
+  if (transaction.identity === undefined && stat(staging)) rmdirSync(staging)
+
   if (stat(staging)) {
     transaction.cleaning = true
     replaceFile(entry.record, JSON.stringify(transaction) + '\n')

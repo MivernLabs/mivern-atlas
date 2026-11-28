@@ -38,6 +38,7 @@ export type InstallItem = SkillRoute & {
   action: 'install' | 'adopt' | 'current' | 'update'
   id?: string
   adopted: boolean
+  markedBeforeAdoption?: boolean
   identity?: string
   expected?: CopyPin
 }
@@ -59,6 +60,7 @@ export function planInstall(options: {
   skill: Skill
   sha256: string
   previous: SkillPin | undefined
+  installs?: InstallPath[]
   recoveries: Recovery[]
   destinations: DestinationPlan
   machineHosts?: SkillHost[]
@@ -105,8 +107,14 @@ export function planInstall(options: {
     const existing = recovery?.backup ?? route.destination
     const identity = fileIdentity(existing)
 
-    // Recovery finishes a journaled removal before this install publishes.
-    const action = recovery?.transaction.removal
+    // Recovery finishes a journaled removal before this install publishes. A
+    // removal record without a staging identity never moved the copy, and
+    // recovery only discards it.
+    const removing =
+      recovery?.transaction.removal === true &&
+      recovery.transaction.identity !== undefined
+
+    const action = removing
       ? 'install'
       : planTarget({
           target: route.destination,
@@ -153,7 +161,7 @@ export function planInstall(options: {
     const expected = recoveredCopy ?? lockedCopy ?? adoptionPin
 
     const authorized =
-      !recovery?.transaction.removal &&
+      !removing &&
       expected !== undefined &&
       checkObsolete(existing, expected, user ? root : undefined, options)
 
@@ -163,17 +171,32 @@ export function planInstall(options: {
       )
     }
 
+    // An update or a recovered publication keeps what the copy's earlier
+    // record says about adoption. A recovered adoption had no marker.
+    const carried =
+      action === 'install'
+        ? undefined
+        : (recovery?.transaction.publication ??
+          (recovery?.adopted
+            ? { adopted: true, markedBeforeAdoption: false }
+            : receipt))
+
+    // A copy adopted with its marker already in place, such as a committed
+    // copy in a fresh clone, is one Atlas created. Skill remove deletes it.
+    const markedCopy = adoptionPin !== undefined && authorized
+
     const adopted =
-      action === 'adopt' ||
-      (adoptionPin !== undefined && authorized) ||
-      (action !== 'install' &&
-        (recovery?.transaction.publication?.adopted ??
-          (recovery?.adopted || receipt?.adopted || false)))
+      action === 'adopt' || markedCopy || (carried?.adopted ?? false)
 
     const item = {
       ...route,
       action,
       adopted,
+      markedBeforeAdoption: !adopted
+        ? undefined
+        : action === 'adopt'
+          ? false
+          : markedCopy || carried?.markedBeforeAdoption,
       identity: authorized ? identity : undefined,
       expected,
     }
@@ -199,13 +222,25 @@ export function planInstall(options: {
 
   const obsolete: ObsoleteCopy[] = []
 
+  // Only this machine's records, or its own interrupted publications, may stay
+  // as install records for a copy no host on this machine uses.
+  const local = (route: InstallPath) =>
+    options.installs?.some(
+      ({ requested, destination }) =>
+        requested === route.requested && destination === route.destination,
+    ) ?? false
+
   const candidates = new Map<
     string,
-    { route: SkillRoute & InstallPath; pin: CopyPin }
+    { route: SkillRoute & InstallPath; pin: CopyPin; local: boolean }
   >(
-    recorded.map((route) => [
-      route.destination,
-      { route, pin: copyPin(previous!, route) },
+    (previous?.paths ?? []).map((path, index) => [
+      recorded[index]!.destination,
+      {
+        route: recorded[index]!,
+        pin: copyPin(previous!, path),
+        local: local(path),
+      },
     ]),
   )
 
@@ -214,10 +249,11 @@ export function planInstall(options: {
 
     const candidate = publicationCandidate(recovery)
 
-    if (candidate) candidates.set(candidate.route.destination, candidate)
+    if (candidate)
+      candidates.set(candidate.route.destination, { ...candidate, local: true })
   }
 
-  for (const { route, pin } of candidates.values()) {
+  for (const { route, pin, local } of candidates.values()) {
     if (items.some(({ destination }) => destination === route.destination))
       continue
 
@@ -232,6 +268,7 @@ export function planInstall(options: {
       pin,
       destinations,
       machineHosts,
+      local,
       backup,
       legacySource,
       catalogRoot,
@@ -244,6 +281,7 @@ export function planInstall(options: {
         ...recordRoute(root, route),
         identity: route.identity,
         adopted: route.adopted,
+        markedBeforeAdoption: route.markedBeforeAdoption,
         sha256: pin.sha256,
         revision: pin.revision,
       })

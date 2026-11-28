@@ -52,8 +52,9 @@ export function journalRemoval(options: {
   name: string
   route: SkillRoute
   owned: () => boolean
+  afterStaging?: () => void
 }): RemovalJournal {
-  const { root, scope, name, route, owned } = options
+  const { root, scope, name, route, owned, afterStaging } = options
 
   const { record, staging, backup } = transactionPaths(
     root,
@@ -90,6 +91,7 @@ export function journalRemoval(options: {
     )
 
   mkdirSync(staging)
+  afterStaging?.()
   transaction.identity = fileIdentity(staging)!
   replaceFile(record, JSON.stringify(transaction) + '\n')
 
@@ -107,9 +109,10 @@ export function inspectRemoval(entry: RemovalJournal): void {
       `Unexpected or modified content in skill transaction ${portablePath(record)}. Inspect ${portablePath(staging)} and ${portablePath(route.destination)} for manual recovery.`,
     )
 
-  // The journal was written before its staging folder, so the copy is untouched.
+  // The journal was saved before Atlas recorded its staging folder, so the
+  // copy is untouched and the folder, if Atlas created it, is still empty.
   if (transaction.identity === undefined) {
-    if (stat(staging)) throw fail()
+    if (stat(staging) && !emptyFolder(staging)) throw fail()
 
     return
   }
@@ -164,15 +167,25 @@ export function applyRemoval(
 
     if (stat(backup))
       removeTree(backup, remainingTree(backup, tree), afterRemove)
-    if (stat(staging)) rmdirSync(staging)
   }
+
+  if (stat(staging)) rmdirSync(staging)
 
   removeJournal(root, entry)
 }
 
+// A real, empty folder. Atlas creates each staging folder empty before it
+// records the folder's identity in the journal.
+export function emptyFolder(path: string): boolean {
+  return stat(path)?.isDirectory() === true && readdirSync(path).length === 0
+}
+
 export function removalMessage(
-  { route }: RemovalJournal,
+  { route, transaction }: RemovalJournal,
   dryRun: boolean,
 ): string {
+  if (transaction.identity === undefined)
+    return `${dryRun ? 'Would discard' : 'Discarded'} the record of an interrupted removal that had not started at ${portablePath(route.destination)}.`
+
   return `${dryRun ? 'Would finish' : 'Finished'} interrupted removal of skill copy at ${portablePath(route.destination)}.`
 }

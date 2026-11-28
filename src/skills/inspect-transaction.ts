@@ -10,7 +10,7 @@ import {
 import { marker } from './resources.ts'
 import { markerText, verifiedCopy } from './ownership.ts'
 import { type Recovery } from './recovery.ts'
-import { inspectRemoval } from './remove-copy.ts'
+import { inspectRemoval, emptyFolder } from './remove-copy.ts'
 
 // Checks that a recorded transaction left only what its journal describes,
 // and reports what recovery must still do. Throws for anything unexpected so
@@ -68,6 +68,14 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
     if (publication && !transaction.cleaning) throw fail()
 
     return { ...entry, published }
+  }
+
+  // The journal was saved before Atlas recorded its new staging folder, so
+  // nothing was published and the folder is still empty.
+  if (identity === undefined) {
+    if (publication || !emptyFolder(staging)) throw fail()
+
+    return { ...entry, published: false }
   }
 
   if (!stat(staging)?.isDirectory() || fileIdentity(staging) !== identity)
