@@ -12,6 +12,7 @@ import { expect } from 'bun:test'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
+
 const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
   skillsSupport
 
@@ -119,6 +120,7 @@ console.log(await skills.${removeCodex(`afterWrite: () => { renameSync('.claude/
   )
 
   expect(removed.stderr.toString()).toBe('')
+
   expect(removed.stdout.toString()).toContain(
     'because other selected hosts read it.',
   )

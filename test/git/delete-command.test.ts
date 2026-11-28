@@ -30,6 +30,7 @@ test.each([
     const root = directory('atlas-delete-')
     const path = folder(root, name)
     const options = { root, search: { path: '' } }
+
     const fill = (form: string) =>
       form
         .replace('%s', shown(path))

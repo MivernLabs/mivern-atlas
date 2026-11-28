@@ -398,7 +398,9 @@ test.each([false, true])(
     const cwd = fixture()
     const source = join(cwd, 'source-�')
     renameSync(localSkill(cwd), source)
+
     if (adopted) userFolder(join(cwd, '.agents/skills'))
+
     success(cwd, 'init')
     success(cwd, 'skill', 'add', './source-�', '--host', 'codex')
     const folder = join(cwd, '.agents/skills/review-check')

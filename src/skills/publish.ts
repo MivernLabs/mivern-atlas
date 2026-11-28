@@ -245,6 +245,7 @@ export function applyInstall(options: {
       if (inPlace) checkInPlace(item.destination, previous!, publication.tree)
 
       transaction.publication = publication
+
       if (previous) transaction.previous = previous
       if (inPlace) transaction.inPlace = true
 
