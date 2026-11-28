@@ -356,3 +356,39 @@ test.skipIf(process.platform !== 'darwin')(
     expect(lines.some((line) => /^[0-9a-f]{64}$/.test(line))).toBe(false)
   },
 )
+
+// Takeover reads every claim, so a claim file that holds anything but a
+// stopped owner of this machine keeps the lock held and stays as it is.
+test('a stale lock with an unreadable older claim stays held and keeps the claim', () => {
+  const folder = directory('atlas-lock-')
+  const lock = join(folder, '.write-lock')
+  staleLock(lock)
+  writeFileSync(join(lock, 'claim-1.json'), 'My notes')
+
+  writeFileSync(
+    join(lock, 'claim-2.json'),
+    JSON.stringify({
+      pid: exitedPid(),
+      host: hostname(),
+      started: new Date().toISOString(),
+    }),
+  )
+
+  expect(() => takeLock(lock, () => new Error('held'))).toThrow('held')
+  expect(readFileSync(join(lock, 'claim-1.json'), 'utf8')).toBe('My notes')
+})
+
+// Leftover cleanup removes only the folders Atlas names with a UUID.
+test('leftover cleanup keeps a folder that only shares the lock prefix', () => {
+  const folder = directory('atlas-lock-')
+  const notes = join(folder, '.atlas-write-lock-owner-notes')
+  mkdirSync(notes)
+  const file = join(notes, 'owner.json')
+  writeFileSync(file, '{"message":"My notes"}')
+  const old = new Date(Date.now() - 120_000)
+  utimesSync(file, old, old)
+
+  takeLock(join(folder, '.write-lock'), () => new Error('held')).release()
+
+  expect(readFileSync(file, 'utf8')).toBe('{"message":"My notes"}')
+})

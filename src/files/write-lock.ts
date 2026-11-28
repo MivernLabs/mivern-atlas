@@ -41,6 +41,11 @@ import {
 // which the state ignore file covers.
 const asidePrefix = '.atlas-write-lock-'
 
+// The names Atlas gives those folders. Cleanup touches no other folder, so a
+// folder that only shares the prefix stays.
+const asideName =
+  /^\.atlas-write-lock-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
 // How often a command tries again when the lock it found moved away before
 // it could read or take it over.
 const attempts = 10
@@ -112,8 +117,10 @@ export function staleLock(path: string): boolean {
 
 // What a takeover of the lock at path starts from, or undefined when the
 // lock stays held. The owner must be a process of this machine that no
-// longer runs, the folder must hold only owner and claim files, and the
-// newest claim must belong to a stopped process of this machine too.
+// longer runs, the folder must hold only owner and claim files, and every
+// claim must belong to a stopped process of this machine too. A takeover
+// removes every claim, so a claim file that holds anything else keeps the
+// lock held and stays as it is.
 function takeover(path: string): { owner: Buffer; newest: number } | undefined {
   const owner = readBytes(join(path, ownerFile))
   const found = owner && parseOwner(owner)
@@ -124,15 +131,13 @@ function takeover(path: string): { owner: Buffer; newest: number } | undefined {
 
   if (!numbers) return
 
-  const newest = numbers.at(-1) ?? 0
-
-  if (newest > 0) {
-    const claim = lockOwner(join(path, `claim-${newest}.json`))
+  for (const number of numbers) {
+    const claim = lockOwner(join(path, `claim-${number}.json`))
 
     if (!claim || !stale(claim)) return
   }
 
-  return { owner, newest }
+  return { owner, newest: numbers.at(-1) ?? 0 }
 }
 
 // A new folder under a temporary name with this process's owner file. A
@@ -305,7 +310,7 @@ function removeOwned(folder: string): void {
 // lock is running, so its folder stays.
 function removeLeftovers(folder: string): void {
   for (const name of readdirSync(folder)) {
-    if (!name.startsWith(asidePrefix)) continue
+    if (!asideName.test(name)) continue
 
     const leftover = join(folder, name)
 
