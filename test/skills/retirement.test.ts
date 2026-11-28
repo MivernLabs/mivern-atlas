@@ -77,7 +77,7 @@ test('sync previews and removes only the recorded obsolete covering-set copy', (
   expect(preview.code).toBe(0)
 
   expect(preview.stdout).toContain(
-    `Would remove obsolete skill copy ${shownPath(obsolete)}`,
+    `Would remove obsolete skill copy at ${shownPath(obsolete)}.`,
   )
 
   expect(preview.stdout).toContain(
