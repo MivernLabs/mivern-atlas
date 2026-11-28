@@ -76,9 +76,13 @@ export function commandHelp(command: Command): string {
     parts.push(
       'Scope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes. Removal preserves authored guidance and rule files.',
     )
+  if (command.name === 'doctor')
+    parts.push(
+      "In a project, doctor also fails when a folder's AGENTS.md keeps the section of a scope that atlas.json no longer selects. In a Git work tree it checks the AGENTS.md files that git ls-files lists as tracked or untracked and not ignored. Otherwise it walks the project, skipping unreadable folders, links, .git, .atlas, .agents, .claude, node_modules and the contents of nested Atlas projects.",
+    )
   if (command.name === 'skill')
     parts.push(
-      "Options: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to the profile's hosts array, or to detected hosts when the profile has none. Run atlas hosts for supported IDs. Use --name to pick one skill folder from a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nRemove takes the skill name from SKILL.md. Without --host it removes the selection, its lock entry, its install records and the copies Atlas manages. With --host it removes only the copies those hosts alone read. It refuses to delete an edited copy.\nExamples:\n  atlas skill add react@1.0.0 --scope project --host codex --host claude\n  atlas skill remove remote-data-ownership --dry-run",
+      "Options: repeat --host to select hosts. Project scope defaults to all hosts. User scope defaults to the profile's hosts array, or to detected hosts when the profile has none. Run atlas hosts for supported IDs. Use --name to pick one skill folder from a pack with multiple skills, --ref and --path for a GitHub repository, or --home to override the user home directory.\nRemove takes the skill name from SKILL.md. Without --host it removes the selection, its lock entry, its install records and the copies Atlas created. It keeps a folder Atlas adopted without an existing marker and the skill's source folder, and removes only the marker Atlas added. With --host it removes only the copies those hosts alone read. It refuses to delete an edited copy, and keeps every copy when the lock entry is missing or stale.\nExamples:\n  atlas skill add react@1.0.0 --scope project --host codex --host claude\n  atlas skill remove remote-data-ownership --dry-run",
     )
 
   return parts.join('\n\n')
