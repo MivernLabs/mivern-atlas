@@ -1,5 +1,11 @@
 import { join } from 'node:path'
-import { existsSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
@@ -7,7 +13,8 @@ import { homesSupport, skillsSupport } from '../support/index.ts'
 // is no longer selected for, because it makes the same checks, including
 // that the copy's files match the pin.
 const { test } = homesSupport
-const { fixture, localSkill, run, selectProjectHosts } = skillsSupport
+const { fixture, homeFixture, localSkill, run, selectProjectHosts, instructions } =
+  skillsSupport
 
 function success(cwd: string, ...args: string[]) {
   const result = run(cwd, ...args)
@@ -87,4 +94,92 @@ test('doctor says that sync removes an unchanged copy it retires', () => {
   )
 
   expect(existsSync(copy)).toBe(false)
+})
+
+// A host folder linked to another host's folder leads the new host to the
+// same copy. Sync keeps using it, so doctor reports nothing to delete.
+test('doctor reports no leftover for a copy that a linked host folder leads to', () => {
+  const cwd = fixture()
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+  localSkill(cwd)
+  success(cwd, 'init', ...scope)
+  const manifest = join(home, '.atlas/atlas.json')
+
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(manifest, 'utf8')),
+      hosts: ['codex', 'claude'],
+    }),
+  )
+
+  success(cwd, 'sync', ...scope)
+
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex', ...scope)
+  mkdirSync(join(home, '.claude'), { recursive: true })
+  symlinkSync('../.agents/skills', join(home, '.claude/skills'), 'dir')
+  const selections = join(home, '.atlas/atlas.skills.json')
+  const state = JSON.parse(readFileSync(selections, 'utf8'))
+  state.skills['review-check'].hosts = ['claude']
+  writeFileSync(selections, JSON.stringify(state))
+
+  const doctor = success(cwd, 'doctor', ...scope)
+  expect(doctor).not.toContain('review-check/.atlas-skill.json')
+  expect(doctor).not.toContain('rm -r')
+
+  success(cwd, 'sync', ...scope)
+  expect(existsSync(join(home, '.agents/skills/review-check/SKILL.md'))).toBe(
+    true,
+  )
+})
+
+// Sync stops before it retires anything when it cannot install the skill
+// at its new folder, so doctor does not say that sync moves the copy.
+test('doctor does not promise a retirement that an unmanaged folder blocks', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  selectProjectHosts(cwd, ['claude'])
+  const blocking = join(cwd, '.claude/skills/review-check')
+  mkdirSync(blocking, { recursive: true })
+  writeFileSync(join(blocking, 'SKILL.md'), `${instructions}Authored.\n`)
+
+  const doctor = success(cwd, 'doctor')
+  expect(doctor).not.toContain('and atlas sync moves or removes it')
+
+  expect(doctor).toContain(
+    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, but atlas sync stops before it moves or removes it. An unmanaged skill exists at "${blocking}". Move it aside before installing with Atlas. Then run atlas sync.`,
+  )
+
+  expect(doctor).not.toContain('rm -r')
+  const sync = run(cwd, 'sync')
+  expect(sync.stderr).toContain('An unmanaged skill exists at')
+  expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(true)
+})
+
+// When sync cannot read the skill's lock, doctor reports that failure on its
+// own line. The install record still shows that Atlas created the copy, so
+// doctor gives no delete command and says that sync handles the copy.
+test('doctor gives no delete command for a recorded copy when the lock fails', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  selectProjectHosts(cwd, ['claude'])
+  const lock = join(cwd, 'atlas.skills.lock.json')
+  const state = JSON.parse(readFileSync(lock, 'utf8'))
+  const digest: string = state.skills['review-check'].selection
+  const last = digest.endsWith('0') ? '1' : '0'
+  state.skills['review-check'].selection = `${digest.slice(0, -1)}${last}`
+  writeFileSync(lock, JSON.stringify(state))
+
+  const doctor = run(cwd, 'doctor').stdout
+
+  expect(doctor).toContain(
+    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync handles it once the failure above is fixed.`,
+  )
+
+  expect(doctor).not.toContain('rm -r')
 })
