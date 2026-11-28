@@ -16,7 +16,7 @@ import {
   stat,
   createFile,
   replaceFile,
-  readOptional,
+  readBytes,
 } from '../files/index.ts'
 import { type SkillScope, type Skill } from './state/index.ts'
 import { type InstallPlan } from './install-plan.ts'
@@ -222,7 +222,7 @@ export function applyInstall(options: {
 
       if (
         !verifiedCopy(staged, sha256, user) ||
-        readOptional(join(staged, marker)) !== ownership
+        readBytes(join(staged, marker))?.equals(Buffer.from(ownership)) !== true
       ) {
         throw new Error(
           `Skill staging at ${portablePath(staging)} changed. Inspect ${portablePath(record)} before retrying.`,
