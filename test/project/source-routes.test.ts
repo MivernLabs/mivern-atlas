@@ -112,3 +112,28 @@ test('the duplicate source warning names each scope that holds the old selection
     `Run atlas remove ${old}/notes and atlas remove ${old}/notes --path feature to keep only the new source.`,
   )
 })
+
+test('source add stores local paths with forward slashes', () => {
+  const home = directory('atlas-home-')
+  const project = directory('atlas-project-')
+  const catalog = join(home, '.atlas', 'catalog')
+  const route = process.platform === 'win32' ? '.\\catalog' : './catalog'
+  const run = runner(project, { HOME: home, USERPROFILE: home })
+
+  mkdirSync(join(project, 'catalog'))
+  expect(run('init').code).toBe(0)
+  expect(run('source', 'add', 'team', route).code).toBe(0)
+
+  expect(JSON.parse(read(join(project, 'atlas.json'))).sources.team).toBe(
+    './catalog',
+  )
+
+  const scope = ['--scope', 'user', '--home', home]
+  expect(run('init', ...scope).code).toBe(0)
+  mkdirSync(catalog)
+  expect(run('source', 'add', 'personal', catalog, ...scope).code).toBe(0)
+
+  expect(
+    JSON.parse(read(join(home, '.atlas', 'atlas.json'))).sources.personal,
+  ).toBe('.atlas/catalog')
+})

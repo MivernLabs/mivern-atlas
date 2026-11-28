@@ -40,8 +40,55 @@ function fixture(t, source) {
   for (const file of ['atlas.mjs', 'libc.mjs'])
     copyFileSync(new URL(file, scripts), join(root, file))
 
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({
+      optionalDependencies: {
+        '@mivernlabs/atlas-darwin-arm64': '0.2.0',
+        '@mivernlabs/atlas-darwin-x64': '0.2.0',
+        '@mivernlabs/atlas-linux-x64': '0.2.0',
+      },
+    }),
+  )
+
   return join(root, 'atlas.mjs')
 }
+
+function launchFor(t, platform, arch) {
+  const path = fixture(t, 'process.exit(42)')
+
+  const setup = `
+    Object.defineProperty(process, 'platform', { value: ${JSON.stringify(platform)} })
+    Object.defineProperty(process, 'arch', { value: ${JSON.stringify(arch)} })
+  `
+
+  const preload = 'data:text/javascript,' + encodeURIComponent(setup)
+
+  return spawnSync(process.execPath, ['--import', preload, path], {
+    encoding: 'utf8',
+    timeout: 5_000,
+  })
+}
+
+test('reports an unsupported platform and lists the available builds', (t) => {
+  const run = launchFor(t, 'linux', 'arm')
+
+  assert.equal(run.status, 1)
+  assert.match(run.stderr, /Atlas has no build for linux-arm\./)
+
+  assert.match(
+    run.stderr,
+    /Supported targets: darwin-arm64, darwin-x64, linux-x64\./,
+  )
+})
+
+test('gives registry advice when the supported platform package is missing', (t) => {
+  const run = launchFor(t, 'linux', 'x64')
+
+  assert.equal(run.status, 1)
+  assert.match(run.stderr, /Atlas could not find @mivernlabs\/atlas-linux-x64/)
+  assert.match(run.stderr, /Set @mivernlabs:registry=/)
+})
 
 test('passes through an ordinary exit code', macOnly, (t) => {
   const path = fixture(t, 'process.exit(42)')

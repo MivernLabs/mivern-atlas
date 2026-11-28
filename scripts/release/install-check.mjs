@@ -1,32 +1,32 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { execFile, spawnSync } from 'node:child_process'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { promisify } from 'node:util'
+import { withPlatformRegistry } from './install-registry.mjs'
+import { smokeSkill } from './smoke-skill.mjs'
 
 const windows = process.platform === 'win32'
+const exec = promisify(execFile)
 
-function run(args, extraEnv) {
-  const result = spawnSync(args[0], args.slice(1), {
+function invocation([file, ...args], options) {
+  const { env, cwd } = options
+
+  const spawnOptions = {
+    cwd,
     encoding: 'utf8',
-    stderr: 'inherit',
-    env: { ...process.env, ...extraEnv },
+    env: { ...process.env, ...env },
     timeout: 120_000,
-  })
-
-  if (result.error) throw result.error
-
-  if (result.status !== 0) {
-    process.stderr.write(result.stdout)
-
-    throw new Error(`${args[0]} failed (${result.signal ?? result.status}).`)
   }
 
-  return result.stdout.trim()
-}
-
-function runCmd(args) {
-  if (!windows) return run(args)
+  if (!windows) return [file, args, spawnOptions]
 
   // PowerShell invokes npm.cmd and the installed shims with the argument list.
   const command = `
@@ -38,67 +38,106 @@ function runCmd(args) {
   `
 
   const encoded = Buffer.from(command, 'utf16le').toString('base64')
+  spawnOptions.env.ATLAS_CHECK_COMMAND = JSON.stringify([file, ...args])
 
-  return run(
-    [
-      'powershell.exe',
-      '-NoProfile',
-      '-NonInteractive',
-      '-EncodedCommand',
-      encoded,
-    ],
-    { ATLAS_CHECK_COMMAND: JSON.stringify(args) },
-  )
+  return [
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+    spawnOptions,
+  ]
 }
 
-function checkInstalled(packages, target, version) {
+function run(args, options) {
+  const result = spawnSync(...invocation(args, options))
+
+  if (result.error) throw result.error
+
+  if (result.status !== 0) {
+    process.stderr.write(result.stdout)
+    process.stderr.write(result.stderr)
+
+    throw new Error(`${args[0]} failed (${result.signal ?? result.status}).`)
+  }
+
+  return result.stdout.trim()
+}
+
+async function checkInstalled(packages, target, version) {
   const temporary = mkdtempSync(join(tmpdir(), 'atlas-npm-install-'))
   const prefix = join(temporary, 'prefix')
-  const home = join(temporary, 'home')
+  const npmrc = join(temporary, '.npmrc')
   const npm = windows ? 'npm.cmd' : 'npm'
 
-  try {
-    mkdirSync(home)
+  const env = {
+    npm_config_cache: join(temporary, 'cache'),
+    npm_config_userconfig: npmrc,
+  }
 
-    const tarballs = [`atlas-${target}`, 'atlas'].map((name) =>
-      join(
-        temporary,
-        runCmd([
-          npm,
-          'pack',
-          '--pack-destination',
+  const platform = resolve(packages, `atlas-${target}`)
+
+  try {
+    const [tarball, launcher] = [platform, resolve(packages, 'atlas')].map(
+      (directory) =>
+        join(
           temporary,
-          resolve(packages, name),
-        ]),
-      ),
+          run([npm, 'pack', '--pack-destination', temporary, directory], {
+            env,
+          }),
+        ),
     )
 
-    const installed = runCmd([
-      npm,
-      'install',
-      '-g',
-      '--prefix',
-      prefix,
-      '--offline',
-      '--no-audit',
-      '--no-fund',
-      ...tarballs,
-    ])
+    const manifest = JSON.parse(
+      readFileSync(join(platform, 'package.json'), 'utf8'),
+    )
 
-    process.stdout.write(installed + '\n')
+    // Serve the optional package over loopback so this works without external network access.
+    await withPlatformRegistry(
+      { name: manifest.name, version, tarball, manifest },
+      async (registry) => {
+        writeFileSync(npmrc, `@mivernlabs:registry=${registry}\n`)
+
+        const args = [
+          npm,
+          'install',
+          '-g',
+          '--prefix',
+          prefix,
+          '--no-audit',
+          '--no-fund',
+          '--include=optional',
+          launcher,
+        ]
+
+        const { stdout } = await exec(
+          ...invocation(args, { cwd: temporary, env }),
+        )
+
+        process.stdout.write(stdout)
+      },
+    )
 
     for (const name of ['atlas', 'mivern-atlas']) {
       const executable = windows ? `${name}.cmd` : join('bin', name)
+      const project = join(temporary, name)
+      const home = join(project, 'home')
 
-      const actual = runCmd([
-        join(prefix, executable),
-        '--version',
-        '--home',
-        home,
-      ])
+      mkdirSync(home, { recursive: true })
 
-      assert.equal(actual, version)
-      process.stdout.write(`${name} --version: ${actual}\n`)
+      function atlas(args) {
+        return run([join(prefix, executable), ...args], {
+          cwd: project,
+          env: { HOME: home, USERPROFILE: home },
+        })
+      }
+
+      assert.equal(atlas(['--version', '--home', home]), version)
+      atlas(['init'])
+      smokeSkill(project, atlas)
+      assert.doesNotMatch(atlas(['doctor']), /no atomic no-replace rename/)
+
+      process.stdout.write(
+        `${name} ${version} npm install smoke test passed.\n`,
+      )
     }
   } finally {
     rmSync(temporary, { recursive: true, force: true })
@@ -106,4 +145,4 @@ function checkInstalled(packages, target, version) {
 }
 
 const [, , packages, target, version] = process.argv
-checkInstalled(packages, target, version)
+await checkInstalled(packages, target, version)

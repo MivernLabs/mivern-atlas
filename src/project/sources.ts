@@ -144,12 +144,14 @@ export function addSource(
         ...(path === undefined ? {} : { path }),
       }
     } else {
+      const route = portablePath(target)
+
       if (
-        !isLocalSourcePath(target) &&
+        !isLocalSourcePath(route) &&
         !(
           context.scope === 'user' &&
-          isAbsolute(target) &&
-          !/[\x00-\x1f]/.test(target)
+          isAbsolute(route) &&
+          !/[\x00-\x1f]/.test(route)
         )
       )
         throw new Error(
@@ -159,8 +161,8 @@ export function addSource(
       // User-scope sources resolve from the home directory, so store the path the user typed relative to it.
       source =
         context.scope === 'user'
-          ? personalSourcePath(context, resolve(context.cwd, target))
-          : target
+          ? personalSourcePath(context, resolve(context.cwd, route))
+          : route
     }
 
     if (skillsKeep && typeof source !== 'string')

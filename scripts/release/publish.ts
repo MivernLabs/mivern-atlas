@@ -3,16 +3,29 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { version } from '../../package.json'
-import { targetName, targets } from './targets'
+import { binaryName, targetName, targets } from './targets'
+import {
+  binarySha256,
+  matchesPlatformBinary,
+  packageManifest,
+  tarEntry,
+} from './package-tarball'
 
 const directory = 'dist/tarballs'
 
 const packages = [
-  ...targets.map((target) => `atlas-${targetName(target)}`),
-  'atlas',
-]
+  ...targets.map((target) => ({
+    name: `atlas-${targetName(target)}`,
+    binary: binaryName(target),
+  })),
+  { name: 'atlas', binary: undefined },
+].map(({ name, binary }) => ({
+  name: `@mivernlabs/${name}`,
+  binary,
+  file: `mivernlabs-${name}-${version}.tgz`,
+}))
 
-const tarballs = packages.map((name) => `mivernlabs-${name}-${version}.tgz`)
+const tarballs = packages.map(({ file }) => file)
 
 if (!isDeepStrictEqual(readdirSync(directory).sort(), [...tarballs].sort()))
   throw new Error('Expected all nine Atlas npm tarballs.')
@@ -20,9 +33,12 @@ if (!isDeepStrictEqual(readdirSync(directory).sort(), [...tarballs].sort()))
 const temporary = mkdtempSync(join(tmpdir(), 'atlas-publish-'))
 
 try {
-  const pending = tarballs.filter((file, index) =>
-    needsPublish(join(directory, file), `@mivernlabs/${packages[index]}`),
-  )
+  const pending: string[] = []
+
+  for (const { name, binary, file } of packages) {
+    if (await needsPublish(join(directory, file), name, binary))
+      pending.push(file)
+  }
 
   for (const tarball of pending) {
     run(['npm', 'publish', join(directory, tarball)])
@@ -31,17 +47,22 @@ try {
   rmSync(temporary, { recursive: true, force: true })
 }
 
-function needsPublish(tarball: string, name: string): boolean {
+async function needsPublish(
+  tarball: string,
+  name: string,
+  binary: string | undefined,
+): Promise<boolean> {
   const spec = `${name}@${version}`
   const expected = packageManifest(tarball)
 
   if (expected.name !== name || expected.version !== version)
     throw new Error(`Expected ${spec} in ${tarball}.`)
 
-  const platform = name !== '@mivernlabs/atlas'
+  const draftHash =
+    binary === undefined ? undefined : await binarySha256(tarball, binary)
 
-  if (platform && !/^[0-9a-f]{64}$/.test(expected.atlasBinarySha256 ?? ''))
-    throw new Error(`${tarball} has no valid atlasBinarySha256.`)
+  if (draftHash !== expected.atlasBinarySha256)
+    throw new Error(`${tarball} has an incorrect atlasBinarySha256.`)
 
   const lookup = Bun.spawnSync([
     'npm',
@@ -90,8 +111,8 @@ function needsPublish(tarball: string, name: string): boolean {
   const matches =
     actual.name === name &&
     actual.version === version &&
-    (platform
-      ? actual.atlasBinarySha256 === expected.atlasBinarySha256
+    (binary !== undefined && draftHash !== undefined
+      ? await matchesPlatformBinary(published, binary, draftHash)
       : isDeepStrictEqual(actual, expected) &&
         ['atlas.mjs', 'libc.mjs', 'LICENSE'].every(
           (file) => tarEntry(tarball, file) === tarEntry(published, file),
@@ -105,18 +126,6 @@ function needsPublish(tarball: string, name: string): boolean {
   console.log(`${spec} already matches the draft release package.`)
 
   return false
-}
-
-function packageManifest(tarball: string): {
-  name?: unknown
-  version?: unknown
-  atlasBinarySha256?: string
-} {
-  return JSON.parse(tarEntry(tarball, 'package.json'))
-}
-
-function tarEntry(tarball: string, file: string): string {
-  return run(['tar', '-xOf', tarball, `package/${file}`])
 }
 
 function run(args: string[]): string {

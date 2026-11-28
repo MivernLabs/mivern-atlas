@@ -7,7 +7,7 @@ The [design handbook](docs/design/README.md) carries the reviewed decisions and 
 
 ## Install Atlas
 
-The npm launcher requires Node.js 22 or newer. The packages are private to the MivernLabs organization. Add these lines to your `.npmrc` and set `NODE_AUTH_TOKEN` to a token with `read:packages` and access to the packages.
+The npm launcher requires Node.js 22 or newer. The packages are private to the MivernLabs organization. Add these lines to your user-level `~/.npmrc` and set `NODE_AUTH_TOKEN` to a token with `read:packages` and access to the packages. npm ignores project-level `.npmrc` files during global installs.
 
 ```ini
 @mivernlabs:registry=https://npm.pkg.github.com

@@ -4,12 +4,18 @@ import { createRequire } from 'node:module'
 import { constants } from 'node:os'
 import { linuxLibc } from './libc.mjs'
 
-const resolvePackage = createRequire(import.meta.url).resolve
+const require = createRequire(import.meta.url)
+const { optionalDependencies } = require('./package.json')
+const packagePrefix = '@mivernlabs/atlas-'
+
+const supported = Object.keys(optionalDependencies).map((name) =>
+  name.slice(packagePrefix.length),
+)
 
 function findBinary(target, extension) {
   try {
-    return resolvePackage(
-      `@mivernlabs/atlas-${target}/atlas-${target}${extension}`,
+    return require.resolve(
+      `${packagePrefix}${target}/atlas-${target}${extension}`,
     )
   } catch (error) {
     if (error.code !== 'MODULE_NOT_FOUND') throw error
@@ -22,10 +28,21 @@ function launch() {
   const { platform, arch } = process
   const os = platform === 'win32' ? 'windows' : platform
   const base = `${os}-${arch}`
+
+  if (!supported.includes(base)) {
+    process.stderr.write(
+      `Atlas has no build for ${base}. Supported targets: ${supported.join(', ')}.\n`,
+    )
+
+    process.exitCode = 1
+
+    return
+  }
+
   const extension = platform === 'win32' ? '.exe' : ''
   const musl = platform === 'linux' && linuxLibc() === 'musl'
   const target = musl ? `${base}-musl` : base
-  const expected = `@mivernlabs/atlas-${target}`
+  const expected = `${packagePrefix}${target}`
   const alternate = musl ? base : `${base}-musl`
 
   const path =

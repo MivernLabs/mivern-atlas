@@ -37,6 +37,7 @@ jobs:
       - run: bun run release:check
       - run: bun test
       - run: bun run smoke
-      - if: runner.os == 'macOS'
-        run: node --test test/release/launcher.node.mjs
+      - run: node --test test/release/launcher.node.mjs
+      - if: runner.os == 'Linux'
+        run: node --test test/release/draft.node.mjs
       - run: bun run atlas doctor
