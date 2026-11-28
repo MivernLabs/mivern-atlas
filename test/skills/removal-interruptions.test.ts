@@ -341,10 +341,11 @@ test('recovery keeps a journaled copy that a remaining host now reads through a 
   expect(staging(cwd)).toEqual([])
 })
 
-// Sync finishes the removal first, so the rerun finds nothing left and
-// reports success.
+// Sync finishes the removal first, so the rerun finds nothing left. With
+// --host the skill stays selected, so the rerun can tell that the removal
+// for codex is complete. Without it, no trace of the skill is left.
 test.each([[[]], [['--host', 'codex']]])(
-  'a removal rerun after sync finished it reports a complete removal (%p)',
+  'a removal rerun after sync finished it changes nothing (%p)',
   (hosts) => {
     const cwd = fixture()
     localSkill(cwd)
@@ -374,7 +375,7 @@ test.each([[[]], [['--host', 'codex']]])(
     expect(rerun).toBe(
       hosts.length > 0
         ? 'Skill review-check is not selected for codex, so its removal for it is complete. It stays selected for claude.\n'
-        : 'Skill review-check has no selection or lock entry in this project, so its removal is complete.\n',
+        : 'Skill review-check is not selected in this project. Nothing to remove.\n',
     )
 
     expect(copy(cwd)).toBe(false)
