@@ -2,7 +2,12 @@ import { isAbsolute } from 'node:path'
 import { type PathValue, DestinationPlan, anchorPath } from '../files/index.ts'
 import { detectHosts, allHosts } from '../hosts/index.ts'
 import { loadSkill, type Options } from './load.ts'
-import { type SkillState, migrateSkillState } from './state/index.ts'
+import {
+  type SkillState,
+  migrateSkillState,
+  installRecords,
+  lockedRoutes,
+} from './state/index.ts'
 import {
   personalManifest,
   exactSelection,
@@ -138,6 +143,8 @@ export async function prepareInstall(
       skill: chosen,
       sha256,
       previous: oldPin,
+      installs: installRecords(state, name),
+      lockRoutes: lockedRoutes(state, name),
       recoveries,
       destinations,
       machineHosts:

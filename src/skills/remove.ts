@@ -16,11 +16,9 @@ import {
 } from './recovery.ts'
 import { removeJournal } from './transactions.ts'
 import { marker } from './resources.ts'
-import {
-  type RemovalJournal,
-  journalRemoval,
-  applyRemoval,
-} from './remove-copy.ts'
+import { markAdopted } from './ownership.ts'
+import { type RemovalJournal, journalRemoval } from './remove-copy.ts'
+import { applyRemoval, removalMessage } from './remove-finish.ts'
 import { withManifestLock } from './install.ts'
 import {
   type RemoveOptions,
@@ -54,10 +52,15 @@ export async function removeSkill(
       new DestinationPlan(scope),
     )
 
+    const messages = recoveries.map((entry) => recoveryMessage(entry, true))
+    const finished = finishedRemoval(ledger, name, options, recoveries)
+
+    if (finished) return [...messages, finished].join('\n')
+
     const plan = planRemoval(root, scope, ledger, name, options)
 
     return [
-      ...recoveries.map((entry) => recoveryMessage(entry, true)),
+      ...messages,
       ...plan.copies.map(
         ({ destination }) =>
           `Would remove skill copy at ${portablePath(destination)}.`,
@@ -79,32 +82,74 @@ export async function removeSkill(
       checkInterruptedInstall(name, recoveries)
 
       const recovered = recoverSkills(scope, options.scope, recoveries)
+      const finished = finishedRemoval(ledger, name, options, recoveries)
+
+      if (finished) return [...recovered, finished].join('\n')
+
       const plan = planRemoval(root, scope, ledger, name, options)
       const journals = journalCopies(scope, options.scope, name, plan, hooks)
 
-      // A kept copy loses the ownership file before the state changes. If the
-      // removal stops here, the skill stays selected and sync adopts the copy
-      // again.
+      // A kept copy loses the ownership file, or gains its origin field,
+      // before the state changes. If the removal stops here, the skill stays
+      // selected and sync adopts the copy again.
       unmarkKeptCopies(scope, options.scope, plan)
 
       ledger.writeRemoval(plan.state, hooks.afterSelections)
       hooks.afterWrite?.()
 
-      for (const journal of journals)
-        applyRemoval(scope, options.scope, journal, hooks.afterRemove)
+      const removed = journals.map((journal) => {
+        const step = applyRemoval(scope, options.scope, journal, {
+          afterRemove: hooks.afterRemove,
+        })
+
+        return step.action === 'finish'
+          ? `Removed skill copy at ${portablePath(journal.route.destination)}.`
+          : removalMessage(journal, step, false)
+      })
 
       return [
         ...recovered,
-        ...plan.copies.map(
-          ({ destination }) =>
-            `Removed skill copy at ${portablePath(destination)}.`,
-        ),
+        ...removed,
         ...plan.kept.map((entry) => keptMessage(entry, false)),
         ...plan.messages,
         plan.summary,
       ].join('\n')
     }),
   )
+}
+
+// The summary of a removal that recovery has just finished, when the command
+// asks for that same removal. Its state was already written, so a rerun
+// reports success instead of a skill that is not installed.
+function finishedRemoval(
+  ledger: SkillState,
+  name: string,
+  { hosts }: RemoveOptions,
+  recoveries: Recovery[],
+): string | undefined {
+  const resumed = recoveries.some(
+    ({ transaction, removal }) =>
+      transaction.name === name && removal && removal.action !== 'discard',
+  )
+
+  if (!resumed) return undefined
+
+  const { selections, pins } = ledger.read()
+
+  const selection = Object.hasOwn(selections, name)
+    ? selections[name]
+    : undefined
+
+  if (!selection && !Object.hasOwn(pins, name))
+    return `Removed skill ${name} from its selection and lock.`
+
+  if (
+    selection &&
+    hosts !== undefined &&
+    selection.hosts.length > 0 &&
+    hosts.every((host) => !selection.hosts.includes(host))
+  )
+    return `Removed ${hosts.join(', ')} from skill ${name}. It stays selected for ${selection.hosts.join(', ')}.`
 }
 
 // skill add marks an adopted copy before it saves the selection. Sync cannot
@@ -127,8 +172,14 @@ function checkInterruptedInstall(name: string, recoveries: Recovery[]): void {
   )
 }
 
-function keptMessage({ copy, reason, unmark }: KeptCopy, dryRun: boolean) {
+function keptMessage(
+  { copy, reason, unmark, relabel }: KeptCopy,
+  dryRun: boolean,
+) {
   const kept = `${dryRun ? 'Would keep' : 'Kept'} skill copy at ${portablePath(copy.destination)} because ${reason}.`
+
+  if (relabel)
+    return `${kept} ${dryRun ? 'Would record' : 'Recorded'} in its ${marker} file that Atlas adopted it.`
 
   if (!unmark) return kept
 
@@ -140,8 +191,8 @@ function unmarkKeptCopies(
   scopeType: SkillScope,
   plan: RemovalPlan,
 ): void {
-  for (const { copy, unmark } of plan.kept) {
-    if (!unmark) continue
+  for (const { copy, unmark, relabel } of plan.kept) {
+    if (!unmark && !relabel) continue
 
     checkSkillRoute(scope, scopeType, copy)
 
@@ -150,7 +201,8 @@ function unmarkKeptCopies(
         `Skill copy at ${portablePath(copy.destination)} changed during removal. Rerun the command.`,
       )
 
-    rmSync(join(copy.destination, marker))
+    if (relabel) markAdopted(copy.destination, scopeType === 'user')
+    else rmSync(join(copy.destination, marker))
   }
 }
 
@@ -173,6 +225,7 @@ function journalCopies(
           scope: scopeType,
           name,
           route: copy,
+          ownership: plan.ownership(copy),
           owned: () => plan.owned(copy),
           afterStaging: hooks.afterStaging,
         }),

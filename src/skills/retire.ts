@@ -21,13 +21,19 @@ import {
   type SkillScope,
   type SkillHost,
 } from './state/index.ts'
-import { ownershipAt, markerText, verifiedCopy } from './ownership.ts'
+import {
+  ownershipAt,
+  markerText,
+  verifiedCopy,
+  markedAdopted,
+} from './ownership.ts'
 import { marker } from './resources.ts'
 import { type Recovery } from './recovery.ts'
 import { type InstallPlan } from './install-plan.ts'
 import { snapshot, matchesTree, removeTree } from './transaction-tree.ts'
 
 export type ObsoleteCopy = SkillRoute & {
+  adopted?: boolean
   removable: boolean
   skip?: string
   keepRecord?: boolean
@@ -77,6 +83,7 @@ export function matchingMarker(
           source: installed.source,
           revision: installed.revision,
           sha256: pin.sha256,
+          adopted: installed.adopted === true,
         })
     )
   } catch (error) {
@@ -136,7 +143,6 @@ export function publicationCandidate(recovery: Recovery) {
   const route = {
     ...recovery.route,
     adopted: publication.adopted,
-    markedBeforeAdoption: publication.markedBeforeAdoption,
     identity: publication.tree[0]!.identity,
   }
 
@@ -193,9 +199,10 @@ export function planRetirement(options: {
   const sameDirectory =
     route.identity !== undefined && route.identity === fileIdentity(existing)
 
-  if (route.adopted)
+  if (route.adopted || markedAdopted(existing, scope === 'user'))
     return {
       ...route,
+      adopted: true,
       removable: false,
       keepRecord: sameDirectory,
       skip: 'it was adopted',

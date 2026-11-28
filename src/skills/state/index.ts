@@ -15,6 +15,7 @@ export {
   lockedPin,
   matchingPin,
   installRecords,
+  lockedRoutes,
 } from './records.ts'
 export {
   migrateSkillState,

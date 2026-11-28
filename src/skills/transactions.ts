@@ -8,6 +8,7 @@ import {
   stat,
   readBytes,
 } from '../files/index.ts'
+import { record as isRecord } from '../json/index.ts'
 import {
   type InstallPath,
   type SkillScope,
@@ -25,6 +26,16 @@ export const legacyStagingPrefix = '.atlas-skill-'
 export const transactionId =
   /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
 
+// What a removal journal records about the copy it names, so that recovery
+// repeats the checks skill remove made.
+export type RemovalOwnership = {
+  source: string
+  revision?: string
+  sha256: string
+  legacySource?: string
+  catalogRoot?: string
+}
+
 export type SkillTransaction = {
   name: string
   route: InstallPath
@@ -34,13 +45,13 @@ export type SkillTransaction = {
   previous?: Tree
   cleaning?: true
   removal?: true
+  ownership?: RemovalOwnership
   publication?: {
     tree: Tree
     source: string
     sha256: string
     revision?: string
     adopted: boolean
-    markedBeforeAdoption?: boolean
   }
   adoption?: { tree: Tree; source: string; sha256: string; revision?: string }
 }
@@ -94,8 +105,10 @@ export function readTransaction(file: string): SkillTransaction {
     (data.removal !== undefined &&
       (data.removal !== true ||
         !validTree(data.previous) ||
+        !removalOwnership(data.ownership) ||
         data.publication !== undefined ||
         data.adoption !== undefined)) ||
+    (data.removal === undefined && data.ownership !== undefined) ||
     [data.publication, data.adoption].some(
       (copy) =>
         copy !== undefined &&
@@ -111,6 +124,22 @@ export function readTransaction(file: string): SkillTransaction {
   }
 
   return data
+}
+
+function removalOwnership(value: unknown): value is RemovalOwnership {
+  const text = (field: unknown) =>
+    field === undefined || (typeof field === 'string' && field.length > 0)
+
+  return (
+    isRecord(value) &&
+    typeof value.source === 'string' &&
+    value.source.length > 0 &&
+    typeof value.sha256 === 'string' &&
+    /^[a-f0-9]{64}$/.test(value.sha256) &&
+    text(value.revision) &&
+    text(value.legacySource) &&
+    text(value.catalogRoot)
+  )
 }
 
 export function transactionRecords(root: PathValue): string[] {

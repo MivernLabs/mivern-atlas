@@ -26,11 +26,9 @@ export type SkillSelection = {
 export type InstallPath = {
   requested: string
   destination: string
+  // Atlas adopted the copy rather than creating it. The copy's ownership file
+  // says so too, except in a file Atlas 0.2.0 wrote.
   adopted?: boolean
-  // Set with adopted: whether the copy already held an Atlas ownership file,
-  // such as a committed copy in a fresh clone. Records from older versions
-  // omit it, and skill remove then keeps the copy as one Atlas did not create.
-  markedBeforeAdoption?: boolean
   identity?: string
   sha256?: string
   revision?: string
@@ -51,6 +49,10 @@ export type State = {
   // This machine's install records from .atlas/skill-installs.json. Routes in
   // the lock travel with clones, so only these show what this machine installed.
   installs?: Record<string, InstallPath[]>
+  // The routes the lock itself lists, as relative routes, for each entry that
+  // has a paths list. In a personal lock they come only from versions before
+  // 0.2.0.
+  lockRoutes?: Record<string, InstallPath[]>
   legacyRoutes?: boolean
   foreignRoutes?: number
 }
@@ -158,7 +160,6 @@ export function installPath(value: unknown): value is InstallPath {
         'requested',
         'destination',
         'adopted',
-        'markedBeforeAdoption',
         'identity',
         'sha256',
         'revision',
@@ -167,8 +168,6 @@ export function installPath(value: unknown): value is InstallPath {
     statePath(value.requested) &&
     statePath(value.destination) &&
     (value.adopted === undefined || typeof value.adopted === 'boolean') &&
-    (value.markedBeforeAdoption === undefined ||
-      typeof value.markedBeforeAdoption === 'boolean') &&
     optionalText(value.identity) &&
     (value.sha256 === undefined ||
       (typeof value.sha256 === 'string' && sha.test(value.sha256))) &&
@@ -222,6 +221,17 @@ export function selectionDigest({
   from,
 }: SkillSelection): string {
   return guidanceDigest(JSON.stringify([request, ref, path, name, from]))
+}
+
+// The routes a skill's lock entry lists, or undefined when it has no paths
+// list, as in the oldest lock format and every personal lock since 0.2.0.
+export function lockedRoutes(
+  state: Pick<State, 'lockRoutes'>,
+  name: string,
+): InstallPath[] | undefined {
+  const { lockRoutes = {} } = state
+
+  return Object.hasOwn(lockRoutes, name) ? lockRoutes[name] : undefined
 }
 
 // This machine's install records for a skill.

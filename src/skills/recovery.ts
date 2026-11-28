@@ -28,7 +28,12 @@ import {
 import { type SkillScope } from './state/index.ts'
 import { remainingTree, removeTree } from './transaction-tree.ts'
 import { inspectTransaction } from './inspect-transaction.ts'
-import { applyRemoval, removalMessage } from './remove-copy.ts'
+import {
+  type RemovalStep,
+  applyRemoval,
+  removalMessage,
+  removalStep,
+} from './remove-finish.ts'
 
 export type Recovery = Journal & {
   route: SkillRoute
@@ -36,6 +41,7 @@ export type Recovery = Journal & {
   backup?: string
   published?: boolean
   adopted?: boolean
+  removal?: RemovalStep
 }
 
 export function stageRoute(route: SkillRoute, stage: string): SkillRoute {
@@ -84,7 +90,11 @@ export function planRecovery(
     ])
 
     const entry = { record, transaction, route, staging }
-    const recovery = inspectTransaction(entry, user)
+    const inspected = inspectTransaction(entry, user)
+
+    const recovery = transaction.removal
+      ? { ...inspected, removal: removalStep(root, scope, entry) }
+      : inspected
 
     if (
       recovery.backup &&
@@ -107,7 +117,17 @@ export function planRecovery(
 export function recoveryMessage(entry: Recovery, dryRun: boolean): string {
   const { transaction, staging, route, backup, published } = entry
 
-  if (transaction.removal) return removalMessage(entry, dryRun)
+  if (entry.removal) return removalMessage(entry, entry.removal, dryRun)
+
+  // Without a staging identity, Atlas cannot show that it created the folder
+  // at the staging path, so recovery leaves it.
+  if (transaction.identity === undefined && !transaction.adoption) {
+    const discarded = `${dryRun ? 'Would discard' : 'Discarded'} the record of an interrupted install at ${portablePath(route.destination)}.`
+
+    return stat(staging)
+      ? `${discarded} ${dryRun ? 'Would leave' : 'Left'} the folder ${portablePath(staging)} because Atlas cannot show that it created it.`
+      : discarded
+  }
 
   if (transaction.adoption) {
     return `${dryRun ? 'Would verify' : 'Verified'} interrupted skill adoption at ${portablePath(route.destination)}. Rerun atlas skill add if the selection was not saved.`
@@ -127,8 +147,11 @@ export function cleanTransaction(
   entry: Recovery,
   afterRemove?: (file: string) => void,
 ): void {
-  if (entry.transaction.removal)
-    return applyRemoval(root, scope, entry, afterRemove)
+  if (entry.transaction.removal) {
+    applyRemoval(root, scope, entry, { planned: entry.removal, afterRemove })
+
+    return
+  }
 
   writePath(root, entry.staging, false)
   checkJournal(root, entry)
@@ -151,11 +174,9 @@ export function cleanTransaction(
     renameDirectoryNoReplace(verified.backup, route.destination)
   }
 
-  // inspectTransaction found this staging folder empty. Atlas created it but
-  // stopped before recording its identity.
-  if (transaction.identity === undefined && stat(staging)) rmdirSync(staging)
-
-  if (stat(staging)) {
+  // Without a staging identity, nothing was published, and any folder at the
+  // staging path stays because Atlas cannot show that it created it.
+  if (transaction.identity !== undefined && stat(staging)) {
     transaction.cleaning = true
     replaceFile(entry.record, JSON.stringify(transaction) + '\n')
     const staged = join(staging, 'staged')

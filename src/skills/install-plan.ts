@@ -32,13 +32,13 @@ import {
 } from './state/index.ts'
 import { type Recovery, stageRoute } from './recovery.ts'
 import { marker } from './resources.ts'
+import { markedAdopted } from './ownership.ts'
 import { transactionPaths } from './transactions.ts'
 
 export type InstallItem = SkillRoute & {
   action: 'install' | 'adopt' | 'current' | 'update'
   id?: string
   adopted: boolean
-  markedBeforeAdoption?: boolean
   identity?: string
   expected?: CopyPin
 }
@@ -61,6 +61,7 @@ export function planInstall(options: {
   sha256: string
   previous: SkillPin | undefined
   installs?: InstallPath[]
+  lockRoutes?: InstallPath[]
   recoveries: Recovery[]
   destinations: DestinationPlan
   machineHosts?: SkillHost[]
@@ -172,31 +173,53 @@ export function planInstall(options: {
     }
 
     // An update or a recovered publication keeps what the copy's earlier
-    // record says about adoption. A recovered adoption had no marker.
+    // record says about adoption.
     const carried =
       action === 'install'
         ? undefined
         : (recovery?.transaction.publication ??
-          (recovery?.adopted
-            ? { adopted: true, markedBeforeAdoption: false }
-            : receipt))
+          (recovery?.adopted ? { adopted: true } : receipt))
 
-    // A copy adopted with its marker already in place, such as a committed
-    // copy in a fresh clone, is one Atlas created. Skill remove deletes it.
-    const markedCopy = adoptionPin !== undefined && authorized
+    const spelled = recordRoute(root, route)
 
+    const machineRecord = options.installs?.find(
+      ({ requested, destination }) =>
+        requested === spelled.requested && destination === spelled.destination,
+    )
+
+    // This machine recorded another folder at this route, so Atlas cannot
+    // show that it created the folder there now.
+    const replaced =
+      action !== 'install' &&
+      action !== 'adopt' &&
+      !recoveredCopy &&
+      machineRecord?.identity !== undefined &&
+      machineRecord.identity !== identity
+
+    // A marked copy without a record of this machine, as in a fresh clone,
+    // counts as one Atlas created when the lock lists its route. Atlas 0.2.0
+    // and later list every route they install, and older versions omitted
+    // the routes of copies they adopted.
+    const unlisted =
+      adoptionPin !== undefined &&
+      options.lockRoutes !== undefined &&
+      !options.lockRoutes.some((path) =>
+        sameRoute(decodeRoute(root, scope, name, path)),
+      )
+
+    // The marker says whether Atlas adopted the copy. A marker from Atlas
+    // 0.2.0 has no origin field, so this machine's record decides.
     const adopted =
-      action === 'adopt' || markedCopy || (carried?.adopted ?? false)
+      action === 'adopt' ||
+      (action !== 'install' &&
+        (markedAdopted(existing, user) || (carried?.adopted ?? false))) ||
+      replaced ||
+      (authorized && unlisted)
 
     const item = {
       ...route,
       action,
       adopted,
-      markedBeforeAdoption: !adopted
-        ? undefined
-        : action === 'adopt'
-          ? false
-          : markedCopy || carried?.markedBeforeAdoption,
       identity: authorized ? identity : undefined,
       expected,
     }
@@ -280,8 +303,7 @@ export function planInstall(options: {
       paths.push({
         ...recordRoute(root, route),
         identity: route.identity,
-        adopted: route.adopted,
-        markedBeforeAdoption: route.markedBeforeAdoption,
+        adopted: route.adopted || retired.adopted,
         sha256: pin.sha256,
         revision: pin.revision,
       })

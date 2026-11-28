@@ -38,6 +38,13 @@ import {
   skillLimitMessage,
 } from './records.ts'
 
+// What a write saves. pins[name].paths gives the project lock its routes, and
+// installs gives this machine's install records.
+export type StateWrite = Pick<
+  State,
+  'selections' | 'pins' | 'installs' | 'lockRoutes'
+>
+
 // Base64 expansion, per-resource padding and JSON metadata.
 const maxBundleBytes = Math.ceil(maxBytes / 3) * 4 + maxFiles * 8192
 
@@ -105,6 +112,7 @@ export class SkillState {
     )
 
     const user = this.#scope === 'user'
+    const lockRoutes: Record<string, InstallPath[]> = {}
     let legacyRoutes = false
     let foreignRoutes = 0
 
@@ -126,6 +134,8 @@ export class SkillState {
         },
       )
 
+      if (portable) lockRoutes[name] = portable
+
       const local = Object.hasOwn(routes, name) ? routes[name]! : undefined
 
       if (!local) {
@@ -146,7 +156,14 @@ export class SkillState {
       ]
     }
 
-    return { selections, pins, installs: routes, legacyRoutes, foreignRoutes }
+    return {
+      selections,
+      pins,
+      installs: routes,
+      lockRoutes,
+      legacyRoutes,
+      foreignRoutes,
+    }
   }
 
   // Legacy records hold absolute paths, possibly spelled through another form of
@@ -209,14 +226,18 @@ export class SkillState {
     }
   }
 
-  writePins(pins: State['pins'], selections: State['selections']) {
+  // Writes the lock and this machine's install records. The records come only
+  // from installs, never from routes the lock lists, so a route from a clone
+  // or an older version never becomes a record of this machine.
+  writePins(state: StateWrite) {
+    const { pins, selections, installs = {} } = state
     this.#validatePaths()
     const user = this.#scope === 'user'
     const lock = writePath(this.#root, this.#lock, user)
 
     const local = Object.fromEntries(
-      Object.entries(pins).flatMap(([name, { paths }]) =>
-        paths === undefined ? [] : [[name, paths]],
+      Object.keys(pins).flatMap((name) =>
+        Object.hasOwn(installs, name) ? [[name, installs[name]!]] : [],
       ),
     )
 
@@ -230,7 +251,13 @@ export class SkillState {
 
     const portable = Object.fromEntries(
       Object.entries(pins).map(([name, { paths, ...pin }]) => {
-        if (user || paths === undefined) return [name, pin]
+        if (user) {
+          const kept = this.#legacyRoutes(state, name, local[name])
+
+          return [name, kept.length > 0 ? { ...pin, paths: kept } : pin]
+        }
+
+        if (paths === undefined) return [name, pin]
 
         const dirs = Object.hasOwn(selections, name)
           ? coverSkillDirs(selections[name]!.hosts, 'project')
@@ -254,20 +281,41 @@ export class SkillState {
     writeJson(lock, 'skills', portable, this.#validatePaths)
   }
 
+  // A personal lock from a version before 0.2.0 lists the routes it installed.
+  // Each one stays in the lock while its copy exists and no install record of
+  // this machine covers its host route, so skill remove still finds the copy.
+  #legacyRoutes(
+    { lockRoutes = {} }: StateWrite,
+    name: string,
+    records: InstallPath[] | undefined,
+  ): InstallPath[] {
+    const routes = Object.hasOwn(lockRoutes, name) ? lockRoutes[name]! : []
+
+    return routes
+      .filter(
+        ({ requested, destination }) =>
+          !records?.some((record) => record.requested === requested) &&
+          lstatSync(join(this.#root.resolved, destination), {
+            throwIfNoEntry: false,
+          }),
+      )
+      .map(({ requested, destination }) => ({ requested, destination }))
+  }
+
   // Adding a skill writes its lock entry before its selection, so a crash
   // between the two never leaves a selection without a pin.
-  write(state: State) {
-    this.writePins(state.pins, state.selections)
+  write(state: StateWrite) {
+    this.writePins(state)
     this.#writeSelections(state.selections)
   }
 
   // Removing a skill writes its selection first. A crash before the lock
   // write leaves a lock entry without a selection, which sync ignores and a
   // rerun of skill remove clears.
-  writeRemoval(state: State, afterSelections?: () => void) {
+  writeRemoval(state: StateWrite, afterSelections?: () => void) {
     this.#writeSelections(state.selections)
     afterSelections?.()
-    this.writePins(state.pins, state.selections)
+    this.writePins(state)
   }
 
   #writeSelections(selections: State['selections']) {
