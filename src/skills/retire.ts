@@ -210,8 +210,8 @@ export function removeObsolete(
 
   const home = scope === 'user' ? root : undefined
 
-  // The copies this plan installs are the ones that selected hosts read.
-  // Atlas resolves their folders again right before it deletes a copy.
+  // The copies this plan installs, the folders selectedReaders gives for
+  // recovery. Atlas resolves them again right before it deletes a copy.
   const readers = () =>
     new Set(plan.items.map(({ destination }) => physical(destination)))
 
