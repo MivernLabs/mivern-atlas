@@ -4,7 +4,7 @@ import {
   portablePath,
   type PathValue,
   stat,
-  readOptional,
+  readBytes,
 } from '../files/index.ts'
 import { type SkillPin, personalSkillSource } from './state/index.ts'
 import {
@@ -37,6 +37,16 @@ export function markerText({
   return JSON.stringify({ source, revision, sha256 }) + '\n'
 }
 
+// Whether the ownership file holds exactly the bytes Atlas writes for this
+// pin. A decoded comparison would accept an invalid byte that decodes to the
+// same replacement character as the source path.
+function writtenMarker(target: string, pin: Parameters<typeof markerText>[0]) {
+  return (
+    readBytes(join(target, marker))?.equals(Buffer.from(markerText(pin))) ===
+    true
+  )
+}
+
 export function ownershipAt(target: string, user: boolean) {
   const path = join(target, marker)
   const info = stat(target)?.isDirectory() ? stat(path) : undefined
@@ -59,12 +69,11 @@ export function atlasMarker(target: string, user: boolean): boolean {
     return (
       typeof installed?.source === 'string' &&
       typeof installed.sha256 === 'string' &&
-      readOptional(join(target, marker)) ===
-        markerText({
-          source: installed.source,
-          revision: installed.revision,
-          sha256: installed.sha256,
-        })
+      writtenMarker(target, {
+        source: installed.source,
+        revision: installed.revision,
+        sha256: installed.sha256,
+      })
     )
   } catch (error) {
     if (error instanceof SyntaxError) return false
@@ -144,12 +153,11 @@ export function matchingMarker(
       (source === pin.source ||
         legacyCatalog === pin.source ||
         installed.source === options.legacySource) &&
-      readOptional(join(target, marker)) ===
-        markerText({
-          source: installed.source,
-          revision: installed.revision,
-          sha256: pin.sha256,
-        })
+      writtenMarker(target, {
+        source: installed.source,
+        revision: installed.revision,
+        sha256: pin.sha256,
+      })
     )
   } catch (error) {
     if (error instanceof SyntaxError) return false

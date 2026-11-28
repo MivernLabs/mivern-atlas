@@ -389,3 +389,39 @@ test('skill remove leaves a marker whose bytes differ from the file Atlas writes
 
   expect(readFileSync(join(folder, marker), 'utf8')).toBe(edited)
 })
+
+// A source path with U+FFFD gives a marker whose bytes an invalid byte can
+// replace without changing the decoded text.
+test.each([false, true])(
+  'skill remove compares the raw marker bytes (adopted: %p)',
+  (adopted) => {
+    const cwd = fixture()
+    const source = join(cwd, 'source-�')
+    renameSync(localSkill(cwd), source)
+    if (adopted) userFolder(join(cwd, '.agents/skills'))
+    success(cwd, 'init')
+    success(cwd, 'skill', 'add', './source-�', '--host', 'codex')
+    const folder = join(cwd, '.agents/skills/review-check')
+    const file = join(folder, marker)
+    const bytes = readFileSync(file)
+    const at = bytes.indexOf(Buffer.from('�'))
+    expect(at).toBeGreaterThan(-1)
+
+    const edited = Buffer.concat([
+      bytes.subarray(0, at),
+      Buffer.from([0xff]),
+      bytes.subarray(at + 3),
+    ])
+
+    writeFileSync(file, edited)
+    expect(readFileSync(file, 'utf8')).toBe(bytes.toString('utf8'))
+    const removed = success(cwd, 'skill', 'remove', 'review-check')
+
+    expect(removed).toContain(
+      `Left its ${marker} file because it differs from the file Atlas writes.`,
+    )
+
+    expect(readFileSync(file).equals(edited)).toBe(true)
+    expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
+  },
+)
