@@ -1,5 +1,5 @@
 import { portablePath } from '../files/index.ts'
-import { type RemovalStep } from './remove-finish.ts'
+import { type RemovalStep } from './removal-step.ts'
 import { type RemovalJournal, emptyFolder } from './remove-copy.ts'
 import { marker } from './resources.ts'
 

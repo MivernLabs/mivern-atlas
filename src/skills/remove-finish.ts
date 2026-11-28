@@ -4,198 +4,21 @@ import {
   type PathValue,
   stat,
   renameDirectoryNoReplace,
-  tryPhysicalPath,
 } from '../files/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { checkSkillRoute } from './routes.ts'
 import { checkJournal, removeJournal } from './transactions.ts'
-import { matchesTree, remainingTree, removeTree } from './transaction-tree.ts'
-import { checkObsolete, matchingMarker } from './ownership.ts'
-import { deleteAdvice, heldSource } from './kept-copy.ts'
+import { remainingTree, removeTree } from './transaction-tree.ts'
+import { matchingMarker } from './ownership.ts'
 import { type Readers } from './readers.ts'
+import { type RemovalStep, removalStep } from './removal-step.ts'
 import { marker } from './resources.ts'
-import { sourceFolder, locateSource } from './sources.ts'
 import {
   type RemovalJournal,
   inspectRemoval,
   removalChanged,
   emptyFolder,
-  copiedStaging,
 } from './remove-copy.ts'
-
-// What recovery does with a journaled removal. A journal without a staging
-// identity never moved the copy, so recovery only discards it. leaves marks
-// a removal that deletes only its staged files and leaves the folder that
-// now sits at the copy's path. drop ends a journal whose staging folder is
-// gone, which leaves the copy's path as it is.
-export type RemovalStep =
-  | { action: 'discard' }
-  | { action: 'disown'; advice?: string }
-  | { action: 'finish'; leaves?: true }
-  | { action: 'drop' }
-  | { action: 'keep'; reason: string; unmark: boolean; advice?: string }
-
-// Decides how recovery ends a journaled removal that inspectRemoval
-// accepted. Skill remove journals a copy only after this machine's install
-// record and the pin showed that Atlas created it, and the journal records
-// the folder's tree with its identity.
-//
-// A copy Atlas has not moved yet gets the checks a fresh removal makes:
-// Atlas keeps it when the skill's source folder lies inside it, when a host
-// the skill is still selected for reads it, when the user changed it after
-// the interruption, or when it no longer matches the recorded pin. reading
-// holds the physical folders those hosts read.
-//
-// Once Atlas moved the copy into its staging folder, the staged files are
-// Atlas's own. Recovery deletes them whatever happened between commands and
-// leaves whatever now sits at the copy's path. Only a staged copy that holds
-// the skill's source folder goes back.
-//
-// loading holds the source folders of the other skills that the scope
-// selects or the current command loads. Recovery never deletes a copy that is
-// or holds one of them, as for the skill's own source folder, and gives the
-// command that deletes it, as a fresh removal does.
-export function removalStep(
-  root: PathValue,
-  scope: SkillScope,
-  entry: RemovalJournal,
-  reading: ReadonlySet<string>,
-  loading: ReadonlySet<string> = new Set(),
-): RemovalStep {
-  const { transaction, staging, route } = entry
-
-  if (transaction.identity === undefined) return { action: 'discard' }
-
-  // The staging folder came with a copy of the project or profile. Recovery
-  // drops the journal, removes the folder while it is empty and leaves the
-  // copy's path as it is.
-  if (copiedStaging(entry))
-    return {
-      action: 'disown',
-      advice: emptyFolder(staging)
-        ? undefined
-        : deleteAdvice(root, scope, staging),
-    }
-
-  const present = stat(route.destination) !== undefined
-
-  if (!stat(staging)) return present ? { action: 'drop' } : { action: 'finish' }
-
-  const backup = join(staging, 'previous')
-  const moved = stat(backup) !== undefined
-  const place = moved ? backup : route.destination
-
-  if (!stat(place)) return { action: 'finish' }
-
-  const user = scope === 'user'
-  const home = user ? root : undefined
-  const ownership = transaction.ownership!
-  const whole = unchangedTree(place, transaction.previous)
-  const physical = (path: string) => tryPhysicalPath(path) ?? path
-  const routed = routeHolds(root, scope, route)
-
-  const source = sourceFolder(ownership.source, (path) =>
-    locateSource(root.written, root, user, path),
-  )
-
-  const held = heldSource(place, source, loading)
-  const read = reading.has(physical(route.destination))
-
-  // Atlas never deletes a source folder. A staged copy that holds one goes
-  // back to its path, and recovery stops when it cannot. Atlas removes the
-  // marker only through the path it recorded, and never from a copy that a
-  // host still selected for the skill reads.
-  if (held) {
-    if (moved && !whole) throw removalChanged(entry)
-
-    if (read)
-      return {
-        action: 'keep',
-        reason: 'other selected hosts read it',
-        unmark: false,
-      }
-
-    return {
-      action: 'keep',
-      reason: held.reason,
-      unmark: routed && matchingMarker(place, ownership, home, ownership),
-      advice: held.advise
-        ? deleteAdvice(root, scope, route.destination)
-        : undefined,
-    }
-  }
-
-  // Atlas moved the copy away, so whatever sits at its path now came from
-  // the user, a host change or another Atlas version. Atlas leaves it.
-  if (moved)
-    return present ? { action: 'finish', leaves: true } : { action: 'finish' }
-
-  if (read)
-    return {
-      action: 'keep',
-      reason: 'other selected hosts read it',
-      unmark: false,
-    }
-
-  const advice = deleteAdvice(root, scope, route.destination)
-
-  // Atlas moves a copy only through the path it recorded. The user linked
-  // the copy or a folder above it elsewhere after the interruption.
-  if (!routed)
-    return {
-      action: 'keep',
-      reason: 'its path now leads through a link',
-      unmark: false,
-      advice,
-    }
-
-  if (!whole)
-    return {
-      action: 'keep',
-      reason: 'it changed after the removal was interrupted',
-      unmark: false,
-      advice,
-    }
-
-  if (!checkObsolete(place, ownership, home, ownership))
-    return {
-      action: 'keep',
-      reason: 'Atlas could not verify its ownership',
-      unmark: false,
-      advice,
-    }
-
-  return { action: 'finish' }
-}
-
-// Whether the copy's path still leads to the folder the journal recorded,
-// with no link on the way.
-function routeHolds(
-  root: PathValue,
-  scope: SkillScope,
-  route: RemovalJournal['route'],
-): boolean {
-  try {
-    checkSkillRoute(root, scope, route)
-
-    return true
-  } catch {
-    return false
-  }
-}
-
-// Whether path still holds the recorded tree. A link or another entry Atlas
-// does not copy, added after the interruption, is a change too.
-function unchangedTree(
-  path: string,
-  tree: RemovalJournal['transaction']['previous'],
-): boolean {
-  try {
-    return matchesTree(path, tree)
-  } catch {
-    return false
-  }
-}
 
 // Finishes a journaled removal from any step it reached, or puts a copy that
 // recovery keeps back in place. planned is the step recovery planned to take.

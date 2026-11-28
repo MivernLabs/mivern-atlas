@@ -1,44 +1,32 @@
-import { join, dirname, basename } from 'node:path'
+import { join } from 'node:path'
 import { rmdirSync } from 'node:fs'
 import {
   portablePath,
   type PathValue,
-  type DestinationPlan,
   stat,
   fileIdentity,
   writePath,
   renameDirectoryNoReplace,
   replaceFile,
 } from '../files/index.ts'
-import {
-  type Journal,
-  transactionRecords,
-  transactionId,
-  readTransaction,
-  transactionPaths,
-  checkJournal,
-  removeJournal,
-} from './transactions.ts'
-import {
-  type SkillRoute,
-  decodeRoute,
-  checkSkillRoute,
-  skillDestination,
-} from './routes.ts'
+import { type Journal, checkJournal, removeJournal } from './transactions.ts'
+import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { type SkillScope } from './state/index.ts'
 import { remainingTree, removeTree } from './transaction-tree.ts'
 import { inspectTransaction } from './inspect-transaction.ts'
 import { moveInPlace } from './update-in-place.ts'
 import { removeUnfinished } from './unfinished-staging.ts'
 import { type Readers } from './readers.ts'
-import { deleteAdvice } from './kept-copy.ts'
-import { type RemovalStep, applyRemoval, removalStep } from './remove-finish.ts'
+import { applyRemoval } from './remove-finish.ts'
+import { type RemovalStep } from './removal-step.ts'
 import {
   removalMessage,
   discardMessage,
   copiedReason,
 } from './remove-messages.ts'
 import { emptyFolder } from './remove-copy.ts'
+
+export { planRecovery, stageRoute } from './plan-recovery.ts'
 
 export type Recovery = Journal & {
   route: SkillRoute
@@ -59,144 +47,6 @@ export type Recovery = Journal & {
   // profile. Recovery drops it.
   copied?: boolean
   removal?: RemovalStep
-}
-
-export function stageRoute(route: SkillRoute, stage: string): SkillRoute {
-  return {
-    requested: join(dirname(route.requested), basename(stage)),
-    destination: stage,
-  }
-}
-
-// readers gives the folders the hosts still selected for each skill read,
-// so recovery keeps those copies. loading holds the source folders of the
-// skills the scope selects or the command loads, so recovery keeps a copy
-// that is or holds one. With
-// only, recovery plans just the journals of that skill and skips every other
-// record, including one it cannot read, so another skill's journal never
-// stops the command.
-export function planRecovery(
-  root: PathValue,
-  scope: SkillScope,
-  destinations: DestinationPlan,
-  readers: Readers,
-  options: { only?: string; loading?: ReadonlySet<string> } = {},
-): Recovery[] {
-  const { only, loading = new Set<string>() } = options
-  const user = scope === 'user'
-  const recoveries: Recovery[] = []
-
-  for (const { record, kind } of transactionRecords(root)) {
-    const id = basename(record, '.json')
-    const own = only === undefined ? undefined : ownTransaction(record, only)
-
-    if (only !== undefined && own === undefined) continue
-
-    if (!transactionId.test(id))
-      throw new Error(
-        `Invalid skill transaction name ${portablePath(record)}. Inspect it before running Atlas.`,
-      )
-
-    const transaction = own ?? readTransaction(record)
-
-    if ((transaction.removal === true) !== (kind === 'removal'))
-      throw new Error(
-        `Skill transaction ${portablePath(record)} is in the wrong folder. Inspect it before running Atlas.`,
-      )
-
-    const route = decodeRoute(root, scope, transaction.name, transaction.route)
-    const { staging, backup } = transactionPaths(root, scope, route, id, kind)
-
-    if (
-      join(root.resolved, transaction.staging) !== staging ||
-      join(root.resolved, transaction.backup) !== backup
-    ) {
-      throw new Error(
-        `Unexpected paths in skill transaction ${portablePath(record)}. Inspect it before running Atlas.`,
-      )
-    }
-
-    const stage = stageRoute(route, staging)
-
-    // A removal deletes only entries whose identity it recorded, and it
-    // moves a copy only after it checks the copy's path again. The user can
-    // link the copy's path or its host folder between commands, so recovery
-    // does not stop on such a link before it decides what to do.
-    if (!transaction.removal) {
-      checkSkillRoute(root, scope, route)
-
-      skillDestination(root, scope, stage, [
-        'staged/SKILL.md',
-        'previous/SKILL.md',
-      ])
-    }
-
-    destinations.add(stage.requested, stage.destination)
-
-    const entry = { record, transaction, route, staging }
-    const found = inspectTransaction(entry, user)
-
-    // A journal saved before Atlas recorded its staging folder, or one that
-    // came with a copied project or profile, leaves a folder at that path
-    // that holds anything, which the user deletes by hand. Recovery removes
-    // an empty one.
-    const advice =
-      (transaction.identity === undefined || found.copied) &&
-      stat(staging) &&
-      !emptyFolder(staging)
-        ? deleteAdvice(root, scope, staging)
-        : undefined
-
-    const inspected = { ...found, advice }
-
-    const recovery = transaction.removal
-      ? removalRecovery(root, scope, { ...inspected, loading }, readers)
-      : inspected
-
-    if (
-      recovery.backup &&
-      recoveries.some(
-        (prior) =>
-          prior.backup && prior.route.destination === route.destination,
-      )
-    ) {
-      throw new Error(
-        `Multiple interrupted backups exist for ${portablePath(route.destination)}. Restore the intended copy before running Atlas.`,
-      )
-    }
-
-    recoveries.push(recovery)
-  }
-
-  return recoveries
-}
-
-// The record when it is a readable journal of the named skill.
-function ownTransaction(record: string, name: string) {
-  try {
-    const transaction = readTransaction(record)
-
-    return transaction.name === name ? transaction : undefined
-  } catch {
-    return undefined
-  }
-}
-
-// A removal that recovery ends by keeping a copy moved into staging puts it
-// back, so an install plans for that copy.
-function removalRecovery(
-  root: PathValue,
-  scope: SkillScope,
-  entry: Recovery,
-  readers: Readers,
-): Recovery {
-  const reading = readers(entry.transaction.name)
-  const removal = removalStep(root, scope, entry, reading, entry.loading)
-  const backup = join(entry.staging, 'previous')
-
-  return removal.action === 'keep' && stat(backup)
-    ? { ...entry, removal, readers, backup }
-    : { ...entry, removal, readers }
 }
 
 export function recoveryMessage(entry: Recovery, dryRun: boolean): string {

@@ -28,7 +28,8 @@ import {
   type Skill,
   type SkillPin,
 } from './state/index.ts'
-import { type Recovery, stageRoute } from './recovery.ts'
+import { type Recovery } from './recovery.ts'
+import { stageRoute } from './plan-recovery.ts'
 import { marker } from './resources.ts'
 import { transactionPaths } from './transactions.ts'
 import { planRetirements } from './plan-retirements.ts'

@@ -16,7 +16,7 @@ import {
   sourceFolder,
 } from './sources.ts'
 import { skillName, digest } from './resources.ts'
-import { planRecovery } from './recovery.ts'
+import { planRecovery } from './plan-recovery.ts'
 import { selectedReaders } from './readers.ts'
 import { planInstall, reserveRecoveryTargets } from './install-plan.ts'
 import { selectedSources } from './kept-copy.ts'

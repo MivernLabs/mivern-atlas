@@ -9,12 +9,8 @@ import {
 } from '../files/index.ts'
 import { SkillState, type SkillScope } from './state/index.ts'
 import { checkSkillRoute, scopeDirectory } from './routes.ts'
-import {
-  type Recovery,
-  planRecovery,
-  recoveryMessage,
-  recoverSkills,
-} from './recovery.ts'
+import { type Recovery, recoveryMessage, recoverSkills } from './recovery.ts'
+import { planRecovery } from './plan-recovery.ts'
 import { removeJournal } from './transactions.ts'
 import { marker } from './resources.ts'
 import { type RemovalJournal, journalRemoval } from './remove-copy.ts'
