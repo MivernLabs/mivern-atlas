@@ -192,3 +192,38 @@ test('a pack version that moves a skill folder updates the installed skill', () 
   expect(other.stderr).toContain('already declared from a different source')
   expect(read(installed)).toBe(skill('Two.'))
 })
+
+test('a different skill folder at the same pack version stays a different source', () => {
+  const project = directory('atlas-same-version-')
+  const skill = '---\nname: notes-check\ndescription: Notes.\n---\n\nSame.\n'
+
+  put(
+    join(project, 'catalog/notes/1.0.0.json'),
+    JSON.stringify({
+      schema: 1,
+      name: 'notes',
+      version: '1.0.0',
+      resources: ['one', 'two'].map((folder) => ({
+        kind: 'skill',
+        path: `skills/${folder}`,
+      })),
+    }),
+  )
+
+  // Both folders hold identical bytes with the same frontmatter name.
+  for (const folder of ['one', 'two'])
+    put(join(project, `catalog/notes/skills/${folder}/SKILL.md`), skill)
+
+  const run = runner(project)
+  expect(run('init').code).toBe(0)
+  expect(run('source', 'add', 'team', './catalog').code).toBe(0)
+  const add = ['skill', 'add', 'team/notes@1.0.0', '--host', 'codex']
+  expect(run(...add, '--name', 'one').code).toBe(0)
+  const lock = read(join(project, 'atlas.skills.lock.json'))
+  const other = run(...add, '--name', 'two')
+  expect(other.code).toBe(1)
+  expect(other.stderr).toContain('already declared from a different source')
+  expect(read(join(project, 'atlas.skills.lock.json'))).toBe(lock)
+  expect(run('sync').code).toBe(0)
+  expect(run('doctor').code).toBe(0)
+})
