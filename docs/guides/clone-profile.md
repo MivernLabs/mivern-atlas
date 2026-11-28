@@ -30,6 +30,8 @@ atlas sync --scope user
 atlas doctor --scope user
 ```
 
-A Git clone has no `skill-installs.json`, because the profile's `.gitignore` keeps it local. On the new machine, personal sync installs a skill added with explicit `--host` options only for hosts the profile pins or Atlas detects there. A copy of `~/.atlas` made with `cp`, `rsync` or a backup restore instead includes `skill-installs.json` and behaves like the original machine. Sync restores copies for every host that machine installed, and `atlas skill remove` follows its adoption records.
+A Git clone has no `skill-installs.json`, because the profile's `.gitignore` keeps it local. On the new machine, personal sync installs a skill added with explicit `--host` options only for hosts the profile pins or Atlas detects there. A copy of `~/.atlas` made with `cp`, `rsync` or a backup restore instead includes `skill-installs.json`, and sync restores copies for every host the original machine installed.
+
+Atlas deletes only skill copies it can prove it created on this machine, and lists the rest with the command to delete them. A copy that sync finds in place on the new machine, without an install record of that machine, is recorded as adopted. Copied install records name the folders of the original machine, and copied folders have new identities, so `atlas skill remove` keeps those copies too and prints the command that deletes each one.
 
 Supply any credentials needed by private GitHub sources before syncing. A profile with explicit `hosts` keeps that list. A profile without it detects hosts on the new machine. For a test restore, clone into `.atlas` inside a temporary home and pass `--home <dir>` to both Atlas commands.

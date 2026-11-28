@@ -22,7 +22,8 @@ Atlas stores machine-local state in the project's `.atlas/` or the selected home
 | `skill-cache/` | Cached skill bundles. |
 | `skill-installs.json` | Skill install receipts. |
 | `scope-installs.json` | Project scoped guidance creation records. |
-| `skill-transactions/` | Skill recovery records. |
+| `skill-transactions/` | Skill install recovery records. |
+| `skill-removals/` | Skill removal recovery records. |
 | `.write-lock/`, `.skill-write-lock/` | Lock directories for operations in progress. |
 
 Atlas uses temporary `.atlas-write-*/` staging directories next to destination files. Keep them out of Git.
