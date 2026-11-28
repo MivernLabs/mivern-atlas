@@ -1,4 +1,4 @@
-import { basename, dirname, join, relative } from 'node:path'
+import { join, relative } from 'node:path'
 import { type Dirent, readdirSync, readFileSync } from 'node:fs'
 import {
   portablePath,
@@ -140,27 +140,39 @@ function gitCandidates(root: string, search: GitSearch): string[] | undefined {
     })
 }
 
-// Whether the disk that holds folder ignores case, tested by looking up the
-// folder under a name with its letters' case swapped.
+// Whether the disk that holds folder ignores case, tested by looking up an
+// entry of the folder under its name with the letters' case swapped. A
+// project root holds atlas.json, so an entry with a letter exists even when
+// the folder's own name has none, as in 2024.
 function caseInsensitive(folder: string): boolean {
-  const name = basename(folder)
+  let names: string[]
 
-  const swapped = [...name]
+  try {
+    names = readdirSync(folder)
+  } catch {
+    return false
+  }
+
+  const name = names.find((entry) => swapCase(entry) !== entry)
+
+  if (name === undefined) return false
+
+  const identity = fileIdentity(join(folder, name))
+
+  return (
+    identity !== undefined &&
+    fileIdentity(join(folder, swapCase(name))) === identity
+  )
+}
+
+function swapCase(name: string): string {
+  return [...name]
     .map((letter) =>
       letter === letter.toLowerCase()
         ? letter.toUpperCase()
         : letter.toLowerCase(),
     )
     .join('')
-
-  if (swapped === name) return false
-
-  const identity = fileIdentity(folder)
-
-  return (
-    identity !== undefined &&
-    fileIdentity(join(dirname(folder), swapped)) === identity
-  )
 }
 
 // Without git, the walk visits each folder once. It skips folders it cannot
