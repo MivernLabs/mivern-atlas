@@ -5,6 +5,7 @@ import {
   type PathValue,
   stat,
   readBytes,
+  fileIdentity,
 } from '../files/index.ts'
 import { type SkillPin, personalSkillSource } from './state/index.ts'
 import {
@@ -180,4 +181,28 @@ export function checkObsolete(
     matchingMarker(target, pin, home, options) &&
     verifiedCopy(target, pin.sha256, home !== undefined)
   )
+}
+
+// Whether target is the folder a record names, with the files of pin, and an
+// ownership file whose bytes differ from the ones Atlas writes. The record
+// keeps the folder's identity, and Atlas neither updates nor removes the
+// copy until the file is restored.
+export function editedMarker(
+  target: string,
+  pin: CopyPin,
+  identity: string | undefined,
+  home?: PathValue,
+  options: { legacySource?: string; catalogRoot?: string } = {},
+): boolean {
+  return (
+    identity !== undefined &&
+    fileIdentity(target) === identity &&
+    stat(join(target, marker))?.isFile() === true &&
+    verifiedCopy(target, pin.sha256, home !== undefined) &&
+    !matchingMarker(target, pin, home, options)
+  )
+}
+
+export function editedMarkerMessage(target: string): string {
+  return `The ${marker} file of the skill copy at ${portablePath(target)} differs from the file Atlas writes, so Atlas does not update or remove the copy. Restore the file, or delete the copy and run atlas sync to install it again.`
 }
