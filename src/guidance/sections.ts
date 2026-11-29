@@ -110,6 +110,7 @@ export class GuidanceEditError extends AtlasError {
     const problem = `The Atlas section in ${file} was edited.`
 
     super('guidance-edited', problem, {
+      diagnosticMessage: `${problem} Move those edits into ${rulePattern}, then run ${command}. Sync replaces the section once the rules render the same text. To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ${command}.`,
       why: 'Atlas owns the text between its markers and will not overwrite your edits.',
       next: [
         [
@@ -117,7 +118,7 @@ export class GuidanceEditError extends AtlasError {
           mark('path', rulePattern),
           ', then run ',
           mark('command', command),
-          '.',
+          '. Sync replaces the section once the rules render the same text.',
         ],
         [
           'To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ',

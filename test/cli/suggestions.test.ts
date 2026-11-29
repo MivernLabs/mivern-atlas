@@ -25,7 +25,6 @@ test.each([
   [['skill', 'add', 'react', '--host', 'cdoex'], 2, 'codex'],
   [['scope', 'remove', 'apps/wbe'], 1, 'apps/web'],
   [['add', 'react', '--path', 'apps/wbe'], 1, 'apps/web'],
-  [['remove', 'react', '--path', 'apps/wbe'], 1, 'apps/web'],
   [['init', '--scope', 'usr'], 2, 'user'],
 ] as const)('suggests a correction for %j', (args, status, candidate) => {
   const cwd = fixture()

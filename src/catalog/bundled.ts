@@ -29,7 +29,7 @@ const packNames = [...new Set(packs.map(({ name }) => name))]
 export function resolvePack(name: string, version?: string): Pack {
   const candidates = packs.filter((candidate) => candidate.name === name)
 
-  if (!candidates.length) {
+  if (version === undefined && !candidates.length) {
     throw new AtlasError('unknown-pack', `Unknown pack "${name}".`, {
       suggestions: suggest(name, packNames),
       diagnosticMessage: `Unknown pack "${name}". Available: ${packNames.join(', ')}.`,
@@ -39,6 +39,8 @@ export function resolvePack(name: string, version?: string): Pack {
     })
   }
 
+  // A pinned version keeps the build-specific diagnostic even when no version
+  // of the pack is bundled, because the pin names a release this build lacks.
   const pack =
     version === undefined
       ? candidates.sort((a, b) => Bun.semver.order(b.version, a.version))[0]
