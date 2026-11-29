@@ -13,6 +13,7 @@ const nameToHandleAt: Partial<Record<NodeJS.Architecture, number>> = {
   x64: 303,
   arm64: 264,
 }
+
 const atFdcwd = -100
 const maxHandleBytes = 128
 const headerBytes = 8
@@ -31,6 +32,7 @@ let calls: ReturnType<typeof bindLinuxCalls> | undefined
 
 export function linuxFileHandle(path: string): FileHandle {
   const number = nameToHandleAt[process.arch]
+
   if (number === undefined) return { kind: 'unsupported' }
 
   const symbols = (calls ??= bindLinuxCalls())
@@ -58,12 +60,17 @@ export function linuxFileHandle(path: string): FileHandle {
   }
 
   const errno = read.i32(symbols.__errno_location() as Pointer)
-  const { ENOENT, ENOSYS, EOPNOTSUPP, EPERM } = constants.errno
+  const { ENOENT, ENOSYS, EOPNOTSUPP, EPERM, EOVERFLOW } = constants.errno
 
   if (errno === ENOENT) return { kind: 'missing' }
   // Some filesystems lack exportable handles. Container filters can block
   // the syscall and return EPERM or ENOSYS.
-  if (errno === EOPNOTSUPP || errno === EPERM || errno === ENOSYS)
+  if (
+    errno === EOPNOTSUPP ||
+    errno === EPERM ||
+    errno === ENOSYS ||
+    (errno === EOVERFLOW && handle.readUInt32LE(0) === maxHandleBytes)
+  )
     return { kind: 'unsupported' }
 
   throw new Error(

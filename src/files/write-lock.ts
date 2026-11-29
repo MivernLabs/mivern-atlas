@@ -273,6 +273,7 @@ function publishClaim({
 
   const replaced = () => {
     const current = fileIdentity(lock)
+
     if (current === undefined)
       throw Object.assign(new Error('The lock moved.'), { code: 'ENOENT' })
 

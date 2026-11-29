@@ -232,6 +232,7 @@ mock.module('node:fs', () => ({
     if (mode === 'einval-replaced-lock' && claimPath(to)) {
       renameSync(lock, join(state, 'previous-lock'))
       mkdirSync(lock)
+
       writeFileSync(
         join(lock, 'owner.json'),
         JSON.stringify({

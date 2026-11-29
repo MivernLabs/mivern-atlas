@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto'
-import { lstatSync } from 'node:fs'
+import { lstatSync, statfsSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { linuxFileHandle } from './linux-file-handle.ts'
 import { windowsFileId } from './windows-file-id.ts'
+
+const extFilesystem = 0xef53
 
 // What tells one entry from another while it exists, as a hash, or
 // undefined when nothing is at path. Neither form follows a link at path.
 //
 // On macOS and on Linux without file handles it is the device, inode and
-// birth time. Linux adds the handle where available because a replacement
+// birth time. Linux adds the handle on ext filesystems because a replacement
 // can reuse an inode before its birth timestamp changes.
 //
 // On Windows it is the volume and the 128-bit file ID. NTFS gives a new file
@@ -25,15 +28,29 @@ export function fileIdentity(path: string): string | undefined {
   }
 
   const info = lstatSync(path, { throwIfNoEntry: false })
+
   if (!info) return
 
   const identity = `${info.dev}:${info.ino}:${info.birthtimeMs}`
 
   if (process.platform === 'linux') {
-    const handle = linuxFileHandle(path)
-    if (handle.kind === 'missing') return
-    if (handle.kind === 'found')
-      return digest(`linux:${identity}:${handle.value}`)
+    // Some filesystems can change disk state when they encode a handle.
+    // Ext filesystems encode the inode number and its generation.
+    const filesystem = info.isSymbolicLink() ? dirname(path) : path
+
+    try {
+      if (statfsSync(filesystem).type === extFilesystem) {
+        const handle = linuxFileHandle(path)
+
+        if (handle.kind === 'missing') return
+        if (handle.kind === 'found')
+          return digest(`linux:${identity}:${handle.value}`)
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+
+      throw error
+    }
   }
 
   return digest(identity)

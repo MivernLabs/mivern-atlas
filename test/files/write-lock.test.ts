@@ -179,9 +179,11 @@ test('a command leaves a replacement lock held after claim linking fails', async
 
   expect(await output(child)).toBe('Error: held')
   expect(readdirSync(lock)).toEqual(['owner.json'])
+
   expect(JSON.parse(readFileSync(join(lock, 'owner.json'), 'utf8')).pid).toBe(
     child.pid,
   )
+
   expect(readFileSync(join(folder, 'previous-lock', 'owner.json'))).toEqual(
     original,
   )
