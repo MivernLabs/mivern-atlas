@@ -15,8 +15,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
-    runs-on: ${{ matrix.os }}
+        # Keep the existing check names when changing runner providers.
+        include:
+          - os: ubuntu-latest
+            runner: blacksmith-4vcpu-ubuntu-2604
+          - os: macos-15
+            runner: blacksmith-6vcpu-macos-15
+          # The pinned Dev Drive action requires Hyper-V cmdlets.
+          - os: windows-latest
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
     # Windows also runs the skill and file tests on a Dev Drive.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 20 || 10 }}
     steps:

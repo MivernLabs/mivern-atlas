@@ -6,13 +6,33 @@ type ReleaseTarget = {
 }
 
 export const targets = [
-  { os: 'darwin', cpu: 'arm64', runner: 'macos-15' },
+  { os: 'darwin', cpu: 'arm64', runner: 'blacksmith-6vcpu-macos-15' },
   { os: 'darwin', cpu: 'x64', runner: 'macos-15-intel' },
-  { os: 'linux', cpu: 'x64', libc: 'glibc', runner: 'ubuntu-latest' },
-  { os: 'linux', cpu: 'arm64', libc: 'glibc', runner: 'ubuntu-24.04-arm' },
-  { os: 'linux', cpu: 'x64', libc: 'musl', runner: 'ubuntu-latest' },
-  { os: 'linux', cpu: 'arm64', libc: 'musl', runner: 'ubuntu-24.04-arm' },
-  { os: 'windows', cpu: 'x64', runner: 'windows-latest' },
+  {
+    os: 'linux',
+    cpu: 'x64',
+    libc: 'glibc',
+    runner: 'blacksmith-4vcpu-ubuntu-2604',
+  },
+  {
+    os: 'linux',
+    cpu: 'arm64',
+    libc: 'glibc',
+    runner: 'blacksmith-4vcpu-ubuntu-2404-arm',
+  },
+  {
+    os: 'linux',
+    cpu: 'x64',
+    libc: 'musl',
+    runner: 'blacksmith-4vcpu-ubuntu-2604',
+  },
+  {
+    os: 'linux',
+    cpu: 'arm64',
+    libc: 'musl',
+    runner: 'blacksmith-4vcpu-ubuntu-2404-arm',
+  },
+  { os: 'windows', cpu: 'x64', runner: 'blacksmith-4vcpu-windows-2025' },
   { os: 'windows', cpu: 'arm64', runner: 'windows-11-arm' },
 ] as const satisfies readonly ReleaseTarget[]
 
