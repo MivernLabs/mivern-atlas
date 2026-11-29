@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { mark, type OutputLine } from '../output/index.ts'
 import {
   type DestinationPlan,
   portablePath,
@@ -20,7 +21,7 @@ export function planGuidanceWrites(
     folders: string[]
     destinations: DestinationPlan
     writes: FileWrite[]
-    messages: string[]
+    messages: OutputLine[]
     dryRun?: boolean
     legacy: boolean
   },
@@ -63,8 +64,8 @@ export function planGuidanceWrites(
     ) {
       messages.push(
         value === undefined
-          ? `Current: ${route}`
-          : `${dryRun ? 'Would write' : 'Wrote'} ${route}.`,
+          ? ['Current: ', mark('path', route)]
+          : [`${dryRun ? 'Would write' : 'Wrote'} `, mark('path', route), '.'],
       )
     }
   }
@@ -90,6 +91,10 @@ export function planGuidanceWrites(
       bridge: true,
     })
 
-    messages.push(`${dryRun ? 'Would create' : 'Created'} ${file}.`)
+    messages.push([
+      `${dryRun ? 'Would create' : 'Created'} `,
+      mark('path', file),
+      '.',
+    ])
   }
 }

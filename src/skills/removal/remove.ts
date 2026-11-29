@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { rmdirSync, rmSync } from 'node:fs'
+import { mark, toned, type OutputLine } from '../../output/index.ts'
 import {
   type PathValue,
   DestinationPlan,
@@ -21,9 +22,13 @@ import { withManifestLock } from '../install/index.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { type RemovalJournal, journalRemoval } from './copy.ts'
 import { applyRemoval } from './finish.ts'
-import { removalMessage } from './messages.ts'
+import {
+  absentMessages,
+  finishedMessage,
+  keptMessage,
+  removalMessage,
+} from './messages.ts'
 import { type RemoveOptions, type RemovalPlan, planRemoval } from './plan.ts'
-import { type KeptCopy } from './copy-plan.ts'
 import { removalReaders, removalContext } from './candidates.ts'
 
 // Tests use these to interrupt a removal after each step.
@@ -40,7 +45,7 @@ export async function removeSkill(
   name: string,
   options: RemoveOptions,
   hooks: RemovalHooks = {},
-): Promise<string> {
+): Promise<OutputLine[]> {
   const scope = scopeDirectory(root, options.scope, options.home)
   const ledger = new SkillState(scope, options.scope)
   const label = options.scope === 'user' ? 'profile' : 'project'
@@ -76,36 +81,41 @@ export async function removeSkill(
     return recoveries.length === 0 ? undefined : recoveries
   }
 
-  const unknown = `Skill ${name} is not selected in ${options.scope === 'user' ? 'your personal profile' : 'this project'}. Nothing to remove.`
+  const unknown: OutputLine = [
+    'Skill ',
+    mark('skill', name),
+    ` is not selected in ${options.scope === 'user' ? 'your personal profile' : 'this project'}. Nothing to remove.`,
+  ]
 
   if (options.dryRun) {
     const recoveries = recover()
 
-    if (!recoveries) return unknown
+    if (!recoveries) return [unknown]
 
     const messages = recoveries.map((entry) => recoveryMessage(entry, true))
     const plan = planRemoval(root, scope, ledger, name, options)
 
     if (plan.kind !== 'plan')
-      return [...messages, finishedMessage(name, label, plan)].join('\n')
+      return [...messages, finishedMessage(name, label, plan)]
 
     return [
       ...messages,
-      ...plan.copies.map(
-        ({ destination }) =>
-          `Would remove skill copy at ${portablePath(destination)}.`,
-      ),
+      ...plan.copies.map(({ destination }) => [
+        'Would remove skill copy at ',
+        mark('path', portablePath(destination)),
+        '.',
+      ]),
       ...plan.kept.map((entry) => keptMessage(entry, true)),
       ...absentMessages(name, plan.absent),
-      plan.summary.replace(/^Removed/, 'Would remove'),
-    ].join('\n')
+      plan.summary,
+    ]
   }
 
   return withManifestLock(scope, options.scope === 'user', () =>
     ledger.withWrite(async () => {
       const recoveries = recover()
 
-      if (!recoveries) return unknown
+      if (!recoveries) return [unknown]
 
       checkInterruptedInstall(name, recoveries)
 
@@ -113,7 +123,7 @@ export async function removeSkill(
       const plan = planRemoval(root, scope, ledger, name, options)
 
       if (plan.kind !== 'plan')
-        return [...recovered, finishedMessage(name, label, plan)].join('\n')
+        return [...recovered, finishedMessage(name, label, plan)]
 
       // A scope set up by an older Atlas may not ignore skill-removals yet.
       planStateIgnore(scope.resolved, options.scope === 'user')?.()
@@ -132,7 +142,7 @@ export async function removeSkill(
       // reads their folders again right before Atlas deletes it.
       const readers = removalReaders(root, scope, ledger, options)
 
-      const removed = journals.map((journal) => {
+      const removed = journals.map<OutputLine>((journal) => {
         const step = applyRemoval(scope, options.scope, journal, {
           readers,
           loading: plan.others,
@@ -140,7 +150,11 @@ export async function removeSkill(
         })
 
         return step.action === 'finish'
-          ? `Removed skill copy at ${portablePath(journal.route.destination)}.`
+          ? toned('success', [
+              'Removed skill copy at ',
+              mark('path', portablePath(journal.route.destination)),
+              '.',
+            ])
           : removalMessage(journal, step, false)
       })
 
@@ -150,35 +164,9 @@ export async function removeSkill(
         ...plan.kept.map((entry) => keptMessage(entry, false)),
         ...absentMessages(name, plan.absent),
         plan.summary,
-      ].join('\n')
+      ]
     }),
   )
-}
-
-// What a removal reports when nothing is left to remove, as when sync
-// already finished an interrupted removal before this rerun.
-function finishedMessage(
-  name: string,
-  label: string,
-  plan: Exclude<ReturnType<typeof planRemoval>, RemovalPlan>,
-): string {
-  if (plan.kind === 'absent')
-    return `Skill ${name} has no selection or lock entry in this ${label}, so its removal is complete.`
-
-  const stays =
-    plan.hosts.length > 0
-      ? ` It stays selected for ${plan.hosts.join(', ')}.`
-      : ''
-
-  return `Skill ${name} is not selected for ${plan.absent.join(', ')}, so its removal for ${plan.absent.length > 1 ? 'them' : 'it'} is complete.${stays}`
-}
-
-function absentMessages(name: string, absent: string[]): string[] {
-  return absent.length === 0
-    ? []
-    : [
-        `Skill ${name} is not selected for ${absent.join(', ')}, so its removal for ${absent.length > 1 ? 'them' : 'it'} is complete.`,
-      ]
 }
 
 // skill add marks an adopted copy before it saves the selection. Sync cannot
@@ -199,21 +187,6 @@ function checkInterruptedInstall(name: string, recoveries: Recovery[]): void {
   throw new Error(
     `Skill "${name}" has an interrupted install. Run atlas sync in the same scope, then rerun the command.`,
   )
-}
-
-function keptMessage(
-  { copy, reason, unmark, editedMarker, advice }: KeptCopy,
-  dryRun: boolean,
-) {
-  const kept = `${dryRun ? 'Would keep' : 'Kept'} skill copy at ${portablePath(copy.destination)} because ${reason}.`
-
-  const ownership = unmark
-    ? ` ${dryRun ? 'Would remove' : 'Removed'} the ${marker} file that Atlas added to it.`
-    : editedMarker
-      ? ` ${dryRun ? 'Would leave' : 'Left'} its ${marker} file because it differs from the file Atlas writes.`
-      : ''
-
-  return `${kept}${ownership}${advice ?? ''}`
 }
 
 // Removes the ownership file of each kept copy whose file still holds the

@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
+import { toned, type OutputLine } from '../output/index.ts'
 import { stat, createFile } from '../files/index.ts'
 import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
 import { personalRules, projectRules } from '../guidance/index.ts'
@@ -13,9 +14,13 @@ import { claudeFiles, hostDestination } from './host-targets.ts'
 import { writePlan } from './write-plan.ts'
 import { checkProjectFiles } from './doctor/index.ts'
 
+const initialized: OutputLine = toned('success', 'Atlas is initialized.')
+
 export type Scaffold = { name: string; path: string; value: string }
 
-export async function initProject(context: ProjectContext): Promise<string> {
+export async function initProject(
+  context: ProjectContext,
+): Promise<OutputLine[]> {
   const prepare = async () => {
     const location = manifestLocation(context)
     const hasManifest = stat(location.path) !== undefined
@@ -87,7 +92,7 @@ export async function initProject(context: ProjectContext): Promise<string> {
     if (!scaffold && !bridge) {
       plan.apply(context.beforeGuidanceRename)
 
-      return ['Atlas is initialized.', ...plan.messages].join('\n')
+      return [initialized, ...plan.messages]
     }
 
     const firstWrite = plan.writes[0]
@@ -127,7 +132,7 @@ export async function initProject(context: ProjectContext): Promise<string> {
 
       replanned.apply()
 
-      return ['Atlas is initialized.', ...replanned.messages].join('\n')
+      return [initialized, ...replanned.messages]
     } catch (error) {
       throw new Error(
         `Could not finish initialization. Rerun atlas init. ${errorMessage(error)}`,

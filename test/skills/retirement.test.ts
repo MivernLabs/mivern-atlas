@@ -10,7 +10,8 @@ import {
   readdirSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { installSkill } from '../../src/skills/index.ts'
+import { renderLines } from '../../src/output/index.ts'
+import { installSkillLines } from '../../src/skills/index.ts'
 import {
   homesSupport,
   linkDeleteCommand,
@@ -181,10 +182,10 @@ homeTest(
     symlinkSync(former, linked)
     const old = { scope: 'user' as const, hosts: ['opencode' as const], home }
     const widened = { ...old, hosts: ['claude' as const] }
-    await installSkill(cwd, './review-check', old)
+    await installSkillLines(cwd, './review-check', old)
 
     await expect(
-      installSkill(cwd, './review-check', widened, () => {
+      installSkillLines(cwd, './review-check', widened, () => {
         rmSync(linked)
         symlinkSync(next, linked)
       }),
@@ -198,9 +199,9 @@ homeTest(
     rmSync(linked)
     symlinkSync(former, linked)
 
-    expect(await installSkill(cwd, './review-check', widened)).toContain(
-      'Recovered recorded skill publication',
-    )
+    expect(
+      renderLines(await installSkillLines(cwd, './review-check', widened)),
+    ).toContain('Recovered recorded skill publication')
 
     expect(existsSync(obsolete)).toBe(false)
 

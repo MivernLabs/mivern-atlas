@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { mark, type OutputLine } from '../output/index.ts'
 import { type Diagnostic } from '../project/index.ts'
 import { type PathValue, stat } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
@@ -32,7 +33,7 @@ export function routeDiagnostics(options: {
   if (changed !== undefined)
     return [{ ok: true, level: 'warn', file: label, message: changed }]
 
-  const fail = (message: string): Diagnostic[] => [
+  const fail = (message: OutputLine): Diagnostic[] => [
     { ok: false, level: 'fail', file: label, message },
   ]
 
@@ -40,9 +41,13 @@ export function routeDiagnostics(options: {
     checkSkillRoute(root, scope, route)
 
     if (!stat(join(route.destination, 'SKILL.md'))?.isFile())
-      return fail(
-        `Skill "${name}" is missing from its recorded install path. Run atlas sync.`,
-      )
+      return fail([
+        'Skill "',
+        mark('skill', name),
+        '" is missing from its recorded install path. Run ',
+        mark('command', 'atlas sync'),
+        '.',
+      ])
 
     if (installed && hasLocalEdits(route.destination, scope === 'user'))
       return fail(localEditsMessage(route.destination))

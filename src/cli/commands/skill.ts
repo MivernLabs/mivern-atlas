@@ -1,8 +1,10 @@
+import { renderLines } from '../../output/index.ts'
+import { writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { isHostId } from '../../hosts/index.ts'
 import {
-  installSkill,
+  installSkillLines,
   removeSkill,
   isLocalRequest,
 } from '../../skills/index.ts'
@@ -55,28 +57,28 @@ export async function runSkill({
     : values.host?.filter(isHostId)
 
   if (pack === 'remove') {
-    console.log(
-      await removeSkill(process.cwd(), alias, {
-        scope,
-        // --host all removes every copy, as no --host does.
-        hosts: hosts === 'all' ? undefined : hosts,
-        dryRun: values['dry-run'],
-        home: values.home,
-      }),
-    )
+    const lines = await removeSkill(process.cwd(), alias, {
+      scope,
+      // --host all removes every copy, as no --host does.
+      hosts: hosts === 'all' ? undefined : hosts,
+      dryRun: values['dry-run'],
+      home: values.home,
+    })
+
+    writeStdoutLine(renderLines(lines))
 
     return
   }
 
-  console.log(
-    await installSkill(process.cwd(), alias, {
-      scope,
-      hosts,
-      dryRun: values['dry-run'],
-      name: values.name,
-      ref: values.ref,
-      path: values.path,
-      home: values.home,
-    }),
-  )
+  const lines = await installSkillLines(process.cwd(), alias, {
+    scope,
+    hosts,
+    dryRun: values['dry-run'],
+    name: values.name,
+    ref: values.ref,
+    path: values.path,
+    home: values.home,
+  })
+
+  writeStdoutLine(renderLines(lines))
 }

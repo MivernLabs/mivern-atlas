@@ -1,4 +1,10 @@
 import {
+  mark,
+  toned,
+  type OutputLine,
+  type OutputPart,
+} from '../../output/index.ts'
+import {
   portablePath,
   type PathValue,
   UnsafeDestination,
@@ -39,7 +45,7 @@ export type ObsoleteCopy = SkillRoute & {
   pin?: CopyPin
   identity?: string
   // The command that deletes a copy Atlas keeps, as a sentence.
-  advice?: string
+  advice?: OutputPart[]
 }
 
 // The pin of the copy an install record names. A copy of an earlier version
@@ -209,17 +215,35 @@ function physical(path: string) {
   return tryPhysicalPath(path) ?? path
 }
 
-export function obsoleteMessage(copy: ObsoleteCopy, dryRun: boolean): string {
-  const advice = copy.advice ?? ''
+export function obsoleteMessage(
+  copy: ObsoleteCopy,
+  dryRun: boolean,
+): OutputLine {
+  const path = mark('path', portablePath(copy.destination))
+  const advice = copy.advice ?? []
 
   if (copy.skip)
-    return `Left recorded skill copy at ${portablePath(copy.destination)} because ${copy.skip}.${advice}`
+    return toned('warning', [
+      'Left recorded skill copy at ',
+      path,
+      ` because ${copy.skip}.`,
+      ...advice,
+    ])
   if (!copy.removable)
-    return `Left obsolete skill copy at ${portablePath(copy.destination)} because it has local edits or its ownership could not be verified.${advice}`
+    return toned('warning', [
+      'Left obsolete skill copy at ',
+      path,
+      ' because it has local edits or its ownership could not be verified.',
+      ...advice,
+    ])
 
-  return dryRun
-    ? `Would remove obsolete skill copy at ${portablePath(copy.destination)}.`
-    : `Removed obsolete skill copy at ${portablePath(copy.destination)}.`
+  return toned('success', [
+    dryRun
+      ? 'Would remove obsolete skill copy at '
+      : 'Removed obsolete skill copy at ',
+    path,
+    '.',
+  ])
 }
 
 // Retires the copies a plan no longer uses. Each removable copy gets a
@@ -234,7 +258,7 @@ export function removeObsolete(
     'items' | 'obsolete' | 'legacySource' | 'catalogRoot' | 'sources'
   >,
   afterRemove?: (file: string) => void,
-): string[] {
+): OutputLine[] {
   for (const item of plan.items) checkSkillRoute(root, scope, item)
 
   const home = scope === 'user' ? root : undefined
@@ -286,7 +310,12 @@ export function removeObsolete(
     if (step.action !== 'keep') return [obsoleteMessage(copy, false)]
 
     return [
-      `Left obsolete skill copy at ${portablePath(copy.destination)} because ${step.reason}.${step.advice ?? ''}`,
+      toned('warning', [
+        'Left obsolete skill copy at ',
+        mark('path', portablePath(copy.destination)),
+        ` because ${step.reason}.`,
+        ...(step.advice ?? []),
+      ]),
     ]
   })
 

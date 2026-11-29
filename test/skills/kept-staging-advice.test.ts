@@ -349,7 +349,7 @@ test('sync drops an install journal without a staging identity behind a linked h
 
   interrupt(
     cwd,
-    'installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStaging: () => process.exit(75) })',
+    'installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStaging: () => process.exit(75) })',
   )
 
   const base = join(cwd, '.agents/skills')

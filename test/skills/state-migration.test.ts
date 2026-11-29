@@ -9,7 +9,8 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { installSkill } from '../../src/skills/index.ts'
+import { renderLines } from '../../src/output/index.ts'
+import { installSkillLines } from '../../src/skills/index.ts'
 import {
   folderDeleteCommand,
   homesSupport,
@@ -149,7 +150,7 @@ test.each([false, true])(
 
     if (interrupted) {
       await expect(
-        installSkill(cwd, './review-check', options, undefined, {
+        installSkillLines(cwd, './review-check', options, undefined, {
           afterAdopt() {
             throw new Error('Interrupted after writing the adoption marker')
           },
@@ -160,17 +161,17 @@ test.each([false, true])(
       expect(existsSync(join(cwd, 'atlas.skills.lock.json'))).toBe(false)
       expect(run(cwd, 'sync').code).toBe(0)
     } else {
-      expect(await installSkill(cwd, './review-check', options)).toContain(
-        'adopt:',
-      )
+      expect(
+        renderLines(await installSkillLines(cwd, './review-check', options)),
+      ).toContain('adopt:')
     }
 
     const updated = instructions + '\nUpdated after adoption.\n'
     writeFileSync(join(source, 'SKILL.md'), updated)
 
-    expect(await installSkill(cwd, './review-check', options)).toContain(
-      'update:',
-    )
+    expect(
+      renderLines(await installSkillLines(cwd, './review-check', options)),
+    ).toContain('update:')
 
     expect(readdirSync(join(cwd, '.atlas/skill-transactions'))).toEqual([])
     selectProjectHosts(cwd, ['codex'])

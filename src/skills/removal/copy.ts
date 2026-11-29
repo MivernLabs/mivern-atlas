@@ -1,6 +1,7 @@
 import { join, dirname, basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs'
+import { type OutputPart } from '../../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -209,7 +210,7 @@ export function unprovenStaging(
 
 // The advice for such a folder that Atlas leaves without a command, or
 // undefined when it gives the usual advice.
-export function unprovenStagingAdvice(path: string): string | undefined {
+export function unprovenStagingAdvice(path: string): OutputPart[] | undefined {
   const found = unprovenStaging(path)
 
   if (found === 'linked') return linkedStagingAdvice
@@ -224,8 +225,10 @@ export function linkedParent(path: string): boolean {
 
 // The advice for such a staging folder when a folder above it leads
 // through a link.
-export const linkedStagingAdvice =
-  '\nIts path leads through a link, so Atlas gives no command that deletes it.'
+export const linkedStagingAdvice: OutputPart[] = [
+  '\nIts path leads through a link, so Atlas gives no command that deletes it.',
+]
 
-const unreadableStagingAdvice =
-  '\nAtlas cannot read what it holds, so Atlas gives no command that deletes it.'
+const unreadableStagingAdvice: OutputPart[] = [
+  '\nAtlas cannot read what it holds, so Atlas gives no command that deletes it.',
+]

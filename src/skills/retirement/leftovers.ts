@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { readdirSync } from 'node:fs'
+import { mark } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
 import {
   type PathValue,
@@ -104,21 +105,61 @@ export function leftoverCopies(
           ? retirement.retire(entry.name, copy)
           : undefined
 
-      const recorded = `Skill copy "${entry.name}" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it`
+      const named = ['Skill copy "', mark('skill', entry.name), '"']
+
+      const recorded = [
+        ...named,
+        " is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it",
+      ]
+
+      const sync = mark('command', 'atlas sync')
+
+      const unselected = [
+        ...named,
+        ' holds an Atlas ownership file, but the skill is not selected for this folder.',
+      ]
 
       const message = pending.has(copy)
-        ? `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Run atlas sync to finish its recorded removal.`
+        ? [...unselected, ' Run ', sync, ' to finish its recorded removal.']
         : retired === 'failed'
-          ? `${recorded}. atlas sync handles it once the failure above is fixed.`
+          ? [
+              ...recorded,
+              '. ',
+              sync,
+              ' handles it once the failure above is fixed.',
+            ]
           : retired?.blocked
-            ? `${recorded}, but atlas sync stops before it moves or removes it. ${retired.blocked} Then run atlas sync.`
+            ? [
+                ...recorded,
+                ', but ',
+                sync,
+                ` stops before it moves or removes it. ${retired.blocked} Then run `,
+                sync,
+                '.',
+              ]
             : retired?.copy.removable
-              ? `${recorded}, and atlas sync moves or removes it.`
+              ? [...recorded, ', and ', sync, ' moves or removes it.']
               : retired?.copy.skip === unpinnedSourceReason
-                ? `${recorded}. This copy may hold the source folder of another selected skill that the lock does not pin. atlas sync decides what to do with the copy once it loads that skill.${retired.copy.advice ?? ''}`
+                ? [
+                    ...recorded,
+                    '. This copy may hold the source folder of another selected skill that the lock does not pin. ',
+                    sync,
+                    ' decides what to do with the copy once it loads that skill.',
+                    ...(retired.copy.advice ?? []),
+                  ]
                 : retired
-                  ? `${recorded}, but atlas sync keeps it because ${keptReason(retired.copy, copy, scope)}.${retired.copy.advice ?? ''}`
-                  : `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.${deleteAdvice(root, scope, copy)}`
+                  ? [
+                      ...recorded,
+                      ', but ',
+                      sync,
+                      ` keeps it because ${keptReason(retired.copy, copy, scope)}.`,
+                      ...(retired.copy.advice ?? []),
+                    ]
+                  : [
+                      ...unselected,
+                      ' Atlas did not delete it because it cannot show that it created it on this machine.',
+                      ...deleteAdvice(root, scope, copy),
+                    ]
 
       diagnostics.push({
         ok: true,

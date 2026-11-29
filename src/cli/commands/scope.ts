@@ -1,3 +1,5 @@
+import { renderLines } from '../../output/index.ts'
+import { writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import {
   type ProjectContext,
@@ -11,7 +13,8 @@ export async function runScope(
 ): Promise<void> {
   const [, pack, alias] = positionals
 
-  console.log(
-    pack === 'list' ? listScopes(project) : await removeScope(project, alias!),
-  )
+  const lines =
+    pack === 'list' ? listScopes(project) : await removeScope(project, alias!)
+
+  writeStdoutLine(renderLines(lines))
 }

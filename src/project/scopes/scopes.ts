@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { mark, toned, type OutputLine } from '../../output/index.ts'
 import {
   type GuidanceTarget,
   renderGuidance,
@@ -74,35 +75,36 @@ export function validateProjectScope(
   if (folder !== undefined) validateScopePath(folder)
 }
 
-export function listScopes(context: ProjectContext): string {
+export function listScopes(context: ProjectContext): OutputLine[] {
   validateProjectScope(context)
   const manifest = readManifest(context, manifestLocation(context))
   const scopes = Object.entries(manifest.scopes ?? {})
 
-  if (scopes.length === 0) return 'No per-path scopes configured.'
+  if (scopes.length === 0) return ['No per-path scopes configured.']
 
-  return scopes
-    .map(([folder, { packs }]) => {
-      const selected = Object.entries(packs).map(
-        ([name, pin]) =>
-          `${name}@${typeof pin === 'string' ? pin : pin.version}`,
-      )
+  const folders = scopes.map(([folder]) => folder)
 
-      const rules = scopeRules(
-        context.root,
-        folder,
-        scopes.map(([path]) => path),
-      ).map(({ file }) => file)
+  return scopes.flatMap<OutputLine>(([folder, { packs }]) => {
+    const selected = Object.entries(packs).map(
+      ([name, pin]) => `${name}@${typeof pin === 'string' ? pin : pin.version}`,
+    )
 
-      return `${folder}\n  Packs: ${selected.join(', ') || 'none'}\n  Rules: ${rules.join(', ') || 'none'}`
-    })
-    .join('\n')
+    const rules = scopeRules(context.root, folder, folders).map(
+      ({ file }) => file,
+    )
+
+    return [
+      [mark('path', folder)],
+      `  Packs: ${selected.join(', ') || 'none'}`,
+      `  Rules: ${rules.join(', ') || 'none'}`,
+    ]
+  })
 }
 
 export function removeScope(
   context: ProjectContext,
   folder: string,
-): Promise<string> {
+): Promise<OutputLine[]> {
   validateProjectScope(context, folder)
 
   return withUpgradeLock(context, async () => {
@@ -131,11 +133,13 @@ export function removeScope(
     plan.apply(context.beforeGuidanceRename)
 
     return [
-      known
-        ? `Removed scope ${folder} and synced guidance.`
-        : `Removed leftover output of scope ${folder} and synced guidance.`,
+      toned('success', [
+        known ? 'Removed scope ' : 'Removed leftover output of scope ',
+        mark('path', folder),
+        ' and synced guidance.',
+      ]),
       ...plan.messages,
-    ].join('\n')
+    ]
   })
 }
 
@@ -146,7 +150,7 @@ export function planScopeRemoval(
   receipts: ScopeReceipts,
   destinations: DestinationPlan,
   writes: FileWrite[],
-  messages: string[],
+  messages: OutputLine[],
 ): void {
   const directory = destination(context, join(context.root, folder))
   hostDestination(context, join(directory, '.claude/CLAUDE.md'))

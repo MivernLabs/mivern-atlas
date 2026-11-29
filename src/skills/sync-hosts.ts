@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { mark, toned, type OutputLine } from '../output/index.ts'
 import { hosts as registry, skillDirs } from '../hosts/index.ts'
 import {
   type SkillHost,
@@ -9,7 +10,7 @@ import {
 export type SyncHosts = {
   hosts: SkillHost[]
   machineHosts?: SkillHost[]
-  skip?: string
+  skip?: OutputLine
 }
 
 // The hosts a personal selection with explicit --host options has copies for
@@ -64,7 +65,11 @@ export function syncHosts(options: {
   if (hosts.length === 0) {
     return {
       hosts,
-      skip: `Skipped ${name}: its hosts (${selection.hosts.join(', ')}) are not active on this machine.`,
+      skip: toned('warning', [
+        'Skipped ',
+        mark('skill', name),
+        `: its hosts (${selection.hosts.join(', ')}) are not active on this machine.`,
+      ]),
     }
   }
 

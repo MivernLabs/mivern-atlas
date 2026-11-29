@@ -1,4 +1,5 @@
 import { dirname } from 'node:path'
+import { mark, toned, type OutputLine } from '../../output/index.ts'
 import { type PathValue } from '../../files/index.ts'
 import { hosts as registry, skillDirs } from '../../hosts/index.ts'
 import {
@@ -135,10 +136,20 @@ export function planRemoval(
       if (Object.hasOwn(map, name)) map[name] = map[name]!.filter(keptRoute)
   }
 
-  const summary =
+  const verb = options.dryRun ? 'Would remove' : 'Removed'
+
+  const summary: OutputLine =
     remaining === undefined
-      ? `Removed skill ${name} from its selection and lock.`
-      : `Removed ${removed!.join(', ')} from skill ${name}. It stays selected for ${remaining.join(', ')}.`
+      ? toned('success', [
+          `${verb} skill `,
+          mark('skill', name),
+          ' from its selection and lock.',
+        ])
+      : toned('success', [
+          `${verb} ${removed!.join(', ')} from skill `,
+          mark('skill', name),
+          `. It stays selected for ${remaining.join(', ')}.`,
+        ])
 
   return {
     kind: 'plan' as const,

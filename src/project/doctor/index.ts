@@ -1,3 +1,3 @@
 export { doctorProject } from './doctor.ts'
 export { checkProjectFiles } from './guidance.ts'
-export type { Diagnostic } from './diagnostic.ts'
+export { diagnosticLine, type Diagnostic } from './diagnostic.ts'

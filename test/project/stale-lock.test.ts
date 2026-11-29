@@ -45,8 +45,8 @@ test('a rerun takes over the write locks of a killed Atlas process', () => {
     [
       process.execPath,
       '-e',
-      `import { installSkill } from ${JSON.stringify(skillsModule)};
-await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, () => process.kill(process.pid, "SIGKILL"));`,
+      `import { installSkillLines } from ${JSON.stringify(skillsModule)};
+await installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, () => process.kill(process.pid, "SIGKILL"));`,
     ],
     { cwd },
   )

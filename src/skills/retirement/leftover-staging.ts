@@ -1,5 +1,6 @@
 import { join, dirname, relative } from 'node:path'
 import { readdirSync } from 'node:fs'
+import { mark } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
 import { type PathValue, leadsThroughLink } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
@@ -110,10 +111,24 @@ export function leftoverStaging(
       file: label(requested),
       message:
         records.journaled.has(recorded) || records.journaled.has(folder)
-          ? 'Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it.'
+          ? [
+              'Skill staging directory belongs to a recorded transaction. Run ',
+              mark('command', 'atlas sync'),
+              ' to recover it.',
+            ]
           : kind !== undefined
-            ? `Skill staging directory belongs to a recorded ${kind} that this machine did not start, as in a copied project or profile. atlas sync drops the record and ${unproven === 'empty' ? 'removes this empty folder.' : `leaves this folder.${advice}`}`
-            : `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.${advice}`,
+            ? [
+                `Skill staging directory belongs to a recorded ${kind} that this machine did not start, as in a copied project or profile. `,
+                mark('command', 'atlas sync'),
+                ' drops the record and ',
+                ...(unproven === 'empty'
+                  ? ['removes this empty folder.']
+                  : ['leaves this folder.', ...advice]),
+              ]
+            : [
+                'Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.',
+                ...advice,
+              ],
     })
   }
 

@@ -160,7 +160,7 @@ test.each([
 
     interrupt(
       cwd,
-      `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterStagedFile: () => process.exit(75) })`,
+      `installSkillLines(process.cwd(), "./review-check", ${options}, undefined, { afterStagedFile: () => process.exit(75) })`,
       home,
     )
 

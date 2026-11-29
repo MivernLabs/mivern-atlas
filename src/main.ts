@@ -1,4 +1,5 @@
 import { version } from '../package.json'
+import { writeStdoutLine, writeStderrLine } from './terminal/index.ts'
 import { readArguments, runCommand, validateArguments } from './cli/index.ts'
 import { createProject } from './project/index.ts'
 
@@ -8,7 +9,7 @@ async function main(): Promise<void> {
   if (!args) return
 
   if (args.values.version) {
-    console.log(version)
+    writeStdoutLine(version)
 
     return
   }
@@ -29,7 +30,7 @@ async function main(): Promise<void> {
 try {
   await main()
 } catch (error) {
-  console.error(
+  writeStderrLine(
     `atlas ${version}: ${error instanceof Error ? error.message : String(error)}`,
   )
 

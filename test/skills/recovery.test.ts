@@ -46,8 +46,8 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
       `
     import { renameSync } from "node:fs";
     import { basename } from "node:path";
-    import { installSkill } from ${JSON.stringify(skillsModule)};
-    await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
+    import { installSkillLines } from ${JSON.stringify(skillsModule)};
+    await installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
       exchange: () => false,
       rename(from, to) {
         renameSync(from, to);
@@ -127,8 +127,8 @@ function interruptUpdate(
       `
     import { renameSync } from "node:fs";
     import { basename } from "node:path";
-    import { installSkill } from ${JSON.stringify(skillsModule)};
-    await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: [${JSON.stringify(host)}] }, undefined, {
+    import { installSkillLines } from ${JSON.stringify(skillsModule)};
+    await installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: [${JSON.stringify(host)}] }, undefined, {
       exchange: () => false,
       rename(from, to) {
         renameSync(from, to);

@@ -1,5 +1,13 @@
+import {
+  mark,
+  toned,
+  type OutputLine,
+  type OutputPart,
+} from '../../output/index.ts'
 import { portablePath } from '../../files/index.ts'
 import { marker } from '../resources.ts'
+import { type KeptCopy } from './copy-plan.ts'
+import { type RemovalPlan, type planRemoval } from './plan.ts'
 import { type RemovalStep } from './step.ts'
 import { type RemovalJournal, emptyFolder } from './copy.ts'
 
@@ -9,60 +17,143 @@ export const copiedReason =
 
 // What recovery and skill remove say about a journaled removal.
 export function removalMessage(
-  { route, staging, advice }: RemovalJournal & { advice?: string },
+  { route, staging, advice }: RemovalJournal & { advice?: OutputPart[] },
   step: RemovalStep,
   dryRun: boolean,
-): string {
-  const copy = portablePath(route.destination)
+): OutputLine {
+  const copy = mark('path', portablePath(route.destination))
 
   if (step.action === 'discard')
     return discardMessage(
-      `the record of an interrupted removal that had not started at ${copy}`,
+      ['the record of an interrupted removal that had not started at ', copy],
       { staging, advice },
       dryRun,
     )
 
   if (step.action === 'disown')
     return discardMessage(
-      `the record of an interrupted removal of skill copy at ${copy} because ${copiedReason}`,
+      [
+        'the record of an interrupted removal of skill copy at ',
+        copy,
+        ` because ${copiedReason}`,
+      ],
       { staging, advice: step.advice },
       dryRun,
     )
 
   if (step.action === 'keep') {
-    const kept = `${dryRun ? 'Would keep' : 'Kept'} skill copy at ${copy} from an interrupted removal because ${step.reason}.`
-
     const unmarked = step.unmark
       ? ` ${dryRun ? 'Would remove' : 'Removed'} the ${marker} file that Atlas added to it.`
       : ''
 
-    return `${kept}${unmarked}${step.advice ?? ''}`
+    return toned('warning', [
+      `${dryRun ? 'Would keep' : 'Kept'} skill copy at `,
+      copy,
+      ` from an interrupted removal because ${step.reason}.${unmarked}`,
+      ...(step.advice ?? []),
+    ])
   }
 
   if (step.action === 'drop')
-    return `${dryRun ? 'Would drop' : 'Dropped'} the record of an interrupted removal of skill copy at ${copy} because its staging folder is gone. ${dryRun ? 'Would leave' : 'Left'} the folder at that path as it is.`
+    return toned('warning', [
+      `${dryRun ? 'Would drop' : 'Dropped'} the record of an interrupted removal of skill copy at `,
+      copy,
+      ` because its staging folder is gone. ${dryRun ? 'Would leave' : 'Left'} the folder at that path as it is.`,
+    ])
 
-  const finished = `${dryRun ? 'Would finish' : 'Finished'} interrupted removal of skill copy at ${copy}.`
-
-  return step.leaves
-    ? `${finished} ${dryRun ? 'Would leave' : 'Left'} what now sits at that path as it is.`
-    : finished
+  return toned(step.leaves ? 'warning' : 'success', [
+    `${dryRun ? 'Would finish' : 'Finished'} interrupted removal of skill copy at `,
+    copy,
+    '.',
+    step.leaves
+      ? ` ${dryRun ? 'Would leave' : 'Left'} what now sits at that path as it is.`
+      : '',
+  ])
 }
 
 // What recovery says when it drops a journal without a staging identity.
 // advice is set when the folder at the staging path holds anything, so
 // Atlas leaves it. An empty folder there is removed.
 export function discardMessage(
-  record: string,
-  { staging, advice }: { staging: string; advice?: string },
+  record: OutputPart[],
+  { staging, advice }: { staging: string; advice?: OutputPart[] },
   dryRun: boolean,
-): string {
-  const discarded = `${dryRun ? 'Would discard' : 'Discarded'} ${record}.`
+): OutputLine {
+  const discarded = [
+    `${dryRun ? 'Would discard' : 'Discarded'} `,
+    ...record,
+    '.',
+  ]
 
   if (advice !== undefined)
-    return `${discarded} ${dryRun ? 'Would leave' : 'Left'} the folder ${portablePath(staging)} because Atlas cannot show that it created it.${advice}`
+    return toned('warning', [
+      ...discarded,
+      ` ${dryRun ? 'Would leave' : 'Left'} the folder `,
+      mark('path', portablePath(staging)),
+      ' because Atlas cannot show that it created it.',
+      ...advice,
+    ])
 
-  return emptyFolder(staging)
-    ? `${discarded} ${dryRun ? 'Would remove' : 'Removed'} its empty staging folder.`
-    : discarded
+  return toned('info', [
+    ...discarded,
+    emptyFolder(staging)
+      ? ` ${dryRun ? 'Would remove' : 'Removed'} its empty staging folder.`
+      : '',
+  ])
+}
+
+// What a removal reports when nothing is left to remove, as when sync
+// already finished an interrupted removal before this rerun.
+export function finishedMessage(
+  name: string,
+  label: string,
+  plan: Exclude<ReturnType<typeof planRemoval>, RemovalPlan>,
+): OutputLine {
+  if (plan.kind === 'absent')
+    return [
+      'Skill ',
+      mark('skill', name),
+      ` has no selection or lock entry in this ${label}, so its removal is complete.`,
+    ]
+
+  const stays =
+    plan.hosts.length > 0
+      ? ` It stays selected for ${plan.hosts.join(', ')}.`
+      : ''
+
+  return [
+    'Skill ',
+    mark('skill', name),
+    ` is not selected for ${plan.absent.join(', ')}, so its removal for ${plan.absent.length > 1 ? 'them' : 'it'} is complete.${stays}`,
+  ]
+}
+
+export function absentMessages(name: string, absent: string[]): OutputLine[] {
+  return absent.length === 0
+    ? []
+    : [
+        [
+          'Skill ',
+          mark('skill', name),
+          ` is not selected for ${absent.join(', ')}, so its removal for ${absent.length > 1 ? 'them' : 'it'} is complete.`,
+        ],
+      ]
+}
+
+export function keptMessage(
+  { copy, reason, unmark, editedMarker, advice }: KeptCopy,
+  dryRun: boolean,
+): OutputLine {
+  const ownership = unmark
+    ? ` ${dryRun ? 'Would remove' : 'Removed'} the ${marker} file that Atlas added to it.`
+    : editedMarker
+      ? ` ${dryRun ? 'Would leave' : 'Left'} its ${marker} file because it differs from the file Atlas writes.`
+      : ''
+
+  return toned('warning', [
+    `${dryRun ? 'Would keep' : 'Kept'} skill copy at `,
+    mark('path', portablePath(copy.destination)),
+    ` because ${reason}.${ownership}`,
+    ...(advice ?? []),
+  ])
 }

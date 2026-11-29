@@ -12,7 +12,8 @@ import {
   rmdirSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { installSkill } from '../../src/skills/index.ts'
+import { renderLines } from '../../src/output/index.ts'
+import { installSkillLines } from '../../src/skills/index.ts'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
@@ -32,7 +33,7 @@ test('skill updates stage inside skills and clean up after successful and failed
     hosts: ['codex' as const],
   }
 
-  await installSkill(cwd, './review-check', installOptions)
+  await installSkillLines(cwd, './review-check', installOptions)
   const updated = instructions + '\nNew instructions.\n'
   writeFileSync(join(source, 'SKILL.md'), updated)
 
@@ -47,7 +48,7 @@ test('skill updates stage inside skills and clean up after successful and failed
   expect(markdownOutsideSkills()).toEqual([])
 
   await expect(
-    installSkill(cwd, './review-check', installOptions, (staged) => {
+    installSkillLines(cwd, './review-check', installOptions, (staged) => {
       expect(relative(base, staged).split(sep).join('/')).toMatch(
         /^\.atlas-staging-review-check\.[^/]+\/staged$/,
       )
@@ -63,9 +64,9 @@ test('skill updates stage inside skills and clean up after successful and failed
   expect(readdirSync(base)).toEqual(['review-check'])
   expect(markdownOutsideSkills()).toEqual([])
 
-  expect(await installSkill(cwd, './review-check', installOptions)).toContain(
-    'update:',
-  )
+  expect(
+    renderLines(await installSkillLines(cwd, './review-check', installOptions)),
+  ).toContain('update:')
 
   expect(readFileSync(installed, 'utf8')).toBe(updated)
   expect(readdirSync(base)).toEqual(['review-check'])
@@ -76,7 +77,7 @@ test('forces two-rename publication and restores the backup when the second rena
   const cwd = fixture()
   const source = localSkill(cwd)
   const options = { scope: 'project' as const, hosts: ['codex' as const] }
-  await installSkill(cwd, './review-check', options)
+  await installSkillLines(cwd, './review-check', options)
   const base = join(cwd, '.agents/skills')
   const installed = join(base, 'review-check/SKILL.md')
   const ledger = join(cwd, 'atlas.skills.lock.json')
@@ -101,7 +102,7 @@ test('forces two-rename publication and restores the backup when the second rena
   }
 
   await expect(
-    installSkill(cwd, './review-check', options, undefined, hooks),
+    installSkillLines(cwd, './review-check', options, undefined, hooks),
   ).rejects.toThrow('Injected second rename failure')
 
   expect(renames.splice(0)).toEqual(['review-check', 'staged', 'previous'])
@@ -111,7 +112,9 @@ test('forces two-rename publication and restores the backup when the second rena
   fail = false
 
   expect(
-    await installSkill(cwd, './review-check', options, undefined, hooks),
+    renderLines(
+      await installSkillLines(cwd, './review-check', options, undefined, hooks),
+    ),
   ).toContain('update:')
 
   expect(renames).toEqual(['review-check', 'staged'])
@@ -133,7 +136,7 @@ homeTest(
     const options = { scope: 'user' as const, hosts: ['claude' as const], home }
 
     await expect(
-      installSkill(cwd, './review-check', options, () => {
+      installSkillLines(cwd, './review-check', options, () => {
         rmSync(linked)
         symlinkSync(next, linked)
       }),
@@ -142,9 +145,9 @@ homeTest(
     expect(readdirSync(former)).toEqual([])
     expect(readdirSync(next)).toEqual([])
 
-    expect(await installSkill(cwd, './review-check', options)).toContain(
-      'install:',
-    )
+    expect(
+      renderLines(await installSkillLines(cwd, './review-check', options)),
+    ).toContain('install:')
 
     expect(readFileSync(join(next, 'review-check/SKILL.md'), 'utf8')).toBe(
       instructions,
@@ -161,7 +164,7 @@ test.skipIf(!nativePlatform)(
     let inode: number | undefined
 
     await expect(
-      installSkill(
+      installSkillLines(
         cwd,
         './review-check',
         { scope: 'project', hosts: ['claude'] },
@@ -190,13 +193,13 @@ test.skipIf(!nativePlatform)(
     const source = localSkill(cwd)
     expect(run(cwd, 'init').code).toBe(0)
     const options = { scope: 'project' as const, hosts: ['claude' as const] }
-    await installSkill(cwd, './review-check', options)
+    await installSkillLines(cwd, './review-check', options)
     writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
     const target = join(cwd, '.claude/skills/review-check')
     let restore = false
 
     await expect(
-      installSkill(cwd, './review-check', options, undefined, {
+      installSkillLines(cwd, './review-check', options, undefined, {
         exchange: () => false,
         beforeNoReplace(destination) {
           if (restore) mkdirSync(destination)

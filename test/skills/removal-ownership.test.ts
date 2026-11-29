@@ -286,7 +286,7 @@ test('skill remove after an interrupted adoption points to skill add', () => {
 
   interrupt(
     cwd,
-    'installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterAdopt: () => process.exit(75) })',
+    'installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterAdopt: () => process.exit(75) })',
   )
 
   for (const args of [[], ['sync']]) {

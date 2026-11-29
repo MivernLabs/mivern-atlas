@@ -1,3 +1,4 @@
+import { type OutputLine } from '../../output/index.ts'
 import { DestinationPlan, stat } from '../../files/index.ts'
 import { detectHosts } from '../../hosts/index.ts'
 import {
@@ -53,7 +54,7 @@ export async function prepareSkillSync(
     ? 'Skipped legacy skill paths outside this home.'
     : ''
 
-  const skipped: { message: string; routes: SkillRoute[] }[] = []
+  const skipped: { message: OutputLine; routes: SkillRoute[] }[] = []
 
   const installs: {
     name: string
@@ -211,21 +212,19 @@ export async function prepareSkillSync(
   }
 
   return {
-    preview(prepared: ReturnType<typeof validate>) {
+    preview(prepared: ReturnType<typeof validate>): OutputLine[] {
       return [
         migrationMessage,
         ...skipped.map(({ message }) => message),
         ...prepared.recoveries.map((entry) => recoveryMessage(entry, true)),
         ...prepared.copies.flatMap(({ plan }) => [
-          plan.summary,
+          ...plan.summary,
           ...plan.obsolete.map((copy) => obsoleteMessage(copy, true)),
         ]),
         ...prepared.retiredPublications.map((copy) =>
           obsoleteMessage(copy, true),
         ),
-      ]
-        .filter(Boolean)
-        .join('\n')
+      ].filter(Boolean)
     },
     withWrite<T>(action: () => Promise<T>) {
       return ledger.withWrite(action)
