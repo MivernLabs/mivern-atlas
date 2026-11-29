@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { cli } from '../support/cli.ts'
 import { renderError } from '../../src/cli/error-output.ts'
 import { AtlasError } from '../../src/errors/index.ts'
 import { mark } from '../../src/output/index.ts'
@@ -28,3 +29,43 @@ test('renders an error with optional details and preserves its plain message', (
   expect(error.message).toContain('Run atlas --help to list commands.')
   expect(error.code).toBe('usage')
 })
+
+test.each([
+  [['doctor', '--jsn'], 'Unknown option --jsn.'],
+  [
+    ['update', '--json'],
+    'atlas update does not take --json.\n  --json works with atlas doctor and atlas hosts.',
+  ],
+  [
+    ['skill', 'remove', 'review', '--path', 'src'],
+    'atlas skill remove does not take --path.',
+  ],
+  [['add', 'react', '--path'], 'Option --path needs a value.'],
+  [['add', 'react', '--path', '--color'], 'Option --path needs a value.'],
+  [['doctor', '--json=false'], 'Option --json takes no value.'],
+  [['-xv'], 'Unknown option -x.'],
+] as const)(
+  'reports usage errors for %j in both color modes',
+  (args, message) => {
+    const plain = runError(args, false)
+    const colored = runError(args, true)
+
+    expect(plain.exitCode).toBe(2)
+    expect(plain.stdout.toString()).toBe('')
+    expect(plain.stderr.toString()).toContain(message)
+    expect(colored.stderr.toString()).toContain('\x1b[31m')
+    expect(Bun.stripANSI(colored.stderr.toString())).toBe(
+      plain.stderr.toString(),
+    )
+  },
+)
+
+function runError(args: readonly string[], color: boolean) {
+  return Bun.spawnSync([process.execPath, cli, ...args], {
+    env: {
+      ...process.env,
+      FORCE_COLOR: color ? '1' : '0',
+      NO_COLOR: color ? '' : '1',
+    },
+  })
+}

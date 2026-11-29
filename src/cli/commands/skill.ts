@@ -19,18 +19,6 @@ export async function runSkill({
   if ((pack !== 'add' && pack !== 'remove') || alias === undefined)
     return usageError('Expected skill add or skill remove.', command)
 
-  if (
-    pack === 'remove' &&
-    (values.name !== undefined ||
-      values.ref !== undefined ||
-      values.path !== undefined)
-  ) {
-    return usageError(
-      'atlas skill remove takes the skill name and accepts --scope, --home, --host and --dry-run.',
-      command,
-    )
-  }
-
   // A local directory or GitHub URL already names one skill folder, so
   // --name has nothing to select.
   const folderSource = isLocalRequest(alias) || alias.startsWith('https://')

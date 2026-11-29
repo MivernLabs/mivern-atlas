@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Name unknown options and show which commands accept misplaced options.
+
 - Show usage errors with a next step on stderr.
 
 - Plain text output changes in this release. Use `--json` in scripts where a command supports it. Doctor keeps its whole report on stdout and counts warnings separately.

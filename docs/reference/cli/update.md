@@ -24,4 +24,6 @@ When pins change, Atlas lists the old and new versions, the size of the version 
 
 Atlas exits with 0 if it updates or all pins are current, 1 if it cannot verify or update the pins and 2 for rejected command syntax or flags.
 
+`--json` works with `atlas doctor` and `atlas hosts`.
+
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for parser errors and output formats.
