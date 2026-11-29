@@ -1,5 +1,5 @@
 import { hostname } from 'node:os'
-import { stat, readBytes } from './writes.ts'
+import { stat, readBytes, NotRegularFile } from './writes.ts'
 import { machineIdentity } from './machine.ts'
 
 // The owner file of a write lock and its claims, and what makes an owner
@@ -33,14 +33,31 @@ export function ownerText(): string {
   return JSON.stringify(owner) + '\n'
 }
 
+// The owner an owner or claim file names, or undefined when the file is
+// missing, is not a regular file or holds no valid owner. Any other read
+// failure throws, also one without an error code, so a file that Atlas
+// cannot read, such as one that Windows reports busy while another command
+// deletes it, never counts as one without an owner.
 export function lockOwner(file: string): LockOwner | undefined {
-  try {
-    const bytes = readBytes(file)
+  let bytes: Buffer | undefined
 
-    return bytes && parseOwner(bytes)
-  } catch {
-    return undefined
+  try {
+    bytes = readBytes(file)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+
+    if (
+      error instanceof NotRegularFile ||
+      code === 'ENOENT' ||
+      code === 'ENOTDIR' ||
+      code === 'EISDIR'
+    )
+      return undefined
+
+    throw error
   }
+
+  return bytes && parseOwner(bytes)
 }
 
 export function parseOwner(bytes: Buffer): LockOwner | undefined {
@@ -121,4 +138,15 @@ export function claims(names: string[]): number[] | undefined {
   }
 
   return numbers.sort((first, second) => first - second)
+}
+
+// The owner a claim file names. A claim that Atlas cannot read cannot show
+// that the lock is stale, so it counts as one without an owner, which keeps
+// the lock held.
+export function readableOwner(file: string): LockOwner | undefined {
+  try {
+    return lockOwner(file)
+  } catch {
+    return undefined
+  }
 }

@@ -37,3 +37,10 @@ export function linkDeleteCommand(path: string): string {
     ? `(Get-Item -LiteralPath ${powerShellQuoted(path)} -Force).Delete()`
     : `rm ${shellQuoted(path)}`
 }
+
+// The command Atlas prints to move a folder back from a staging folder.
+export function folderMoveCommand(from: string, to: string): string {
+  return windows
+    ? `[System.IO.Directory]::Move(${powerShellQuoted(from)}, ${powerShellQuoted(to)})`
+    : `mv ${shellQuoted(from)} ${shellQuoted(to)}`
+}

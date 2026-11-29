@@ -49,6 +49,16 @@ export function physicalPath(path: string): string {
     : join(physicalPath(parent), relative(parent, path))
 }
 
+// Whether a link at path or in a folder above it leads elsewhere. A path
+// Atlas cannot resolve counts as one that does.
+export function leadsThroughLink(path: string): boolean {
+  try {
+    return physicalPath(path) !== path
+  } catch {
+    return true
+  }
+}
+
 export function tryPhysicalPath(path: string): string | undefined {
   try {
     return physicalPath(path)

@@ -17,12 +17,20 @@ export { withoutAccess, deniedError } from './access.ts'
 export { shownPath } from './shown-path.ts'
 export {
   folderDeleteCommand,
+  folderMoveCommand,
   linkDeleteCommand,
   powerShellQuoted,
   powerShellWord,
   shellQuoted,
 } from './delete-commands.ts'
 export { expectKilled } from './killed.ts'
+export {
+  single,
+  paste,
+  pastePowerShell,
+  pasteCommand,
+  powerShellTimeout,
+} from './paste.ts'
 
 export {
   cli as cliSupport,

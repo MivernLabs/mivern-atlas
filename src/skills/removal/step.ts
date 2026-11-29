@@ -1,16 +1,22 @@
 import { join } from 'node:path'
-import { type PathValue, stat, tryPhysicalPath } from '../../files/index.ts'
+import {
+  type PathValue,
+  stat,
+  fileIdentity,
+  tryPhysicalPath,
+} from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
-import { matchesTree } from '../transaction-tree.ts'
-import { checkObsolete, matchingMarker } from '../ownership.ts'
-import { deleteAdvice, heldSource } from '../kept-copy.ts'
+import { matchesTree, snapshot } from '../transaction-tree.ts'
+import { checkObsolete, matchingMarker, verifiedCopy } from '../ownership.ts'
+import { deleteAdvice, heldSource, keptStagingAdvice } from '../kept-copy.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import {
   type RemovalJournal,
   removalChanged,
-  emptyFolder,
   copiedStaging,
+  unprovenStaging,
+  unprovenStagingAdvice,
 } from './copy.ts'
 
 // What recovery does with a journaled removal. A journal without a staging
@@ -62,9 +68,17 @@ export function removalStep(
   if (copiedStaging(entry))
     return {
       action: 'disown',
-      advice: emptyFolder(staging)
-        ? undefined
-        : deleteAdvice(root, scope, staging),
+      advice:
+        unprovenStagingAdvice(staging) ??
+        (unprovenStaging(staging) === 'empty'
+          ? undefined
+          : keptStagingAdvice(root, scope, {
+              staging,
+              destination: route.destination,
+              removal: true,
+              restorable: true,
+              tree: transaction.previous,
+            })),
     }
 
   const present = stat(route.destination) !== undefined
@@ -80,7 +94,17 @@ export function removalStep(
   const user = scope === 'user'
   const home = user ? root : undefined
   const ownership = transaction.ownership!
-  const whole = unchangedTree(place, transaction.previous)
+
+  // A copy that Atlas moved must hold the entries the journal recorded,
+  // because recovery deletes only those. A copy that Atlas has not moved yet
+  // passes the checks of a fresh removal instead: the folder is the recorded
+  // one and its files match the pin. A file that an editor replaced with the
+  // same content is then no change, as for a fresh retirement in the same
+  // sync, and recovery records the copy's entries again before it moves it.
+  const whole = moved
+    ? unchangedTree(place, transaction.previous)
+    : unchangedCopy(place, transaction.previous, ownership.sha256, user)
+
   const physical = (path: string) => tryPhysicalPath(path) ?? path
   const routed = routeHolds(root, scope, route)
 
@@ -169,6 +193,28 @@ function routeHolds(
     checkSkillRoute(root, scope, route)
 
     return true
+  } catch {
+    return false
+  }
+}
+
+// Whether path is still the recorded folder and holds the files of the pin.
+// A link, a hard-linked file or another entry Atlas does not copy, added
+// after the interruption, is a change, as is a folder Atlas cannot read.
+// The snapshot applies the rules that recovery's own snapshot of the copy
+// applies before the move, so a copy that passes here can be recorded.
+function unchangedCopy(
+  path: string,
+  tree: RemovalJournal['transaction']['previous'],
+  sha256: string,
+  user: boolean,
+): boolean {
+  try {
+    return (
+      fileIdentity(path) === tree?.[0]?.identity &&
+      verifiedCopy(path, sha256, user) &&
+      snapshot(path).length > 0
+    )
   } catch {
     return false
   }

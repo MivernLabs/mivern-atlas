@@ -1,4 +1,4 @@
-import { join, dirname } from 'node:path'
+import { join } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { type Diagnostic } from '../../project/index.ts'
 import {
@@ -17,14 +17,12 @@ import {
   installRecords,
 } from '../state/index.ts'
 import {
-  type JournalKind,
-  stagingPrefix,
-  legacyStagingPrefix,
-} from '../transactions.ts'
-import { deleteAdvice, unprovenCopy } from '../kept-copy.ts'
+  deleteAdvice,
+  unprovenCopy,
+  unpinnedSourceReason,
+} from '../kept-copy.ts'
 import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
-import { emptyFolder } from '../removal/index.ts'
 import { hasLocalEdits } from '../ownership.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
@@ -32,60 +30,6 @@ import { type RetirementCheck } from './check.ts'
 // Doctor's report of what interrupted runs and kept copies leave in host
 // skill folders. Atlas deletes neither, so each finding gives the command
 // that deletes it by hand.
-
-// Staging folders in the host skill folders and the folders above them. A
-// staging folder that a journal names waits for that journal's recovery,
-// unless it came with a copied project or profile, which sync drops.
-export function leftoverStaging(
-  root: PathValue,
-  scope: SkillScope,
-  bases: string[],
-  records: {
-    journaled: ReadonlySet<string>
-    copied: ReadonlyMap<string, JournalKind>
-  },
-  label: (file: string) => string,
-): Diagnostic[] {
-  const diagnostics: Diagnostic[] = []
-
-  const locations = [
-    ...bases.map((base) => ({ base, prefix: stagingPrefix })),
-    ...[...new Set(bases.map(dirname))].flatMap((base) => [
-      { base, prefix: legacyStagingPrefix },
-      { base, prefix: stagingPrefix },
-    ]),
-  ]
-
-  const scanned = new Set<string>()
-
-  for (const { base: requested, prefix } of locations) {
-    const base = hostFolder(root, scope, requested)
-    const key = JSON.stringify([base, prefix])
-
-    if (base === undefined || scanned.has(key)) continue
-
-    scanned.add(key)
-
-    for (const entry of readdirSync(base, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue
-
-      const folder = join(base, entry.name)
-
-      diagnostics.push({
-        ok: true,
-        level: 'warn',
-        file: label(join(requested, entry.name)),
-        message: records.journaled.has(folder)
-          ? 'Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it.'
-          : records.copied.has(folder)
-            ? `Skill staging directory belongs to a recorded ${records.copied.get(folder)} that this machine did not start, as in a copied project or profile. atlas sync drops the record and ${emptyFolder(folder) ? 'removes this empty folder.' : `leaves this folder.${deleteAdvice(root, scope, folder)}`}`
-            : `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.${deleteAdvice(root, scope, folder)}`,
-      })
-    }
-  }
-
-  return diagnostics
-}
 
 // Skill copies that still hold an Atlas ownership file in a host folder the
 // skill is no longer selected for. Atlas keeps a copy it cannot show it
@@ -170,9 +114,11 @@ export function leftoverCopies(
             ? `${recorded}, but atlas sync stops before it moves or removes it. ${retired.blocked} Then run atlas sync.`
             : retired?.copy.removable
               ? `${recorded}, and atlas sync moves or removes it.`
-              : retired
-                ? `${recorded}, but atlas sync keeps it because ${keptReason(retired.copy, copy, scope)}.${retired.copy.advice ?? ''}`
-                : `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.${deleteAdvice(root, scope, copy)}`
+              : retired?.copy.skip === unpinnedSourceReason
+                ? `${recorded}. This copy may hold the source folder of another selected skill that the lock does not pin. atlas sync decides what to do with the copy once it loads that skill.${retired.copy.advice ?? ''}`
+                : retired
+                  ? `${recorded}, but atlas sync keeps it because ${keptReason(retired.copy, copy, scope)}.${retired.copy.advice ?? ''}`
+                  : `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.${deleteAdvice(root, scope, copy)}`
 
       diagnostics.push({
         ok: true,
@@ -228,7 +174,7 @@ function recordedCopy(
 
 // The folder Atlas would write for a host skill folder, or undefined when it
 // is missing or unsafe to read.
-function hostFolder(
+export function hostFolder(
   root: PathValue,
   scope: SkillScope,
   requested: string,

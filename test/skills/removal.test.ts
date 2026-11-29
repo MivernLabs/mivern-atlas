@@ -3,6 +3,7 @@ import {
   writeFileSync,
   readdirSync,
   existsSync,
+  linkSync,
   mkdirSync,
   readFileSync,
 } from 'node:fs'
@@ -285,6 +286,32 @@ test('sync keeps the copies of a removal interrupted after the first journal', (
   expect(copies(cwd)).toEqual([])
   expect(json(join(cwd, 'atlas.skills.json'))).toEqual(empty)
   expect(run(cwd, 'doctor').code).toBe(0)
+})
+
+// A hard link added to a project copy after the interruption keeps its
+// content, but Atlas never records or removes a hard-linked file. Recovery
+// keeps the copy, and the preview says what the sync does.
+test('an interrupted removal keeps a copy that gained a hard link before it moved', () => {
+  const cwd = fixture()
+  install(cwd, 'codex')
+  interruptRemoval(cwd, 'afterWrite')
+  const folder = join(cwd, '.agents/skills/review-check')
+  linkSync(join(folder, 'SKILL.md'), join(cwd, 'linked.md'))
+
+  const message = (verb: string) =>
+    `${verb} skill copy at ${shownPath(folder)} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`
+
+  const preview = run(cwd, 'sync', '--dry-run')
+  expect(preview.stderr).toBe('')
+  expect(preview.stdout).toContain(message('Would keep'))
+
+  const sync = run(cwd, 'sync')
+  expect(sync.stderr).toBe('')
+  expect(sync.code).toBe(0)
+  expect(sync.stdout).toContain(message('Kept'))
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
+  expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
+  expect(run(cwd, 'sync').code).toBe(0)
 })
 
 test('a later skill add finishes an interrupted removal of the same name', () => {

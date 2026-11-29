@@ -54,6 +54,7 @@ export type InstallPlan = {
   summary: string
   legacySource?: string
   catalogRoot?: string
+  moved?: ReadonlyMap<string, string>
   // The source folders of the other skills the scope selects or the command
   // loads. Retirement keeps a copy that is or holds one.
   sources?: ReadonlySet<string>
@@ -75,6 +76,9 @@ export function planInstall(options: {
   catalogRoot?: string
   adoptRecorded?: boolean
   sources?: ReadonlySet<string>
+  // The sources of earlier versions of this pack skill whose folder moved.
+  // Only an update reads them. Retirement keeps such a copy.
+  moved?: ReadonlyMap<string, string>
 }): InstallPlan {
   const {
     root,
@@ -88,6 +92,7 @@ export function planInstall(options: {
     destinations,
     legacySource,
     catalogRoot,
+    moved,
   } = options
 
   const user = scope === 'user'
@@ -136,6 +141,7 @@ export function planInstall(options: {
           settled,
           legacySource,
           catalogRoot,
+          moved,
         })
 
     const sameRoute = (copy: SkillRoute) =>
@@ -156,7 +162,9 @@ export function planInstall(options: {
         : undefined
 
     const lockedCopy =
-      receipt?.identity === undefined ? undefined : copyPin(previous!, receipt)
+      receipt?.identity === undefined
+        ? undefined
+        : copyPin(previous!, receipt, moved)
 
     // Sync takes over a verified copy that has no install record of this
     // machine for this folder, as in a fresh clone or a copied profile, at a
@@ -256,6 +264,7 @@ export function planInstall(options: {
     paths,
     legacySource,
     catalogRoot,
+    moved,
     sources: options.sources,
   }
 }

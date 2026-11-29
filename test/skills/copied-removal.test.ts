@@ -4,6 +4,8 @@ import { expect } from 'bun:test'
 import {
   folderDeleteCommand,
   homesSupport,
+  pasteCommand as paste,
+  powerShellTimeout,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
@@ -13,6 +15,7 @@ import {
 // one this machine created, so recovery drops the journal and leaves the
 // copied folder unless it is empty. The next command then runs normally.
 const { test, directory } = homesSupport
+
 const { fixture, homeFixture, localSkill, run, interrupt } = skillsSupport
 
 function success(cwd: string, ...args: string[]) {
@@ -96,11 +99,20 @@ test.each([
     )
 
     if (moved) {
+      // The removal stopped after it deleted a file of the copy it moved
+      // aside, so previous holds only part of it. The advice says so, gives
+      // no command that moves it back, and says how to delete the staging
+      // folder.
+      const copy = join(copied, '.agents/skills/review-check')
+      const remove = folderDeleteCommand(staging)
+
       expect(sync).toContain(
-        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
+        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder may hold part of the skill copy that was at ${shownPath(copy)}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:\n  ${remove}`,
       )
 
       expect(existsSync(staging)).toBe(true)
+      paste(remove, copiedCwd)
+      expect(existsSync(staging)).toBe(false)
     } else {
       expect(sync).toContain('Removed its empty staging folder.')
       expect(existsSync(staging)).toBe(false)
@@ -118,6 +130,7 @@ test.each([
       'Finished interrupted removal',
     )
   },
+  powerShellTimeout,
 )
 
 // An install journal that a copied project or profile carries names a

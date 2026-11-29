@@ -45,20 +45,74 @@ const claimPath = (path: string) =>
 // no-renames also without an atomic no-replace rename.
 const linkless = mode === 'no-renames' || mode === 'claim-folder-removed'
 
-if (mode === 'no-renames')
+// busy-probe also runs without a native no-replace rename, so the rename
+// checks the lock path first.
+if (mode === 'no-renames' || mode === 'busy-probe' || mode === 'busy-source')
   mock.module('../../../src/files/native-rename.ts', () => ({
     bindNativeRenames: () => undefined,
   }))
 
-// A rival command's claim, which no-renames publishes at the moment its own
-// check finds the claim path free.
+// The busy modes run as on Windows, which reports EPERM for an entry that
+// another command is deleting, and busy() takes EPERM as busy on any
+// platform. busy-target in signals names the entry. busy-leftover,
+// busy-lock and busy-probe fail its lstat. busy-old-owner fails its read
+// with EPERM and denied-old-owner with EACCES, without the busy mapping.
+const busyMode = [
+  'busy-leftover',
+  'busy-lock',
+  'busy-probe',
+  'busy-source',
+  'busy-old-owner',
+].includes(mode)
+
+const failedStat = ['busy-leftover', 'busy-lock', 'busy-probe'].includes(mode)
+
+// denied-claim fails the read with EACCES too. busy-source fails every
+// rename of a built folder to the lock path with EPERM, as antivirus
+// software that holds a new folder makes Windows do.
+// uncoded-old-owner fails it with an error that has no code.
+const failedRead =
+  mode === 'busy-old-owner'
+    ? 'EPERM'
+    : mode === 'denied-old-owner' || mode === 'denied-claim'
+      ? 'EACCES'
+      : mode === 'uncoded-old-owner'
+        ? ''
+        : undefined
+
+const busyTarget =
+  (busyMode && mode !== 'busy-source') || failedRead !== undefined
+    ? fs.readFileSync(join(signals, 'busy-target'), 'utf8')
+    : undefined
+
+const refused = (code: string, call: string, path: string) =>
+  Object.assign(
+    new Error(`${code}: operation not permitted, ${call} '${path}'`),
+    {
+      code,
+    },
+  )
+
+if (busyMode) {
+  const moves = await import('../../../src/files/lock-moves.ts')
+
+  mock.module('../../../src/files/lock-moves.ts', () => ({
+    ...moves,
+    busy: (error: unknown) =>
+      ['EPERM', 'EACCES', 'EBUSY'].includes(
+        (error as NodeJS.ErrnoException).code ?? '',
+      ),
+  }))
+}
+
+// A rival command's claim, which no-renames publishes when its own link to
+// the claim path fails for want of hard links. The worker leaves a copy in
+// signals, so the test can compare the claim byte for byte.
 const rival = JSON.stringify({
   pid: process.ppid,
   host: 'rival',
   started: new Date().toISOString(),
 })
-
-let rivalWritten = false
 
 let paused = false
 let owners = 0
@@ -67,6 +121,11 @@ mock.module('node:fs', () => ({
   ...fs,
   // pause-after-read stops right after it first reads the lock's owner.
   readFileSync(path: string, ...rest: unknown[]) {
+    if (failedRead !== undefined && path === busyTarget)
+      throw failedRead === ''
+        ? new Error(`Cannot read ${path}`)
+        : refused(failedRead, 'open', path)
+
     const result = (readFileSync as (...args: unknown[]) => unknown)(
       path,
       ...rest,
@@ -85,6 +144,9 @@ mock.module('node:fs', () => ({
     return result
   },
   renameSync(from: string, to: string) {
+    if (mode === 'busy-source' && to === lock)
+      throw refused('EPERM', 'rename', from)
+
     renameSync(from, to)
 
     if (mode === 'pause-after-read' && from === lock) {
@@ -126,6 +188,11 @@ mock.module('node:fs', () => ({
 
     ;(writeFileSync as (...args: unknown[]) => unknown)(path, ...rest)
   },
+  lstatSync(path: string, ...rest: unknown[]) {
+    if (failedStat && path === busyTarget) throw refused('EPERM', 'lstat', path)
+
+    return (lstatSync as (...args: unknown[]) => unknown)(path, ...rest)
+  },
   readdirSync(path: string, ...rest: unknown[]) {
     // Another command's cleanup removes a claim folder as soon as the claim
     // left it empty.
@@ -139,18 +206,13 @@ mock.module('node:fs', () => ({
 
     return (readdirSync as (...args: unknown[]) => unknown)(path, ...rest)
   },
-  lstatSync(path: string, ...rest: unknown[]) {
-    const result = (lstatSync as (...args: unknown[]) => unknown)(path, ...rest)
-
-    if (mode === 'no-renames' && claimPath(path) && !result && !rivalWritten) {
-      rivalWritten = true
-      writeFileSync(path, rival, { flag: 'wx' })
-    }
-
-    return result
-  },
   // A claim reaches its path through a link.
   linkSync(from: string, to: string) {
+    if (mode === 'no-renames' && claimPath(to)) {
+      writeFileSync(to, rival, { flag: 'wx' })
+      writeFileSync(join(signals, 'rival.json'), rival)
+    }
+
     if (linkless)
       throw Object.assign(new Error('ENOTSUP: hard links'), {
         code: 'ENOTSUP',

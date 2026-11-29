@@ -1,6 +1,7 @@
 import { renameSync } from 'node:fs'
 import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
+import { stat } from './writes.ts'
 
 // Windows refuses to rename or delete a folder while another process has a
 // file in it open. A command that reads the owner file of a lock holds it
@@ -62,4 +63,15 @@ export function warnLeftLockFolder(folder: string, reason: string): void {
   process.stderr.write(
     `Warning: Atlas left the lock folder ${portablePath(folder)}, because ${reason}.\n`,
   )
+}
+
+// Whether a lock sits at path. An entry that Windows reports busy is there.
+export function lockPresent(path: string): boolean {
+  try {
+    return stat(path) !== undefined
+  } catch (error) {
+    if (busy(error)) return true
+
+    throw error
+  }
 }

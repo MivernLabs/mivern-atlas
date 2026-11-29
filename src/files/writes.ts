@@ -29,12 +29,17 @@ export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false })
 }
 
+// An entry that a reader expected to be a regular file.
+export class NotRegularFile extends Error {}
+
 export function readBytes(path: string): Buffer | undefined {
   const entry = stat(path)
 
   if (!entry) return undefined
   if (!entry.isFile())
-    throw new Error(`Expected a regular file at ${portablePath(path)}.`)
+    throw new NotRegularFile(
+      `Expected a regular file at ${portablePath(path)}.`,
+    )
 
   return readFileSync(path)
 }

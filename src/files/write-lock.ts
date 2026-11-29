@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { linkSync, readdirSync, rmSync } from 'node:fs'
 import { stat, readBytes } from './writes.ts'
+import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import {
   DestinationExists,
@@ -11,7 +12,7 @@ import {
 } from './directory-exchange.ts'
 import {
   ownerFile,
-  lockOwner,
+  readableOwner,
   parseOwner,
   stale,
   claims,
@@ -22,7 +23,12 @@ import {
   removeOwned,
   removeLeftovers,
 } from './lock-folders.ts'
-import { moveLockFolder, warnLeftLockFolder } from './lock-moves.ts'
+import {
+  busy,
+  lockPresent,
+  moveLockFolder,
+  warnLeftLockFolder,
+} from './lock-moves.ts'
 
 // Atlas builds a write lock under a temporary name with owner.json inside,
 // then moves it to the lock path with a rename that refuses an existing
@@ -45,6 +51,10 @@ export type HeldLock = { release: () => void }
 export function takeLock(path: string, held: () => Error): HeldLock {
   const folder = dirname(path)
 
+  // The folder this command built when Windows last reported it busy and no
+  // lock stood at the path, as when antivirus software scans a new folder.
+  let busySource: string | undefined
+
   for (let attempt = 0; attempt < attempts; attempt++) {
     const built = buildLock(folder)
     // A rename within a volume keeps the identity on every platform, so the
@@ -58,31 +68,50 @@ export function takeLock(path: string, held: () => Error): HeldLock {
     } catch (error) {
       removeOwned(built)
 
-      if (!(error instanceof DestinationExists)) throw error
-      // The holder released the lock after the rename refused it.
-      if (!stat(path)) continue
+      const refused = error instanceof DestinationExists
+
+      if (!refused && !busy(error)) throw error
+
+      // The holder released the lock after the rename refused it. A busy
+      // error with no lock at the path came from the folder this command
+      // built, so the command tries again with a new one.
+      if (!lockPresent(path)) {
+        busySource = refused ? undefined : built
+        continue
+      }
+
+      // Without a native no-replace rename, the rename first checks the
+      // lock path, and Windows can report that entry busy. A busy entry is
+      // there, so the command treats the rename as refused.
+      busySource = undefined
+
       if (clearStaleLock(path)) continue
 
       throw held()
     }
 
+    // The lock moves aside before Atlas deletes its owner file, so the lock
+    // path never holds a lock without an owner. A folder that replaced the
+    // lock while it moved goes back.
+    const release = () => {
+      if (identity === undefined || fileIdentity(path) !== identity) return
+
+      const aside = join(folder, `${asidePrefix}${randomUUID()}`)
+      const moved = moveLockFolder(path, aside, identity)
+
+      if (moved === 'moved') removeOwned(aside)
+      else if (moved === 'other') restoreLock(aside, path)
+    }
+
     removeLeftovers(folder)
 
-    return {
-      // The lock moves aside before Atlas deletes its owner file, so the
-      // lock path never holds a lock without an owner.
-      // A folder that replaced the lock while it moved goes back.
-      release() {
-        if (identity === undefined || fileIdentity(path) !== identity) return
-
-        const aside = join(folder, `${asidePrefix}${randomUUID()}`)
-        const moved = moveLockFolder(path, aside, identity)
-
-        if (moved === 'moved') removeOwned(aside)
-        else if (moved === 'other') restoreLock(aside, path)
-      },
-    }
+    return { release }
   }
+
+  if (busySource !== undefined)
+    throw new Error(
+      `Windows reports the folder ${portablePath(busySource)} busy, so Atlas cannot take the write lock. A program such as antivirus software may hold it. Wait for it to finish, then run the command again.`,
+    )
 
   throw held()
 }
@@ -126,7 +155,7 @@ function takeover(path: string): { owner: Buffer; newest: number } | undefined {
   if (!numbers) return
 
   for (const number of numbers) {
-    const claim = lockOwner(join(path, `claim-${number}.json`))
+    const claim = readableOwner(join(path, `claim-${number}.json`))
 
     if (!claim || !stale(claim)) return
   }
@@ -137,11 +166,15 @@ function takeover(path: string): { owner: Buffer; newest: number } | undefined {
 // Takes over a stale lock. Returns true when the lock path may be free
 // again, so the caller tries to take it, and false when the lock stays held.
 // A lock that moved away while the command read it counts as free.
+// Windows reports EPERM, EACCES or EBUSY for an entry of the lock that
+// another command is deleting or holds open, so the lock counts as held and
+// a rerun takes it. Atlas never counts such an entry as missing.
 function clearStaleLock(path: string): boolean {
   try {
     return claimStaleLock(path)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true
+    if (busy(error)) return false
 
     throw error
   }

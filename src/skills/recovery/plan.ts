@@ -19,10 +19,15 @@ import {
 } from '../routes.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type Readers } from '../readers.ts'
-import { deleteAdvice } from '../kept-copy.ts'
-import { removalStep, emptyFolder } from '../removal/index.ts'
+import { keptStagingAdvice } from '../kept-copy.ts'
+import {
+  removalStep,
+  copiedStaging,
+  unprovenStaging,
+  unprovenStagingAdvice,
+} from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
-import { type Recovery } from './recovery.ts'
+import { type Recovery, onlyDropped } from './recovery.ts'
 
 export function stageRoute(route: SkillRoute, stage: string): SkillRoute {
   return {
@@ -84,8 +89,16 @@ export function planRecovery(
     // A removal deletes only entries whose identity it recorded, and it
     // moves a copy only after it checks the copy's path again. The user can
     // link the copy's path or its host folder between commands, so recovery
-    // does not stop on such a link before it decides what to do.
-    if (!transaction.removal) {
+    // does not stop on such a link before it decides what to do. An install
+    // journal without a staging identity and no adoption, or one whose
+    // staging folder came with a copy, is only dropped and touches nothing
+    // through its route, so the route checks do not stop it either.
+    const dropped = onlyDropped(
+      transaction,
+      copiedStaging({ transaction, staging }),
+    )
+
+    if (!transaction.removal && !dropped) {
       checkSkillRoute(root, scope, route)
 
       skillDestination(root, scope, stage, [
@@ -102,13 +115,26 @@ export function planRecovery(
     // A journal saved before Atlas recorded its staging folder, or one that
     // came with a copied project or profile, leaves a folder at that path
     // that holds anything, which the user deletes by hand. Recovery removes
-    // an empty one.
-    const advice =
-      (transaction.identity === undefined || found.copied) &&
-      stat(staging) &&
-      !emptyFolder(staging)
-        ? deleteAdvice(root, scope, staging)
-        : undefined
+    // an empty one. A folder above the staging path that leads through a
+    // link may lead to a folder of the user's, and a folder Atlas cannot
+    // list may hold anything, so each gets no command and stays.
+    const unproven =
+      (transaction.identity === undefined || found.copied) && stat(staging)
+
+    const advice = !unproven
+      ? undefined
+      : (unprovenStagingAdvice(staging) ??
+        (unprovenStaging(staging) === 'empty'
+          ? undefined
+          : keptStagingAdvice(root, scope, {
+              staging,
+              destination: route.destination,
+              removal: transaction.removal === true,
+              // A journal without a staging identity never moved a copy
+              // into its staging folder.
+              restorable: transaction.identity !== undefined,
+              tree: transaction.previous,
+            })))
 
     const inspected = { ...found, advice }
 

@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -10,6 +11,7 @@ import { expect } from 'bun:test'
 import {
   folderDeleteCommand,
   homesSupport,
+  linkDeleteCommand,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
@@ -86,6 +88,90 @@ test.each([
   )
 
   expect(existsSync(join(copy, 'notes.md'))).toBe(true)
+})
+
+// A link the user put in place of a copy that sync retires leads to a folder
+// Atlas never checked. Sync drops the record and gives the command that
+// deletes only the link, and doctor says so instead of asking for a rerun.
+test('doctor says what sync does with a retired copy replaced with a link', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  const mine = join(cwd, 'mine')
+  mkdirSync(mine)
+  writeFileSync(join(mine, 'SKILL.md'), `${instructions}Mine.\n`)
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'claude')
+  const copy = join(cwd, '.claude/skills/review-check')
+  rmSync(copy, { recursive: true })
+  symlinkSync(mine, copy, 'dir')
+  selectProjectHosts(cwd, ['codex'])
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.stdout).not.toContain('Rerun')
+
+  expect(doctor.stdout).toContain(
+    `WARN .claude/skills/review-check/SKILL.md: The skill is no longer selected for the recorded copy at ${shownPath(copy)}. atlas sync drops the record and leaves what is at that path because its recorded route changed.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
+  )
+
+  expect(success(cwd, 'sync')).toContain(
+    `Left recorded skill copy at ${shownPath(copy)} because its recorded route changed.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
+  )
+
+  expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toContain('Mine.')
+  expect(run(cwd, 'doctor').stdout).not.toContain(shownPath(copy))
+})
+
+// A selected pack skill without a pin may read from anywhere in its pack
+// folder, and sync learns its source folder only once it loads the skill.
+// So doctor does not promise what sync does with a copy that holds that
+// folder.
+test('doctor leaves the decision to sync for a copy that holds the pack folder of a skill without a pin', () => {
+  const cwd = fixture()
+  const catalog = join(localSkill(cwd), 'catalog')
+  mkdirSync(join(catalog, 'notes/skills/notes-check'), { recursive: true })
+
+  writeFileSync(
+    join(catalog, 'notes/1.0.0.json'),
+    '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"}]}',
+  )
+
+  writeFileSync(
+    join(catalog, 'notes/skills/notes-check/SKILL.md'),
+    instructions.replace('name: review-check', 'name: notes-check'),
+  )
+
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  const lock = join(cwd, 'atlas.skills.lock.json')
+  const older = readFileSync(lock)
+  const copy = join(cwd, '.agents/skills/review-check')
+  const manifest = JSON.parse(readFileSync(join(cwd, 'atlas.json'), 'utf8'))
+
+  writeFileSync(
+    join(cwd, 'atlas.json'),
+    JSON.stringify({
+      ...manifest,
+      sources: { team: './.agents/skills/review-check/catalog' },
+    }),
+  )
+
+  success(cwd, 'skill', 'add', 'team/notes@1.0.0', '--host', 'codex')
+  writeFileSync(lock, older)
+  selectProjectHosts(cwd, ['claude'])
+
+  const doctor = run(cwd, 'doctor').stdout
+
+  expect(doctor).toContain(
+    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. This copy may hold the source folder of another selected skill that the lock does not pin. atlas sync decides what to do with the copy once it loads that skill.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
+  )
+
+  expect(doctor).not.toContain('atlas sync keeps it')
+
+  // Sync cannot load that skill without its pin, so it changes no skill.
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  expect(sync.stderr).toContain('Missing or stale lock for skill "notes-check"')
+  expect(existsSync(join(copy, 'catalog/notes/1.0.0.json'))).toBe(true)
 })
 
 // A copy that still matches its pin goes on the next sync, as doctor says.

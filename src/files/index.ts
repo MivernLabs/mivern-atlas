@@ -4,6 +4,7 @@ export {
   inside,
   physicalPath,
   tryPhysicalPath,
+  leadsThroughLink,
   pathValue,
   tryPathValue,
   contains,
@@ -48,3 +49,4 @@ export {
   staleLock,
   staleLockMessage,
 } from './write-lock.ts'
+export { unreadableLeftovers } from './lock-folders.ts'

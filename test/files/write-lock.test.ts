@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { hostname } from 'node:os'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -11,7 +12,12 @@ import {
 import { fileURLToPath } from 'node:url'
 import { expect } from 'bun:test'
 import { machineIdentity, takeLock } from '../../src/files/index.ts'
-import { expectKilled, homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  expectKilled,
+  folderDeleteCommand,
+  homesSupport,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test, directory } = homesSupport
 const { fixture, run } = skillsSupport
@@ -175,16 +181,236 @@ test('a command without hard links or no-replace renames leaves a stale lock hel
   expect(await output(start('no-renames', lock, signals))).toBe('Error: held')
   expect(readFileSync(join(lock, 'owner.json'))).toEqual(owner)
 
-  expect(readdirSync(lock).filter((name) => name !== 'claim-1.json')).toEqual([
-    'owner.json',
-  ])
+  expect(readdirSync(lock).sort()).toEqual(['claim-1.json', 'owner.json'])
 
-  if (existsSync(join(lock, 'claim-1.json')))
-    expect(
-      JSON.parse(readFileSync(join(lock, 'claim-1.json'), 'utf8')).host,
-    ).toBe('rival')
+  expect(readFileSync(join(lock, 'claim-1.json'))).toEqual(
+    readFileSync(join(signals, 'rival.json')),
+  )
 
   expect(readdirSync(folder).sort()).toEqual(['.write-lock', 'signals'])
+})
+
+// Windows reports EPERM for an entry that another command is deleting. A
+// leftover lock folder with such an entry stays for this run, and the
+// command takes the lock. The next command removes the folder.
+test('a busy entry in a leftover lock folder leaves the folder for the next command', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+
+  const leftover = join(
+    folder,
+    '.atlas-write-lock-00000000-0000-4000-8000-000000000000',
+  )
+
+  staleLock(leftover)
+  writeFileSync(join(signals, 'busy-target'), join(leftover, 'owner.json'))
+
+  const busy = start('busy-leftover', lock, signals)
+  expect(await output(busy)).toBe('acquired')
+  expect(await new Response(busy.stderr).text()).toBe('')
+  expect(existsSync(leftover)).toBe(true)
+
+  expect(await output(start('once', lock, signals))).toBe('acquired')
+  expect(readdirSync(folder).sort()).toEqual(['signals'])
+})
+
+// A busy entry of the lock itself during a takeover means that the lock is
+// held. The command says so, and a rerun takes the stale lock over.
+test('a busy entry of a stale lock reports the lock held', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+  staleLock(lock)
+  writeFileSync(join(signals, 'busy-target'), join(lock, 'owner.json'))
+
+  const busy = start('busy-lock', lock, signals)
+  expect(await output(busy)).toBe('Error: held')
+  expect(await new Response(busy.stderr).text()).toBe('')
+  expect(existsSync(join(lock, 'owner.json'))).toBe(true)
+
+  expect(await output(start('once', lock, signals))).toBe('acquired')
+  expect(readdirSync(folder).sort()).toEqual(['signals'])
+})
+
+// An owner file older than a minute counts as abandoned only when Atlas can
+// read that it has no owner. A read that Windows reports busy leaves the
+// folder for the next command.
+test('a leftover lock folder whose old owner file reads busy stays', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+
+  const leftover = join(
+    folder,
+    '.atlas-write-lock-00000000-0000-4000-8000-000000000000',
+  )
+
+  mkdirSync(leftover)
+  const owner = join(leftover, 'owner.json')
+  writeFileSync(owner, '')
+  const old = new Date(Date.now() - 120_000)
+  utimesSync(owner, old, old)
+  writeFileSync(join(signals, 'busy-target'), owner)
+
+  const busy = start('busy-old-owner', lock, signals)
+  expect(await output(busy)).toBe('acquired')
+  expect(existsSync(owner)).toBe(true)
+
+  expect(await output(start('once', lock, signals))).toBe('acquired')
+  expect(readdirSync(folder).sort()).toEqual(['signals'])
+})
+
+// A permission error on an old owner file leaves the folder too. Atlas
+// cannot read whether a running command holds it, so it never deletes it,
+// and the command goes on.
+test('a leftover lock folder whose old owner file cannot be read stays', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+
+  const leftover = join(
+    folder,
+    '.atlas-write-lock-00000000-0000-4000-8000-000000000000',
+  )
+
+  mkdirSync(leftover)
+  const owner = join(leftover, 'owner.json')
+  writeFileSync(owner, '')
+  const old = new Date(Date.now() - 120_000)
+  utimesSync(owner, old, old)
+  writeFileSync(join(signals, 'busy-target'), owner)
+
+  expect(await output(start('denied-old-owner', lock, signals))).toBe(
+    'acquired',
+  )
+
+  expect(existsSync(owner)).toBe(true)
+  expect(existsSync(lock)).toBe(false)
+})
+
+// A read error without a code is no proof that the file has no owner. Here
+// the owner file names this running test process, so deleting it as
+// abandoned would remove a live owner.
+test('a leftover lock folder whose owner file fails to read without a code stays', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+
+  const leftover = join(
+    folder,
+    '.atlas-write-lock-00000000-0000-4000-8000-000000000000',
+  )
+
+  mkdirSync(leftover)
+  const owner = join(leftover, 'owner.json')
+
+  writeFileSync(
+    owner,
+    JSON.stringify({
+      pid: process.pid,
+      host: hostname(),
+      machine: machineIdentity() ?? null,
+      started: new Date().toISOString(),
+    }),
+  )
+
+  const old = new Date(Date.now() - 120_000)
+  utimesSync(owner, old, old)
+  writeFileSync(join(signals, 'busy-target'), owner)
+
+  expect(await output(start('uncoded-old-owner', lock, signals))).toBe(
+    'acquired',
+  )
+
+  expect(existsSync(owner)).toBe(true)
+})
+
+// On POSIX, an owner file that nobody may read stays with its folder, sync
+// succeeds, and doctor names the folder with the command that deletes it.
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'sync leaves a leftover lock folder with an unreadable owner file and doctor names it',
+  () => {
+    const cwd = fixture()
+    expect(run(cwd, 'init').code).toBe(0)
+
+    const leftover = join(
+      cwd,
+      '.atlas/.atlas-write-lock-00000000-0000-4000-8000-000000000000',
+    )
+
+    mkdirSync(leftover)
+    const owner = join(leftover, 'owner.json')
+    writeFileSync(owner, '')
+    const old = new Date(Date.now() - 120_000)
+    utimesSync(owner, old, old)
+    chmodSync(owner, 0o000)
+
+    try {
+      const sync = run(cwd, 'sync')
+      expect(sync.stderr).toBe('')
+      expect(sync.code).toBe(0)
+      expect(run(cwd, 'sync').code).toBe(0)
+      expect(existsSync(owner)).toBe(true)
+
+      expect(run(cwd, 'doctor').stdout).toContain(
+        `WARN .atlas/.atlas-write-lock-00000000-0000-4000-8000-000000000000: Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.\nTo delete it, run:\n  ${folderDeleteCommand(leftover)}`,
+      )
+    } finally {
+      chmodSync(owner, 0o600)
+    }
+  },
+)
+
+// A claim that Atlas cannot read cannot show that the lock is stale, so the
+// lock stays held.
+test('a stale lock with an unreadable claim stays held', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+  staleLock(lock)
+  const claim = join(lock, 'claim-1.json')
+  writeFileSync(claim, readFileSync(join(lock, 'owner.json')))
+  writeFileSync(join(signals, 'busy-target'), claim)
+
+  expect(await output(start('denied-claim', lock, signals))).toBe('Error: held')
+  expect(existsSync(claim)).toBe(true)
+})
+
+// A folder this command built that Windows keeps busy, with no lock at the
+// path, is not a held lock. The command names the busy folder instead.
+test('a built lock folder that stays busy stops the command with its name', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+  const result = await output(start('busy-source', lock, signals))
+
+  expect(result).toMatch(
+    /^Error: Windows reports the folder .+\.atlas-write-lock-[0-9a-f-]+ busy, so Atlas cannot take the write lock\./,
+  )
+
+  expect(existsSync(lock)).toBe(false)
+})
+
+// Without a native no-replace rename, the rename checks the lock path first.
+// A busy entry there means that the lock is held.
+test('a busy lock path during the rename check reports the lock held', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+  writeFileSync(join(signals, 'busy-target'), lock)
+
+  expect(await output(start('busy-probe', lock, signals))).toBe('Error: held')
+  expect(await output(start('once', lock, signals))).toBe('acquired')
+  expect(readdirSync(folder).sort()).toEqual(['signals'])
 })
 
 const lockLeftovers = (cwd: string) =>

@@ -185,6 +185,40 @@ test('deleteCommand gives rm for a folder that holds a submodule', () => {
   expect(existsSync(path)).toBe(false)
 })
 
+// git rm -r leaves a repository nested inside a tracked folder, and Git
+// lists it in no ls-files output, so Atlas looks for a .git entry in each
+// folder that holds a tracked file. Such a folder takes rm.
+test('deleteCommand gives rm for a tracked folder that holds a nested repository', () => {
+  if (!git || process.platform === 'win32') return
+
+  const { root, search, run, commit } = repository()
+  const path = folder(root, 'skills/review-check')
+  folder(path, 'reference')
+  run('add', '.')
+  commit()
+
+  expect(
+    Bun.spawnSync([git, 'init', '--quiet'], { cwd: join(path, 'reference') })
+      .exitCode,
+  ).toBe(0)
+
+  const result = deleteCommand(path, {
+    root,
+    cwd: root,
+    platform: 'linux',
+    search,
+  })
+
+  expect(result).toEqual({
+    kind: 'folder',
+    command: `rm -r ${shellQuoted(path)}`,
+    note: 'Git then shows its tracked files as deleted, ready to commit.',
+  })
+
+  paste(result, root)
+  expect(existsSync(path)).toBe(false)
+})
+
 // git does not read a file whose index entry is marked assume-unchanged or
 // skip-worktree, and git rm -r skips a skip-worktree entry. So such a folder
 // takes rm, and the note says that Git does not show every deletion.

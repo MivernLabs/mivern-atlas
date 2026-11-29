@@ -14,10 +14,13 @@ import { errorMessage } from '../../errors/index.ts'
 import {
   lineBreakReason,
   portablePath,
+  pathValue,
   stat,
   staleLock,
   staleLockMessage,
+  unreadableLeftovers,
 } from '../../files/index.ts'
+import { deleteAdvice } from '../../skills/index.ts'
 import { type Lockfile, serializeLockfile } from '../../lock/index.ts'
 import {
   type PackGroups,
@@ -63,6 +66,17 @@ export async function doctorProject(
         staleLock(writeLock)
           ? diagnostic('warn', label(context, writeLock), staleLockMessage())
           : diagnostic('fail', label(context, writeLock), lockMessage(context)),
+      )
+
+    // Lock cleanup leaves a leftover lock folder that it cannot read, so a
+    // live owner file is never deleted.
+    for (const leftover of unreadableLeftovers(context.directory))
+      diagnostics.push(
+        diagnostic(
+          'warn',
+          label(context, leftover),
+          `Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.${deleteAdvice(pathValue(context.root), context.scope, leftover)}`,
+        ),
       )
 
     if (context.scope === 'user' && !stat(context.manifest)) {

@@ -18,6 +18,7 @@ import { decodeRoute, selectionRoot, skillRoute } from '../routes.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import { syncHosts } from '../sync-hosts.ts'
 import { planTarget } from '../install/index.ts'
+import { movedPackSources } from '../moved-sources.ts'
 import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
 
 function physical(path: string): string {
@@ -83,6 +84,14 @@ export function retirementCheck(options: {
   ): string | undefined => {
     const selection = state.selections[name]!
 
+    const moved = movedPackSources({
+      root: user ? selectionRoot(root, selection) : root.written,
+      selection,
+      skill: pin,
+      records: installRecords(state, name),
+      home: user ? root : undefined,
+    })
+
     for (const requested of requests(name)) {
       try {
         const { destination } = skillRoute(root, scope, requested)
@@ -94,6 +103,7 @@ export function retirementCheck(options: {
           home: user ? root : undefined,
           legacySource: legacyPins[name]?.source,
           catalogRoot: user ? selectionRoot(root, selection) : undefined,
+          moved,
         })
       } catch (error) {
         return errorMessage(error)
