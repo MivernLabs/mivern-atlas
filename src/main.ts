@@ -1,3 +1,5 @@
+import { AtlasError } from './errors/index.ts'
+import { writeAtlasError } from './cli/error-output.ts'
 import { version } from '../package.json'
 import { writeStdoutLine } from './terminal/index.ts'
 import {
@@ -41,9 +43,11 @@ async function main(): Promise<void> {
 try {
   await main()
 } catch (error) {
-  writeErrorLine(
-    `atlas ${version}: ${error instanceof Error ? error.message : String(error)}`,
-  )
+  if (error instanceof AtlasError) writeAtlasError(error)
+  else
+    writeErrorLine(
+      `atlas ${version}: ${error instanceof Error ? error.message : String(error)}`,
+    )
 
   process.exitCode = 1
 }

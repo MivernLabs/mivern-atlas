@@ -41,6 +41,7 @@ export function commandPages(): Record<string, string> {
       'Run project commands from the project root. Use `atlas --help` to list commands, `atlas <command> --help` for command help and `atlas --version` to print the version. Each command shows its options and examples. The short forms for help and version are `-h` and `-v`. Use the identical `mivern-atlas` command if a different `atlas` is on your PATH.',
       'Use `--no-color` to turn off color or `--color` to force it, including in a pipe. A nonempty `NO_COLOR` takes precedence when both settings apply.',
       'Atlas shows its banner on Unicode-capable terminals even without color. Bare `atlas` shows the art above help. The first `atlas init` that creates `atlas.json` shows the art on stderr. On a terminal, `atlas --version` prints the banner and version line on stdout. In a pipe it prints the bare version.',
+      'Usage errors go to stderr and exit with code 2. Atlas shows what went wrong and how to find help.',
       links.join('\n'),
       `See ${pageLink('exit codes and output', 'reference/exit-codes')} for scripting details.`,
     ].join('\n\n'),

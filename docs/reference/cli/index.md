@@ -11,6 +11,8 @@ Use `--no-color` to turn off color or `--color` to force it, including in a pipe
 
 Atlas shows its banner on Unicode-capable terminals even without color. Bare `atlas` shows the art above help. The first `atlas init` that creates `atlas.json` shows the art on stderr. On a terminal, `atlas --version` prints the banner and version line on stdout. In a pipe it prints the bare version.
 
+Usage errors go to stderr and exit with code 2. Atlas shows what went wrong and how to find help.
+
 - [atlas init](https://docs.mivern.ai/atlas/reference/cli/init). Set up project or personal guidance.
 - [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select a pack and sync guidance.
 - [atlas remove](https://docs.mivern.ai/atlas/reference/cli/remove). Remove a pack selection and sync guidance.
