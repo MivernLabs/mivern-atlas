@@ -22,10 +22,9 @@ const skillText = (version: string) =>
 
 function success(cwd: string, ...args: string[]) {
   const result = run(cwd, ...args)
-  expect(result.stderr).toBe('')
   expect(result.code).toBe(0)
 
-  return result.stdout
+  return result.stdout + result.stderr
 }
 
 // A project that installed council 1.0.0 from skills/council for Claude,

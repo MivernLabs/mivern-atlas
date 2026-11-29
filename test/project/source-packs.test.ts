@@ -8,6 +8,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
+import { terminalSymbols } from '../../src/terminal/index.ts'
 import { cliSupport } from '../support/index.ts'
 
 const { removeFixtures, fixture, run, cli } = cliSupport
@@ -99,7 +100,11 @@ test('resolves symlinked local pack directories and version files while checking
   const next = join(cwd, 'next.md')
   writeFileSync(next, '# Second\n')
   symlinkSync(next, join(content, '2.0.0.md'), 'file')
-  expect(run(cwd, 'update').stdout).toContain('1.0.0 → 2.0.0')
+
+  expect(run(cwd, 'update').stdout).toContain(
+    `1.0.0 ${terminalSymbols().next} 2.0.0`,
+  )
+
   expect(run(cwd, 'sync').code).toBe(0)
   writeFileSync(next, '# Edited\n')
   expect(run(cwd, 'sync').stderr).toContain('team/review@2.0.0 changed')

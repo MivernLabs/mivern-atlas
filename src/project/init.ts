@@ -14,7 +14,7 @@ import { claudeFiles, hostDestination } from './host-targets.ts'
 import { writePlan } from './write-plan.ts'
 import { checkProjectFiles } from './doctor/index.ts'
 
-const initialized: OutputLine = toned('success', 'Atlas is initialized.')
+const initialized: OutputLine = toned('success', 'Initialized Atlas.')
 
 export type Scaffold = { name: string; path: string; value: string }
 

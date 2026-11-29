@@ -78,11 +78,10 @@ homeTest(
     rmSync(join(base, 'skill-installs.json'))
     rmSync(join(base, 'skill-cache'), { recursive: true })
     const result = run(['sync'])
-    expect(result.stderr).toBe('')
     expect(result.code).toBe(0)
-    expect(result.stdout).toContain('no selected host on this machine uses it')
+    expect(result.stderr).toContain('no selected host on this machine uses it')
 
-    expect(result.stdout).toContain(
+    expect(result.stderr).toContain(
       'Skipped legacy skill paths outside this home.',
     )
 

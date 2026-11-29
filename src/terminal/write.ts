@@ -5,8 +5,7 @@ export function writeStdoutLine(text: string): void {
 }
 
 export function writeStderrLine(text: string): void {
-  // Bun's console adds ANSI codes to stderr under FORCE_COLOR.
-  console.error(text)
+  process.stderr.write(text + '\n')
 }
 
 export function writeStderr(text: string): void {

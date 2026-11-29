@@ -36,11 +36,11 @@ export async function reconcileProject(
   validateState(context)
 
   const noProfile = (): OutputLine[] => [
-    [
+    toned('info', [
       'No personal guidance profile. Run ',
       mark('command', 'atlas init --scope user'),
       '.',
-    ],
+    ]),
     ...unsupported(context, targetHosts(context, { schema: 1, packs: {} })),
   ]
 
@@ -106,7 +106,7 @@ export async function reconcileProject(
         ])
       } else {
         status = dryRun
-          ? 'Would sync guidance from pinned packs.'
+          ? toned('info', 'Would sync guidance from pinned packs.')
           : toned('success', 'Synced guidance from pinned packs.')
       }
 
@@ -121,7 +121,7 @@ export async function reconcileProject(
         retiredPack,
       })
 
-      if (!plan.changed) status = 'Guidance is up to date.'
+      if (!plan.changed) status = toned('info', 'Guidance is up to date.')
 
       applyGuidance = () => plan.apply(context.beforeGuidanceRename)
       guidance = [status, ...plan.messages]

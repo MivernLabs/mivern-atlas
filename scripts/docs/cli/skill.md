@@ -15,4 +15,6 @@ atlas skill add react@1.0.0 --host codex --dry-run
 atlas skill remove remote-data-ownership --dry-run
 ```
 
+Atlas prints warnings and any accompanying delete commands for kept copies on stderr.
+
 Atlas exits with 0 on successful installation, removal or preview, also when `remove` finds nothing to remove, 1 for missing GitHub options, no eligible hosts, an ambiguous skill, a copy conflict, an unknown skill resource, an edited copy or another operation error, and 2 for invalid command syntax or unsupported host IDs.

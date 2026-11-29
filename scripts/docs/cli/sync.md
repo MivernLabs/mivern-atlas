@@ -9,4 +9,6 @@ Reconcile generated guidance, locks and installed skills against saved selection
 atlas sync --offline --dry-run
 ```
 
+Atlas prints warnings, including advice for a copy it keeps, on stderr.
+
 Atlas exits with 0 for successful sync or preview, 1 for invalid state or failed reconciliation, and 2 for rejected command syntax or flags. A project with GitHub sources needs a warm cache for this example.

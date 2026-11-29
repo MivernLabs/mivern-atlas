@@ -1,5 +1,4 @@
-import { renderLines } from '../../output/index.ts'
-import { writeStdoutLine } from '../../terminal/index.ts'
+import { writeStatusLines } from '../status.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { type ProjectContext, addPack } from '../../project/index.ts'
@@ -12,5 +11,5 @@ export async function runAdd(
 
   if (pack === undefined) return usageError('Missing pack.', command)
 
-  writeStdoutLine(renderLines(await addPack(project, pack, values.path)))
+  writeStatusLines(await addPack(project, pack, values.path))
 }

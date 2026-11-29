@@ -84,7 +84,10 @@ homeTest(
     for (const args of [['sync', '--dry-run'], ['sync'], ['doctor']]) {
       const result = run(args)
       expect(result.code).toBe(0)
-      expect(result.stdout).toContain(note)
+
+      expect(args[0] === 'doctor' ? result.stdout : result.stderr).toContain(
+        note,
+      )
     }
 
     expect(existsSync(join(home, '.agents'))).toBe(false)
@@ -119,7 +122,6 @@ homeTest.each([[['codex']], [['codex', 'claude']]])(
 
     for (const args of [['sync'], ['sync'], ['doctor']]) {
       const result = run(args)
-      expect(result.stderr).toBe('')
       expect(result.code).toBe(0)
     }
 
@@ -148,7 +150,7 @@ homeTest(
 
     const added = run(['source', 'add', 'outside', join(profile, 'linked')])
     expect(added.code).toBe(0)
-    expect(added.stdout).toContain(note)
+    expect(added.stderr).toContain(note)
     const doctor = run(['doctor', '--json'])
     expect(doctor.code).toBe(0)
 

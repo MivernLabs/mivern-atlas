@@ -1,6 +1,7 @@
 import { rmSync, existsSync, mkdirSync, symlinkSync, linkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
+import { terminalSymbols } from '../../../src/terminal/index.ts'
 import { createProject, syncProject } from '../../../src/project/index.ts'
 import { scopesSupport } from '../../support/index.ts'
 
@@ -188,7 +189,7 @@ test('resolves and updates scoped source packs independently', () => {
   expect(success(cwd, 'doctor')).not.toContain('WARN')
 
   expect(success(cwd, 'update')).toBe(
-    'Updated pack pins:\none: team/review: 1.0.0 → 2.0.0\n',
+    `${terminalSymbols().ok} Updated 1 pack pin and synced guidance.\n  one/team/review  1.0.0 ${terminalSymbols().next} 2.0.0  major  1 changed ${terminalSymbols().info} 0 bytes\n  two/team/review  2.0.0 ${' '.repeat(Bun.stringWidth(terminalSymbols().next) + 8)}current\n`,
   )
 
   expect(read(cwd, 'one/AGENTS.md')).toContain(

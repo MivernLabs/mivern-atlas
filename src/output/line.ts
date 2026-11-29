@@ -1,9 +1,16 @@
 type MarkedPart = {
-  readonly kind: 'pack' | 'path' | 'command' | 'skill'
+  readonly kind:
+    'pack' | 'path' | 'command' | 'skill' | 'hint' | 'major' | 'minor'
   readonly text: string
 }
 
-export type OutputPart = string | MarkedPart
+type SymbolPart = { readonly symbol: 'next' | 'info' }
+
+export type OutputPart = string | MarkedPart | SymbolPart
+
+export function symbol(name: SymbolPart['symbol']): SymbolPart {
+  return { symbol: name }
+}
 
 export type Tone = 'success' | 'warning' | 'error' | 'info'
 

@@ -65,9 +65,8 @@ test('after an upgrade a direct source keeps its name, and add and remove work w
   // so it registers its own generated source next to the old one, and says so.
   const twin = alias('../../links/deeper/x/direct')
   const added = run('add', './direct/plans/2.0.0.json', ...scope)
-  expect(added.stderr).toBe('')
 
-  expect(added.stdout).toContain(
+  expect(added.stderr).toContain(
     `Pack plans is now selected from both local-518e08c8dd1a and ${twin}, which name the same folder. ` +
       `Run atlas remove local-518e08c8dd1a/plans --scope user --home ${shellWord(link.split(sep).join('/'))} to keep only the new source.`,
   )
@@ -77,7 +76,7 @@ test('after an upgrade a direct source keeps its name, and add and remove work w
   ).toEqual(['local-518e08c8dd1a', twin])
 
   // Adding it again reuses the new source and still warns while the old one selects the pack.
-  expect(run('add', './direct/plans/2.0.0.json', ...scope).stdout).toContain(
+  expect(run('add', './direct/plans/2.0.0.json', ...scope).stderr).toContain(
     `Pack plans is now selected from both local-518e08c8dd1a and ${twin}`,
   )
 

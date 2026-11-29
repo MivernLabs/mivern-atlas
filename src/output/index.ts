@@ -1,8 +1,9 @@
 export {
   mark,
+  symbol,
   toned,
   type OutputLine,
   type OutputPart,
   type Tone,
 } from './line.ts'
-export { renderLine, renderLines } from './render.ts'
+export { renderLine, renderLines, renderStatusLine } from './render.ts'

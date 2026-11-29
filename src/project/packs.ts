@@ -1,5 +1,8 @@
+import { basename } from 'node:path'
+import { bundledSkills } from '../catalog/index.ts'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import {
+  isSplitSource,
   locateDirectPack,
   generatedAlias,
   packRequest,
@@ -17,6 +20,7 @@ import { duplicateSource, sourceRoot } from './sources.ts'
 import { selectPinnedPack, resolveSelections } from './selection.ts'
 import { write } from './write-plan.ts'
 import { reconcileProject } from './sync.ts'
+import { type PackUpdate, packUpdateLines } from './pack-update-lines.ts'
 
 export function addPack(
   context: ProjectContext,
@@ -171,7 +175,57 @@ export function addPack(
       ' and synced guidance.',
     ])
 
-    return [status, ...(duplicate ? [duplicate] : []), ...messages]
+    const source = manifest.sources?.[name.split('/')[0] ?? '']
+
+    const skillPaths =
+      selected.lock.source === 'atlas'
+        ? bundledSkills
+            .filter(
+              (skill) =>
+                skill.pack === name && skill.version === selected.pack.version,
+            )
+            .map(({ path }) => path)
+        : isSplitSource(source)
+          ? []
+          : (selected.skillPaths ?? [])
+
+    const flags = scopeFlags(context)
+    const skillHints: OutputLine[] = []
+
+    // Personal sourced skills use the profile catalog when run from the home.
+    const readsSameSource =
+      context.scope === 'project' ||
+      selected.lock.source === 'atlas' ||
+      context.root === context.cwd
+
+    if (flags !== undefined && readsSameSource) {
+      for (const path of skillPaths) {
+        const skill = basename(path)
+
+        const pack =
+          folder === undefined ? name : `${name}@${selected.pack.version}`
+
+        const selector =
+          skillPaths.length > 1 ? ` --name ${shellWord(skill)}` : ''
+
+        skillHints.push([
+          '  ',
+          mark('pack', name),
+          mark('hint', ' includes the '),
+          mark('skill', skill),
+          mark('hint', ' skill. Run '),
+          mark('command', `atlas skill add ${pack}${selector}${flags}`),
+          mark('hint', ' to install it.'),
+        ])
+      }
+    }
+
+    return [
+      status,
+      ...skillHints,
+      ...(duplicate ? [duplicate] : []),
+      ...messages,
+    ]
   })
 }
 
@@ -201,7 +255,8 @@ export function updatePacks(context: ProjectContext): Promise<OutputLine[]> {
       readLock(context),
     )
 
-    const updates: OutputLine[] = []
+    const updates: PackUpdate[] = []
+    let changed = 0
 
     const updatePacks = async (
       packs: Record<string, Selection>,
@@ -216,18 +271,17 @@ export function updatePacks(context: ProjectContext): Promise<OutputLine[]> {
           name,
         )
 
-        if (selected.pack.version !== next.pack.version) {
-          updates.push([
-            ...(folder === undefined ? [] : [mark('path', folder), ': ']),
-            mark('pack', name),
-            `: ${selected.pack.version} → ${next.pack.version}`,
-          ])
-        }
+        const same = selected.pack.version === next.pack.version
 
-        releases.push([
-          name,
-          next.pack.version === selected.pack.version ? selected : next,
-        ])
+        if (!same) changed += 1
+
+        updates.push({
+          before: selected.pack,
+          after: same ? selected.pack : next.pack,
+          folder,
+        })
+
+        releases.push([name, same ? selected : next])
       }
 
       return Object.fromEntries(releases)
@@ -268,18 +322,23 @@ export function updatePacks(context: ProjectContext): Promise<OutputLine[]> {
       ...(scopes === undefined ? {} : { scopes }),
     }
 
-    const { messages } = write(
-      context,
-      location,
-      next,
-      resolved,
-      updates.length > 0,
-    )
+    const { messages } = write(context, location, next, resolved, changed > 0)
 
     const status =
-      updates.length > 0
-        ? [toned('success', 'Updated pack pins:'), ...updates]
-        : ['Selected packs are current in the configured sources.']
+      changed > 0
+        ? [
+            toned(
+              'success',
+              `Updated ${changed} pack ${changed === 1 ? 'pin' : 'pins'} and synced guidance.`,
+            ),
+            ...packUpdateLines(updates),
+          ]
+        : [
+            toned(
+              'info',
+              'Selected packs are current in the configured sources.',
+            ),
+          ]
 
     return [...status, ...messages]
   })

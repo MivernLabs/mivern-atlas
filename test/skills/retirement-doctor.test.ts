@@ -32,10 +32,9 @@ const {
 
 function success(cwd: string, ...args: string[]) {
   const result = run(cwd, ...args)
-  expect(result.stderr).toBe('')
   expect(result.code).toBe(0)
 
-  return result.stdout
+  return result.stdout + result.stderr
 }
 
 test.each([

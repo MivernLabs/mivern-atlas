@@ -53,7 +53,7 @@ test.each([false, true])(
 
     if (edited) {
       expect(readFileSync(old, 'utf8')).toBe('# Local work\n')
-      expect(result.stdout).toContain('because it has local edits')
+      expect(result.stderr).toContain('because it has local edits')
     } else {
       expect(existsSync(old)).toBe(false)
       expect(result.stdout).toContain('Removed obsolete skill copy')
@@ -123,7 +123,7 @@ test('keeps and reports a recorded obsolete copy with an added empty directory',
   expect(preview.stdout).not.toContain('Would remove obsolete')
   const result = run(cwd, ...add, '--host', 'claude')
   expect(result.code).toBe(0)
-  expect(result.stdout).toContain('Left obsolete skill copy')
+  expect(result.stderr).toContain('Left obsolete skill copy')
   expect(existsSync(added)).toBe(true)
 
   expect(
@@ -237,9 +237,9 @@ test('sync reports and drops a linked obsolete route while preserving its target
   selectProjectHosts(cwd, ['codex'])
   const result = run(cwd, 'sync')
   expect(result.code).toBe(0)
-  expect(result.stdout).toContain('because its recorded route changed')
+  expect(result.stderr).toContain('because its recorded route changed')
   expect(readFileSync(join(linked, 'SKILL.md'), 'utf8')).toBe(instructions)
-  expect(run(cwd, 'sync').stdout).not.toContain('its recorded route changed')
+  expect(run(cwd, 'sync').stderr).not.toContain('its recorded route changed')
 })
 
 // A link the user put in place of a copy leads to a folder Atlas never
@@ -263,9 +263,8 @@ test('sync retirement gives the link command for a copy replaced with a link', (
   selectProjectHosts(cwd, ['codex'])
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     `Left recorded skill copy at ${shownPath(copy)} because its recorded route changed.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
   )
 

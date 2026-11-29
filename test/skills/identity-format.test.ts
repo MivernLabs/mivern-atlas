@@ -46,14 +46,14 @@ test.skipIf(process.platform !== 'win32')(
     writeFileSync(path, JSON.stringify(records))
 
     const removed = run(cwd, 'skill', 'remove', 'review-check')
-    expect(removed.stderr).toBe('')
     expect(removed.code).toBe(0)
+    expect(removed.stdout).not.toContain('Kept skill copy')
 
-    expect(removed.stdout).toContain(
+    expect(removed.stderr).toContain(
       `Kept skill copy at ${shownPath(copy)} because it is not the folder this machine recorded.`,
     )
 
-    expect(removed.stdout).toContain(
+    expect(removed.stderr).toContain(
       `To delete it, run:\n  ${folderDeleteCommand(copy)}`,
     )
 

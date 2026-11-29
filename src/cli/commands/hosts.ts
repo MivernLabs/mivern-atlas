@@ -1,4 +1,6 @@
-import { writeStdoutLine, writeStderrLine } from '../../terminal/index.ts'
+import { writeStdoutLine } from '../../terminal/index.ts'
+import { toned } from '../../output/index.ts'
+import { writeStatusLines } from '../status.ts'
 import { type Invocation } from '../arguments.ts'
 import { ignoredHostHomes, listHosts, userHome } from '../../hosts/index.ts'
 import { type ProjectContext, pinnedHosts } from '../../project/index.ts'
@@ -15,9 +17,12 @@ export function runHosts(
   try {
     pinned = pinnedHosts(project)
   } catch (error) {
-    writeStderrLine(
-      `Warning: ${errorMessage(error)} Listing detected hosts instead of the profile's hosts.`,
-    )
+    writeStatusLines([
+      toned(
+        'warning',
+        `${errorMessage(error)} Listing detected hosts instead of the profile's hosts.`,
+      ),
+    ])
   }
 
   const hosts = listHosts(scope, { override: values.home, pinned })
@@ -37,7 +42,7 @@ export function runHosts(
       // The listing above already resolved what it could.
     }
 
-    for (const warning of warnings) writeStderrLine(warning)
+    writeStatusLines(warnings.map((warning) => toned('warning', warning)))
   }
 
   if (values.json) writeStdoutLine(JSON.stringify(hosts, null, 2))

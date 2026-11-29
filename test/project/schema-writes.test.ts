@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { mkdirSync, symlinkSync, rmSync, existsSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
+import { terminalSymbols } from '../../src/terminal/index.ts'
 import { version } from '../../package.json'
 import {
   homesSupport,
@@ -100,7 +101,7 @@ test.skipIf(root)(
 
       // main (27b74bd) prints this line for the same state.
       expect(synced.stderr).toBe(
-        `atlas ${version}: ${deniedError.text}, lstat '${join(home, '.atlas/.gitignore')}'\n`,
+        `${terminalSymbols().fail} atlas ${version}: ${deniedError.text}, lstat '${join(home, '.atlas/.gitignore')}'\n`,
       )
     })
   },

@@ -29,7 +29,7 @@ test('a looping CODEX_HOME stops commands without --home and is skipped with one
   expect(explicit.code).toBe(0)
   mkdirSync(join(home, '.codex'))
 
-  expect(run('sync', '--scope', 'user', '--home', home).stdout).toContain(
+  expect(run('sync', '--scope', 'user', '--home', home).stderr).toContain(
     `Ignored CODEX_HOME ${shownPath(loop)}`,
   )
 })

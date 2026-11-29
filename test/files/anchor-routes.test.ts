@@ -72,7 +72,7 @@ test("routes that leave the home swap only the prefix shared with the home's spe
       home!,
     )
 
-    expect(added.stderr).toBe('')
+    expect(added.code).toBe(0)
 
     expect(JSON.parse(read(join(home!, '.atlas/atlas.json'))).sources).toEqual({
       team: expected,

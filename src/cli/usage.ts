@@ -1,5 +1,6 @@
-import { writeStdoutLine, writeStderrLine } from '../terminal/index.ts'
+import { writeStdoutLine } from '../terminal/index.ts'
 import { version } from '../../package.json'
+import { writeErrorLine } from './status.ts'
 
 const profileOptions = '[--scope <project|user>] [--home <dir>]'
 
@@ -116,7 +117,7 @@ export function printHelp(command?: Command): void {
 }
 
 export function usageError(message: string, command?: Command): undefined {
-  writeStderrLine(
+  writeErrorLine(
     `atlas ${version}: ${message} Run atlas${command ? ` ${command.name}` : ''} --help for usage.`,
   )
 
