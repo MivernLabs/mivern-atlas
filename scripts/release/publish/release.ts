@@ -1,5 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { version } from '../../../package.json'
@@ -15,7 +22,8 @@ import {
 type RegistryStatus = 'matches' | 'missing-version' | 'missing-name'
 
 type RegistryContext = {
-  readonly temporary: string
+  // npm pack writes registry tarballs here, apart from the verified copies.
+  readonly packed: string
   readonly options: readonly string[]
 }
 
@@ -45,19 +53,16 @@ export async function publishRelease(
   if (!isDeepStrictEqual(readdirSync(directory).sort(), [...tarballs].sort()))
     throw new Error('Expected all nine Atlas npm tarballs.')
 
-  await verifyDraftTarballs(directory, tarballs, options.manifest)
-
-  // A local npm login session publishes with any npm version.
-  const needsTrustedPublishingNpm =
-    options.npmjs && options.mode === 'publish' && environment.trustedPublishing
-
-  if (needsTrustedPublishingNpm)
-    requireTrustedPublishingNpm(run(['npm', '--version']).trim())
-
+  // npm publish can wait minutes for 2FA. The script publishes private copies
+  // that it checks after copying, so a tarball replaced in dist/tarballs
+  // during that wait never reaches a registry.
   const temporary = mkdtempSync(join(tmpdir(), 'atlas-publish-'))
 
+  const verified = join(temporary, 'verified')
+  const packed = join(temporary, 'registry')
+
   const registry: RegistryContext = {
-    temporary,
+    packed,
     // The scoped setting wins over --registry, so pass it on every call to override any .npmrc.
     options: [
       `--@mivernlabs:registry=${options.registry}`,
@@ -69,10 +74,28 @@ export async function publishRelease(
   }
 
   try {
+    chmodSync(temporary, 0o700)
+    mkdirSync(verified, { mode: 0o700 })
+    mkdirSync(packed, { mode: 0o700 })
+
+    for (const file of tarballs)
+      copyFileSync(join(directory, file), join(verified, file))
+
+    await verifyDraftTarballs(verified, tarballs, options.manifest)
+
+    // A local npm login session publishes with any npm version.
+    const needsTrustedPublishingNpm =
+      options.npmjs &&
+      options.mode === 'publish' &&
+      environment.trustedPublishing
+
+    if (needsTrustedPublishingNpm)
+      requireTrustedPublishingNpm(run(['npm', '--version']).trim())
+
     const checked = []
 
     for (const { name, file } of packages) {
-      const status = await registryStatus(registry, join(directory, file), name)
+      const status = await registryStatus(registry, join(verified, file), name)
       checked.push({ name, file, status })
     }
 
@@ -113,7 +136,7 @@ export async function publishRelease(
     const access = options.npmjs ? ['--access', 'public'] : []
 
     for (const { file } of selected)
-      publish([join(directory, file), ...registry.options, ...access])
+      publish([join(verified, file), ...registry.options, ...access])
   } finally {
     rmSync(temporary, { recursive: true, force: true })
   }
@@ -158,7 +181,7 @@ async function registryStatus(
   if (registryVersion !== version)
     throw new Error(`Unexpected version response for ${spec}.`)
 
-  const packed = JSON.parse(
+  const packResult = JSON.parse(
     run([
       'npm',
       'pack',
@@ -167,18 +190,18 @@ async function registryStatus(
       '--ignore-scripts',
       ...registry.options,
       '--pack-destination',
-      registry.temporary,
+      registry.packed,
     ]),
   )
 
   // npm 12 keys the result by package name. Earlier versions print an array.
-  const entry = Array.isArray(packed) ? packed[0] : packed?.[name]
+  const entry = Array.isArray(packResult) ? packResult[0] : packResult?.[name]
   const filename: unknown = entry?.filename
 
   if (typeof filename !== 'string' || filename !== basename(tarball))
     throw new Error(`Unexpected tarball name for ${spec}.`)
 
-  const published = join(registry.temporary, filename)
+  const published = join(registry.packed, filename)
 
   if (
     !(await matchesPackageTarball(

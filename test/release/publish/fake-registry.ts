@@ -11,7 +11,10 @@ type PublishBody = {
 
 // Serves the parts of the npm registry API that publish.ts uses: packuments,
 // tarballs and publish requests.
-export function fakeRegistry() {
+export function fakeRegistry(
+  // Runs after the registry stores each published package.
+  onPublish: (name: string) => void = () => {},
+) {
   const packuments = new Map<string, Record<string, Record<string, unknown>>>()
   const tarballs = new Map<string, Uint8Array<ArrayBuffer>>()
   const published: Published[] = []
@@ -42,6 +45,7 @@ export function fakeRegistry() {
         }
 
         published.push({ name: body.name, access: body.access })
+        onPublish(body.name)
 
         return Response.json({ ok: true })
       }
@@ -81,5 +85,22 @@ export function fakeRegistry() {
     })
   }
 
-  return { url, published, requests, add, stop: () => server.stop(true) }
+  // The bytes the registry stored for a published version.
+  function tarballOf(name: string, version: string): Uint8Array | undefined {
+    const dist = packuments.get(name)?.[version]?.dist as
+      { tarball: string } | undefined
+
+    return (
+      dist && tarballs.get(decodeURIComponent(new URL(dist.tarball).pathname))
+    )
+  }
+
+  return {
+    url,
+    published,
+    requests,
+    add,
+    tarballOf,
+    stop: () => server.stop(true),
+  }
 }

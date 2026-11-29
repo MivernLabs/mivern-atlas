@@ -228,3 +228,39 @@ registryTest(
   },
   120_000,
 )
+
+registryTest(
+  'publishes the copies it checked when a tarball changes after the check',
+  async () => {
+    const fixture = draftTarballs()
+    const original = fixture.tarball(launcher)
+
+    const swapped = join(
+      fixture.root,
+      'dist',
+      'tarballs',
+      `mivernlabs-atlas-${version}.tgz`,
+    )
+
+    // The first publish stands in for a long 2FA wait, during which the launcher tarball changes.
+    const registry = fakeRegistry((name) => {
+      if (name === names[0])
+        writePackageTarball(swapped, fixture.packageJson(launcher), [])
+    })
+
+    try {
+      const run = await publish(fixture, registry.url)
+
+      expect(run.stderr).not.toContain('npm error')
+      expect(run.success).toBe(true)
+      expect(registry.published.map(({ name }) => name)).toEqual(names)
+
+      expect(registry.tarballOf(launcher, version)).toEqual(
+        new Uint8Array(original),
+      )
+    } finally {
+      registry.stop()
+    }
+  },
+  120_000,
+)
