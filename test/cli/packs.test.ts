@@ -1,0 +1,198 @@
+import {
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync,
+  symlinkSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, expect, test } from 'bun:test'
+import { cliSupport } from '../support/index.ts'
+
+const { cli, fixture, run, removeFixtures } = cliSupport
+
+afterEach(removeFixtures)
+
+test('lists bundled packs before init and marks only the target selections', () => {
+  const cwd = fixture()
+  const empty = run(cwd, 'packs', '--json')
+  expect(empty.code).toBe(0)
+  expect(empty.stderr).toBe('')
+  expect(readdirSync(cwd)).toEqual([])
+
+  expect(JSON.parse(empty.stdout)).toContainEqual({
+    name: 'core',
+    version: '1.2.0',
+    description: 'engineering defaults in any language.',
+    selected: false,
+  })
+
+  expect(run(cwd, 'init').code).toBe(0)
+  mkdirSync(join(cwd, 'apps'))
+  expect(run(cwd, 'add', 'react', '--path', 'apps').code).toBe(0)
+
+  const root = run(cwd, 'packs')
+  expect(root.code).toBe(0)
+  expect(root.stdout).toContain('core (1.2.0, selected)')
+  expect(root.stdout).toContain('react (1.0.0, not selected)')
+
+  const scoped = run(cwd, 'packs', '--path', 'apps', '--json')
+  expect(scoped.code).toBe(0)
+  const rows = JSON.parse(scoped.stdout)
+
+  expect(
+    rows
+      .filter(({ selected }: { selected: boolean }) => selected)
+      .map(({ name }: { name: string }) => name),
+  ).toEqual(['react'])
+
+  expect(rows.map(({ name }: { name: string }) => name)).toEqual(
+    rows.map(({ name }: { name: string }) => name).sort(),
+  )
+})
+
+test('lists the latest local pack version while preserving the selected pin', () => {
+  const cwd = fixture()
+  const catalog = join(cwd, 'shared-packs')
+  const folder = join(catalog, 'review')
+  mkdirSync(folder, { recursive: true })
+  symlinkSync(catalog, join(cwd, 'catalog'), 'junction')
+  writeFileSync(join(folder, '1.0.0.md'), '# Old review')
+  writeFileSync(join(folder, '2.0.0.md'), '# Review checklist\n\n## Checks')
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'team', 'catalog').code).toBe(0)
+  expect(run(cwd, 'add', 'team/review@1.0.0').code).toBe(0)
+  const path = join(cwd, 'atlas.json')
+  const before = readFileSync(path, 'utf8')
+
+  const result = run(cwd, 'packs', '--json', '--offline')
+  expect(result.code).toBe(0)
+
+  expect(JSON.parse(result.stdout)).toContainEqual({
+    name: 'team/review',
+    version: '2.0.0',
+    description: 'Review checklist',
+    selected: true,
+  })
+
+  expect(result.stderr).toContain('Offline.')
+  expect(readFileSync(path, 'utf8')).toBe(before)
+})
+
+test('lists a pinned GitHub catalog and uses verified cache entries offline', () => {
+  const cwd = fixture()
+  const preload = join(cwd, 'github.ts')
+  const ref = 'a'.repeat(40)
+
+  writeFileSync(
+    preload,
+    `
+    import { createHash } from 'node:crypto'
+    globalThis.fetch = async (input) => {
+      const url = new URL(input)
+      if (process.env.PACKS_OFFLINE === '1') throw new Error('Unexpected network request')
+      if (url.origin !== 'https://api.github.com' || url.searchParams.get('ref') !== '${ref}')
+        throw new Error('Unexpected request ' + url)
+      const base = '/repos/example/handbook/contents/'
+      if (!url.pathname.startsWith(base)) throw new Error('Unexpected request ' + url)
+      const path = url.pathname.slice(base.length)
+      if (path === 'packs') return Response.json([
+        { name: 'review', path: 'packs/review', type: 'dir' },
+        { name: 'notes', path: 'packs/notes', type: 'dir' },
+      ])
+      if (path === 'packs/review') return Response.json([
+        { name: '1.0.0.json', path: 'packs/review/1.0.0.json', type: 'file' },
+        { name: '1.2.0.json', path: 'packs/review/1.2.0.json', type: 'file' },
+      ])
+      if (path === 'packs/notes') return Response.json([])
+      const files = {
+        'packs/review/1.2.0.json': JSON.stringify({
+          schema: 1, name: 'review', version: '1.2.0',
+          resources: [{ kind: 'instructions', path: 'README.md' }],
+        }),
+        'packs/review/README.md': '# Code review',
+      }
+      const bytes = Buffer.from(files[path])
+      const sha = createHash('sha1').update('blob ' + bytes.length + '\\0').update(bytes).digest('hex')
+      return Response.json({ type: 'file', path, size: bytes.length, encoding: 'base64', content: bytes.toString('base64'), sha })
+    }
+  `,
+  )
+
+  expect(run(cwd, 'init').code).toBe(0)
+  const manifest = join(cwd, 'atlas.json')
+  const initial = JSON.parse(readFileSync(manifest, 'utf8'))
+  initial.sources = { team: { repo: 'example/handbook', ref, path: 'packs' } }
+  writeFileSync(manifest, JSON.stringify(initial))
+
+  function github(offline: boolean, ...args: string[]) {
+    return Bun.spawnSync(
+      [process.execPath, '--preload', preload, cli, ...args],
+      {
+        cwd,
+        env: {
+          ...process.env,
+          PACKS_OFFLINE: offline ? '1' : '0',
+          GH_TOKEN: '',
+          GITHUB_TOKEN: '',
+        },
+      },
+    )
+  }
+
+  const command = (...args: string[]) => {
+    const result = github(
+      args.includes('--offline'),
+      'packs',
+      '--json',
+      ...args,
+    )
+
+    expect(result.stderr.toString()).not.toContain('Unexpected')
+    expect(result.exitCode).toBe(0)
+
+    return JSON.parse(result.stdout.toString())
+  }
+
+  const row = {
+    name: 'team/review',
+    version: '1.2.0',
+    description: 'Code review',
+    selected: false,
+  }
+
+  const before = readdirSync(join(cwd, '.atlas'))
+  expect(command()).toContainEqual(row)
+  expect(command('--offline')).not.toContainEqual(row)
+  expect(readdirSync(join(cwd, '.atlas'))).toEqual(before)
+
+  expect(github(false, 'add', 'team/review').exitCode).toBe(0)
+  expect(command('--offline')).toContainEqual({ ...row, selected: true })
+
+  // The online listing checks versions but reads the already cached content.
+  const content = readFileSync(preload, 'utf8').replace(
+    'const files = {',
+    "throw new Error('Unexpected file download')\nconst files = {",
+  )
+
+  writeFileSync(preload, content)
+  expect(command()).toContainEqual({ ...row, selected: true })
+})
+
+test('reports the personal manifest when a configured catalog is missing', () => {
+  const cwd = fixture()
+  const home = fixture()
+  const profile = ['--scope', 'user', '--home', home]
+  expect(run(cwd, 'init', ...profile).code).toBe(0)
+
+  expect(run(cwd, 'source', 'add', 'team', './missing', ...profile).code).toBe(
+    0,
+  )
+
+  const result = run(cwd, 'packs', ...profile)
+  expect(result.code).toBe(1)
+
+  expect(result.stderr).toContain(
+    'Check the source path in ~/.atlas/atlas.json.',
+  )
+})

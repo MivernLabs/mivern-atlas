@@ -56,3 +56,7 @@ export function resolvePack(name: string, version?: string): Pack {
 
   return pack
 }
+
+export function latestBundledPacks(): Pack[] {
+  return packNames.map((name) => resolvePack(name))
+}

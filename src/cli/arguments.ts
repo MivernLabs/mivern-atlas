@@ -136,7 +136,7 @@ export function validateArguments(
 
   if (
     scope === 'user' &&
-    ['add', 'remove', 'update'].includes(command.name) &&
+    ['add', 'remove', 'update', 'packs'].includes(command.name) &&
     values.path !== undefined
   ) {
     return usageError(

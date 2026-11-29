@@ -201,6 +201,28 @@ export const commands = [
     ],
   },
   {
+    name: 'packs',
+    description: 'List available packs and mark selected ones',
+    forms: [
+      {
+        label: 'packs',
+        options: [
+          [
+            '--path <scope>',
+            'Show selections for an existing project directory',
+          ],
+          ['--json', 'Print the catalog as JSON'],
+          ['--offline', 'List GitHub packs from verified cached pins'],
+        ],
+      },
+    ],
+    examples: [
+      'atlas packs',
+      'atlas packs --path apps/web',
+      'atlas packs --offline --json',
+    ],
+  },
+  {
     name: 'hosts',
     description: 'List host detection, instruction paths and skill directories',
     forms: [

@@ -28,6 +28,7 @@ When a command fails, read the error and any next steps on stderr. See the [trou
 - [atlas scope](https://docs.mivern.ai/atlas/reference/cli/scope). List or remove per-path scopes.
 - [atlas source](https://docs.mivern.ai/atlas/reference/cli/source). Register a local or GitHub catalog.
 - [atlas skill](https://docs.mivern.ai/atlas/reference/cli/skill). Install or remove a skill.
+- [atlas packs](https://docs.mivern.ai/atlas/reference/cli/packs). List available packs and mark selected ones.
 - [atlas hosts](https://docs.mivern.ai/atlas/reference/cli/hosts). List host detection, instruction paths and skill directories.
 
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for scripting details.

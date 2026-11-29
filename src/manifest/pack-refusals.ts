@@ -1,11 +1,10 @@
-import { readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { AtlasError, suggest } from '../errors/index.ts'
 import { portablePath } from '../files/index.ts'
 import { GithubRateLimitError } from '../github/index.ts'
 import { mark } from '../output/index.ts'
 import { type SourcePaths, sourceStat } from './sources.ts'
-import { identifier } from './pack-name.ts'
+import { localPackFolders } from './pack-files.ts'
 
 // The refusals of selectPack for a source or pack it cannot find, with the
 // suggestions that go with them. A missing pack is named source/pack, and
@@ -42,7 +41,7 @@ export function missingLocalPackError(
 ): AtlasError {
   const { name, alias, packName } = pack
   const next = `Check sources.${alias} ("${portablePath(source)}") in atlas.json and ensure it contains a "${packName}" directory.`
-  const folders = localPackFolders(resolve(directory, '..'))
+  const folders = suggestedFolders(resolve(directory, '..'))
 
   return new AtlasError(
     'unknown-local-pack',
@@ -92,19 +91,11 @@ function packAlternatives(
 
 // Suggestions only help the refusal, so a catalog Atlas cannot list gives
 // none, and the caller keeps its own diagnostic instead of the listing error.
-function localPackFolders(catalog: string): string[] {
+function suggestedFolders(catalog: string): string[] {
   try {
     if (!sourceStat(catalog)?.isDirectory()) return []
 
-    return readdirSync(catalog, { withFileTypes: true })
-      .filter(
-        (entry) =>
-          identifier.test(entry.name) &&
-          (entry.isDirectory() ||
-            (entry.isSymbolicLink() &&
-              sourceStat(join(catalog, entry.name))?.isDirectory())),
-      )
-      .map(({ name }) => name)
+    return localPackFolders(catalog)
   } catch {
     return []
   }

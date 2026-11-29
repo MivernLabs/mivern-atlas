@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- List bundled packs and packs from configured sources with `atlas packs`. Add `--json` for scripts. Add `--offline` to limit GitHub results to verified cached pins.
+
 - Select several new packs and sync guidance in one operation with `atlas add <pack> [<pack>...]`.
 
 - Update specific packs with `atlas update [pack...]` or limit the update to one project scope with `--path <scope>`. Preview available versions with `atlas update --dry-run`. Add `--json` to the preview for scripts.

@@ -251,8 +251,11 @@ ptyTest(
 
     for (const args of [
       ['sync', '--dry-run'],
+      ['update', '--dry-run'],
       ['doctor', '--json'],
+      ['packs', '--json'],
       ['sync', '--offline'],
+      ['packs', '--offline'],
       ['sync'],
     ]) {
       const { code, trace } = await runPty(

@@ -1,4 +1,4 @@
-import { realpathSync, readFileSync, readdirSync } from 'node:fs'
+import { realpathSync, readFileSync } from 'node:fs'
 import { join, relative, sep, isAbsolute, resolve } from 'node:path'
 import { quantity, type OnProgress } from '../output/index.ts'
 import {
@@ -16,19 +16,18 @@ import { portablePath, type PathValue, anchorPath } from '../files/index.ts'
 import { listGithubDirectory, readGithubText } from '../github/index.ts'
 import { type SourcePaths, isSplitSource, sourceStat } from './sources.ts'
 import { type Pin } from './parse.ts'
-import { identifier, qualified, versionPattern } from './pack-name.ts'
+import { identifier, qualified } from './pack-name.ts'
 import {
   missingLocalPackError,
   unknownSourceError,
   versionListingError,
 } from './pack-refusals.ts'
 
-function chooseVersion(files: string[]) {
-  return files
-    .map((file) => file.replace(/\.(?:json|md)$/, ''))
-    .filter((version) => versionPattern.test(version))
-    .sort((a, b) => Bun.semver.order(b, a))[0]
-}
+import {
+  githubPackLocation,
+  latestPackVersion,
+  localPackFiles,
+} from './pack-files.ts'
 
 function packDescriptor(
   raw: string,
@@ -152,15 +151,9 @@ export async function selectPack(
     if (!sourceStat(directory)?.isDirectory())
       throw missingLocalPackError(missing, source, directory)
 
-    const files = readdirSync(directory, { withFileTypes: true })
-      .filter(
-        (file) =>
-          (file.isFile() || file.isSymbolicLink()) &&
-          /\.(json|md)$/.test(file.name),
-      )
-      .map((file) => file.name)
+    const files = localPackFiles(directory)
 
-    version ??= chooseVersion(files)
+    version ??= latestPackVersion(files)
 
     if (!version)
       throw new Error(`Local pack "${name}" has no versioned pack files.`)
@@ -203,12 +196,7 @@ export async function selectPack(
   } else {
     commit = source.ref
 
-    const repo = source.repo
-      .replace(/^https:\/\/github\.com\//, '')
-      .replace(/\.git$/, '')
-      .toLowerCase()
-
-    location = `github:${repo}:${source.path ?? ''}`
+    location = githubPackLocation(source)
     const locked = options.locked
 
     const cached =
@@ -252,7 +240,7 @@ export async function selectPack(
             listing,
           )
 
-          version = chooseVersion(
+          version = latestPackVersion(
             files.filter((file) => file.endsWith('.json')),
           )
         } catch (error) {
