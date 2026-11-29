@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Publish `@mivernlabs/atlas` and its eight platform packages to npmjs.com. Install with `npm install -g @mivernlabs/atlas`, without a token. GitHub Packages keeps receiving every release from the same tarballs. The packages no longer name a registry in `publishConfig`, and the launcher package has a README.
+- Tell a user whose platform package is missing to reinstall without `--omit=optional` and to check a custom `@mivernlabs` registry, instead of telling every user to set up GitHub Packages.
+- Sign the macOS x64 binary ad hoc, replacing the Bun signature that compiling invalidated, and check both macOS signatures with `codesign --verify --strict` before the release computes checksums.
 - Explain common errors and show how to recover. Include the Atlas version and issue link on unexpected errors. Set `ATLAS_DEBUG=1` to see the stack trace and its causes for an error that Atlas does not explain with its own recovery steps.
 
 - Cancel active GitHub requests and release write locks on Ctrl+C, then exit with code 130.
