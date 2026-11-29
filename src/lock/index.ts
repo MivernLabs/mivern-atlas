@@ -4,8 +4,8 @@ export {
   parseLockfile,
   serializeLockfile,
 } from './lockfile.ts'
+export { guidanceDigest } from './cache-file.ts'
 export {
-  guidanceDigest,
   readCachedPack,
   planCachedPackRemoval,
   writeCachedPack,

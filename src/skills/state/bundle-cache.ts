@@ -70,7 +70,7 @@ export function readBundle(cache: string, pin: SkillPin): Skill | undefined {
   const data = readCachedPack(
     cache,
     { version: '1.0.0', source: pin.source, sha256: pin.cache },
-    maxBundleBytes,
+    { limit: maxBundleBytes },
   )
 
   if (data === undefined) return undefined
