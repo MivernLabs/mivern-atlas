@@ -222,8 +222,8 @@ jobs:
   publish-npmjs:
     name: Publish to npmjs
     needs: publish
-    # npm trusted publishing accepts only GitHub-hosted runners. Keep this job on ubuntu-latest
-    # when the other jobs move to another runner provider.
+    # npm trusted publishing accepts only GitHub-hosted runners for OIDC, so this job stays on
+    # ubuntu-latest while the other jobs run on Blacksmith.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The npmjs trusted publisher names this environment, which allows only v* tags.
@@ -261,8 +261,6 @@ jobs:
       - name: Publish platform packages, then the launcher
         run: bun scripts/release/publish.ts --registry https://registry.npmjs.org --manifest dist/RELEASE_ASSET_SHA256SUMS
 
-  # Keep publish-npmjs on ubuntu-latest because npm trusted publishing
-  # requires a GitHub-hosted runner for OIDC.
   release:
     name: Publish the draft release
     needs: [publish, publish-npmjs]
