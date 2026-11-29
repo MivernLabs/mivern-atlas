@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Cancel active GitHub requests and release write locks on Ctrl+C, then exit with code 130.
+
 - Suggest similar commands, options, pack names, source aliases, host IDs and scope paths.
 
 - Name unknown options and show which commands accept misplaced options.

@@ -1,3 +1,4 @@
+import { checkGithubInterrupt, githubSignal } from './cancellation.ts'
 import { type Target, type Token } from './source.ts'
 
 export type Fetch = typeof fetch
@@ -101,11 +102,12 @@ export async function getJson(
   route: string,
   context: string,
 ): Promise<unknown> {
-  const signal = AbortSignal.timeout(timeoutSeconds * 1000)
+  const signal = githubSignal(AbortSignal.timeout(timeoutSeconds * 1000))
   let url = new URL(`${target.route}${route}`, api)
 
   try {
     for (let hop = 0; ; hop++) {
+      checkGithubInterrupt()
       const headers = new Headers({
         Accept: 'application/vnd.github+json',
         'User-Agent': 'mivern-atlas',
@@ -154,6 +156,7 @@ export async function getJson(
       }
 
       const text = await readLimited(response, context)
+      checkGithubInterrupt()
 
       try {
         return JSON.parse(text)
@@ -164,6 +167,7 @@ export async function getJson(
       }
     }
   } catch (error) {
+    checkGithubInterrupt()
     if (error instanceof TransportError) throw new Error(error.message)
 
     if (

@@ -6,3 +6,4 @@ export {
   listGithubDirectory,
 } from './repository.ts'
 export { resolveGithubCommit } from './resolve-ref.ts'
+export { withGithubSignal } from './cancellation.ts'

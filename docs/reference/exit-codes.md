@@ -7,7 +7,8 @@ description: Interpret command status and use Atlas output in scripts.
 | --- | --- |
 | `0` | Success. Doctor warnings and informational entries also return success if no check failed. |
 | `1` | An operation failed or at least one diagnostic failed. |
-| `2` | The parser rejected the command, argument count, flag or flag combination. |
+| `2` | Atlas rejected the command, argument count, flag or flag combination. |
+| `130` | Ctrl+C interrupted the command. Atlas cancels active GitHub requests and releases its write locks before it exits. |
 
 Some argument errors occur after parser validation and exit with 1:
 

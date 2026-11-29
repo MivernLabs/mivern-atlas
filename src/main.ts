@@ -1,3 +1,5 @@
+import { withGithubSignal } from './github/index.ts'
+import { withInterrupt } from './cli/interrupt.ts'
 import { AtlasError } from './errors/index.ts'
 import { writeAtlasError } from './cli/error-output.ts'
 import { version } from '../package.json'
@@ -40,14 +42,15 @@ async function main(): Promise<void> {
   await runCommand(invocation, project, started)
 }
 
-try {
-  await main()
-} catch (error) {
-  if (error instanceof AtlasError) writeAtlasError(error)
-  else
-    writeErrorLine(
-      `atlas ${version}: ${error instanceof Error ? error.message : String(error)}`,
-    )
+await withInterrupt(
+  (signal) => withGithubSignal(signal, main),
+  (error) => {
+    if (error instanceof AtlasError) writeAtlasError(error)
+    else
+      writeErrorLine(
+        `atlas ${version}: ${error instanceof Error ? error.message : String(error)}`,
+      )
 
-  process.exitCode = 1
-}
+    process.exitCode = 1
+  },
+)
