@@ -1,11 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import {
-  type Stats,
-  lstatSync,
   openSync,
   constants,
-  fstatSync,
-  readFileSync,
   closeSync,
   unlinkSync,
   mkdirSync,
@@ -15,36 +11,18 @@ import {
   renameSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { portablePath } from '../files/index.ts'
-import { record } from '../json/index.ts'
+import { portablePath, fileIdentity } from '../files/index.ts'
 import { type LockedPack, digestPattern } from './lockfile.ts'
+import {
+  type Identify,
+  errorCode,
+  guidanceDigest,
+  entry,
+  readVerified,
+  cacheIdentity,
+} from './cache-file.ts'
 
 const maxCacheBytes = 8 * 1024 * 1024
-
-function errorCode(error: unknown) {
-  return record(error) && typeof error.code === 'string'
-    ? error.code
-    : undefined
-}
-
-/** The digest Atlas pins: SHA-256 of pack Markdown with LF line endings and surrounding whitespace removed. */
-export function guidanceDigest(markdown: string): string {
-  return createHash('sha256')
-    .update(markdown.replaceAll('\r\n', '\n').trim())
-    .digest('hex')
-}
-
-// Verified content cache: <directory>/<sha256>.md holding LF-normalized pack Markdown.
-// Content is only ever read as text and compared by digest; it is never executed.
-function entry(path: string): Stats | undefined {
-  try {
-    return lstatSync(path)
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') return undefined
-
-    throw error
-  }
-}
 
 function validDigest(pin: LockedPack) {
   const digest = (pin as { sha256?: unknown } | null)?.sha256
@@ -75,113 +53,39 @@ function cacheDirectory(directory: string) {
   return stats
 }
 
-/** Reads and verifies one cache file. Returns undefined only when it is absent; anything unexpected throws and is left untouched. */
-function readVerified(
-  path: string,
-  digest: string,
-  limit: number,
-): string | undefined {
-  const stats = entry(path)
-
-  if (!stats) return undefined
-
-  const unexpected = `The cached file ${portablePath(path)} is not what its digest promises`
-
-  if (!stats.isFile())
-    throw new Error(
-      `${unexpected}: it is a symbolic link or not a regular file. Move it aside, then rerun your command to fetch the pack again.`,
-    )
-
-  let fd: number
-
-  try {
-    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') return undefined
-    if (errorCode(error) === 'ELOOP')
-      throw new Error(
-        `${unexpected}: it is a symbolic link. Move it aside, then rerun your command.`,
-      )
-
-    throw error
-  }
-
-  try {
-    const opened = fstatSync(fd)
-
-    if (
-      !opened.isFile() ||
-      opened.dev !== stats.dev ||
-      opened.ino !== stats.ino
-    ) {
-      throw new Error(
-        `${unexpected}: it changed while being read. Rerun your command.`,
-      )
-    }
-
-    if (opened.size > limit)
-      throw new Error(
-        `${unexpected}: it is larger than ${limit} bytes. Move it aside and rerun your command.`,
-      )
-
-    let text: string
-
-    try {
-      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-        readFileSync(fd),
-      )
-    } catch {
-      throw new Error(
-        `${unexpected}: it is not valid UTF-8. Move it aside, then rerun your command to fetch the pack again.`,
-      )
-    }
-
-    if (guidanceDigest(text) !== digest) {
-      throw new Error(
-        `${unexpected}: its contents do not match sha256 ${digest}. Keep it if it holds edits, move it aside, then rerun your command to fetch the pack again.`,
-      )
-    }
-
-    return text.replaceAll('\r\n', '\n').trim()
-  } finally {
-    closeSync(fd)
-  }
-}
+type CacheOptions = { limit?: number; identify?: Identify }
 
 /** Returns verified Markdown for the pin, or undefined when it is not cached. Throws on corrupt, edited or unsafe entries. */
 export function readCachedPack(
   directory: string,
   pin: LockedPack,
-  limit = maxCacheBytes,
+  { limit = maxCacheBytes, identify = fileIdentity }: CacheOptions = {},
 ): string | undefined {
   const digest = validDigest(pin)
 
   if (!cacheDirectory(directory)) return undefined
 
-  return readVerified(cachePath(directory, digest), digest, limit)
+  return readVerified(cachePath(directory, digest), digest, { limit, identify })
 }
 
-export function planCachedPackRemoval(directory: string, pin: LockedPack) {
-  if (readCachedPack(directory, pin) === undefined) return
+export function planCachedPackRemoval(
+  directory: string,
+  pin: LockedPack,
+  { identify = fileIdentity }: Pick<CacheOptions, 'identify'> = {},
+) {
+  if (readCachedPack(directory, pin, { identify }) === undefined) return
 
   const path = cachePath(directory, pin.sha256)
-  const original = entry(path)
+  const subject = `The cached pack at ${portablePath(path)}`
+  const original = cacheIdentity(path, identify)
 
   return () => {
-    if (readCachedPack(directory, pin) === undefined) return
+    if (readCachedPack(directory, pin, { identify }) === undefined) return
 
-    const current = entry(path)
+    const current = cacheIdentity(path, identify)
 
-    if (
-      !original ||
-      !current ||
-      current.dev !== original.dev ||
-      current.ino !== original.ino ||
-      current.birthtimeMs !== original.birthtimeMs
-    ) {
-      throw new Error(
-        `The cached pack at ${portablePath(path)} changed during removal. Rerun the command.`,
-      )
+    if (original === undefined || current !== original) {
+      throw new Error(`${subject} changed during removal. Rerun the command.`)
     }
 
     unlinkSync(path)
@@ -224,7 +128,11 @@ export function writeCachedPack(
 
   const target = cachePath(directory, digest)
 
-  if (readVerified(target, digest, limit) !== undefined) return
+  if (
+    readVerified(target, digest, { limit, identify: fileIdentity }) !==
+    undefined
+  )
+    return
 
   const temporary = join(
     directory,
@@ -253,7 +161,11 @@ export function writeCachedPack(
     } catch (error) {
       if (errorCode(error) === 'EEXIST') {
         // Another command published first. Accept it only if it verifies; otherwise this throws and preserves it.
-        if (readVerified(target, digest, limit) !== undefined) return
+        if (
+          readVerified(target, digest, { limit, identify: fileIdentity }) !==
+          undefined
+        )
+          return
 
         throw error
       }
@@ -267,7 +179,11 @@ export function writeCachedPack(
 
       // Filesystems without hard links: rename is still atomic; the content is digest-verified and re-checked here.
       if (entry(target)) {
-        if (readVerified(target, digest, limit) !== undefined) return
+        if (
+          readVerified(target, digest, { limit, identify: fileIdentity }) !==
+          undefined
+        )
+          return
       } else {
         renameSync(temporary, target)
       }

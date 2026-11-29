@@ -22,6 +22,8 @@
 
 - Show usage errors on stderr with what went wrong and how to fix it.
 
+- On Windows, identify a cached pack file by the volume serial number and the 128-bit file ID from FILE_ID_INFO, the identity that skill ownership uses. Atlas used to compare the 64-bit file index that stat reports, which ReFS does not keep unique, as on a Windows Dev Drive, so two files could look the same. Atlas reads that ID through a handle it opens on the path, so a read compares the ID before Atlas opens the file and after it reads it, and the sha256 check proves the content. A removal compares the identity it recorded when it planned the removal with the one it finds right before it deletes the file, and leaves a file that replaced the original in place. When Atlas cannot read the file ID, as on some network shares, it stops with an error and neither uses nor deletes the file. Checks on macOS and Linux are unchanged.
+
 - Plain text output changes in this release. Use `--json` in scripts where a command supports it. Doctor keeps its whole report on stdout and counts warnings separately.
 
 - Add the Atlas terminal banner and brand mark. Report pinned packs, hosts and elapsed time on stderr for guidance writes. Align the file statuses in sync.
