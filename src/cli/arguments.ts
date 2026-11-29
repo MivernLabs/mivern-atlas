@@ -41,12 +41,14 @@ export type ParsedArguments = ReturnType<
   }>
 >
 
-// Whether Atlas runs with no command, so the color flags alone still count
-// as a bare run, as NO_COLOR=1 does.
+// These flags change how Atlas runs without choosing a command.
 export function isBareInvocation(): boolean {
   return Bun.argv
     .slice(2)
-    .every((arg) => arg === '--color' || arg === '--no-color')
+    .every(
+      (arg) =>
+        arg === '--color' || arg === '--no-color' || arg === '--no-input',
+    )
 }
 
 // validateOptionSyntax checks every token before the parsed values reach a handler.

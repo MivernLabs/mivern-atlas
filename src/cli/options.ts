@@ -6,6 +6,7 @@ import { usageError } from './usage.ts'
 export const parseOptions = {
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean', short: 'v' },
+  'no-input': { type: 'boolean' },
   'no-color': { type: 'boolean' },
   color: { type: 'boolean' },
   json: { type: 'boolean' },
@@ -19,7 +20,7 @@ export const parseOptions = {
   home: { type: 'string' },
 } as const
 
-const globals = ['help', 'version', 'color', 'no-color']
+const globals = ['help', 'version', 'color', 'no-color', 'no-input']
 
 function optionName(label: string): string {
   return label.split(' ', 1)[0]!.slice(2)

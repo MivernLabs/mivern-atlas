@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Accept the global `--no-input` flag to prevent prompts. Atlas commands already run without prompts.
+
 - List bundled packs and packs from configured sources with `atlas packs`. Add `--json` for scripts. Add `--offline` to limit GitHub results to verified cached pins.
 
 - Select several new packs and sync guidance in one operation with `atlas add <pack> [<pack>...]`.
