@@ -62,35 +62,35 @@ ptyTest(
   },
 )
 
-ptyTest(
-  'shows a spinner only on stderr when stdout is redirected',
-  async () => {
-    const project = setup()
-    await project.prepare()
-    const path = join(project.cwd, 'stdout')
+ptyTest('shows a spinner only on stderr when stdout is piped', async () => {
+  const project = setup()
+  await project.prepare()
+  const path = join(project.cwd, 'stdout')
 
-    const { code, trace } = await runPty(
-      [
-        '/bin/sh',
-        '-c',
-        'exec "$@" > "$ATLAS_STDOUT"',
-        'atlas-test',
-        ...project.args,
-      ],
-      { cwd: project.cwd, env: { ...project.env, ATLAS_STDOUT: path } },
-    )
+  const { code, trace } = await runPty(
+    [
+      '/bin/bash',
+      '-o',
+      'pipefail',
+      '-c',
+      '"$@" | /bin/cat > "$ATLAS_STDOUT"',
+      'atlas-test',
+      ...project.args,
+    ],
+    { cwd: project.cwd, env: { ...project.env, ATLAS_STDOUT: path } },
+  )
 
-    expect(code).toBe(0)
-    expect(afterSpinner(trace)).not.toContain('Selected')
-    const stdout = await Bun.file(path).text()
+  expect(code).toBe(0)
+  expect(trace).toContain(frameText)
+  expect(afterSpinner(trace)).not.toContain('Selected')
+  const stdout = await Bun.file(path).text()
 
-    expectNoSpinner(stdout)
+  expectNoSpinner(stdout)
 
-    expect(Bun.stripANSI(stdout)).toBe(
-      '✓ Selected team/review@1.0.0 and synced guidance.\n',
-    )
-  },
-)
+  expect(Bun.stripANSI(stdout)).toBe(
+    '✓ Selected team/review@1.0.0 and synced guidance.\n',
+  )
+})
 
 for (const [label, variables, flags, plain] of [
   ['NO_COLOR', { NO_COLOR: '1' }, [], true],
