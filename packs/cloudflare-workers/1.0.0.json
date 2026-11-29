@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "cloudflare-workers",
   "version": "1.0.0",
+  "description": "Cloudflare Workers runtime compatibility, bindings and background work",
   "resources": [
     {
       "kind": "instructions",

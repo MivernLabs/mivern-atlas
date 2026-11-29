@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "ruby-sorbet",
   "version": "1.0.0",
+  "description": "End-to-end Ruby typing with Sorbet and generated interfaces",
   "resources": [
     { "kind": "instructions", "path": "1.0.0.md" }
   ]

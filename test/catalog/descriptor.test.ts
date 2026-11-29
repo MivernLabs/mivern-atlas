@@ -23,6 +23,8 @@ test('materializes declarative instructions in order and leaves skill resources 
     'review/1.2.0.json',
   )
 
+  expect(descriptor.description).toBeUndefined()
+
   const reads: string[] = []
 
   const pack = materializeDescriptor(descriptor, (path) => {
@@ -43,6 +45,72 @@ test('materializes declarative instructions in order and leaves skill resources 
     kind: 'skill',
     path: '1.2.0/skills/review',
   })
+})
+
+test('preserves a one-line description during parsing and materialization', () => {
+  const description = 'Review checklists and verification steps'
+
+  const descriptor = parseDescriptor(
+    JSON.stringify({ ...example, description }),
+    'review/1.2.0.json',
+  )
+
+  expect(descriptor.description).toBe(description)
+
+  expect(materializeDescriptor(descriptor, () => '# Review').description).toBe(
+    description,
+  )
+})
+
+test.each([
+  ['ASCII', 'a'],
+  ['supplementary', '🙂'],
+])('accepts exactly 120 %s code points', (_, character) => {
+  const description = character.repeat(120)
+  const raw = JSON.stringify({ ...example, description })
+
+  expect(parseDescriptor(raw, 'review/1.2.0.json').description).toBe(
+    description,
+  )
+})
+
+test.each([
+  ['empty', ''],
+  ['only spaces', '   '],
+  ['non-string', null],
+  ['121 ASCII code points', 'a'.repeat(121)],
+  ['121 supplementary code points', '🙂'.repeat(121)],
+  ['leading space', ' Review'],
+  ['trailing space', 'Review '],
+  ['unpaired high surrogate', 'Review\ud800checks'],
+  ['unpaired low surrogate', 'Review\udfffchecks'],
+  ['newline', 'Review\nchecks'],
+  ['carriage return', 'Review\rchecks'],
+  ['tab', 'Review\tchecks'],
+  ['Unicode line separator', 'Review\u2028checks'],
+  ['ANSI escape', 'Review\x1b[31mchecks'],
+  ['C1 control', 'Review\u0085checks'],
+  ['DEL', 'Review\x7fchecks'],
+  ['bidi control', 'Review\u202echecks'],
+  ['zero-width space', 'Review\u200bchecks'],
+])('rejects a description containing %s', (_, description) => {
+  expect(() =>
+    parseDescriptor(
+      JSON.stringify({ ...example, description }),
+      'review/1.2.0.json',
+    ),
+  ).toThrow('Invalid description in pack descriptor review/1.2.0.json')
+})
+
+test('rejects unknown descriptor keys with or without a description field', () => {
+  for (const fields of [
+    { extra: true },
+    { description: 'Review', extra: true },
+  ]) {
+    expect(() =>
+      parseDescriptor(JSON.stringify({ ...example, ...fields }), 'review.json'),
+    ).toThrow('Invalid pack descriptor review.json')
+  }
 })
 
 test('rejects resource paths that could address a different file on a supported platform', () => {
@@ -98,7 +166,15 @@ test('rejects unsupported schema, version ranges, and case-folded path collision
 })
 
 test('bundled declarative packs preserve the previous version and instruction text', () => {
-  for (const name of ['core', 'react']) {
+  for (const [name, metadata] of [
+    ['core', {}],
+    [
+      'react',
+      {
+        description: 'React remote data, components, hooks and browser review',
+      },
+    ],
+  ] as const) {
     const original = readFileSync(
       new URL(`../../packs/${name}/1.0.0.md`, import.meta.url),
       'utf8',
@@ -108,6 +184,7 @@ test('bundled declarative packs preserve the previous version and instruction te
       name,
       version: '1.0.0',
       markdown: original,
+      ...metadata,
     })
   }
 })

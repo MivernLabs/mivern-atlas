@@ -124,30 +124,32 @@ test('resolves symlinked local pack directories and version files while checking
   expect(diagnosis.stdout).not.toContain(cwd)
 })
 
-test('installs a local descriptor directly or through its named source', () => {
+test('installs a local descriptor and verifies its existing lock after adding a description', () => {
   const cwd = fixture()
   const pack = join(cwd, 'handbook', 'review')
   mkdirSync(pack, { recursive: true })
   const content = join(pack, 'rules.md')
   writeFileSync(content, '# Use the reviewed flow\n')
 
-  writeFileSync(
-    join(pack, '1.0.0.json'),
-    JSON.stringify({
-      schema: 1,
-      name: 'review',
-      version: '1.0.0',
-      resources: [{ kind: 'instructions', path: 'rules.md' }],
-    }),
-  )
+  const descriptorPath = join(pack, '1.0.0.json')
+
+  const descriptor = {
+    schema: 1,
+    name: 'review',
+    version: '1.0.0',
+    resources: [{ kind: 'instructions', path: 'rules.md' }],
+  }
+
+  writeFileSync(descriptorPath, JSON.stringify(descriptor))
 
   expect(run(cwd, 'init').code).toBe(0)
   expect(run(cwd, 'source', 'add', 'team', 'handbook').code).toBe(0)
   expect(run(cwd, 'add', 'team/review@1.0.0').code).toBe(0)
   expect(run(cwd, 'add', './handbook/review/1.0.0.json').code).toBe(0)
-  const lock = JSON.parse(readFileSync(join(cwd, 'atlas.lock.json'), 'utf8'))
+  const lockPath = join(cwd, 'atlas.lock.json')
+  const lock = readFileSync(lockPath, 'utf8')
 
-  expect(lock.packs['team/review']).toMatchObject({
+  expect(JSON.parse(lock).packs['team/review']).toMatchObject({
     version: '1.0.0',
     source: 'path:handbook',
   })
@@ -157,6 +159,16 @@ test('installs a local descriptor directly or through its named source', () => {
   )
 
   expect(readFileSync(join(cwd, '.atlas/cache/.gitignore'), 'utf8')).toBe('*\n')
+
+  writeFileSync(
+    descriptorPath,
+    JSON.stringify({ ...descriptor, description: 'Review the team workflow' }),
+  )
+
+  expect(run(cwd, 'doctor', '--json').code).toBe(0)
+  expect(run(cwd, 'sync').code).toBe(0)
+  expect(readFileSync(lockPath, 'utf8')).toBe(lock)
+
   writeFileSync(content, '# Edited behind an existing version\n')
   expect(run(cwd, 'sync').stderr).toContain('changed')
 })

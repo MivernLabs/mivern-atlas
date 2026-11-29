@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "typescript-classes",
   "version": "1.0.0",
+  "description": "TypeScript classes for contracts and stateful units",
   "resources": [
     {
       "kind": "instructions",

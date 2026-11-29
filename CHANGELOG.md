@@ -4,6 +4,7 @@
 
 - Accept the global `--no-input` flag to prevent prompts. Atlas commands already run without prompts.
 - List bundled packs and packs from configured sources with `atlas packs`. Add `--json` for scripts. Add `--offline` to limit GitHub results to verified cached pins.
+- Use optional one-line pack descriptions in `atlas packs` and the docs catalog. Pack descriptors with this field require Atlas 0.3.0 or later.
 - Select several new packs and sync guidance in one operation with `atlas add <pack> [<pack>...]`.
 - Update specific packs with `atlas update [<pack>...]` or limit the update to one project scope with `--path <scope>`. Preview available versions with `atlas update --dry-run`. Add `--json` to the preview for scripts.
 - Show a progress spinner on terminal stderr while Atlas waits for GitHub. This includes skill downloads when sync has no cached copy.

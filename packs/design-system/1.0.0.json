@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "design-system",
   "version": "1.0.0",
+  "description": "Design tokens, components and Storybook with React Aria and Panda",
   "resources": [
     {
       "kind": "instructions",

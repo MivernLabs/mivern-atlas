@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "graphql-api",
   "version": "1.1.0",
+  "description": "Schema layout and public contracts for GraphQL and typed APIs",
   "resources": [
     {
       "kind": "instructions",

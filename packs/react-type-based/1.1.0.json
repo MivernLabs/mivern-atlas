@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "react-type-based",
   "version": "1.1.0",
+  "description": "React layout and route ownership across pages, components, hooks and lib",
   "resources": [
     {
       "kind": "instructions",

@@ -7,6 +7,7 @@ test.each(['- One\n- Two', '1. One\n2. Two', '## Rules'])(
     expect(packIntroduction(`# Pack\n\nUse this pack:\n${rules}`)).toEqual({
       title: 'Pack',
       description: 'Use this pack:',
+      paragraph: 'Use this pack:',
       rules,
     })
   },
@@ -17,7 +18,12 @@ test('skips opening comments before the title and the intro', () => {
     packIntroduction(
       '<!-- note -->\n# Pack\n\n<!-- Internal\nnote -->\n<!-- Another note -->\nRead this first.',
     ),
-  ).toEqual({ title: 'Pack', description: 'Read this first.', rules: '' })
+  ).toEqual({
+    title: 'Pack',
+    description: 'Read this first.',
+    paragraph: 'Read this first.',
+    rules: '',
+  })
 
   expect(packIntroduction('# Pack\n\n<!-- No intro -->').description).toBe(
     'Pack',

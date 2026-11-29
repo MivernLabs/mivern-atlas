@@ -1,3 +1,5 @@
+import { type Pack } from './descriptor.ts'
+
 const leadingComments = /^(?:<!--[^]*?-->\s*)+/
 
 const blockStart =
@@ -6,6 +8,7 @@ const blockStart =
 export function packIntroduction(markdown: string): {
   title: string | undefined
   description: string | null
+  paragraph: string
   rules: string
 } {
   const text = markdown
@@ -30,8 +33,13 @@ export function packIntroduction(markdown: string): {
   return {
     title,
     description: description || null,
+    paragraph,
     rules: body.slice(paragraph.length).trimStart(),
   }
+}
+
+export function packDescription(pack: Pack): string | null {
+  return pack.description ?? packIntroduction(pack.markdown).description
 }
 
 function descriptionText(text: string): string {

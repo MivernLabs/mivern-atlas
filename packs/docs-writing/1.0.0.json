@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "docs-writing",
   "version": "1.0.0",
+  "description": "READMEs, project docs, code comments and cited factual claims",
   "resources": [
     {
       "kind": "instructions",

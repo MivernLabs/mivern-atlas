@@ -9,35 +9,35 @@ These packs ship with Atlas. Choose a pack for the work it describes and add it 
 
 ## Engineering and workflow
 
-- [core](https://docs.mivern.ai/atlas/packs/core). Select this pack for engineering defaults in any language.
-- [agent-workflow](https://docs.mivern.ai/atlas/packs/agent-workflow). Select this pack for scoping, delegating, checking and handing off agent work.
-- [engineering-workflows](https://docs.mivern.ai/atlas/packs/engineering-workflows). Select this pack for task-matched engineering skills.
-- [git-hygiene](https://docs.mivern.ai/atlas/packs/git-hygiene). Select this pack at user or project scope for commit hygiene and deploying branch safeguards.
-- [docs-writing](https://docs.mivern.ai/atlas/packs/docs-writing). Select this pack for READMEs, project documents and code comments.
-- [portable-library](https://docs.mivern.ai/atlas/packs/portable-library). Select this pack for an SDK or library that supports several hosts or runtimes. The consuming application's layout packs do not apply inside the library.
+- [core](https://docs.mivern.ai/atlas/packs/core) · Engineering defaults for any language
+- [agent-workflow](https://docs.mivern.ai/atlas/packs/agent-workflow) · Scoping, delegating, verifying and handing off agent work
+- [engineering-workflows](https://docs.mivern.ai/atlas/packs/engineering-workflows) · Engineering skills for building, changing, reviewing and verifying codebases
+- [git-hygiene](https://docs.mivern.ai/atlas/packs/git-hygiene) · Commit and release rules, and passing CI before updating branches that deploy
+- [docs-writing](https://docs.mivern.ai/atlas/packs/docs-writing) · READMEs, project docs, code comments and cited factual claims
+- [portable-library](https://docs.mivern.ai/atlas/packs/portable-library) · SDK and library boundaries for multiple hosts and runtimes
 
 ## Languages
 
-- [python](https://docs.mivern.ai/atlas/packs/python). Select this pack for Python code using the project's pinned interpreter and tools.
-- [ruby-sorbet](https://docs.mivern.ai/atlas/packs/ruby-sorbet). Select this pack for projects that type Ruby end to end with Sorbet.
-- [rust](https://docs.mivern.ai/atlas/packs/rust). Select this pack for Rust code and add `rust-no-std` for freestanding targets.
-- [typescript](https://docs.mivern.ai/atlas/packs/typescript). Select this pack for TypeScript code using the project's runtime, module format and schema library.
+- [python](https://docs.mivern.ai/atlas/packs/python) · Python typing, project layout, error handling and tests
+- [ruby-sorbet](https://docs.mivern.ai/atlas/packs/ruby-sorbet) · End-to-end Ruby typing with Sorbet and generated interfaces
+- [rust](https://docs.mivern.ai/atlas/packs/rust) · Rust types, error handling, unsafe code and crate organization
+- [typescript](https://docs.mivern.ai/atlas/packs/typescript) · TypeScript types, narrowing, runtime support and module conventions
 
 ## Frameworks and stacks
 
-- [cloudflare-workers](https://docs.mivern.ai/atlas/packs/cloudflare-workers). Select this pack for Cloudflare Workers and libraries that support the Workers runtime.
-- [component-library](https://docs.mivern.ai/atlas/packs/component-library). Select this pack for published UI component libraries and the applications that consume them.
-- [design-system](https://docs.mivern.ai/atlas/packs/design-system). Select this pack, with `component-library`, for the repository or scope that builds a React Aria and Panda design system.
-- [fastapi](https://docs.mivern.ai/atlas/packs/fastapi). Select this pack, with `python`, for FastAPI services that separate routers from domain operations.
-- [graphql-api](https://docs.mivern.ai/atlas/packs/graphql-api). Select this pack for GraphQL or another typed API published to clients or SDKs.
-- [hono-services](https://docs.mivern.ai/atlas/packs/hono-services). Select this pack for Hono HTTP apps that separate route modules from application operations.
-- [ml-experiments](https://docs.mivern.ai/atlas/packs/ml-experiments). Select this pack for model training, evaluation and dataset work.
-- [rails](https://docs.mivern.ai/atlas/packs/rails). Select this pack for Rails applications.
-- [react](https://docs.mivern.ai/atlas/packs/react). Select this pack for React applications using the project's chosen query, form, component and styling libraries.
-- [zod](https://docs.mivern.ai/atlas/packs/zod). Select this opt-in pack for TypeScript projects that use Zod for runtime contracts.
+- [cloudflare-workers](https://docs.mivern.ai/atlas/packs/cloudflare-workers) · Cloudflare Workers runtime compatibility, bindings and background work
+- [component-library](https://docs.mivern.ai/atlas/packs/component-library) · Building, releasing and consuming UI component libraries
+- [design-system](https://docs.mivern.ai/atlas/packs/design-system) · Design tokens, components and Storybook with React Aria and Panda
+- [fastapi](https://docs.mivern.ai/atlas/packs/fastapi) · FastAPI service layout separating routers from domain operations
+- [graphql-api](https://docs.mivern.ai/atlas/packs/graphql-api) · Schema layout and public contracts for GraphQL and typed APIs
+- [hono-services](https://docs.mivern.ai/atlas/packs/hono-services) · Hono route modules, service boundaries and validated requests
+- [ml-experiments](https://docs.mivern.ai/atlas/packs/ml-experiments) · Reproducible model training, evaluation and dataset handling
+- [rails](https://docs.mivern.ai/atlas/packs/rails) · Rails application structure, data integrity and file uploads
+- [react](https://docs.mivern.ai/atlas/packs/react) · React remote data, components, hooks and browser review
+- [zod](https://docs.mivern.ai/atlas/packs/zod) · Zod schemas as runtime contracts in TypeScript projects
 
 ## Layout and runtime alternatives
 
-- [react-type-based](https://docs.mivern.ai/atlas/packs/react-type-based). Select this pack when the React project organizes code by artifact type.
-- [rust-no-std](https://docs.mivern.ai/atlas/packs/rust-no-std). Select this pack with `rust` for kernels, firmware and other freestanding targets.
-- [typescript-classes](https://docs.mivern.ai/atlas/packs/typescript-classes). Select this opt-in pack for TypeScript projects that use classes for contract and stateful units.
+- [react-type-based](https://docs.mivern.ai/atlas/packs/react-type-based) · React layout and route ownership across pages, components, hooks and lib
+- [rust-no-std](https://docs.mivern.ai/atlas/packs/rust-no-std) · Rust no&#95;std boundaries and verification for kernels and firmware
+- [typescript-classes](https://docs.mivern.ai/atlas/packs/typescript-classes) · TypeScript classes for contracts and stateful units

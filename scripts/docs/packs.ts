@@ -3,10 +3,18 @@ import { bundledDescriptors } from '../../packs/catalog.generated.ts'
 import {
   resolvePack,
   bundledSkills,
+  packDescription,
   packIntroduction,
+  type Pack,
 } from '../../src/catalog/index.ts'
 import { record } from '../../src/json/index.ts'
-import { fence, navigation, page, pageLink } from './markdown.ts'
+import {
+  fence,
+  markdownDescription,
+  navigation,
+  page,
+  pageLink,
+} from './markdown.ts'
 
 const groups = {
   'Engineering and workflow': [
@@ -37,10 +45,11 @@ const groups = {
   ],
 }
 
-function packPagesFor(name: string, versions: string[]) {
-  const pack = resolvePack(name)
-  const markdown = pack.markdown.replaceAll('\r\n', '\n').trim()
-  const { title, description, rules } = packIntroduction(markdown)
+function packPagesFor(pack: Pack, versions: string[]) {
+  const { name } = pack
+  const markdown = pack.markdown.trim()
+  const { title, paragraph, rules } = packIntroduction(markdown)
+  const description = packDescription(pack)
 
   if (markdown && (!title || !description)) {
     throw new Error(`Expected a title and a short description in pack ${name}.`)
@@ -58,6 +67,7 @@ function packPagesFor(name: string, versions: string[]) {
   )
 
   const body = [
+    ...(paragraph ? [paragraph] : []),
     `Latest version is \`${pack.version}\`.`,
     earlier.length
       ? `Earlier versions are ${earlier.join(', ')}.`
@@ -117,7 +127,9 @@ function skillSection(skill: (typeof bundledSkills)[number]): string {
   ].join('\n\n')
 }
 
-export function packPages(): Record<string, string> {
+export function packPages(
+  resolve: (name: string) => Pack = resolvePack,
+): Record<string, string> {
   const files: Record<string, string> = {}
   const descriptors = bundledDescriptors.map(({ descriptor }) => descriptor)
   const names = Object.values(groups).flat()
@@ -143,10 +155,13 @@ export function packPages(): Record<string, string> {
         .filter((pack) => pack.name === name)
         .map(({ version }) => version)
 
-      const { description, content } = packPagesFor(name, versions)
+      const { description, content } = packPagesFor(resolve(name), versions)
 
       files[`packs/${name}.md`] = content
-      entries.push(`- ${pageLink(name, `packs/${name}`)}. ${description}`)
+
+      entries.push(
+        `- ${pageLink(name, `packs/${name}`)} · ${markdownDescription(description)}`,
+      )
     }
 
     sections.push(`## ${group}\n\n${entries.join('\n')}`)
