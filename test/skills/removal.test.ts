@@ -7,7 +7,12 @@ import {
   readFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 
@@ -126,7 +131,7 @@ test('skill remove --host removes only copies that no remaining host reads', () 
   expect(kept.code).toBe(0)
 
   expect(kept.stdout).toContain(
-    `Kept skill copy at ${join(shared, '.claude/skills/review-check')} because OpenCode reads it until atlas sync moves the copy to ${join(shared, '.agents/skills/review-check')}.`,
+    `Kept skill copy at ${shownPath(join(shared, '.claude/skills/review-check'))} because OpenCode reads it until atlas sync moves the copy to ${shownPath(join(shared, '.agents/skills/review-check'))}.`,
   )
 
   expect(kept.stdout).not.toContain('other selected hosts')
@@ -311,7 +316,7 @@ test('an interrupted removal keeps a copy the user changed before it moved', () 
   expect(sync.code).toBe(0)
 
   expect(sync.stdout).toContain(
-    `Kept skill copy at ${folder} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  rm -r ${folder}`,
+    `Kept skill copy at ${shownPath(folder)} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
   )
 
   expect(readFileSync(changed, 'utf8')).toContain('Changed after the journal.')

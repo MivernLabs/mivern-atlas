@@ -9,7 +9,11 @@ import {
   readFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -86,11 +90,11 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
   )
 
   expect(doctor.stdout).toContain(
-    `WARN .agents/skills/.atlas-staging-notes: Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nTo delete it, run:\n  rm -r ${join(base, '.atlas-staging-notes')}`,
+    `WARN .agents/skills/.atlas-staging-notes: Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nTo delete it, run:\n  ${folderDeleteCommand(join(base, '.atlas-staging-notes'))}`,
   )
 
   expect(doctor.stdout).toContain(
-    `WARN .agents/.atlas-skill-K89z1A: Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nTo delete it, run:\n  rm -r ${join(cwd, '.agents/.atlas-skill-K89z1A')}`,
+    `WARN .agents/.atlas-skill-K89z1A: Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nTo delete it, run:\n  ${folderDeleteCommand(join(cwd, '.agents/.atlas-skill-K89z1A'))}`,
   )
 
   // skill add holds the manifest lock as well, so the killed process left both.

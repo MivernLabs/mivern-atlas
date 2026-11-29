@@ -5,7 +5,7 @@ import { type Selection, type Manifest } from '../../manifest/index.ts'
 import { type GuidanceTarget, renderGuidance } from '../../guidance/index.ts'
 import { scopeTarget, findScopedSections } from '../scopes/index.ts'
 import { activeCodexInstructions } from '../../hosts/index.ts'
-import { readBytes, shellWord } from '../../files/index.ts'
+import { lineBreakReason, readBytes, shellWord } from '../../files/index.ts'
 import { hostDestination } from '../host-targets.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkClaude } from './guidance.ts'
@@ -117,11 +117,13 @@ export function checkRemovedScopes(
 ): Diagnostic[] {
   return findScopedSections(context)
     .filter(({ folder }) => !folders.includes(folder))
-    .map(({ folder, file }) =>
-      diagnostic(
+    .map(({ folder, file }) => {
+      const word = shellWord(folder)
+
+      return diagnostic(
         'fail',
         file,
-        `Managed guidance remains for scope "${folder}", which atlas.json no longer selects. Run atlas scope remove ${shellWord(folder)} to delete it.`,
-      ),
-    )
+        `Managed guidance remains for scope "${folder}", which atlas.json no longer selects. ${word === undefined ? lineBreakReason : `Run atlas scope remove ${word} to delete it.`}`,
+      )
+    })
 }

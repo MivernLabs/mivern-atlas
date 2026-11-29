@@ -118,12 +118,14 @@ function gitCandidates(root: string, search: GitSearch): string[] | undefined {
   if (!paths.includes('atlas.json') && stat(join(root, 'atlas.json')))
     return undefined
 
-  const folded = caseInsensitive(real)
+  const spelling = diskCase(real)
 
   // The index can name a path that now runs through a link, such as a folder
   // replaced by a link to another place. Such a folder is not the project's.
   // On a case-insensitive disk the index can spell a folder in another case
-  // than the disk, so the folder takes the disk's spelling.
+  // than the disk, so the folder takes the disk's spelling. macOS resolves a
+  // path to that spelling. Windows keeps the spelling it was given, so there
+  // Atlas reads it from the folder entries.
   return paths
     .filter((path) => path !== 'AGENTS.md' && path.endsWith('/AGENTS.md'))
     .flatMap((path) => {
@@ -131,9 +133,10 @@ function gitCandidates(root: string, search: GitSearch): string[] | undefined {
       const expected = join(real, folder)
       const physical = tryPhysicalPath(join(root, folder))
 
-      if (physical === expected) return [folder]
+      if (physical === expected)
+        return [spelling === 'kept' ? diskSpelling(real, folder) : folder]
       if (
-        folded &&
+        spelling !== 'sensitive' &&
         physical !== undefined &&
         physical.toLowerCase() === expected.toLowerCase()
       )
@@ -143,29 +146,73 @@ function gitCandidates(root: string, search: GitSearch): string[] | undefined {
     })
 }
 
-// Whether the disk that holds folder ignores case, tested by looking up an
-// entry of the folder under its name with the letters' case swapped. A
-// project root holds atlas.json, so an entry with a letter exists even when
-// the folder's own name has none, as in 2024.
-function caseInsensitive(folder: string): boolean {
-  let names: string[]
+// The spelling of a folder below root that the disk's entries give, for a
+// disk that ignores case. A name with no entry in another case stays as it is.
+function diskSpelling(root: string, folder: string): string {
+  const names: string[] = []
+  let parent = root
 
-  try {
-    names = readdirSync(folder)
-  } catch {
-    return false
+  for (const name of folder.split('/')) {
+    let entries: string[] = []
+
+    try {
+      entries = readdirSync(parent)
+    } catch {
+      // An unreadable folder keeps the spelling the index gives.
+    }
+
+    const entry = entries.includes(name)
+      ? name
+      : (entries.find((each) => each.toLowerCase() === name.toLowerCase()) ??
+        name)
+
+    names.push(entry)
+    parent = join(parent, entry)
   }
 
-  const name = names.find((entry) => swapCase(entry) !== entry)
+  return names.join('/')
+}
 
-  if (name === undefined) return false
+// How the disk that holds folder treats case: "sensitive", or for a disk
+// that ignores case, whether resolving a path gives the disk's spelling
+// ("resolved", as on macOS) or keeps the one given ("kept", as on Windows).
+// Atlas looks up an entry of the folder under its name with the letters'
+// case swapped. A project root holds atlas.json, so an entry with a letter
+// exists even when the folder's own name has none, as in 2024. A link, even
+// a dangling one, names the same thing in both spellings, so it is no probe.
+// Without a probe or a resolved path, Windows counts as "kept", so doctor
+// reads the folder entries there. Tests pass the platform.
+export function diskCase(
+  folder: string,
+  platform: NodeJS.Platform = process.platform,
+): 'sensitive' | 'resolved' | 'kept' {
+  const unknown = platform === 'win32' ? 'kept' : 'sensitive'
+  let entries: Dirent[]
 
-  const identity = fileIdentity(join(folder, name))
+  try {
+    entries = readdirSync(folder, { withFileTypes: true })
+  } catch {
+    return unknown
+  }
 
-  return (
-    identity !== undefined &&
-    fileIdentity(join(folder, swapCase(name))) === identity
+  const probe = entries.find(
+    (entry) => !entry.isSymbolicLink() && swapCase(entry.name) !== entry.name,
   )
+
+  if (probe === undefined) return unknown
+
+  const entry = join(folder, probe.name)
+  const swapped = join(folder, swapCase(probe.name))
+  const identity = fileIdentity(entry)
+
+  if (identity === undefined) return unknown
+  if (fileIdentity(swapped) !== identity) return 'sensitive'
+
+  const resolved = tryPhysicalPath(entry)
+
+  return resolved !== undefined && tryPhysicalPath(swapped) === resolved
+    ? 'resolved'
+    : 'kept'
 }
 
 function swapCase(name: string): string {

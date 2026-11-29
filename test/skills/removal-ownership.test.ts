@@ -10,7 +10,11 @@ import {
   symlinkSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 
@@ -171,7 +175,7 @@ test('skill remove keeps a committed copy that a checkout without records adopte
   const folder = join(cwd, '.agents/skills/review-check')
 
   expect(removed).toContain(
-    `${kept('it existed before Atlas adopted it')}\nTo delete it, run:\n  rm -r ${folder}`,
+    `${kept('it existed before Atlas adopted it')}\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
   )
 
   expect(readdirSync(folder)).toEqual(['SKILL.md'])

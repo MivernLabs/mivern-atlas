@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -82,10 +82,10 @@ test.each([1, 3])(
     const sync = success(cwd, 'sync')
 
     expect(sync).toContain(
-      `Finished interrupted removal of skill copy at ${folder}.`,
+      `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
     )
 
-    expect(sync).toContain(`install: ${folder}`)
+    expect(sync).toContain(`install: ${shownPath(folder)}`)
     expect(sync).not.toContain('left the rest')
     expect(staging(cwd)).toEqual([])
     expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
@@ -118,7 +118,7 @@ test('recovery finishes a partly deleted personal copy whose folder a remaining 
   const sync = success(cwd, 'sync', ...scope)
 
   expect(sync).toContain(
-    `Finished interrupted removal of skill copy at ${folder}.`,
+    `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
   )
 
   expect(

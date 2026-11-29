@@ -10,7 +10,13 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  linkDeleteCommand,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 // What the user does between an interrupted skill remove and the next
 // command: link the copy's path or its host folder elsewhere, add a link
@@ -97,7 +103,7 @@ test.each([false, true])(
     symlinkSync(mine, setup.copy, 'dir')
 
     expect(rerunsSucceed(setup)).toContain(
-      `Finished interrupted removal of skill copy at ${setup.copy}. Left what now sits at that path as it is.`,
+      `Finished interrupted removal of skill copy at ${shownPath(setup.copy)}. Left what now sits at that path as it is.`,
     )
 
     expect(lstatSync(setup.copy).isSymbolicLink()).toBe(true)
@@ -138,10 +144,18 @@ test('recovery keeps a copy that gained a link before the move', () => {
   const setup = installed(false)
   removeStopped(setup, 'afterWrite')
   const mine = userFolder(setup.home)
-  symlinkSync(join(mine, 'notes.md'), join(setup.copy, 'linked.md'))
+  const link = join(setup.copy, 'linked.md')
+  symlinkSync(join(mine, 'notes.md'), link)
+
+  // Windows PowerShell 5.1 can follow a link that Remove-Item meets, so on
+  // Windows the advice deletes the link first.
+  const advice =
+    process.platform === 'win32'
+      ? `Windows PowerShell 5.1 can delete the files a link points to, so first delete the links in it:\n  ${linkDeleteCommand(link)}\nThen delete the folder.`
+      : `To delete it, run:\n  ${folderDeleteCommand(setup.copy)}`
 
   expect(rerunsSucceed(setup)).toContain(
-    `Kept skill copy at ${setup.copy} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  rm -r ${setup.copy}`,
+    `Kept skill copy at ${shownPath(setup.copy)} from an interrupted removal because it changed after the removal was interrupted.\n${advice}`,
   )
 
   expect(readFileSync(join(setup.copy, 'SKILL.md'), 'utf8')).toBe(instructions)
@@ -162,7 +176,7 @@ test('recovery keeps an unmoved copy whose host folder became a link', () => {
   symlinkSync(saved, skills, 'dir')
 
   expect(rerunsSucceed(setup)).toContain(
-    `Kept skill copy at ${setup.copy} from an interrupted removal because its path now leads through a link.`,
+    `Kept skill copy at ${shownPath(setup.copy)} from an interrupted removal because its path now leads through a link.`,
   )
 
   expect(readFileSync(join(saved, 'review-check/SKILL.md'), 'utf8')).toBe(
@@ -199,7 +213,7 @@ test('recovery keeps an unmoved copy that holds the source skill add loads', () 
   )
 
   expect(added).toContain(
-    `Kept skill copy at ${copy} from an interrupted removal because it is or holds the source folder of another skill. Removed the .atlas-skill.json file that Atlas added to it.\nTo delete it, run:\n  rm -r ${copy}`,
+    `Kept skill copy at ${shownPath(copy)} from an interrupted removal because it is or holds the source folder of another skill. Removed the .atlas-skill.json file that Atlas added to it.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
   )
 
   expect(existsSync(join(copy, 'nested/SKILL.md'))).toBe(true)

@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { stat } from './writes.ts'
+import { busy, warnLeftLockFolder } from './lock-moves.ts'
 import {
   ownerFile,
   claimName,
@@ -54,29 +55,49 @@ export function buildLock(folder: string): string {
 // moved aside or built, then the folder. rmdir keeps a folder that still
 // holds anything, such as a claim that another command is about to remove.
 // Another command's cleanup may already have removed the folder once it was
-// empty, as after this command's claim moved out of it.
+// empty, as after this command's claim moved out of it. On Windows a folder
+// or file that another command reads at that moment stays too, and Atlas
+// says so. The folder sits aside, and removeLeftovers deletes it once no
+// running command holds what it contains.
 export function removeOwned(folder: string): void {
+  const inUse = 'Windows reports it in use. The next Atlas command deletes it'
+
   let names: string[]
 
   try {
     names = readdirSync(folder)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+    if (!busy(error)) throw error
 
-    throw error
+    warnLeftLockFolder(folder, inUse)
+
+    return
   }
 
-  for (const name of names)
-    if (name === ownerFile || claimName.test(name))
+  for (const name of names) {
+    if (name !== ownerFile && !claimName.test(name)) continue
+
+    try {
       rmSync(join(folder, name), { force: true })
+    } catch (error) {
+      if (!busy(error)) throw error
+
+      warnLeftLockFolder(folder, inUse)
+
+      return
+    }
+  }
 
   try {
     rmdirSync(folder)
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
 
-    if (code !== 'ENOTEMPTY' && code !== 'EEXIST' && code !== 'ENOENT')
-      throw error
+    if (code === 'ENOTEMPTY' || code === 'EEXIST' || code === 'ENOENT') return
+    if (!busy(error)) throw error
+
+    warnLeftLockFolder(folder, inUse)
   }
 }
 

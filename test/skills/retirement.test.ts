@@ -11,7 +11,12 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { installSkill } from '../../src/skills/index.ts'
-import { homesSupport, skillsSupport, shownPath } from '../support/index.ts'
+import {
+  homesSupport,
+  linkDeleteCommand,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 
@@ -260,7 +265,7 @@ test('sync retirement gives the link command for a copy replaced with a link', (
   expect(sync.stderr).toBe('')
 
   expect(sync.stdout).toContain(
-    `Left recorded skill copy at ${copy} because its recorded route changed.\nTo delete the link, run:\n  rm ${copy}`,
+    `Left recorded skill copy at ${shownPath(copy)} because its recorded route changed.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
   )
 
   expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toContain('Mine.')

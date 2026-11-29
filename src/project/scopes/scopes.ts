@@ -11,6 +11,8 @@ import {
   type DestinationPlan,
   readBytes,
   fileIdentity,
+  lineBreakReason,
+  shellWord,
 } from '../../files/index.ts'
 import { type Selection, validateScopePath } from '../../manifest/index.ts'
 import { type ProjectContext, destination, label } from '../context.ts'
@@ -33,10 +35,13 @@ export function scopeDirectory(
 ): string {
   const directory = destination(context, join(context.root, folder))
 
-  if (!stat(directory)?.isDirectory())
+  if (!stat(directory)?.isDirectory()) {
+    const word = shellWord(folder)
+
     throw new Error(
-      `Scope directory "${folder}" does not exist or is not a directory. Create it or run atlas scope remove "${folder}".`,
+      `Scope directory "${folder}" does not exist or is not a directory. ${word === undefined ? `Create it. ${lineBreakReason}` : `Create it or run atlas scope remove ${word}.`}`,
     )
+  }
 
   return directory
 }

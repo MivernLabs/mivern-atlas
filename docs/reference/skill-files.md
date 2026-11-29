@@ -9,7 +9,7 @@ Project skill files live at the project root. Personal skill files live in `~/.a
 | --- | --- |
 | `atlas.skills.json` | Source request and host selection, plus the recorded ref, path, resource name or source base when applicable. |
 | `atlas.skills.lock.json` | Source identity, optional revision, bundle checksum, cache key and selection checksum. For project skills it also records relative install routes. |
-| `.atlas/skill-installs.json` | Machine-local destination and ownership information: each copy's route, folder identity and checksum, and whether Atlas adopted it. |
+| `.atlas/skill-installs.json` | Machine-local destination and ownership information: each copy's route, folder identity and checksum, and whether Atlas adopted it. The identity is a hash of the device, inode and birth time on macOS and Linux, and of the volume and 128-bit file ID on Windows. A Windows record from an earlier version matches no folder: skill remove keeps the copy and prints its delete command, an update asks you to move the existing skill aside, and a sync that changes nothing records the copy as adopted. |
 | `.atlas/skill-cache/` | Cached skill bundles. |
 | `.atlas/skill-transactions/` | Records Atlas uses to recover interrupted publication and cleanup. |
 | `.atlas/skill-removals/` | Records Atlas uses to recover an interrupted removal. Atlas 0.2.0 does not read them. |

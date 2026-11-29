@@ -12,6 +12,7 @@ import { manifestLocation, readManifest } from '../manifest-file.ts'
 import { readLock } from '../lockfile.ts'
 import { errorMessage } from '../../errors/index.ts'
 import {
+  lineBreakReason,
   portablePath,
   stat,
   staleLock,
@@ -129,11 +130,14 @@ export async function doctorProject(
         )
 
         if (twin !== undefined && twin < alias) {
+          const pack = name.slice(alias.length + 1)
+          const flags = scopeFlags(context)
+
           diagnostics.push(
             diagnostic(
               'warn',
               location.label,
-              `Pack ${name.slice(alias.length + 1)} is selected from both ${twin} and ${alias}, which name the same folder. Run atlas remove ${twin}/${name.slice(alias.length + 1)}${scopeFlags(context)} to keep one.`,
+              `Pack ${pack} is selected from both ${twin} and ${alias}, which name the same folder. ${flags === undefined ? `Remove ${twin}/${pack} to keep one. ${lineBreakReason}` : `Run atlas remove ${twin}/${pack}${flags} to keep one.`}`,
             ),
           )
         }

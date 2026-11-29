@@ -1,0 +1,65 @@
+import { renameSync } from 'node:fs'
+import { portablePath } from './paths.ts'
+import { fileIdentity } from './file-identity.ts'
+
+// Windows refuses to rename or delete a folder while another process has a
+// file in it open. A command that reads the owner file of a lock holds it
+// open for a moment, so moving that lock aside can fail with EPERM, EACCES or
+// EBUSY. Other platforms rename and delete an open folder.
+const busyCodes = new Set(['EPERM', 'EACCES', 'EBUSY'])
+
+export function busy(error: unknown, platform = process.platform): boolean {
+  return (
+    platform === 'win32' &&
+    busyCodes.has((error as NodeJS.ErrnoException).code ?? '')
+  )
+}
+
+// What a move of a lock folder did. "changed" means the folder at from was
+// no longer the expected one, so nothing moved. "other" means a folder
+// moved, but it is not the expected one, because another command replaced
+// it between the check and the rename.
+export type LockMove = 'moved' | 'changed' | 'other'
+
+// Moves the lock folder at from to to while from still holds the folder with
+// the expected identity. On Windows a busy rename tries again for up to a
+// second, as graceful-fs does for npm, and Atlas checks the folder again
+// before each attempt, because another command may take the path meanwhile.
+// Tests pass the platform and the rename.
+export function moveLockFolder(
+  from: string,
+  to: string,
+  expected: string,
+  options: {
+    platform?: NodeJS.Platform
+    rename?: (from: string, to: string) => void
+  } = {},
+): LockMove {
+  const { platform = process.platform, rename = renameSync } = options
+  const deadline = Date.now() + 1000
+
+  for (let wait = 1; ; wait = Math.min(wait * 2, 50)) {
+    if (fileIdentity(from) !== expected) return 'changed'
+
+    try {
+      rename(from, to)
+
+      break
+    } catch (error) {
+      if (!busy(error, platform) || Date.now() >= deadline) throw error
+    }
+
+    Bun.sleepSync(wait)
+  }
+
+  return fileIdentity(to) === expected ? 'moved' : 'other'
+}
+
+// Atlas reports a lock folder it leaves next to the lock. A lock release runs
+// after the command printed its result, where no other report reaches the
+// user, so the warning goes to stderr.
+export function warnLeftLockFolder(folder: string, reason: string): void {
+  process.stderr.write(
+    `Warning: Atlas left the lock folder ${portablePath(folder)}, because ${reason}.\n`,
+  )
+}

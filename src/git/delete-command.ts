@@ -15,12 +15,23 @@ import { holdsRepository, linksBelow } from './delete-tree-scan.ts'
 // links lists the commands that delete each link inside the folder, which
 // the user runs before Atlas gives a folder command. unsearched means the
 // folder holds too many entries for Atlas to rule out a link on Windows, so
-// Atlas gives no command.
+// Atlas gives no command. unprintable means a path in the command ends with
+// a line break, which no POSIX word on one line can name.
 export type DeleteCommand =
   | { kind: 'folder'; command: string; note?: string }
   | { kind: 'link'; command: string }
   | { kind: 'links'; commands: string[] }
   | { kind: 'unsearched' }
+  | { kind: 'unprintable' }
+
+type DeleteOptions = {
+  root: string
+  cwd?: string
+  platform?: NodeJS.Platform
+  search?: GitSearch
+  // How many entries the link search reads before it stops. Tests lower it.
+  limit?: number
+}
 
 // The command a user runs to delete a folder that Atlas keeps. git rm -r
 // deletes it when git tracks every entry in it, each file matches the last
@@ -48,20 +59,35 @@ export type DeleteCommand =
 // delete the folder PowerShell runs in. From inside the folder, the command
 // first changes to a folder outside it, on the same line. rm deletes the
 // folder a POSIX shell runs in.
+//
+// A command that would name a path ending with a line break is not printed.
 export function deleteCommand(
   path: string,
-  options: {
-    root: string
-    cwd?: string
-    platform?: NodeJS.Platform
-    search?: GitSearch
-    // How many entries the link search reads before it stops. Tests lower it.
-    limit?: number
-  },
+  options: DeleteOptions,
+): DeleteCommand {
+  const windows = (options.platform ?? process.platform) === 'win32'
+  let unprintable = false
+
+  const quote = (value: string) => {
+    const word = windows ? powerShellWord(value) : shellWord(value)
+
+    if (word === undefined) unprintable = true
+
+    return word ?? ''
+  }
+
+  const found = chooseCommand(path, options, quote)
+
+  return unprintable ? { kind: 'unprintable' } : found
+}
+
+function chooseCommand(
+  path: string,
+  options: DeleteOptions,
+  quote: (value: string) => string,
 ): DeleteCommand {
   const { root, cwd = process.cwd(), platform = process.platform } = options
   const windows = platform === 'win32'
-  const quote = windows ? powerShellWord : shellWord
 
   const deleteLink = (shown: string) =>
     windows
@@ -163,15 +189,20 @@ function trackedWorkTree(
 
   if (!listed || listed.length === 0) return undefined
 
-  // Only the final newline goes. A folder name can end with a space or a
-  // carriage return.
-  const top = git(['rev-parse', '--show-toplevel'])
-    ?.toString('utf8')
-    .replace(/\n$/, '')
+  // The work tree lies one folder above cwd for each folder in the prefix
+  // git reports, so Atlas names it in the path's spelling. git prints the
+  // work tree's own path in git's spelling, which on Windows can differ, as
+  // C:/Users/runneradmin does from the short name C:/Users/RUNNER~1 in the
+  // same path. Atlas would then fail to see that the path lies inside it. The
+  // prefix ends each folder with a "/", and git adds a newline.
+  const prefix = git(['rev-parse', '--show-prefix'])?.toString('utf8')
 
-  if (!top) return undefined
+  if (prefix === undefined) return undefined
 
-  const work = tryPhysicalPath(top) ?? top
+  const levels = prefix.split('/').length - 1
+  let work = cwd
+
+  for (let level = 0; level < levels; level++) work = dirname(work)
 
   // -v tags each entry. A lowercase tag marks an assume-unchanged entry,
   // whose edit git does not see, and S marks a skip-worktree entry. git rm

@@ -1,5 +1,10 @@
 import { dirname, parse } from 'node:path'
-import { type PathValue, inside, tryPhysicalPath } from '../files/index.ts'
+import {
+  type PathValue,
+  inside,
+  lineBreakReason,
+  tryPhysicalPath,
+} from '../files/index.ts'
 import { deleteCommand } from '../git/index.ts'
 import { type SkillScope, type SkillSelection } from './state/index.ts'
 import { sourceFolder, locateSource, isLocalRequest } from './sources.ts'
@@ -49,6 +54,10 @@ export function deleteAdvice(
         'It holds too many entries for Atlas to check for links, and Windows PowerShell 5.1 can delete the files a link points to. So Atlas gives no command that deletes it.',
         'Delete the links in it first, then delete the folder.',
       )
+    // Command substitution drops a trailing newline, so a command for such a
+    // path would name another folder.
+    case 'unprintable':
+      return lines(`${lineBreakReason} Delete it with your file manager.`)
   }
 }
 

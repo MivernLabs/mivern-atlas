@@ -6,7 +6,7 @@ import {
   type Selection,
   type Pin,
 } from '../manifest/index.ts'
-import { pathValue, shellWord } from '../files/index.ts'
+import { lineBreakReason, pathValue, shellWord } from '../files/index.ts'
 import { type ProjectContext, scopeFlags } from './context.ts'
 import { withUpgradeLock } from './write-lock.ts'
 import { manifestLocation, manifestForWrite } from './manifest-file.ts'
@@ -73,16 +73,27 @@ export function addPack(
         // Point at each scope that holds the old selection, which may differ from this one.
         const key = `${twin}/${direct.descriptor.name}`
 
-        const commands = [
+        const flags = scopeFlags(context)
+
+        const paths = [
           ...(Object.hasOwn(manifest.packs, key) ? [''] : []),
           ...Object.entries(manifest.scopes ?? {})
             .filter(([, { packs }]) => Object.hasOwn(packs, key))
-            .map(([folder]) => ` --path ${shellWord(folder)}`),
-        ].map((path) => `atlas remove ${key}${path}${scopeFlags(context)}`)
+            .map(([folder]) => {
+              const word = shellWord(folder)
+
+              return word === undefined ? undefined : ` --path ${word}`
+            }),
+        ]
+
+        const printable =
+          flags !== undefined && paths.every((path) => path !== undefined)
 
         duplicate =
           `Pack ${direct.descriptor.name} is now selected from both ${twin} and ${alias}, which name the same folder. ` +
-          `Run ${commands.join(' and ')} to keep only the new source.`
+          (printable
+            ? `Run ${paths.map((path) => `atlas remove ${key}${path}${flags}`).join(' and ')} to keep only the new source.`
+            : `Remove ${key} to keep only the new source. ${lineBreakReason}`)
       }
 
       sources[alias] = direct.path

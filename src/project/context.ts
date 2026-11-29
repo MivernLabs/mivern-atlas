@@ -55,10 +55,16 @@ export function initCommand(context: ProjectContext): string {
     : 'atlas init in the project root'
 }
 
-export function scopeFlags(context: ProjectContext): string {
-  return context.scope === 'user'
-    ? ` --scope user${context.homeOverride === undefined ? '' : ` --home ${shellWord(portablePath(context.homeOverride))}`}`
-    : ''
+// The flags that name this scope in a command Atlas prints, or undefined
+// when the home that --home named ends with a line break, which no word on
+// one line can name.
+export function scopeFlags(context: ProjectContext): string | undefined {
+  if (context.scope !== 'user') return ''
+  if (context.homeOverride === undefined) return ' --scope user'
+
+  const home = shellWord(portablePath(context.homeOverride))
+
+  return home === undefined ? undefined : ` --scope user --home ${home}`
 }
 
 export function destination(context: ProjectContext, path: string): string {

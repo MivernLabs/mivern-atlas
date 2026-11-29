@@ -14,7 +14,7 @@ import { expect } from 'bun:test'
 import { fileIdentity } from '../../src/files/index.ts'
 import { snapshot } from '../../src/skills/transaction-tree.ts'
 import { checkInPlace } from '../../src/skills/install/index.ts'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -106,7 +106,7 @@ test.each([
     expect(result.code).toBe(1)
 
     expect(result.stderr).toContain(
-      `The new version of the skill at ${folder} ${message} Move the adopted copy aside, then rerun the command.`,
+      `The new version of the skill at ${shownPath(folder)} ${message} Move the adopted copy aside, then rerun the command.`,
     )
 
     expect(contents(folder)).toEqual(kept)
@@ -123,7 +123,7 @@ test('an adopted update reports a hard-linked file in the copy and changes nothi
   expect(result.code).toBe(1)
 
   expect(result.stderr).toContain(
-    `${join(folder, 'extra.md')} is a link, a hard-linked file or another entry that Atlas does not publish or remove in a skill copy.`,
+    `${shownPath(join(folder, 'extra.md'))} is a link, a hard-linked file or another entry that Atlas does not publish or remove in a skill copy.`,
   )
 
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
@@ -262,7 +262,7 @@ test('recovery stops when a file of an interrupted in-place update was deleted',
     expect(result.code).toBe(1)
 
     expect(result.stderr).toContain(
-      `${join(folder, 'extra.md')} was deleted after an interrupted in-place update of the skill copy at ${folder}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
+      `${shownPath(join(folder, 'extra.md'))} was deleted after an interrupted in-place update of the skill copy at ${shownPath(folder)}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
     )
 
     expect(existsSync(join(folder, 'extra.md'))).toBe(false)
@@ -359,7 +359,7 @@ test.each([1, 4])(
       expect(result.code).toBe(1)
 
       expect(result.stderr).toContain(
-        `${join(folder, 'old.md')} was deleted after an interrupted in-place update of the skill copy at ${folder}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
+        `${shownPath(join(folder, 'old.md'))} was deleted after an interrupted in-place update of the skill copy at ${shownPath(folder)}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
       )
 
       expect(existsSync(join(folder, 'old.md'))).toBe(false)
@@ -390,7 +390,7 @@ test.each([
       expect(result.code).toBe(1)
 
       expect(result.stderr).toContain(
-        `${join(folder, file)} ${message} of the skill copy at ${folder}.`,
+        `${shownPath(join(folder, file))} ${message} of the skill copy at ${shownPath(folder)}.`,
       )
 
       expect(result.stderr).toContain(
@@ -440,7 +440,7 @@ test('recovery stops when the user deleted a dropped file the update had not del
     expect(result.code).toBe(1)
 
     expect(result.stderr).toContain(
-      `${join(folder, 'a.md')} was deleted after an interrupted in-place update of the skill copy at ${folder}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
+      `${shownPath(join(folder, 'a.md'))} was deleted after an interrupted in-place update of the skill copy at ${shownPath(folder)}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
     )
 
     expect(existsSync(join(folder, 'a.md'))).toBe(false)
@@ -452,7 +452,7 @@ test('recovery finishes the deletions of an in-place update that stopped between
   const folder = stoppedAfterFirstDeletion(cwd)
 
   expect(success(cwd, 'sync')).toContain(
-    `Finished interrupted in-place update of skill copy at ${folder}.`,
+    `Finished interrupted in-place update of skill copy at ${shownPath(folder)}.`,
   )
 
   expect(leftovers(cwd)).toEqual([])
