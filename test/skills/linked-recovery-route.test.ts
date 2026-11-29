@@ -29,7 +29,10 @@ function expectStop(cwd: string, scope: string[], message: string) {
     expect(attempt.stderr).not.toContain('Rerun the command')
   }
 
-  expect(run(cwd, 'doctor', ...scope).stdout).toContain(
+  const doctor = run(cwd, 'doctor', ...scope)
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
     `Recorded skill install stops atlas sync. ${message}`,
   )
 }
@@ -209,7 +212,7 @@ test('sync names the link that breaks the route, not a valid personal link', () 
   expectStop(
     cwd,
     scope,
-    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(agents)}. ${why} Replace the link with the original folder. Then run atlas sync.`,
+    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(agents)}. ${why} Replace the link with the original folder. Then run atlas sync --scope user.`,
   )
 
   renameSync(agents, join(home, 'link-aside'))
@@ -228,7 +231,7 @@ test('sync says to point a personal link back at the recorded folder', () => {
   expectStop(
     cwd,
     scope,
-    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync.`,
+    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user.`,
   )
 
   renameSync(claude, join(home, 'other-link'))
@@ -237,18 +240,20 @@ test('sync says to point a personal link back at the recorded folder', () => {
 })
 
 function retargeted(copy: string, link: string, target: string) {
-  return `Skill destination "${shownPath(copy)}" of an interrupted install leads through the link ${shownPath(link)}. That link no longer leads to ${shownPath(target)}. ${why} Make the link lead to ${shownPath(target)} again. Then run atlas sync.`
+  return `Skill destination "${shownPath(copy)}" of an interrupted install leads through the link ${shownPath(link)}. That link no longer leads to ${shownPath(target)}. ${why} Make the link lead to ${shownPath(target)} again. Then run atlas sync --scope user.`
 }
 
-function unproven(copy: string, link: string) {
-  return `Skill destination "${shownPath(copy)}" of an interrupted install leads through the link ${shownPath(link)}. ${why} Point the link back to where it led when the install started. Then run atlas sync.`
+// The message for a link above the host skill folder. It names no link,
+// because the journal cannot show which link along the path changed.
+function unproven(copy: string) {
+  return `Skill destination "${shownPath(copy)}" of an interrupted install goes through a link. A link along that path no longer leads where it led when the install started. ${why} Make each link along that path lead where it led when the install started. Then run atlas sync --scope user.`
 }
 
 // The user linked ~/.claude to ~/my-claude before the install and pointed
 // it at another folder after the interruption. The link sits above the host
 // skill folder, and the journal records only the folder that held the copy,
-// so the message names no folder for the link.
-test('sync says to point a link above the host skill folder back where it led', () => {
+// so the message names neither the link nor a folder for it.
+test('sync names no link above the host skill folder', () => {
   const { cwd, home, scope } = personalInstall((home) => {
     const mine = join(home, 'my-claude')
     mkdirSync(mine)
@@ -263,7 +268,7 @@ test('sync says to point a link above the host skill folder back where it led', 
   renameSync(claude, join(home, 'link-aside'))
   symlinkSync(join(home, 'other'), claude, 'dir')
 
-  expectStop(cwd, scope, unproven(join(claude, 'skills/review-check'), claude))
+  expectStop(cwd, scope, unproven(join(claude, 'skills/review-check')))
 
   renameSync(claude, join(home, 'other-link'))
   symlinkSync(mine, claude, 'dir')

@@ -79,7 +79,7 @@ test.skipIf(process.platform === 'win32')(
     // join would drop the .. segment, so the link text keeps it as written.
     symlinkSync(`${agents}${sep}missing${sep}..`, claude, 'dir')
 
-    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync.`
+    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user.`
 
     for (const attempt of [
       run(cwd, 'sync', ...scope),
@@ -168,7 +168,7 @@ test.skipIf(root)(
       }
 
       expect(run(cwd, 'sync', ...scope).stderr).toContain(
-        `Atlas cannot read the staging folder ${shownPath(join(agents, 'skills', stage!))} from an interrupted install.`,
+        `Atlas cannot read the staging folder ${shownPath(join(agents, 'skills', stage!))} from an interrupted install. That folder may hold the skill copy from before the install. Atlas keeps the record and stops on every rerun. Give Atlas access to every folder along that path. Then run atlas sync --scope user.`,
       )
     })
 
@@ -210,9 +210,9 @@ test.skipIf(root)(
 // ~/.claude led to ~/my-claude, and ~/my-claude/skills led to
 // ~/shared-skills, so the recorded destination does not end with
 // .claude/skills. The user then pointed ~/.claude at another folder. The
-// message for a link above the host skill folder names no folder, so it
-// needs no recorded target.
-test('sync names a link above a host skill folder whose target it cannot derive', () => {
+// message for a link above the host skill folder names neither that link
+// nor a folder, so it needs no recorded target.
+test('sync names no link above a host skill folder whose target it cannot derive', () => {
   const home = homeFixture()
   const claude = join(home, '.claude')
   const mine = join(home, 'my-claude')
@@ -228,7 +228,7 @@ test('sync names a link above a host skill folder whose target it cannot derive'
   renameSync(claude, join(home, 'link-aside'))
   symlinkSync(join(home, 'other'), claude, 'dir')
 
-  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. ${why} Point the link back to where it led when the install started. Then run atlas sync.`
+  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link along that path no longer leads where it led when the install started. ${why} Make each link along that path lead where it led when the install started. Then run atlas sync --scope user.`
 
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.code).toBe(1)

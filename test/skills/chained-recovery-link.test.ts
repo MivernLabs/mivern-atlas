@@ -18,9 +18,10 @@ const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
 // ~/.agents/skills, which held the copy. A personal Claude update stopped
 // after it staged a file, and the user then pointed ~/.claude at another
 // folder. The journal records only ~/.agents/skills/review-check, so it
-// cannot show where ~/.claude led. Pointing ~/.claude at ~/.agents would
-// hide the user's Claude folder, so the message names no folder.
-test('sync names no folder for a link above a chained host skill folder link', () => {
+// cannot show where ~/.claude led or whether ~/.claude changed. Pointing
+// ~/.claude at ~/.agents would hide the user's Claude folder, so the
+// message names neither the link nor a folder.
+test('sync names no link above a chained host skill folder link', () => {
   const cwd = fixture()
   const home = homeFixture()
   const scope = ['--scope', 'user', '--home', home]
@@ -51,7 +52,7 @@ test('sync names no folder for a link above a chained host skill folder link', (
   renameSync(claude, join(home, 'link-aside'))
   symlinkSync(join(home, 'other'), claude, 'dir')
 
-  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. Recovery moves files only through the path the install recorded, so every rerun stops here while the link stays. Point the link back to where it led when the install started. Then run atlas sync.`
+  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link along that path no longer leads where it led when the install started. Recovery moves files only through the path the install recorded, so every rerun stops here while the link stays. Make each link along that path lead where it led when the install started. Then run atlas sync --scope user.`
 
   for (const attempt of [
     run(cwd, 'sync', ...scope),

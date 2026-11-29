@@ -32,7 +32,7 @@ export function checkRecoveryRoute(
   try {
     checkSkillRoute(root, scope, journal.route)
   } catch (error) {
-    const message = brokenRouteMessage(root, journal)
+    const message = brokenRouteMessage(root, scope, journal)
 
     if (message === undefined) throw error
 
@@ -53,12 +53,19 @@ export function brokenRoute(
 
     return undefined
   } catch {
-    return brokenRouteMessage(root, journal)
+    return brokenRouteMessage(root, scope, journal)
   }
+}
+
+// The step that reruns sync in the scope of the journal. A personal journal
+// stays pending when sync runs for the project.
+export function syncStep(scope: SkillScope): string {
+  return `Then run atlas sync${scope === 'user' ? ' --scope user' : ''}.`
 }
 
 function brokenRouteMessage(
   root: PathValue,
+  scope: SkillScope,
   { route, transaction, staging }: Parameters<typeof checkRecoveryRoute>[2],
 ): string | undefined {
   const { requested, destination } = route
@@ -67,7 +74,7 @@ function brokenRouteMessage(
   const why =
     'Recovery moves files only through the path the install recorded, so every rerun stops here while the link stays.'
 
-  const run = 'Then run atlas sync.'
+  const run = syncStep(scope)
 
   try {
     // The recorded destination was a physical path, so the first link along
@@ -95,11 +102,14 @@ function brokenRouteMessage(
     // the host skill folder led, which is the destination's parent. A link
     // above that folder may have led to a folder whose own link led on, as
     // ~/.claude linked to ~/my-claude and ~/my-claude/skills linked to
-    // ~/.agents/skills, so Atlas names no folder for it.
+    // ~/.agents/skills. The user may then have changed that link or one
+    // below it, as by replacing ~/my-claude/skills with a plain folder or by
+    // renaming it in case. The journal cannot tell which, so Atlas names
+    // neither a link nor a folder.
     if (link !== dirname(requested)) {
       if (deniedLink(link)) return undefined
 
-      return `${copy} leads through the link ${portablePath(link)}. ${why} Point the link back to where it led when the install started. ${run}`
+      return `${copy} goes through a link. A link along that path no longer leads where it led when the install started. ${why} Make each link along that path lead where it led when the install started. ${run}`
     }
 
     const target = recordedTarget(destination, relative(link, requested))

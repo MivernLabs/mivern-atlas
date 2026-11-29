@@ -53,6 +53,7 @@ function expectStop(cwd: string, message: string, doctor = true) {
   if (!doctor) return
 
   const report = run(cwd, 'doctor')
+  expect(report.code).toBe(1)
   expect(report.stderr).toBe('')
   expect(report.stdout).not.toMatch(/E[A-Z]+:/)
 

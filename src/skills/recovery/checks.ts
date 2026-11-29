@@ -9,7 +9,12 @@ import { type SkillRoute, skillDestination } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
 import { copiedStaging } from '../removal/index.ts'
 import { onlyDropped } from './recovery.ts'
-import { BrokenRoute, checkRecoveryRoute, brokenRoute } from './route.ts'
+import {
+  BrokenRoute,
+  checkRecoveryRoute,
+  brokenRoute,
+  syncStep,
+} from './route.ts'
 
 type Journal = {
   route: SkillRoute
@@ -82,7 +87,7 @@ function readStaging(
     if (!isAccessDenied(error)) throw error
 
     throw new Error(
-      `Atlas cannot read the staging folder ${portablePath(staging)} from an interrupted ${kind}. That folder may hold the skill copy from before the ${kind}. Atlas keeps the record and stops on every rerun. Give Atlas access to every folder along that path. Then run atlas sync.`,
+      `Atlas cannot read the staging folder ${portablePath(staging)} from an interrupted ${kind}. That folder may hold the skill copy from before the ${kind}. Atlas keeps the record and stops on every rerun. Give Atlas access to every folder along that path. ${syncStep(scope)}`,
       { cause: error },
     )
   }

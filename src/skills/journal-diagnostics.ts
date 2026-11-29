@@ -75,9 +75,14 @@ export function scanSkillJournals(
       // The journal's own warning covers a record Atlas cannot read.
     }
 
+    // A journal whose checks stop sync fails doctor, as sync fails. Doctor
+    // gives the route that such a check covers no line of its own, so this
+    // line alone reports the failure.
+    const stops = found?.action === 'recover' && found.stopped !== undefined
+
     diagnostics.push({
-      ok: true,
-      level: 'warn',
+      ok: !stops,
+      level: stops ? 'fail' : 'warn',
       file: label(record),
       message:
         found?.action === 'copied'
