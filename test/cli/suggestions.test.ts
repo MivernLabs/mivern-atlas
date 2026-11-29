@@ -92,6 +92,16 @@ test.each([
   expect(stderr).not.toContain('-h, -v')
 })
 
+test('a mistyped host suggests only the close host', () => {
+  const cwd = fixture()
+  expect(run(cwd, 'init').code).toBe(0)
+  const { stderr } = run(cwd, 'skill', 'add', 'react', '--host', 'cli')
+
+  expect(
+    stderr.split('\n').find((line) => line.includes('Did you mean')),
+  ).toContain('Did you mean cline?')
+})
+
 test.each([
   [['doctr', '--json'], 'doctr', 'doctor'],
   [['ad', 'core', '--path', 'apps'], 'ad', 'add'],

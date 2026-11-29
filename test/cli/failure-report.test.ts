@@ -68,6 +68,20 @@ test('describes an error that cannot be turned into text', () => {
 
   expect(errorMessage(new TypeError())).toBe('TypeError')
   expect(errorMessage(new AggregateError([]))).toBe('AggregateError')
+  expect(errorMessage('')).toBe('Atlas stopped on an error with no message.')
+})
+
+test('treats an error whose code or cause cannot be read as unexpected', () => {
+  const broken = new Error('broken')
+
+  for (const property of ['code', 'cause'])
+    Object.defineProperty(broken, property, {
+      get() {
+        throw new Error('getter failed')
+      },
+    })
+
+  expect(isUnexpectedError(broken)).toBe(true)
 })
 
 test('prints a plain refusal without the version or issue link', () => {
@@ -85,6 +99,7 @@ test.each([
   ['new TypeError()', 'TypeError'],
   ['new AggregateError([])', 'AggregateError'],
   ['Object.create(null)', 'Atlas stopped on an error it cannot print.'],
+  [`''`, 'Atlas stopped on an error with no message.'],
 ])('reports %s as unexpected', (thrower, message) => {
   const result = failWith(thrower)
 

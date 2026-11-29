@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Explain common errors and show how to recover. Include the Atlas version and issue link on unexpected errors. Set `ATLAS_DEBUG=1` to see the stack trace and its causes for an error that has no next steps.
+- Explain common errors and show how to recover. Include the Atlas version and issue link on unexpected errors. Set `ATLAS_DEBUG=1` to see the stack trace and its causes for an error that Atlas does not explain with its own recovery steps.
 
 - Cancel active GitHub requests and release write locks on Ctrl+C, then exit with code 130.
 

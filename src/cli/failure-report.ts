@@ -46,10 +46,19 @@ function debugTrace(error: unknown): string[] {
     seen.add(current)
     const prefix = seen.size === 1 ? '' : 'Caused by: '
     lines.push(prefix + describe(current))
-    current = current instanceof Error ? current.cause : undefined
+    current = causeOf(current)
   }
 
   return lines
+}
+
+function causeOf(error: unknown): unknown {
+  try {
+    return error instanceof Error ? error.cause : undefined
+  } catch {
+    // A cause getter that throws ends the chain.
+    return undefined
+  }
 }
 
 function describe(error: unknown): string {

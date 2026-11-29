@@ -38,14 +38,11 @@ function formOptions(command: Command, subcommand?: string): string[] {
 }
 
 function supportedForms(name: string): string[] {
-  const profile = profileOptions.some(([label]) => optionName(label) === name)
-
   return commands.flatMap((command) =>
     command.forms.flatMap((form) => {
       const takesOption =
-        (profile && command.name !== 'scope') ||
-        ('options' in form &&
-          form.options.some(([label]) => optionName(label) === name))
+        'options' in form &&
+        form.options.some(([label]) => optionName(label) === name)
 
       return takesOption ? [`atlas ${form.label.split(' <')[0]}`] : []
     }),

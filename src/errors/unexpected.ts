@@ -17,9 +17,14 @@ export function isUnexpectedError(error: unknown): boolean {
 
   if (builtInErrors.some((type) => error instanceof type)) return true
 
-  return (
-    'code' in error &&
-    typeof error.code === 'string' &&
-    /^E[A-Z0-9]+$/.test(error.code)
-  )
+  try {
+    return (
+      'code' in error &&
+      typeof error.code === 'string' &&
+      /^E[A-Z0-9]+$/.test(error.code)
+    )
+  } catch {
+    // A code getter that throws marks an error Atlas did not raise itself.
+    return true
+  }
 }
