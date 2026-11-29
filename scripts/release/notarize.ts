@@ -77,12 +77,20 @@ export function notarize(binary: string, key: NotaryKey): void {
   }
 }
 
-function parseSubmission(output: string): Submission | undefined {
+// notarytool prints one JSON object. Anything else, such as null, counts as no result.
+export function parseSubmission(output: string): Submission | undefined {
+  let parsed: unknown
+
   try {
-    return JSON.parse(output)
+    parsed = JSON.parse(output)
   } catch {
     return undefined
   }
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+    return undefined
+
+  return parsed
 }
 
 function run(args: string[]): void {

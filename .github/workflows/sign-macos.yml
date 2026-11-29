@@ -2,6 +2,8 @@ name: Sign macOS binaries
 
 # release.yml calls this on tag pushes. The macos-signing environment admits
 # only v* tags, so a manual release run never reaches the signing secrets.
+# The caller must pass each secret by name. An environment secret it does not
+# pass resolves to an empty string here.
 
 on:
   workflow_call:
@@ -16,6 +18,19 @@ on:
       node-version:
         required: true
         type: string
+    secrets:
+      MACOS_SIGNING_CERTIFICATE_P12_BASE64:
+        required: true
+      MACOS_SIGNING_CERTIFICATE_PASSWORD:
+        required: true
+      MACOS_SIGNING_IDENTITY:
+        required: true
+      APP_STORE_CONNECT_API_KEY_P8_BASE64:
+        required: true
+      APP_STORE_CONNECT_API_KEY_ID:
+        required: true
+      APP_STORE_CONNECT_API_ISSUER_ID:
+        required: true
 
 permissions:
   contents: read
@@ -62,12 +77,16 @@ jobs:
         run: bash scripts/release/sign-macos.sh "$TARGET"
       - name: Smoke-test the signed binary
         run: node scripts/release/smoke.mjs "dist/release/$BINARY" "$VERSION"
+      # prepare runs on Linux and checks the signed binary against this hash.
+      - run: (cd dist/release && shasum -a 256 "$BINARY" > "$BINARY.sha256")
       # A separate name keeps the unsigned build artifact for a rerun if this upload fails.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: signed-binary-${{ matrix.name }}
           overwrite: true
-          path: dist/release/${{ matrix.binary }}
+          path: |
+            dist/release/${{ matrix.binary }}
+            dist/release/${{ matrix.binary }}.sha256
           if-no-files-found: error
           compression-level: 0
       - name: Remove signing files a failed step left
@@ -75,8 +94,10 @@ jobs:
         env:
           SIGNING_DIR: ${{ runner.temp }}/atlas-signing
         run: |
+          status=0
           keychain="$SIGNING_DIR/signing.keychain-db"
-          if [[ -f "$keychain" ]]; then
-            security delete-keychain "$keychain"
+          if [[ -f "$keychain" ]] && ! security delete-keychain "$keychain"; then
+            status=1
           fi
-          rm -rf "$SIGNING_DIR"
+          rm -rf "$SIGNING_DIR" || status=1
+          exit "$status"

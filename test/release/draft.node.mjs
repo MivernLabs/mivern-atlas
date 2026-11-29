@@ -246,6 +246,32 @@ test('leaves a complete draft intact when the rebuilt bytes differ', (t) => {
   assert.equal(readFileSync(join(root, 'remote', 'binary'), 'utf8'), 'abc')
 })
 
+test('keeps the bytes of a saved draft copy when Re-run all jobs prepared new ones', (t) => {
+  const root = fixture(t)
+  const prepared = join(root, 'dist/release')
+  const saved = join(root, 'dist/saved-draft')
+  prepare(root, { binary: 'abc' })
+
+  seed(
+    root,
+    readdirSync(prepared).map((name) => ({
+      name,
+      contents: readFileSync(join(prepared, name)),
+    })),
+  )
+
+  mkdirSync(saved)
+  for (const name of readdirSync(prepared))
+    copyFileSync(join(prepared, name), join(saved, name))
+
+  prepare(root, { binary: 'xyz' })
+
+  runDraft(root)
+
+  assert.equal(readFileSync(join(root, 'remote', 'binary'), 'utf8'), 'abc')
+  assert.equal(readFileSync(join(root, 'dist/draft', 'binary'), 'utf8'), 'abc')
+})
+
 test('names an unlisted draft asset and stops for manual recovery', (t) => {
   const root = fixture(t)
   prepare(root, { binary: 'abc' })
