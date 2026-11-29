@@ -1,7 +1,8 @@
 import { parseArgs } from 'node:util'
 import { portablePath } from '../files/index.ts'
 import { type Scope } from '../hosts/index.ts'
-import { commands, printHelp, usageError, type Command } from './usage.ts'
+import { commands, commandUsage, type Command } from './command-table.ts'
+import { printHelp, usageError } from './usage.ts'
 
 const parseOptions = {
   help: { type: 'boolean', short: 'h' },
@@ -153,7 +154,7 @@ export function validateArguments(args: Arguments): Invocation | undefined {
       ? !validScopeArgs
       : positionals.length !== expectedArgs
   ) {
-    usageError(`Usage: atlas ${command.usage}.`, command)
+    usageError(`Usage: atlas ${commandUsage(command)}.`, command)
 
     return
   }

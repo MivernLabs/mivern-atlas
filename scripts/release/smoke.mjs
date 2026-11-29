@@ -28,7 +28,7 @@ function smoke(binary, version) {
     }
 
     assert.equal(run(['--version', '--home', home]).trim(), version)
-    assert.match(run(['--help']), /Usage: atlas/)
+    assert.match(run(['--help']), /^Usage  atlas <command> \[options\]$/m)
     run(['init'])
     run(['add', 'react@1.0.0'])
     run(['sync', '--offline'])

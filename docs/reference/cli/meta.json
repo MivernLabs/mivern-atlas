@@ -5,12 +5,12 @@
     "init",
     "add",
     "remove",
+    "update",
+    "sync",
+    "doctor",
     "scope",
     "source",
-    "sync",
-    "update",
-    "doctor",
-    "hosts",
-    "skill"
+    "skill",
+    "hosts"
   ]
 }

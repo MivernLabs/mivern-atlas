@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Align the command list in help and show options and examples for every command.
+
 - Align doctor checks and show suggested actions and a failure summary. Include actions in doctor JSON when available.
 
 - Add status symbols and color to Atlas command output. Send warnings and their follow-up steps to stderr. Show pack version changes and guidance diffs in update.

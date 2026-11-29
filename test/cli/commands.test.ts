@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import { cliSupport } from '../support/index.ts'
 
-const { removeFixtures, fixture, run } = cliSupport
+const { cli, removeFixtures, fixture, run } = cliSupport
 
 afterEach(removeFixtures)
 
@@ -56,9 +56,63 @@ test('skill add rejects --name for a local directory or GitHub URL', () => {
   }
 })
 
-test('the command list shows each form of a command on its own line', () => {
-  const help = run(fixture(), '--help').stdout
-  expect(help).toContain('\n  scope list\n  scope remove <path> ')
-  expect(help).toContain('\n  skill remove <name> ')
-  expect(help).not.toContain('| atlas')
+test('help lines align and each command has contextual examples in both color modes', () => {
+  const cwd = fixture()
+
+  function help(color: boolean, ...args: string[]) {
+    const result = Bun.spawnSync([process.execPath, cli, ...args, '--help'], {
+      cwd,
+      env: { ...process.env, NO_COLOR: color ? '' : '1', FORCE_COLOR: '1' },
+    })
+
+    expect(result.exitCode).toBe(0)
+    expect(result.stderr.toString()).toBe('')
+
+    return result.stdout.toString()
+  }
+
+  const plain = help(false)
+  const colored = help(true)
+  expect(plain).not.toContain('—')
+  expect(colored).toContain('\x1b[34matlas <command> [options]\x1b[39m')
+  expect(Bun.stripANSI(colored)).toBe(plain)
+  const list = plain.split('Commands\n')[1]?.split('\n\n')[0]
+  const rows = list?.split('\n') ?? []
+  expect(rows).toHaveLength(12)
+
+  expect(
+    rows.map(
+      (row) =>
+        row.trimStart().search(/ {2,}/) +
+        (row.trimStart().match(/ {2,}/)?.[0].length ?? 0),
+    ),
+  ).toEqual(Array(12).fill('source add <alias> <path-or-repo>'.length + 2))
+
+  expect(plain).toContain('  scope list')
+  expect(plain).toContain('  scope remove <path>')
+  expect(plain).toContain('  skill remove <name>')
+
+  for (const command of [
+    'init',
+    'add',
+    'remove',
+    'update',
+    'sync',
+    'doctor',
+    'scope',
+    'source',
+    'skill',
+    'hosts',
+  ]) {
+    const contextual = help(false, command)
+    expect(contextual).toContain(`Usage  atlas ${command}`)
+    expect(contextual).toContain(`\nExamples\n  atlas ${command}`)
+    expect(Bun.stripANSI(help(true, command))).toBe(contextual)
+  }
+
+  expect(help(false, 'skill')).toContain(
+    'Select one skill from a pack by its folder name',
+  )
+
+  expect(help(false, 'doctor')).toContain('Print diagnostics as JSON')
 })
