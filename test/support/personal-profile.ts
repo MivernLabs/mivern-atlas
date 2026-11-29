@@ -2,6 +2,7 @@ import { join, dirname } from 'node:path'
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { directory, homeDirectory } from './homes.ts'
 import { commandStderr } from './command-stderr.ts'
+import { childEnvironment } from './child-environment.ts'
 
 export const cli = join(import.meta.dir, '../../src/main.ts')
 
@@ -40,13 +41,12 @@ export function runner(cwd: string, home: string, preload?: string) {
       ],
       {
         cwd,
-        env: {
-          ...process.env,
+        env: childEnvironment({
           PATH: '',
           CODEX_HOME: '',
           COPILOT_HOME: '',
           ATLAS_DENY_NETWORK: denyNetwork ? '1' : '0',
-        },
+        }),
       },
     )
 

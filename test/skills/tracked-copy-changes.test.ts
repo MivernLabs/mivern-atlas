@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path'
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import {
+  childEnvironment,
   folderDeleteCommand,
   homesSupport,
   shownPath,
@@ -19,12 +20,11 @@ const git = Bun.which('git')
 function run(cwd: string, ...args: string[]) {
   const result = Bun.spawnSync([process.execPath, cli, ...args], {
     cwd,
-    env: {
-      ...process.env,
+    env: childEnvironment({
       PATH: dirname(git!),
       CODEX_HOME: '',
       COPILOT_HOME: '',
-    },
+    }),
   })
 
   return {

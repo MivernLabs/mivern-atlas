@@ -10,6 +10,7 @@ import {
 import { expect } from 'bun:test'
 import { directory, homeDirectory } from './homes.ts'
 import { commandStderr } from './command-stderr.ts'
+import { childEnvironment } from './child-environment.ts'
 
 export const cli = fileURLToPath(new URL('../../src/main.ts', import.meta.url))
 
@@ -27,7 +28,7 @@ export function homeFixture() {
 export function run(cwd: string, ...args: string[]) {
   const result = Bun.spawnSync([process.execPath, cli, ...args], {
     cwd,
-    env: { ...process.env, PATH: '', CODEX_HOME: '', COPILOT_HOME: '' },
+    env: childEnvironment({ PATH: '', CODEX_HOME: '', COPILOT_HOME: '' }),
   })
 
   return {

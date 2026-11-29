@@ -24,6 +24,7 @@ export {
   shellQuoted,
 } from './delete-commands.ts'
 export { expectKilled } from './killed.ts'
+export { childEnvironment } from './child-environment.ts'
 export {
   single,
   paste,

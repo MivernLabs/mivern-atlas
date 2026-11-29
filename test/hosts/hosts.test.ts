@@ -2,7 +2,11 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { allHosts, coverSkillDirs } from '../../src/hosts/index.ts'
-import { addHostBinary, homesSupport } from '../support/index.ts'
+import {
+  addHostBinary,
+  childEnvironment,
+  homesSupport,
+} from '../support/index.ts'
 
 const { homeDirectory, homeTest, test } = homesSupport
 
@@ -59,7 +63,7 @@ homeTest(
         ],
         {
           cwd: home,
-          env: { ...process.env, PATH: bin, CODEX_HOME: '' },
+          env: childEnvironment({ PATH: bin, CODEX_HOME: '' }),
         },
       )
 
@@ -149,7 +153,11 @@ homeTest(
         ],
         {
           cwd: home,
-          env: { ...process.env, PATH: bin, CODEX_HOME: '', COPILOT_HOME: '' },
+          env: childEnvironment({
+            PATH: bin,
+            CODEX_HOME: '',
+            COPILOT_HOME: '',
+          }),
         },
       )
 
@@ -198,7 +206,7 @@ homeTest(
     const atlas = (...args: string[]) =>
       Bun.spawnSync([process.execPath, cli, ...args], {
         cwd: home,
-        env: { ...process.env, PATH: '', CODEX_HOME: '', COPILOT_HOME: '' },
+        env: childEnvironment({ PATH: '', CODEX_HOME: '', COPILOT_HOME: '' }),
       })
 
     const listed = atlas('hosts', '--scope', 'user', '--home', home, '--json')
@@ -294,7 +302,7 @@ homeTest(
       ],
       {
         cwd: home,
-        env: { ...process.env, PATH: '', CODEX_HOME: '', COPILOT_HOME: '' },
+        env: childEnvironment({ PATH: '', CODEX_HOME: '', COPILOT_HOME: '' }),
       },
     )
 
