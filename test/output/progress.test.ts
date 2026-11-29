@@ -276,7 +276,9 @@ test('ends synchronized output again before it shows the cursor', async () => {
     advance()
   })
 
-  const count = (code: string) => writes.filter((write) => write === code).length
+  const count = (code: string) =>
+    writes.filter((write) => write === code).length
+
   const show = writes.lastIndexOf('\x1b[?25h')
 
   expect(count('\x1b[?2026l')).toBeGreaterThan(count('\x1b[?2026h'))
