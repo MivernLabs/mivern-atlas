@@ -113,9 +113,11 @@ Each publish job first checks the SHA-256 of all nine tarballs against the draft
 
 If `publish-npmjs` fails with `ENEEDAUTH` or a 404 from the token exchange, check the trusted publisher configuration on npmjs.com. Confirm that the fields match the table above, that you ticked "allow publish", and that the configuration has not expired. Fix the configuration and choose **Re-run failed jobs**. The job skips the packages that already match.
 
-GitHub allows reruns for 30 days after the initial run. Artifacts normally last 90 days, though repository settings can shorten retention. If the draft upload stopped midway, choose **Re-run failed jobs** while the original prepared assets remain available. Once the draft manifest matches, the workflow fills in missing assets and replaces failed or mismatched uploads from the original prepared artifact.
+GitHub allows reruns for 30 days after the initial run. The workflow keeps every artifact that a rerun reads for 90 days with `retention-days: 90`. A repository, organization or enterprise retention limit shorter than 90 days still caps that value. If the draft upload stopped midway, both **Re-run failed jobs** and **Re-run all jobs** finish it. During the rerun, the workflow fills in missing assets and replaces failed or mismatched uploads with the bytes from the `draft-assets` backup.
 
 ## Manual recovery
+
+The draft asset checks and manual recovery steps trust that only you can edit the draft release while a release runs. The pipeline guards against mistakes, crashes and reruns, not against someone with write access to the repository who changes the draft's assets on purpose during a release.
 
 If GitHub reports multiple releases for the tag, inspect them and resolve the duplicates before you retry. If a published release needs a different asset, inspect the published release and its matching package versions before you make changes.
 

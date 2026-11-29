@@ -154,3 +154,27 @@ test('prepare checks the signed macOS binaries on a tag run', () => {
     'bun scripts/release/prepare.ts --signed dist/signed',
   ])
 })
+
+test('every artifact a rerun reads outlasts the 30-day rerun window', () => {
+  const uploads = [release, signing].flatMap(({ parsed }) =>
+    Object.values(parsed.jobs).flatMap(({ steps }) =>
+      (steps ?? []).filter((step) =>
+        step.uses?.startsWith('actions/upload-artifact@'),
+      ),
+    ),
+  )
+
+  const retention = Object.fromEntries(
+    uploads.map((step) => [step.with?.name, step.with?.['retention-days']]),
+  )
+
+  expect(retention).toEqual({
+    'release-notes': 90,
+    'binary-${{ matrix.name }}': 90,
+    'release-assets': 90,
+    'draft-assets': 90,
+    'draft-tarballs': 90,
+    'draft-manifest': 90,
+    'signed-binary-${{ matrix.name }}': 90,
+  })
+})
