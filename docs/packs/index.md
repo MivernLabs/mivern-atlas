@@ -12,7 +12,7 @@ These packs ship with Atlas. Choose a pack for the work it describes and add it 
 - [core](https://docs.mivern.ai/atlas/packs/core) · Engineering defaults for any language
 - [agent-workflow](https://docs.mivern.ai/atlas/packs/agent-workflow) · Scoping, delegating, verifying and handing off agent work
 - [engineering-workflows](https://docs.mivern.ai/atlas/packs/engineering-workflows) · Engineering skills for building, changing, reviewing and verifying codebases
-- [git-hygiene](https://docs.mivern.ai/atlas/packs/git-hygiene) · Commit and release rules with passing CI before updating branches that deploy
+- [git-hygiene](https://docs.mivern.ai/atlas/packs/git-hygiene) · Commit and release rules, and passing CI before updating branches that deploy
 - [docs-writing](https://docs.mivern.ai/atlas/packs/docs-writing) · READMEs, project docs, code comments and cited factual claims
 - [portable-library](https://docs.mivern.ai/atlas/packs/portable-library) · SDK and library boundaries for multiple hosts and runtimes
 
