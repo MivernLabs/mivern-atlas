@@ -200,7 +200,7 @@ function claimStaleLock(path: string): boolean {
   const name = `claim-${newest + 1}.json`
   const claim = join(path, name)
 
-  if (!publishClaim(dirname(path), claim)) return false
+  if (!publishClaim({ lock: path, name, identity })) return false
 
   const claimed = fileIdentity(claim)
 
@@ -256,14 +256,28 @@ function restoreLock(aside: string, path: string): void {
 // hard links, a rename that refuses an existing file takes its place. A
 // replacing rename never does, because it could replace a rival's claim, so
 // without both the command keeps the lock held and the held message gives
-// the manual step. A lock folder that moved away throws ENOENT, also when
-// macOS reports EINVAL for the link.
-function publishClaim(folder: string, claim: string): boolean {
-  const built = buildLock(folder)
+// the manual step. The lock path can vanish or hold a replacement by the
+// time a failed link returns, and macOS can report EINVAL in either case.
+function publishClaim({
+  lock,
+  name,
+  identity,
+}: {
+  lock: string
+  name: string
+  identity: string
+}): boolean {
+  const claim = join(lock, name)
+  const built = buildLock(dirname(lock))
   const file = join(built, ownerFile)
 
-  const moved = () =>
-    Object.assign(new Error('The lock moved.'), { code: 'ENOENT' })
+  const replaced = () => {
+    const current = fileIdentity(lock)
+    if (current === undefined)
+      throw Object.assign(new Error('The lock moved.'), { code: 'ENOENT' })
+
+    return current !== identity
+  }
 
   try {
     try {
@@ -274,7 +288,7 @@ function publishClaim(folder: string, claim: string): boolean {
       const code = (error as NodeJS.ErrnoException).code
 
       if (code === 'EEXIST') return false
-      if (!stat(dirname(claim))) throw moved()
+      if (replaced()) return false
       if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EXDEV')
         throw error
     }
@@ -283,7 +297,7 @@ function publishClaim(folder: string, claim: string): boolean {
       return renameNoReplaceOnly(file, claim)
     } catch (error) {
       if (error instanceof DestinationExists) return false
-      if (!stat(dirname(claim))) throw moved()
+      if (replaced()) return false
 
       throw error
     }

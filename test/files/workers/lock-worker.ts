@@ -1,4 +1,5 @@
 import * as fs from 'node:fs'
+import { hostname } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { mock } from 'bun:test'
 
@@ -226,6 +227,21 @@ mock.module('node:fs', () => ({
       throw Object.assign(new Error('EINVAL: invalid argument, link'), {
         code: 'EINVAL',
       })
+    }
+
+    if (mode === 'einval-replaced-lock' && claimPath(to)) {
+      renameSync(lock, join(state, 'previous-lock'))
+      mkdirSync(lock)
+      writeFileSync(
+        join(lock, 'owner.json'),
+        JSON.stringify({
+          pid: process.pid,
+          host: hostname(),
+          started: new Date().toISOString(),
+        }),
+      )
+
+      throw refused('EINVAL', 'link', to)
     }
 
     linkSync(from, to)
