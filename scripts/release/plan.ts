@@ -44,10 +44,14 @@ const matrix = {
   })),
 }
 
+const macos = {
+  include: matrix.include.filter(({ name }) => name.startsWith('darwin-')),
+}
+
 const output = process.env.GITHUB_OUTPUT
 
 if (output)
   appendFileSync(
     output,
-    `matrix=${JSON.stringify(matrix)}\nversion=${version}\n`,
+    `matrix=${JSON.stringify(matrix)}\nmacos=${JSON.stringify(macos)}\nversion=${version}\n`,
   )
