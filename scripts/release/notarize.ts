@@ -46,15 +46,21 @@ export function notarize(binary: string, key: NotaryKey): void {
       { stderr: 'inherit' },
     )
 
-    const submission = parseSubmission(result.stdout.toString())
+    const output = result.stdout.toString()
+    const submission = parseSubmission(output)
 
-    if (submission?.status === 'Accepted') {
+    if (submission === undefined)
+      throw new Error(
+        `notarytool did not report a result for ${name} (exit ${result.exitCode}). Its output was:\n${output}`,
+      )
+
+    if (submission.status === 'Accepted') {
       console.log(`Apple notarized ${name} in submission ${submission.id}.`)
 
       return
     }
 
-    if (typeof submission?.id === 'string')
+    if (typeof submission.id === 'string')
       Bun.spawnSync(
         ['xcrun', 'notarytool', 'log', submission.id, ...credentials],
         {
@@ -64,7 +70,7 @@ export function notarize(binary: string, key: NotaryKey): void {
       )
 
     throw new Error(
-      `Apple did not notarize ${name}. Status ${String(submission?.status ?? 'unknown')}. ${String(submission?.message ?? '')}`.trim(),
+      `Apple did not notarize ${name}. Status ${String(submission.status ?? 'unknown')}. ${String(submission.message ?? '')}`.trim(),
     )
   } finally {
     rmSync(temporary, { recursive: true, force: true })

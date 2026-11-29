@@ -2,7 +2,10 @@ import { join } from 'node:path'
 import { type ReleaseTarget } from './targets'
 
 // The hardened runtime blocks the JIT that Bun's JavaScriptCore needs. These
-// are the entitlements that Bun's own notarized binary carries.
+// are three of the five entitlements Bun's own notarized binary carries.
+// Atlas loads no plug-ins or dynamic libraries, so it keeps library
+// validation and ignores DYLD_* variables. A notarized build without the
+// other two passed the release smoke test.
 const entitlements = join(import.meta.dir, 'entitlements.plist')
 
 // Apple silicon runs only signed code, and an ad hoc signature is enough for a

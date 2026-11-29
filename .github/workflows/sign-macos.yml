@@ -1,0 +1,82 @@
+name: Sign macOS binaries
+
+# release.yml calls this on tag pushes. The macos-signing environment admits
+# only v* tags, so a manual release run never reaches the signing secrets.
+
+on:
+  workflow_call:
+    inputs:
+      matrix:
+        description: The macOS targets from plan.ts.
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      node-version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    name: Sign and notarize ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    environment: macos-signing
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs.matrix) }}
+    env:
+      TARGET: ${{ matrix.name }}
+      BINARY: ${{ matrix.binary }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: binary-${{ matrix.name }}
+          path: dist/release
+      # Artifacts do not keep the executable bit.
+      - run: chmod +x "dist/release/$BINARY"
+      # The script deletes the keychain and the notary key before it exits.
+      - name: Sign with Developer ID and notarize
+        env:
+          SIGNING_DIR: ${{ runner.temp }}/atlas-signing
+          MACOS_SIGNING_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_SIGNING_CERTIFICATE_P12_BASE64 }}
+          MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APP_STORE_CONNECT_API_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_BASE64 }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: bash scripts/release/sign-macos.sh "$TARGET"
+      - name: Smoke-test the signed binary
+        run: node scripts/release/smoke.mjs "dist/release/$BINARY" "$VERSION"
+      # A separate name keeps the unsigned build artifact for a rerun if this upload fails.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: signed-binary-${{ matrix.name }}
+          overwrite: true
+          path: dist/release/${{ matrix.binary }}
+          if-no-files-found: error
+          compression-level: 0
+      - name: Remove signing files a failed step left
+        if: ${{ always() }}
+        env:
+          SIGNING_DIR: ${{ runner.temp }}/atlas-signing
+        run: |
+          keychain="$SIGNING_DIR/signing.keychain-db"
+          if [[ -f "$keychain" ]]; then
+            security delete-keychain "$keychain"
+          fi
+          rm -rf "$SIGNING_DIR"
