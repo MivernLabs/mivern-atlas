@@ -3,6 +3,7 @@ import { join, relative, sep, isAbsolute, resolve } from 'node:path'
 import { quantity, type OnProgress } from '../output/index.ts'
 import {
   parseDescriptor,
+  type PackDescriptor,
   type Pack,
   resolvePack,
   materializeDescriptor,
@@ -13,7 +14,12 @@ import {
   readCachedPack,
 } from '../lock/index.ts'
 import { portablePath, type PathValue, anchorPath } from '../files/index.ts'
-import { listGithubDirectory, readGithubText } from '../github/index.ts'
+import {
+  listGithubDirectory,
+  readGithubText,
+  type GithubSource,
+  type GithubProgress,
+} from '../github/index.ts'
 import { type SourcePaths, isSplitSource, sourceStat } from './sources.ts'
 import { type Pin } from './parse.ts'
 import { identifier, qualified } from './pack-name.ts'
@@ -47,6 +53,25 @@ function packDescriptor(
   }
 
   return descriptor
+}
+
+export async function readGithubPackDescriptor(
+  source: GithubSource,
+  name: string,
+  version: string,
+  onProgress?: GithubProgress,
+): Promise<PackDescriptor> {
+  const path = `${name}/${version}.json`
+
+  const raw = await readGithubText(
+    source,
+    source.ref,
+    path,
+    undefined,
+    onProgress,
+  )
+
+  return packDescriptor(raw, path, name, version)
 }
 
 function readResource(directory: string, path: string) {
@@ -149,12 +174,9 @@ export function preparePack(
   const location =
     typeof source === 'string' ? `path:${source}` : githubPackLocation(source)
 
-  const finish = (
-    version: string,
-    raw: string,
-    skillPaths?: readonly string[],
-  ): Selection => {
-    const markdown = raw.replaceAll('\r\n', '\n').trim()
+  const finish = (pack: Pack, skillPaths?: readonly string[]): Selection => {
+    const { version } = pack
+    const markdown = pack.markdown.replaceAll('\r\n', '\n').trim()
     const sha256 = guidanceDigest(markdown)
 
     if (pin && pin.sha256 !== sha256) {
@@ -164,7 +186,7 @@ export function preparePack(
     }
 
     return {
-      pack: { name, version, markdown },
+      pack: { ...pack, name, markdown },
       ...(skillPaths?.length ? { skillPaths } : {}),
       pin: { version, sha256 },
       lock: {
@@ -196,8 +218,6 @@ export function preparePack(
       throw new Error(`Local pack "${name}" has no versioned pack files.`)
 
     const descriptorPath = join(directory, `${version}.json`)
-    let markdown: string
-    let skillPaths: string[] | undefined
 
     if (files.includes(`${version}.json`)) {
       if (!sourceStat(descriptorPath)?.isFile())
@@ -212,28 +232,28 @@ export function preparePack(
         version,
       )
 
-      skillPaths = descriptor.resources
+      const skillPaths = descriptor.resources
         .filter(({ kind }) => kind === 'skill')
         .map(({ path }) => path)
 
       const base = realpathSync(directory)
 
-      markdown = materializeDescriptor(descriptor, (path) =>
+      const pack = materializeDescriptor(descriptor, (path) =>
         readResource(base, path),
-      ).markdown
-    } else {
-      const path = join(directory, `${version}.md`)
+      )
 
-      if (!sourceStat(path)?.isFile()) {
-        throw new Error(
-          `Local pack ${name}@${version} must resolve to a regular Markdown file or descriptor. Check ${version}.md in the pack directory, including any link target.`,
-        )
-      }
-
-      markdown = readFileSync(path, 'utf8')
+      return finish(pack, skillPaths)
     }
 
-    return finish(version, markdown, skillPaths)
+    const path = join(directory, `${version}.md`)
+
+    if (!sourceStat(path)?.isFile()) {
+      throw new Error(
+        `Local pack ${name}@${version} must resolve to a regular Markdown file or descriptor. Check ${version}.md in the pack directory, including any link target.`,
+      )
+    }
+
+    return finish({ name, version, markdown: readFileSync(path, 'utf8') })
   }
 
   const { ref } = source
@@ -250,7 +270,7 @@ export function preparePack(
       : undefined
 
   if (cached !== undefined && requested !== undefined)
-    return finish(requested, cached)
+    return finish({ name, version: requested, markdown: cached })
 
   if (options.offline)
     throw new Error(
@@ -292,13 +312,11 @@ export function preparePack(
     if (!version)
       throw new Error(`GitHub pack "${name}" has no versioned descriptors.`)
 
-    const path = `${packName}/${version}.json`
-
-    const descriptor = packDescriptor(
-      await readGithubText(source, ref, path, undefined, resolving),
-      path,
+    const descriptor = await readGithubPackDescriptor(
+      source,
       packName,
       version,
+      resolving,
     )
 
     const skillPaths = descriptor.resources
@@ -321,15 +339,15 @@ export function preparePack(
         )
     }
 
-    const markdown = materializeDescriptor(descriptor, (path) => {
+    const pack = materializeDescriptor(descriptor, (path) => {
       const text = resources.get(path)
 
       if (text === undefined)
         throw new Error(`Missing GitHub resource "${path}".`)
 
       return text
-    }).markdown
+    })
 
-    return finish(version, markdown, skillPaths)
+    return finish(pack, skillPaths)
   }
 }

@@ -23,6 +23,8 @@ test('materializes declarative instructions in order and leaves skill resources 
     'review/1.2.0.json',
   )
 
+  expect(descriptor.description).toBeUndefined()
+
   const reads: string[] = []
 
   const pack = materializeDescriptor(descriptor, (path) => {
@@ -43,6 +45,53 @@ test('materializes declarative instructions in order and leaves skill resources 
     kind: 'skill',
     path: '1.2.0/skills/review',
   })
+})
+
+test('preserves a one-line description during parsing and materialization', () => {
+  const description = 'Review checklists and verification steps'
+
+  const descriptor = parseDescriptor(
+    JSON.stringify({ ...example, description }),
+    'review/1.2.0.json',
+  )
+
+  expect(descriptor.description).toBe(description)
+
+  expect(materializeDescriptor(descriptor, () => '# Review').description).toBe(
+    description,
+  )
+})
+
+test.each([
+  ['empty', ''],
+  ['only spaces', '   '],
+  ['non-string', null],
+  ['over 120 characters', 'a'.repeat(121)],
+  ['newline', 'Review\nchecks'],
+  ['Unicode line separator', 'Review\u2028checks'],
+  ['ANSI escape', 'Review\x1b[31mchecks'],
+  ['C1 control', 'Review\u0085checks'],
+  ['DEL', 'Review\x7fchecks'],
+  ['bidi control', 'Review\u202echecks'],
+  ['zero-width space', 'Review\u200bchecks'],
+])('rejects a description containing %s', (_, description) => {
+  expect(() =>
+    parseDescriptor(
+      JSON.stringify({ ...example, description }),
+      'review/1.2.0.json',
+    ),
+  ).toThrow('Invalid description in pack descriptor review/1.2.0.json')
+})
+
+test('rejects unknown descriptor keys with or without a description field', () => {
+  for (const fields of [
+    { extra: true },
+    { description: 'Review', extra: true },
+  ]) {
+    expect(() =>
+      parseDescriptor(JSON.stringify({ ...example, ...fields }), 'review.json'),
+    ).toThrow('Invalid pack descriptor review.json')
+  }
 })
 
 test('rejects resource paths that could address a different file on a supported platform', () => {
@@ -104,7 +153,7 @@ test('bundled declarative packs preserve the previous version and instruction te
       'utf8',
     )
 
-    expect(resolvePack(name, '1.0.0')).toEqual({
+    expect(resolvePack(name, '1.0.0')).toMatchObject({
       name,
       version: '1.0.0',
       markdown: original,

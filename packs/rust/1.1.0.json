@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "rust",
   "version": "1.1.0",
+  "description": "Rust types, error handling, unsafe code and crate organization",
   "resources": [
     {
       "kind": "instructions",

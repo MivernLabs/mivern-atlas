@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import {
   latestBundledPacks,
-  packIntroduction,
+  packDescription,
   type Pack,
 } from '../catalog/index.ts'
 import { AtlasError } from '../errors/index.ts'
@@ -20,6 +20,7 @@ import {
   latestPackVersion,
   localPackFiles,
   localPackFolders,
+  readGithubPackDescriptor,
   selectPack,
   sourceStat,
 } from '../manifest/index.ts'
@@ -95,11 +96,11 @@ export async function listPacks(
 
   const packs = [...bundled, ...sourced]
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-    .map(({ name, version, markdown }) => ({
-      name,
-      version,
-      description: packIntroduction(markdown).description,
-      selected: selected !== undefined && Object.hasOwn(selected, name),
+    .map((pack) => ({
+      name: pack.name,
+      version: pack.version,
+      description: packDescription(pack),
+      selected: selected !== undefined && Object.hasOwn(selected, pack.name),
     }))
 
   return { packs, hasGithubSource }
@@ -232,12 +233,24 @@ async function listGithubPacks(
       if (version === undefined) continue
 
       const qualified = `${alias}/${name}`
+      const cachedPack = cached.get(qualified)?.get(version)
 
-      const pack =
-        cached.get(qualified)?.get(version) ??
-        (await loadPack(context, manifest, qualified, version))
+      if (cachedPack === undefined) {
+        packs.push(await loadPack(context, manifest, qualified, version))
 
-      packs.push(pack)
+        continue
+      }
+
+      const { description } = await readGithubPackDescriptor(
+        source,
+        name,
+        version,
+        listing,
+      )
+
+      packs.push(
+        description === undefined ? cachedPack : { ...cachedPack, description },
+      )
     }
   } catch (error) {
     if (error instanceof GithubRateLimitError)

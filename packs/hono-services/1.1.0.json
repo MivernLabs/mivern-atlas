@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "hono-services",
   "version": "1.1.0",
+  "description": "Hono route modules, service boundaries and validated requests",
   "resources": [
     {
       "kind": "instructions",

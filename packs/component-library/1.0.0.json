@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "component-library",
   "version": "1.0.0",
+  "description": "Building, releasing and consuming UI component libraries",
   "resources": [
     { "kind": "instructions", "path": "1.0.0.md" }
   ]

@@ -11,4 +11,4 @@ export {
   parseDescriptor,
   materializeDescriptor,
 } from './descriptor.ts'
-export { packIntroduction } from './description.ts'
+export { packDescription, packIntroduction } from './description.ts'

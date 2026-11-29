@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "react",
   "version": "1.0.0",
+  "description": "React remote data, components, hooks and browser review",
   "resources": [
     {
       "kind": "instructions",

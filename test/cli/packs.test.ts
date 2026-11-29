@@ -24,7 +24,7 @@ test('lists bundled packs before init and marks only the target selections', () 
   expect(JSON.parse(empty.stdout)).toContainEqual({
     name: 'core',
     version: '1.2.0',
-    description: 'Select this pack for engineering defaults in any language.',
+    description: 'Engineering defaults for any language',
     selected: false,
   })
 
@@ -80,6 +80,60 @@ test('lists the latest local pack version while preserving the selected pin', ()
   expect(readFileSync(path, 'utf8')).toBe(before)
 })
 
+test('uses the latest local descriptor description and falls back to sanitized instructions', () => {
+  const cwd = fixture()
+
+  for (const [name, description] of [
+    ['review', 'Review checklists and verification steps'],
+    ['notes', undefined],
+  ] as const) {
+    const folder = join(cwd, 'catalog', name)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, '1.0.0.md'), '# Older instructions')
+
+    writeFileSync(
+      join(folder, 'rules.md'),
+      '# Rules\n\nRead\u200b the \x1b[31mnotes\x1b[0m.\n',
+    )
+
+    writeFileSync(
+      join(folder, '2.0.0.json'),
+      JSON.stringify({
+        schema: 1,
+        name,
+        version: '2.0.0',
+        description,
+        resources: [{ kind: 'instructions', path: 'rules.md' }],
+      }),
+    )
+  }
+
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'team', 'catalog').code).toBe(0)
+
+  const plain = run(cwd, 'packs', '--no-color')
+  const json = run(cwd, 'packs', '--json')
+
+  expect(plain.code).toBe(0)
+  expect(json.code).toBe(0)
+
+  for (const [name, description] of [
+    ['team/review', 'Review checklists and verification steps'],
+    ['team/notes', 'Read the notes.'],
+  ]) {
+    expect(plain.stdout).toContain(
+      `${name} (2.0.0, not selected)\n  ${description}`,
+    )
+
+    expect(JSON.parse(json.stdout)).toContainEqual({
+      name,
+      version: '2.0.0',
+      description,
+      selected: false,
+    })
+  }
+})
+
 test('lists a pinned GitHub catalog and uses verified cache entries offline', () => {
   const cwd = fixture()
   const preload = join(cwd, 'github.ts')
@@ -112,6 +166,7 @@ test('lists a pinned GitHub catalog and uses verified cache entries offline', ()
       }
       const content = version ? JSON.stringify({
         schema: 1, name: 'review', version,
+        description: 'Code review checklists',
         resources: [{ kind: 'instructions', path: 'README.md' }],
       }) : files[path]
       const bytes = Buffer.from(content)
@@ -164,13 +219,19 @@ test('lists a pinned GitHub catalog and uses verified cache entries offline', ()
   const row = {
     name: 'team/review',
     version: '1.2.0',
-    description: 'Code review',
+    description: 'Code review checklists',
     selected: false,
   }
 
   const before = readdirSync(join(cwd, '.atlas'))
   expect(command()).toContainEqual(row)
-  expect(command('--offline')).not.toContainEqual(row)
+
+  expect(
+    command('--offline').some(
+      ({ name }: { name: string }) => name === row.name,
+    ),
+  ).toBe(false)
+
   expect(readdirSync(join(cwd, '.atlas'))).toEqual(before)
 
   expect(github(false, 'add', 'team/review@1.0.0').exitCode).toBe(0)
@@ -179,6 +240,7 @@ test('lists a pinned GitHub catalog and uses verified cache entries offline', ()
     ...row,
     selected: true,
     version: '1.0.0',
+    description: 'Code review',
   })
 
   const updated = github(false, 'update', 'team/review')
@@ -194,12 +256,16 @@ test('lists a pinned GitHub catalog and uses verified cache entries offline', ()
     commit: ref,
   })
 
-  expect(command('--offline')).toContainEqual({ ...row, selected: true })
+  expect(command('--offline')).toContainEqual({
+    ...row,
+    selected: true,
+    description: 'Code review',
+  })
 
-  // The online listing checks versions but reads the already cached content.
+  // The online listing reads the descriptor and reuses the cached Markdown.
   const content = readFileSync(preload, 'utf8').replace(
     'const files = {',
-    "throw new Error('Unexpected file download')\nconst files = {",
+    "if (!version) throw new Error('Unexpected Markdown download')\nconst files = {",
   )
 
   writeFileSync(preload, content)

@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "python",
   "version": "1.1.0",
+  "description": "Python typing, project layout, error handling and tests",
   "resources": [
     {
       "kind": "instructions",

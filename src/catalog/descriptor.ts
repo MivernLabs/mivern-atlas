@@ -1,12 +1,18 @@
 import { portablePath } from '../files/index.ts'
 import { record } from '../json/index.ts'
 
-export type Pack = { name: string; version: string; markdown: string }
+export type Pack = {
+  name: string
+  version: string
+  markdown: string
+  description?: string
+}
 
 export type PackDescriptor = {
   schema: 1
   name: string
   version: string
+  description?: string
   resources: readonly { kind: 'instructions' | 'skill'; path: string }[]
 }
 
@@ -41,7 +47,8 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
   if (
     !record(value) ||
     value.schema !== 1 ||
-    Object.keys(value).length !== 4 ||
+    Object.keys(value).length !==
+      (Object.hasOwn(value, 'description') ? 5 : 4) ||
     typeof value.name !== 'string' ||
     !identifier.test(value.name) ||
     typeof value.version !== 'string' ||
@@ -51,6 +58,22 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
   ) {
     throw new Error(
       `Invalid pack descriptor ${portablePath(label)}. Expected schema 1, a lowercase pack name, an exact stable version and at least one resource.`,
+    )
+  }
+
+  const description = value.description
+
+  if (
+    description !== undefined &&
+    (typeof description !== 'string' ||
+      !description.trim() ||
+      [...description].length > 120 ||
+      /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u.test(
+        description,
+      ))
+  ) {
+    throw new Error(
+      `Invalid description in pack descriptor ${portablePath(label)}. Use one plain line of 1 to 120 characters without control or format characters.`,
     )
   }
 
@@ -83,7 +106,13 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
     resources.push({ kind: resource.kind, path: resource.path })
   }
 
-  return { schema: 1, name: value.name, version: value.version, resources }
+  return {
+    schema: 1,
+    name: value.name,
+    version: value.version,
+    ...(description === undefined ? {} : { description }),
+    resources,
+  }
 }
 
 export function materializeDescriptor(
@@ -95,5 +124,12 @@ export function materializeDescriptor(
     .map((resource) => readText(resource.path))
     .join('\n\n')
 
-  return { name: descriptor.name, version: descriptor.version, markdown }
+  const { name, version, description } = descriptor
+
+  return {
+    name,
+    version,
+    markdown,
+    ...(description === undefined ? {} : { description }),
+  }
 }

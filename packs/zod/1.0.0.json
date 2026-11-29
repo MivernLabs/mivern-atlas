@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "zod",
   "version": "1.0.0",
+  "description": "Zod schemas as runtime contracts in TypeScript projects",
   "resources": [
     {
       "kind": "instructions",

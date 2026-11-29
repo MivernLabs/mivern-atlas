@@ -22,6 +22,7 @@ Save this descriptor as `team-packs/review/1.0.0.json`.
   "schema": 1,
   "name": "review",
   "version": "1.0.0",
+  "description": "Review checklists and verification steps",
   "resources": [
     { "kind": "instructions", "path": "1.0.0.md" },
     { "kind": "skill", "path": "skills/review-checklist" }
@@ -30,6 +31,8 @@ Save this descriptor as `team-packs/review/1.0.0.json`.
 ```
 
 The pack name starts with a lowercase letter and uses lowercase letters, digits and hyphens. It must match its folder name. Use an exact stable version in the descriptor and filename. List at least one resource. Use paths relative to the pack folder with forward slashes. Resource paths must be unique even when case is ignored. The descriptor and each resource accept only the fields shown. Instruction paths must end in `.md`. Atlas joins instruction files in descriptor order. Each skill resource names a folder. A pack can contain only skills or only instructions. Skill resources must be regular files or real directories. Atlas rejects symlinks. GitHub sources allow at most 1 MiB per file.
+
+The optional `description` field requires version 0.3.0 of Atlas or later. Write one plain line of up to 120 characters. Atlas uses it in `atlas packs`. Omit the field in third-party catalogs that must support Atlas 0.2.0. See the [pack descriptor reference](https://docs.mivern.ai/atlas/reference/pack-descriptor) for all fields.
 
 In `1.0.0.md`, write a rule that applies in a specific situation. For example, tell the agent to use the repository's targeted test command before reporting a code change. Keep project-specific decisions in the consuming project's own rule files.
 

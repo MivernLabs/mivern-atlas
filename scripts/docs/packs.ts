@@ -3,6 +3,7 @@ import { bundledDescriptors } from '../../packs/catalog.generated.ts'
 import {
   resolvePack,
   bundledSkills,
+  packDescription,
   packIntroduction,
 } from '../../src/catalog/index.ts'
 import { record } from '../../src/json/index.ts'
@@ -40,7 +41,8 @@ const groups = {
 function packPagesFor(name: string, versions: string[]) {
   const pack = resolvePack(name)
   const markdown = pack.markdown.replaceAll('\r\n', '\n').trim()
-  const { title, description, rules } = packIntroduction(markdown)
+  const { title, rules } = packIntroduction(markdown)
+  const description = packDescription(pack)
 
   if (markdown && (!title || !description)) {
     throw new Error(`Expected a title and a short description in pack ${name}.`)
@@ -146,7 +148,7 @@ export function packPages(): Record<string, string> {
       const { description, content } = packPagesFor(name, versions)
 
       files[`packs/${name}.md`] = content
-      entries.push(`- ${pageLink(name, `packs/${name}`)}. ${description}`)
+      entries.push(`- ${pageLink(name, `packs/${name}`)} · ${description}`)
     }
 
     sections.push(`## ${group}\n\n${entries.join('\n')}`)

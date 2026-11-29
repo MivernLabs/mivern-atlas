@@ -2,6 +2,7 @@
   "schema": 1,
   "name": "core",
   "version": "1.2.0",
+  "description": "Engineering defaults for any language",
   "resources": [
     {
       "kind": "instructions",
