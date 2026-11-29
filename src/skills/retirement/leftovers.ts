@@ -1,4 +1,4 @@
-import { join, dirname } from 'node:path'
+import { join, dirname, relative } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { type Diagnostic } from '../../project/index.ts'
 import {
@@ -6,6 +6,7 @@ import {
   stat,
   fileIdentity,
   tryPhysicalPath,
+  leadsThroughLink,
   writePath,
   UnsafeDestination,
 } from '../../files/index.ts'
@@ -28,7 +29,11 @@ import {
 } from '../kept-copy.ts'
 import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
-import { emptyFolder } from '../removal/index.ts'
+import {
+  linkedStagingAdvice,
+  unprovenStaging,
+  unprovenStagingAdvice,
+} from '../removal/index.ts'
 import { hasLocalEdits } from '../ownership.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
@@ -70,20 +75,35 @@ export function leftoverStaging(
 
     scanned.add(key)
 
+    // Journals name staging folders by the path they recorded, under the
+    // resolved root. A host folder that now leads through a link reaches
+    // another folder, which may be the user's, so a staging-named folder
+    // there gets no delete command, as in sync.
+    const recordedBase = join(root.resolved, relative(root.written, requested))
+    const linked = leadsThroughLink(recordedBase)
+
     for (const entry of readdirSync(base, { withFileTypes: true })) {
       if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue
 
       const folder = join(base, entry.name)
+      const recorded = join(recordedBase, entry.name)
+      const kind = records.copied.get(recorded) ?? records.copied.get(folder)
+      const unproven = linked ? 'linked' : unprovenStaging(folder)
+
+      const advice = linked
+        ? linkedStagingAdvice
+        : (unprovenStagingAdvice(folder) ?? deleteAdvice(root, scope, folder))
 
       diagnostics.push({
         ok: true,
         level: 'warn',
         file: label(join(requested, entry.name)),
-        message: records.journaled.has(folder)
-          ? 'Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it.'
-          : records.copied.has(folder)
-            ? `Skill staging directory belongs to a recorded ${records.copied.get(folder)} that this machine did not start, as in a copied project or profile. atlas sync drops the record and ${emptyFolder(folder) ? 'removes this empty folder.' : `leaves this folder.${deleteAdvice(root, scope, folder)}`}`
-            : `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.${deleteAdvice(root, scope, folder)}`,
+        message:
+          records.journaled.has(recorded) || records.journaled.has(folder)
+            ? 'Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it.'
+            : kind !== undefined
+              ? `Skill staging directory belongs to a recorded ${kind} that this machine did not start, as in a copied project or profile. atlas sync drops the record and ${unproven === 'empty' ? 'removes this empty folder.' : `leaves this folder.${advice}`}`
+              : `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.${advice}`,
       })
     }
   }

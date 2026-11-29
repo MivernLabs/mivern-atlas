@@ -4,6 +4,8 @@ export {
   emptyFolder,
   removableStaging,
   linkedParent,
+  unprovenStaging,
+  unprovenStagingAdvice,
   linkedStagingAdvice,
   journalRemoval,
 } from './copy.ts'

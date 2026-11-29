@@ -9,7 +9,7 @@ import {
   tryPhysicalPath,
 } from '../files/index.ts'
 import { deleteCommand, moveCommand } from '../git/index.ts'
-import { type Tree, holdsTreeContent } from './transaction-tree.ts'
+import { type Tree, treeContent } from './transaction-tree.ts'
 import { type SkillScope, type SkillSelection } from './state/index.ts'
 import { sourceFolder, locateSource, isLocalRequest } from './sources.ts'
 import { localPackFolder } from './load.ts'
@@ -101,10 +101,11 @@ function unlinkedFolder(path: string): boolean {
 // Atlas gives restore advice only when the staging folder and its previous
 // folder are folders whose physical paths equal the paths the journal
 // names, so no link along either path leads elsewhere, and Atlas never names
-// a folder of the user's. The previous folder must also hold only entries
-// that the journal recorded for the copy, with the same content, so a
-// folder that replaced it is not taken for the copy. Anything else gets the
-// delete advice alone.
+// a folder of the user's. The previous folder must also hold exactly the
+// entries that the journal recorded for the copy, with the same content, so
+// a folder that replaced it is not taken for the copy. When it holds only
+// part of them, the advice says so and gives no command that moves it.
+// Anything else gets the delete advice alone.
 export function keptStagingAdvice(
   root: PathValue,
   scope: SkillScope,
@@ -120,18 +121,33 @@ export function keptStagingAdvice(
   const { staging, destination, removal, restorable, tree } = journal
   const previous = join(staging, 'previous')
 
-  if (
-    !restorable ||
-    !unlinkedFolder(staging) ||
-    !unlinkedFolder(previous) ||
-    !holdsTreeContent(previous, tree)
-  )
-    return deleteAdvice(root, scope, staging)
+  const content =
+    restorable && unlinkedFolder(staging) && unlinkedFolder(previous)
+      ? treeContent(previous, tree)
+      : 'none'
+
+  if (content === 'none') return deleteAdvice(root, scope, staging)
+
+  const copy = portablePath(destination)
+
+  const subject = {
+    name: 'the staging folder',
+    Name: 'The staging folder',
+    folder: 'the staging folder',
+  }
+
+  // Part of a copy is no copy to put back, so Atlas prints no command that
+  // moves it.
+  if (content === 'part')
+    return (
+      lines(
+        `Its "previous" folder may hold part of the skill copy that was at ${copy}, so Atlas prints no command that moves it back.`,
+      ) + deleteAdvice(root, scope, staging, subject)
+    )
 
   // The same sync can install the skill at destination after it prints
   // this, so the advice always says to move a folder there aside first.
   const command = moveCommand(previous, destination)
-  const copy = portablePath(destination)
 
   const restore = command
     ? [
@@ -144,20 +160,9 @@ export function keptStagingAdvice(
 
   return (
     lines(
-      ...(removal
-        ? [
-            `Its "previous" folder holds what is left of the skill copy that was at ${copy}. The interrupted removal may have deleted some of its files.`,
-          ]
-        : [
-            `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted install.`,
-          ]),
+      `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted ${removal ? 'removal' : 'install'}.`,
       ...restore,
-    ) +
-    deleteAdvice(root, scope, staging, {
-      name: 'the staging folder',
-      Name: 'The staging folder',
-      folder: 'the staging folder',
-    })
+    ) + deleteAdvice(root, scope, staging, subject)
   )
 }
 

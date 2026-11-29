@@ -3,7 +3,6 @@ import { cpSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { expect } from 'bun:test'
 import {
   folderDeleteCommand,
-  folderMoveCommand,
   homesSupport,
   pasteCommand as paste,
   powerShellTimeout,
@@ -100,23 +99,18 @@ test.each([
     )
 
     if (moved) {
-      // The staging folder holds the copy the removal moved aside, and the
-      // advice says how to move it back before it says how to delete the
-      // staging folder.
+      // The removal stopped after it deleted a file of the copy it moved
+      // aside, so previous holds only part of it. The advice says so, gives
+      // no command that moves it back, and says how to delete the staging
+      // folder.
       const copy = join(copied, '.agents/skills/review-check')
-      const previous = join(staging, 'previous')
-      const restore = folderMoveCommand(previous, copy)
       const remove = folderDeleteCommand(staging)
 
       expect(sync).toContain(
-        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder holds what is left of the skill copy that was at ${shownPath(copy)}. The interrupted removal may have deleted some of its files.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`,
+        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder may hold part of the skill copy that was at ${shownPath(copy)}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:\n  ${remove}`,
       )
 
       expect(existsSync(staging)).toBe(true)
-      // The interrupted removal may have deleted some files of the copy.
-      paste(restore, copiedCwd)
-      expect(existsSync(previous)).toBe(false)
-      expect(existsSync(copy)).toBe(true)
       paste(remove, copiedCwd)
       expect(existsSync(staging)).toBe(false)
     } else {

@@ -47,6 +47,20 @@ export type Recovery = Journal & {
   removal?: RemovalStep
 }
 
+// Whether recovery only drops an install journal: one that never recorded
+// its staging folder and adopted nothing, or one whose staging folder came
+// with a copy of the project or profile. Recovery then touches nothing
+// through the journal's route, so a link in the route does not stop it.
+export function onlyDropped(
+  transaction: Recovery['transaction'],
+  copied: boolean,
+): boolean {
+  return (
+    !transaction.removal &&
+    ((transaction.identity === undefined && !transaction.adoption) || copied)
+  )
+}
+
 export function recoveryMessage(entry: Recovery, dryRun: boolean): string {
   const { transaction, staging, route, backup, published } = entry
 
@@ -100,7 +114,10 @@ export function cleanTransaction(
     return
   }
 
-  writePath(root, entry.staging, false)
+  const dropped = onlyDropped(entry.transaction, entry.copied === true)
+
+  if (!dropped) writePath(root, entry.staging, false)
+
   checkJournal(root, entry)
 
   const verified = inspectTransaction(
@@ -194,7 +211,11 @@ export function recoverSkills(
 ): string[] {
   return recoveries.map((entry) => {
     // applyRemoval checks a removal's route itself before it moves a copy.
-    if (!entry.transaction.removal) checkSkillRoute(root, scope, entry.route)
+    if (
+      !entry.transaction.removal &&
+      !onlyDropped(entry.transaction, entry.copied === true)
+    )
+      checkSkillRoute(root, scope, entry.route)
 
     // The message describes the staging folder as recovery found it.
     const message = recoveryMessage(entry, false)

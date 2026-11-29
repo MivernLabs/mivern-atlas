@@ -188,7 +188,32 @@ export function emptyFolder(path: string): boolean {
 // empty folder, and a folder above the staging path that leads through a
 // link may lead to a folder of the user's, so such a folder stays.
 export function removableStaging(path: string): boolean {
-  return emptyFolder(path) && !linkedParent(path)
+  return unprovenStaging(path) === 'empty'
+}
+
+// What sits at the staging path of a journal whose staging folder Atlas
+// cannot show it created. linked means a folder above the path leads through
+// a link, which Atlas checks before it reads the folder. unreadable means
+// Atlas cannot list the folder, which may then hold anything.
+export function unprovenStaging(
+  path: string,
+): 'linked' | 'unreadable' | 'empty' | 'other' {
+  if (linkedParent(path)) return 'linked'
+
+  try {
+    return emptyFolder(path) ? 'empty' : 'other'
+  } catch {
+    return 'unreadable'
+  }
+}
+
+// The advice for such a folder that Atlas leaves without a command, or
+// undefined when it gives the usual advice.
+export function unprovenStagingAdvice(path: string): string | undefined {
+  const found = unprovenStaging(path)
+
+  if (found === 'linked') return linkedStagingAdvice
+  if (found === 'unreadable') return unreadableStagingAdvice
 }
 
 // Whether a folder above path leads through a link. A link at path itself
@@ -201,3 +226,6 @@ export function linkedParent(path: string): boolean {
 // through a link.
 export const linkedStagingAdvice =
   '\nIts path leads through a link, so Atlas gives no command that deletes it.'
+
+const unreadableStagingAdvice =
+  '\nAtlas cannot read what it holds, so Atlas gives no command that deletes it.'

@@ -59,27 +59,36 @@ export function snapshot(path: string): Tree {
   return entries
 }
 
-// Whether every entry at path is one the tree records at the same place,
-// with the same content for a file. Identities do not count, so a copy of
-// the folder, as in a copied project, still matches, and a folder that holds
-// anything else does not. An entry Atlas does not record, such as a link,
-// fails the match.
-export function holdsTreeContent(
+// How the entries at path compare with a recorded tree, by place and file
+// content. Identities do not count, so a copy of the folder, as in a copied
+// project, still matches. full means every recorded entry is there and
+// nothing else. part means every entry there is recorded and it holds at
+// least one recorded file, as an interrupted removal can leave it. none
+// covers anything else, such as an empty folder, an entry the tree does not
+// record or a link.
+export function treeContent(
   path: string,
   tree: Tree | undefined,
-): boolean {
-  if (tree === undefined) return false
+): 'full' | 'part' | 'none' {
+  if (tree === undefined) return 'none'
+
+  let found: Tree
 
   try {
-    return snapshot(path).every((entry) =>
-      tree.some(
-        (recorded) =>
-          recorded.path === entry.path && recorded.digest === entry.digest,
-      ),
-    )
+    found = snapshot(path)
   } catch {
-    return false
+    return 'none'
   }
+
+  const recorded = (entry: TreeEntry) =>
+    tree.some(
+      (each) => each.path === entry.path && each.digest === entry.digest,
+    )
+
+  if (!found.every(recorded)) return 'none'
+  if (found.length === tree.length) return 'full'
+
+  return found.some((entry) => entry.digest !== undefined) ? 'part' : 'none'
 }
 
 export function matchesTree(path: string, tree: Tree | undefined): boolean {
