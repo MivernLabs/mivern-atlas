@@ -18,7 +18,7 @@ env:
 jobs:
   plan:
     name: Validate version and changelog
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -98,7 +98,7 @@ jobs:
   prepare:
     name: Pack npm packages and calculate checksums
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -138,7 +138,7 @@ jobs:
     name: Save verified assets on the draft release
     if: ${{ github.event_name == 'push' }}
     needs: prepare
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 20
     permissions:
       contents: write
@@ -170,7 +170,7 @@ jobs:
   publish:
     name: Preflight and publish to GitHub Packages
     needs: draft
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 20
     permissions:
       contents: read
@@ -202,6 +202,8 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bun scripts/release/publish.ts
 
+  # Keep publish-npmjs on ubuntu-latest because npm trusted publishing
+  # requires a GitHub-hosted runner for OIDC.
   release:
     name: Publish the draft release
     needs: publish
