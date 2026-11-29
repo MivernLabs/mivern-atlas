@@ -23,7 +23,7 @@ test('selects multiple packs in one scope and reports the selection once', () =>
   expect(result.code).toBe(0)
 
   expect(result.stdout).toContain(
-    'Selected 2 packs for web and synced guidance.\n  react@1.0.0\n  typescript@1.0.0\n',
+    'Selected 2 packs and synced guidance.\n  web/react@1.0.0\n  web/typescript@1.0.0\n',
   )
 
   expect(result.stdout.match(/and synced guidance/g)).toHaveLength(1)

@@ -159,7 +159,9 @@ export function addPacks(
       mark('verb', 'Selected'),
       ' ',
       multiple ? `${pins.length} packs` : pins[0]!,
-      ...(folder === undefined ? [] : [' for ', mark('path', folder)]),
+      ...(multiple || folder === undefined
+        ? []
+        : [' for ', mark('path', folder)]),
       ' and synced guidance.',
     ])
 
@@ -167,7 +169,13 @@ export function addPacks(
       counts,
       lines: [
         status,
-        ...(multiple ? pins.map((pin) => ['  ', pin]) : []),
+        ...(multiple
+          ? pins.map((pin) => [
+              '  ',
+              ...(folder === undefined ? [] : [mark('path', folder), '/']),
+              pin,
+            ])
+          : []),
         ...selected.flatMap((selection) =>
           packSkillHints(context, {
             selected: selection,
