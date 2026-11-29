@@ -8,7 +8,7 @@ import {
   initCommand,
   scopeFlags,
 } from '../context.ts'
-import { validateState, lockMessage, hasDirectory } from '../write-lock.ts'
+import { validateState, lockError, hasDirectory } from '../write-lock.ts'
 import { manifestLocation, readManifest } from '../manifest-file.ts'
 import { readLock } from '../lockfile.ts'
 import { AtlasError, errorMessage } from '../../errors/index.ts'
@@ -66,7 +66,11 @@ export async function doctorProject(
       diagnostics.push(
         staleLock(writeLock)
           ? diagnostic('warn', label(context, writeLock), staleLockMessage())
-          : diagnostic('fail', label(context, writeLock), lockMessage(context)),
+          : diagnostic(
+              'fail',
+              label(context, writeLock),
+              lockError(context).diagnosticMessage,
+            ),
       )
 
     // Lock cleanup leaves a leftover lock folder that it cannot read, so a

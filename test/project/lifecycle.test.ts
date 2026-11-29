@@ -243,7 +243,11 @@ test('doctor explains lock recovery and distinguishes edited output from stale o
   mkdirSync(lock)
   const blocked = run(cwd, 'doctor', '--json')
   expect(blocked.code).toBe(1)
-  expect(blocked.stdout).toContain('confirm no Atlas process is writing')
+
+  expect(blocked.stdout).toContain(
+    'If no Atlas command is running, remove .atlas/.write-lock and rerun your command.',
+  )
+
   rmSync(lock, { recursive: true })
   const guidance = join(cwd, 'AGENTS.md')
 

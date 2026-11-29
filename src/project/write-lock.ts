@@ -6,6 +6,7 @@ import {
   atlasDirectory,
   validateAtlasState,
   takeLock,
+  heldLockError,
 } from '../files/index.ts'
 import { withSkillWriteLock } from '../skills/index.ts'
 import {
@@ -16,8 +17,8 @@ import {
 } from './context.ts'
 import { manifestLocation, rawManifest } from './manifest-file.ts'
 
-export function lockMessage(context: ProjectContext): string {
-  return `Atlas has a write lock. Wait for the active command to finish. If it was interrupted, confirm no Atlas process is writing, remove ${label(context, join(context.directory, '.write-lock'))}, then rerun your command.`
+export function lockError(context: ProjectContext): AtlasError {
+  return heldLockError(label(context, join(context.directory, '.write-lock')))
 }
 
 export function hasDirectory(context: ProjectContext): boolean {
@@ -63,24 +64,7 @@ export async function withWriteLock<T>(
 
   const lock = join(destination(context, context.directory), '.write-lock')
 
-  const held = takeLock(
-    lock,
-    () =>
-      new AtlasError('write-lock-held', 'Atlas has a write lock.', {
-        why: 'Another Atlas command may still be writing, or an earlier run was interrupted.',
-        next: [
-          'Wait for the other command to finish.',
-          [
-            'If no Atlas command is running, remove ',
-            mark(
-              'path',
-              label(context, join(context.directory, '.write-lock')),
-            ),
-            ' and rerun your command.',
-          ],
-        ],
-      }),
-  )
+  const held = takeLock(lock, () => lockError(context))
 
   try {
     return await action()

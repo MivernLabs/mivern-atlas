@@ -8,6 +8,7 @@ import {
   atlasDirectory,
   stat,
   takeLock,
+  heldLockError,
 } from '../../files/index.ts'
 import { type Options } from '../load.ts'
 import { scopeDirectory } from '../routes.ts'
@@ -127,13 +128,7 @@ export async function withManifestLock<T>(
   const lock = join(directory, '.write-lock')
   const label = user ? '~/.atlas/.write-lock' : '.atlas/.write-lock'
 
-  const held = takeLock(
-    lock,
-    () =>
-      new Error(
-        `Atlas has a write lock. Wait for the active command to finish. If it was interrupted, confirm no Atlas process is writing, remove ${label}, then rerun your command.`,
-      ),
-  )
+  const held = takeLock(lock, () => heldLockError(label))
 
   try {
     return await action()

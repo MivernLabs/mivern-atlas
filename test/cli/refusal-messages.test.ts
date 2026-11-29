@@ -106,3 +106,39 @@ test('the edited-section refusal says when sync replaces the section', () => {
     'Move those edits into .atlas/rules/*.md, then run atlas sync. Sync replaces the section once the rules render the same text.',
   )
 })
+
+test('guidance and skill writes and doctor report a held lock the same way', () => {
+  const cwd = fixture()
+  mkdirSync(join(cwd, 'catalog/review'), { recursive: true })
+  expect(run(cwd, 'init').code).toBe(0)
+  mkdirSync(join(cwd, '.atlas/.write-lock'))
+
+  const advice = [
+    'Atlas has a write lock.',
+    'Another Atlas command may still be writing, or an earlier run was interrupted.',
+    'Wait for the other command to finish.',
+    'If no Atlas command is running, remove .atlas/.write-lock and rerun your command.',
+  ]
+
+  const { fail, next } = terminalSymbols()
+
+  const rendered = [
+    `${fail} ${advice[0]}`,
+    `  ${advice[1]}`,
+    `  ${next} ${advice[2]}`,
+    `  ${next} ${advice[3]}`,
+    '',
+  ].join('\n')
+
+  expect(run(cwd, 'add', 'react').stderr).toBe(rendered)
+  expect(run(cwd, 'skill', 'add', './catalog/review').stderr).toBe(rendered)
+
+  const doctor = JSON.parse(run(cwd, 'doctor', '--json').stdout)
+
+  expect(doctor).toContainEqual({
+    ok: false,
+    level: 'fail',
+    file: '.atlas/.write-lock',
+    message: advice.join(' '),
+  })
+})
