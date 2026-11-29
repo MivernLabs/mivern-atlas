@@ -3,6 +3,13 @@ set -euo pipefail
 
 prepared=dist/release
 saved=dist/draft
+
+# The release workflow downloads the assets an earlier attempt of this run
+# saved on its draft. Signing timestamps the macOS binaries, so Re-run all jobs
+# prepares new bytes, and the draft keeps the bytes it was made from.
+if [[ -d dist/saved-draft ]]; then
+  prepared=dist/saved-draft
+fi
 manifest=RELEASE_ASSET_SHA256SUMS
 repo="repos/$GH_REPO"
 

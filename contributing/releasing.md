@@ -2,7 +2,7 @@
 
 1. Set a plain `X.Y.Z` version in the root `package.json`. Add a matching `## [X.Y.Z]` or `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`. Merge both changes into `main`.
 2. Prepare the public docs for the release in a separate pull request. After you update the version in `package.json`, run `bun scripts/docs/generate.ts` and `bun run check` in that pull request. The generated install page takes its version from `package.json`. Commit the generated pages with the docs updates. Do not merge that pull request until npmjs.com has the release. docs.mivern.ai publishes the Atlas `docs/` folder from the `main` branch. A push to `main` that changes `docs/` makes the **Publish docs** workflow ask the docs site to sync. The docs site then publishes those pages right away.
-3. In GitHub Actions, open **Release**, select **Run workflow**, and choose `main`. The manual workflow runs CI, builds and smoke-tests all eight targets, and packs the nine npm tarballs. Check both installed CLI names, Alpine musl on x64 and arm64, the Windows skill update, and the prepared asset checksums. Confirm that GitHub Actions skips the draft, npm publish and GitHub Release jobs.
+3. In GitHub Actions, open **Release**, select **Run workflow**, and choose `main`. The manual workflow runs CI, builds and smoke-tests all eight targets, and packs the nine npm tarballs. Check both installed CLI names, Alpine musl on x64 and arm64, the Windows skill update, and the prepared asset checksums. Confirm that GitHub Actions skips the macOS signing, draft, npm publish and GitHub Release jobs. A manual run signs both macOS binaries ad hoc instead. That step replaces the Bun signature that compiling invalidates in the x64 binary. `v0.3.0` is the first release that runs the npmjs, signing and draft-backup jobs. Before you tag `v0.3.0`, run the **Release** workflow manually on `main` once. That run confirms that GitHub parses `release.yml` and that the build matrix runs.
 4. Within 48 hours before you push the tag, configure the npmjs trusted publishers by following [Set up trusted publishing](#set-up-trusted-publishing). npm cannot attach a trusted publisher to a package that does not exist on npmjs.com yet. For the first release that includes a new package, follow [Create the npmjs packages](#create-the-npmjs-packages) instead.
 5. Tag the merged commit with `v<version>` and push the tag. The tagged commit must be an ancestor of `origin/main`. For example, after you update your local `main` and verify its HEAD:
 
@@ -11,10 +11,35 @@
    git push origin v0.2.0
    ```
 
-6. Watch the **Release** workflow. The workflow saves the binaries, checksums, license and all nine npm tarballs on a draft GitHub Release. Before it publishes any package, it compares each existing package version on npmjs.com and then on GitHub Packages against the draft. Next, it publishes to GitHub Packages, publishes to npmjs.com, and publishes the draft. On each registry, it publishes the platform packages first and `@mivernlabs/atlas` last. The workflow checks the remote tag before each of these jobs makes changes.
+6. Watch the **Release** workflow. It signs both macOS binaries and submits them to Apple for notarization. It saves the binaries, checksums, license and all nine npm tarballs on a draft GitHub Release. Before it publishes any package, it compares each existing package version on npmjs.com and then on GitHub Packages against the draft. Next, it publishes to GitHub Packages, publishes to npmjs.com, and publishes the draft. On each registry, it publishes the platform packages first and `@mivernlabs/atlas` last. Before the `release` job takes the release out of draft, `scripts/release/finish-release.sh` checks the release assets and their SHA-256 hashes against the manifest from the `draft-manifest` artifact. If an asset is missing, unlisted or different, the job stops and the release stays a draft. The workflow checks the remote tag before each of these jobs makes changes.
 7. Run `npm view @mivernlabs/atlas@<version> version`. The command prints the version once npmjs.com has the release. After you see the version, merge the docs pull request into `main`.
 
 Run `bun run release:check` to compile your host binary, smoke-test it, and install and check both npm launcher names in a temporary prefix.
+
+## Sign and notarize the macOS binaries
+
+On tag pushes only, `release.yml` calls the reusable workflow `.github/workflows/sign-macos.yml` as the `sign-macos` job. The job runs once for `darwin-arm64` and once for `darwin-x64`. Each run uses the runner that `scripts/release/targets.ts` names for that target. Today, the job uses `blacksmith-6vcpu-macos-15` for `darwin-arm64` and `macos-15-intel` for `darwin-x64`. It downloads the unsigned binary from the `binary-<target>` artifact. It then restores the executable bit, because artifacts do not keep it. `scripts/release/sign-macos.sh` creates a temporary keychain, the decoded certificate and the decoded notary key in one folder. The script imports the certificate, signs the binary and has Apple notarize it. When the script exits, it deletes the keychain and that folder. Neither the certificate nor the notary key is on disk when the next step runs the signed binary. A final step always runs and removes anything a failed run left behind.
+
+The script signs the binary with the hardened runtime, a secure timestamp and `scripts/release/entitlements.plist`. That file requests three entitlements: `com.apple.security.cs.allow-jit`, `com.apple.security.cs.allow-unsigned-executable-memory` and `com.apple.security.cs.disable-executable-page-protection`. Without them, the hardened runtime blocks Bun's JIT. Bun's own notarized binary also requests `com.apple.security.cs.allow-dyld-environment-variables` and `com.apple.security.cs.disable-library-validation`. Atlas does not request them, because it loads no plug-ins or dynamic libraries. A notarized build without them passed the release smoke test.
+
+The job submits a zip of the binary to Apple with `notarytool`. It stops unless Apple reports `Accepted`. Apple cannot staple a notarization ticket to a single executable file. Notarization does not change the binary's bytes. After the script exits, the job smoke-tests the signed binary. It then writes the SHA-256 of the signed binary to `<binary>.sha256`. Next, the job uploads both files as the `signed-binary-<target>` artifact. The job does not replace `binary-<target>`, so a failed upload leaves the rerun input intact. On tag pushes, the `prepare` job runs `bun scripts/release/prepare.ts --signed dist/signed`. The script requires both signed macOS binaries and their `.sha256` files. It checks each signed binary against its recorded hash. It also checks that each signed binary differs from the unsigned build binary. Only then does the script use the signed binaries in place of the build binaries. If a file is missing or a check fails, `prepare` stops, so it never packs an unsigned macOS binary. The `prepare` job runs on Linux without `codesign`, so it relies on these checks instead of checking the signature.
+
+The `sign-macos` job reads six secrets from the GitHub environment `macos-signing`. That environment admits only `v*` tags. `release.yml` passes the six signing secrets to `sign-macos.yml` by name. `sign-macos.yml` declares each one as required. If a caller does not pass an environment secret, GitHub resolves that secret to an empty string inside a reusable workflow, so the caller must pass each one. `release.yml` does not use `secrets: inherit`, because GitHub would then also pass `DOCS_DISPATCH_TOKEN` to the signing job.
+
+| Secret | Value |
+| --- | --- |
+| `MACOS_SIGNING_CERTIFICATE_P12_BASE64` | The Developer ID Application certificate and its private key, exported as `.p12` and encoded with `base64` |
+| `MACOS_SIGNING_CERTIFICATE_PASSWORD` | The `.p12` export password |
+| `MACOS_SIGNING_IDENTITY` | `Developer ID Application: Frederic Choquette (A5ZT6VG65P)` |
+| `APP_STORE_CONNECT_API_KEY_P8_BASE64` | The App Store Connect team API key file, encoded with `base64` |
+| `APP_STORE_CONNECT_API_KEY_ID` | The key ID |
+| `APP_STORE_CONNECT_API_ISSUER_ID` | The issuer ID |
+
+`notarytool` needs an App Store Connect team API key. Individual keys cannot use `notarytool`. Apple offers the `.p8` key file for download only once. Keep the `.p12` file, its password, and the `.p8` file in a password manager.
+
+If Apple rejects a binary, the job prints the notary log. Fix the cause and choose **Re-run failed jobs**. If Apple's service is down, rerun the failed jobs later. Apple allows 75 notarization submissions a day.
+
+The Developer ID certificate expires five years after its creation. Before it expires, create a new certificate, export it, and replace `MACOS_SIGNING_CERTIFICATE_P12_BASE64` and `MACOS_SIGNING_CERTIFICATE_PASSWORD`. If a key leaks, revoke it in App Store Connect or on developer.apple.com and replace its secrets.
 
 ## Set up trusted publishing
 
@@ -78,15 +103,21 @@ GitHub Packages receives every release for users inside MivernLabs who prefer it
 
 ## Recover a failed publish
 
-Use **Re-run failed jobs** on the original run so GitHub reuses the prepared artifact. **Re-run all jobs** rebuilds the packages and overwrites that artifact. If the rebuilt bytes differ, the workflow stops at the existing draft.
+Developer ID signing with a secure timestamp produces different bytes on every run. **Re-run failed jobs** reuses the artifacts that earlier jobs prepared, including the signed binaries. **Re-run all jobs** signs the binaries again, so the `prepare` job uploads a new `release-assets` artifact with different bytes.
+
+Before `draft.sh` can create or change the draft, the `draft` job runs `scripts/release/draft-backup.sh`. The script asks the GitHub Actions API whether this workflow run already has a `draft-assets` artifact. If the run has no `draft-assets` artifact, the script checks the prepared assets against their checksums, and the job saves them as `draft-assets`. The job never replaces an existing `draft-assets` artifact. If `draft-assets` already exists, the job downloads it, and `draft.sh` uses it instead of `release-assets`. Every attempt of the run builds the draft from the same bytes, so both **Re-run failed jobs** and **Re-run all jobs** can finish the release. If the lookup or the download fails, the job stops, and you choose **Re-run failed jobs**. The job never falls back to newly prepared bytes.
+
+Before the `release` job takes the release out of draft, it downloads the draft manifest from the `draft-manifest` artifact. `scripts/release/finish-release.sh` then checks that the release holds exactly the assets that the manifest lists, each with its matching SHA-256. If an asset is missing, unlisted or different, the job stops and the release stays a draft. If someone replaces a file on the draft after the `draft` job checked it, that file never goes public. Follow [Manual recovery](#manual-recovery) in that case.
 
 Each publish job first checks the SHA-256 of all nine tarballs against the draft's `RELEASE_ASSET_SHA256SUMS` from the `draft-manifest` artifact. If a tarball is missing from that manifest or differs from it, the job stops before any publish. Next, each publish job downloads the registry tarball for each existing package version and compares its SHA-512 hash with the draft tarball. When the registry provides `dist.integrity`, the job checks that value too. This check covers all nine packages on both registries. The GitHub Packages job also runs the npmjs comparison, so a mismatch on either registry stops the job before any publish. A version on npmjs.com is permanent. npm never accepts a version number again after you unpublish it.
 
 If `publish-npmjs` fails with `ENEEDAUTH` or a 404 from the token exchange, check the trusted publisher configuration on npmjs.com. Confirm that the fields match the table above, that you ticked "allow publish", and that the configuration has not expired. Fix the configuration and choose **Re-run failed jobs**. The job skips the packages that already match.
 
-GitHub allows reruns for 30 days after the initial run. Artifacts normally last 90 days, though repository settings can shorten retention. If the draft upload stopped midway, choose **Re-run failed jobs** while the original prepared assets remain available. Once the draft manifest matches, the workflow fills in missing assets and replaces failed or mismatched uploads from the original prepared artifact.
+GitHub allows reruns for 30 days after the initial run. The workflow keeps every artifact that a rerun reads for 90 days with `retention-days: 90`. A repository, organization or enterprise retention limit shorter than 90 days still caps that value. If the draft upload stopped midway, both **Re-run failed jobs** and **Re-run all jobs** finish it. During the rerun, the workflow fills in missing assets and replaces failed or mismatched uploads with the bytes from the `draft-assets` backup.
 
 ## Manual recovery
+
+The draft asset checks and manual recovery steps trust that only you can edit the draft release while a release runs. The pipeline guards against mistakes, crashes and reruns, not against someone with write access to the repository who changes the draft's assets on purpose during a release.
 
 If GitHub reports multiple releases for the tag, inspect them and resolve the duplicates before you retry. If a published release needs a different asset, inspect the published release and its matching package versions before you make changes.
 

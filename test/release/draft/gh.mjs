@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { execPath, argv, env, exit, stdout } from 'node:process'
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const args = argv.slice(2)
@@ -18,7 +18,31 @@ function assetFile(asset) {
   return join('remote', asset.name)
 }
 
-if (endpoint?.includes('/git/ref/tags/')) {
+if (endpoint?.includes('/actions/runs/')) {
+  // artifacts.json lists this run's artifacts. A file with fail set makes the lookup fail.
+  const listed = existsSync('artifacts.json')
+    ? JSON.parse(readFileSync('artifacts.json', 'utf8'))
+    : { artifacts: [] }
+
+  if (listed.fail) exit(1)
+
+  emit(listed)
+} else if (
+  args.includes('PATCH') &&
+  endpoint === 'repos/example/atlas/releases/1'
+) {
+  writeFileSync(
+    releaseFile,
+    JSON.stringify({
+      ...releases,
+      pages: releases.pages.map((page) =>
+        page.map((release) =>
+          release.id === 1 ? { ...release, draft: false } : release,
+        ),
+      ),
+    }),
+  )
+} else if (endpoint?.includes('/git/ref/tags/')) {
   emit({ type: 'commit', sha: env.GITHUB_SHA })
 } else if (endpoint?.endsWith('/releases?per_page=100')) {
   if (releases.lag > 0) {

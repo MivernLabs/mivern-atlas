@@ -1,3 +1,4 @@
+# This file stays above about 300 lines because it is one pipeline whose jobs share needs and top-level env.
 name: Release
 
 on:
@@ -13,6 +14,8 @@ permissions:
   contents: read
 
 env:
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ github.ref_name }}
   RELEASE_NODE_VERSION: '22.22.0'
   # Trusted publishing to npmjs needs npm 11.5.1 or newer. npm 12 needs Node 22.22.2, 24.15 or 26.
   NPMJS_NODE_VERSION: '26.13.1'
@@ -25,6 +28,9 @@ jobs:
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      macos: ${{ steps.plan.outputs.macos }}
+      # A reusable workflow call cannot read env, so sign-macos reads the Node version from here.
+      node-version: ${{ env.RELEASE_NODE_VERSION }}
       version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -39,6 +45,8 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-notes
+          # GitHub allows reruns for 30 days. Every artifact a rerun reads outlasts that window.
+          retention-days: 90
           overwrite: true
           path: dist/release-notes.md
           if-no-files-found: error
@@ -83,24 +91,39 @@ jobs:
       - name: Smoke-test binary on Alpine
         if: ${{ matrix.musl }}
         shell: bash
-        run: |
-          docker run --rm --network none \
-            -v "$PWD/dist:/dist:ro" \
-            -v "$PWD/scripts/release:/scripts:ro" \
-            node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a \
-            sh -ec 'node /scripts/smoke.mjs "/dist/release/$1" "$2"; node /scripts/install-check.mjs /dist/npm "$3" "$2"' \
-            atlas-smoke "$BINARY" "$VERSION" "$TARGET"
+        run: bash scripts/release/smoke-alpine.sh "$BINARY" "$VERSION" "$TARGET"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: binary-${{ matrix.name }}
+          retention-days: 90
           overwrite: true
           path: dist/release/${{ matrix.binary }}
           if-no-files-found: error
           compression-level: 0
 
+  sign-macos:
+    name: Sign and notarize
+    if: ${{ github.event_name == 'push' }}
+    needs: [plan, build]
+    uses: ./.github/workflows/sign-macos.yml
+    with:
+      matrix: ${{ needs.plan.outputs.macos }}
+      version: ${{ needs.plan.outputs.version }}
+      node-version: ${{ needs.plan.outputs.node-version }}
+    # Pass each secret by name. secrets: inherit would also pass DOCS_DISPATCH_TOKEN.
+    secrets:
+      MACOS_SIGNING_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_SIGNING_CERTIFICATE_P12_BASE64 }}
+      MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+      APP_STORE_CONNECT_API_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_BASE64 }}
+      APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+
   prepare:
     name: Pack npm packages and calculate checksums
-    needs: build
+    needs: [build, sign-macos]
+    # A manual run skips sign-macos. A tag run must sign and notarize both macOS binaries first.
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.sign-macos.result == 'success' || (github.event_name != 'push' && needs.sign-macos.result == 'skipped')) }}
     runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
     steps:
@@ -115,23 +138,26 @@ jobs:
           pattern: binary-*
           path: dist/release
           merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ github.event_name == 'push' }}
+        with:
+          pattern: signed-binary-*
+          path: dist/signed
+          merge-multiple: true
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.RELEASE_NODE_VERSION }}
-      - run: bun scripts/release/prepare.ts
+      # A tag run checks the signed macOS binaries and uses them in place of the build binaries.
+      - if: ${{ github.event_name == 'push' }}
+        run: bun scripts/release/prepare.ts --signed dist/signed
+      - if: ${{ github.event_name != 'push' }}
+        run: bun scripts/release/prepare.ts
       - name: Pack and verify release assets
-        run: |
-          npm pack --pack-destination dist/release ./dist/npm/*
-          cp LICENSE dist/release/
-          (
-            cd dist/release
-            sha256sum --check SHA256SUMS
-            printf '%s\n' "$GITHUB_SHA" > BUILD_COMMIT
-            sha256sum -- BUILD_COMMIT LICENSE SHA256SUMS atlas-* *.tgz > RELEASE_ASSET_SHA256SUMS
-          )
+        run: bash scripts/release/pack.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-assets
+          retention-days: 90
           overwrite: true
           path: dist/release/*
           if-no-files-found: error
@@ -145,10 +171,10 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+      # draft-backup.sh lists this run's artifacts.
+      actions: read
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -161,10 +187,28 @@ jobs:
         with:
           name: release-notes
           path: dist
+      # The draft's bytes never change once a draft can exist. See draft-backup.sh.
+      - id: backup
+        run: bash scripts/release/draft-backup.sh
+      - if: ${{ steps.backup.outputs.backup == 'saved' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: draft-assets
+          path: dist/saved-draft
+      - if: ${{ steps.backup.outputs.backup == 'new' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: draft-assets
+          retention-days: 90
+          overwrite: false
+          path: dist/release/*
+          if-no-files-found: error
+          compression-level: 0
       - run: bash scripts/release/draft.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: draft-tarballs
+          retention-days: 90
           overwrite: true
           path: dist/draft/*.tgz
           if-no-files-found: error
@@ -173,6 +217,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: draft-manifest
+          retention-days: 90
           overwrite: true
           path: dist/draft/RELEASE_ASSET_SHA256SUMS
           if-no-files-found: error
@@ -211,8 +256,6 @@ jobs:
       - name: Verify the tag still points to the built commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
         run: bash scripts/release/verify-tag.sh
       - name: Publish platform packages, then the launcher
         env:
@@ -255,8 +298,6 @@ jobs:
       - name: Verify the tag still points to the built commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
         run: bash scripts/release/verify-tag.sh
       - name: Publish platform packages, then the launcher
         run: bun scripts/release/publish.ts --registry https://registry.npmjs.org --manifest dist/RELEASE_ASSET_SHA256SUMS
@@ -270,22 +311,12 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: |
-          bash scripts/release/verify-tag.sh
-          source scripts/release/github-release.sh
-          release=$(find_release)
-          if [[ -z "$release" ]]; then
-            echo "No release exists for $TAG. See Manual recovery in contributing/releasing.md." >&2
-            exit 1
-          fi
-          draft=$(jq -r .draft <<< "$release")
-          if [[ "$draft" == true ]]; then
-            release_id=$(jq -er .id <<< "$release")
-            gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -F draft=false
-          fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: draft-manifest
+          path: dist
+      - run: bash scripts/release/finish-release.sh
