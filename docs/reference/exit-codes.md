@@ -20,11 +20,15 @@ Some argument errors occur after parser validation and exit with 1:
 
 Examples of exit code 2 include unknown commands or flags, missing operands, unsupported values for `--scope` and `--host`, `--path` on personal pack selections, and `--name` with a local directory or GitHub URL in `skill add`. `--home` without `--scope user` also returns 2 except on `hosts`.
 
-Commands print status on stdout. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its diagnostics on stdout even when it returns `1`.
+Commands print status on stdout. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its whole report, including warning rows, on stdout even when it exits with `1`.
 
-Atlas uses the same text layout and symbols on terminals and in pipes. Atlas decides whether to color each stream separately. By default it colors terminal output and leaves pipes plain. Use `--no-color` to set `NO_COLOR=1` or `--color` to set `FORCE_COLOR=1`. A nonempty `NO_COLOR` takes precedence over `FORCE_COLOR`, including when you pass both flags.
+Plain text output changes in this release. Use `--json` in scripts where a command supports it. Both `atlas doctor --json` and `atlas hosts --json` print JSON on stdout.
 
-`sync`, `update`, `add`, `remove` and `init` print the pinned pack count, selected host count and elapsed time on stderr. On color terminals Atlas marks those lines with `■`. In pipes and on terminals without color it uses `[atlas]`. Dry-run and JSON output omit the operation header and timing. Atlas uses Tide 400 for the mark and banner when `COLORTERM` is `truecolor` or `24bit`. Other color terminals use ANSI blue.
+Atlas decides color for stdout and stderr separately. By default it colors terminal output and leaves pipes plain. Use `--no-color` to set `NO_COLOR=1` or `--color` to set `FORCE_COLOR=1`. A nonempty `NO_COLOR` takes precedence over `FORCE_COLOR`, including when you pass both flags.
+
+`sync`, `update`, `add`, `remove` and `init` print the pinned pack count, host total and elapsed time on stderr. Project guidance host totals remain 16. User guidance host totals count the hosts Atlas writes guidance for. Dry runs and JSON output omit the operation header and elapsed time.
+
+Brand marks follow each stream's color decision, including forced color in pipes. Atlas prints `■` when the stream supports color and Unicode. Otherwise it prints `[atlas]`. Atlas uses Tide 400 for the square when `COLORTERM` is `truecolor` or `24bit`. Other color terminals use ANSI blue.
 
 `atlas doctor --json` writes an array. Each entry has `ok` (boolean), `file` (a path or check label), `message` (human-readable text) and `level`. Possible levels are `ok`, `info`, `warn` and `fail`. The `ok` field is false for failures and true for all other levels. When Atlas shows a suggested action on a separate line in text mode, the JSON entry also includes it as an `action` string.
 

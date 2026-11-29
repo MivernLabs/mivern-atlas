@@ -29,17 +29,20 @@ type ParsedArguments = ReturnType<
 >
 
 export function readArguments(): ParsedArguments | undefined {
+  const args = Bun.argv.slice(2)
+
+  for (const arg of args) {
+    if (arg === '--') break
+    if (arg === '--no-color') process.env.NO_COLOR = '1'
+    if (arg === '--color') process.env.FORCE_COLOR = '1'
+  }
+
   try {
-    const parsed = parseArgs({
-      args: Bun.argv.slice(2),
+    return parseArgs({
+      args,
       options: parseOptions,
       allowPositionals: true,
     })
-
-    if (parsed.values['no-color']) process.env.NO_COLOR = '1'
-    if (parsed.values.color) process.env.FORCE_COLOR = '1'
-
-    return parsed
   } catch (error) {
     usageError(error instanceof Error ? error.message : String(error))
   }

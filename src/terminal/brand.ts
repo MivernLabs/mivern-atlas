@@ -1,3 +1,4 @@
+import { isUnicodeSupported } from './symbols.ts'
 import { colorEnabled, createStyle } from './style.ts'
 
 type BrandStream = { readonly isTTY?: boolean | undefined }
@@ -12,7 +13,8 @@ export function brandColor(
   stream: BrandStream,
   env: NodeJS.ProcessEnv = process.env,
 ): ((text: string) => string) | undefined {
-  if (stream.isTTY !== true || !colorEnabled(stream, env)) return undefined
+  if (!isUnicodeSupported(process.platform, env) || !colorEnabled(stream, env))
+    return undefined
 
   return supportsTrueColor(env)
     ? (text) => `\x1b[38;2;115;133;255m${text}\x1b[39m`

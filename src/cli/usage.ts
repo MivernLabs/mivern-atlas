@@ -11,6 +11,7 @@ import {
   profileOptions,
   type Command,
 } from './command-table.ts'
+import { tagline } from './banner.ts'
 import { writeErrorLine } from './status.ts'
 
 function optionRows(
@@ -67,7 +68,7 @@ function commandHelp(command: Command, style: Style): string {
 export function printHelp(command?: Command): void {
   const style = createStyle(process.stdout)
   const separator = style.hint(terminalSymbols().info)
-  const header = `${style.bold(`Mivern Atlas ${version}`)} ${separator} versioned agent guidance`
+  const header = `${style.bold(`Mivern Atlas ${version}`)} ${separator} ${tagline}`
 
   if (command) {
     writeStdoutLine(`${header}\n\n${commandHelp(command, style)}`)

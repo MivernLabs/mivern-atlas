@@ -1,5 +1,6 @@
 export {
   mark,
+  quantity,
   symbol,
   toned,
   type OutputLine,

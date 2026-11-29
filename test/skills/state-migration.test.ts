@@ -225,7 +225,7 @@ test.each(['main', 'f06a97c', 'f06a97c-adopted'])(
     writeFileSync(join(source, 'SKILL.md'), upgraded)
     const updated = run(cwd, 'skill', 'add', './review-check')
     expect(updated.stderr).toBe('')
-    expect(updated.stdout.match(/update:/g)).toHaveLength(2)
+    expect(updated.stdout.match(/^\S+ update:/gm)).toHaveLength(2)
 
     for (const directory of bases) {
       expect(readFileSync(join(directory, 'SKILL.md'), 'utf8')).toBe(upgraded)

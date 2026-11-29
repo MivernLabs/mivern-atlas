@@ -21,7 +21,7 @@ export function run(cwd: string, ...args: string[]) {
   return {
     code: result.exitCode,
     stdout: result.stdout.toString(),
-    stderr: commandStderr(result.stderr.toString()),
+    stderr: commandStderr(result.stderr.toString(), args),
   }
 }
 

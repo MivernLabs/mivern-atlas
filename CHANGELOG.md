@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Plain text output changes in this release. Use `--json` in scripts where a command supports it. Doctor keeps its whole report on stdout and counts warnings separately.
+
 - Add the Atlas terminal banner and brand mark. Report pinned packs, hosts and elapsed time on stderr for guidance writes. Align the file statuses in sync.
 
 - Add global `--no-color` and `--color` flags.

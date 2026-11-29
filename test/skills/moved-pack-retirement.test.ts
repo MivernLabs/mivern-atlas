@@ -15,17 +15,12 @@ import {
 } from '../support/index.ts'
 
 const { test } = homesSupport
-const { fixture, run } = skillsSupport
+const { fixture } = skillsSupport
+
+const { success, successWithWarnings } = skillsSupport
 
 const skillText = (version: string) =>
   `---\nname: council\ndescription: Council ${version}.\n---\n\nCouncil ${version} body.\n`
-
-function success(cwd: string, ...args: string[]) {
-  const result = run(cwd, ...args)
-  expect(result.code).toBe(0)
-
-  return result.stdout + result.stderr
-}
 
 // A project that installed council 1.0.0 from skills/council for Claude,
 // then took a lock for 1.1.0, whose skill lives at skills-1.1.0/council, from
@@ -88,7 +83,7 @@ test('sync retirement keeps a copy of an earlier version whose folder moved', ()
   selected.skills.council.hosts = ['codex']
   writeFileSync(selections, JSON.stringify(selected))
 
-  expect(success(cwd, 'sync')).toContain(
+  expect(successWithWarnings(cwd, 'sync').stderr).toContain(
     `Left obsolete skill copy at ${shownPath(copy)} because it has local edits or its ownership could not be verified.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
   )
 
@@ -98,7 +93,9 @@ test('sync retirement keeps a copy of an earlier version whose folder moved', ()
 test('skill remove keeps a copy of an earlier version whose folder moved', () => {
   const { cwd, copy } = movedProject()
 
-  expect(success(cwd, 'skill', 'remove', 'council')).toContain(
+  expect(
+    successWithWarnings(cwd, 'skill', 'remove', 'council').stderr,
+  ).toContain(
     `Kept skill copy at ${shownPath(copy)} because Atlas could not verify its ownership. Left its .atlas-skill.json file because it differs from the file Atlas writes.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
   )
 

@@ -114,5 +114,9 @@ test('help lines align and each command has contextual examples in both color mo
     'Select one skill from a pack by its folder name',
   )
 
+  expect(help(false, 'skill')).toContain(
+    'For a direct GitHub URL, pass both --ref and --path.',
+  )
+
   expect(help(false, 'doctor')).toContain('Print diagnostics as JSON')
 })

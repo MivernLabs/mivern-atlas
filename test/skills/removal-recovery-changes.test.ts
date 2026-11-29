@@ -22,17 +22,11 @@ import {
 // command: link the copy's path or its host folder elsewhere, add a link
 // inside the copy or load a skill from inside the copy. Recovery never stops
 // for good and never deletes what the user added or loads.
+const { success, successWithWarnings } = skillsSupport
 const { test } = homesSupport
 
-const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
+const { fixture, homeFixture, localSkill, interrupt, instructions } =
   skillsSupport
-
-function success(cwd: string, ...args: string[]) {
-  const result = run(cwd, ...args)
-  expect(result.code).toBe(0)
-
-  return result.stdout + result.stderr
-}
 
 // A skill installed for codex, with args for the scope, and the folders
 // that hold its state and its copy.
@@ -80,12 +74,12 @@ function userFolder(home: string) {
 
 function rerunsSucceed(setup: ReturnType<typeof installed>) {
   const { cwd, args } = setup
-  const first = success(cwd, 'sync', ...args)
+  const first = successWithWarnings(cwd, 'sync', ...args)
   success(cwd, 'sync', ...args)
 
-  expect(success(cwd, 'skill', 'remove', 'review-check', ...args)).toContain(
-    'Skill review-check is not selected',
-  )
+  expect(
+    success(cwd, 'skill', 'remove', 'review-check', ...args).stdout,
+  ).toContain('Skill review-check is not selected')
 
   return first
 }
@@ -101,7 +95,7 @@ test.each([false, true])(
     const mine = userFolder(setup.home)
     symlinkSync(mine, setup.copy, 'dir')
 
-    expect(rerunsSucceed(setup)).toContain(
+    expect(rerunsSucceed(setup).stderr).toContain(
       `Finished interrupted removal of skill copy at ${shownPath(setup.copy)}. Left what now sits at that path as it is.`,
     )
 
@@ -153,7 +147,7 @@ test('recovery keeps a copy that gained a link before the move', () => {
       ? `Windows PowerShell 5.1 can delete the files a link points to, so first delete the links in it:\n  ${linkDeleteCommand(link)}\nThen delete the folder.`
       : `To delete it, run:\n  ${folderDeleteCommand(setup.copy)}`
 
-  expect(rerunsSucceed(setup)).toContain(
+  expect(rerunsSucceed(setup).stderr).toContain(
     `Kept skill copy at ${shownPath(setup.copy)} from an interrupted removal because it changed after the removal was interrupted.\n${advice}`,
   )
 
@@ -174,7 +168,7 @@ test('recovery keeps an unmoved copy whose host folder became a link', () => {
   renameSync(skills, saved)
   symlinkSync(saved, skills, 'dir')
 
-  expect(rerunsSucceed(setup)).toContain(
+  expect(rerunsSucceed(setup).stderr).toContain(
     `Kept skill copy at ${shownPath(setup.copy)} from an interrupted removal because its path now leads through a link.`,
   )
 
@@ -202,7 +196,7 @@ test('recovery keeps an unmoved copy that holds the source skill add loads', () 
   const copy = join(cwd, '.agents/skills/review-check')
   removeStopped({ cwd, home: cwd, args: [], copy }, 'afterWrite')
 
-  const added = success(
+  const added = successWithWarnings(
     cwd,
     'skill',
     'add',
@@ -211,7 +205,7 @@ test('recovery keeps an unmoved copy that holds the source skill add loads', () 
     'codex',
   )
 
-  expect(added).toContain(
+  expect(added.stderr).toContain(
     `Kept skill copy at ${shownPath(copy)} from an interrupted removal because it is or holds the source folder of another skill. Removed the .atlas-skill.json file that Atlas added to it.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
   )
 

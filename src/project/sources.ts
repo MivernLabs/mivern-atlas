@@ -196,7 +196,8 @@ export function addSource(
     const { messages } = write(context, location, next, resolved, true)
 
     const status = toned('success', [
-      'Added source ',
+      mark('verb', 'Added'),
+      ' source ',
       alias,
       typeof source === 'string' ? '.' : ` at commit ${source.ref}.`,
     ])

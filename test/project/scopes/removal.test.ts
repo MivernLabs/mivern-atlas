@@ -9,6 +9,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
+import { terminalSymbols } from '../../../src/terminal/index.ts'
 import { scopesSupport } from '../../support/index.ts'
 
 const { removeFixtures, fixture, put, success, run, read } = scopesSupport
@@ -48,7 +49,7 @@ test('adds, lists and removes project scopes with explicit output ownership', ()
   const removed = success(cwd, 'scope', 'remove', 'frontend')
 
   expect(removed).toContain(
-    'Deleted frontend/AGENTS.md.\nDeleted frontend/CLAUDE.md.',
+    `Deleted frontend/AGENTS.md.\n${terminalSymbols().ok} Deleted frontend/CLAUDE.md.`,
   )
 
   expect(existsSync(join(cwd, 'frontend/AGENTS.md'))).toBe(false)
@@ -206,7 +207,11 @@ test('removal without creation records deletes generated-only output and keeps a
   rmSync(join(cwd, '.atlas/scope-installs.json'))
 
   const web = success(cwd, 'scope', 'remove', 'web')
-  expect(web).toContain('Deleted web/AGENTS.md.\nDeleted web/CLAUDE.md.')
+
+  expect(web).toContain(
+    `Deleted web/AGENTS.md.\n${terminalSymbols().ok} Deleted web/CLAUDE.md.`,
+  )
+
   expect(existsSync(join(cwd, 'web/AGENTS.md'))).toBe(false)
   expect(existsSync(join(cwd, 'web/CLAUDE.md'))).toBe(false)
 
@@ -243,9 +248,11 @@ test.each([
 
   if (clone) rmSync(join(cwd, '.atlas/scope-installs.json'))
 
-  const web = success(cwd, 'scope', 'remove', 'web')
+  const result = run(cwd, 'scope', 'remove', 'web')
+  expect(result.code).toBe(0)
+  const web = result.stdout
 
-  expect(web).toContain(
+  expect(result.stderr).toContain(
     'Kept web/AGENTS.md because its Atlas section belongs to scope api.',
   )
 
@@ -268,9 +275,10 @@ test('removal without records keeps an AGENTS.md whose section was rendered for 
   const root = read(cwd, 'AGENTS.md')
   put(cwd, 'web/AGENTS.md', root)
   rmSync(join(cwd, '.atlas/scope-installs.json'))
-  const web = success(cwd, 'scope', 'remove', 'web')
+  const result = run(cwd, 'scope', 'remove', 'web')
+  expect(result.code).toBe(0)
 
-  expect(web).toContain(
+  expect(result.stderr).toContain(
     'Kept web/AGENTS.md because its Atlas section was not rendered for scope web.',
   )
 
@@ -296,14 +304,15 @@ test('removal keeps generated output that this checkout has no creation record f
     renameSync(join(cwd, `${file}.new`), join(cwd, file))
   }
 
-  const web = success(cwd, 'scope', 'remove', 'web')
+  const result = run(cwd, 'scope', 'remove', 'web')
+  expect(result.code).toBe(0)
 
-  expect(web).toContain(
+  expect(result.stderr).toContain(
     'web/AGENTS.md: no creation record on this machine; kept.',
   )
 
   // The bridge stays with the AGENTS.md it imports.
-  expect(web).toContain(
+  expect(result.stdout).toContain(
     'Kept web/CLAUDE.md because Atlas kept web/AGENTS.md, which it imports.',
   )
 

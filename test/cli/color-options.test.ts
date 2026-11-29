@@ -49,3 +49,28 @@ test('global color flags and environment variables preserve command text', () =>
     contextual,
   )
 })
+
+test('color flags apply before strict parsing reports an unknown option', () => {
+  const cwd = fixture()
+
+  function invalid(args: string[], force: string) {
+    const result = Bun.spawnSync([process.execPath, cli, ...args], {
+      cwd,
+      env: { ...process.env, NO_COLOR: '', FORCE_COLOR: force },
+    })
+
+    expect(result.exitCode).toBe(2)
+    expect(result.stdout.toString()).toBe('')
+    expect(result.stderr.toString()).toContain('--bogus')
+
+    return result.stderr.toString()
+  }
+
+  const plain = invalid(['--no-color', '--bogus'], '1')
+  const styled = invalid(['--color', '--bogus'], '0')
+
+  expect(styled).toContain('\x1b[31m')
+  expect(plain).not.toContain('\x1b[')
+  expect(Bun.stripANSI(styled)).toBe(plain)
+  expect(invalid(['--bogus', '--', '--color'], '0')).toBe(plain)
+})

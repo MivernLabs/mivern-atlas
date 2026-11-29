@@ -1,6 +1,7 @@
 import { rmSync, mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
+import { terminalSymbols } from '../../../src/terminal/index.ts'
 import { diagnosticRow, scopesSupport } from '../../support/index.ts'
 
 const { removeFixtures, fixture, put, success, read, run } = scopesSupport
@@ -169,7 +170,7 @@ test('doctor fails on managed output left by a scope that atlas.json no longer s
   )
 
   expect(success(cwd, 'scope', 'remove', 'web')).toContain(
-    'Removed leftover output of scope web and synced guidance.\nDeleted web/AGENTS.md.\nDeleted web/CLAUDE.md.',
+    `Removed leftover output of scope web and synced guidance.\n${terminalSymbols().ok} Deleted web/AGENTS.md.\n${terminalSymbols().ok} Deleted web/CLAUDE.md.`,
   )
 
   expect(run(cwd, 'doctor').code).toBe(0)

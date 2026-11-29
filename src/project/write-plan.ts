@@ -234,7 +234,10 @@ export function writePlan(
         (count, packs) => count + Object.keys(packs).length,
         0,
       ),
-      hosts: context.scope === 'project' ? allHosts.length : hosts.length,
+      hosts:
+        context.scope === 'project'
+          ? allHosts.length
+          : hosts.filter(({ userInstruction }) => userInstruction).length,
     },
     files,
     changed:

@@ -1,22 +1,28 @@
 import { version } from '../package.json'
 import { writeStdoutLine } from './terminal/index.ts'
-import { writeVersionBrand } from './cli/brand.ts'
-import { writeErrorLine } from './cli/status.ts'
-import { readArguments, runCommand, validateArguments } from './cli/index.ts'
+import {
+  readArguments,
+  runCommand,
+  validateArguments,
+  writeBanner,
+  writeErrorLine,
+  writeVersionBanner,
+} from './cli/index.ts'
 import { createProject } from './project/index.ts'
 
 async function main(): Promise<void> {
+  const started = performance.now()
   const args = readArguments()
 
   if (!args) return
 
   if (args.values.version) {
-    if (args.values.json || !writeVersionBrand()) writeStdoutLine(version)
+    if (args.values.json || !writeVersionBanner()) writeStdoutLine(version)
 
     return
   }
 
-  if (Bun.argv.length === 2) writeVersionBrand()
+  if (Bun.argv.length === 2) writeBanner('stdout')
 
   const invocation = validateArguments(args)
 
@@ -28,7 +34,7 @@ async function main(): Promise<void> {
     invocation.values.home,
   )
 
-  await runCommand(invocation, project)
+  await runCommand(invocation, project, started)
 }
 
 try {

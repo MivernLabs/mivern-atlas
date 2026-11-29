@@ -120,10 +120,23 @@ homeTest.each([[['codex']], [['codex', 'claude']]])(
 
     put(lockPath, JSON.stringify(lock))
 
-    for (const args of [['sync'], ['sync'], ['doctor']]) {
-      const result = run(args)
-      expect(result.code).toBe(0)
+    const first = run(['sync'])
+    expect(first.code).toBe(0)
+
+    const second = run(['sync'])
+    expect(second.code).toBe(0)
+
+    if (hosts.length === 1) {
+      expect(first.stderr).toContain('Skipped local-review')
+      expect(second.stderr).toContain('Skipped local-review')
+    } else {
+      expect(first.stderr).toContain('Left recorded skill copy')
+      expect(second.stderr).toBe('')
     }
+
+    const doctor = run(['doctor'])
+    expect(doctor.code).toBe(0)
+    expect(doctor.stderr).toBe('')
 
     expect(existsSync(join(home, '.agents'))).toBe(false)
 

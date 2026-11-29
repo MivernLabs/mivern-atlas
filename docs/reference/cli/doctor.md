@@ -17,7 +17,7 @@ Git mode does not see three kinds of folders. It skips ignored folders. It does 
 
 - `--scope project|user` checks the current project by default or the personal profile.
 - `--home <dir>` overrides the home. It requires `--scope user`.
-- `--json` writes the diagnostic array to stdout. Text output aligns the check labels, shows suggested actions below their checks and ends with a count of failed and passed checks. A diagnostic may include an `action` string in JSON.
+- `--json` writes the diagnostic array to stdout. Text output aligns the check labels, shows suggested actions below their checks and ends with separate counts of failed checks, warnings and passed checks. A diagnostic may include an `action` string in JSON.
 
 Doctor already uses the verified cache for pinned GitHub guidance. `--offline` and `--dry-run` apply to `sync`.
 
@@ -26,5 +26,7 @@ atlas doctor --json
 ```
 
 Atlas exits with 0 when no diagnostic fails, 1 on a failed diagnostic or operation error and 2 for rejected command syntax or flags.
+
+Doctor prints its whole report, including warning rows, on stdout. Use `atlas doctor --json` in scripts.
 
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for parser errors and output formats.

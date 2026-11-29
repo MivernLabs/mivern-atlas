@@ -233,7 +233,7 @@ test.each(['root', 'frontend'])(
       ...(scoped ? ['--path', 'frontend'] : []),
     )
 
-    expect(commandStderr(added.stderr.toString())).toBe('')
+    expect(commandStderr(added.stderr.toString(), ['add'])).toBe('')
     expect(added.exitCode).toBe(0)
     const target = join(cwd, scoped ? 'frontend/AGENTS.md' : 'AGENTS.md')
 

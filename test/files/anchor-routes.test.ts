@@ -57,7 +57,7 @@ test("routes that leave the home swap only the prefix shared with the home's spe
   expect(swapped).not.toBe(relativeRoute(deepHome, deepTarget))
   cases.push([deepHome, deepTarget, swapped])
 
-  for (const [home, target, expected] of cases) {
+  for (const [index, [home, target, expected]] of cases.entries()) {
     const run = runner(directory('atlas-cwd-'))
     expect(run('init', '--scope', 'user', '--home', home!).code).toBe(0)
 
@@ -73,6 +73,10 @@ test("routes that leave the home swap only the prefix shared with the home's spe
     )
 
     expect(added.code).toBe(0)
+
+    if (index === 0 || index === 3)
+      expect(added.stderr).toContain('resolves outside ~/.atlas')
+    else expect(added.stderr).toBe('')
 
     expect(JSON.parse(read(join(home!, '.atlas/atlas.json'))).sources).toEqual({
       team: expected,

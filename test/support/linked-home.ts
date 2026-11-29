@@ -52,7 +52,7 @@ export function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
     return {
       code: result.exitCode,
       stdout: result.stdout.toString(),
-      stderr: commandStderr(result.stderr.toString()),
+      stderr: commandStderr(result.stderr.toString(), args),
     }
   }
 }

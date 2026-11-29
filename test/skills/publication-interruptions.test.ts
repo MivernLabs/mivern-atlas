@@ -15,6 +15,8 @@ import { homesSupport, skillsSupport } from '../support/index.ts'
 const { test } = homesSupport
 const { fixture, localSkill, run, interrupt, instructions } = skillsSupport
 
+const { success, successWithWarnings } = skillsSupport
+
 const add = ['skill', 'add', './review-check', '--host', 'codex']
 
 // Hooks that exit at the nth call of a publication hook.
@@ -22,13 +24,6 @@ const nth = (hook: string, count: number) =>
   `(() => { let n = 0; return { ${hook}: () => { if (++n === ${count}) process.exit(75) } } })()`
 
 const options = '{ scope: "project", hosts: ["codex"] }'
-
-function success(cwd: string, ...args: string[]) {
-  const result = run(cwd, ...args)
-  expect(result.code).toBe(0)
-
-  return result.stdout + result.stderr
-}
 
 function json(path: string) {
   return JSON.parse(readFileSync(path, 'utf8'))
@@ -70,11 +65,11 @@ test.each([
   expect(journals(cwd)).toHaveLength(1)
   expect(staging(cwd)).toHaveLength(1)
   const sync = success(cwd, 'sync')
-  expect(sync).toContain('Cleaned recorded skill staging')
+  expect(sync.stdout).toContain('Cleaned recorded skill staging')
   expect(journals(cwd)).toEqual([])
   expect(staging(cwd)).toEqual([])
   expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(false)
-  expect(success(cwd, ...add)).toContain('install:')
+  expect(success(cwd, ...add).stdout).toContain('install:')
   expect(run(cwd, 'doctor').code).toBe(0)
 })
 
@@ -121,13 +116,13 @@ test('an update of an adopted copy replaces its files inside the same folder', (
   const source = twoFileSkill(cwd)
   const folder = adoptedFolder(cwd)
   success(cwd, 'init')
-  expect(success(cwd, ...add)).toContain('adopt:')
+  expect(success(cwd, ...add).stdout).toContain('adopt:')
   const identity = fileIdentity(folder)
   const updated = instructions + '\nVersion two.\n'
   writeFileSync(join(source, 'SKILL.md'), updated)
   writeFileSync(join(source, 'added.md'), 'Added.\n')
   renameSync(join(source, 'extra.md'), join(cwd, 'extra.md'))
-  expect(success(cwd, ...add)).toContain('update:')
+  expect(success(cwd, ...add).stdout).toContain('update:')
   expect(fileIdentity(folder)).toBe(identity)
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
 
@@ -149,8 +144,12 @@ test('an update of an adopted copy replaces its files inside the same folder', (
 
   expect(staging(cwd)).toEqual([])
   expect(run(cwd, 'doctor').code).toBe(0)
-  const removed = success(cwd, 'skill', 'remove', 'review-check')
-  expect(removed).toContain('because it existed before Atlas adopted it.')
+  const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
+
+  expect(removed.stderr).toContain(
+    'because it existed before Atlas adopted it.',
+  )
+
   expect(readdirSync(folder).sort()).toEqual(['SKILL.md', 'added.md'])
 })
 
@@ -209,9 +208,9 @@ test.each([
 
     expect(journals(cwd)).toHaveLength(1)
     const preview = success(cwd, 'sync', '--dry-run')
-    expect(preview).toContain(previewed)
+    expect(preview.stdout).toContain(previewed)
     const sync = success(cwd, 'sync')
-    expect(sync).toContain(recovered)
+    expect(sync.stdout).toContain(recovered)
     expect(journals(cwd)).toEqual([])
     expect(staging(cwd)).toEqual([])
     expect(fileIdentity(folder)).toBe(identity)
@@ -221,7 +220,7 @@ test.each([
     expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
     expect(readFileSync(join(folder, 'extra.md'), 'utf8')).toBe('Extra.\n')
     expect(run(cwd, 'doctor').code).toBe(0)
-    expect(success(cwd, ...add)).toContain('update:')
+    expect(success(cwd, ...add).stdout).toContain('update:')
     expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
     expect(fileIdentity(folder)).toBe(identity)
   },

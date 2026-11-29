@@ -18,11 +18,15 @@ const toneRoles = {
   info: 'hint',
 } as const satisfies Record<Tone, keyof Style>
 
-export function renderLine(line: OutputLine, style?: Style): string {
+export function renderLine(
+  line: OutputLine,
+  style?: Style,
+  tone?: Tone,
+): string {
   if (typeof line === 'string') return line
 
   if ('parts' in line) {
-    return renderLine(line.parts, style)
+    return renderLine(line.parts, style, line.tone)
   }
 
   return line
@@ -34,6 +38,11 @@ export function renderLine(line: OutputLine, style?: Style): string {
 
         return style?.hint(symbol) ?? symbol
       }
+
+      if (part.kind === 'verb')
+        return tone
+          ? (style?.[toneRoles[tone]](part.text) ?? part.text)
+          : part.text
 
       return style?.[partRoles[part.kind]](part.text) ?? part.text
     })
@@ -61,19 +70,6 @@ export function renderStatusLine(line: OutputLine, style: Style): string {
   const { tone, parts } = line
   const paint = style[toneRoles[tone]]
   const symbol = paint(terminalSymbols()[toneSymbols[tone]])
-  const [first, ...rest] = parts
 
-  if (tone !== 'error' && typeof first === 'string') {
-    const verb = /^\S+/.exec(first)?.[0] ?? ''
-
-    return [
-      symbol,
-      ' ',
-      paint(verb),
-      first.slice(verb.length),
-      renderLine(rest, style),
-    ].join('')
-  }
-
-  return `${symbol} ${renderLine(parts, style)}`
+  return `${symbol} ${renderLine(parts, style, tone)}`
 }

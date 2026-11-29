@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { version } from '../../package.json'
@@ -61,11 +61,15 @@ test('pipes retain the bare version and send the operation header and timing to 
     expect(result.stdout).not.toContain(atlasBanner)
     const lines = result.stderr.trimEnd().split('\n')
 
-    expect(lines[0]).toBe(
-      `[atlas] atlas ${version} ${symbols.info} ${packs} packs pinned ${symbols.info} ${hosts} hosts`,
+    expect(lines[0]).toContain('\x1b[38;2;115;133;255m■\x1b[39m')
+
+    expect(Bun.stripANSI(lines[0]!)).toBe(
+      `■ atlas ${version} ${symbols.info} ${packs} pack${packs === 1 ? '' : 's'} pinned ${symbols.info} ${hosts} host${hosts === 1 ? '' : 's'}`,
     )
 
-    expect(lines.at(-1)).toMatch(/^\[atlas\] done in \d+\.\d s$/)
+    expect(Bun.stripANSI(lines.at(-1)!)).toMatch(
+      /^■ done in (?:0\.\d{2}|1\.00|[1-9]\d*\.\d) s$/,
+    )
   }
 
   expectReport(run('init'), 1)
@@ -109,6 +113,36 @@ test('pipes retain the bare version and send the operation header and timing to 
   const personal = ['--scope', 'user', '--home', home]
   mkdirSync(join(home, '.codex'))
   expectReport(run('init', ...personal), 0, 1)
+  const manifest = join(home, '.atlas', 'atlas.json')
+
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(manifest, 'utf8')),
+      hosts: ['codex', 'cursor'],
+    }),
+  )
+
+  rmSync(join(home, '.codex', 'config.toml'))
+  const profileSync = run('sync', ...personal)
+  expectReport(profileSync, 0, 1)
+  expect(profileSync.stderr).toContain('unsupported, skipped')
+
+  expect(Bun.stripANSI(profileSync.stdout)).toContain(
+    'Set project_doc_max_bytes = 65536 in ~/.codex/config.toml',
+  )
+
+  const doctor = run('doctor', ...personal)
+  expect(doctor.code).toBe(0)
+  expect(doctor.stderr).toBe('')
+
+  expect(Bun.stripANSI(doctor.stdout)).toMatch(
+    /0 failed · 1 warning · \d+ passed/,
+  )
+
+  expect(Bun.stripANSI(doctor.stdout)).toContain(
+    'Cursor is unsupported for user guidance.',
+  )
 })
 
 test.skipIf(process.platform === 'win32')(
@@ -122,7 +156,19 @@ test.skipIf(process.platform === 'win32')(
       const chunks: Buffer[] = []
       const exited = Promise.withResolvers<void>()
 
-      const child = Bun.spawn([process.execPath, cli, ...args], {
+      const command = overrides.ATLAS_STDOUT
+        ? [
+            '/bin/sh',
+            '-c',
+            'exec "$@" > "$ATLAS_STDOUT"',
+            'atlas-test',
+            process.execPath,
+            cli,
+            ...args,
+          ]
+        : [process.execPath, cli, ...args]
+
+      const child = Bun.spawn(command, {
         cwd,
         env: { ...env, ...overrides },
         terminal: {
@@ -147,33 +193,56 @@ test.skipIf(process.platform === 'win32')(
       }
     }
 
-    const tagline = `atlas ${version} · versioned rules and skills for supported coding agents\n`
+    const tagline = `atlas ${version} · versioned rules and skills for every coding agent\n`
     const colored = await run(['--version'])
     expect(colored).toContain('\x1b[38;2;115;133;255m')
     expect(Bun.stripANSI(colored)).toBe(`${atlasBanner}■ ${tagline}`)
 
+    const art = colored.slice(0, colored.indexOf('\x1b[38;2;115;133;255m'))
+    expect(art).toBe(atlasBanner.slice(0, atlasBanner.indexOf('■')))
+
     expect(await run(['--version'], { NO_COLOR: '1' })).toBe(
-      `[atlas] ${tagline}`,
+      `${atlasBanner}[atlas] ${tagline}`,
     )
 
-    expect(await run(['--version', '--no-color'])).toBe(`[atlas] ${tagline}`)
+    expect(await run(['--version', '--no-color'])).toBe(
+      `${atlasBanner}[atlas] ${tagline}`,
+    )
+
     expect(await run(['--version', '--json'])).toBe(version + '\n')
     expect(await run(['--help'])).not.toContain(atlasBanner)
 
-    expect(Bun.stripANSI(await run([]))).toStartWith(
-      `${atlasBanner}■ ${tagline}`,
+    expect(await run(['--version'], { TERM: 'linux' })).toBe(
+      `[atlas] ${tagline.replace('·', '-')}`,
     )
 
-    expect(Bun.stripANSI(await run(['init']))).toStartWith(
-      `${atlasBanner}■ ${tagline}`,
+    const bare = Bun.stripANSI(await run([]))
+    expect(bare).toStartWith(`${atlasBanner}Mivern Atlas ${version}`)
+    expect(bare.match(/every coding agent/g)).toHaveLength(1)
+
+    const redirected = join(cwd, 'init.stdout')
+
+    const first = Bun.stripANSI(
+      await run(['init'], { ATLAS_STDOUT: redirected }),
+    )
+
+    expect(first).toStartWith(`${atlasBanner}■ atlas ${version}`)
+    expect(first).not.toContain('every coding agent')
+    expect(first).not.toContain('Initialized Atlas.')
+
+    expect(Bun.stripANSI(readFileSync(redirected, 'utf8'))).toBe(
+      '✓ Initialized Atlas.\n',
     )
 
     const again = await run(['init'], { COLORTERM: '' })
     expect(again).not.toContain(atlasBanner)
     expect(again).toContain('\x1b[34m■\x1b[39m')
     const sync = await run(['sync'], { NO_COLOR: '1' })
-    expect(sync).toStartWith(`[atlas] atlas ${version} · 1 packs pinned`)
+    expect(sync).toStartWith(`[atlas] atlas ${version} · 1 pack pinned`)
     expect(sync).not.toContain('\x1b[')
-    expect(sync).toMatch(/\[atlas\] done in \d+\.\d s\n$/)
+
+    expect(sync).toMatch(
+      /\[atlas\] done in (?:0\.\d{2}|1\.00|[1-9]\d*\.\d) s\n$/,
+    )
   },
 )

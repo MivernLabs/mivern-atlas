@@ -9,7 +9,7 @@ Run project commands from the project root. Use `atlas --help` to list commands,
 
 Use `--no-color` to turn off color or `--color` to force it, including in a pipe. A nonempty `NO_COLOR` takes precedence when both settings apply.
 
-Atlas shows its banner on a color terminal when you run `atlas --version`, `atlas` with no arguments or the first `atlas init` that creates `atlas.json`. The version line uses `[atlas]` on a terminal without color. In a pipe, `atlas --version` prints the bare version.
+Atlas shows its banner on Unicode-capable terminals even without color. Bare `atlas` shows the art above help. The first `atlas init` that creates `atlas.json` shows the art on stderr. On a terminal, `atlas --version` prints the banner and version line on stdout. In a pipe it prints the bare version.
 
 - [atlas init](https://docs.mivern.ai/atlas/reference/cli/init). Set up project or personal guidance.
 - [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select a pack and sync guidance.

@@ -1,14 +1,9 @@
-import { basename } from 'node:path'
-import { bundledSkills } from '../catalog/index.ts'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import {
-  isSplitSource,
   locateDirectPack,
   generatedAlias,
   packRequest,
   selectPack,
-  type Selection,
-  type Pin,
 } from '../manifest/index.ts'
 import { lineBreakReason, pathValue, shellWord } from '../files/index.ts'
 import { type ProjectContext, scopeFlags } from './context.ts'
@@ -21,7 +16,7 @@ import { selectPinnedPack, resolveSelections } from './selection.ts'
 import { write } from './write-plan.ts'
 import { type ProjectReport } from './report.ts'
 import { reconcileProject } from './sync.ts'
-import { type PackUpdate, packUpdateLines } from './pack-update-lines.ts'
+import { packSkillHints } from './pack-skill-hints.ts'
 
 export function addPack(
   context: ProjectContext,
@@ -170,62 +165,22 @@ export function addPack(
     const { messages, counts } = write(context, location, next, resolved, true)
 
     const status = toned('success', [
-      'Selected ',
+      mark('verb', 'Selected'),
+      ' ',
       mark('pack', `${name}@${selected.pack.version}`),
       ...(folder === undefined ? [] : [' for ', mark('path', folder)]),
       ' and synced guidance.',
     ])
 
-    const source = manifest.sources?.[name.split('/')[0] ?? '']
-
-    const skillPaths =
-      selected.lock.source === 'atlas'
-        ? bundledSkills
-            .filter(
-              (skill) =>
-                skill.pack === name && skill.version === selected.pack.version,
-            )
-            .map(({ path }) => path)
-        : isSplitSource(source)
-          ? []
-          : (selected.skillPaths ?? [])
-
-    const flags = scopeFlags(context)
-    const skillHints: OutputLine[] = []
-
-    // Personal sourced skills use the profile catalog when run from the home.
-    const readsSameSource =
-      context.scope === 'project' ||
-      selected.lock.source === 'atlas' ||
-      context.root === context.cwd
-
-    if (flags !== undefined && readsSameSource) {
-      for (const path of skillPaths) {
-        const skill = basename(path)
-
-        const pack =
-          folder === undefined ? name : `${name}@${selected.pack.version}`
-
-        const selector =
-          skillPaths.length > 1 ? ` --name ${shellWord(skill)}` : ''
-
-        skillHints.push([
-          '  ',
-          mark('pack', name),
-          mark('hint', ' includes the '),
-          mark('skill', skill),
-          mark('hint', ' skill. Run '),
-          mark('command', `atlas skill add ${pack}${selector}${flags}`),
-          mark('hint', ' to install it.'),
-        ])
-      }
-    }
-
     return {
       counts,
       lines: [
         status,
-        ...skillHints,
+        ...packSkillHints(context, {
+          selected,
+          sources: manifest.sources,
+          folder,
+        }),
         ...(duplicate ? [duplicate] : []),
         ...messages,
       ],
@@ -246,110 +201,4 @@ export function removePack(
     throw new Error('Remove a pack by name without @version.')
 
   return reconcileProject(context, { remove: { name, folder } })
-}
-
-export function updatePacks(context: ProjectContext): Promise<ProjectReport> {
-  return withUpgradeLock(context, async () => {
-    const location = manifestLocation(context)
-    const manifest = manifestForWrite(context, location)
-
-    const previous = await resolveSelections(
-      context,
-      manifest,
-      readLock(context),
-    )
-
-    const updates: PackUpdate[] = []
-    let changed = 0
-
-    const updatePacks = async (
-      packs: Record<string, Selection>,
-      folder?: string,
-    ) => {
-      const releases: [string, Selection][] = []
-
-      for (const [name, selected] of Object.entries(packs)) {
-        const next = await selectPack(
-          sourceRoot(context, manifest),
-          manifest.sources,
-          name,
-        )
-
-        const same = selected.pack.version === next.pack.version
-
-        if (!same) changed += 1
-
-        updates.push({
-          before: selected.pack,
-          after: same ? selected.pack : next.pack,
-          folder,
-        })
-
-        releases.push([name, same ? selected : next])
-      }
-
-      return Object.fromEntries(releases)
-    }
-
-    const packPins = (packs: Record<string, Selection>): Record<string, Pin> =>
-      Object.fromEntries(
-        Object.entries(packs).map(([name, { pin }]) => [name, pin]),
-      )
-
-    const packs = await updatePacks(previous.packs)
-    const scoped = []
-
-    for (const [folder, group] of Object.entries(previous.scopes ?? {})) {
-      scoped.push([folder, await updatePacks(group.packs, folder)] as const)
-    }
-
-    const scopes =
-      manifest.scopes === undefined
-        ? undefined
-        : Object.fromEntries(
-            scoped.map(([folder, packs]) => [
-              folder,
-              { packs: packPins(packs) },
-            ]),
-          )
-
-    const resolved = {
-      packs,
-      scopes: Object.fromEntries(
-        scoped.map(([folder, packs]) => [folder, { packs }]),
-      ),
-    }
-
-    const next = {
-      ...manifest,
-      packs: packPins(packs),
-      ...(scopes === undefined ? {} : { scopes }),
-    }
-
-    const { messages, counts } = write(
-      context,
-      location,
-      next,
-      resolved,
-      changed > 0,
-    )
-
-    const status =
-      changed > 0
-        ? [
-            toned(
-              'success',
-              `Updated ${changed} pack ${changed === 1 ? 'pin' : 'pins'} and synced guidance.`,
-            ),
-            ...packUpdateLines(updates),
-          ]
-        : [
-            toned(
-              'info',
-              'Selected packs are current in the configured sources.',
-            ),
-          ]
-
-    return { counts, lines: [...status, ...messages] }
-  })
 }

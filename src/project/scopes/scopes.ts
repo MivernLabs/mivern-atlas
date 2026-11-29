@@ -85,8 +85,8 @@ export function listScopes(context: ProjectContext): OutputLine[] {
   const folders = scopes.map(([folder]) => folder)
 
   return scopes.flatMap<OutputLine>(([folder, { packs }]) => {
-    const selected = Object.entries(packs).map(
-      ([name, pin]) => `${name}@${typeof pin === 'string' ? pin : pin.version}`,
+    const selected = Object.entries(packs).map(([name, pin]) =>
+      mark('pack', `${name}@${typeof pin === 'string' ? pin : pin.version}`),
     )
 
     const rules = scopeRules(context.root, folder, folders).map(
@@ -95,8 +95,20 @@ export function listScopes(context: ProjectContext): OutputLine[] {
 
     return [
       [mark('path', folder)],
-      `  Packs: ${selected.join(', ') || 'none'}`,
-      `  Rules: ${rules.join(', ') || 'none'}`,
+      [
+        '  Packs: ',
+        ...(selected.length
+          ? selected.flatMap((part, index) => (index ? [', ', part] : [part]))
+          : ['none']),
+      ],
+      [
+        '  Rules: ',
+        ...(rules.length
+          ? rules.flatMap((file, index) =>
+              index ? [', ', mark('path', file)] : [mark('path', file)],
+            )
+          : ['none']),
+      ],
     ]
   })
 }
@@ -134,7 +146,8 @@ export function removeScope(
 
     return [
       toned('success', [
-        known ? 'Removed scope ' : 'Removed leftover output of scope ',
+        mark('verb', 'Removed'),
+        known ? ' scope ' : ' leftover output of scope ',
         mark('path', folder),
         ' and synced guidance.',
       ]),
@@ -182,7 +195,14 @@ export function planScopeRemoval(
       if (foreign !== undefined) {
         // A section rendered for another scope or for the root, such as a
         // file copied from api/ into web/, is not this scope's output.
-        messages.push(`Kept ${file} because its Atlas section ${foreign}.`)
+        messages.push(
+          toned('warning', [
+            mark('verb', 'Kept'),
+            ' ',
+            mark('path', file),
+            ` because its Atlas section ${foreign}.`,
+          ]),
+        )
       } else {
         const sectionRemoved = removeScopedSection(
           current,
@@ -223,9 +243,17 @@ export function planScopeRemoval(
 
         messages.push(
           value === undefined
-            ? `Deleted ${file}.`
+            ? toned('success', [
+                mark('verb', 'Deleted'),
+                ' ',
+                mark('path', file),
+                '.',
+              ])
             : value === current && generatedOnly
-              ? `${file}: no creation record on this machine; kept.`
+              ? toned('warning', [
+                  mark('path', file),
+                  ': no creation record on this machine; kept.',
+                ])
               : `Kept ${file} with authored content.`,
         )
       }
@@ -261,13 +289,25 @@ export function planScopeRemoval(
           removeIdentity: recorded?.identity ?? fileIdentity(destination),
         })
 
-        messages.push(`Deleted ${file}.`)
+        messages.push(
+          toned('success', [
+            mark('verb', 'Deleted'),
+            ' ',
+            mark('path', file),
+            '.',
+          ]),
+        )
       } else if (generated && agentsKept) {
         messages.push(
           `Kept ${file} because Atlas kept ${agentsFile}, which it imports.`,
         )
       } else if (generated && !recorded) {
-        messages.push(`${file}: no creation record on this machine; kept.`)
+        messages.push(
+          toned('warning', [
+            mark('path', file),
+            ': no creation record on this machine; kept.',
+          ]),
+        )
       } else {
         messages.push(`Kept ${file} with authored content.`)
       }

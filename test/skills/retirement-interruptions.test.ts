@@ -18,6 +18,7 @@ import {
   skillsSupport,
 } from '../support/index.ts'
 
+const { success, successWithWarnings, expectNoOutput } = skillsSupport
 const { test } = homesSupport
 
 const { fixture, localSkill, run, selectProjectHosts, instructions } =
@@ -34,13 +35,6 @@ const removalModule = fileURLToPath(
 const filesModule = fileURLToPath(
   new URL('../../src/files/index.ts', import.meta.url),
 )
-
-function success(cwd: string, ...args: string[]) {
-  const result = run(cwd, ...args)
-  expect(result.code).toBe(0)
-
-  return result.stdout + result.stderr
-}
 
 // Runs the skills part of sync and exits after the nth file the retirement
 // deletes, as a crash would. Only the skill write lock is taken.
@@ -128,13 +122,17 @@ test.each([1, 3])(
     expect(staging(cwd)).toHaveLength(1)
     expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toHaveLength(1)
 
-    expect(success(cwd, 'sync', '--dry-run')).toContain(
+    expect(success(cwd, 'sync', '--dry-run').stdout).toContain(
       'Would finish interrupted removal',
     )
 
     const sync = success(cwd, 'sync')
-    expect(sync).toContain('Finished interrupted removal of skill copy at')
-    expect(sync).not.toContain('local edits')
+
+    expect(sync.stdout).toContain(
+      'Finished interrupted removal of skill copy at',
+    )
+
+    expectNoOutput(sync, 'local edits')
     expect(staging(cwd)).toEqual([])
     expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
     expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(false)
@@ -153,7 +151,11 @@ test('sync retires a copy through a removal journal it then drops', () => {
   success(cwd, 'init')
   success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
   selectProjectHosts(cwd, ['claude'])
-  expect(success(cwd, 'sync')).toContain('Removed obsolete skill copy at')
+
+  expect(success(cwd, 'sync').stdout).toContain(
+    'Removed obsolete skill copy at',
+  )
+
   expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
   expect(staging(cwd)).toEqual([])
   expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(false)
@@ -176,13 +178,13 @@ test.each([
     writeFileSync(join(folder, file), 'Mine.\n')
     const identity = fileIdentity(folder)
 
-    expect(success(cwd, 'sync', '--dry-run')).toContain(
+    expect(successWithWarnings(cwd, 'sync', '--dry-run').stderr).toContain(
       `Would keep skill copy at ${shownPath(folder)} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
     )
 
-    const sync = success(cwd, 'sync')
+    const sync = successWithWarnings(cwd, 'sync')
 
-    expect(sync).toContain(
+    expect(sync.stderr).toContain(
       `Kept skill copy at ${shownPath(folder)} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
     )
 
@@ -211,15 +213,15 @@ test('sync finishes an interrupted retirement after an editor saved a file uncha
   expect(fileIdentity(file)).not.toBe(identity)
 
   const preview = success(cwd, 'sync', '--dry-run')
-  expect(preview).not.toContain('Would keep skill copy')
+  expectNoOutput(preview, 'Would keep skill copy')
 
   const sync = success(cwd, 'sync')
 
-  expect(sync).toContain(
+  expect(sync.stdout).toContain(
     `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
   )
 
-  expect(sync).not.toContain('Kept skill copy')
+  expectNoOutput(sync, 'Kept skill copy')
   expect(existsSync(folder)).toBe(false)
   expect(removals(cwd)).toEqual([])
   expect(staging(cwd)).toEqual([])
@@ -244,18 +246,26 @@ test('sync finishes an interrupted retirement of a copy OpenCode also reads', ()
     'opencode',
   )
 
-  success(cwd, 'skill', 'remove', 'review-check', '--host', 'claude')
+  successWithWarnings(
+    cwd,
+    'skill',
+    'remove',
+    'review-check',
+    '--host',
+    'claude',
+  )
+
   const folder = join(cwd, '.claude/skills/review-check')
   expect(existsSync(folder)).toBe(true)
   journalRetirement(cwd)
 
   const sync = success(cwd, 'sync')
 
-  expect(sync).toContain(
+  expect(sync.stdout).toContain(
     `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
   )
 
-  expect(sync).not.toContain('Kept skill copy')
+  expectNoOutput(sync, 'Kept skill copy')
   expect(existsSync(folder)).toBe(false)
   expect(staging(cwd, '.claude/skills')).toEqual([])
   expect(removals(cwd)).toEqual([])
@@ -278,9 +288,9 @@ test('sync finishes a partly deleted retirement and leaves a new copy at its old
   selectProjectHosts(cwd, ['claude', 'codex'])
   cpSync(join(cwd, 'review-check'), folder, { recursive: true })
   const identity = fileIdentity(folder)
-  const sync = success(cwd, 'sync')
+  const sync = successWithWarnings(cwd, 'sync')
 
-  expect(sync).toContain(
+  expect(sync.stderr).toContain(
     `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
   )
 

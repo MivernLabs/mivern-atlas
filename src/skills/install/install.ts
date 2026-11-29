@@ -36,11 +36,17 @@ export async function installSkillLines(
     const { plan } = await prepareInstall(root, request, options, scope, ledger)
     const { recoveries, install } = plan()
 
-    return [
+    const lines = [
       ...recoveries.map((entry) => recoveryMessage(entry, true)),
       ...(install.summary.length > 0 ? install.summary : ['']),
       ...install.obsolete.map((copy) => obsoleteMessage(copy, true)),
     ]
+
+    return lines.map((line) =>
+      typeof line !== 'string' && 'tone' in line && line.tone === 'success'
+        ? { ...line, tone: 'info' }
+        : line,
+    )
   }
 
   // Read atlas.json and load the skill under the manifest lock and then the
@@ -101,7 +107,15 @@ export async function installSkillLines(
 
       return [
         ...recovered,
-        ...(install.summary.length > 0 ? install.summary : ['']),
+        ...(install.summary.length > 0
+          ? install.summary.map((line) =>
+              typeof line !== 'string' &&
+              'tone' in line &&
+              line.tone === 'success'
+                ? { ...line, tone: 'info' as const }
+                : line,
+            )
+          : ['']),
         ...obsolete,
       ]
     }),

@@ -53,7 +53,7 @@ export function runner(cwd: string, home: string, preload?: string) {
     return {
       code: result.exitCode,
       stdout: result.stdout.toString(),
-      stderr: commandStderr(result.stderr.toString()),
+      stderr: commandStderr(result.stderr.toString(), args),
     }
   }
 }

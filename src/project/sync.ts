@@ -44,7 +44,7 @@ export async function reconcileProject(
     const hosts = targetHosts(context, { schema: 1, packs: {} })
 
     return {
-      counts: { packs: 0, hosts: hosts.length },
+      counts: { packs: 0, hosts: 0 },
       lines: [
         toned('info', [
           'No personal guidance profile. Run ',
@@ -114,7 +114,8 @@ export async function reconcileProject(
         if (locked && Object.hasOwn(locked, name)) retiredPack = locked[name]
 
         status = toned('success', [
-          'Removed ',
+          mark('verb', 'Removed'),
+          ' ',
           mark('pack', name),
           ...(folder === undefined ? [] : [' from ', mark('path', folder)]),
           ' and synced guidance.',
@@ -122,7 +123,10 @@ export async function reconcileProject(
       } else {
         status = dryRun
           ? toned('info', 'Would sync guidance from pinned packs.')
-          : toned('success', 'Synced guidance from pinned packs.')
+          : toned('success', [
+              mark('verb', 'Synced'),
+              ' guidance from pinned packs.',
+            ])
       }
 
       const resolved = await resolveSelections(context, manifest, lock, {

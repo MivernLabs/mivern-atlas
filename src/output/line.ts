@@ -1,6 +1,6 @@
 type MarkedPart = {
   readonly kind:
-    'pack' | 'path' | 'command' | 'skill' | 'hint' | 'major' | 'minor'
+    'pack' | 'path' | 'command' | 'skill' | 'hint' | 'major' | 'minor' | 'verb'
   readonly text: string
 }
 
@@ -29,4 +29,8 @@ export function toned(
   parts: string | readonly OutputPart[],
 ): OutputLine {
   return { tone, parts: typeof parts === 'string' ? [parts] : parts }
+}
+
+export function quantity(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
 }

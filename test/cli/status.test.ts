@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { afterEach, expect, test } from 'bun:test'
 import { terminalSymbols } from '../../src/terminal/index.ts'
 import { cliSupport } from '../support/index.ts'
@@ -38,7 +38,7 @@ test('styled status views keep the same text and send warnings to stderr', () =>
         stdout: result.stdout
           .toString()
           .replaceAll(cwd.replaceAll('\\', '/'), '<project>'),
-        stderr: commandStderr(result.stderr.toString()).replaceAll(
+        stderr: commandStderr(result.stderr.toString(), args).replaceAll(
           home.replaceAll('\\', '/'),
           '<home>',
         ),
@@ -96,4 +96,105 @@ test('styled status views keep the same text and send warnings to stderr', () =>
   )
 
   expect(colored.source.stderr).toContain('\x1b[33m!\x1b[39m')
+})
+
+test('scope list styles paths and packs, and scope removal sends warnings to stderr', () => {
+  const cwd = fixture()
+
+  function run(...args: string[]) {
+    return Bun.spawnSync([process.execPath, cli, ...args], {
+      cwd,
+      env: { ...process.env, FORCE_COLOR: '1', NO_COLOR: '' },
+    })
+  }
+
+  expect(run('init').exitCode).toBe(0)
+  mkdirSync(join(cwd, 'api'))
+  mkdirSync(join(cwd, 'web'))
+  expect(run('add', 'react', '--path', 'api').exitCode).toBe(0)
+  expect(run('add', 'react', '--path', 'web').exitCode).toBe(0)
+  const scopes = run('scope', 'list')
+  expect(scopes.stdout.toString()).toContain('\x1b[36mapi\x1b[39m')
+  expect(scopes.stdout.toString()).toContain('\x1b[1mreact@1.0.0\x1b[22m')
+  expect(scopes.stderr.toString()).toBe('')
+
+  copyFileSync(join(cwd, 'api', 'AGENTS.md'), join(cwd, 'web', 'AGENTS.md'))
+  const removal = run('scope', 'remove', 'web')
+  expect(removal.exitCode).toBe(0)
+  expect(removal.stdout.toString()).toContain('\x1b[32mRemoved\x1b[39m')
+  expect(removal.stdout.toString()).not.toContain('belongs to scope')
+  expect(removal.stderr.toString()).toContain('\x1b[33m!\x1b[39m')
+  expect(removal.stderr.toString()).toContain('belongs to scope api')
+})
+
+test('a dry-run skill install uses the info symbol', () => {
+  const cwd = fixture()
+  expect(cliSupport.run(cwd, 'init').code).toBe(0)
+
+  const preview = cliSupport.run(
+    cwd,
+    'skill',
+    'add',
+    'react',
+    '--host',
+    'codex',
+    '--dry-run',
+  )
+
+  expect(preview.code).toBe(0)
+  expect(preview.stdout).toStartWith(`${terminalSymbols().info} install:`)
+  expect(preview.stderr).toBe('')
+})
+
+test('pack hints exclude ambiguous skill names and offer a working selector', () => {
+  const cwd = fixture()
+  const { run } = cliSupport
+  const pack = join(cwd, 'catalog', 'demo')
+  const paths = ['first/review', 'second/review', 'skills/audit']
+
+  for (const path of paths) {
+    mkdirSync(join(pack, path), { recursive: true })
+
+    writeFileSync(
+      join(pack, path, 'SKILL.md'),
+      '---\nname: audit\ndescription: Audit fixture\n---\n\nAudit this.\n',
+    )
+  }
+
+  writeFileSync(join(pack, 'README.md'), '# Demo pack\n')
+
+  writeFileSync(
+    join(pack, '1.0.0.json'),
+    JSON.stringify({
+      schema: 1,
+      name: 'demo',
+      version: '1.0.0',
+      resources: [
+        { kind: 'instructions', path: 'README.md' },
+        ...paths.map((path) => ({ kind: 'skill', path })),
+      ],
+    }),
+  )
+
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'team', 'catalog').code).toBe(0)
+  const added = run(cwd, 'add', 'team/demo')
+
+  expect(added.code).toBe(0)
+  expect(added.stdout).not.toContain('--name review')
+  expect(added.stdout).toContain('atlas skill add team/demo --name audit')
+
+  expect(
+    run(
+      cwd,
+      'skill',
+      'add',
+      'team/demo',
+      '--name',
+      'audit',
+      '--host',
+      'codex',
+      '--dry-run',
+    ).code,
+  ).toBe(0)
 })

@@ -14,21 +14,10 @@ import {
 // deleting it deletes that skill's source.
 const { test } = homesSupport
 
-const {
-  fixture,
-  localSkill,
-  run,
-  interrupt,
-  instructions,
-  selectProjectHosts,
-} = skillsSupport
+const { fixture, localSkill, interrupt, instructions, selectProjectHosts } =
+  skillsSupport
 
-function success(cwd: string, ...args: string[]) {
-  const result = run(cwd, ...args)
-  expect(result.code).toBe(0)
-
-  return result.stdout + result.stderr
-}
+const { expectNoOutput, success, successWithWarnings } = skillsSupport
 
 // review-check installed for codex with a nested skill folder in it, and
 // with add, nested-check added from that folder inside the copy.
@@ -68,7 +57,7 @@ test('sync retirement after a host change keeps a copy that holds another skill 
   const { cwd, copy, source } = nestedSource()
   selectProjectHosts(cwd, ['claude'])
 
-  expect(success(cwd, 'sync')).toContain(
+  expect(successWithWarnings(cwd, 'sync').stderr).toContain(
     `Left recorded skill copy at ${shownPath(copy)} because ${reason}.${advice(copy)}`,
   )
 
@@ -80,7 +69,9 @@ test('sync retirement after a host change keeps a copy that holds another skill 
 test('skill remove keeps a copy that holds another skill source', () => {
   const { cwd, copy, source } = nestedSource()
 
-  expect(success(cwd, 'skill', 'remove', 'review-check')).toContain(
+  expect(
+    successWithWarnings(cwd, 'skill', 'remove', 'review-check').stderr,
+  ).toContain(
     `Kept skill copy at ${shownPath(copy)} because ${reason}. Removed the .atlas-skill.json file that Atlas added to it.${advice(copy)}`,
   )
 
@@ -106,7 +97,7 @@ test('recovery keeps the marker of a copy that a selected host reads again', () 
 
   for (const [name, bytes] of saved) writeFileSync(join(cwd, name), bytes)
 
-  const added = success(
+  const added = successWithWarnings(
     cwd,
     'skill',
     'add',
@@ -115,13 +106,13 @@ test('recovery keeps the marker of a copy that a selected host reads again', () 
     'codex',
   )
 
-  expect(added).toContain(
+  expect(added.stderr).toContain(
     `Kept skill copy at ${shownPath(copy)} from an interrupted removal because other selected hosts read it.`,
   )
 
-  expect(added).not.toContain('Removed the .atlas-skill.json')
+  expectNoOutput(added, 'Removed the .atlas-skill.json')
   expect(existsSync(join(copy, '.atlas-skill.json'))).toBe(true)
-  expect(success(cwd, 'sync')).toContain(`current: ${shownPath(copy)}`)
+  expect(success(cwd, 'sync').stdout).toContain(`current: ${shownPath(copy)}`)
   expect(existsSync(source)).toBe(true)
 })
 
@@ -154,9 +145,9 @@ test('skill remove keeps a copy that holds the source of a selected skill withou
 
   writeFileSync(lock, older)
 
-  expect(success(cwd, 'skill', 'remove', 'review-check')).toContain(
-    `Kept skill copy at ${shownPath(copy)} because ${reason}.`,
-  )
+  expect(
+    successWithWarnings(cwd, 'skill', 'remove', 'review-check').stderr,
+  ).toContain(`Kept skill copy at ${shownPath(copy)} because ${reason}.`)
 
   expect(existsSync(join(copy, 'nested/SKILL.md'))).toBe(true)
 })
@@ -198,7 +189,9 @@ test('skill remove keeps a copy that holds the catalog of a selected pack skill 
   success(cwd, 'skill', 'add', 'team/notes@1.0.0', '--host', 'codex')
   writeFileSync(lock, older)
 
-  expect(success(cwd, 'skill', 'remove', 'review-check')).toContain(
+  expect(
+    successWithWarnings(cwd, 'skill', 'remove', 'review-check').stderr,
+  ).toContain(
     `Kept skill copy at ${shownPath(copy)} because it may hold the source folder of another selected skill that the lock does not pin. Removed the .atlas-skill.json file that Atlas added to it.${advice(copy)}`,
   )
 

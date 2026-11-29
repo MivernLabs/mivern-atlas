@@ -1,5 +1,6 @@
 import {
   mark,
+  quantity,
   renderLine,
   renderStatusLine,
   toned,
@@ -87,9 +88,14 @@ function printDiagnostics(
   }
 
   const failures = `${failed} failed`
-  const passes = `${diagnostics.length - failed} passed`
+  const warnings = diagnostics.filter(({ level }) => level === 'warn').length
+  const passes = `${diagnostics.length - failed - warnings} passed`
 
-  writeStdoutLine(
-    `\n${failed ? style.error(failures) : failures} ${style.hint(symbols.info)} ${style.success(passes)}`,
-  )
+  const summary = [
+    failed ? style.error(failures) : failures,
+    ...(warnings ? [style.warning(quantity(warnings, 'warning'))] : []),
+    style.success(passes),
+  ]
+
+  writeStdoutLine(`\n${summary.join(` ${style.hint(symbols.info)} `)}`)
 }

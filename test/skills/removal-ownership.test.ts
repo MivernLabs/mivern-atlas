@@ -16,6 +16,7 @@ import {
   skillsSupport,
 } from '../support/index.ts'
 
+const { success, successWithWarnings, expectNoOutput } = skillsSupport
 const { test, homeTest } = homesSupport
 
 const { fixture, homeFixture, localSkill, run, instructions, interrupt } =
@@ -25,13 +26,6 @@ const empty = { schema: 1, skills: {} }
 
 function json(path: string) {
   return JSON.parse(readFileSync(path, 'utf8'))
-}
-
-function success(cwd: string, ...args: string[]) {
-  const result = run(cwd, ...args)
-  expect(result.code).toBe(0)
-
-  return result.stdout + result.stderr
 }
 
 function install(cwd: string, ...hosts: string[]) {
@@ -79,7 +73,7 @@ test('skill remove keeps a folder that Atlas adopted and removes only its owners
     ],
   )
 
-  expect(added).toContain('adopt:')
+  expect(added.stdout).toContain('adopt:')
 
   expect(records(cwd)).toContainEqual(
     expect.objectContaining({
@@ -95,15 +89,21 @@ test('skill remove keeps a folder that Atlas adopted and removes only its owners
     'source',
   ])
 
-  const preview = success(cwd, 'skill', 'remove', 'review-check', '--dry-run')
+  const preview = successWithWarnings(
+    cwd,
+    'skill',
+    'remove',
+    'review-check',
+    '--dry-run',
+  )
 
-  expect(preview).toContain(
+  expect(preview.stderr).toContain(
     'because it existed before Atlas adopted it. Would remove the .atlas-skill.json file that Atlas added to it.',
   )
 
   expect(readdirSync(adopted).sort()).toEqual(['.atlas-skill.json', 'SKILL.md'])
 
-  const codex = success(
+  const codex = successWithWarnings(
     cwd,
     'skill',
     'remove',
@@ -112,7 +112,7 @@ test('skill remove keeps a folder that Atlas adopted and removes only its owners
     'codex',
   )
 
-  expect(codex).toContain(kept('it existed before Atlas adopted it'))
+  expect(codex.stderr).toContain(kept('it existed before Atlas adopted it'))
   expect(readdirSync(adopted)).toEqual(['SKILL.md'])
   expect(readFileSync(join(adopted, 'SKILL.md'), 'utf8')).toBe(instructions)
 
@@ -125,7 +125,7 @@ test('skill remove keeps a folder that Atlas adopted and removes only its owners
 
   // Atlas installed the claude copy, so the full removal deletes it.
   const removed = success(cwd, 'skill', 'remove', 'review-check')
-  expect(removed).toContain('Removed skill copy at')
+  expect(removed.stdout).toContain('Removed skill copy at')
   expect(existsSync(join(cwd, '.claude/skills/review-check'))).toBe(false)
   expect(readdirSync(adopted)).toEqual(['SKILL.md'])
   expect(json(join(cwd, 'atlas.skills.json'))).toEqual(empty)
@@ -150,9 +150,17 @@ homeTest(
       ...scope,
     )
 
-    expect(added).toContain('adopt:')
-    const removed = success(cwd, 'skill', 'remove', 'review-check', ...scope)
-    expect(removed).toContain(kept("it is the skill's source folder"))
+    expect(added.stdout).toContain('adopt:')
+
+    const removed = successWithWarnings(
+      cwd,
+      'skill',
+      'remove',
+      'review-check',
+      ...scope,
+    )
+
+    expect(removed.stderr).toContain(kept("it is the skill's source folder"))
     expect(readdirSync(source)).toEqual(['SKILL.md'])
     expect(readFileSync(join(source, 'SKILL.md'), 'utf8')).toBe(instructions)
     expect(json(join(home, '.atlas/atlas.skills.json'))).toEqual(empty)
@@ -170,10 +178,10 @@ test('skill remove keeps a committed copy that a checkout without records adopte
   // checkout records it as adopted, as Atlas 0.2.0 did.
   expect(records(cwd)).toEqual([expect.objectContaining({ adopted: true })])
 
-  const removed = success(cwd, 'skill', 'remove', 'review-check')
+  const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
   const folder = join(cwd, '.agents/skills/review-check')
 
-  expect(removed).toContain(
+  expect(removed.stderr).toContain(
     `${kept('it existed before Atlas adopted it')}\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
   )
 
@@ -187,8 +195,8 @@ test('skill remove keeps a copy whose install record says Atlas adopted it', () 
   const state = json(path)
   state.skills['review-check'][0].adopted = true
   writeFileSync(path, JSON.stringify(state))
-  const removed = success(cwd, 'skill', 'remove', 'review-check')
-  expect(removed).toContain(kept('it existed before Atlas adopted it'))
+  const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
+  expect(removed.stderr).toContain(kept('it existed before Atlas adopted it'))
 
   expect(readdirSync(join(cwd, '.agents/skills/review-check'))).toEqual([
     'SKILL.md',
@@ -223,10 +231,10 @@ test.each(['missing', 'stale'])(
       'has a missing or stale lock entry. Run atlas skill remove review-check without --host',
     )
 
-    const removed = success(cwd, 'skill', 'remove', 'review-check')
+    const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
 
     for (const dir of ['.agents', '.claude']) {
-      expect(removed).toContain(
+      expect(removed.stderr).toContain(
         `${dir}/skills/review-check because Atlas could not verify its ownership.`,
       )
 
@@ -260,13 +268,13 @@ homeTest(
       'dir',
     )
 
-    const removed = success(
+    const removed = successWithWarnings(
       cwd,
       ...['skill', 'remove', 'review-check', '--host', 'codex', ...scope],
     )
 
-    expect(removed).toContain('because other selected hosts read it.')
-    expect(removed).not.toContain('Removed skill copy')
+    expect(removed.stderr).toContain('because other selected hosts read it.')
+    expectNoOutput(removed, 'Removed skill copy')
     const shared = join(home, '.claude/skills/review-check/SKILL.md')
     expect(readFileSync(shared, 'utf8')).toBe(instructions)
 
@@ -302,7 +310,7 @@ test('skill remove after an interrupted adoption points to skill add', () => {
   }
 
   success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
-  const removed = success(cwd, 'skill', 'remove', 'review-check')
-  expect(removed).toContain(kept('it existed before Atlas adopted it'))
+  const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
+  expect(removed.stderr).toContain(kept('it existed before Atlas adopted it'))
   expect(readdirSync(adopted)).toEqual(['SKILL.md'])
 })

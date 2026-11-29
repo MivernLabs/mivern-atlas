@@ -193,12 +193,11 @@ export function planCodexConfig(
       files.push({ path: route, changed: config.replacement !== undefined })
 
     if (config.replacement !== undefined) {
-      if (!files)
-        messages.push([
-          `${dryRun ? 'Would set' : 'Set'} project_doc_max_bytes = 65536 in `,
-          mark('path', route),
-          '.',
-        ])
+      messages.push([
+        `${files ? '  ' : ''}${dryRun ? 'Would set' : 'Set'} project_doc_max_bytes = 65536 in `,
+        mark('path', route),
+        '.',
+      ])
 
       writes.push({
         path: configPath,

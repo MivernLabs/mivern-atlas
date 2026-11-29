@@ -27,12 +27,7 @@ const {
   selectProjectHosts,
 } = skillsSupport
 
-function success(cwd: string, ...args: string[]) {
-  const result = run(cwd, ...args)
-  expect(result.code).toBe(0)
-
-  return result.stdout + result.stderr
-}
+const { expectNoOutput, success, successWithWarnings } = skillsSupport
 
 function installBoth(cwd: string) {
   localSkill(cwd)
@@ -85,12 +80,12 @@ test.each([1, 3])(
     const folder = join(cwd, '.agents/skills/review-check')
     const sync = success(cwd, 'sync')
 
-    expect(sync).toContain(
+    expect(sync.stdout).toContain(
       `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
     )
 
-    expect(sync).toContain(`install: ${shownPath(folder)}`)
-    expect(sync).not.toContain('left the rest')
+    expect(sync.stdout).toContain(`install: ${shownPath(folder)}`)
+    expectNoOutput(sync, 'left the rest')
     expect(staging(cwd)).toEqual([])
     expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
     expect(readFileSync(join(folder, 'extra.md'), 'utf8')).toBe('Extra.\n')
@@ -119,9 +114,9 @@ test('recovery finishes a partly deleted personal copy whose folder a remaining 
   renameSync(join(home, '.claude/skills'), join(home, 'saved-claude-skills'))
   symlinkSync(join(home, '.agents/skills'), join(home, '.claude/skills'), 'dir')
   const folder = join(home, '.agents/skills/review-check')
-  const sync = success(cwd, 'sync', ...scope)
+  const sync = successWithWarnings(cwd, 'sync', ...scope)
 
-  expect(sync).toContain(
+  expect(sync.stdout).toContain(
     `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
   )
 
@@ -138,7 +133,7 @@ test('recovery finishes a partly deleted copy that no remaining host reads', () 
   const cwd = fixture()
   installBoth(cwd)
   interrupt(cwd, removeCodex('afterRemove: () => process.exit(75)'))
-  expect(success(cwd, 'sync')).toContain('Finished interrupted removal')
+  expect(success(cwd, 'sync').stdout).toContain('Finished interrupted removal')
   expect(staging(cwd)).toEqual([])
   expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(false)
 })
@@ -184,7 +179,7 @@ test('skill remove --host keeps a copy that a remaining host read before the com
   renameSync(join(home, '.claude/skills'), join(home, 'saved-claude-skills'))
   symlinkSync(join(home, '.agents/skills'), join(home, '.claude/skills'), 'dir')
 
-  const removed = success(
+  const removed = successWithWarnings(
     cwd,
     'skill',
     'remove',
@@ -194,7 +189,7 @@ test('skill remove --host keeps a copy that a remaining host read before the com
     ...scope,
   )
 
-  expect(removed).toContain('because other selected hosts read it.')
+  expect(removed.stderr).toContain('because other selected hosts read it.')
 
   expect(
     readFileSync(join(home, '.claude/skills/review-check/SKILL.md'), 'utf8'),
@@ -215,7 +210,15 @@ test('doctor leaves a recorded copy that sync moves to sync', () => {
     ...['--host', 'opencode'],
   )
 
-  success(cwd, 'skill', 'remove', 'review-check', '--host', 'claude')
+  successWithWarnings(
+    cwd,
+    'skill',
+    'remove',
+    'review-check',
+    '--host',
+    'claude',
+  )
+
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(0)
 

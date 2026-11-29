@@ -31,12 +31,7 @@ const {
   instructions,
 } = skillsSupport
 
-function success(cwd: string, ...args: string[]) {
-  const result = run(cwd, ...args)
-  expect(result.code).toBe(0)
-
-  return result.stdout + result.stderr
-}
+const { expectNoOutput, success, successWithWarnings } = skillsSupport
 
 test.each([
   [
@@ -62,7 +57,14 @@ test.each([
         'opencode',
       )
 
-      success(cwd, 'skill', 'remove', 'review-check', '--host', 'claude')
+      successWithWarnings(
+        cwd,
+        'skill',
+        'remove',
+        'review-check',
+        '--host',
+        'claude',
+      )
 
       return join(cwd, '.claude/skills/review-check')
     },
@@ -77,7 +79,7 @@ test.each([
   const relative = copy.slice(cwd.length + 1)
   const doctor = success(cwd, 'doctor')
 
-  expect(doctor).toMatch(
+  expect(doctor.stdout).toMatch(
     diagnosticRow(
       'warn',
       `${shownPath(relative)}/.atlas-skill.json`,
@@ -85,9 +87,9 @@ test.each([
     ),
   )
 
-  expect(doctor).not.toContain('moves or removes it')
+  expectNoOutput(doctor, 'moves or removes it')
 
-  expect(success(cwd, 'sync')).toContain(
+  expect(successWithWarnings(cwd, 'sync').stderr).toContain(
     `Left obsolete skill copy at ${shownPath(copy)} because it has local edits or its ownership could not be verified.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
   )
 
@@ -121,7 +123,7 @@ test('doctor says what sync does with a retired copy replaced with a link', () =
     ),
   )
 
-  expect(success(cwd, 'sync')).toContain(
+  expect(successWithWarnings(cwd, 'sync').stderr).toContain(
     `Left recorded skill copy at ${shownPath(copy)} because its recorded route changed.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
   )
 
@@ -167,9 +169,11 @@ test('doctor leaves the decision to sync for a copy that holds the pack folder o
   writeFileSync(lock, older)
   selectProjectHosts(cwd, ['claude'])
 
-  const doctor = run(cwd, 'doctor').stdout
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+  expect(doctor.stderr).toBe('')
 
-  expect(doctor).toMatch(
+  expect(doctor.stdout).toMatch(
     diagnosticRow(
       'warn',
       `.agents/skills/review-check/.atlas-skill.json`,
@@ -177,7 +181,7 @@ test('doctor leaves the decision to sync for a copy that holds the pack folder o
     ),
   )
 
-  expect(doctor).not.toContain('atlas sync keeps it')
+  expectNoOutput(doctor, 'atlas sync keeps it')
 
   // Sync cannot load that skill without its pin, so it changes no skill.
   const sync = run(cwd, 'sync')
@@ -195,7 +199,7 @@ test('doctor says that sync removes an unchanged copy it retires', () => {
   selectProjectHosts(cwd, ['claude'])
   const copy = join(cwd, '.agents/skills/review-check')
 
-  expect(success(cwd, 'doctor')).toMatch(
+  expect(success(cwd, 'doctor').stdout).toMatch(
     diagnosticRow(
       'warn',
       `.agents/skills/review-check/.atlas-skill.json`,
@@ -203,7 +207,7 @@ test('doctor says that sync removes an unchanged copy it retires', () => {
     ),
   )
 
-  expect(success(cwd, 'sync')).toContain(
+  expect(success(cwd, 'sync').stdout).toContain(
     `Removed obsolete skill copy at ${shownPath(copy)}.`,
   )
 
@@ -239,8 +243,8 @@ test('doctor reports no leftover for a copy that a linked host folder leads to',
   writeFileSync(selections, JSON.stringify(state))
 
   const doctor = success(cwd, 'doctor', ...scope)
-  expect(doctor).not.toContain('review-check/.atlas-skill.json')
-  expect(doctor).not.toContain('rm -r')
+  expectNoOutput(doctor, 'review-check/.atlas-skill.json')
+  expectNoOutput(doctor, 'rm -r')
 
   success(cwd, 'sync', ...scope)
 
@@ -262,9 +266,9 @@ test('doctor does not promise a retirement that an unmanaged folder blocks', () 
   writeFileSync(join(blocking, 'SKILL.md'), `${instructions}Authored.\n`)
 
   const doctor = success(cwd, 'doctor')
-  expect(doctor).not.toContain('and atlas sync moves or removes it')
+  expectNoOutput(doctor, 'and atlas sync moves or removes it')
 
-  expect(doctor).toMatch(
+  expect(doctor.stdout).toMatch(
     diagnosticRow(
       'warn',
       `.agents/skills/review-check/.atlas-skill.json`,
@@ -272,7 +276,7 @@ test('doctor does not promise a retirement that an unmanaged folder blocks', () 
     ),
   )
 
-  expect(doctor).not.toContain('rm -r')
+  expectNoOutput(doctor, 'rm -r')
   const sync = run(cwd, 'sync')
   expect(sync.stderr).toContain('An unmanaged skill exists at')
   expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(true)
@@ -294,9 +298,11 @@ test('doctor gives no delete command for a recorded copy when the lock fails', (
   state.skills['review-check'].selection = `${digest.slice(0, -1)}${last}`
   writeFileSync(lock, JSON.stringify(state))
 
-  const doctor = run(cwd, 'doctor').stdout
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+  expect(doctor.stderr).toBe('')
 
-  expect(doctor).toMatch(
+  expect(doctor.stdout).toMatch(
     diagnosticRow(
       'warn',
       `.agents/skills/review-check/.atlas-skill.json`,
@@ -304,5 +310,5 @@ test('doctor gives no delete command for a recorded copy when the lock fails', (
     ),
   )
 
-  expect(doctor).not.toContain('rm -r')
+  expectNoOutput(doctor, 'rm -r')
 })

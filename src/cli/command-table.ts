@@ -176,6 +176,7 @@ export const commands = [
       },
     ],
     notes: [
+      'For a direct GitHub URL, pass both --ref and --path.',
       'Project scope defaults to all hosts. User scope defaults to the hosts in the profile or to detected hosts. Run atlas hosts for supported IDs.',
       'For removal, use the name from SKILL.md. With --host, Atlas removes only copies that no remaining host reads.',
     ],
