@@ -411,3 +411,59 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     }
   },
 )
+
+// A Claude removal stopped, and the Claude skill folder became a link to the
+// Codex skill folder, which holds a folder of the user's with the staging
+// folder's name. Doctor reaches that folder from both host folders. It
+// matches the journal by the Claude path it recorded and, as sync does,
+// gives no delete command for a folder that a link leads to.
+test('doctor and sync agree on a staging folder that another host folder also reaches', () => {
+  const cwd = fixture()
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+  localSkill(cwd)
+  expect(run(cwd, 'init', ...scope).code).toBe(0)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...scope)
+      .code,
+  ).toBe(0)
+
+  interrupt(
+    cwd,
+    `removeSkill(process.cwd(), "review-check", { scope: "user", home: ${JSON.stringify(home)} }, { afterRemove: () => process.exit(75) })`,
+    home,
+  )
+
+  const claude = join(home, '.claude/skills')
+
+  const [stage] = readdirSync(claude).filter((name) =>
+    name.startsWith('.atlas-staging-'),
+  )
+
+  expect(stage).toBeDefined()
+  const agents = join(home, '.agents/skills')
+  const theirs = join(agents, stage!)
+  mkdirSync(theirs, { recursive: true })
+  writeFileSync(join(theirs, 'notes.md'), 'My notes.\n')
+  renameSync(claude, join(home, 'claude-before'))
+  symlinkSync(agents, claude, 'dir')
+
+  const linked =
+    'Its path leads through a link, so Atlas gives no command that deletes it.'
+
+  const doctor = run(cwd, 'doctor', ...scope).stdout
+
+  expect(doctor).toContain(
+    `Skill staging directory belongs to a recorded removal that this machine did not start, as in a copied project or profile. atlas sync drops the record and leaves this folder.\n${linked}`,
+  )
+
+  expect(doctor).not.toContain('left from an interrupted run')
+  expect(doctor).not.toContain('rm -r')
+  expect(doctor).not.toContain('Remove-Item')
+
+  const sync = run(cwd, 'sync', ...scope)
+  expect(sync.code).toBe(0)
+  expect(sync.stdout).toContain(linked)
+  expect(readFileSync(join(theirs, 'notes.md'), 'utf8')).toBe('My notes.\n')
+})

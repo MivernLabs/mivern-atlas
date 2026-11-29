@@ -61,11 +61,11 @@ export function snapshot(path: string): Tree {
 
 // How the entries at path compare with a recorded tree, by place and file
 // content. Identities do not count, so a copy of the folder, as in a copied
-// project, still matches. full means every recorded entry is there and
-// nothing else. part means every entry there is recorded and it holds at
-// least one recorded file, as an interrupted removal can leave it. none
-// covers anything else, such as an empty folder, an entry the tree does not
-// record or a link.
+// project, still matches. Both full and part need at least one recorded
+// file. full means every recorded entry is there and nothing else. part
+// means every entry there is recorded, as an interrupted removal can leave
+// it. none covers anything else, such as an empty folder, an entry the
+// tree does not record or a link.
 export function treeContent(
   path: string,
   tree: Tree | undefined,
@@ -85,10 +85,12 @@ export function treeContent(
       (each) => each.path === entry.path && each.digest === entry.digest,
     )
 
+  // A folder without one recorded file holds nothing of the copy, also when
+  // the journal recorded only the root.
   if (!found.every(recorded)) return 'none'
-  if (found.length === tree.length) return 'full'
+  if (!found.some((entry) => entry.digest !== undefined)) return 'none'
 
-  return found.some((entry) => entry.digest !== undefined) ? 'part' : 'none'
+  return found.length === tree.length ? 'full' : 'part'
 }
 
 export function matchesTree(path: string, tree: Tree | undefined): boolean {
