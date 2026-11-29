@@ -109,7 +109,7 @@ export function validateArguments(
   if (
     command.name === 'scope'
       ? !validScopeArgs
-      : positionals.length !== expectedArgs
+      : command.name !== 'update' && positionals.length !== expectedArgs
   ) {
     usageError(`Usage: atlas ${commandUsage(command)}.`, command)
 
@@ -134,7 +134,7 @@ export function validateArguments(
 
   if (
     scope === 'user' &&
-    (command.name === 'add' || command.name === 'remove') &&
+    ['add', 'remove', 'update'].includes(command.name) &&
     values.path !== undefined
   ) {
     return usageError(

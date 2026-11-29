@@ -1,16 +1,17 @@
-Validate existing guidance pins, then update them to the latest available versions in the configured sources. Project updates include root and nested packs. A GitHub catalog stays at its configured commit. Keep old versions available so Atlas can verify the current pins first. Update skills separately through [skill add](https://docs.mivern.ai/atlas/reference/cli/skill).
+Update selected pack pins to the latest available versions. With no pack names, Atlas updates every pin in the profile, including project root and per-path pins. Pass pack names to update only those packs wherever the profile pins them.
 
-- `--scope project|user` selects the current project by default or the personal profile.
+- `--path <scope>` limits the update to a configured project scope. Do not combine `--path` with `--scope user`.
+- `--dry-run` lists the checked pins and available updates without writing files.
+- `--json` requires `--dry-run`. Atlas prints an array on stdout with `name`, `scope`, `from`, `to` and `bump` for each checked pin. The scope is null for project root and personal pins. The bump is `major`, `minor` or `patch`, or null when the pin is current.
+- `--scope project|user` selects the project by default or the personal profile.
 - `--home <dir>` overrides the home. It requires `--scope user`.
 
-This command accepts neither `--dry-run` nor `--offline`.
-
 ```sh
-atlas update
+atlas update --dry-run --json
+atlas update core typescript
+atlas update react --path apps/web
 ```
 
-When pins change, Atlas lists the old and new versions, the size of the version bump and a summary of the guidance changes.
+Atlas verifies the current pins before it previews or writes updates. Keep old versions available for this check. A GitHub catalog stays at its configured commit. Update skills separately through [skill add](https://docs.mivern.ai/atlas/reference/cli/skill).
 
-Atlas exits with 0 if it updates or all pins are current, 1 if it cannot verify or update the pins and 2 for rejected command syntax or flags.
-
-`atlas update` does not take `--json`. Use `--json` with `atlas doctor` and `atlas hosts`.
+Atlas exits with 0 if it previews or applies the update, including when all pins are current. It exits with 1 if it cannot verify or update the pins and 2 for invalid command syntax or flags.

@@ -24,7 +24,9 @@ const packs = bundledDescriptors.map(({ label, descriptor, instructions }) => {
   )
 })
 
-const packNames = [...new Set(packs.map(({ name }) => name))]
+const packNames: readonly string[] = [...new Set(packs.map(({ name }) => name))]
+
+export { packNames as bundledPackNames }
 
 export function resolvePack(name: string, version?: string): Pack {
   const candidates = packs.filter((candidate) => candidate.name === name)

@@ -81,8 +81,22 @@ export const commands = [
     name: 'update',
     description:
       'Advance root and scoped pins to the latest available versions',
-    forms: [{ label: 'update' }],
-    examples: ['atlas update', 'atlas update --scope user'],
+    forms: [
+      {
+        label: 'update [pack...]',
+        options: [
+          ['--path <scope>', 'Limit updates to a configured project scope'],
+          dryRun,
+          ['--json', 'Print the preview as JSON. Requires --dry-run'],
+        ],
+      },
+    ],
+    examples: [
+      'atlas update',
+      'atlas update core --path apps/web',
+      'atlas update --dry-run --json',
+      'atlas update --scope user',
+    ],
   },
   {
     name: 'sync',

@@ -44,7 +44,7 @@ function supportedForms(name: string): string[] {
         'options' in form &&
         form.options.some(([label]) => optionName(label) === name)
 
-      return takesOption ? [`atlas ${form.label.split(' <')[0]}`] : []
+      return takesOption ? [`atlas ${form.label.split(/ [<[]/, 1)[0]}`] : []
     }),
   )
 }
@@ -156,7 +156,7 @@ export function validateOptionPlacement(
         !label.split(' ')[1]?.startsWith('<'),
     )
 
-    const invocation = example?.label.split(' <')[0] ?? command?.name
+    const invocation = example?.label.split(/ [<[]/, 1)[0] ?? command?.name
     const label = invocation ? `atlas ${invocation}` : 'atlas'
 
     usageError(`${label} does not take ${token.rawName}.`, command, {

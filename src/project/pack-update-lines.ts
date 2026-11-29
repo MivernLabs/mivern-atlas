@@ -51,14 +51,10 @@ export function packUpdateLines(updates: readonly PackUpdate[]): OutputLine[] {
     if (before.version === after.version)
       return [...row, after.version, versionGap, mark('hint', 'current')]
 
-    const previous = before.version.split('.')
     const next = after.version.split('.')
 
-    const changed = next.findIndex(
-      (component, position) => component !== previous[position],
-    )
-
-    const bump = changed === 0 ? 'major' : changed === 1 ? 'minor' : 'patch'
+    const bump = versionBump(before.version, after.version)!
+    const changed = bump === 'major' ? 0 : bump === 'minor' ? 1 : 2
     const prefix = next.slice(0, changed).join('.')
     const suffix = next.slice(changed).join('.')
 
@@ -76,6 +72,21 @@ export function packUpdateLines(updates: readonly PackUpdate[]): OutputLine[] {
       ...changeSummary(before.markdown, after.markdown),
     ]
   })
+}
+
+export function versionBump(
+  from: string,
+  to: string,
+): 'major' | 'minor' | 'patch' | null {
+  if (from === to) return null
+
+  const previous = from.split('.')
+  const next = to.split('.')
+
+  if (previous[0] !== next[0]) return 'major'
+  if (previous[1] !== next[1]) return 'minor'
+
+  return 'patch'
 }
 
 function changeSummary(before: string, after: string): OutputPart[] {
