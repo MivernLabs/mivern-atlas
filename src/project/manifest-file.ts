@@ -64,20 +64,20 @@ export function pinnedHosts(context: ProjectContext): HostId[] | undefined {
   return readManifest(context, manifestLocation(context)).hosts
 }
 
-// See planUpgrade in upgrade.ts.
-function upgradePlan(context: ProjectContext, location: ManifestLocation) {
-  return planUpgrade(
-    pathValue(context.root),
-    rawManifest(context, location),
-    readManifest(context, location),
-    () => skillSourceUses(context.cwd, context.scope, context.homeOverride),
-  )
-}
-
 // A command that writes atlas.json upgrades it to schema 2 in the same write.
 export function manifestForWrite(
   context: ProjectContext,
   location: ManifestLocation,
+  snapshot?: string,
 ): Manifest {
-  return upgradePlan(context, location).manifest
+  const raw =
+    snapshot === undefined
+      ? rawManifest(context, location)
+      : parseManifest(snapshot, location.label, context.scope)
+
+  const routed = manifestRoutes(raw, context.root, context.scope === 'user')
+
+  return planUpgrade(pathValue(context.root), raw, routed, () =>
+    skillSourceUses(context.cwd, context.scope, context.homeOverride),
+  ).manifest
 }

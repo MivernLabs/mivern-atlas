@@ -14,6 +14,27 @@ export type PackUpdate = {
 }
 
 export function packUpdateLines(updates: readonly PackUpdate[]): OutputLine[] {
+  return packVersionRows(updates).map(({ parts, update, gap }) => {
+    const { before, after } = update
+    const bump = versionBump(before.version, after.version)
+
+    if (bump === null) return [...parts, gap, mark('hint', 'current')]
+
+    return [
+      ...parts,
+      gap,
+      bump,
+      ' '.repeat(7 - bump.length),
+      ...changeSummary(before.markdown, after.markdown),
+    ]
+  })
+}
+
+export function packVersionRows(updates: readonly PackUpdate[]): {
+  parts: readonly OutputPart[]
+  update: PackUpdate
+  gap: string
+}[] {
   const arrow = terminalSymbols().next
 
   const labels = updates.map(({ after, folder }) =>
@@ -36,7 +57,9 @@ export function packUpdateLines(updates: readonly PackUpdate[]): OutputLine[] {
     0,
   )
 
-  return updates.map(({ before, after, folder }, index) => {
+  return updates.map((update, index) => {
+    const { before, after, folder } = update
+
     const row: OutputPart[] = [
       '  ',
       ...(folder === undefined ? [] : [mark('path', folder), '/']),
@@ -44,33 +67,30 @@ export function packUpdateLines(updates: readonly PackUpdate[]): OutputLine[] {
       ' '.repeat(labelWidth - Bun.stringWidth(labels[index]!) + 2),
     ]
 
-    const versionGap = ' '.repeat(
-      versionWidth - Bun.stringWidth(versions[index]!) + 2,
-    )
+    const gap = ' '.repeat(versionWidth - Bun.stringWidth(versions[index]!) + 2)
 
-    if (before.version === after.version)
-      return [...row, after.version, versionGap, mark('hint', 'current')]
+    const bump = versionBump(before.version, after.version)
+
+    if (bump === null) return { parts: [...row, after.version], update, gap }
 
     const next = after.version.split('.')
-
-    const bump = versionBump(before.version, after.version)!
     const changed = bump === 'major' ? 0 : bump === 'minor' ? 1 : 2
     const prefix = next.slice(0, changed).join('.')
     const suffix = next.slice(changed).join('.')
 
-    return [
-      ...row,
-      before.version,
-      ' ',
-      symbol('next'),
-      ' ',
-      prefix ? `${prefix}.` : '',
-      bump === 'patch' ? suffix : mark(bump, suffix),
-      versionGap,
-      bump,
-      ' '.repeat(7 - bump.length),
-      ...changeSummary(before.markdown, after.markdown),
-    ]
+    return {
+      parts: [
+        ...row,
+        before.version,
+        ' ',
+        symbol('next'),
+        ' ',
+        prefix ? `${prefix}.` : '',
+        bump === 'patch' ? suffix : mark(bump, suffix),
+      ],
+      update,
+      gap,
+    }
   })
 }
 
@@ -90,27 +110,15 @@ export function versionBump(
 }
 
 function changeSummary(before: string, after: string): OutputPart[] {
-  const oldSections = sections(before)
-  const newSections = sections(after)
-  let added = 0
-  let removed = 0
-  let changed = 0
-
-  for (const [key, text] of newSections) {
-    if (!oldSections.has(key)) added += 1
-    else if (oldSections.get(key) !== text) changed += 1
-  }
-
-  for (const key of oldSections.keys()) {
-    if (!newSections.has(key)) removed += 1
-  }
-
+  const { added, removed, changed } = packSectionChanges(before, after)
   const bytes = Buffer.byteLength(after) - Buffer.byteLength(before)
 
   const counts = [
-    ...(added ? [`+${added} ${added === 1 ? 'section' : 'sections'}`] : []),
-    ...(removed ? [`${removed} removed`] : []),
-    ...(changed ? [`${changed} changed`] : []),
+    ...(added.length
+      ? [`+${added.length} ${added.length === 1 ? 'section' : 'sections'}`]
+      : []),
+    ...(removed.length ? [`${removed.length} removed`] : []),
+    ...(changed.length ? [`${changed.length} changed`] : []),
     `${bytes > 0 ? '+' : ''}${bytes.toLocaleString('en-US')} bytes`,
   ]
 
@@ -118,6 +126,35 @@ function changeSummary(before: string, after: string): OutputPart[] {
     ...(index === 0 ? [] : [' ', symbol('info'), ' ']),
     mark('hint', count),
   ])
+}
+
+export function packSectionChanges(
+  before: string,
+  after: string,
+): {
+  added: string[]
+  removed: string[]
+  changed: string[]
+} {
+  const oldSections = sections(before)
+  const newSections = sections(after)
+  const added: string[] = []
+  const removed: string[] = []
+  const changed: string[] = []
+
+  const title = (key: string) =>
+    key.slice(key.indexOf(':') + 1).replace(/^##\s+/, '') || 'Introduction'
+
+  for (const [key, text] of newSections) {
+    if (!oldSections.has(key)) added.push(title(key))
+    else if (oldSections.get(key) !== text) changed.push(title(key))
+  }
+
+  for (const key of oldSections.keys()) {
+    if (!newSections.has(key)) removed.push(title(key))
+  }
+
+  return { added, removed, changed }
 }
 
 function sections(markdown: string): Map<string, string> {

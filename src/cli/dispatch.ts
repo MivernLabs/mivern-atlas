@@ -46,5 +46,6 @@ export function runCommand(
     project,
     started,
     progress,
+    signal,
   )
 }

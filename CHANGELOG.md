@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Choose which pack pins to update with `atlas update -i`. Patch and minor updates start selected. Press Esc or Ctrl+C to cancel without writing.
+
 - Use the Atlas terminal palette and symbols for interactive pickers.
 
 - Accept the global `--no-input` flag to prevent prompts. Atlas commands already run without prompts.

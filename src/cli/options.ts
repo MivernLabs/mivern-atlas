@@ -1,4 +1,5 @@
 import { suggest } from '../errors/index.ts'
+import { mark } from '../output/index.ts'
 import { type ParsedArguments } from './arguments.ts'
 import { commands, profileOptions, type Command } from './command-table.ts'
 import { usageError } from './usage.ts'
@@ -16,6 +17,7 @@ export const parseOptions = {
   scope: { type: 'string' },
   host: { type: 'string', multiple: true },
   'dry-run': { type: 'boolean' },
+  interactive: { type: 'boolean', short: 'i' },
   name: { type: 'string' },
   home: { type: 'string' },
 } as const
@@ -23,7 +25,9 @@ export const parseOptions = {
 const globals = ['help', 'version', 'color', 'no-color', 'no-input']
 
 function optionName(label: string): string {
-  return label.split(' ', 1)[0]!.slice(2)
+  const long = label.slice(label.indexOf('--'))
+
+  return long.split(' ', 1)[0]!.slice(2)
 }
 
 function formOptions(command: Command, subcommand?: string): string[] {
@@ -97,6 +101,26 @@ export function validateOptionSyntax(
     const { name, rawName, value, inlineValue } = token
 
     if (!Object.hasOwn(parseOptions, name)) {
+      if (
+        name === 'yes' &&
+        command?.name === 'update' &&
+        tokens.some(
+          (other) => other.kind === 'option' && other.name === 'interactive',
+        )
+      ) {
+        usageError('atlas update -i does not take --yes.', command, {
+          next: [
+            [
+              'Run ',
+              mark('command', 'atlas update'),
+              ' to update without prompting.',
+            ],
+          ],
+        })
+
+        return false
+      }
+
       // Every short flag is one letter, so a mistyped one is never a clue.
       const suggestions = rawName.startsWith('--')
         ? suggest(

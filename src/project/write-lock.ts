@@ -35,8 +35,11 @@ export function validateState(context: ProjectContext): void {
 export function withUpgradeLock<T>(
   context: ProjectContext,
   action: () => Promise<T>,
+  beforeRead?: () => void,
 ): Promise<T> {
   return withWriteLock(context, () => {
+    beforeRead?.()
+
     const location = manifestLocation(context)
 
     const upgrades =

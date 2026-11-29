@@ -1,3 +1,4 @@
+import { runInteractiveUpdate } from '../pickers/update.ts'
 import { writeProjectReport } from '../operation-report.ts'
 import { writeStatusLines } from '../status.ts'
 import { usageError } from '../usage.ts'
@@ -13,11 +14,17 @@ import {
 } from '../../project/index.ts'
 
 export async function runUpdate(
-  { command, values, positionals }: Invocation,
+  invocation: Invocation,
   project: ProjectContext,
   started: number,
   progress: RunWithProgress,
+  signal: AbortSignal,
 ): Promise<void> {
+  const { command, values, positionals } = invocation
+
+  if (values.interactive)
+    return runInteractiveUpdate(invocation, project, started, progress, signal)
+
   const dryRun = values['dry-run']
 
   if (values.json && !dryRun)

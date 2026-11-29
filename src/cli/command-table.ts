@@ -88,6 +88,7 @@ export const commands = [
         label: 'update [<pack>...]',
         options: [
           ['--path <scope>', 'Limit updates to a configured project scope'],
+          ['-i, --interactive', 'Choose which pack pins to update'],
           dryRun,
           ['--json', 'Print the preview as JSON. Requires --dry-run'],
         ],
@@ -95,6 +96,7 @@ export const commands = [
     ],
     examples: [
       'atlas update',
+      'atlas update -i',
       'atlas update core --path apps/web',
       'atlas update --dry-run --json',
       'atlas update --scope user',
