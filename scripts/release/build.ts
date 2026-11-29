@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { signMacBinary } from './codesign'
 import { compile } from './compile'
 import { generatePackages } from './packages'
 
@@ -9,5 +10,10 @@ const target = targets.find((candidate) => targetName(candidate) === name)
 
 if (!target) throw new Error(`Unknown release target "${name}".`)
 
-compile(join('dist', 'release', binaryName(target)), compileTarget(target))
+const binary = join('dist', 'release', binaryName(target))
+
+compile(binary, compileTarget(target))
+
+if (target.os === 'darwin') signMacBinary(binary, target)
+
 generatePackages('dist/release', [target], 'dist/npm')
