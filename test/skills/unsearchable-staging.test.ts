@@ -65,17 +65,16 @@ test.skipIf(root)(
       expect(doctor.code).toBe(0)
 
       const sync = run(cwd, 'sync')
-      expect(sync.stderr).toBe('')
       expect(sync.code).toBe(0)
 
-      expect(sync.stdout).toContain(
+      expect(sync.stderr).toContain(
         'Discarded the record of an interrupted install',
       )
 
-      expect(sync.stdout).toContain(linked)
+      expect(sync.stderr).toContain(linked)
 
-      expect(sync.stdout).not.toContain('rm -r')
-      expect(sync.stdout).not.toContain('Remove-Item')
+      expect(sync.stdout + sync.stderr).not.toContain('rm -r')
+      expect(sync.stdout + sync.stderr).not.toContain('Remove-Item')
       expect(readdirSync(join(cwd, '.atlas/skill-transactions'))).toEqual([])
       expect(run(cwd, 'sync').code).toBe(0)
     })

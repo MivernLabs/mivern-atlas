@@ -71,11 +71,11 @@ test('doctor says sync drops a removal journal without a staging identity', () =
   const sync = run(cwd, 'sync')
   expect(sync.code).toBe(0)
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     'Discarded the record of an interrupted removal that had not started',
   )
 
-  expect(sync.stdout).toContain(folderDeleteCommand(staging))
+  expect(sync.stderr).toContain(folderDeleteCommand(staging))
   expect(readFileSync(join(staging, 'notes.md'), 'utf8')).toBe('My notes.\n')
 })
 
@@ -154,9 +154,9 @@ test.each([
 
     const sync = run(cwd, 'sync')
     expect(sync.code).toBe(0)
-    expect(sync.stdout).toContain(linked)
-    expect(sync.stdout).not.toContain('rm -r')
-    expect(sync.stdout).not.toContain('Remove-Item')
+    expect(sync.stderr).toContain(linked)
+    expect(sync.stdout + sync.stderr).not.toContain('rm -r')
+    expect(sync.stdout + sync.stderr).not.toContain('Remove-Item')
     expect(readFileSync(join(theirs, 'notes.md'), 'utf8')).toBe('My notes.\n')
   },
 )

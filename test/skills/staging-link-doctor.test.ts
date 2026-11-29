@@ -105,10 +105,9 @@ test.each([
     else expect(doctor).toContain('left from an interrupted run')
 
     const sync = run(cwd, 'sync', ...scope)
-    expect(sync.stderr).toBe('')
     expect(sync.code).toBe(0)
-    expect(sync.stdout).toContain(link)
-    expect(sync.stdout).not.toContain(folderDeleteCommand(target))
+    expect(sync.stderr).toContain(link)
+    expect(sync.stdout + sync.stderr).not.toContain(folderDeleteCommand(target))
     expect(existsSync(target)).toBe(true)
 
     if (files)
