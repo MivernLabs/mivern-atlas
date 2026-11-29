@@ -85,41 +85,65 @@ test('release.yml names the release Node version once', () => {
   )
 })
 
-test('only the draft job writes draft-assets, and it reads them before draft.sh runs', () => {
+test('the draft job saves draft-assets once, before draft.sh can change the draft', () => {
+  const isDraftAssets = (step: Step, action: string) =>
+    step.uses?.startsWith(`actions/${action}-artifact@`) === true &&
+    step.with?.name === 'draft-assets'
+
   const writers = Object.entries(release.parsed.jobs).filter(([, { steps }]) =>
-    (steps ?? []).some(
-      (step) =>
-        step.uses?.startsWith('actions/upload-artifact@') &&
-        step.with?.name === 'draft-assets',
-    ),
+    (steps ?? []).some((step) => isDraftAssets(step, 'upload')),
   )
 
   expect(writers.map(([name]) => name)).toEqual(['draft'])
 
   const steps = job('draft').steps ?? []
 
-  const download = steps.findIndex(
-    (step) =>
-      step.uses?.startsWith('actions/download-artifact@') &&
-      step.with?.name === 'draft-assets',
+  const backup = steps.findIndex(
+    (step) => step.run === 'bash scripts/release/draft-backup.sh',
   )
+
+  const download = steps.findIndex((step) => isDraftAssets(step, 'download'))
+  const upload = steps.findIndex((step) => isDraftAssets(step, 'upload'))
 
   const draft = steps.findIndex(
     (step) => step.run === 'bash scripts/release/draft.sh',
   )
 
-  const upload = steps.findIndex(
-    (step) =>
-      step.uses?.startsWith('actions/upload-artifact@') &&
-      step.with?.name === 'draft-assets',
+  expect(backup).toBeGreaterThanOrEqual(0)
+  expect(download).toBeGreaterThan(backup)
+  expect(upload).toBeGreaterThan(backup)
+  expect(draft).toBeGreaterThan(Math.max(download, upload))
+
+  // A failed download must stop the job rather than fall back to new bytes.
+  expect(steps[download]?.['continue-on-error']).toBeUndefined()
+
+  expect(steps[download]?.if).toBe(
+    "${{ steps.backup.outputs.backup == 'saved' }}",
   )
 
-  expect(download).toBeGreaterThanOrEqual(0)
-  expect(steps[download]?.['continue-on-error']).toBe(true)
   expect(steps[download]?.with?.path).toBe('dist/saved-draft')
-  expect(draft).toBeGreaterThan(download)
-  expect(upload).toBeGreaterThan(draft)
-  expect(steps[upload]?.with?.path).toBe('dist/draft/*')
+
+  expect(steps[upload]?.if).toBe("${{ steps.backup.outputs.backup == 'new' }}")
+  expect(steps[upload]?.with?.overwrite).toBe(false)
+  expect(steps[upload]?.with?.path).toBe('dist/release/*')
+})
+
+test('the release job checks the draft against the draft manifest before it publishes the draft', () => {
+  const steps = job('release').steps ?? []
+
+  const manifest = steps.findIndex(
+    (step) =>
+      step.uses?.startsWith('actions/download-artifact@') === true &&
+      step.with?.name === 'draft-manifest',
+  )
+
+  const finish = steps.findIndex(
+    (step) => step.run === 'bash scripts/release/finish-release.sh',
+  )
+
+  expect(manifest).toBeGreaterThanOrEqual(0)
+  expect(steps[manifest]?.with?.path).toBe('dist')
+  expect(finish).toBeGreaterThan(manifest)
 })
 
 test('prepare checks the signed macOS binaries on a tag run', () => {

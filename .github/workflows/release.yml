@@ -166,6 +166,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+      # draft-backup.sh lists this run's artifacts.
+      actions: read
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -180,21 +182,23 @@ jobs:
         with:
           name: release-notes
           path: dist
-      # Present only after an earlier attempt of this run saved a draft. draft.sh then uses it.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        continue-on-error: true
+      # The draft's bytes never change once a draft can exist. See draft-backup.sh.
+      - id: backup
+        run: bash scripts/release/draft-backup.sh
+      - if: ${{ steps.backup.outputs.backup == 'saved' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: draft-assets
           path: dist/saved-draft
-      - run: bash scripts/release/draft.sh
-      # draft.sh downloaded and checked every asset of the draft into dist/draft. prepare never writes this artifact.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - if: ${{ steps.backup.outputs.backup == 'new' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: draft-assets
-          overwrite: true
-          path: dist/draft/*
+          overwrite: false
+          path: dist/release/*
           if-no-files-found: error
           compression-level: 0
+      - run: bash scripts/release/draft.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: draft-tarballs
@@ -303,4 +307,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: draft-manifest
+          path: dist
       - run: bash scripts/release/finish-release.sh
