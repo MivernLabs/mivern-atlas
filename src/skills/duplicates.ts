@@ -38,65 +38,65 @@ export function duplicateSkillDiagnostics(
   const label = (file: string) =>
     displayPath(root, file, scope === 'user' ? '~/' : '')
 
-  // A host folder that Atlas cannot resolve or read, such as a link to a
-  // folder it may not search, holds no skills doctor can compare.
+  // A host folder that Atlas cannot resolve or list, such as a link to a
+  // folder it may not search, holds no skills doctor can compare. A file
+  // inside a folder it can list still reports its own error.
   function names(path: string): { name: string; file: string }[] {
+    let physical
+    let entries
+
     try {
-      return readNames(path)
+      if (!stat(path)) return []
+
+      physical = realpathSync(path)
+      const cached = scanned.get(physical)
+
+      if (cached) return cached
+
+      entries = stat(physical)?.isDirectory()
+        ? readdirSync(path, { withFileTypes: true })
+        : []
     } catch (error) {
       if (isUnresolvable(error)) return []
 
       throw error
     }
-  }
-
-  function readNames(path: string): { name: string; file: string }[] {
-    if (!stat(path)) return []
-
-    const physical = realpathSync(path)
-    const cached = scanned.get(physical)
-
-    if (cached) return cached
 
     const found = []
 
-    if (stat(physical)?.isDirectory()) {
-      for (const entry of readdirSync(path, { withFileTypes: true })) {
-        if (!entry.isDirectory() || entry.name.startsWith(stagingPrefix))
-          continue
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith(stagingPrefix)) continue
 
-        const file = join(path, entry.name, 'SKILL.md')
-        const info = stat(file)
+      const file = join(path, entry.name, 'SKILL.md')
+      const info = stat(file)
 
-        if (!info) continue
+      if (!info) continue
 
-        if (!info.isFile()) {
-          diagnostics.push({
-            ok: true,
-            level: 'warn',
-            file: label(file),
-            message:
-              'Malformed skill metadata. SKILL.md must be a regular file.',
-          })
+      if (!info.isFile()) {
+        diagnostics.push({
+          ok: true,
+          level: 'warn',
+          file: label(file),
+          message: 'Malformed skill metadata. SKILL.md must be a regular file.',
+        })
 
-          continue
-        }
+        continue
+      }
 
-        const bytes = readFileSync(file)
+      const bytes = readFileSync(file)
 
-        try {
-          found.push({
-            name: declaredSkillName(bytes),
-            file: join(physical, entry.name, 'SKILL.md'),
-          })
-        } catch (error) {
-          diagnostics.push({
-            ok: true,
-            level: 'warn',
-            file: label(file),
-            message: `Malformed skill metadata. ${errorMessage(error)}`,
-          })
-        }
+      try {
+        found.push({
+          name: declaredSkillName(bytes),
+          file: join(physical, entry.name, 'SKILL.md'),
+        })
+      } catch (error) {
+        diagnostics.push({
+          ok: true,
+          level: 'warn',
+          file: label(file),
+          message: `Malformed skill metadata. ${errorMessage(error)}`,
+        })
       }
     }
 

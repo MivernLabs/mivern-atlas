@@ -1,10 +1,9 @@
-import { dirname, join, relative, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import {
   portablePath,
   type PathValue,
   stat,
-  physicalPath,
-  inside,
+  tryPhysicalPath,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
@@ -60,20 +59,23 @@ function brokenRouteMessage(
 
     // A link on the host's spelling of the route may be the user's own, as
     // ~/.claude/skills linked to ~/.agents/skills. It breaks the route only
-    // when it no longer leads to the recorded folder.
-    const folder = dirname(destination)
+    // when it no longer leads where it led when the install recorded the
+    // route. Atlas derives that folder from the recorded destination for the
+    // last link along the path only. The folders below that link are plain
+    // now, so leading it to that folder again restores the recorded route.
+    const link = links(root.written, requested).at(-1)
 
-    const retargeted = links(root.written, requested).find(
-      (link) => !inside(physicalPath(link), destination),
-    )
+    if (link === undefined) return undefined
 
-    if (retargeted !== undefined)
-      return `${copy} leads through the link ${portablePath(retargeted)}. That link no longer leads to ${portablePath(folder)}. ${why} Make the link lead to ${portablePath(folder)} again. ${run}`
+    const target = recordedTarget(destination, relative(link, requested))
+
+    if (target === undefined || tryPhysicalPath(link) === target)
+      return undefined
+
+    return `${copy} leads through the link ${portablePath(link)}. That link no longer leads to ${portablePath(target)}. ${why} Make the link lead to ${portablePath(target)} again. ${run}`
   } catch {
     return undefined
   }
-
-  return undefined
 }
 
 // Whether recovery needs the folder that stood at the copy's path. An
@@ -90,6 +92,16 @@ function replacedCopy(transaction: SkillTransaction, staging: string) {
   const backup = stat(join(staging, 'previous')) !== undefined
 
   return !staged || (transaction.previous !== undefined && !backup)
+}
+
+// The folder that a link led to when the path below it, followed from that
+// folder, reached the recorded destination, or undefined when the
+// destination does not end with that path, as on a disk that spells a
+// folder its own way.
+function recordedTarget(destination: string, below: string) {
+  const target = resolve(destination, ...below.split(sep).map(() => '..'))
+
+  return join(target, below) === destination ? target : undefined
 }
 
 // Each link along path below base, in order.

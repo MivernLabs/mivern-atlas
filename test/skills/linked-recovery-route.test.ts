@@ -160,18 +160,27 @@ test('sync says to put back the copy that a link replaced during an update', () 
 })
 
 // A personal install for Claude through ~/.claude/skills linked to
-// ~/.agents/skills, which is the user's own valid link.
+// ~/.agents/skills, which is the user's own valid link, interrupted while
+// it updated the copy.
 function personal() {
+  return personalInstall((home) => {
+    const agents = join(home, '.agents/skills')
+    const claude = join(home, '.claude/skills')
+    mkdirSync(agents, { recursive: true })
+    mkdirSync(join(home, '.claude'), { recursive: true })
+    symlinkSync(agents, claude, 'dir')
+
+    return { agents, claude }
+  })
+}
+
+function personalInstall<Links>(link: (home: string) => Links) {
   const cwd = fixture()
   const home = homeFixture()
   const scope = ['--scope', 'user', '--home', home]
   const source = localSkill(cwd)
   expect(run(cwd, 'init', ...scope).code).toBe(0)
-  const agents = join(home, '.agents/skills')
-  const claude = join(home, '.claude/skills')
-  mkdirSync(agents, { recursive: true })
-  mkdirSync(join(home, '.claude'), { recursive: true })
-  symlinkSync(agents, claude, 'dir')
+  const links = link(home)
 
   expect(
     run(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...scope)
@@ -186,7 +195,7 @@ function personal() {
     home,
   )
 
-  return { cwd, home, scope, agents, claude }
+  return { cwd, home, scope, ...links }
 }
 
 // The user replaced ~/.agents/skills with a link. The valid link at
@@ -223,6 +232,75 @@ test('sync says to point a personal link back at the recorded folder', () => {
   )
 
   renameSync(claude, join(home, 'other-link'))
+  symlinkSync(agents, claude, 'dir')
+  expectRecovered(cwd, scope, home)
+})
+
+function retargeted(copy: string, link: string, target: string) {
+  return `Skill destination "${shownPath(copy)}" of an interrupted install leads through the link ${shownPath(link)}. That link no longer leads to ${shownPath(target)}. ${why} Make the link lead to ${shownPath(target)} again. Then run atlas sync.`
+}
+
+// The user linked ~/.claude to ~/my-claude before the install and pointed
+// it at another folder after the interruption. The link sits above the host
+// skill folder, so it must lead to ~/my-claude again, not to the folder
+// that held the copy.
+test('sync says to point a link above the host skill folder back where it led', () => {
+  const { cwd, home, scope } = personalInstall((home) => {
+    const mine = join(home, 'my-claude')
+    mkdirSync(mine)
+    symlinkSync(mine, join(home, '.claude'), 'dir')
+
+    return {}
+  })
+
+  const claude = join(home, '.claude')
+  const mine = join(home, 'my-claude')
+  mkdirSync(join(home, 'other'))
+  renameSync(claude, join(home, 'link-aside'))
+  symlinkSync(join(home, 'other'), claude, 'dir')
+
+  expectStop(
+    cwd,
+    scope,
+    retargeted(join(claude, 'skills/review-check'), claude, mine),
+  )
+
+  renameSync(claude, join(home, 'other-link'))
+  symlinkSync(mine, claude, 'dir')
+  expectRecovered(cwd, scope, home)
+})
+
+// The user pointed ~/.claude/skills at ~/.agents, a folder above the one
+// that held the copy.
+test('sync says to point a personal link back when it now leads to a folder above the recorded one', () => {
+  const { cwd, home, scope, agents, claude } = personal()
+  renameSync(claude, join(home, 'link-aside'))
+  symlinkSync(join(home, '.agents'), claude, 'dir')
+
+  expectStop(
+    cwd,
+    scope,
+    retargeted(join(claude, 'review-check'), claude, agents),
+  )
+
+  renameSync(claude, join(home, 'ancestor-link'))
+  symlinkSync(agents, claude, 'dir')
+  expectRecovered(cwd, scope, home)
+})
+
+// The user pointed ~/.claude/skills at a folder that does not exist.
+test('sync says to point a dangling personal link back at the recorded folder', () => {
+  const { cwd, home, scope, agents, claude } = personal()
+  renameSync(claude, join(home, 'link-aside'))
+  symlinkSync(join(home, 'missing'), claude, 'dir')
+
+  expectStop(
+    cwd,
+    scope,
+    retargeted(join(claude, 'review-check'), claude, agents),
+  )
+
+  renameSync(claude, join(home, 'dangling-link'))
   symlinkSync(agents, claude, 'dir')
   expectRecovered(cwd, scope, home)
 })

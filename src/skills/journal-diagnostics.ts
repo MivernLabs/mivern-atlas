@@ -36,7 +36,7 @@ export function scanSkillJournals(
 ): {
   // Each staging folder a journal names, by the path it recorded.
   journals: Map<string, JournalStaging>
-  // Copies a journal is still changing, which sync finishes first.
+  // Copies whose local journals defer marker inspection.
   pending: Set<string>
 } {
   const journals = new Map<string, JournalStaging>()
@@ -63,7 +63,7 @@ export function scanSkillJournals(
 
       journals.set(staging, found)
 
-      if (found.action === 'recover') pending.add(destination)
+      if (found.action !== 'copied') pending.add(destination)
     } catch {
       // The journal's own warning covers a record Atlas cannot read.
     }

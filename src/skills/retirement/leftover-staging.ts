@@ -149,12 +149,26 @@ export function leftoverStaging(
       found[0]!
 
     const { requested, recorded, linked } = view
-    const journal = journals.get(recorded) ?? journals.get(folder)
-    const unproven = linked ? 'linked' : unprovenStaging(folder)
+    const staging = journals.has(recorded) ? recorded : folder
+    const journal = journals.get(staging)
+
+    // Sync drops such a journal with the advice of droppedStaging for the
+    // staging path it recorded, which names a previous folder that holds the
+    // copy, so doctor gives that advice too.
+    const kept =
+      journal !== undefined && journal.action !== 'recover' && !linked
+        ? droppedStaging(root, scope, { ...journal, staging })
+        : undefined
+
+    const unproven = linked
+      ? 'linked'
+      : (kept?.found ?? unprovenStaging(folder))
 
     const advice = linked
       ? linkedStagingAdvice
-      : (unprovenStagingAdvice(folder) ?? deleteAdvice(root, scope, folder))
+      : (kept?.advice ??
+        unprovenStagingAdvice(folder) ??
+        deleteAdvice(root, scope, folder))
 
     const dropped = [
       mark('command', 'atlas sync'),
