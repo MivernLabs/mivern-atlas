@@ -22,7 +22,7 @@ import {
   removeOwned,
   removeLeftovers,
 } from './lock-folders.ts'
-import { moveLockFolder, warnLeftLockFolder } from './lock-moves.ts'
+import { busy, moveLockFolder, warnLeftLockFolder } from './lock-moves.ts'
 
 // Atlas builds a write lock under a temporary name with owner.json inside,
 // then moves it to the lock path with a rename that refuses an existing
@@ -60,7 +60,7 @@ export function takeLock(path: string, held: () => Error): HeldLock {
 
       if (!(error instanceof DestinationExists)) throw error
       // The holder released the lock after the rename refused it.
-      if (!stat(path)) continue
+      if (!lockPresent(path)) continue
       if (clearStaleLock(path)) continue
 
       throw held()
@@ -137,11 +137,26 @@ function takeover(path: string): { owner: Buffer; newest: number } | undefined {
 // Takes over a stale lock. Returns true when the lock path may be free
 // again, so the caller tries to take it, and false when the lock stays held.
 // A lock that moved away while the command read it counts as free.
+// Windows reports EPERM, EACCES or EBUSY for an entry of the lock that
+// another command is deleting or holds open, so the lock counts as held and
+// a rerun takes it. Atlas never counts such an entry as missing.
 function clearStaleLock(path: string): boolean {
   try {
     return claimStaleLock(path)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true
+    if (busy(error)) return false
+
+    throw error
+  }
+}
+
+// Whether a lock sits at path. An entry that Windows reports busy is there.
+function lockPresent(path: string): boolean {
+  try {
+    return stat(path) !== undefined
+  } catch (error) {
+    if (busy(error)) return true
 
     throw error
   }

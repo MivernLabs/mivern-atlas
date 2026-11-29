@@ -35,6 +35,7 @@ const {
   rmdirSync,
   writeFileSync,
   linkSync,
+  lstatSync,
 } = fs
 
 const claimPath = (path: string) =>
@@ -48,6 +49,27 @@ if (mode === 'no-renames')
   mock.module('../../../src/files/native-rename.ts', () => ({
     bindNativeRenames: () => undefined,
   }))
+
+// busy-leftover and busy-lock run as on Windows, which reports EPERM for an
+// entry that another command is deleting. busy-target in signals names the
+// entry, and busy() takes EPERM as busy on any platform.
+const busyMode = mode === 'busy-leftover' || mode === 'busy-lock'
+
+const busyTarget = busyMode
+  ? fs.readFileSync(join(signals, 'busy-target'), 'utf8')
+  : undefined
+
+if (busyMode) {
+  const moves = await import('../../../src/files/lock-moves.ts')
+
+  mock.module('../../../src/files/lock-moves.ts', () => ({
+    ...moves,
+    busy: (error: unknown) =>
+      ['EPERM', 'EACCES', 'EBUSY'].includes(
+        (error as NodeJS.ErrnoException).code ?? '',
+      ),
+  }))
+}
 
 // A rival command's claim, which no-renames publishes when its own link to
 // the claim path fails for want of hard links. The worker leaves a copy in
@@ -123,6 +145,15 @@ mock.module('node:fs', () => ({
     }
 
     ;(writeFileSync as (...args: unknown[]) => unknown)(path, ...rest)
+  },
+  lstatSync(path: string, ...rest: unknown[]) {
+    if (path === busyTarget)
+      throw Object.assign(
+        new Error(`EPERM: operation not permitted, lstat '${path}'`),
+        { code: 'EPERM' },
+      )
+
+    return (lstatSync as (...args: unknown[]) => unknown)(path, ...rest)
   },
   readdirSync(path: string, ...rest: unknown[]) {
     // Another command's cleanup removes a claim folder as soon as the claim

@@ -130,6 +130,21 @@ test('deleteCommand gives no command for a folder too large to search on Windows
   expect(deleteCommand(path, { ...options, limit: 100 }).kind).toBe('links')
 })
 
+// A regular file holds no links, so Windows gets Remove-Item for it without
+// a search, as for a file in place of a staging folder.
+test('deleteCommand gives Remove-Item on Windows for a regular file', () => {
+  const root = directory('atlas-delete-')
+  const path = join(root, 'review-check')
+  writeFileSync(path, 'A file.\n')
+
+  expect(
+    deleteCommand(path, { root, search: { path: '' }, platform: 'win32' }),
+  ).toEqual({
+    kind: 'folder',
+    command: `Remove-Item -LiteralPath ${powerShellQuoted(path)} -Recurse -Force`,
+  })
+})
+
 // A folder Atlas cannot read may hold a link, so the search counts as
 // incomplete and Windows gets no command.
 test('deleteCommand gives no command on Windows for a folder with an unreadable folder', () => {

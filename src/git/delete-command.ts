@@ -120,8 +120,10 @@ function chooseCommand(
 
   if (tracked === undefined || untracked !== undefined) {
     // Windows PowerShell 5.1 can follow a link that Remove-Item meets, so
-    // Atlas searches the folder for links before it chooses Remove-Item.
-    const links = windows ? linksBelow(physical, options.limit) : []
+    // Atlas searches the folder for links before it chooses Remove-Item. A
+    // regular file holds no links.
+    const file = lstatSync(physical, { throwIfNoEntry: false })?.isFile()
+    const links = windows && !file ? linksBelow(physical, options.limit) : []
 
     if (links === 'unknown') return { kind: 'unsearched' }
 

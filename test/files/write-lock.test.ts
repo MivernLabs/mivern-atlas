@@ -184,6 +184,51 @@ test('a command without hard links or no-replace renames leaves a stale lock hel
   expect(readdirSync(folder).sort()).toEqual(['.write-lock', 'signals'])
 })
 
+// Windows reports EPERM for an entry that another command is deleting. A
+// leftover lock folder with such an entry stays for this run, and the
+// command takes the lock. The next command removes the folder.
+test('a busy entry in a leftover lock folder leaves the folder for the next command', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+
+  const leftover = join(
+    folder,
+    '.atlas-write-lock-00000000-0000-4000-8000-000000000000',
+  )
+
+  staleLock(leftover)
+  writeFileSync(join(signals, 'busy-target'), join(leftover, 'owner.json'))
+
+  const busy = start('busy-leftover', lock, signals)
+  expect(await output(busy)).toBe('acquired')
+  expect(await new Response(busy.stderr).text()).toBe('')
+  expect(existsSync(leftover)).toBe(true)
+
+  expect(await output(start('once', lock, signals))).toBe('acquired')
+  expect(readdirSync(folder).sort()).toEqual(['signals'])
+})
+
+// A busy entry of the lock itself during a takeover means that the lock is
+// held. The command says so, and a rerun takes the stale lock over.
+test('a busy entry of a stale lock reports the lock held', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+  staleLock(lock)
+  writeFileSync(join(signals, 'busy-target'), join(lock, 'owner.json'))
+
+  const busy = start('busy-lock', lock, signals)
+  expect(await output(busy)).toBe('Error: held')
+  expect(await new Response(busy.stderr).text()).toBe('')
+  expect(existsSync(join(lock, 'owner.json'))).toBe(true)
+
+  expect(await output(start('once', lock, signals))).toBe('acquired')
+  expect(readdirSync(folder).sort()).toEqual(['signals'])
+})
+
 const lockLeftovers = (cwd: string) =>
   readdirSync(join(cwd, '.atlas')).filter((name) =>
     name.startsWith('.atlas-write-'),

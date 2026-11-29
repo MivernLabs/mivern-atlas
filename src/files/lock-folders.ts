@@ -106,14 +106,17 @@ export function removeOwned(folder: string): void {
 // when it is empty, or when it holds only owner and claim files that no
 // running command holds. The command holds the
 // lock while it does this, and a command that is still building or taking a
-// lock is running, so its folder stays.
+// lock is running, so its folder stays. Windows reports EPERM, EACCES or
+// EBUSY for an entry that another command is deleting or holds open. Such a
+// folder stays for this run, and the next command removes it.
 export function removeLeftovers(folder: string): void {
   for (const name of readdirSync(folder)) {
     if (!asideName.test(name)) continue
 
     const leftover = join(folder, name)
+    const kind = busyStat(() => stat(leftover))
 
-    if (!stat(leftover)?.isDirectory()) continue
+    if (kind === 'busy' || !kind?.isDirectory()) continue
 
     let names: string[]
 
@@ -125,7 +128,9 @@ export function removeLeftovers(folder: string): void {
 
     const left =
       claims(names) !== undefined &&
-      names.every((entry) => abandoned(join(leftover, entry)))
+      busyStat(() =>
+        names.every((entry) => abandoned(join(leftover, entry))),
+      ) === true
 
     if (!left) continue
 
@@ -136,5 +141,16 @@ export function removeLeftovers(folder: string): void {
     } catch {
       // Another command removed it first, or it changed. It stays.
     }
+  }
+}
+
+// What read returns, or "busy" when Windows reports the entry busy.
+function busyStat<T>(read: () => T): T | 'busy' {
+  try {
+    return read()
+  } catch (error) {
+    if (busy(error)) return 'busy'
+
+    throw error
   }
 }
