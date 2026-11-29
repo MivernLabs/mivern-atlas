@@ -65,7 +65,8 @@ test('identity names a folder and a link to it apart and a missing path not at a
 
 // takeLock reads the identity of the folder it built before it renames the
 // folder to the lock path, so the identity must survive that rename: the
-// file ID on Windows, and the device, inode and birth time elsewhere.
+// file ID on Windows, the device, inode and birth time elsewhere, and on
+// Linux ext filesystems also the file handle.
 test('a lock folder keeps its identity through the no-replace rename', () => {
   const folder = directory('atlas-identity-')
   const built = join(folder, '.atlas-lock-built')

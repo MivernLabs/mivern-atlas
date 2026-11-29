@@ -18,7 +18,7 @@ const atFdcwd = -100
 const maxHandleBytes = 128
 const headerBytes = 8
 
-function bindLinuxCalls() {
+function loadLinuxCalls() {
   return dlopen('libc.so.6', {
     syscall: {
       args: ['i64', 'i32', 'ptr', 'ptr', 'ptr', 'i32'],
@@ -28,14 +28,30 @@ function bindLinuxCalls() {
   }).symbols
 }
 
-let calls: ReturnType<typeof bindLinuxCalls> | undefined
+type LinuxCalls = ReturnType<typeof loadLinuxCalls>
+
+// The runtime may not load the C library. The handle is then unsupported and
+// the caller keeps the stat identity, as native renames do.
+function bindLinuxCalls(): LinuxCalls | 'unavailable' {
+  try {
+    return loadLinuxCalls()
+  } catch {
+    return 'unavailable'
+  }
+}
+
+let calls: LinuxCalls | 'unavailable' | undefined
 
 export function linuxFileHandle(path: string): FileHandle {
   const number = nameToHandleAt[process.arch]
 
   if (number === undefined) return { kind: 'unsupported' }
 
-  const symbols = (calls ??= bindLinuxCalls())
+  calls ??= bindLinuxCalls()
+
+  if (calls === 'unavailable') return { kind: 'unsupported' }
+
+  const symbols = calls
   const handle = Buffer.alloc(headerBytes + maxHandleBytes)
   handle.writeUInt32LE(maxHandleBytes)
   const mountId = Buffer.alloc(4)
