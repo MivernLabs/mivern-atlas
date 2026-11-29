@@ -1,7 +1,11 @@
 import { join } from 'node:path'
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { guidanceSupport, homesSupport } from '../support/index.ts'
+import {
+  diagnosticRow,
+  guidanceSupport,
+  homesSupport,
+} from '../support/index.ts'
 
 const { fixture, homeFixture, runner, emptyProfile } = guidanceSupport
 const { homeTest } = homesSupport
@@ -41,8 +45,12 @@ homeTest(
     const doctor = run('doctor', ...args)
     expect(doctor.code).toBe(0)
 
-    expect(doctor.stdout).toContain(
-      'WARN ~/custom-codex/config.toml: project_doc_max_bytes is 32768',
+    expect(doctor.stdout).toMatch(
+      diagnosticRow(
+        'warn',
+        '~/custom-codex/config.toml',
+        'project_doc_max_bytes is 32768',
+      ),
     )
 
     writeFileSync(config, before)
@@ -85,7 +93,7 @@ homeTest(
 
     const valid = run('doctor', ...scope)
     expect(valid.code).toBe(0)
-    expect(valid.stdout).toContain('OK ~/.codex/config.toml')
+    expect(valid.stdout).toMatch(diagnosticRow('ok', '~/.codex/config.toml'))
 
     for (const value of ['"65536"', '65536.0', '6.5536e4', '65536.5']) {
       const invalid = `project_doc_max_bytes = ${value}\n`
@@ -95,8 +103,12 @@ homeTest(
       const doctor = run('doctor', ...scope)
       expect(doctor.code).toBe(0)
 
-      expect(doctor.stdout).toContain(
-        'WARN ~/.codex/config.toml: project_doc_max_bytes must be a nonnegative integer.',
+      expect(doctor.stdout).toMatch(
+        diagnosticRow(
+          'warn',
+          '~/.codex/config.toml',
+          'project_doc_max_bytes must be a nonnegative integer.',
+        ),
       )
     }
   },

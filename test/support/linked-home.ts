@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { symlinkSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { directory } from './homes.ts'
+import { commandStderr } from './command-stderr.ts'
 
 // Each case here builds its own linked home, so it runs the same way on every
 // platform. The shared suites also repeat their cases through a linked home.
@@ -51,7 +52,7 @@ export function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
     return {
       code: result.exitCode,
       stdout: result.stdout.toString(),
-      stderr: result.stderr.toString(),
+      stderr: commandStderr(result.stderr.toString(), args),
     }
   }
 }

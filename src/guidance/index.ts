@@ -4,6 +4,7 @@ export {
   assertLegacyGuidance,
   geminiImport,
   type GuidanceTarget,
+  GuidanceEditError,
   planGuidance,
   type SectionInsertion,
   sectionInsertion,

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-test('writers preserve Bun console bytes when color is forced in a pipe', () => {
+test('stderr bypasses Bun console color when color is forced in a pipe', () => {
   const terminal = new URL('../../src/terminal/index.ts', import.meta.url)
 
   const options = {
@@ -27,10 +27,10 @@ test('writers preserve Bun console bytes when color is forced in a pipe', () => 
   expect(baseline.exitCode).toBe(0)
   expect(wrapped.exitCode).toBe(0)
   expect(wrapped.stdout).toEqual(baseline.stdout)
-  expect(wrapped.stderr).toEqual(baseline.stderr)
+  expect(wrapped.stderr.toString()).toBe('warning\n')
 })
 
-test('line writers call the current global console methods', () => {
+test('stdout uses the current console method and stderr writes directly', () => {
   const terminal = new URL('../../src/terminal/index.ts', import.meta.url)
 
   const result = Bun.spawnSync(
@@ -48,7 +48,7 @@ test('line writers call the current global console methods', () => {
 
   expect(result.exitCode).toBe(0)
   expect(result.stdout.toString()).toBe('log: status\n')
-  expect(result.stderr.toString()).toBe('error: warning\n')
+  expect(result.stderr.toString()).toBe('warning\n')
 })
 
 test('writeStderr writes the given bytes without appending a newline', () => {

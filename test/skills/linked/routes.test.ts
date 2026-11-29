@@ -120,8 +120,7 @@ test('a legacy route for an inactive host stays in the lock until skill remove h
   writeFileSync(lockPath, JSON.stringify(lock))
   rmSync(installs)
   const synced = run('sync', ...scope)
-  expect(synced.stderr).toBe('')
-  expect(synced.stdout).toContain('Skipped review-check')
+  expect(synced.stderr).toContain('Skipped review-check')
   expect(existsSync(join(copy, 'SKILL.md'))).toBe(true)
 
   expect(json(lockPath).skills['review-check'].paths).toEqual([
@@ -134,9 +133,8 @@ test('a legacy route for an inactive host stays in the lock until skill remove h
   expect(existsSync(installs)).toBe(false)
   expect(run('doctor', ...scope).code).toBe(0)
   const removed = run('skill', 'remove', 'review-check', ...scope)
-  expect(removed.stderr).toBe('')
 
-  expect(removed.stdout).toContain(
+  expect(removed.stderr).toContain(
     `because this machine has no record that Atlas created it. Removed the .atlas-skill.json file that Atlas added to it.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
   )
 
@@ -185,7 +183,7 @@ test('skill remove keeps legacy lock routes of other skills out of the install r
   expect(run('skill', 'remove', 'second', ...scope).code).toBe(0)
   expect(json(installs).skills).toEqual({})
   const synced = run('sync', ...scope)
-  expect(synced.stdout).toContain('Skipped review-check')
+  expect(synced.stderr).toContain('Skipped review-check')
   expect(existsSync(copy)).toBe(false)
 })
 
@@ -294,10 +292,9 @@ test.skipIf(root)(
     withoutAccess(locked, () => {
       for (const args of [['sync', '--dry-run'], ['sync']]) {
         const result = run(...args, ...scope)
-        expect(result.stderr).toBe('')
         expect(result.code).toBe(0)
 
-        expect(result.stdout).toContain(
+        expect(result.stderr).toContain(
           'Skipped legacy skill paths outside this home.',
         )
       }

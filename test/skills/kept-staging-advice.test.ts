@@ -65,14 +65,13 @@ test('sync gives delete advice for a file at the staging path of a dropped journ
   writeFileSync(staging, 'A file now.\n')
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
   )
 
-  expect(sync.stdout).not.toContain('previous')
+  expect(sync.stderr).not.toContain('previous')
   expect(existsSync(staging)).toBe(true)
   expect(run(cwd, 'sync').code).toBe(0)
 })
@@ -86,12 +85,11 @@ test('sync names no folder that a link at the staging path leads to', () => {
   symlinkSync(mine, staging, 'dir')
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
-  expect(sync.stdout).not.toContain('previous')
-  expect(sync.stdout).not.toContain(shownPath(mine))
+  expect(sync.stderr).not.toContain('previous')
+  expect(sync.stderr).not.toContain(shownPath(mine))
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     `To delete the link, run:\n  ${linkDeleteCommand(staging)}`,
   )
 
@@ -127,16 +125,15 @@ test('sync gives no restore advice for a staging path that leads through a linke
   symlinkSync(mine, base, 'dir')
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
-  expect(sync.stdout).toContain('Left the folder')
-  expect(sync.stdout).not.toContain('previous')
-  expect(sync.stdout).not.toContain('mv ')
-  expect(sync.stdout).not.toContain('Directory]::Move')
-  expect(sync.stdout).not.toContain('rm -r')
-  expect(sync.stdout).not.toContain('Remove-Item')
+  expect(sync.stderr).toContain('Left the folder')
+  expect(sync.stderr).not.toContain('previous')
+  expect(sync.stderr).not.toContain('mv ')
+  expect(sync.stderr).not.toContain('Directory]::Move')
+  expect(sync.stderr).not.toContain('rm -r')
+  expect(sync.stderr).not.toContain('Remove-Item')
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     'Its path leads through a link, so Atlas gives no command that deletes it.',
   )
 
@@ -169,11 +166,10 @@ test('sync keeps an empty folder that a linked host folder leads to at the stagi
   symlinkSync(mine, base, 'dir')
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
-  expect(sync.stdout).not.toContain('Removed its empty staging folder.')
+  expect(sync.stderr).not.toContain('Removed its empty staging folder.')
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     'Its path leads through a link, so Atlas gives no command that deletes it.',
   )
 
@@ -207,12 +203,11 @@ test('sync gives no restore advice for a previous folder that the journal did no
   writeFileSync(join(staging, 'previous/notes.md'), 'My notes.\n')
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
-  expect(sync.stdout).toContain('Left the folder')
-  expect(sync.stdout).not.toContain('"previous"')
-  expect(sync.stdout).not.toContain('mv ')
-  expect(sync.stdout).not.toContain('Directory]::Move')
+  expect(sync.stderr).toContain('Left the folder')
+  expect(sync.stderr).not.toContain('"previous"')
+  expect(sync.stderr).not.toContain('mv ')
+  expect(sync.stderr).not.toContain('Directory]::Move')
 
   expect(readFileSync(join(staging, 'previous/notes.md'), 'utf8')).toBe(
     'My notes.\n',
@@ -255,10 +250,9 @@ test('sync gives no restore advice for an empty previous folder', () => {
   )
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
-  expect(sync.stdout).not.toContain('"previous"')
-  expect(sync.stdout).not.toContain('aside')
+  expect(sync.stderr).not.toContain('"previous"')
+  expect(sync.stderr).not.toContain('aside')
   expect(existsSync(previous)).toBe(true)
 })
 
@@ -269,15 +263,14 @@ test('sync says that a previous folder with part of the copy gets no move comman
   })
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     `Its "previous" folder may hold part of the skill copy that was at ${shownPath(copy)}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:`,
   )
 
-  expect(sync.stdout).not.toContain('mv ')
-  expect(sync.stdout).not.toContain('Directory]::Move')
+  expect(sync.stderr).not.toContain('mv ')
+  expect(sync.stderr).not.toContain('Directory]::Move')
 })
 
 test('sync gives the move command for a previous folder with the whole copy', () => {
@@ -286,10 +279,9 @@ test('sync gives the move command for a previous folder with the whole copy', ()
   )
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted removal.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${folderMoveCommand(previous, copy)}`,
   )
 })
@@ -358,10 +350,9 @@ test('sync drops an install journal without a staging identity behind a linked h
   symlinkSync(moved, base, 'dir')
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     'Discarded the record of an interrupted install',
   )
 
@@ -396,10 +387,9 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
 
     try {
       const sync = run(cwd, 'sync')
-      expect(sync.stderr).toBe('')
       expect(sync.code).toBe(0)
 
-      expect(sync.stdout).toContain(
+      expect(sync.stderr).toContain(
         'Atlas cannot read what it holds, so Atlas gives no command that deletes it.',
       )
 
@@ -464,6 +454,6 @@ test('doctor and sync agree on a staging folder that another host folder also re
 
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.code).toBe(0)
-  expect(sync.stdout).toContain(linked)
+  expect(sync.stderr).toContain(linked)
   expect(readFileSync(join(theirs, 'notes.md'), 'utf8')).toBe('My notes.\n')
 })

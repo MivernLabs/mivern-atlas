@@ -29,6 +29,7 @@ const handlers = {
 export function runCommand(
   invocation: Invocation,
   project: ProjectContext,
+  started: number,
 ): void | Promise<void> {
-  return handlers[invocation.command.name](invocation, project)
+  return handlers[invocation.command.name](invocation, project, started)
 }

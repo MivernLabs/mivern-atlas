@@ -111,7 +111,7 @@ test('a legacy ledger records an identical new route as adoption and leaves it o
   selectProjectHosts(cwd, ['codex'])
   const switched = run(cwd, 'sync')
   expect(switched.code).toBe(0)
-  expect(switched.stdout).toContain('because it was adopted')
+  expect(switched.stderr).toContain('because it was adopted')
   expect(readFileSync(join(authored, 'SKILL.md'), 'utf8')).toBe(instructions)
 })
 
@@ -175,7 +175,7 @@ test.each([false, true])(
 
     expect(readdirSync(join(cwd, '.atlas/skill-transactions'))).toEqual([])
     selectProjectHosts(cwd, ['codex'])
-    expect(run(cwd, 'sync').stdout).toContain('because it was adopted')
+    expect(run(cwd, 'sync').stderr).toContain('because it was adopted')
     expect(readFileSync(join(authored, 'SKILL.md'), 'utf8')).toBe(updated)
   },
 )
@@ -225,7 +225,7 @@ test.each(['main', 'f06a97c', 'f06a97c-adopted'])(
     writeFileSync(join(source, 'SKILL.md'), upgraded)
     const updated = run(cwd, 'skill', 'add', './review-check')
     expect(updated.stderr).toBe('')
-    expect(updated.stdout.match(/^update:/gm)).toHaveLength(2)
+    expect(updated.stdout.match(/^\S+ update:/gm)).toHaveLength(2)
 
     for (const directory of bases) {
       expect(readFileSync(join(directory, 'SKILL.md'), 'utf8')).toBe(upgraded)
@@ -233,7 +233,7 @@ test.each(['main', 'f06a97c', 'f06a97c-adopted'])(
     }
 
     selectProjectHosts(cwd, ['codex'])
-    const switched = run(cwd, 'sync').stdout
+    const switched = run(cwd, 'sync').stderr
 
     expect(switched).toContain(
       `because it was adopted.\nTo delete it, run:\n  ${folderDeleteCommand(bases[1]!)}`,

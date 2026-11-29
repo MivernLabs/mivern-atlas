@@ -108,14 +108,13 @@ test('a dangling or looping host home outside an explicit home is ignored with a
     })
 
     const synced = run('sync', '--scope', 'user', '--home', link)
-    expect(synced.stderr).toBe('')
     expect(synced.code).toBe(0)
 
-    expect(synced.stdout).toContain(
+    expect(synced.stderr).toContain(
       `Ignored CODEX_HOME ${shownPath(configured)} because it cannot be resolved and is outside the selected home.`,
     )
 
-    expect(synced.stdout).toContain(
+    expect(synced.stderr).toContain(
       `Ignored COPILOT_HOME ${shownPath(configured)}`,
     )
 
@@ -229,11 +228,11 @@ test.skipIf(root)(
 
       for (const args of [['sync', '--dry-run'], ['sync'], ['doctor']]) {
         const result = run(...args, '--scope', 'user', '--home', home)
-        expect(result.stderr).toBe('')
         expect(result.code).toBe(0)
-        expect(result.stdout).not.toContain('COPILOT_HOME')
+        const output = args[0] === 'doctor' ? result.stdout : result.stderr
+        expect(output).not.toContain('COPILOT_HOME')
 
-        expect(result.stdout).toContain(
+        expect(output).toContain(
           `Ignored CODEX_HOME ${shownPath(join(locked, 'codex'))} because it cannot be resolved and is outside the selected home.`,
         )
       }
@@ -264,12 +263,12 @@ test('ignored host home warnings name only selected or detected hosts, with or w
   expect(messages).toContain('Ignored CODEX_HOME')
   expect(messages).not.toContain('COPILOT_HOME')
   const preview = run('sync', ...scope, '--dry-run')
-  expect(preview.stdout).toContain('Ignored CODEX_HOME')
-  expect(preview.stdout).not.toContain('COPILOT_HOME')
+  expect(preview.stderr).toContain('Ignored CODEX_HOME')
+  expect(preview.stderr).not.toContain('COPILOT_HOME')
 
   profile(home, ['codex'])
   const synced = run('sync', ...scope)
   expect(synced.code).toBe(0)
-  expect(synced.stdout).toContain('Ignored CODEX_HOME')
-  expect(synced.stdout).not.toContain('COPILOT_HOME')
+  expect(synced.stderr).toContain('Ignored CODEX_HOME')
+  expect(synced.stderr).not.toContain('COPILOT_HOME')
 })

@@ -131,11 +131,11 @@ test('skill remove --host removes only copies that no remaining host reads', () 
 
   expect(kept.code).toBe(0)
 
-  expect(kept.stdout).toContain(
+  expect(kept.stderr).toContain(
     `Kept skill copy at ${shownPath(join(shared, '.claude/skills/review-check'))} because OpenCode reads it until atlas sync moves the copy to ${shownPath(join(shared, '.agents/skills/review-check'))}.`,
   )
 
-  expect(kept.stdout).not.toContain('other selected hosts')
+  expect(kept.stderr).not.toContain('other selected hosts')
   expect(copies(shared)).toEqual(['.claude'])
   const moved = run(shared, 'sync')
   expect(moved.code).toBe(0)
@@ -260,15 +260,14 @@ test('sync keeps the copies of a removal interrupted after the first journal', (
   expect(readdirSync(join(cwd, '.atlas/skill-removals')).length).toBe(1)
   const preview = run(cwd, 'sync', '--dry-run')
 
-  expect(preview.stdout).toContain(
+  expect(preview.stderr).toContain(
     'from an interrupted removal because other selected hosts read it.',
   )
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     'from an interrupted removal because other selected hosts read it.',
   )
 
@@ -302,13 +301,11 @@ test('an interrupted removal keeps a copy that gained a hard link before it move
     `${verb} skill copy at ${shownPath(folder)} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`
 
   const preview = run(cwd, 'sync', '--dry-run')
-  expect(preview.stderr).toBe('')
-  expect(preview.stdout).toContain(message('Would keep'))
+  expect(preview.stderr).toContain(message('Would keep'))
 
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
-  expect(sync.stdout).toContain(message('Kept'))
+  expect(sync.stderr).toContain(message('Kept'))
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
   expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
   expect(run(cwd, 'sync').code).toBe(0)
@@ -339,10 +336,9 @@ test('an interrupted removal keeps a copy the user changed before it moved', () 
   const changed = join(folder, 'SKILL.md')
   writeFileSync(changed, instructions + '\nChanged after the journal.\n')
   const sync = run(cwd, 'sync')
-  expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
 
-  expect(sync.stdout).toContain(
+  expect(sync.stderr).toContain(
     `Kept skill copy at ${shownPath(folder)} from an interrupted removal because it changed after the removal was interrupted.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
   )
 

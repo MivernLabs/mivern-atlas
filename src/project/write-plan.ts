@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { mark } from '../output/index.ts'
+import { allHosts } from '../hosts/index.ts'
 import {
   type Manifest,
   type PackGroups,
@@ -23,7 +24,8 @@ import {
   type Lockfile,
 } from '../lock/index.ts'
 import { renderGuidance } from '../guidance/index.ts'
-import { type ProjectContext, destination } from './context.ts'
+import { type FileResult } from './report.ts'
+import { type ProjectContext, destination, label } from './context.ts'
 import { type ManifestLocation } from './manifest-file.ts'
 import { validateState } from './write-lock.ts'
 import { legacyGuidance } from './legacy-guidance.ts'
@@ -64,6 +66,7 @@ export function writePlan(
   options: {
     writeManifest?: boolean
     dryRun?: boolean
+    listFiles?: boolean
     scaffold?: Scaffold
     bridge?: Scaffold
     destinations?: DestinationPlan
@@ -93,6 +96,7 @@ export function writePlan(
   const hosts = targetHosts(context, manifest)
   const messages = unsupported(context, hosts)
   const writes: FileWrite[] = []
+  const files: FileResult[] = []
 
   if (bridge)
     destinations.add(bridge.path, hostDestination(context, bridge.path))
@@ -118,6 +122,7 @@ export function writePlan(
     messages,
     dryRun,
     legacy: legacy !== undefined,
+    files: options.listFiles ? files : undefined,
   })
 
   if (removeFolder !== undefined)
@@ -131,7 +136,14 @@ export function writePlan(
       messages,
     )
 
-  planCodexConfig(context, { hosts, destinations, writes, messages, dryRun })
+  planCodexConfig(context, {
+    hosts,
+    destinations,
+    writes,
+    messages,
+    dryRun,
+    files: options.listFiles ? files : undefined,
+  })
 
   const lockPath = destination(context, context.lockfile)
   const nextPins = lockSelections(resolved)
@@ -183,6 +195,11 @@ export function writePlan(
     (writeManifest || legacyPersonalPaths || upgraded) &&
     currentManifest !== serialized
 
+  if (options.listFiles) {
+    files.push({ path: location.label, changed: manifestChanged === true })
+    files.push({ path: label(context, context.lockfile), changed: lockChanged })
+  }
+
   if (legacy)
     messages.push([
       dryRun ? 'Would move guidance from ' : 'Guidance moved from ',
@@ -212,6 +229,17 @@ export function writePlan(
   }
 
   return {
+    counts: {
+      packs: packGroups.reduce(
+        (count, packs) => count + Object.keys(packs).length,
+        0,
+      ),
+      hosts:
+        context.scope === 'project'
+          ? allHosts.length
+          : hosts.filter(({ userInstruction }) => userInstruction).length,
+    },
+    files,
     changed:
       stateIgnore !== undefined ||
       writes.length > 0 ||

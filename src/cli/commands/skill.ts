@@ -1,5 +1,4 @@
-import { renderLines } from '../../output/index.ts'
-import { writeStdoutLine } from '../../terminal/index.ts'
+import { writeStatusLines } from '../status.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { isHostId } from '../../hosts/index.ts'
@@ -65,7 +64,7 @@ export async function runSkill({
       home: values.home,
     })
 
-    writeStdoutLine(renderLines(lines))
+    writeStatusLines(lines)
 
     return
   }
@@ -80,5 +79,5 @@ export async function runSkill({
     home: values.home,
   })
 
-  writeStdoutLine(renderLines(lines))
+  writeStatusLines(lines)
 }

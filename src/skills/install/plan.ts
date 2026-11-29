@@ -254,7 +254,8 @@ export function planInstall(options: {
   const summary = items.flatMap<OutputLine>(
     ({ requested, destination, action, editedMarker }) => [
       toned('success', [
-        `${action}: `,
+        mark('verb', action),
+        ': ',
         ...(requested === destination
           ? []
           : [mark('path', portablePath(requested)), ' -> ']),

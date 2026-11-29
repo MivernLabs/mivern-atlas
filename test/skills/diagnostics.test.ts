@@ -9,6 +9,7 @@ import {
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import {
+  diagnosticRow,
   homesSupport,
   skillsSupport,
   withoutAccess,
@@ -39,7 +40,7 @@ test('default project installs use the covering set and report deliberate duplic
     explicit.stdout
       .trim()
       .split('\n')
-      .every((line) => line.startsWith('current:')),
+      .every((line) => line.includes(' current:')),
   ).toBe(true)
 
   const doctor = run(cwd, 'doctor')
@@ -52,7 +53,13 @@ test('default project installs use the covering set and report deliberate duplic
         line.includes('duplicate copies of skill "review-check"'),
       ),
   ).toEqual([
-    'INFO .agents/skills/review-check/SKILL.md: Cursor, Copilot, Goose, Muse Code can read duplicate copies of skill "review-check" from .agents/skills/review-check/SKILL.md, .claude/skills/review-check/SKILL.md.',
+    expect.stringMatching(
+      diagnosticRow(
+        'info',
+        '.agents/skills/review-check/SKILL.md',
+        'Cursor, Copilot, Goose, Muse Code can read duplicate copies of skill "review-check" from .agents/skills/review-check/SKILL.md, .claude/skills/review-check/SKILL.md.',
+      ),
+    ),
   ])
 })
 
@@ -132,8 +139,8 @@ homeTest(
     expect(run(cwd, 'sync', ...args).code).toBe(0)
     const sync = run(cwd, 'sync', ...args)
     expect(sync.code).toBe(0)
-    expect(sync.stdout).toContain('Cursor: unsupported, skipped.')
-    expect(sync.stdout).toContain('Muse Code: unsupported, skipped.')
+    expect(sync.stderr).toContain('Cursor: unsupported, skipped.')
+    expect(sync.stderr).toContain('Muse Code: unsupported, skipped.')
 
     const warnings = () => {
       const result = run(cwd, 'doctor', ...args, '--json')
@@ -227,7 +234,7 @@ test.each(['SKILL.md', 'reference.md'])(
       ok: false,
       level: 'fail',
       file: '.agents/skills/review-check/SKILL.md',
-      message: sync.stderr.replace(/^atlas [^:]+: /, '').trim(),
+      message: sync.stderr.replace(/^\S+ atlas [^:]+: /, '').trim(),
     })
   },
 )

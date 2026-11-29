@@ -25,7 +25,7 @@ test('a source added from the real home path is stored relative to the linked ho
   const run = runner(work)
   const scope = ['--scope', 'user', '--home', link]
   const added = run('source', 'add', 'personal', './personal/packs', ...scope)
-  expect(added.stderr).toBe('')
+  expect(added.stderr).toContain('resolves outside ~/.atlas')
   expect(added.code).toBe(0)
 
   expect(json(join(real, '.atlas/atlas.json')).sources).toEqual({

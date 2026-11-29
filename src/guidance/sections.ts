@@ -87,12 +87,32 @@ function readSection(
   if (body !== opening[1] && body !== options.rendered) {
     const command = `atlas sync${scope === 'user' ? ' --scope user' : ''}`
 
-    throw new Error(
-      `The Atlas section in ${portablePath(file)} was edited. Move those edits into ${rulesLabel(scope, options.folder)}/*.md, then run ${command}. Sync replaces the section once the rules render the same text. To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ${command}.`,
+    throw new GuidanceEditError(
+      portablePath(file),
+      `${rulesLabel(scope, options.folder)}/*.md`,
+      command,
     )
   }
 
   return { start, finish }
+}
+
+export class GuidanceEditError extends Error {
+  readonly problem: string
+
+  constructor(
+    file: string,
+    readonly rulePattern: string,
+    readonly command: string,
+  ) {
+    const problem = `The Atlas section in ${file} was edited.`
+
+    super(
+      `${problem} Move those edits into ${rulePattern}, then run ${command}. Sync replaces the section once the rules render the same text. To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ${command}.`,
+    )
+
+    this.problem = problem
+  }
 }
 
 export type GuidanceTarget = {

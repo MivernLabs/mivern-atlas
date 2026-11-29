@@ -10,4 +10,6 @@ mkdir -p ./atlas-test-home/.codex
 atlas init --scope user --home ./atlas-test-home
 ```
 
+The first initialization that creates `atlas.json` prints the Atlas banner on stderr on a Unicode-capable terminal. The letters use the default foreground color. Atlas colors the trailing square when color is on.
+
 Atlas exits with 0 after it writes or confirms the setup, 1 if initialization fails and 2 for rejected command syntax or flags.

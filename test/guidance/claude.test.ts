@@ -8,7 +8,11 @@ import {
   existsSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, guidanceSupport } from '../support/index.ts'
+import {
+  diagnosticRow,
+  homesSupport,
+  guidanceSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 const { fixture, runner } = guidanceSupport
@@ -26,13 +30,13 @@ test('doctor requires an active Claude import and accepts a bridge in .claude', 
     '@AGENTS.md.bak\n',
   ]) {
     writeFileSync(bridge, text)
-    expect(run('doctor').stdout).toContain('FAIL CLAUDE.md:')
+    expect(run('doctor').stdout).toMatch(diagnosticRow('fail', 'CLAUDE.md'))
   }
 
   writeFileSync(bridge, '# Claude rules\n\nUse `examples`.\n\n@AGENTS.md\n')
   expect(run('doctor').code).toBe(0)
   rmSync(bridge)
-  expect(run('doctor').stdout).toContain('FAIL CLAUDE.md:')
+  expect(run('doctor').stdout).toMatch(diagnosticRow('fail', 'CLAUDE.md'))
   mkdirSync(join(cwd, '.claude'))
   writeFileSync(join(cwd, '.claude', 'CLAUDE.md'), '@../AGENTS.md\n')
   expect(run('doctor').code).toBe(0)

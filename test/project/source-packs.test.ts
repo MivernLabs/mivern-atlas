@@ -8,7 +8,9 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
+import { terminalSymbols } from '../../src/terminal/index.ts'
 import { cliSupport } from '../support/index.ts'
+import { commandStderr } from '../support/command-stderr.ts'
 
 const { removeFixtures, fixture, run, cli } = cliSupport
 
@@ -99,7 +101,11 @@ test('resolves symlinked local pack directories and version files while checking
   const next = join(cwd, 'next.md')
   writeFileSync(next, '# Second\n')
   symlinkSync(next, join(content, '2.0.0.md'), 'file')
-  expect(run(cwd, 'update').stdout).toContain('1.0.0 → 2.0.0')
+
+  expect(run(cwd, 'update').stdout).toContain(
+    `1.0.0 ${terminalSymbols().next} 2.0.0`,
+  )
+
   expect(run(cwd, 'sync').code).toBe(0)
   writeFileSync(next, '# Edited\n')
   expect(run(cwd, 'sync').stderr).toContain('team/review@2.0.0 changed')
@@ -227,7 +233,7 @@ test.each(['root', 'frontend'])(
       ...(scoped ? ['--path', 'frontend'] : []),
     )
 
-    expect(added.stderr.toString()).toBe('')
+    expect(commandStderr(added.stderr.toString(), ['add'])).toBe('')
     expect(added.exitCode).toBe(0)
     const target = join(cwd, scoped ? 'frontend/AGENTS.md' : 'AGENTS.md')
 
@@ -305,6 +311,6 @@ test('remove retires pack pins and cache only after the last root or scope selec
   expect(state(lock).scopes.web.packs).toEqual({})
   expect(readFileSync(scoped, 'utf8')).not.toContain('Example to remove')
   expect(existsSync(cache)).toBe(false)
-  expect(atlas('doctor')).not.toContain('FAIL')
+  expect(atlas('doctor')).not.toContain(terminalSymbols().fail)
   expect(run(cwd, 'remove', 'team/example').stderr).toContain('is not selected')
 })

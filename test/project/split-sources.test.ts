@@ -21,7 +21,7 @@ test('source add on a split source that skills use moves only its guidance', () 
   expect(run('sync', ...scope).code).toBe(0)
   expect(run('update', ...scope).code).toBe(0)
   const added = run('source', 'add', 'personal', './other', ...scope)
-  expect(added.stderr).toBe('')
+  expect(added.stderr).toContain('resolves outside ~/.atlas')
   expect(added.code).toBe(0)
 
   expect(added.stdout).toContain(
@@ -62,7 +62,7 @@ test('source add replaces a split source that no skill uses with one folder', ()
   for (const file of ['atlas.skills.json', 'atlas.skills.lock.json'])
     writeFileSync(join(state, file), '{\n  "schema": 1,\n  "skills": {}\n}\n')
   const added = run('source', 'add', 'personal', './catalog', ...scope)
-  expect(added.stderr).toBe('')
+  expect(added.stderr).toContain('resolves outside ~/.atlas')
   expect(added.code).toBe(0)
 
   expect(added.stdout).toContain(
@@ -219,9 +219,8 @@ test("re-adding a descriptor from a split source's guidance folder warns in add 
   })
 
   const added = run('add', './catalog/notes/1.0.0.json', ...scope)
-  expect(added.stderr).toBe('')
 
-  expect(added.stdout).toContain(
+  expect(added.stderr).toContain(
     'Pack notes is now selected from both local-6a119262a070 and',
   )
 

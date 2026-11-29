@@ -7,6 +7,7 @@ import {
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
+import { commandStderr } from '../support/command-stderr.ts'
 
 const { test } = homesSupport
 const { fixture, localSkill, interruptRemoval, cli } = skillsSupport
@@ -29,7 +30,7 @@ function run(cwd: string, ...args: string[]) {
   return {
     code: result.exitCode,
     stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
+    stderr: commandStderr(result.stderr.toString(), args),
   }
 }
 
@@ -85,9 +86,8 @@ test.skipIf(!git)(
     writeFileSync(nested, 'A file now.\n')
 
     const sync = run(cwd, 'sync')
-    expect(sync.stderr).toBe('')
     expect(sync.code).toBe(0)
-    expect(sync.stdout).toContain(kept(copy))
+    expect(sync.stderr).toContain(kept(copy))
     expect(run(cwd, 'sync').code).toBe(0)
     expect(run(cwd, 'doctor').stderr).toBe('')
   },
@@ -101,9 +101,8 @@ test.skipIf(!git || process.platform === 'win32' || process.getuid?.() === 0)(
 
     try {
       const sync = run(cwd, 'sync')
-      expect(sync.stderr).toBe('')
       expect(sync.code).toBe(0)
-      expect(sync.stdout).toContain(kept(copy))
+      expect(sync.stderr).toContain(kept(copy))
       expect(run(cwd, 'sync').code).toBe(0)
     } finally {
       chmodSync(nested, 0o700)

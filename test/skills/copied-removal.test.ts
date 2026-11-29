@@ -16,15 +16,9 @@ import {
 // copied folder unless it is empty. The next command then runs normally.
 const { test, directory } = homesSupport
 
-const { fixture, homeFixture, localSkill, run, interrupt } = skillsSupport
+const { fixture, homeFixture, localSkill, interrupt } = skillsSupport
 
-function success(cwd: string, ...args: string[]) {
-  const result = run(cwd, ...args)
-  expect(result.stderr).toBe('')
-  expect(result.code).toBe(0)
-
-  return result.stdout
-}
+const { expectNoOutput, success, successWithWarnings } = skillsSupport
 
 function stagingFolders(home: string) {
   const base = join(home, '.agents/skills')
@@ -80,21 +74,21 @@ test.each([
     const moved = hook === 'afterRemove'
 
     const doctor = success(copiedCwd, 'doctor', ...scope(copied))
-    expect(doctor).not.toContain('Run atlas sync to recover it')
+    expectNoOutput(doctor, 'Run atlas sync to recover it')
 
-    expect(doctor).toContain(
+    expect(doctor.stdout).toContain(
       'Skill staging directory belongs to a recorded removal that this machine did not start, as in a copied project or profile.',
     )
 
-    expect(doctor).toContain(
+    expect(doctor.stdout).toContain(
       moved
         ? `atlas sync drops the record and leaves this folder.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`
         : 'atlas sync drops the record and removes this empty folder.',
     )
 
-    const sync = success(copiedCwd, 'sync', ...scope(copied))
+    const sync = successWithWarnings(copiedCwd, 'sync', ...scope(copied))
 
-    expect(sync).toContain(
+    expect(moved ? sync.stderr : sync.stdout).toContain(
       `Discarded the record of an interrupted removal of skill copy at ${shownPath(join(copied, '.agents/skills/review-check'))} because its staging folder is not the one this machine created, as in a copied project or profile.`,
     )
 
@@ -106,7 +100,7 @@ test.each([
       const copy = join(copied, '.agents/skills/review-check')
       const remove = folderDeleteCommand(staging)
 
-      expect(sync).toContain(
+      expect(sync.stderr).toContain(
         `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder may hold part of the skill copy that was at ${shownPath(copy)}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:\n  ${remove}`,
       )
 
@@ -114,19 +108,20 @@ test.each([
       paste(remove, copiedCwd)
       expect(existsSync(staging)).toBe(false)
     } else {
-      expect(sync).toContain('Removed its empty staging folder.')
+      expect(sync.stdout).toContain('Removed its empty staging folder.')
       expect(existsSync(staging)).toBe(false)
     }
 
     expect(readdirSync(join(copied, '.atlas/skill-removals'))).toEqual([])
     success(copiedCwd, 'sync', ...scope(copied))
 
-    expect(success(copiedCwd, 'doctor', ...scope(copied))).not.toContain(
+    expectNoOutput(
+      success(copiedCwd, 'doctor', ...scope(copied)),
       'Recorded skill',
     )
 
     // The original keeps its journal and recovers on its own.
-    expect(success(cwd, 'sync', ...scope(home))).toContain(
+    expect(success(cwd, 'sync', ...scope(home)).stdout).toContain(
       'Finished interrupted removal',
     )
   },
@@ -176,33 +171,33 @@ test.each([
     if (empty) rmSync(join(staging, 'staged'), { recursive: true })
 
     const doctor = success(copiedCwd, 'doctor', ...scope(copied))
-    expect(doctor).not.toContain('Run atlas sync to recover it')
+    expectNoOutput(doctor, 'Run atlas sync to recover it')
 
-    expect(doctor).toContain(
+    expect(doctor.stdout).toContain(
       'Recorded skill install names a staging folder that this machine did not create, as in a copied project or profile. atlas sync drops the record and leaves the skill copy as it is.',
     )
 
-    expect(doctor).toContain(
+    expect(doctor.stdout).toContain(
       'Skill staging directory belongs to a recorded install that this machine did not start, as in a copied project or profile.',
     )
 
-    expect(doctor).toContain(
+    expect(doctor.stdout).toContain(
       empty
         ? 'atlas sync drops the record and removes this empty folder.'
         : `atlas sync drops the record and leaves this folder.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
     )
 
-    const sync = success(copiedCwd, 'sync', ...scope(copied))
+    const sync = successWithWarnings(copiedCwd, 'sync', ...scope(copied))
 
-    expect(sync).toContain(
+    expect(empty ? sync.stdout : sync.stderr).toContain(
       `Discarded the record of an interrupted install at ${shownPath(join(copied, '.agents/skills/review-check'))} because its staging folder is not the one this machine created, as in a copied project or profile.`,
     )
 
     if (empty) {
-      expect(sync).toContain('Removed its empty staging folder.')
+      expect(sync.stdout).toContain('Removed its empty staging folder.')
       expect(existsSync(staging)).toBe(false)
     } else {
-      expect(sync).toContain(
+      expect(sync.stderr).toContain(
         `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
       )
 
@@ -212,14 +207,13 @@ test.each([
     expect(readdirSync(join(copied, '.atlas/skill-transactions'))).toEqual([])
     success(copiedCwd, 'sync', ...scope(copied))
 
-    expect(success(copiedCwd, 'doctor', ...scope(copied))).not.toContain(
+    expectNoOutput(
+      success(copiedCwd, 'doctor', ...scope(copied)),
       'Recorded skill',
     )
 
     // The original keeps its journal and recovers on its own.
-    expect(success(cwd, 'sync', ...scope(home))).not.toContain(
-      'this machine created',
-    )
+    expectNoOutput(success(cwd, 'sync', ...scope(home)), 'this machine created')
 
     expect(stagingFolders(home)).toEqual([])
   },

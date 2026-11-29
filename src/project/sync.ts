@@ -14,13 +14,18 @@ import { readLock } from './lockfile.ts'
 import { unsupported, targetHosts } from './host-targets.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { resolveSelections } from './selection.ts'
+import {
+  fileResultLines,
+  type ProjectCounts,
+  type ProjectReport,
+} from './report.ts'
 import { writePlan } from './write-plan.ts'
 
 export function syncProject(
   context: ProjectContext,
   offline = false,
   dryRun = false,
-): Promise<OutputLine[]> {
+): Promise<ProjectReport> {
   return reconcileProject(context, { offline, dryRun })
 }
 
@@ -31,18 +36,25 @@ export async function reconcileProject(
     dryRun?: boolean
     remove?: { name: string; folder?: string }
   },
-): Promise<OutputLine[]> {
+): Promise<ProjectReport> {
   const { offline, dryRun, remove } = options
   validateState(context)
 
-  const noProfile = (): OutputLine[] => [
-    [
-      'No personal guidance profile. Run ',
-      mark('command', 'atlas init --scope user'),
-      '.',
-    ],
-    ...unsupported(context, targetHosts(context, { schema: 1, packs: {} })),
-  ]
+  const noProfile = (): ProjectReport => {
+    const hosts = targetHosts(context, { schema: 1, packs: {} })
+
+    return {
+      counts: { packs: 0, hosts: 0 },
+      lines: [
+        toned('info', [
+          'No personal guidance profile. Run ',
+          mark('command', 'atlas init --scope user'),
+          '.',
+        ]),
+        ...unsupported(context, hosts),
+      ],
+    }
+  }
 
   if (context.scope === 'user' && !hasDirectory(context) && !remove)
     return noProfile()
@@ -57,11 +69,14 @@ export async function reconcileProject(
   const operation = async () => {
     const destinations = new DestinationPlan(context.root)
     const location = manifestLocation(context)
-    let guidance: OutputLine[]
+    let guidance: readonly OutputLine[]
+    let counts: ProjectCounts
     let applyGuidance: (() => void) | undefined
 
     if (context.scope === 'user' && !stat(location.path) && !remove) {
-      guidance = noProfile()
+      const report = noProfile()
+      counts = report.counts
+      guidance = report.lines
       applyGuidance = planStateIgnore(context.root, true)
     } else {
       // Sync writes atlas.json only to remove a pack or to store absolute personal paths as routes.
@@ -99,15 +114,19 @@ export async function reconcileProject(
         if (locked && Object.hasOwn(locked, name)) retiredPack = locked[name]
 
         status = toned('success', [
-          'Removed ',
+          mark('verb', 'Removed'),
+          ' ',
           mark('pack', name),
           ...(folder === undefined ? [] : [' from ', mark('path', folder)]),
           ' and synced guidance.',
         ])
       } else {
         status = dryRun
-          ? 'Would sync guidance from pinned packs.'
-          : toned('success', 'Synced guidance from pinned packs.')
+          ? toned('info', 'Would sync guidance from pinned packs.')
+          : toned('success', [
+              mark('verb', 'Synced'),
+              ' guidance from pinned packs.',
+            ])
       }
 
       const resolved = await resolveSelections(context, manifest, lock, {
@@ -116,24 +135,27 @@ export async function reconcileProject(
 
       const plan = writePlan(context, location, manifest, resolved, {
         dryRun,
+        listFiles: remove === undefined && !dryRun,
         destinations,
         writeManifest: remove !== undefined,
         retiredPack,
       })
 
-      if (!plan.changed) status = 'Guidance is up to date.'
+      if (!plan.changed) status = toned('info', 'Guidance is up to date.')
 
       applyGuidance = () => plan.apply(context.beforeGuidanceRename)
-      guidance = [status, ...plan.messages]
+      counts = plan.counts
+      guidance = [status, ...fileResultLines(plan.files), ...plan.messages]
     }
 
     const preparedSkills = skills.validate(destinations)
 
-    if (dryRun) return [...guidance, ...skills.preview(preparedSkills)]
+    if (dryRun)
+      return { counts, lines: [...guidance, ...skills.preview(preparedSkills)] }
 
     applyGuidance?.()
 
-    return [...guidance, ...skills.apply(preparedSkills)]
+    return { counts, lines: [...guidance, ...skills.apply(preparedSkills)] }
   }
 
   return dryRun

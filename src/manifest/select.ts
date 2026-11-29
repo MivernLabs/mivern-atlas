@@ -62,7 +62,12 @@ function readResource(directory: string, path: string) {
   return readFileSync(file, 'utf8')
 }
 
-export type Selection = { pack: Pack; pin: Pin; lock: LockedPack }
+export type Selection = {
+  pack: Pack
+  pin: Pin
+  lock: LockedPack
+  skillPaths?: readonly string[]
+}
 
 type ResolveOptions = {
   version?: string
@@ -116,6 +121,7 @@ export async function selectPack(
 
   let version: string | undefined = requested
   let markdown: string
+  let skillPaths: string[] | undefined
   let location: string
   let commit: string | undefined
 
@@ -163,6 +169,10 @@ export async function selectPack(
         packName,
         version,
       )
+
+      skillPaths = descriptor.resources
+        .filter(({ kind }) => kind === 'skill')
+        .map(({ path }) => path)
 
       const base = realpathSync(directory)
 
@@ -227,6 +237,10 @@ export async function selectPack(
         version,
       )
 
+      skillPaths = descriptor.resources
+        .filter(({ kind }) => kind === 'skill')
+        .map(({ path }) => path)
+
       const resources = new Map<string, string>()
 
       for (const entry of descriptor.resources) {
@@ -259,6 +273,7 @@ export async function selectPack(
 
   return {
     pack: { name, version, markdown },
+    ...(skillPaths?.length ? { skillPaths } : {}),
     pin: { version, sha256 },
     lock: {
       version,

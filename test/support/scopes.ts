@@ -8,6 +8,7 @@ import {
 } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
+import { commandStderr } from './command-stderr.ts'
 
 export const cli = join(import.meta.dir, '../../src/main.ts')
 
@@ -41,7 +42,7 @@ export function run(cwd: string, ...args: string[]) {
   return {
     code: result.exitCode,
     stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
+    stderr: commandStderr(result.stderr.toString(), args),
   }
 }
 

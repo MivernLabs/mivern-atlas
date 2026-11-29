@@ -1,11 +1,14 @@
 import { parseArgs } from 'node:util'
 import { portablePath } from '../files/index.ts'
 import { type Scope } from '../hosts/index.ts'
-import { commands, printHelp, usageError, type Command } from './usage.ts'
+import { commands, commandUsage, type Command } from './command-table.ts'
+import { printHelp, usageError } from './usage.ts'
 
 const parseOptions = {
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean', short: 'v' },
+  'no-color': { type: 'boolean' },
+  color: { type: 'boolean' },
   json: { type: 'boolean' },
   offline: { type: 'boolean' },
   ref: { type: 'string' },
@@ -26,15 +29,31 @@ type ParsedArguments = ReturnType<
 >
 
 export function readArguments(): ParsedArguments | undefined {
+  const args = Bun.argv.slice(2)
+
+  for (const arg of args) {
+    if (arg === '--') break
+    if (arg === '--no-color') process.env.NO_COLOR = '1'
+    if (arg === '--color') process.env.FORCE_COLOR = '1'
+  }
+
   try {
     return parseArgs({
-      args: Bun.argv.slice(2),
+      args,
       options: parseOptions,
       allowPositionals: true,
     })
   } catch (error) {
     usageError(error instanceof Error ? error.message : String(error))
   }
+}
+
+// Whether Atlas runs with no command, so the color flags alone still count
+// as a bare run, as NO_COLOR=1 does.
+export function isBareInvocation(): boolean {
+  return Bun.argv
+    .slice(2)
+    .every((arg) => arg === '--color' || arg === '--no-color')
 }
 
 type Arguments = ParsedArguments
@@ -153,7 +172,7 @@ export function validateArguments(args: Arguments): Invocation | undefined {
       ? !validScopeArgs
       : positionals.length !== expectedArgs
   ) {
-    usageError(`Usage: atlas ${command.usage}.`, command)
+    usageError(`Usage: atlas ${commandUsage(command)}.`, command)
 
     return
   }

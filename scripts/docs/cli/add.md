@@ -8,4 +8,6 @@ Select a [bundled pack](https://docs.mivern.ai/atlas/packs), an `alias/name` fro
 atlas add react@1.0.0
 ```
 
+When a pack includes a skill, Atlas can print the command to install it. Duplicate source warnings go to stderr.
+
 Atlas exits with 0 on success, 1 if it cannot resolve or apply the selection and 2 for rejected command syntax or flags.

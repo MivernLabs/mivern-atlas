@@ -4,8 +4,6 @@ import {
   generatedAlias,
   packRequest,
   selectPack,
-  type Selection,
-  type Pin,
 } from '../manifest/index.ts'
 import { lineBreakReason, pathValue, shellWord } from '../files/index.ts'
 import { type ProjectContext, scopeFlags } from './context.ts'
@@ -16,13 +14,15 @@ import { validateProjectScope, scopeDirectory } from './scopes/index.ts'
 import { duplicateSource, sourceRoot } from './sources.ts'
 import { selectPinnedPack, resolveSelections } from './selection.ts'
 import { write } from './write-plan.ts'
+import { type ProjectReport } from './report.ts'
 import { reconcileProject } from './sync.ts'
+import { packSkillHints } from './pack-skill-hints.ts'
 
 export function addPack(
   context: ProjectContext,
   request: string,
   folder?: string,
-): Promise<OutputLine[]> {
+): Promise<ProjectReport> {
   if (folder !== undefined) validateProjectScope(context, folder)
 
   return withUpgradeLock(context, async () => {
@@ -162,16 +162,29 @@ export function addPack(
       folder,
     })
 
-    const { messages } = write(context, location, next, resolved, true)
+    const { messages, counts } = write(context, location, next, resolved, true)
 
     const status = toned('success', [
-      'Selected ',
+      mark('verb', 'Selected'),
+      ' ',
       mark('pack', `${name}@${selected.pack.version}`),
       ...(folder === undefined ? [] : [' for ', mark('path', folder)]),
       ' and synced guidance.',
     ])
 
-    return [status, ...(duplicate ? [duplicate] : []), ...messages]
+    return {
+      counts,
+      lines: [
+        status,
+        ...packSkillHints(context, {
+          selected,
+          sources: manifest.sources,
+          folder,
+        }),
+        ...(duplicate ? [duplicate] : []),
+        ...messages,
+      ],
+    }
   })
 }
 
@@ -179,7 +192,7 @@ export function removePack(
   context: ProjectContext,
   request: string,
   folder?: string,
-): Promise<OutputLine[]> {
+): Promise<ProjectReport> {
   if (folder !== undefined) validateProjectScope(context, folder)
 
   const { name, version } = packRequest(request)
@@ -188,99 +201,4 @@ export function removePack(
     throw new Error('Remove a pack by name without @version.')
 
   return reconcileProject(context, { remove: { name, folder } })
-}
-
-export function updatePacks(context: ProjectContext): Promise<OutputLine[]> {
-  return withUpgradeLock(context, async () => {
-    const location = manifestLocation(context)
-    const manifest = manifestForWrite(context, location)
-
-    const previous = await resolveSelections(
-      context,
-      manifest,
-      readLock(context),
-    )
-
-    const updates: OutputLine[] = []
-
-    const updatePacks = async (
-      packs: Record<string, Selection>,
-      folder?: string,
-    ) => {
-      const releases: [string, Selection][] = []
-
-      for (const [name, selected] of Object.entries(packs)) {
-        const next = await selectPack(
-          sourceRoot(context, manifest),
-          manifest.sources,
-          name,
-        )
-
-        if (selected.pack.version !== next.pack.version) {
-          updates.push([
-            ...(folder === undefined ? [] : [mark('path', folder), ': ']),
-            mark('pack', name),
-            `: ${selected.pack.version} → ${next.pack.version}`,
-          ])
-        }
-
-        releases.push([
-          name,
-          next.pack.version === selected.pack.version ? selected : next,
-        ])
-      }
-
-      return Object.fromEntries(releases)
-    }
-
-    const packPins = (packs: Record<string, Selection>): Record<string, Pin> =>
-      Object.fromEntries(
-        Object.entries(packs).map(([name, { pin }]) => [name, pin]),
-      )
-
-    const packs = await updatePacks(previous.packs)
-    const scoped = []
-
-    for (const [folder, group] of Object.entries(previous.scopes ?? {})) {
-      scoped.push([folder, await updatePacks(group.packs, folder)] as const)
-    }
-
-    const scopes =
-      manifest.scopes === undefined
-        ? undefined
-        : Object.fromEntries(
-            scoped.map(([folder, packs]) => [
-              folder,
-              { packs: packPins(packs) },
-            ]),
-          )
-
-    const resolved = {
-      packs,
-      scopes: Object.fromEntries(
-        scoped.map(([folder, packs]) => [folder, { packs }]),
-      ),
-    }
-
-    const next = {
-      ...manifest,
-      packs: packPins(packs),
-      ...(scopes === undefined ? {} : { scopes }),
-    }
-
-    const { messages } = write(
-      context,
-      location,
-      next,
-      resolved,
-      updates.length > 0,
-    )
-
-    const status =
-      updates.length > 0
-        ? [toned('success', 'Updated pack pins:'), ...updates]
-        : ['Selected packs are current in the configured sources.']
-
-    return [...status, ...messages]
-  })
 }

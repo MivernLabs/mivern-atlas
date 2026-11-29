@@ -1,4 +1,4 @@
-import { type OutputLine } from '../../output/index.ts'
+import { toned, type OutputLine } from '../../output/index.ts'
 import { DestinationPlan, stat } from '../../files/index.ts'
 import { detectHosts } from '../../hosts/index.ts'
 import {
@@ -51,7 +51,7 @@ export async function prepareSkillSync(
   )
 
   const migrationMessage = raw.foreignRoutes
-    ? 'Skipped legacy skill paths outside this home.'
+    ? toned('warning', 'Skipped legacy skill paths outside this home.')
     : ''
 
   const skipped: { message: OutputLine; routes: SkillRoute[] }[] = []

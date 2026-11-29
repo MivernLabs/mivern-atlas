@@ -105,10 +105,9 @@ test('the duplicate source warning names each scope that holds the old selection
   rmSync(join(project, 'atlas.lock.json'))
   mkdirSync(join(project, 'other'))
   const added = run('add', './catalog/notes/1.0.0.json', '--path', 'other')
-  expect(added.stderr).toBe('')
 
   // One command for each scope that still selects the old source.
-  expect(added.stdout).toContain(
+  expect(added.stderr).toContain(
     `Run atlas remove ${old}/notes and atlas remove ${old}/notes --path feature to keep only the new source.`,
   )
 })

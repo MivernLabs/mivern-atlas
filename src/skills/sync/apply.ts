@@ -32,7 +32,7 @@ export function applySkillSync(options: {
     sources: ReadonlySet<string>
   }
   hooks: { afterRemove?: (file: string) => void }
-  migrationMessage: string
+  migrationMessage: OutputLine
   skipped: { message: OutputLine }[]
 }): OutputLine[] {
   const {

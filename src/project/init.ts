@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import { toned, type OutputLine } from '../output/index.ts'
+import { mark, toned, type OutputLine } from '../output/index.ts'
 import { stat, createFile } from '../files/index.ts'
 import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
 import { personalRules, projectRules } from '../guidance/index.ts'
 import { errorMessage } from '../errors/index.ts'
+import { type ProjectReport } from './report.ts'
 import { type ProjectContext, destination } from './context.ts'
 import { manifestLocation, manifestForWrite } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
@@ -14,13 +15,16 @@ import { claudeFiles, hostDestination } from './host-targets.ts'
 import { writePlan } from './write-plan.ts'
 import { checkProjectFiles } from './doctor/index.ts'
 
-const initialized: OutputLine = toned('success', 'Atlas is initialized.')
+const initialized: OutputLine = toned('success', [
+  mark('verb', 'Initialized'),
+  ' Atlas.',
+])
 
 export type Scaffold = { name: string; path: string; value: string }
 
 export async function initProject(
   context: ProjectContext,
-): Promise<OutputLine[]> {
+): Promise<ProjectReport & { createdManifest: boolean }> {
   const prepare = async () => {
     const location = manifestLocation(context)
     const hasManifest = stat(location.path) !== undefined
@@ -92,7 +96,11 @@ export async function initProject(
     if (!scaffold && !bridge) {
       plan.apply(context.beforeGuidanceRename)
 
-      return [initialized, ...plan.messages]
+      return {
+        counts: plan.counts,
+        createdManifest: options.writeManifest,
+        lines: [initialized, ...plan.messages],
+      }
     }
 
     const firstWrite = plan.writes[0]
@@ -132,7 +140,11 @@ export async function initProject(
 
       replanned.apply()
 
-      return [initialized, ...replanned.messages]
+      return {
+        counts: replanned.counts,
+        createdManifest: options.writeManifest,
+        lines: [initialized, ...replanned.messages],
+      }
     } catch (error) {
       throw new Error(
         `Could not finish initialization. Rerun atlas init. ${errorMessage(error)}`,

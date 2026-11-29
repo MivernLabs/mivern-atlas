@@ -6,6 +6,7 @@ import { legacyGuidance } from '../legacy-guidance.ts'
 import { errorMessage } from '../../errors/index.ts'
 import {
   type GuidanceTarget,
+  GuidanceEditError,
   hasLegacyLink,
   planGuidance,
   hasClaudeImport,
@@ -62,14 +63,19 @@ export function checkTarget(
 
       diagnostics.push(
         drift
-          ? diagnostic('fail', target.file, [
-              'Generated guidance is missing or stale. Run ',
-              mark(
-                'command',
-                `atlas sync${context.scope === 'user' ? ' --scope user' : ''}`,
-              ),
-              '.',
-            ])
+          ? diagnostic(
+              'fail',
+              target.file,
+              'Generated guidance is missing or stale.',
+              [
+                'Run ',
+                mark(
+                  'command',
+                  `atlas sync${context.scope === 'user' ? ' --scope user' : ''}`,
+                ),
+                '.',
+              ],
+            )
           : diagnostic(
               'ok',
               target.file,
@@ -78,7 +84,19 @@ export function checkTarget(
       )
     }
   } catch (error) {
-    diagnostics.push(diagnostic('fail', target.file, errorMessage(error)))
+    diagnostics.push(
+      error instanceof GuidanceEditError
+        ? diagnostic('fail', target.file, error.problem, [
+            'Move those edits into ',
+            mark('path', error.rulePattern),
+            ', then run ',
+            mark('command', error.command),
+            '. Sync replaces the section once the rules render the same text. To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ',
+            mark('command', error.command),
+            '.',
+          ])
+        : diagnostic('fail', target.file, errorMessage(error)),
+    )
   }
 
   return diagnostics

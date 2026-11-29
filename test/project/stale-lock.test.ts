@@ -9,7 +9,13 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { expectKilled, homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  diagnosticRow,
+  expectKilled,
+  homesSupport,
+  skillsSupport,
+} from '../support/index.ts'
+import { terminalSymbols } from '../../src/terminal/index.ts'
 
 const { test } = homesSupport
 const { fixture, localSkill, run } = skillsSupport
@@ -152,11 +158,15 @@ test('doctor warns that the next command takes over a stale write lock', () => {
   expect(doctor.code).toBe(0)
 
   for (const lock of locks)
-    expect(doctor.stdout).toContain(
-      `WARN .atlas/${lock}: Atlas has a write lock of a process that no longer runs on this machine. The next Atlas command takes it over.`,
+    expect(doctor.stdout).toMatch(
+      diagnosticRow(
+        'warn',
+        `.atlas/${lock}`,
+        `Atlas has a write lock of a process that no longer runs on this machine. The next Atlas command takes it over.`,
+      ),
     )
 
-  expect(doctor.stdout).not.toContain('FAIL')
+  expect(doctor.stdout).not.toContain(terminalSymbols().fail)
 })
 
 // Doctor promises a takeover only when the next command takes the lock
@@ -202,7 +212,7 @@ test.each([
   expect(doctor.stdout).not.toContain('takes it over')
 
   for (const lock of locks)
-    expect(doctor.stdout).toContain(`FAIL .atlas/${lock}:`)
+    expect(doctor.stdout).toMatch(diagnosticRow('fail', `.atlas/${lock}`))
 
   const sync = run(cwd, 'sync')
   expect(sync.code).toBe(1)

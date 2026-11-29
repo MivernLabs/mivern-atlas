@@ -81,11 +81,12 @@ export async function doctorProject(
 
     if (context.scope === 'user' && !stat(context.manifest)) {
       diagnostics.push(
-        diagnostic('warn', label(context, context.manifest), [
-          'No personal guidance profile. Run ',
-          mark('command', 'atlas init --scope user'),
-          '.',
-        ]),
+        diagnostic(
+          'warn',
+          label(context, context.manifest),
+          'No personal guidance profile.',
+          ['Run ', mark('command', 'atlas init --scope user'), '.'],
+        ),
       )
 
       const detected = targetHosts(context, { schema: 1, packs: {} })
@@ -248,8 +249,8 @@ export async function doctorProject(
         diagnostics.push(
           lockMatches
             ? diagnostic('ok', lockFile, 'Lock matches the selected packs.')
-            : diagnostic('fail', lockFile, [
-                'Lock is missing or stale. Run ',
+            : diagnostic('fail', lockFile, 'Lock is missing or stale.', [
+                'Run ',
                 mark(
                   'command',
                   `atlas sync${context.scope === 'user' ? ' --scope user' : ''}`,

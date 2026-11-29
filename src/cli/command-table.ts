@@ -1,0 +1,212 @@
+type HelpRow = readonly [label: string, description: string]
+
+const scopeOption = [
+  '--scope <project|user>',
+  'Choose project (default) or user scope',
+] as const
+
+const homeOption = [
+  '--home <dir>',
+  'Override the home directory for user scope or host listing',
+] as const
+
+export const commonOptions: readonly HelpRow[] = [
+  ['--no-color', 'Turn off color (NO_COLOR=1 does the same)'],
+  ['--color', 'Force color (FORCE_COLOR=1 does the same)'],
+  ['-h, --help', 'Show help for Atlas or a command'],
+  ['-v, --version', 'Print the Atlas version'],
+]
+
+export const profileOptions = [scopeOption, homeOption]
+
+const scopePath = [
+  '--path <scope>',
+  'Select a per-path scope in the project',
+] as const
+
+const ref = [
+  '--ref <revision>',
+  'Resolve a GitHub commit, tag or branch to a commit',
+] as const
+
+const host = [
+  '--host <id|all>',
+  'Target one host or all hosts. Repeat to target more than one host',
+] as const
+
+const dryRun = ['--dry-run', 'Preview changes without applying them'] as const
+
+type CommandForm = {
+  readonly label: string
+  readonly description?: string
+  readonly options?: readonly HelpRow[]
+}
+
+type CommandDefinition = {
+  readonly name: string
+  readonly description: string
+  readonly forms: readonly CommandForm[]
+  readonly examples: readonly string[]
+  readonly notes?: readonly string[]
+}
+
+export const commands = [
+  {
+    name: 'init',
+    description: 'Set up project or personal guidance',
+    forms: [{ label: 'init' }],
+    examples: ['atlas init', 'atlas init --scope user'],
+  },
+  {
+    name: 'add',
+    description: 'Select a pack and sync guidance',
+    forms: [{ label: 'add <pack>', options: [scopePath] }],
+    notes: [
+      'Pass a bundled pack name, a sourced pack name or a local descriptor ending in .json. Add @version to a pack name to choose an exact version.',
+    ],
+    examples: [
+      'atlas add react@1.0.0',
+      'atlas add rails --path control-plane',
+      'atlas add team/review',
+      'atlas add ./packs/react/1.0.0.json',
+    ],
+  },
+  {
+    name: 'remove',
+    description: 'Remove a pack selection and sync guidance',
+    forms: [{ label: 'remove <pack>', options: [scopePath] }],
+    examples: ['atlas remove react', 'atlas remove rails --path control-plane'],
+  },
+  {
+    name: 'update',
+    description:
+      'Advance root and scoped pins to the latest available versions',
+    forms: [{ label: 'update' }],
+    examples: ['atlas update', 'atlas update --scope user'],
+  },
+  {
+    name: 'sync',
+    description: 'Restore guidance and skills from pins',
+    forms: [
+      {
+        label: 'sync',
+        options: [
+          ['--offline', 'Read GitHub resources from the verified local cache'],
+          dryRun,
+        ],
+      },
+    ],
+    examples: ['atlas sync', 'atlas sync --offline --dry-run'],
+  },
+  {
+    name: 'doctor',
+    description: 'Check pins, managed guidance, size budgets and skills',
+    forms: [
+      { label: 'doctor', options: [['--json', 'Print diagnostics as JSON']] },
+    ],
+    notes: [
+      'Doctor checks for leftover scoped guidance in AGENTS.md. In a Git work tree it checks tracked files and untracked files that Git does not ignore.',
+      'Outside Git it walks the project, including nested Atlas projects. It skips unreadable folders, links, .git, .atlas, .agents, .claude and node_modules.',
+    ],
+    examples: ['atlas doctor', 'atlas doctor --json'],
+  },
+  {
+    name: 'scope',
+    description: 'List or remove per-path scopes',
+    forms: [
+      {
+        label: 'scope list',
+        description: 'List per-path scopes in the project',
+      },
+      {
+        label: 'scope remove <path>',
+        description: 'Remove a per-path scope and its managed guidance',
+      },
+    ],
+    notes: [
+      'Scope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes. Removal preserves authored guidance and rule files.',
+    ],
+    examples: ['atlas scope list', 'atlas scope remove apps/web'],
+  },
+  {
+    name: 'source',
+    description: 'Register a local or GitHub catalog',
+    forms: [
+      {
+        label: 'source add <alias> <path-or-repo>',
+        options: [
+          ref,
+          [
+            '--path <dir>',
+            'Choose a catalog directory within the GitHub repository',
+          ],
+        ],
+      },
+    ],
+    examples: [
+      'atlas source add team ./catalog',
+      'atlas source add team https://github.com/acme/guidance --ref main --path packs',
+    ],
+  },
+  {
+    name: 'skill',
+    description: 'Install or remove a skill',
+    forms: [
+      {
+        label: 'skill add <source>',
+        description: 'Install a skill from a pack, local directory or GitHub',
+        options: [
+          host,
+          [
+            '--name <folder>',
+            'Select one skill from a pack by its folder name',
+          ],
+          ref,
+          [
+            '--path <dir>',
+            'Choose the folder containing SKILL.md in the GitHub repository',
+          ],
+          dryRun,
+        ],
+      },
+      {
+        label: 'skill remove <name>',
+        description: 'Remove a skill selection and eligible copies',
+        options: [host, dryRun],
+      },
+    ],
+    notes: [
+      'For a direct GitHub URL, pass both --ref and --path.',
+      'Project scope defaults to all hosts. User scope defaults to the hosts in the profile or to detected hosts. Run atlas hosts for supported IDs.',
+      'For removal, use the name from SKILL.md. With --host, Atlas removes only copies that no remaining host reads.',
+    ],
+    examples: [
+      'atlas skill add react@1.0.0 --host codex --host claude',
+      'atlas skill remove remote-data-ownership --dry-run',
+    ],
+  },
+  {
+    name: 'hosts',
+    description: 'List host detection, instruction paths and skill directories',
+    forms: [
+      { label: 'hosts', options: [['--json', 'Print host details as JSON']] },
+    ],
+    examples: ['atlas hosts', 'atlas hosts --json'],
+  },
+] as const satisfies readonly CommandDefinition[]
+
+export type Command = (typeof commands)[number]
+
+export function commandUsage(command: Command): string {
+  const forms: readonly CommandForm[] = command.forms
+  const profile = command.name === 'scope' ? [] : profileOptions
+
+  return forms
+    .map(({ label, options = [] }) =>
+      [
+        label,
+        ...[...profile, ...options].map(([option]) => `[${option}]`),
+      ].join(' '),
+    )
+    .join(' | atlas ')
+}

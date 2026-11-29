@@ -8,9 +8,13 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
+import {
+  diagnosticRow,
+  scopesSupport,
+  withoutAccess,
+} from '../../support/index.ts'
 import { createProject } from '../../../src/project/context.ts'
 import { findScopedSections } from '../../../src/project/scopes/index.ts'
-import { scopesSupport, withoutAccess } from '../../support/index.ts'
 
 const { removeFixtures, fixture, put, read, success, cli } = scopesSupport
 
@@ -76,8 +80,12 @@ test.skipIf(!git).each(modes)(
     expect(report.code).toBe(1)
 
     for (const folder of folders)
-      expect(report.stdout).toContain(
-        `FAIL ${folder}/AGENTS.md: Managed guidance remains for scope "${folder}"`,
+      expect(report.stdout).toMatch(
+        diagnosticRow(
+          'fail',
+          `${folder}/AGENTS.md`,
+          `Managed guidance remains for scope "${folder}"`,
+        ),
       )
 
     expect(report.stdout).not.toContain('nested/web')
@@ -104,11 +112,11 @@ test.skipIf(!git || process.getuid?.() === 0).each(modes)(
     expect(report.stdout).not.toContain('vendor')
     expect(report.stdout).toContain('Managed guidance remains for scope "web"')
 
-    expect(report.stdout).toContain(
-      'OK atlas.json: All pinned packs are available.',
+    expect(report.stdout).toMatch(
+      diagnosticRow('ok', 'atlas.json', 'All pinned packs are available.'),
     )
 
-    expect(report.stdout).toContain('OK AGENTS.md:')
+    expect(report.stdout).toMatch(diagnosticRow('ok', 'AGENTS.md'))
   },
 )
 
@@ -252,8 +260,12 @@ test.skipIf(!git || !caseInsensitiveDisk()).each([[''], ['2024']])(
       gitIn('ls-files', '-co', '--exclude-standard', '--', '*AGENTS.md'),
     ).toBe('AGENTS.md\nWeb/AGENTS.md')
 
-    expect(doctor(cwd, 'git').stdout).toContain(
-      'FAIL web/AGENTS.md: Managed guidance remains for scope "web"',
+    expect(doctor(cwd, 'git').stdout).toMatch(
+      diagnosticRow(
+        'fail',
+        'web/AGENTS.md',
+        'Managed guidance remains for scope "web"',
+      ),
     )
   },
 )

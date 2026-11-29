@@ -9,6 +9,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { directory, homeDirectory } from './homes.ts'
+import { commandStderr } from './command-stderr.ts'
 
 export const cli = fileURLToPath(new URL('../../src/main.ts', import.meta.url))
 
@@ -32,7 +33,7 @@ export function run(cwd: string, ...args: string[]) {
   return {
     code: result.exitCode,
     stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
+    stderr: commandStderr(result.stderr.toString(), args),
   }
 }
 
@@ -85,4 +86,34 @@ export function interruptRemoval(cwd: string, hook: string) {
     cwd,
     `removeSkill(process.cwd(), "review-check", { scope: "project" }, { ${hook}: () => process.exit(75) })`,
   )
+}
+
+export function successWithWarnings(
+  cwd: string,
+  ...args: string[]
+): ReturnType<typeof run> {
+  const result = run(cwd, ...args)
+
+  expect(result.code).toBe(0)
+
+  return result
+}
+
+export function success(
+  cwd: string,
+  ...args: string[]
+): ReturnType<typeof run> {
+  const result = successWithWarnings(cwd, ...args)
+
+  expect(result.stderr).toBe('')
+
+  return result
+}
+
+export function expectNoOutput(
+  result: ReturnType<typeof run>,
+  text: string,
+): void {
+  expect(result.stdout).not.toContain(text)
+  expect(result.stderr).not.toContain(text)
 }

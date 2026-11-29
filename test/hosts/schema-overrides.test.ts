@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { symlinkSync, mkdirSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
+import { terminalSymbols } from '../../src/terminal/index.ts'
 import { homesSupport, schemaSupport, shownPath } from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
@@ -29,7 +30,7 @@ test('a looping CODEX_HOME stops commands without --home and is skipped with one
   expect(explicit.code).toBe(0)
   mkdirSync(join(home, '.codex'))
 
-  expect(run('sync', '--scope', 'user', '--home', home).stdout).toContain(
+  expect(run('sync', '--scope', 'user', '--home', home).stderr).toContain(
     `Ignored CODEX_HOME ${shownPath(loop)}`,
   )
 })
@@ -72,7 +73,7 @@ test('a --home that is a broken link gets the usual message', () => {
 
   const doctor = run('doctor', '--scope', 'user', '--home', home)
   expect(doctor.code).toBe(1)
-  expect(doctor.stdout).toContain('FAIL')
+  expect(doctor.stdout).toContain(terminalSymbols().fail)
   expect(doctor.stdout).toContain('Repair the linked destination')
 })
 

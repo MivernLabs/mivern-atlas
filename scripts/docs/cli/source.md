@@ -9,4 +9,6 @@ Use `add` to register a local pack catalog or GitHub repository under an alias. 
 atlas source add team ./team-packs
 ```
 
+Atlas sends personal source portability warnings to stderr. It also warns when it registers a GitHub address without `https://` as a missing local path.
+
 Atlas exits with 0 on success, 1 for an existing alias, missing GitHub ref, invalid source or operation failure, and 2 for rejected command syntax or flags.

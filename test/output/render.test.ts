@@ -2,13 +2,19 @@ import { expect, test } from 'bun:test'
 import {
   mark,
   renderLines,
+  renderStatusLine,
   toned,
   type OutputLine,
 } from '../../src/output/index.ts'
-import { createStyle } from '../../src/terminal/index.ts'
+import { createStyle, terminalSymbols } from '../../src/terminal/index.ts'
 
 const lines: OutputLine[] = [
-  toned('success', ['Selected ', mark('pack', 'core@1.2.0'), '.']),
+  toned('success', [
+    mark('verb', 'Selected'),
+    ' ',
+    mark('pack', 'core@1.2.0'),
+    '.',
+  ]),
   '',
   [
     '  Run ',
@@ -18,7 +24,8 @@ const lines: OutputLine[] = [
     '.',
   ],
   toned('warning', [
-    'Kept ',
+    mark('verb', 'Kept'),
+    ' ',
     mark('skill', 'review-check'),
     ' at ',
     mark('path', 'old-copy'),
@@ -39,18 +46,22 @@ test('renders marked and plain lines with their original whitespace', () => {
 
 test('forced color styles content and tones without changing the plain output', () => {
   const style = createStyle({ isTTY: false }, { FORCE_COLOR: '1' })
-  const colored = renderLines(lines, style)
+  const colored = lines.map((line) => renderStatusLine(line, style)).join('\n')
+
+  const { ok, fail, info } = terminalSymbols()
 
   expect(colored.split('\n')).toEqual([
-    '\x1b[32mSelected \x1b[1mcore@1.2.0\x1b[22m.\x1b[39m',
+    `\x1b[32m${ok}\x1b[39m \x1b[32mSelected\x1b[39m \x1b[1mcore@1.2.0\x1b[22m.`,
     '',
     '  Run \x1b[34matlas sync\x1b[39m from \x1b[36mmy project\x1b[39m.',
-    '\x1b[33mKept \x1b[1mreview-check\x1b[22m at \x1b[36mold-copy\x1b[33m.\x1b[39m',
-    '\x1b[31mCould not install.\x1b[39m',
-    '\x1b[2mTry again.\x1b[22m',
+    '\x1b[33m!\x1b[39m \x1b[33mKept\x1b[39m \x1b[1mreview-check\x1b[22m at \x1b[36mold-copy\x1b[39m.',
+    `\x1b[31m${fail}\x1b[39m Could not install.`,
+    `\x1b[2m${info}\x1b[22m Try again.`,
     'Kept copy.',
     '  git rm -r -- old-copy',
   ])
 
-  expect(Bun.stripANSI(colored)).toBe(plain)
+  expect(Bun.stripANSI(colored)).toBe(
+    lines.map((line) => renderStatusLine(line, createStyle({}, {}))).join('\n'),
+  )
 })

@@ -12,6 +12,7 @@ import {
 } from '../guidance/index.ts'
 import { type ProjectContext, label } from './context.ts'
 import { hostDestination, claudeFiles } from './host-targets.ts'
+import { type FileResult } from './report.ts'
 import { type FileWrite } from './write-plan.ts'
 
 export function planGuidanceWrites(
@@ -24,10 +25,19 @@ export function planGuidanceWrites(
     messages: OutputLine[]
     dryRun?: boolean
     legacy: boolean
+    files: FileResult[] | undefined
   },
 ): void {
-  const { guidance, folders, destinations, writes, messages, dryRun, legacy } =
-    options
+  const {
+    guidance,
+    folders,
+    destinations,
+    writes,
+    messages,
+    dryRun,
+    legacy,
+    files,
+  } = options
 
   for (const target of guidance) {
     const destination = hostDestination(context, target.path, target.boundary)
@@ -58,7 +68,8 @@ export function planGuidanceWrites(
       })
     }
 
-    if (
+    if (files) files.push({ path: route, changed: value !== undefined })
+    else if (
       context.scope === 'user' &&
       (value !== undefined || destination !== target.path)
     ) {
@@ -91,10 +102,12 @@ export function planGuidanceWrites(
       bridge: true,
     })
 
-    messages.push([
-      `${dryRun ? 'Would create' : 'Created'} `,
-      mark('path', file),
-      '.',
-    ])
+    if (files) files.push({ path: file, changed: true })
+    else
+      messages.push([
+        `${dryRun ? 'Would create' : 'Created'} `,
+        mark('path', file),
+        '.',
+      ])
   }
 }

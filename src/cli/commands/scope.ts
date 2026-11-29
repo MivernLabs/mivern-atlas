@@ -1,5 +1,4 @@
-import { renderLines } from '../../output/index.ts'
-import { writeStdoutLine } from '../../terminal/index.ts'
+import { writeStatusLines } from '../status.ts'
 import { type Invocation } from '../arguments.ts'
 import {
   type ProjectContext,
@@ -16,5 +15,5 @@ export async function runScope(
   const lines =
     pack === 'list' ? listScopes(project) : await removeScope(project, alias!)
 
-  writeStdoutLine(renderLines(lines))
+  writeStatusLines(lines)
 }

@@ -1,5 +1,6 @@
 import { resolve, isAbsolute } from 'node:path'
-import { mark, toned, type OutputLine } from '../output/index.ts'
+import { existsSync } from 'node:fs'
+import { mark, symbol, toned, type OutputLine } from '../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -195,7 +196,9 @@ export function addSource(
     const { messages } = write(context, location, next, resolved, true)
 
     const status = toned('success', [
-      `Added source ${alias}`,
+      mark('verb', 'Added'),
+      ' source ',
+      alias,
       typeof source === 'string' ? '.' : ` at commit ${source.ref}.`,
     ])
 
@@ -206,6 +209,27 @@ export function addSource(
 
     const lines: OutputLine[] = [status]
 
+    if (
+      typeof source === 'string' &&
+      /^github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(target) &&
+      !existsSync(sourceDirectory(context, next, source))
+    ) {
+      lines.push(
+        toned('warning', [
+          'Atlas registered ',
+          mark('path', target),
+          ' as a local path. That folder does not exist here.\n  ',
+          symbol('next'),
+          ' To register the GitHub catalog under another alias, run ',
+          mark(
+            'command',
+            `atlas source add <new-alias> https://${target} --ref <commit>`,
+          ),
+          '.',
+        ]),
+      )
+    }
+
     if (existing !== undefined) {
       if (skillsKeep) {
         const skillFolder = sourceDirectory(
@@ -215,6 +239,7 @@ export function addSource(
         )
 
         lines.push([
+          '  ',
           `Guidance packs now read source ${alias} from `,
           route,
           '. Skills keep reading ',
@@ -223,6 +248,7 @@ export function addSource(
         ])
       } else {
         lines.push([
+          '  ',
           `Guidance packs and skills now both read source ${alias} from `,
           route,
           '.',

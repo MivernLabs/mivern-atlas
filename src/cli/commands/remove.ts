@@ -1,12 +1,13 @@
-import { renderLines } from '../../output/index.ts'
-import { writeStdoutLine } from '../../terminal/index.ts'
+import { writeProjectReport } from '../operation-report.ts'
 import { type Invocation } from '../arguments.ts'
 import { type ProjectContext, removePack } from '../../project/index.ts'
 
 export async function runRemove(
   { values, positionals }: Invocation,
   project: ProjectContext,
+  started: number,
 ): Promise<void> {
   const [, pack] = positionals
-  writeStdoutLine(renderLines(await removePack(project, pack!, values.path)))
+
+  writeProjectReport(await removePack(project, pack!, values.path), started)
 }

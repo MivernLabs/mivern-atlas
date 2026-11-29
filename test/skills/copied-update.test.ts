@@ -68,10 +68,9 @@ test(
     const remove = folderDeleteCommand(staging)
 
     const sync = run(copied, 'sync')
-    expect(sync.stderr).toBe('')
     expect(sync.code).toBe(0)
 
-    expect(sync.stdout).toContain(
+    expect(sync.stderr).toContain(
       `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}\n`,
     )
 

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { directory, homeDirectory } from './homes.ts'
+import { commandStderr } from './command-stderr.ts'
 
 export const cli = join(import.meta.dir, '../../src/main.ts')
 
@@ -28,7 +29,7 @@ export function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
     return {
       code: result.exitCode,
       stdout: result.stdout.toString(),
-      stderr: result.stderr.toString(),
+      stderr: commandStderr(result.stderr.toString(), args),
     }
   }
 }
