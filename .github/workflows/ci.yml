@@ -21,11 +21,9 @@ jobs:
             runner: blacksmith-4vcpu-ubuntu-2604
           - os: macos-15
             runner: blacksmith-6vcpu-macos-15
-          # The pinned Dev Drive action requires Hyper-V cmdlets.
           - os: windows-latest
-            runner: windows-latest
+            runner: blacksmith-4vcpu-windows-2025
     runs-on: ${{ matrix.runner }}
-    # Windows also runs the skill and file tests on a Dev Drive.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 20 || 10 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -45,15 +43,33 @@ jobs:
       - run: bun run check
       - run: bun run release:check
       - run: bun test
-      # A Dev Drive uses ReFS, whose file IDs need all 128 bits of
-      # FILE_ID_INFO, so the tests that identify files run there too.
-      - if: runner.os == 'Windows'
-        uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
+      - run: bun run smoke
+      - run: node --test test/release/launcher.node.mjs
+      - if: runner.os == 'Linux'
+        run: node --test test/release/draft.node.mjs
+      - run: bun run atlas doctor
+
+  # A Dev Drive uses ReFS, whose file IDs need all 128 bits of FILE_ID_INFO,
+  # so the tests that identify files run there too. The pinned Dev Drive
+  # action requires Hyper-V cmdlets, which the Blacksmith Windows image
+  # lacks, so this job stays on a GitHub-hosted runner.
+  verify-refs:
+    name: Verify on Windows ReFS
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
         with:
           drive-size: 4GB
           drive-format: ReFS
-      - if: runner.os == 'Windows'
-        name: Run the skill and file tests on the Dev Drive
+      - name: Run the skill and file tests on the Dev Drive
         shell: pwsh
         run: |
           $tmp = Join-Path $env:DEV_DRIVE 'tmp'
@@ -63,8 +79,3 @@ jobs:
           $env:TMPDIR = $tmp
           Get-Volume -DriveLetter $env:DEV_DRIVE[0] | Format-List DriveLetter, FileSystem
           bun test test/files test/skills
-      - run: bun run smoke
-      - run: node --test test/release/launcher.node.mjs
-      - if: runner.os == 'Linux'
-        run: node --test test/release/draft.node.mjs
-      - run: bun run atlas doctor
