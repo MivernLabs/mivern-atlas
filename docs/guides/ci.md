@@ -9,13 +9,17 @@ Commit configuration, locks, generated guidance and the Claude bridge before run
 
 ## GitHub Actions example
 
-Add these steps after checkout on an Ubuntu runner with Node.js 22 or later. Set the repository variable `ATLAS_VERSION` to the exact Atlas release your project uses. You do not need a secret or token.
+Add these steps after checkout on an Ubuntu runner with Node.js 22 or later. Set the repository variable `ATLAS_VERSION` to the exact Atlas release your project uses. Store a classic token with `read:packages` and access to the MivernLabs packages in the `ATLAS_PACKAGES_TOKEN` secret.
 
 ```yaml
 - name: Install Atlas
   env:
     ATLAS_VERSION: ${{ vars.ATLAS_VERSION }}
-  run: npm install -g "@mivernlabs/atlas@${ATLAS_VERSION:?Set the ATLAS_VERSION repository variable}"
+    NODE_AUTH_TOKEN: ${{ secrets.ATLAS_PACKAGES_TOKEN }}
+    NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/atlas.npmrc
+  run: |
+    printf '%s\n' '@mivernlabs:registry=https://npm.pkg.github.com' '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+    npm install -g "@mivernlabs/atlas@${ATLAS_VERSION:?Set the ATLAS_VERSION repository variable}"
 - name: Check Atlas
   run: |
     atlas doctor --json

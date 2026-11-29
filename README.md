@@ -4,15 +4,7 @@ Mivern Atlas manages versioned coding-agent rules and skills for projects and pe
 
 ## Install
 
-Install Atlas from npmjs.com with Node.js 22 or newer. You do not need a token.
-
-```sh
-npm install -g @mivernlabs/atlas
-```
-
-The package installs `atlas` and `mivern-atlas` for the same launcher. Use `mivern-atlas` if another CLI already uses `atlas` on your PATH.
-
-To run Atlas without Node.js, download a standalone binary from the [release page](https://github.com/MivernLabs/mivern-atlas/releases/latest) and verify it against `SHA256SUMS`. See [installation](docs/getting-started/install.md) for verification steps and switching from GitHub Packages.
+The repository, its releases and its npm packages are private to MivernLabs. With access, download a standalone binary and verify it against `SHA256SUMS` on the [release page](https://github.com/MivernLabs/mivern-atlas/releases/latest), or install `@mivernlabs/atlas` with npm and Node.js 22 or later. Use `mivern-atlas` if another CLI already uses `atlas` on your PATH. See [installation](docs/getting-started/install.md) for the registry setup and verification steps.
 
 ## Set up a project
 
