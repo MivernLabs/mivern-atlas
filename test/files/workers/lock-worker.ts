@@ -70,12 +70,15 @@ const failedStat = ['busy-leftover', 'busy-lock', 'busy-probe'].includes(mode)
 // denied-claim fails the read with EACCES too. busy-source fails every
 // rename of a built folder to the lock path with EPERM, as antivirus
 // software that holds a new folder makes Windows do.
+// uncoded-old-owner fails it with an error that has no code.
 const failedRead =
   mode === 'busy-old-owner'
     ? 'EPERM'
     : mode === 'denied-old-owner' || mode === 'denied-claim'
       ? 'EACCES'
-      : undefined
+      : mode === 'uncoded-old-owner'
+        ? ''
+        : undefined
 
 const busyTarget =
   (busyMode && mode !== 'busy-source') || failedRead !== undefined
@@ -119,7 +122,9 @@ mock.module('node:fs', () => ({
   // pause-after-read stops right after it first reads the lock's owner.
   readFileSync(path: string, ...rest: unknown[]) {
     if (failedRead !== undefined && path === busyTarget)
-      throw refused(failedRead, 'open', path)
+      throw failedRead === ''
+        ? new Error(`Cannot read ${path}`)
+        : refused(failedRead, 'open', path)
 
     const result = (readFileSync as (...args: unknown[]) => unknown)(
       path,

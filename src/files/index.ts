@@ -4,6 +4,7 @@ export {
   inside,
   physicalPath,
   tryPhysicalPath,
+  leadsThroughLink,
   pathValue,
   tryPathValue,
   contains,

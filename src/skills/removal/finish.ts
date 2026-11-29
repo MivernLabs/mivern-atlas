@@ -23,7 +23,7 @@ import {
   type RemovalJournal,
   inspectRemoval,
   removalChanged,
-  emptyFolder,
+  removableStaging,
 } from './copy.ts'
 
 // Finishes a journaled removal from any step it reached, or puts a copy that
@@ -57,7 +57,7 @@ export function applyRemoval(
   // at the staging path. rmdir removes only an empty folder, so Atlas removes
   // it while it is empty and leaves anything else there.
   if (step.action === 'discard') {
-    if (emptyFolder(staging)) rmdirSync(staging)
+    if (removableStaging(staging)) rmdirSync(staging)
 
     removeJournal(root, entry)
 
@@ -67,7 +67,7 @@ export function applyRemoval(
   if (step.action === 'disown') {
     removeJournal(root, entry)
 
-    if (emptyFolder(staging)) rmdirSync(staging)
+    if (removableStaging(staging)) rmdirSync(staging)
 
     return step
   }

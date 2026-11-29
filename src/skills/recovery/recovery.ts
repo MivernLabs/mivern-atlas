@@ -21,7 +21,7 @@ import {
   removalMessage,
   discardMessage,
   copiedReason,
-  emptyFolder,
+  removableStaging,
 } from '../removal/index.ts'
 import { removeUnfinished } from './unfinished.ts'
 import { inspectTransaction } from './inspect.ts'
@@ -122,7 +122,7 @@ export function cleanTransaction(
   if (verified.copied) {
     removeJournal(root, entry)
 
-    if (emptyFolder(staging)) rmdirSync(staging)
+    if (removableStaging(staging)) rmdirSync(staging)
 
     return
   }
@@ -181,7 +181,7 @@ export function cleanTransaction(
 
   // rmdir removes only an empty folder, so this keeps anything else at the
   // staging path of a journal without a staging identity.
-  if (transaction.identity === undefined && emptyFolder(staging))
+  if (transaction.identity === undefined && removableStaging(staging))
     rmdirSync(staging)
 
   if (!verified.published && !verified.adopted) removeJournal(root, entry)

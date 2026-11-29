@@ -123,5 +123,88 @@ test('sync gives no restore advice for a staging path that leads through a linke
   expect(sync.stdout).not.toContain('previous')
   expect(sync.stdout).not.toContain('mv ')
   expect(sync.stdout).not.toContain('Directory]::Move')
+  expect(sync.stdout).not.toContain('rm -r')
+  expect(sync.stdout).not.toContain('Remove-Item')
+
+  expect(sync.stdout).toContain(
+    'Its path leads through a link, so Atlas gives no command that deletes it.',
+  )
+
   expect(readFileSync(join(theirs, 'notes.md'), 'utf8')).toBe('My notes.\n')
+})
+
+// An empty folder of the user's behind the link stays too, because Atlas
+// removes an empty staging folder only through a path without a link.
+test('sync keeps an empty folder that a linked host folder leads to at the staging path', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+  ).toBe(0)
+
+  interruptRemoval(cwd, 'afterRemove')
+  const base = join(cwd, '.agents/skills')
+
+  const [stage] = readdirSync(base).filter((name) =>
+    name.startsWith('.atlas-staging-'),
+  )
+
+  expect(stage).toBeDefined()
+  const mine = join(cwd, 'mine')
+  const theirs = join(mine, stage!)
+  mkdirSync(theirs, { recursive: true })
+  renameSync(base, join(cwd, 'skills-before'))
+  symlinkSync(mine, base, 'dir')
+
+  const sync = run(cwd, 'sync')
+  expect(sync.stderr).toBe('')
+  expect(sync.code).toBe(0)
+  expect(sync.stdout).not.toContain('Removed its empty staging folder.')
+
+  expect(sync.stdout).toContain(
+    'Its path leads through a link, so Atlas gives no command that deletes it.',
+  )
+
+  expect(existsSync(theirs)).toBe(true)
+})
+
+// The removal stopped before it moved the copy, and a real folder with an
+// unrelated previous folder took the staging folder's place. Its previous
+// folder holds no entry the journal recorded for the copy, so sync does not
+// call it the copy and prints no command that moves it.
+test('sync gives no restore advice for a previous folder that the journal did not record', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+  ).toBe(0)
+
+  interruptRemoval(cwd, 'afterWrite')
+  const base = join(cwd, '.agents/skills')
+
+  const [stage] = readdirSync(base).filter((name) =>
+    name.startsWith('.atlas-staging-'),
+  )
+
+  expect(stage).toBeDefined()
+  const staging = join(base, stage!)
+  rmSync(staging, { recursive: true })
+  mkdirSync(join(staging, 'previous'), { recursive: true })
+  writeFileSync(join(staging, 'previous/notes.md'), 'My notes.\n')
+
+  const sync = run(cwd, 'sync')
+  expect(sync.stderr).toBe('')
+  expect(sync.code).toBe(0)
+  expect(sync.stdout).toContain('Left the folder')
+  expect(sync.stdout).not.toContain('"previous"')
+  expect(sync.stdout).not.toContain('mv ')
+  expect(sync.stdout).not.toContain('Directory]::Move')
+
+  expect(readFileSync(join(staging, 'previous/notes.md'), 'utf8')).toBe(
+    'My notes.\n',
+  )
 })

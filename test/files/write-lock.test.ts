@@ -293,6 +293,44 @@ test('a leftover lock folder whose old owner file cannot be read stays', async (
   expect(existsSync(lock)).toBe(false)
 })
 
+// A read error without a code is no proof that the file has no owner. Here
+// the owner file names this running test process, so deleting it as
+// abandoned would remove a live owner.
+test('a leftover lock folder whose owner file fails to read without a code stays', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+
+  const leftover = join(
+    folder,
+    '.atlas-write-lock-00000000-0000-4000-8000-000000000000',
+  )
+
+  mkdirSync(leftover)
+  const owner = join(leftover, 'owner.json')
+
+  writeFileSync(
+    owner,
+    JSON.stringify({
+      pid: process.pid,
+      host: hostname(),
+      machine: machineIdentity() ?? null,
+      started: new Date().toISOString(),
+    }),
+  )
+
+  const old = new Date(Date.now() - 120_000)
+  utimesSync(owner, old, old)
+  writeFileSync(join(signals, 'busy-target'), owner)
+
+  expect(await output(start('uncoded-old-owner', lock, signals))).toBe(
+    'acquired',
+  )
+
+  expect(existsSync(owner)).toBe(true)
+})
+
 // On POSIX, an owner file that nobody may read stays with its folder, sync
 // succeeds, and doctor names the folder with the command that deletes it.
 test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

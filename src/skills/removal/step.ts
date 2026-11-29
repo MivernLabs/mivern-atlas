@@ -16,6 +16,8 @@ import {
   removalChanged,
   emptyFolder,
   copiedStaging,
+  linkedParent,
+  linkedStagingAdvice,
 } from './copy.ts'
 
 // What recovery does with a journaled removal. A journal without a staging
@@ -67,14 +69,17 @@ export function removalStep(
   if (copiedStaging(entry))
     return {
       action: 'disown',
-      advice: emptyFolder(staging)
-        ? undefined
-        : keptStagingAdvice(root, scope, {
-            staging,
-            destination: route.destination,
-            removal: true,
-            restorable: true,
-          }),
+      advice: linkedParent(staging)
+        ? linkedStagingAdvice
+        : emptyFolder(staging)
+          ? undefined
+          : keptStagingAdvice(root, scope, {
+              staging,
+              destination: route.destination,
+              removal: true,
+              restorable: true,
+              tree: transaction.previous,
+            }),
     }
 
   const present = stat(route.destination) !== undefined

@@ -59,6 +59,29 @@ export function snapshot(path: string): Tree {
   return entries
 }
 
+// Whether every entry at path is one the tree records at the same place,
+// with the same content for a file. Identities do not count, so a copy of
+// the folder, as in a copied project, still matches, and a folder that holds
+// anything else does not. An entry Atlas does not record, such as a link,
+// fails the match.
+export function holdsTreeContent(
+  path: string,
+  tree: Tree | undefined,
+): boolean {
+  if (tree === undefined) return false
+
+  try {
+    return snapshot(path).every((entry) =>
+      tree.some(
+        (recorded) =>
+          recorded.path === entry.path && recorded.digest === entry.digest,
+      ),
+    )
+  } catch {
+    return false
+  }
+}
+
 export function matchesTree(path: string, tree: Tree | undefined): boolean {
   return (
     tree !== undefined &&

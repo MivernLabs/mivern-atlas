@@ -20,7 +20,12 @@ import {
 import { type SkillScope } from '../state/index.ts'
 import { type Readers } from '../readers.ts'
 import { keptStagingAdvice } from '../kept-copy.ts'
-import { removalStep, emptyFolder } from '../removal/index.ts'
+import {
+  removalStep,
+  emptyFolder,
+  linkedParent,
+  linkedStagingAdvice,
+} from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
 import { type Recovery } from './recovery.ts'
 
@@ -102,20 +107,27 @@ export function planRecovery(
     // A journal saved before Atlas recorded its staging folder, or one that
     // came with a copied project or profile, leaves a folder at that path
     // that holds anything, which the user deletes by hand. Recovery removes
-    // an empty one.
-    const advice =
-      (transaction.identity === undefined || found.copied) &&
-      stat(staging) &&
-      !emptyFolder(staging)
-        ? keptStagingAdvice(root, scope, {
-            staging,
-            destination: route.destination,
-            removal: transaction.removal === true,
-            // A journal without a staging identity never moved a copy
-            // into its staging folder.
-            restorable: transaction.identity !== undefined,
-          })
-        : undefined
+    // an empty one. A folder above the staging path that leads through a
+    // link may lead to a folder of the user's, so it gets no command and
+    // stays.
+    const unproven =
+      (transaction.identity === undefined || found.copied) && stat(staging)
+
+    const advice = !unproven
+      ? undefined
+      : linkedParent(staging)
+        ? linkedStagingAdvice
+        : emptyFolder(staging)
+          ? undefined
+          : keptStagingAdvice(root, scope, {
+              staging,
+              destination: route.destination,
+              removal: transaction.removal === true,
+              // A journal without a staging identity never moved a copy
+              // into its staging folder.
+              restorable: transaction.identity !== undefined,
+              tree: transaction.previous,
+            })
 
     const inspected = { ...found, advice }
 

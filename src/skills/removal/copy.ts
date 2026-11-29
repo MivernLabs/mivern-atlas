@@ -6,6 +6,7 @@ import {
   type PathValue,
   stat,
   fileIdentity,
+  leadsThroughLink,
   createFile,
   replaceFile,
 } from '../../files/index.ts'
@@ -181,3 +182,22 @@ export function removalChanged({
 export function emptyFolder(path: string): boolean {
   return stat(path)?.isDirectory() === true && readdirSync(path).length === 0
 }
+
+// Whether recovery removes the folder at the staging path of a journal
+// whose staging folder it cannot show it created. rmdir removes only an
+// empty folder, and a folder above the staging path that leads through a
+// link may lead to a folder of the user's, so such a folder stays.
+export function removableStaging(path: string): boolean {
+  return emptyFolder(path) && !linkedParent(path)
+}
+
+// Whether a folder above path leads through a link. A link at path itself
+// gets the command that deletes only that link.
+export function linkedParent(path: string): boolean {
+  return leadsThroughLink(dirname(path))
+}
+
+// The advice for such a staging folder when a folder above it leads
+// through a link.
+export const linkedStagingAdvice =
+  '\nIts path leads through a link, so Atlas gives no command that deletes it.'
