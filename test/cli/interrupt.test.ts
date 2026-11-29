@@ -1,5 +1,6 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, expect, test } from 'bun:test'
 import { withInterrupt } from '../../src/cli/interrupt.ts'
 import { cli, fixture, removeFixtures, run } from '../support/cli.ts'
@@ -36,6 +37,76 @@ test('SIGINT aborts the command and sets exit code 130 after cleanup', async () 
     process.exitCode = previousExitCode ?? 0
   }
 })
+
+test('reports an error that follows Ctrl+C unless it is the abort itself', async () => {
+  const previousExitCode = process.exitCode
+  const reported: unknown[] = []
+
+  const denied = Object.assign(new Error('EACCES: permission denied'), {
+    code: 'EACCES',
+  })
+
+  try {
+    for (const failure of ['abort', 'wrapped abort', 'denied'] as const) {
+      await withInterrupt(
+        async (signal) => {
+          process.emit('SIGINT')
+
+          if (failure === 'denied') throw denied
+          if (failure === 'abort') signal.throwIfAborted()
+
+          throw new Error('Could not finish.', { cause: signal.reason })
+        },
+        (error) => reported.push(error),
+      )
+
+      expect(process.exitCode).toBe(130)
+    }
+
+    expect(reported).toEqual([denied])
+  } finally {
+    process.exitCode = previousExitCode ?? 0
+  }
+})
+
+// Bun dispatches a SIGINT that arrives during synchronous work on a later turn
+// of the event loop. The child sends it to itself during a busy write and
+// never awaits, so the signal is still queued when the command settles.
+test.skipIf(process.platform === 'win32')(
+  'Ctrl+C during a synchronous write exits with 130',
+  () => {
+    const cwd = fixture()
+    const script = join(cwd, 'sync-write.ts')
+
+    const interrupt = fileURLToPath(
+      new URL('../../src/cli/interrupt.ts', import.meta.url),
+    )
+
+    writeFileSync(
+      script,
+      `
+    import { withInterrupt } from ${JSON.stringify(interrupt)}
+
+    await withInterrupt(
+      async () => {
+        process.kill(process.pid, 'SIGINT')
+        const until = Date.now() + 50
+        while (Date.now() < until) {}
+        process.stdout.write('write finished\\n')
+      },
+      () => {
+        process.exitCode = 1
+      },
+    )
+  `,
+    )
+
+    const child = Bun.spawnSync([process.execPath, script], { cwd })
+
+    expect(child.stdout.toString()).toBe('write finished\n')
+    expect(child.exitCode).toBe(130)
+  },
+)
 
 test.skipIf(process.platform === 'win32')(
   'Ctrl+C cancels a real fetch and releases a child process write lock',
