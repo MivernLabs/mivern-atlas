@@ -1,4 +1,4 @@
-import { mark, type OutputLine } from '../../output/index.ts'
+import { mark, toned, type OutputLine } from '../../output/index.ts'
 import { portablePath } from '../../files/index.ts'
 import { marker } from '../resources.ts'
 import { type KeptCopy } from './copy-plan.ts'
@@ -80,7 +80,7 @@ export function finishedMessage(
   if (plan.kind === 'absent')
     return [
       'Skill ',
-      mark('bold', name),
+      mark('skill', name),
       ` has no selection or lock entry in this ${label}, so its removal is complete.`,
     ]
 
@@ -91,7 +91,7 @@ export function finishedMessage(
 
   return [
     'Skill ',
-    mark('bold', name),
+    mark('skill', name),
     ` is not selected for ${plan.absent.join(', ')}, so its removal for ${plan.absent.length > 1 ? 'them' : 'it'} is complete.${stays}`,
   ]
 }
@@ -102,7 +102,7 @@ export function absentMessages(name: string, absent: string[]): OutputLine[] {
     : [
         [
           'Skill ',
-          mark('bold', name),
+          mark('skill', name),
           ` is not selected for ${absent.join(', ')}, so its removal for ${absent.length > 1 ? 'them' : 'it'} is complete.`,
         ],
       ]
@@ -118,11 +118,10 @@ export function keptMessage(
       ? ` ${dryRun ? 'Would leave' : 'Left'} its ${marker} file because it differs from the file Atlas writes.`
       : ''
 
-  return [
-    mark('warning', dryRun ? 'Would keep' : 'Kept'),
-    ' skill copy at ',
+  return toned('warning', [
+    `${dryRun ? 'Would keep' : 'Kept'} skill copy at `,
     mark('path', portablePath(copy.destination)),
     ` because ${reason}.${ownership}`,
     advice ?? '',
-  ]
+  ])
 }

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { rmdirSync, rmSync } from 'node:fs'
-import { mark, type OutputLine } from '../../output/index.ts'
+import { mark, toned, type OutputLine } from '../../output/index.ts'
 import {
   type PathValue,
   DestinationPlan,
@@ -83,7 +83,7 @@ export async function removeSkill(
 
   const unknown: OutputLine = [
     'Skill ',
-    mark('bold', name),
+    mark('skill', name),
     ` is not selected in ${options.scope === 'user' ? 'your personal profile' : 'this project'}. Nothing to remove.`,
   ]
 
@@ -150,12 +150,11 @@ export async function removeSkill(
         })
 
         return step.action === 'finish'
-          ? [
-              mark('success', 'Removed'),
-              ' skill copy at ',
+          ? toned('success', [
+              'Removed skill copy at ',
               mark('path', portablePath(journal.route.destination)),
               '.',
-            ]
+            ])
           : removalMessage(journal, step, false)
       })
 

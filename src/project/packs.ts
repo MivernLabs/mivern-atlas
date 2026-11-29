@@ -1,4 +1,4 @@
-import { mark, type OutputLine } from '../output/index.ts'
+import { mark, toned, type OutputLine } from '../output/index.ts'
 import {
   locateDirectPack,
   generatedAlias,
@@ -90,8 +90,8 @@ export function addPack(
         const printable =
           flags !== undefined && paths.every((path) => path !== undefined)
 
-        duplicate = [
-          mark('warning', 'Pack '),
+        duplicate = toned('warning', [
+          'Pack ',
           mark('pack', direct.descriptor.name),
           ` is now selected from both ${twin} and ${alias}, which name the same folder. `,
           ...(printable
@@ -106,7 +106,7 @@ export function addPack(
             : [
                 `Remove ${key} to keep only the new source. ${lineBreakReason}`,
               ]),
-        ]
+        ])
       }
 
       sources[alias] = direct.path
@@ -164,13 +164,12 @@ export function addPack(
 
     const { messages } = write(context, location, next, resolved, true)
 
-    const status: OutputLine = [
-      mark('success', 'Selected'),
-      ' ',
+    const status = toned('success', [
+      'Selected ',
       mark('pack', `${name}@${selected.pack.version}`),
       ...(folder === undefined ? [] : [' for ', mark('path', folder)]),
       ' and synced guidance.',
-    ]
+    ])
 
     return [status, ...(duplicate ? [duplicate] : []), ...messages]
   })
@@ -279,7 +278,7 @@ export function updatePacks(context: ProjectContext): Promise<OutputLine[]> {
 
     const status =
       updates.length > 0
-        ? [[mark('success', 'Updated'), ' pack pins:'], ...updates]
+        ? [toned('success', 'Updated pack pins:'), ...updates]
         : ['Selected packs are current in the configured sources.']
 
     return [...status, ...messages]

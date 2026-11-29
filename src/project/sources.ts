@@ -1,5 +1,5 @@
 import { resolve, isAbsolute } from 'node:path'
-import { mark, type OutputLine } from '../output/index.ts'
+import { mark, toned, type OutputLine } from '../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -81,13 +81,13 @@ export function sourcePortability(
   }
 
   if (!inside(pathValue(context.directory).resolved, destination)) {
-    return [
-      mark('warning', 'Source "'),
+    return toned('warning', [
+      'Source "',
       alias,
       '" resolves outside ',
       mark('path', '~/.atlas'),
       '. This profile is not portable with this source.',
-    ]
+    ])
   }
 }
 
@@ -194,22 +194,19 @@ export function addSource(
     const resolved = await resolveSelections(context, next, readLock(context))
     const { messages } = write(context, location, next, resolved, true)
 
-    const status: OutputLine = [
-      mark('success', 'Added'),
-      ` source ${alias}`,
+    const status = toned('success', [
+      `Added source ${alias}`,
       typeof source === 'string' ? '.' : ` at commit ${source.ref}.`,
-    ]
+    ])
 
-    const folder =
+    const route =
       typeof source === 'string'
-        ? sourceDirectory(context, next, source)
+        ? mark('path', portablePath(sourceDirectory(context, next, source)))
         : 'its repository'
 
     const lines: OutputLine[] = [status]
 
     if (existing !== undefined) {
-      const route = mark('path', portablePath(folder))
-
       if (skillsKeep) {
         const skillFolder = sourceDirectory(
           context,

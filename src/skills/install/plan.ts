@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { mark, type OutputLine } from '../../output/index.ts'
+import { mark, toned, type OutputLine } from '../../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -253,16 +253,15 @@ export function planInstall(options: {
 
   const summary = items.flatMap<OutputLine>(
     ({ requested, destination, action, editedMarker }) => [
-      [
-        mark('success', action),
-        ': ',
+      toned('success', [
+        `${action}: `,
         ...(requested === destination
           ? []
           : [mark('path', portablePath(requested)), ' -> ']),
         mark('path', portablePath(destination)),
-      ],
+      ]),
       ...(editedMarker
-        ? [[mark('warning', editedMarkerMessage(destination))]]
+        ? [toned('warning', editedMarkerMessage(destination))]
         : []),
     ],
   )

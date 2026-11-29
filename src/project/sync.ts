@@ -1,4 +1,4 @@
-import { mark, type OutputLine } from '../output/index.ts'
+import { mark, toned, type OutputLine } from '../output/index.ts'
 import { prepareSkillSync } from '../skills/index.ts'
 import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
 import { type LockedPack } from '../lock/index.ts'
@@ -98,17 +98,16 @@ export async function reconcileProject(
 
         if (locked && Object.hasOwn(locked, name)) retiredPack = locked[name]
 
-        status = [
-          mark('success', 'Removed'),
-          ' ',
+        status = toned('success', [
+          'Removed ',
           mark('pack', name),
           ...(folder === undefined ? [] : [' from ', mark('path', folder)]),
           ' and synced guidance.',
-        ]
+        ])
       } else {
         status = dryRun
           ? 'Would sync guidance from pinned packs.'
-          : [mark('success', 'Synced'), ' guidance from pinned packs.']
+          : toned('success', 'Synced guidance from pinned packs.')
       }
 
       const resolved = await resolveSelections(context, manifest, lock, {

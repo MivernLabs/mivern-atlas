@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { mark, type OutputLine } from '../output/index.ts'
+import { mark, toned, type OutputLine } from '../output/index.ts'
 import { type Manifest } from '../manifest/index.ts'
 import {
   detectHosts,
@@ -129,10 +129,10 @@ export function unsupported(
     context.scope === 'user' ? projectHostWarnings(context, selected) : []
 
   return [
-    ...ignored.map((message) => [mark('warning', message)]),
+    ...ignored.map((message) => toned('warning', message)),
     ...selected
       .filter((host) => !host.userInstruction)
-      .map((host) => [mark('warning', `${host.name}: unsupported, skipped.`)]),
+      .map((host) => toned('warning', `${host.name}: unsupported, skipped.`)),
   ]
 }
 

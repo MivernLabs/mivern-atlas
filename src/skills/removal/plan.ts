@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { mark, type OutputLine } from '../../output/index.ts'
+import { mark, toned, type OutputLine } from '../../output/index.ts'
 import { type PathValue } from '../../files/index.ts'
 import { hosts as registry, skillDirs } from '../../hosts/index.ts'
 import {
@@ -140,18 +140,16 @@ export function planRemoval(
 
   const summary: OutputLine =
     remaining === undefined
-      ? [
-          mark('success', verb),
-          ' skill ',
-          mark('bold', name),
+      ? toned('success', [
+          `${verb} skill `,
+          mark('skill', name),
           ' from its selection and lock.',
-        ]
-      : [
-          mark('success', verb),
-          ` ${removed!.join(', ')} from skill `,
-          mark('bold', name),
+        ])
+      : toned('success', [
+          `${verb} ${removed!.join(', ')} from skill `,
+          mark('skill', name),
           `. It stays selected for ${remaining.join(', ')}.`,
-        ]
+        ])
 
   return {
     kind: 'plan' as const,

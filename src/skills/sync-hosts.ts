@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { mark, type OutputLine } from '../output/index.ts'
+import { mark, toned, type OutputLine } from '../output/index.ts'
 import { hosts as registry, skillDirs } from '../hosts/index.ts'
 import {
   type SkillHost,
@@ -65,12 +65,11 @@ export function syncHosts(options: {
   if (hosts.length === 0) {
     return {
       hosts,
-      skip: [
-        mark('warning', 'Skipped'),
-        ' ',
-        mark('bold', name),
+      skip: toned('warning', [
+        'Skipped ',
+        mark('skill', name),
         `: its hosts (${selection.hosts.join(', ')}) are not active on this machine.`,
-      ],
+      ]),
     }
   }
 

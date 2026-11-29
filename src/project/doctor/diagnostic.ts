@@ -1,4 +1,4 @@
-import { mark, type OutputLine } from '../../output/index.ts'
+import { mark, toned, type OutputLine } from '../../output/index.ts'
 export type Diagnostic = {
   ok: boolean
   file: string
@@ -14,9 +14,9 @@ export function diagnostic(
   return { ok: level !== 'fail', file, message, level }
 }
 
-const levelStyle = {
+const levelTone = {
   ok: 'success',
-  info: 'hint',
+  info: 'info',
   warn: 'warning',
   fail: 'error',
 } as const
@@ -26,11 +26,17 @@ export function diagnosticLine({
   file,
   message,
 }: Diagnostic): OutputLine {
-  return [
-    mark(levelStyle[level], level.toUpperCase()),
-    ' ',
+  const parts =
+    typeof message === 'string'
+      ? [message]
+      : 'parts' in message
+        ? message.parts
+        : message
+
+  return toned(levelTone[level], [
+    `${level.toUpperCase()} `,
     mark('path', file),
     ': ',
-    ...(typeof message === 'string' ? [message] : message),
-  ]
+    ...parts,
+  ])
 }

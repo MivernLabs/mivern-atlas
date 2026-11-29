@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import { mark, type OutputLine } from '../output/index.ts'
+import { toned, type OutputLine } from '../output/index.ts'
 import { stat, createFile } from '../files/index.ts'
 import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
 import { personalRules, projectRules } from '../guidance/index.ts'
@@ -14,7 +14,7 @@ import { claudeFiles, hostDestination } from './host-targets.ts'
 import { writePlan } from './write-plan.ts'
 import { checkProjectFiles } from './doctor/index.ts'
 
-const initialized: OutputLine = [mark('success', 'Atlas is initialized.')]
+const initialized: OutputLine = toned('success', 'Atlas is initialized.')
 
 export type Scaffold = { name: string; path: string; value: string }
 
