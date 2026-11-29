@@ -89,6 +89,8 @@ type RunOptions = {
   readonly registry: string
   readonly args: readonly string[]
   readonly pathPrefix?: string | undefined
+  // Sets the variable GitHub provides to a job that may use trusted publishing.
+  readonly oidc?: boolean | undefined
 }
 
 // The .npmrc maps the scope to an unreachable registry, so a run that reaches
@@ -109,6 +111,17 @@ export async function runPublish(fixture: Fixture, options: RunOptions) {
     ? `${options.pathPrefix}:${process.env.PATH ?? ''}`
     : process.env.PATH
 
+  // The host job's own OIDC variable must not decide which checks run.
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => key !== 'ACTIONS_ID_TOKEN_REQUEST_URL',
+    ),
+  )
+
+  const oidc = options.oidc
+    ? { ACTIONS_ID_TOKEN_REQUEST_URL: 'http://127.0.0.1:9/oidc' }
+    : {}
+
   // Spawn asynchronously so this process keeps serving the fake registry.
   const child = Bun.spawn([process.execPath, options.entry, ...options.args], {
     cwd: fixture.root,
@@ -116,7 +129,8 @@ export async function runPublish(fixture: Fixture, options: RunOptions) {
     stdout: 'pipe',
     stderr: 'pipe',
     env: {
-      ...process.env,
+      ...inherited,
+      ...oidc,
       PATH: path,
       npm_config_userconfig: npmrc,
       npm_config_globalconfig: globalNpmrc,

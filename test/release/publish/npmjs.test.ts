@@ -21,11 +21,12 @@ const windowsArm64 = '@mivernlabs/atlas-windows-arm64'
 function publishToNpmjs(
   fixture: Fixture,
   registry: string,
-  options: { mode: 'publish' | 'create'; npmVersion: string },
+  options: { mode: 'publish' | 'create'; npmVersion: string; oidc?: boolean },
 ) {
   return runPublish(fixture, {
     entry: npmjsEntry,
     registry,
+    oidc: options.oidc,
     pathPrefix: npmReporting(options.npmVersion),
     args: [
       options.mode,
@@ -77,7 +78,7 @@ npmjsTest(
 )
 
 npmjsTest(
-  'refuses an npm without trusted publishing before it contacts the registry',
+  'refuses an npm without trusted publishing in a job that uses OIDC, before it contacts the registry',
   async () => {
     const fixture = draftTarballs()
     const registry = fakeRegistry()
@@ -86,6 +87,7 @@ npmjsTest(
       const run = await publishToNpmjs(fixture, registry.url, {
         mode: 'publish',
         npmVersion: '10.9.4',
+        oidc: true,
       })
 
       expect(run.success).toBe(false)
@@ -138,6 +140,57 @@ npmjsTest(
 
       expect(registry.published.slice(2)).toEqual(remaining)
       expect(remaining.at(-1)?.name).toBe(launcher)
+    } finally {
+      registry.stop()
+    }
+  },
+  120_000,
+)
+
+npmjsTest(
+  'publishes from a local npm session with an npm older than trusted publishing needs',
+  async () => {
+    const fixture = draftTarballs()
+    const registry = fakeRegistry()
+
+    try {
+      existingNames(registry, [])
+
+      const run = await publishToNpmjs(fixture, registry.url, {
+        mode: 'publish',
+        npmVersion: '10.9.4',
+      })
+
+      expect(run.stderr).not.toContain('npm error')
+      expect(run.success).toBe(true)
+      expect(registry.published.map(({ name }) => name)).toEqual(names)
+    } finally {
+      registry.stop()
+    }
+  },
+  120_000,
+)
+
+npmjsTest(
+  'publishes the versions existing platform packages lack before it creates the launcher',
+  async () => {
+    const fixture = draftTarballs()
+    const registry = fakeRegistry()
+
+    try {
+      existingNames(registry, [windowsArm64, launcher])
+
+      const run = await publishToNpmjs(fixture, registry.url, {
+        mode: 'create',
+        npmVersion: '12.2.3',
+      })
+
+      expect(run.stderr).not.toContain('npm error')
+      expect(run.success).toBe(true)
+
+      expect(registry.published).toEqual(
+        names.map((name) => ({ name, access: 'public' })),
+      )
     } finally {
       registry.stop()
     }

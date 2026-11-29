@@ -19,7 +19,13 @@ type RegistryContext = {
   readonly options: readonly string[]
 }
 
+type PublishEnvironment = {
+  // True when the job can request a GitHub OIDC token for trusted publishing.
+  readonly trustedPublishing: boolean
+}
+
 const directory = 'dist/tarballs'
+const launcher = '@mivernlabs/atlas'
 
 // Platform packages come first, so the launcher never lists a missing version.
 const packages = [
@@ -30,7 +36,10 @@ const packages = [
   file: `mivernlabs-${name}-${version}.tgz`,
 }))
 
-export async function publishRelease(options: PublishOptions): Promise<void> {
+export async function publishRelease(
+  options: PublishOptions,
+  environment: PublishEnvironment,
+): Promise<void> {
   const tarballs = packages.map(({ file }) => file)
 
   if (!isDeepStrictEqual(readdirSync(directory).sort(), [...tarballs].sort()))
@@ -38,7 +47,11 @@ export async function publishRelease(options: PublishOptions): Promise<void> {
 
   await verifyDraftTarballs(directory, tarballs, options.manifest)
 
-  if (options.npmjs && options.mode === 'publish')
+  // A local npm login session publishes with any npm version.
+  const needsTrustedPublishingNpm =
+    options.npmjs && options.mode === 'publish' && environment.trustedPublishing
+
+  if (needsTrustedPublishingNpm)
     requireTrustedPublishingNpm(run(['npm', '--version']).trim())
 
   const temporary = mkdtempSync(join(tmpdir(), 'atlas-publish-'))
@@ -80,11 +93,17 @@ export async function publishRelease(options: PublishOptions): Promise<void> {
     if (options.npmjs && options.mode === 'publish' && missingNames.length > 0)
       throw new Error(bootstrapSteps(missingNames))
 
-    // --create publishes only new package names. The release job publishes the
-    // other versions through trusted publishing when it reruns.
+    // --create publishes only new package names, and the release job publishes
+    // the other versions through trusted publishing when it reruns. A new
+    // launcher lists every platform version, so --create then also publishes
+    // the platform versions that existing packages lack, before the launcher.
+    const creatingLauncher = missingNames.includes(launcher)
+
     const selected =
       options.mode === 'create'
-        ? pending.filter(({ status }) => status === 'missing-name')
+        ? pending.filter(
+            ({ status }) => status === 'missing-name' || creatingLauncher,
+          )
         : pending
 
     if (selected.length === 0)

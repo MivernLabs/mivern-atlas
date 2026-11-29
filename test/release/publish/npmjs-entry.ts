@@ -13,4 +13,6 @@ if (mode !== 'publish' && mode !== 'create' && mode !== 'check')
 
 const options: PublishOptions = { ...publishOptions(args), npmjs: true, mode }
 
-await publishRelease(options)
+await publishRelease(options, {
+  trustedPublishing: process.env.ACTIONS_ID_TOKEN_REQUEST_URL !== undefined,
+})
