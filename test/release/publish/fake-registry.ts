@@ -15,12 +15,14 @@ export function fakeRegistry() {
   const packuments = new Map<string, Record<string, Record<string, unknown>>>()
   const tarballs = new Map<string, Uint8Array<ArrayBuffer>>()
   const published: Published[] = []
+  const requests: string[] = []
 
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     async fetch(request) {
       const path = decodeURIComponent(new URL(request.url).pathname)
+      requests.push(`${request.method} ${path}`)
       const tarball = tarballs.get(path)
 
       if (request.method === 'GET' && tarball) return new Response(tarball)
@@ -79,5 +81,5 @@ export function fakeRegistry() {
     })
   }
 
-  return { url, published, add, stop: () => server.stop(true) }
+  return { url, published, requests, add, stop: () => server.stop(true) }
 }
