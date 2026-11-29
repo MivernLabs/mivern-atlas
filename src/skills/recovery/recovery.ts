@@ -31,6 +31,7 @@ import {
 } from '../removal/index.ts'
 import { removeUnfinished } from './unfinished.ts'
 import { inspectTransaction } from './inspect.ts'
+import { checkRecoveryRoute } from './route.ts'
 
 export type Recovery = Journal & {
   route: SkillRoute
@@ -134,12 +135,15 @@ export function recoveryMessage(entry: Recovery, dryRun: boolean): OutputLine {
   )
 }
 
+// Finishes or undoes a journal. For an install journal, returns what
+// cleanup's own inspection found, which can differ from the plan when the
+// staging folder changed while the command ran.
 export function cleanTransaction(
   root: PathValue,
   scope: SkillScope,
   entry: Recovery,
   afterRemove?: (file: string) => void,
-): void {
+): Recovery | undefined {
   if (entry.transaction.removal) {
     applyRemoval(root, scope, entry, {
       readers: entry.readers ?? (() => new Set()),
@@ -148,7 +152,7 @@ export function cleanTransaction(
       afterRemove,
     })
 
-    return
+    return undefined
   }
 
   const planned = onlyDropped(entry.transaction, entry.copied === true)
@@ -176,7 +180,7 @@ export function cleanTransaction(
   // The plan only dropped this journal and skipped the checks of the paths
   // that recovery moves files through, so cleanup makes them now.
   if (planned && !onlyDropped(transaction, verified.copied === true)) {
-    checkSkillRoute(root, scope, route)
+    checkRecoveryRoute(root, scope, verified)
     writePath(root, staging, false)
   }
 
@@ -189,7 +193,7 @@ export function cleanTransaction(
 
     if (removableStaging(staging)) rmdirSync(staging)
 
-    return
+    return verified
   }
 
   if (verified.backup) {
@@ -249,7 +253,12 @@ export function cleanTransaction(
   if (transaction.identity === undefined && removableStaging(staging))
     rmdirSync(staging)
 
+  // A published or adopted journal stays until the command saves the skill
+  // state. When the plan expected a dropped journal, the next sync finds the
+  // publication and removes the journal.
   if (!verified.published && !verified.adopted) removeJournal(root, entry)
+
+  return verified
 }
 
 export function recoverSkills(
@@ -267,8 +276,14 @@ export function recoverSkills(
 
     // The message describes the staging folder as recovery found it.
     const message = recoveryMessage(entry, false)
-    cleanTransaction(root, scope, entry)
+    const verified = cleanTransaction(root, scope, entry)
 
-    return message
+    // When cleanup's inspection found that the staging folder changed since
+    // planning, the message says what cleanup did instead, without the
+    // plan's advice for a folder it may no longer leave.
+    if (verified === undefined || verified.copied === entry.copied)
+      return message
+
+    return recoveryMessage({ ...verified, advice: undefined }, false)
   })
 }

@@ -1,6 +1,11 @@
 import { realpathSync, readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
-import { type PathValue, displayPath, stat } from '../files/index.ts'
+import {
+  type PathValue,
+  displayPath,
+  stat,
+  isUnresolvable,
+} from '../files/index.ts'
 import { type Diagnostic } from '../project/index.ts'
 import {
   hosts,
@@ -33,7 +38,19 @@ export function duplicateSkillDiagnostics(
   const label = (file: string) =>
     displayPath(root, file, scope === 'user' ? '~/' : '')
 
-  function names(path: string) {
+  // A host folder that Atlas cannot resolve or read, such as a link to a
+  // folder it may not search, holds no skills doctor can compare.
+  function names(path: string): { name: string; file: string }[] {
+    try {
+      return readNames(path)
+    } catch (error) {
+      if (isUnresolvable(error)) return []
+
+      throw error
+    }
+  }
+
+  function readNames(path: string): { name: string; file: string }[] {
     if (!stat(path)) return []
 
     const physical = realpathSync(path)

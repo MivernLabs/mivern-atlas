@@ -1,46 +1,107 @@
-import { join, relative, sep } from 'node:path'
-import { portablePath, type PathValue, stat } from '../../files/index.ts'
+import { dirname, join, relative, sep } from 'node:path'
+import {
+  portablePath,
+  type PathValue,
+  stat,
+  physicalPath,
+  inside,
+} from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
+import { type SkillTransaction } from '../transactions.ts'
 
 // Checks the route of an install journal that recovery moves files through.
-// A link that the user put in place of the host folder or the copy after the
-// interruption stays at every rerun, so a rerun alone never helps. The
-// message names the link and the step that lets recovery run. Recovery never
-// moves files through such a link.
+// A link that the user put along that route after the interruption stays at
+// every rerun, so a rerun alone never helps. The message names the link that
+// breaks the recorded route and the step that lets recovery run. Recovery
+// never moves files through such a link.
 export function checkRecoveryRoute(
   root: PathValue,
   scope: SkillScope,
-  route: SkillRoute,
+  journal: {
+    route: SkillRoute
+    transaction: SkillTransaction
+    staging: string
+  },
 ): void {
   try {
-    checkSkillRoute(root, scope, route)
+    checkSkillRoute(root, scope, journal.route)
   } catch (error) {
-    const link = routeLink(root, route.requested)
+    const message = brokenRouteMessage(root, journal)
 
-    if (link === undefined) throw error
+    if (message === undefined) throw error
 
-    throw new Error(
-      `Skill destination "${portablePath(route.requested)}" of an interrupted install leads through the link ${portablePath(link)}. Recovery moves files only through the path the install recorded, so every rerun stops here while the link stays. Replace the link with the original folder, then run atlas sync.`,
-      { cause: error },
-    )
+    throw new Error(message, { cause: error })
   }
 }
 
-// The first link along requested below the scope folder, or undefined when
-// there is none or Atlas cannot read the path.
-function routeLink(root: PathValue, requested: string): string | undefined {
-  let current = root.written
+function brokenRouteMessage(
+  root: PathValue,
+  { route, transaction, staging }: Parameters<typeof checkRecoveryRoute>[2],
+): string | undefined {
+  const { requested, destination } = route
+  const copy = `Skill destination "${portablePath(requested)}" of an interrupted install`
+
+  const why =
+    'Recovery moves files only through the path the install recorded, so every rerun stops here while the link stays.'
+
+  const run = 'Then run atlas sync.'
 
   try {
-    for (const part of relative(root.written, requested).split(sep)) {
-      current = join(current, part)
+    // The recorded destination was a physical path, so the first link along
+    // it now is the change that breaks the route.
+    const [moved] = links(root.resolved, destination)
 
-      if (stat(current)?.isSymbolicLink()) return current
-    }
+    if (moved === destination)
+      return `${copy} is now a link. ${why} ${replacedCopy(transaction, staging) ? 'Replace the link with the original folder.' : 'Move the link aside.'} ${run}`
+
+    if (moved !== undefined)
+      return `${copy} leads through the link ${portablePath(moved)}. ${why} Replace the link with the original folder. ${run}`
+
+    // A link on the host's spelling of the route may be the user's own, as
+    // ~/.claude/skills linked to ~/.agents/skills. It breaks the route only
+    // when it no longer leads to the recorded folder.
+    const folder = dirname(destination)
+
+    const retargeted = links(root.written, requested).find(
+      (link) => !inside(physicalPath(link), destination),
+    )
+
+    if (retargeted !== undefined)
+      return `${copy} leads through the link ${portablePath(retargeted)}. That link no longer leads to ${portablePath(folder)}. ${why} Make the link lead to ${portablePath(folder)} again. ${run}`
   } catch {
     return undefined
   }
 
   return undefined
+}
+
+// Whether recovery needs the folder that stood at the copy's path. An
+// adoption and an in-place update keep that folder. Otherwise recovery needs
+// it once the install published its staged copy there, and while an update
+// that recorded the old copy has not moved it into staging yet. Before the
+// install publishes, or while the old copy waits in staging, recovery
+// discards the staged files or puts the old copy back at an empty path.
+function replacedCopy(transaction: SkillTransaction, staging: string) {
+  if (transaction.adoption !== undefined || transaction.inPlace) return true
+  if (transaction.publication === undefined) return false
+
+  const staged = stat(join(staging, 'staged')) !== undefined
+  const backup = stat(join(staging, 'previous')) !== undefined
+
+  return !staged || (transaction.previous !== undefined && !backup)
+}
+
+// Each link along path below base, in order.
+function links(base: string, path: string): string[] {
+  const found: string[] = []
+  let current = base
+
+  for (const part of relative(base, path).split(sep)) {
+    current = join(current, part)
+
+    if (stat(current)?.isSymbolicLink()) found.push(current)
+  }
+
+  return found
 }

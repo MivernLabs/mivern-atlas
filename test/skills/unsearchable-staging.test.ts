@@ -7,7 +7,11 @@ import {
   symlinkSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { discardMessage } from '../../src/skills/removal/index.ts'
+import {
+  discardMessage,
+  unprovenStaging,
+  unprovenStagingAdvice,
+} from '../../src/skills/removal/index.ts'
 import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
 
 const { test } = homesSupport
@@ -37,10 +41,28 @@ test.skipIf(root)(
     renameSync(base, moved)
     symlinkSync(moved, base, 'dir')
 
+    const linked =
+      'Its path leads through a link, so Atlas gives no command that deletes it.'
+
     withoutAccess(moved, () => {
-      const doctor = run(cwd, 'doctor').stdout
-      expect(doctor).not.toContain('rm -r')
-      expect(doctor).not.toContain('Remove-Item')
+      // Doctor runs its other checks and gives sync's advice for the folder
+      // it cannot read.
+      const doctor = run(cwd, 'doctor')
+      expect(doctor.stderr).toBe('')
+      expect(doctor.stdout).not.toContain('EACCES')
+      expect(doctor.stdout).not.toContain('EPERM')
+
+      expect(doctor.stdout).toContain(
+        "Recorded skill install stopped before it recorded its staging folder's identity. atlas sync drops the record and leaves the skill copy as it is.",
+      )
+
+      expect(doctor.stdout).toContain(
+        `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops the record and leaves this folder.\n${linked}`,
+      )
+
+      expect(doctor.stdout).not.toContain('rm -r')
+      expect(doctor.stdout).not.toContain('Remove-Item')
+      expect(doctor.code).toBe(0)
 
       const sync = run(cwd, 'sync')
       expect(sync.stderr).toBe('')
@@ -50,9 +72,7 @@ test.skipIf(root)(
         'Discarded the record of an interrupted install',
       )
 
-      expect(sync.stdout).toContain(
-        'Its path leads through a link, so Atlas gives no command that deletes it.',
-      )
+      expect(sync.stdout).toContain(linked)
 
       expect(sync.stdout).not.toContain('rm -r')
       expect(sync.stdout).not.toContain('Remove-Item')
@@ -111,3 +131,27 @@ function canList(path: string) {
     return false
   }
 }
+
+// A folder above the staging path that Atlas may not search, and no link.
+// Atlas cannot tell where the path leads, so it says that it cannot read
+// the folder instead of saying that the path leads through a link, and it
+// still gives no command.
+test.skipIf(root || process.platform === 'win32')(
+  'unprovenStaging reports an unresolvable folder above the staging path as unreadable',
+  () => {
+    const agents = join(fixture(), '.agents')
+    const staging = join(agents, 'skills/.atlas-staging-review-check.id')
+    mkdirSync(staging, { recursive: true })
+
+    const [found, advice] = withoutAccess(agents, () => [
+      unprovenStaging(staging),
+      unprovenStagingAdvice(staging),
+    ])
+
+    expect(found).toBe('unreadable')
+
+    expect(advice).toEqual([
+      '\nAtlas cannot read what it holds, so Atlas gives no command that deletes it.',
+    ])
+  },
+)

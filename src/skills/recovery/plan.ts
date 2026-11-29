@@ -14,13 +14,8 @@ import {
 import { type SkillRoute, decodeRoute, skillDestination } from '../routes.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type Readers } from '../readers.ts'
-import { keptStagingAdvice } from '../kept-copy.ts'
-import {
-  removalStep,
-  copiedStaging,
-  unprovenStaging,
-  unprovenStagingAdvice,
-} from '../removal/index.ts'
+import { droppedStaging } from '../dropped-staging.ts'
+import { removalStep, copiedStaging } from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
 import { type Recovery, onlyDropped } from './recovery.ts'
 import { checkRecoveryRoute } from './route.ts'
@@ -95,7 +90,7 @@ export function planRecovery(
     )
 
     if (!transaction.removal && !dropped) {
-      checkRecoveryRoute(root, scope, route)
+      checkRecoveryRoute(root, scope, { route, transaction, staging })
 
       skillDestination(root, scope, stage, [
         'staged/SKILL.md',
@@ -109,29 +104,16 @@ export function planRecovery(
     const found = inspectTransaction(entry, user)
 
     // A journal saved before Atlas recorded its staging folder, or one that
-    // came with a copied project or profile, leaves a folder at that path
-    // that holds anything, which the user deletes by hand. Recovery removes
-    // an empty one. A folder above the staging path that leads through a
-    // link may lead to a folder of the user's, and a path Atlas cannot read
-    // may hold anything, so each gets no command and stays.
-    const unproven =
+    // came with a copied project or profile, is only dropped, and the
+    // advice covers whatever sits at its staging path.
+    const { advice } =
       transaction.identity === undefined || found.copied
-        ? unprovenStaging(staging)
-        : 'absent'
-
-    const advice =
-      unproven === 'absent' || unproven === 'empty'
-        ? undefined
-        : (unprovenStagingAdvice(staging) ??
-          keptStagingAdvice(root, scope, {
+        ? droppedStaging(root, scope, {
+            transaction,
             staging,
             destination: route.destination,
-            removal: transaction.removal === true,
-            // A journal without a staging identity never moved a copy
-            // into its staging folder.
-            restorable: transaction.identity !== undefined,
-            tree: transaction.previous,
-          }))
+          })
+        : {}
 
     const inspected = { ...found, advice }
 

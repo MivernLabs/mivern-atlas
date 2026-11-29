@@ -6,6 +6,7 @@ import { type SkillScope } from './state/index.ts'
 import { decodeRoute } from './routes.ts'
 import {
   type JournalKind,
+  type SkillTransaction,
   transactionRecords,
   readTransaction,
 } from './transactions.ts'
@@ -16,8 +17,12 @@ import { checkRecoveryRoute } from './recovery/index.ts'
 // finishes or undoes the journal, and stopped holds the message that stops
 // sync before it does. copied and unstarted drop the journal: one came with
 // a copied project or profile, and the other stopped before it recorded its
-// staging folder.
-export type JournalStaging = { kind: JournalKind } & (
+// staging folder. destination is the copy's recorded path.
+export type JournalStaging = {
+  kind: JournalKind
+  transaction: SkillTransaction
+  destination: string
+} & (
   | { action: 'recover'; stopped?: string }
   | { action: 'copied' }
   | { action: 'unstarted' }
@@ -43,17 +48,22 @@ export function scanSkillJournals(
     try {
       const transaction = readTransaction(record)
       const staging = join(root.resolved, transaction.staging)
+      const destination = join(root.resolved, transaction.route.destination)
+      const journal = { kind, transaction, destination }
 
       found = copiedStaging({ transaction, staging })
-        ? { kind, action: 'copied' }
+        ? { ...journal, action: 'copied' }
         : transaction.identity === undefined && !transaction.adoption
-          ? { kind, action: 'unstarted' }
-          : { kind, action: 'recover', stopped: stopped(transaction) }
+          ? { ...journal, action: 'unstarted' }
+          : {
+              ...journal,
+              action: 'recover',
+              stopped: stopped(transaction, staging),
+            }
 
       journals.set(staging, found)
 
-      if (found.action === 'recover')
-        pending.add(join(root.resolved, transaction.route.destination))
+      if (found.action === 'recover') pending.add(destination)
     } catch {
       // The journal's own warning covers a record Atlas cannot read.
     }
@@ -79,6 +89,7 @@ export function scanSkillJournals(
   // moves a copy.
   function stopped(
     transaction: ReturnType<typeof readTransaction>,
+    staging: string,
   ): string | undefined {
     if (transaction.removal) return undefined
 
@@ -90,7 +101,7 @@ export function scanSkillJournals(
         transaction.route,
       )
 
-      checkRecoveryRoute(root, scope, route)
+      checkRecoveryRoute(root, scope, { route, transaction, staging })
     } catch (error) {
       return errorMessage(error)
     }
