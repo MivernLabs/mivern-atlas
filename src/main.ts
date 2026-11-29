@@ -1,12 +1,11 @@
 import { version } from '../package.json'
 import { withGithubSignal } from './github/index.ts'
 import { withInterrupt } from './cli/interrupt.ts'
-import { AtlasError, errorMessage } from './errors/index.ts'
-import { writeAtlasError } from './cli/error-output.ts'
-import { writeStderrLine, writeStdoutLine } from './terminal/index.ts'
+import { writeStdoutLine } from './terminal/index.ts'
 import {
   isBareInvocation,
   readArguments,
+  reportFailure,
   runCommand,
   validateArguments,
   writeBanner,
@@ -44,25 +43,7 @@ async function main(): Promise<void> {
 await withInterrupt(
   (signal) => withGithubSignal(signal, main),
   (error) => {
-    if (error instanceof AtlasError) writeAtlasError(error)
-    else {
-      writeAtlasError(
-        new AtlasError('unexpected', errorMessage(error), {
-          why: `Atlas ${version}`,
-          next: [
-            'Report this error at https://github.com/MivernLabs/mivern-atlas/issues/new.',
-          ],
-        }),
-      )
-
-      if (
-        process.env.ATLAS_DEBUG === '1' &&
-        error instanceof Error &&
-        error.stack
-      )
-        writeStderrLine(error.stack)
-    }
-
+    reportFailure(error)
     process.exitCode = 1
   },
 )

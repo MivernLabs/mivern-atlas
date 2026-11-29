@@ -21,7 +21,7 @@ Atlas checks some argument errors after initial validation and exits with 1:
 
 Examples of exit code 2 include unknown commands or flags, missing operands, unsupported values for `--scope` and `--host`, `--path` on personal pack selections, and `--name` with a local directory or GitHub URL in `skill add`. `--home` without `--scope user` also returns 2 except on `hosts`.
 
-Commands print status on stdout. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its whole report, including warning rows, on stdout even when it exits with `1`. Unexpected errors include the Atlas version and a link to report the issue. Set `ATLAS_DEBUG=1` to also print a stack trace.
+Commands print status on stdout. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its whole report, including warning rows, on stdout even when it exits with `1`. Unexpected errors include the Atlas version and a link to report the issue. Set `ATLAS_DEBUG=1` to print the stack trace and its causes for an error that has no next steps.
 
 Plain text output changes in this release. Use `--json` in scripts where a command supports it. Both `atlas doctor --json` and `atlas hosts --json` print JSON on stdout.
 
