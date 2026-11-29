@@ -251,23 +251,62 @@ test('preserves the whole intro and removes terminal and format controls', () =>
   )
 })
 
-const caseProbe = fixture()
-mkdirSync(join(caseProbe, 'web'))
+test('rejects a differently cased scope', () => {
+  const cwd = fixture()
+  mkdirSync(join(cwd, 'web'))
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'add', 'react', '--path', 'web').code).toBe(0)
 
-test.skipIf(!existsSync(join(caseProbe, 'WEB')))(
-  'rejects a differently cased scope on case-insensitive filesystems',
-  () => {
-    const cwd = fixture()
-    mkdirSync(join(cwd, 'web'))
-    expect(run(cwd, 'init').code).toBe(0)
-    expect(run(cwd, 'add', 'react', '--path', 'web').code).toBe(0)
+  const result = run(cwd, 'packs', '--path', 'WEB', '--json')
+  expect(result.code).toBe(1)
+  expect(result.stdout).toBe('')
 
-    const result = run(cwd, 'packs', '--path', 'WEB', '--json')
-    expect(result.code).toBe(1)
-    expect(result.stdout).toBe('')
+  expect(result.stderr).toContain(
+    'Scope "WEB" differs only in case from "web". Use "web".',
+  )
+})
 
-    expect(result.stderr).toContain(
-      'Scope "WEB" differs only in case from "web". Use "web".',
-    )
-  },
-)
+test('checks local catalog folders before listing earlier GitHub sources', () => {
+  const cwd = fixture()
+  const mock = fixture()
+  const preload = join(mock, 'github.ts')
+  const requests = join(mock, 'requests')
+
+  writeFileSync(
+    preload,
+    `
+    import { appendFileSync } from 'node:fs'
+    globalThis.fetch = async () => {
+      appendFileSync(${JSON.stringify(requests)}, 'fetch')
+      return Response.json([])
+    }
+  `,
+  )
+
+  expect(run(cwd, 'init').code).toBe(0)
+  const path = join(cwd, 'atlas.json')
+  const manifest = JSON.parse(readFileSync(path, 'utf8'))
+
+  manifest.sources = {
+    team: { repo: 'example/handbook', ref: 'a'.repeat(40) },
+    broken: './does-not-exist',
+  }
+
+  writeFileSync(path, JSON.stringify(manifest))
+
+  const result = Bun.spawnSync(
+    [process.execPath, '--preload', preload, cli, 'packs'],
+    {
+      cwd,
+      env: { ...process.env, GH_TOKEN: '', GITHUB_TOKEN: '' },
+    },
+  )
+
+  expect(result.exitCode).toBe(1)
+
+  expect(result.stderr.toString()).toContain(
+    'Cannot list local pack source "broken".',
+  )
+
+  expect(existsSync(requests)).toBe(false)
+})

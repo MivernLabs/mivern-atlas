@@ -119,6 +119,12 @@ async function listSources(
 
   const lock = hasGithubSource ? readLock(context) : undefined
 
+  const remote: {
+    alias: string
+    source: GithubSource
+    cached: Map<string, Map<string, Pack>>
+  }[] = []
+
   for (const [alias, spec] of sources) {
     const source = guidanceRoute(spec)
 
@@ -159,10 +165,13 @@ async function listSources(
       continue
     }
 
+    remote.push({ alias, source, cached })
+  }
+
+  for (const { alias, source, cached } of remote)
     packs.push(
       ...(await listGithubPacks(context, manifest, alias, source, cached)),
     )
-  }
 
   return packs
 }

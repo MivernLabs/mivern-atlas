@@ -1,20 +1,28 @@
+const leadingComments = /^(?:<!--[^]*?-->\s*)+/
+
+const blockStart =
+  /^(?: {0,3})(?:#{1,6}(?:[ 	]|$)|```|~~~|>|[-*+][ 	]|\d+[.)][ 	]|<!--)/
+
 export function packIntroduction(markdown: string): {
   title: string | undefined
   description: string | null
   rules: string
 } {
-  const text = markdown.replace(/\r\n?/g, '\n').trim()
+  const text = markdown
+    .replace(/\r\n?/g, '\n')
+    .trim()
+    .replace(leadingComments, '')
+
   const heading = /^# +([^\n]+)(?:\n|$)/.exec(text)
-  const body = text.slice(heading?.[0].length ?? 0).trimStart()
 
-  const opening =
-    body.split(/\n[^\S\n]*\n|\n(?= {0,3}#{1,6}(?: |$))/, 1)[0] ?? ''
+  const body = text
+    .slice(heading?.[0].length ?? 0)
+    .trimStart()
+    .replace(leadingComments, '')
 
-  const paragraph = /^ {0,3}(?:#{1,6}(?: |$)|```|~~~|>|[-*+] |\d+[.)] )/.test(
-    opening,
-  )
-    ? ''
-    : opening
+  const lines = body.split('\n')
+  const end = lines.findIndex((line) => !line.trim() || blockStart.test(line))
+  const paragraph = end === -1 ? body : lines.slice(0, end).join('\n')
 
   const title = heading?.[1]
   const description = descriptionText(paragraph) || descriptionText(title ?? '')

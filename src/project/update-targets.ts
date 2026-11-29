@@ -12,7 +12,11 @@ import {
 import { type Lockfile } from '../lock/index.ts'
 import { mark } from '../output/index.ts'
 import { scopeFlags, type ProjectContext } from './context.ts'
-import { scopeDirectory, unknownScopeError } from './scopes/index.ts'
+import {
+  scopeDirectory,
+  unknownScopeError,
+  validateScopeSpelling,
+} from './scopes/index.ts'
 import { lockedPackNames } from './selection.ts'
 import { guidanceRoute, sourceDirectory } from './sources.ts'
 
@@ -37,6 +41,7 @@ export function updateTargets(
 
   if (folder !== undefined) {
     const configured = Object.keys(scopes)
+    validateScopeSpelling(folder, configured)
 
     if (!Object.hasOwn(scopes, folder))
       throw unknownScopeError(folder, configured)

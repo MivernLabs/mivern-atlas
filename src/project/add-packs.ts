@@ -1,6 +1,6 @@
 import { AtlasError } from '../errors/index.ts'
-import { mark, toned, type OutputLine } from '../output/index.ts'
-import { packRequest, selectPack, type Selection } from '../manifest/index.ts'
+import { mark, toned } from '../output/index.ts'
+import { packRequest, preparePack, type Selection } from '../manifest/index.ts'
 import { type ProjectContext } from './context.ts'
 import { withUpgradeLock } from './write-lock.ts'
 import { manifestLocation, manifestForWrite } from './manifest-file.ts'
@@ -19,7 +19,7 @@ import {
 import { write } from './write-plan.ts'
 import { type ProjectReport } from './report.ts'
 import { packSkillHints } from './pack-skill-hints.ts'
-import { directPackRequest } from './direct-pack-request.ts'
+import { directPackRequest, packSourceWarnings } from './direct-pack-request.ts'
 
 export function addPack(
   context: ProjectContext,
@@ -55,17 +55,17 @@ export function addPacks(
     const nextPacks = { ...packs }
     const pending = new Set<string>()
     const parsed = []
-    const warnings: OutputLine[] = []
+    let hasDescriptor = false
 
     for (const request of requests) {
       const direct = request.endsWith('.json')
-        ? directPackRequest(context, manifest, { request, pending, folder })
+        ? directPackRequest(context, manifest, request)
         : undefined
 
       if (direct) {
         manifest = direct.manifest
 
-        if (direct.warning) warnings.push(direct.warning)
+        hasDescriptor = true
       }
 
       const { name, version } = direct ?? packRequest(request)
@@ -113,24 +113,33 @@ export function addPacks(
       parsed.push({ name, version, existing, existingVersion })
     }
 
-    const selections = new Map<string, Selection>()
+    const root = sourceRoot(context, manifest)
 
-    for (const { name, version, existing, existingVersion } of parsed) {
-      const selected =
-        existing !== undefined &&
-        (version === undefined || version === existingVersion)
-          ? await selectPinnedPack(context, manifest, name, { lock, folder })
-          : await selectPack(
-              sourceRoot(context, manifest),
-              manifest.sources,
-              name,
-              undefined,
-              {
+    const prepared = parsed.map(
+      ({ name, version, existing, existingVersion }) => ({
+        name,
+        pack:
+          existing !== undefined &&
+          (version === undefined || version === existingVersion)
+            ? () => selectPinnedPack(context, manifest, name, { lock, folder })
+            : preparePack(root, manifest.sources, name, undefined, {
                 version,
                 knownPacks,
                 onProgress: context.onProgress,
-              },
-            )
+              }),
+      }),
+    )
+
+    const warnings = packSourceWarnings(context, manifest, {
+      pending,
+      folder,
+      direct: hasDescriptor,
+    })
+
+    const selections = new Map<string, Selection>()
+
+    for (const { name, pack } of prepared) {
+      const selected = typeof pack === 'function' ? await pack() : pack
 
       selections.set(name, selected)
       nextPacks[name] = selected.pin

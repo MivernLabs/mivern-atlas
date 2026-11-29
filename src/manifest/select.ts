@@ -91,6 +91,19 @@ export async function selectPack(
   pin?: Pin,
   options: ResolveOptions = {},
 ): Promise<Selection> {
+  const prepared = preparePack(root, sources, name, pin, options)
+
+  return typeof prepared === 'function' ? prepared() : prepared
+}
+
+// Resolve bundled and local packs now. Defer GitHub requests until the caller starts them.
+export function preparePack(
+  root: string | PathValue,
+  sources: SourcePaths | undefined,
+  name: string,
+  pin?: Pin,
+  options: ResolveOptions = {},
+): Selection | (() => Promise<Selection>) {
   const requested =
     typeof pin === 'string' ? pin : (pin?.version ?? options.version)
 
@@ -131,15 +144,39 @@ export async function selectPack(
     known: options.knownPacks ?? [],
   }
 
-  let version: string | undefined = requested
-  let markdown: string
-  let skillPaths: string[] | undefined
-  let location: string
-  let commit: string | undefined
+  const commit = typeof source === 'string' ? undefined : source.ref
+
+  const location =
+    typeof source === 'string' ? `path:${source}` : githubPackLocation(source)
+
+  const finish = (
+    version: string,
+    raw: string,
+    skillPaths?: readonly string[],
+  ): Selection => {
+    const markdown = raw.replaceAll('\r\n', '\n').trim()
+    const sha256 = guidanceDigest(markdown)
+
+    if (pin && pin.sha256 !== sha256) {
+      throw new Error(
+        `${commit ? 'GitHub' : 'Local'} pack ${name}@${version} changed. Restore its contents and publish changes under a new version file.`,
+      )
+    }
+
+    return {
+      pack: { name, version, markdown },
+      ...(skillPaths?.length ? { skillPaths } : {}),
+      pin: { version, sha256 },
+      lock: {
+        version,
+        source: location,
+        sha256,
+        ...(commit === undefined ? {} : { commit }),
+      },
+    }
+  }
 
   if (typeof source === 'string') {
-    location = `path:${source}`
-
     // A personal source is a route from the home. See anchorRoute for how it is read.
     const directory = join(
       typeof root === 'string'
@@ -153,12 +190,14 @@ export async function selectPack(
 
     const files = localPackFiles(directory)
 
-    version ??= latestPackVersion(files)
+    const version = requested ?? latestPackVersion(files)
 
     if (!version)
       throw new Error(`Local pack "${name}" has no versioned pack files.`)
 
     const descriptorPath = join(directory, `${version}.json`)
+    let markdown: string
+    let skillPaths: string[] | undefined
 
     if (files.includes(`${version}.json`)) {
       if (!sourceStat(descriptorPath)?.isFile())
@@ -193,122 +232,104 @@ export async function selectPack(
 
       markdown = readFileSync(path, 'utf8')
     }
-  } else {
-    commit = source.ref
 
-    location = githubPackLocation(source)
-    const locked = options.locked
+    return finish(version, markdown, skillPaths)
+  }
 
-    const cached =
-      locked &&
-      locked.version === version &&
-      locked.source === location &&
-      locked.commit === commit &&
-      pin?.sha256 === locked.sha256 &&
-      options.cache
-        ? readCachedPack(options.cache, locked)
-        : undefined
+  const { ref } = source
+  const locked = options.locked
 
-    if (cached !== undefined && version !== undefined) {
-      markdown = cached
-    } else {
-      if (options.offline)
-        throw new Error(
-          `No verified cached copy of "${name}". Run atlas sync online first.`,
+  const cached =
+    locked &&
+    locked.version === requested &&
+    locked.source === location &&
+    locked.commit === ref &&
+    pin?.sha256 === locked.sha256 &&
+    options.cache
+      ? readCachedPack(options.cache, locked)
+      : undefined
+
+  if (cached !== undefined && requested !== undefined)
+    return finish(requested, cached)
+
+  if (options.offline)
+    throw new Error(
+      `No verified cached copy of "${name}". Run atlas sync online first.`,
+    )
+
+  return async () => {
+    const { onProgress, checking } = options
+
+    const resolving = (repository: string) =>
+      onProgress?.([`Resolving ${name} from ${repository}`])
+
+    const listing =
+      checking === undefined
+        ? resolving
+        : () =>
+            onProgress?.([`Checking ${quantity(checking, 'pack')} for updates`])
+
+    let version = requested
+
+    if (version === undefined) {
+      try {
+        const files = await listGithubDirectory(
+          source,
+          ref,
+          packName,
+          undefined,
+          listing,
         )
 
-      const { onProgress, checking } = options
-
-      const resolving = (repository: string) =>
-        onProgress?.([`Resolving ${name} from ${repository}`])
-
-      const listing =
-        checking === undefined
-          ? resolving
-          : () =>
-              onProgress?.([
-                `Checking ${quantity(checking, 'pack')} for updates`,
-              ])
-
-      if (version === undefined) {
-        try {
-          const files = await listGithubDirectory(
-            source,
-            commit,
-            packName,
-            undefined,
-            listing,
-          )
-
-          version = latestPackVersion(
-            files.filter((file) => file.endsWith('.json')),
-          )
-        } catch (error) {
-          throw versionListingError(error, missing)
-        }
+        version = latestPackVersion(
+          files.filter((file) => file.endsWith('.json')),
+        )
+      } catch (error) {
+        throw versionListingError(error, missing)
       }
-
-      if (!version)
-        throw new Error(`GitHub pack "${name}" has no versioned descriptors.`)
-
-      const path = `${packName}/${version}.json`
-
-      const descriptor = packDescriptor(
-        await readGithubText(source, commit, path, undefined, resolving),
-        path,
-        packName,
-        version,
-      )
-
-      skillPaths = descriptor.resources
-        .filter(({ kind }) => kind === 'skill')
-        .map(({ path }) => path)
-
-      const resources = new Map<string, string>()
-
-      for (const entry of descriptor.resources) {
-        if (entry.kind === 'instructions')
-          resources.set(
-            entry.path,
-            await readGithubText(
-              source,
-              commit,
-              `${packName}/${entry.path}`,
-              undefined,
-              resolving,
-            ),
-          )
-      }
-
-      markdown = materializeDescriptor(descriptor, (path) => {
-        const text = resources.get(path)
-
-        if (text === undefined)
-          throw new Error(`Missing GitHub resource "${path}".`)
-
-        return text
-      }).markdown
     }
-  }
 
-  markdown = markdown.replaceAll('\r\n', '\n').trim()
-  const sha256 = guidanceDigest(markdown)
+    if (!version)
+      throw new Error(`GitHub pack "${name}" has no versioned descriptors.`)
 
-  if (pin && pin.sha256 !== sha256) {
-    throw new Error(
-      `${commit ? 'GitHub' : 'Local'} pack ${name}@${version} changed. Restore its contents and publish changes under a new version file.`,
-    )
-  }
+    const path = `${packName}/${version}.json`
 
-  return {
-    pack: { name, version, markdown },
-    ...(skillPaths?.length ? { skillPaths } : {}),
-    pin: { version, sha256 },
-    lock: {
+    const descriptor = packDescriptor(
+      await readGithubText(source, ref, path, undefined, resolving),
+      path,
+      packName,
       version,
-      source: location,
-      sha256,
-      ...(commit === undefined ? {} : { commit }),
-    },
+    )
+
+    const skillPaths = descriptor.resources
+      .filter(({ kind }) => kind === 'skill')
+      .map(({ path }) => path)
+
+    const resources = new Map<string, string>()
+
+    for (const entry of descriptor.resources) {
+      if (entry.kind === 'instructions')
+        resources.set(
+          entry.path,
+          await readGithubText(
+            source,
+            ref,
+            `${packName}/${entry.path}`,
+            undefined,
+            resolving,
+          ),
+        )
+    }
+
+    const markdown = materializeDescriptor(descriptor, (path) => {
+      const text = resources.get(path)
+
+      if (text === undefined)
+        throw new Error(`Missing GitHub resource "${path}".`)
+
+      return text
+    }).markdown
+
+    return finish(version, markdown, skillPaths)
   }
 }

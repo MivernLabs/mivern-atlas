@@ -79,7 +79,10 @@ test('names the manifest when a batch includes a personal pin', () => {
   )
 })
 
-test('warns when a descriptor duplicates a named pack collected in the same batch', () => {
+test.each([
+  ['team/custom', './packs/custom/1.0.0.json'],
+  ['./packs/custom/1.0.0.json', 'team/custom'],
+])('warns when %s and %s select the same pack', (first, second) => {
   const cwd = fixture()
   const folder = join(cwd, 'packs', 'custom')
   mkdirSync(folder, { recursive: true })
@@ -98,7 +101,7 @@ test('warns when a descriptor duplicates a named pack collected in the same batc
   expect(run(cwd, 'init').code).toBe(0)
   expect(run(cwd, 'source', 'add', 'team', './packs').code).toBe(0)
 
-  const result = run(cwd, 'add', 'team/custom', './packs/custom/1.0.0.json')
+  const result = run(cwd, 'add', first, second)
   expect(result.code).toBe(0)
 
   expect(result.stderr).toMatch(
@@ -111,10 +114,10 @@ test('warns when a descriptor duplicates a named pack collected in the same batc
 
   const manifest = JSON.parse(readFileSync(join(cwd, 'atlas.json'), 'utf8'))
 
-  expect(Object.keys(manifest.packs)).toEqual([
+  expect(Object.keys(manifest.packs).sort()).toEqual([
     'core',
-    'team/custom',
     expect.stringMatching(/^local-[a-f0-9]+\/custom$/),
+    'team/custom',
   ])
 })
 
@@ -149,7 +152,15 @@ test('checks every request before fetching and writes nothing if a later fetch f
   expect(run(cwd, 'init').code).toBe(0)
   const manifest = join(cwd, 'atlas.json')
   const initial = JSON.parse(readFileSync(manifest, 'utf8'))
-  initial.sources = { team: { repo: 'example/handbook', ref } }
+  const local = join(cwd, 'catalog', 'notes')
+  mkdirSync(local, { recursive: true })
+  writeFileSync(join(local, '1.0.0.md'), '# Local notes')
+
+  initial.sources = {
+    team: { repo: 'example/handbook', ref },
+    loc: './catalog',
+  }
+
   writeFileSync(manifest, JSON.stringify(initial))
   const before = snapshot(cwd)
 
@@ -163,9 +174,19 @@ test('checks every request before fetching and writes nothing if a later fetch f
     )
   }
 
-  for (const pack of ['core', 'team/good@1.0.0', 'not a pack']) {
+  for (const [pack, message] of [
+    ['core', 'already selected'],
+    ['team/good@1.0.0', 'appears more than once'],
+    ['not a pack', 'Invalid pack request'],
+    ['reactt', 'Unknown pack "reactt"'],
+    ['react@99.99.99', 'Pack react@99.99.99 is unavailable'],
+    ['nope/thing', 'Unknown pack source "nope"'],
+    ['loc/missing', 'Cannot find a directory for local pack "loc/missing"'],
+    ['loc/notes@99.99.99', 'Local pack loc/notes@99.99.99 must resolve'],
+  ] as const) {
     const invalid = add('team/good@1.0.0', pack)
     expect(invalid.exitCode).toBe(1)
+    expect(invalid.stderr.toString()).toContain(message)
     expect(existsSync(requests)).toBe(false)
     expect(snapshot(cwd)).toEqual(before)
   }

@@ -151,3 +151,52 @@ test.each(['update', 'packs'])(
     expect(result.stderr).not.toContain('atlas scope remove')
   },
 )
+
+test('rejects a differently cased update scope', () => {
+  const cwd = fixture()
+  expect(run(cwd, 'init').code).toBe(0)
+  mkdirSync(join(cwd, 'web'))
+  expect(run(cwd, 'add', 'react', '--path', 'web').code).toBe(0)
+
+  const result = run(cwd, 'update', '--path', 'WEB')
+  expect(result.code).toBe(1)
+
+  expect(result.stderr).toContain(
+    'Scope "WEB" differs only in case from "web". Use "web".',
+  )
+})
+
+test('preview and apply both verify the managed section', () => {
+  const cwd = fixture()
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'add', 'core@1.0.0').code).toBe(0)
+
+  const path = join(cwd, 'AGENTS.md')
+  const guidance = readFileSync(path, 'utf8')
+
+  const edited = guidance.replace(
+    '<!-- atlas:end -->',
+    'Edited guidance.\n<!-- atlas:end -->',
+  )
+
+  writeFileSync(path, edited)
+  const preview = run(cwd, 'update', '--dry-run', '--json')
+  expect(preview.code).toBe(1)
+  expect(preview.stdout).toBe('')
+  expect(preview.stderr).toContain('The Atlas section in AGENTS.md was edited.')
+  expect(run(cwd, 'update')).toEqual(preview)
+  expect(readFileSync(path, 'utf8')).toBe(edited)
+})
+
+test('suggests adding a known local pack before updating it', () => {
+  const cwd = fixture()
+  const notes = join(cwd, 'catalog', 'notes')
+  mkdirSync(notes, { recursive: true })
+  writeFileSync(join(notes, '1.0.0.md'), '# Notes')
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'team', 'catalog').code).toBe(0)
+
+  const result = run(cwd, 'update', 'team/notes')
+  expect(result.code).toBe(1)
+  expect(result.stderr).toContain('Run atlas add team/notes to select it.')
+})

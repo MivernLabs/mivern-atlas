@@ -218,6 +218,7 @@ test.skipIf(process.platform === 'win32')(
     const bare = Bun.stripANSI(await run([]))
     expect(bare).toStartWith(`${atlasBanner}Mivern Atlas ${version}`)
     expect(bare.match(/every coding agent/g)).toHaveLength(1)
+    expect(Bun.stripANSI(await run(['--no-input']))).toBe(bare)
     expect(await run(['--no-color'])).toStartWith(atlasBanner)
     expect(Bun.stripANSI(await run(['--color']))).toStartWith(atlasBanner)
 
