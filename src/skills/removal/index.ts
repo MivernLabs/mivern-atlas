@@ -3,7 +3,6 @@ export {
   copiedStaging,
   emptyFolder,
   removableStaging,
-  linkedParent,
   unprovenStaging,
   unprovenStagingAdvice,
   linkedStagingAdvice,

@@ -80,9 +80,10 @@ test.each([
       'Skill staging directory belongs to a recorded removal that this machine did not start, as in a copied project or profile.',
     )
 
+    // Doctor gives the advice sync gives for the staging folder below.
     expect(doctor.stdout).toContain(
       moved
-        ? `atlas sync drops the record and leaves this folder.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`
+        ? `atlas sync drops the record and leaves this folder.\nIts "previous" folder may hold part of the skill copy that was at ${shownPath(join(copied, '.agents/skills/review-check'))}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:\n  ${folderDeleteCommand(staging)}`
         : 'atlas sync drops the record and removes this empty folder.',
     )
 

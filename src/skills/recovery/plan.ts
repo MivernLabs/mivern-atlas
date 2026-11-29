@@ -11,23 +11,14 @@ import {
   readTransaction,
   transactionPaths,
 } from '../transactions.ts'
-import {
-  type SkillRoute,
-  decodeRoute,
-  checkSkillRoute,
-  skillDestination,
-} from '../routes.ts'
+import { type SkillRoute, decodeRoute, skillDestination } from '../routes.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type Readers } from '../readers.ts'
-import { keptStagingAdvice } from '../kept-copy.ts'
-import {
-  removalStep,
-  copiedStaging,
-  unprovenStaging,
-  unprovenStagingAdvice,
-} from '../removal/index.ts'
+import { droppedStaging } from '../dropped-staging.ts'
+import { removalStep, copiedStaging } from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
 import { type Recovery, onlyDropped } from './recovery.ts'
+import { checkRecoveryRoute } from './route.ts'
 
 export function stageRoute(route: SkillRoute, stage: string): SkillRoute {
   return {
@@ -99,7 +90,7 @@ export function planRecovery(
     )
 
     if (!transaction.removal && !dropped) {
-      checkSkillRoute(root, scope, route)
+      checkRecoveryRoute(root, scope, { route, transaction, staging })
 
       skillDestination(root, scope, stage, [
         'staged/SKILL.md',
@@ -113,28 +104,16 @@ export function planRecovery(
     const found = inspectTransaction(entry, user)
 
     // A journal saved before Atlas recorded its staging folder, or one that
-    // came with a copied project or profile, leaves a folder at that path
-    // that holds anything, which the user deletes by hand. Recovery removes
-    // an empty one. A folder above the staging path that leads through a
-    // link may lead to a folder of the user's, and a folder Atlas cannot
-    // list may hold anything, so each gets no command and stays.
-    const unproven =
-      (transaction.identity === undefined || found.copied) && stat(staging)
-
-    const advice = !unproven
-      ? undefined
-      : (unprovenStagingAdvice(staging) ??
-        (unprovenStaging(staging) === 'empty'
-          ? undefined
-          : keptStagingAdvice(root, scope, {
-              staging,
-              destination: route.destination,
-              removal: transaction.removal === true,
-              // A journal without a staging identity never moved a copy
-              // into its staging folder.
-              restorable: transaction.identity !== undefined,
-              tree: transaction.previous,
-            })))
+    // came with a copied project or profile, is only dropped, and the
+    // advice covers whatever sits at its staging path.
+    const { advice } =
+      transaction.identity === undefined || found.copied
+        ? droppedStaging(root, scope, {
+            transaction,
+            staging,
+            destination: route.destination,
+          })
+        : {}
 
     const inspected = { ...found, advice }
 

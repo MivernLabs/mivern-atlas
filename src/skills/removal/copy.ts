@@ -7,7 +7,7 @@ import {
   type PathValue,
   stat,
   fileIdentity,
-  leadsThroughLink,
+  physicalPath,
   createFile,
   replaceFile,
 } from '../../files/index.ts'
@@ -194,12 +194,21 @@ export function removableStaging(path: string): boolean {
 
 // What sits at the staging path of a journal whose staging folder Atlas
 // cannot show it created. linked means a folder above the path leads through
-// a link, which Atlas checks before it reads the folder. unreadable means
-// Atlas cannot list the folder, which may then hold anything.
+// a link, which Atlas checks before it lists the folder. unreadable means
+// Atlas cannot resolve the folders above the path, read the entry or list
+// the folder, which may then hold anything.
 export function unprovenStaging(
   path: string,
-): 'linked' | 'unreadable' | 'empty' | 'other' {
-  if (linkedParent(path)) return 'linked'
+): 'absent' | 'linked' | 'unreadable' | 'empty' | 'other' {
+  const parent = parentRoute(path)
+
+  try {
+    if (!stat(path)) return 'absent'
+  } catch {
+    return parent === 'linked' ? 'linked' : 'unreadable'
+  }
+
+  if (parent !== 'plain') return parent
 
   try {
     return emptyFolder(path) ? 'empty' : 'other'
@@ -218,9 +227,32 @@ export function unprovenStagingAdvice(path: string): OutputPart[] | undefined {
 }
 
 // Whether a folder above path leads through a link. A link at path itself
-// gets the command that deletes only that link.
-export function linkedParent(path: string): boolean {
-  return leadsThroughLink(dirname(path))
+// gets the command that deletes only that link. When Atlas cannot resolve
+// the folders above it, a link it can still see among them, such as one to a
+// folder it may not search, makes the path linked. Anything else is
+// unreadable, because it may lead anywhere.
+function parentRoute(path: string): 'plain' | 'linked' | 'unreadable' {
+  const parent = dirname(path)
+
+  try {
+    return physicalPath(parent) === parent ? 'plain' : 'linked'
+  } catch {
+    return visibleLink(parent) ? 'linked' : 'unreadable'
+  }
+}
+
+// Whether a folder along path, from the top, is a link, read without
+// following links until Atlas cannot read the next one.
+function visibleLink(path: string): boolean {
+  const parent = dirname(path)
+
+  if (parent !== path && visibleLink(parent)) return true
+
+  try {
+    return stat(path)?.isSymbolicLink() === true
+  } catch {
+    return false
+  }
 }
 
 // The advice for such a staging folder when a folder above it leads

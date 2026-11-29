@@ -1,0 +1,42 @@
+import { type OutputPart } from '../output/index.ts'
+import { type PathValue } from '../files/index.ts'
+import { type SkillScope } from './state/index.ts'
+import { type SkillTransaction } from './transactions.ts'
+import { keptStagingAdvice } from './kept-copy.ts'
+import { unprovenStaging, unprovenStagingAdvice } from './removal/index.ts'
+
+// What sits at the staging path of a journal that recovery drops, one that
+// never recorded its staging folder or one whose staging folder came with a
+// copied project or profile, and the advice for it. Recovery removes an
+// empty folder there. A folder that holds anything stays with the command
+// that deletes it. A folder above the staging path that leads through a link
+// may lead to a folder of the user's, and a path Atlas cannot read may hold
+// anything, so each gets no command and stays. Sync and doctor share this.
+export function droppedStaging(
+  root: PathValue,
+  scope: SkillScope,
+  journal: {
+    transaction: SkillTransaction
+    staging: string
+    destination: string
+  },
+): { found: ReturnType<typeof unprovenStaging>; advice?: OutputPart[] } {
+  const { transaction, staging, destination } = journal
+  const found = unprovenStaging(staging)
+
+  if (found === 'absent' || found === 'empty') return { found }
+
+  const advice =
+    unprovenStagingAdvice(staging) ??
+    keptStagingAdvice(root, scope, {
+      staging,
+      destination,
+      removal: transaction.removal === true,
+      // A journal without a staging identity never moved a copy into its
+      // staging folder.
+      restorable: transaction.identity !== undefined,
+      tree: transaction.previous,
+    })
+
+  return { found, advice }
+}

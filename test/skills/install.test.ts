@@ -230,6 +230,9 @@ homeTest('refuses a hard-linked user skill file', () => {
   expect(statSync(installed).nlink).toBe(2)
 })
 
+// The case writes 511 files and a 16 MiB asset, installs the skill twice and
+// rejects it twice. That took 5080 ms on the Windows runner, so it gets the
+// 20-second timeout of other file-heavy tests.
 test('enforces the 512-file and 16 MiB bundle limits and restores an at-limit cache', () => {
   const cwd = fixture()
   const source = localSkill(cwd)
@@ -257,4 +260,4 @@ test('enforces the 512-file and 16 MiB bundle limits and restores an at-limit ca
   expect(run(cwd, ...add).stderr).toContain(
     'Skill exceeds 512 files or 16 MiB.',
   )
-})
+}, 20_000)

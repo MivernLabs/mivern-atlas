@@ -6,3 +6,4 @@ export {
   recoveryMessage,
   cleanTransaction,
 } from './recovery.ts'
+export { checkRecoveryRoute } from './route.ts'

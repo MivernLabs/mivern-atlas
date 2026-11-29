@@ -9,7 +9,7 @@ import { marker } from '../resources.ts'
 import { type KeptCopy } from './copy-plan.ts'
 import { type RemovalPlan, type planRemoval } from './plan.ts'
 import { type RemovalStep } from './step.ts'
-import { type RemovalJournal, emptyFolder } from './copy.ts'
+import { type RemovalJournal, removableStaging } from './copy.ts'
 
 // Why recovery drops a journal that a copied project or profile carried.
 export const copiedReason =
@@ -73,7 +73,8 @@ export function removalMessage(
 
 // What recovery says when it drops a journal without a staging identity.
 // advice is set when the folder at the staging path holds anything, so
-// Atlas leaves it. An empty folder there is removed.
+// Atlas leaves it. An empty folder there is removed. The check is the one
+// cleanup makes, so it never reads a path that cleanup leaves alone.
 export function discardMessage(
   record: OutputPart[],
   { staging, advice }: { staging: string; advice?: OutputPart[] },
@@ -96,7 +97,7 @@ export function discardMessage(
 
   return toned('info', [
     ...discarded,
-    emptyFolder(staging)
+    removableStaging(staging)
       ? ` ${dryRun ? 'Would remove' : 'Removed'} its empty staging folder.`
       : '',
   ])
