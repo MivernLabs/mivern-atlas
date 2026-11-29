@@ -233,12 +233,18 @@ function trackedWorkTree(
     git(['diff', '--cached', '--name-only', '-z', 'HEAD', '--', name]),
   ]
 
+  const changed = others.some(
+    (found) => found === undefined || found.length > 0,
+  )
+
   // git rm -r removes a submodule's gitlink and keeps the folder that holds
   // its checkout, so a folder with a submodule or a nested repository takes
-  // rm too.
+  // rm too. Atlas looks for a nested repository only in a folder Git
+  // otherwise shows unchanged, so the folders it reads are the tracked ones.
   const staged = git(['ls-files', '-z', '--stage', '--', name])
 
   const submodule =
+    changed ||
     staged === undefined ||
     staged
       .toString('utf8')
@@ -246,17 +252,16 @@ function trackedWorkTree(
       .some((line) => line.startsWith('160000 ')) ||
     trackedRepository(cwd, listed)
 
-  return submodule ||
-    others.some((found) => found === undefined || found.length > 0)
-    ? { work, untracked: 'shown' }
-    : { work }
+  return submodule ? { work, untracked: 'shown' } : { work }
 }
 
 // Whether a folder that holds a tracked file also holds a .git entry, as a
 // nested repository does. Git lists such an entry in no ls-files output.
 // Git lists every other folder below the path, one that holds a nested
 // repository included, as untracked, so these folders are the only ones the
-// other checks miss. listed holds the tracked paths relative to cwd.
+// other checks miss. listed holds the tracked paths relative to cwd. A
+// folder Atlas cannot read, or a file in place of a folder, may hide a
+// repository, so it counts as one and the folder gets no git rm.
 function trackedRepository(cwd: string, listed: Buffer): boolean {
   const folders = new Set<string>()
 
@@ -265,9 +270,16 @@ function trackedRepository(cwd: string, listed: Buffer): boolean {
       folders.add(folder)
   }
 
-  return [...folders].some((folder) =>
-    lstatSync(join(cwd, folder, '.git'), { throwIfNoEntry: false }),
-  )
+  return [...folders].some((folder) => {
+    try {
+      return (
+        lstatSync(join(cwd, folder, '.git'), { throwIfNoEntry: false }) !==
+        undefined
+      )
+    } catch {
+      return true
+    }
+  })
 }
 
 // Whether a folder between here and the work tree, here included, holds its

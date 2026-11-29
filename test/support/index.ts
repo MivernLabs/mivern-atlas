@@ -24,6 +24,13 @@ export {
   shellQuoted,
 } from './delete-commands.ts'
 export { expectKilled } from './killed.ts'
+export {
+  single,
+  paste,
+  pastePowerShell,
+  pasteCommand,
+  powerShellTimeout,
+} from './paste.ts'
 
 export {
   cli as cliSupport,

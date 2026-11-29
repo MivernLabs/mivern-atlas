@@ -12,22 +12,14 @@ import {
   folderDeleteCommand,
   folderMoveCommand,
   homesSupport,
+  pasteCommand as paste,
+  powerShellTimeout,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
-import {
-  paste as pastePosix,
-  pastePowerShell,
-  powerShellTimeout,
-} from '../git/delete-command/support.ts'
 
 const { test, directory } = homesSupport
 const { fixture, localSkill, run, instructions, interrupt } = skillsSupport
-
-const paste = (command: string, cwd: string) =>
-  process.platform === 'win32'
-    ? pastePowerShell(command, cwd)
-    : pastePosix(command, cwd)
 
 // An update that stopped after it moved the old copy into staging/previous
 // leaves that copy there. In a copy of the project, or on a volume that a
@@ -80,7 +72,7 @@ test(
     expect(sync.code).toBe(0)
 
     expect(sync.stdout).toContain(
-      `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted command.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}\n`,
+      `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}\n`,
     )
 
     // Sync installed the locked version at the copy's path, so the user

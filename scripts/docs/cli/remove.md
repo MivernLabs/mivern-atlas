@@ -10,4 +10,6 @@ From an initialized project with `core` selected, run:
 atlas remove core
 ```
 
+If a skill cannot sync, `atlas remove` still removes the pack from `atlas.json` and writes the guidance. It then prints the skill error and exits with 1. A second `atlas remove` reports that the pack is not selected. Fix the skill and run `atlas sync` to finish.
+
 Atlas exits with 0 on success, 1 for a missing selection, a version-qualified name or a sync failure, and 2 for rejected command syntax or flags.

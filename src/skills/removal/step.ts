@@ -7,7 +7,7 @@ import {
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
-import { matchesTree } from '../transaction-tree.ts'
+import { matchesTree, snapshot } from '../transaction-tree.ts'
 import { checkObsolete, matchingMarker, verifiedCopy } from '../ownership.ts'
 import { deleteAdvice, heldSource, keptStagingAdvice } from '../kept-copy.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
@@ -69,7 +69,12 @@ export function removalStep(
       action: 'disown',
       advice: emptyFolder(staging)
         ? undefined
-        : keptStagingAdvice(root, scope, staging, route.destination),
+        : keptStagingAdvice(root, scope, {
+            staging,
+            destination: route.destination,
+            removal: true,
+            restorable: true,
+          }),
     }
 
   const present = stat(route.destination) !== undefined
@@ -190,8 +195,10 @@ function routeHolds(
 }
 
 // Whether path is still the recorded folder and holds the files of the pin.
-// A link or another entry Atlas does not copy, added after the
-// interruption, is a change, as is a folder Atlas cannot read.
+// A link, a hard-linked file or another entry Atlas does not copy, added
+// after the interruption, is a change, as is a folder Atlas cannot read.
+// The snapshot applies the rules that recovery's own snapshot of the copy
+// applies before the move, so a copy that passes here can be recorded.
 function unchangedCopy(
   path: string,
   tree: RemovalJournal['transaction']['previous'],
@@ -201,7 +208,8 @@ function unchangedCopy(
   try {
     return (
       fileIdentity(path) === tree?.[0]?.identity &&
-      verifiedCopy(path, sha256, user)
+      verifiedCopy(path, sha256, user) &&
+      snapshot(path).length > 0
     )
   } catch {
     return false

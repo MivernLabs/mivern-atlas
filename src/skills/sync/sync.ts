@@ -26,6 +26,7 @@ import { selectedSources } from '../kept-copy.ts'
 import { movedPackSources } from '../moved-sources.ts'
 import { applySkillSync } from './apply.ts'
 import { loadLockedSkill } from './locked-skill.ts'
+import { protectedSkillPaths } from './protected-paths.ts'
 
 export async function prepareSkillSync(
   root: string,
@@ -228,28 +229,13 @@ export async function prepareSkillSync(
   }
 
   return {
-    // Adds the recorded route of every skill copy to destinations, so a
-    // guidance file that leads into a copy stops the sync while no skill
-    // syncs. A route that validate already planned stays as it is.
-    reserve(destinations: DestinationPlan) {
-      const names = new Set([
-        ...Object.keys(state.pins),
-        ...Object.keys(state.installs ?? {}),
-      ])
-
-      for (const name of names) {
-        const pin = Object.hasOwn(state.pins, name)
-          ? state.pins[name]
-          : undefined
-
-        for (const path of [
-          ...(pin?.paths ?? []),
-          ...(installRecords(state, name) ?? []),
-        ]) {
-          const route = decodeRoute(scope, scopeType, name, path)
-          destinations.reserve(route.requested, route.destination)
-        }
-      }
+    // Adds every path a guidance write must not reach to destinations,
+    // after validate failed or never ran. since is the checkpoint taken
+    // before validate, so a path that validate planned stays as it is,
+    // while one that guidance planned stops the sync.
+    reserve(destinations: DestinationPlan, since: number) {
+      for (const path of protectedSkillPaths(scope, scopeType, state))
+        destinations.reserve(path, since)
     },
     preview(prepared: ReturnType<typeof validate>) {
       return [

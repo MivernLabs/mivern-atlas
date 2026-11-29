@@ -5,8 +5,15 @@ import { errorMessage } from './message.ts'
 export class PartialFailure extends Error {
   readonly output: string
 
-  constructor(output: string, cause: unknown) {
-    super(errorMessage(cause), { cause })
+  // next is the step that finishes the command, added after the failure.
+  constructor(output: string, cause: unknown, next?: string) {
+    super(
+      next === undefined
+        ? errorMessage(cause)
+        : `${errorMessage(cause)} ${next}`,
+      { cause },
+    )
+
     this.output = output
   }
 }

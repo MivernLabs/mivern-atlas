@@ -5,26 +5,17 @@ import {
   folderDeleteCommand,
   folderMoveCommand,
   homesSupport,
+  pasteCommand as paste,
+  powerShellTimeout,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
-import {
-  paste as pastePosix,
-  pastePowerShell,
-  powerShellTimeout,
-} from '../git/delete-command/support.ts'
 
 // A project or profile copied while a removal journal waits for recovery
 // carries the journal and its staging folder. The copied folder is not the
 // one this machine created, so recovery drops the journal and leaves the
 // copied folder unless it is empty. The next command then runs normally.
 const { test, directory } = homesSupport
-
-// Runs a printed command as a user pastes it into the platform's shell.
-const paste = (command: string, cwd: string) =>
-  process.platform === 'win32'
-    ? pastePowerShell(command, cwd)
-    : pastePosix(command, cwd)
 
 const { fixture, homeFixture, localSkill, run, interrupt } = skillsSupport
 
@@ -118,7 +109,7 @@ test.each([
       const remove = folderDeleteCommand(staging)
 
       expect(sync).toContain(
-        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted command.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`,
+        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder holds what is left of the skill copy that was at ${shownPath(copy)}. The interrupted removal may have deleted some of its files.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`,
       )
 
       expect(existsSync(staging)).toBe(true)

@@ -27,7 +27,11 @@ export function deleteAdvice(
   root: PathValue,
   scope: SkillScope,
   path: string,
-  subject: { name: string; Name: string } = { name: 'it', Name: 'It' },
+  subject: { name: string; Name: string; folder: string } = {
+    name: 'it',
+    Name: 'It',
+    folder: 'the folder',
+  },
 ): string {
   const found = deleteCommand(path, {
     root: scope === 'project' ? root.resolved : dirname(path),
@@ -46,9 +50,16 @@ export function deleteAdvice(
       return lines('To delete the link, run:', `  ${found.command}`)
     case 'links':
       return lines(
-        'Windows PowerShell 5.1 can delete the files a link points to, so first delete the links in it:',
+        ...(subject.name === 'it'
+          ? [
+              'Windows PowerShell 5.1 can delete the files a link points to, so first delete the links in it:',
+            ]
+          : [
+              'Windows PowerShell 5.1 can delete the files a link points to.',
+              `Delete the links in ${subject.name} first:`,
+            ]),
         ...found.commands.map((command) => `  ${command}`),
-        'Then delete the folder.',
+        `Then delete ${subject.folder}.`,
       )
     case 'unsearched':
       return lines(
@@ -66,21 +77,40 @@ export function deleteAdvice(
 
 const lines = (...text: string[]) => text.map((line) => `\n${line}`).join('')
 
+// Whether path is a folder and not a link, read without following a link.
+// An entry Atlas cannot read counts as none.
+function realFolder(path: string): boolean {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true
+  } catch {
+    return false
+  }
+}
+
 // The advice for a staging folder that Atlas leaves because it cannot show
-// that it created it. Its previous folder holds the skill copy that was at
-// destination before an interrupted install or removal, so the advice says
-// how to move that copy back before it says how to delete the staging
-// folder.
+// that it created it. Its previous folder can hold the skill copy that was
+// at destination before an interrupted install or removal, so the advice
+// says how to move that copy back before it says how to delete the staging
+// folder. A removal can stop after it deleted part of that copy. restorable
+// is false for a journal that never moved the copy.
+// Atlas gives restore advice only when the staging path itself is a real
+// folder and holds a real previous folder, so it never names a folder that
+// a link leads to. Anything else gets the delete advice alone.
 export function keptStagingAdvice(
   root: PathValue,
   scope: SkillScope,
-  staging: string,
-  destination: string,
+  journal: {
+    staging: string
+    destination: string
+    removal: boolean
+    restorable: boolean
+  },
 ): string {
+  const { staging, destination, removal, restorable } = journal
   const previous = join(staging, 'previous')
-  const kept = lstatSync(previous, { throwIfNoEntry: false })
 
-  if (!kept?.isDirectory()) return deleteAdvice(root, scope, staging)
+  if (!restorable || !realFolder(staging) || !realFolder(previous))
+    return deleteAdvice(root, scope, staging)
 
   // The same sync can install the skill at destination after it prints
   // this, so the advice always says to move a folder there aside first.
@@ -98,12 +128,19 @@ export function keptStagingAdvice(
 
   return (
     lines(
-      `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted command.`,
+      ...(removal
+        ? [
+            `Its "previous" folder holds what is left of the skill copy that was at ${copy}. The interrupted removal may have deleted some of its files.`,
+          ]
+        : [
+            `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted install.`,
+          ]),
       ...restore,
     ) +
     deleteAdvice(root, scope, staging, {
       name: 'the staging folder',
       Name: 'The staging folder',
+      folder: 'the staging folder',
     })
   )
 }

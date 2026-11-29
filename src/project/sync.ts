@@ -62,6 +62,9 @@ export async function reconcileProject(
   // between planned destinations stops the whole sync, as before.
   let skillFailure: { error: unknown } | undefined
 
+  const removeNext =
+    'Atlas removed the pack and wrote the guidance. Fix the skill. Then run atlas sync to finish.'
+
   const skillStep = <T>(step: () => T): T | undefined => {
     try {
       return step()
@@ -77,7 +80,14 @@ export async function reconcileProject(
   const finish = (lines: (string | undefined)[]) => {
     const output = lines.filter(Boolean).join('\n')
 
-    if (skillFailure) throw new PartialFailure(output, skillFailure.error)
+    // A pack removal already saved atlas.json, so a rerun finds no pack to
+    // remove, and sync finishes the skills.
+    if (skillFailure)
+      throw new PartialFailure(
+        output,
+        skillFailure.error,
+        remove === undefined ? undefined : removeNext,
+      )
 
     return output
   }
@@ -150,9 +160,10 @@ export async function reconcileProject(
       guidance = [status, ...plan.messages].join('\n')
     }
 
+    const checkpoint = destinations.checkpoint()
     const preparedSkills = skillStep(() => skills.validate(destinations))
 
-    if (!preparedSkills) skills.reserve(destinations)
+    if (!preparedSkills) skills.reserve(destinations, checkpoint)
 
     if (dryRun)
       return finish([

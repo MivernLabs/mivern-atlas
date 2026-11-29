@@ -9,7 +9,11 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { personalProfileSupport, homesSupport } from '../support/index.ts'
+import {
+  personalProfileSupport,
+  homesSupport,
+  shownPath,
+} from '../support/index.ts'
 
 const { fixture, homeFixture, runner, put } = personalProfileSupport
 const { homeTest } = homesSupport
@@ -96,7 +100,7 @@ homeTest(
     const diagnosis = run(['doctor'])
     expect(diagnosis.stdout).not.toContain('.atlas-skill.json')
 
-    expect(success(['sync'])).toContain(`update: ${copy}`)
+    expect(success(['sync'])).toContain(`update: ${shownPath(copy)}`)
 
     expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(
       skillText('1.1.0'),
@@ -197,5 +201,46 @@ homeTest(
     expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(
       skillText('1.0.0'),
     )
+  },
+)
+
+// A pack removal saves atlas.json before skills sync, so a skill that fails
+// leaves the pack removed and the guidance written. A second removal finds
+// no pack, so the error says to run sync once the skill is fixed.
+homeTest(
+  'a pack removal with a skill that cannot sync says to finish with sync',
+  () => {
+    const { run, home, guidance } = movedPack()
+    const selections = join(home, '.atlas/atlas.skills.json')
+    const selected = readFileSync(selections, 'utf8')
+
+    writeFileSync(
+      selections,
+      selected.replace('council@1.0.0', 'council@1.1.0'),
+    )
+
+    const removed = run(['remove', 'personal/council'])
+    expect(removed.code).toBe(1)
+
+    expect(removed.stderr).toContain(
+      'Missing or stale lock for skill "council". Rerun atlas skill add with its pinned source. Atlas removed the pack and wrote the guidance. Fix the skill. Then run atlas sync to finish.',
+    )
+
+    expect(removed.stdout).toContain(
+      'Removed personal/council and synced guidance.',
+    )
+
+    expect(readFileSync(guidance, 'utf8')).not.toContain('Council rules')
+
+    expect(
+      JSON.parse(readFileSync(join(home, '.atlas/atlas.json'), 'utf8')).packs,
+    ).toEqual({})
+
+    expect(run(['remove', 'personal/council']).stderr).toContain(
+      'Pack "personal/council" is not selected.',
+    )
+
+    writeFileSync(selections, selected)
+    expect(run(['sync']).code).toBe(0)
   },
 )

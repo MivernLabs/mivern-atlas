@@ -107,7 +107,15 @@ export function planRecovery(
       (transaction.identity === undefined || found.copied) &&
       stat(staging) &&
       !emptyFolder(staging)
-        ? keptStagingAdvice(root, scope, staging, route.destination)
+        ? keptStagingAdvice(root, scope, {
+            staging,
+            destination: route.destination,
+            removal: transaction.removal === true,
+            // A removal journal without a staging identity never moved
+            // the copy.
+            restorable:
+              !transaction.removal || transaction.identity !== undefined,
+          })
         : undefined
 
     const inspected = { ...found, advice }

@@ -171,13 +171,22 @@ export class DestinationPlan {
     this.#paths.push(destination)
   }
 
-  // Adds a destination that an earlier step may have planned already. It
-  // throws as add does when it overlaps any other planned destination.
-  reserve(requested: string, destination: string) {
-    if (this.#paths.some((path) => pathKey(path) === pathKey(destination)))
-      return
+  // How many destinations are planned so far, which reserve takes as since.
+  checkpoint(): number {
+    return this.#paths.length
+  }
 
-    this.add(requested, destination)
+  // Adds a path that a step after the since checkpoint may have planned
+  // already, such as a skill plan that failed partway. It throws as add does
+  // when the path overlaps any other planned destination, including one
+  // planned before since, so a guidance destination at the same path stops
+  // the command.
+  reserve(path: string, since: number) {
+    const planned = this.#paths.slice(since)
+
+    if (planned.some((each) => pathKey(each) === pathKey(path))) return
+
+    this.add(path, path)
   }
 }
 

@@ -10,11 +10,14 @@ import { powerShellString } from './delete-command.ts'
 // The command a user runs to move the folder at from to the path to, or
 // undefined when a path ends with a line break, which no POSIX word on one
 // line can name. Both paths are physical, so the command moves that folder
-// and not a link to it. mv and Move-Item move a folder into one that exists
-// at to, so the advice says to move such a folder aside first. Move-Item
-// cannot move the folder PowerShell runs in, so a command printed from
-// inside the folder first changes to its parent on the same line. mv moves
-// the folder a POSIX shell runs in.
+// and not a link to it. mv moves a folder into one that exists at to, so the
+// advice says to move such a folder aside first. On Windows the command is
+// .NET's Directory.Move, because Move-Item reads wildcards in its
+// destination, so a path with brackets could name another folder.
+// Directory.Move reads both paths literally and refuses a destination that
+// exists. A command printed from inside the folder first changes to its
+// parent on the same line, as the delete commands do, so the window's
+// location does not stay in a folder that moves away. mv needs no such step.
 export function moveCommand(
   from: string,
   to: string,
@@ -40,5 +43,5 @@ export function moveCommand(
     ? `Set-Location -LiteralPath ${powerShellString(portablePath(dirname(source)))}; `
     : ''
 
-  return `${leave}Move-Item -LiteralPath ${powerShellString(portablePath(source))} -Destination ${powerShellString(portablePath(target))}`
+  return `${leave}[System.IO.Directory]::Move(${powerShellString(portablePath(source))}, ${powerShellString(portablePath(target))})`
 }
