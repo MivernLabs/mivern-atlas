@@ -4,9 +4,14 @@ import {
   generatedAlias,
   type Manifest,
 } from '../manifest/index.ts'
-import { lineBreakReason, pathValue, shellWord } from '../files/index.ts'
+import {
+  lineBreakReason,
+  pathValue,
+  samePlace,
+  shellWord,
+} from '../files/index.ts'
 import { type ProjectContext, scopeFlags } from './context.ts'
-import { duplicateSource, guidanceRoute } from './sources.ts'
+import { duplicateSource, guidanceRoute, sourceDirectory } from './sources.ts'
 
 export function directPackRequest(
   context: ProjectContext,
@@ -41,12 +46,20 @@ export function directPackRequest(
 
   const twin =
     duplicateSource(manifest, alias, direct.path, direct.descriptor.name) ??
-    Object.entries(sources).find(
-      ([name, source]) =>
-        name !== alias &&
-        guidanceRoute(source) === direct.path &&
-        pending.has(`${name}/${direct.descriptor.name}`),
-    )?.[0]
+    Object.entries(sources).find(([name, source]) => {
+      if (name === alias || !pending.has(`${name}/${direct.descriptor.name}`))
+        return false
+
+      const route = guidanceRoute(source)
+
+      return (
+        typeof route === 'string' &&
+        samePlace(
+          sourceDirectory(context, manifest, route),
+          sourceDirectory(context, manifest, direct.path),
+        )
+      )
+    })?.[0]
 
   if (twin !== undefined) {
     // Point at each scope that holds the old selection, which may differ from this one.

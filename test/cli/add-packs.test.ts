@@ -96,7 +96,7 @@ test('warns when a descriptor duplicates a named pack collected in the same batc
   )
 
   expect(run(cwd, 'init').code).toBe(0)
-  expect(run(cwd, 'source', 'add', 'team', 'packs').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'team', './packs').code).toBe(0)
 
   const result = run(cwd, 'add', 'team/custom', './packs/custom/1.0.0.json')
   expect(result.code).toBe(0)
