@@ -66,14 +66,15 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
   if (
     description !== undefined &&
     (typeof description !== 'string' ||
-      !description.trim() ||
+      description.length === 0 ||
+      description !== description.trim() ||
       [...description].length > 120 ||
-      /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u.test(
+      /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u.test(
         description,
       ))
   ) {
     throw new Error(
-      `Invalid description in pack descriptor ${portablePath(label)}. Use one plain line of 1 to 120 characters without control or format characters.`,
+      `Invalid description in pack descriptor ${portablePath(label)}. Use one plain line of 1 to 120 Unicode code points. Exclude leading and trailing whitespace, unpaired surrogates, and control and format characters.`,
     )
   }
 

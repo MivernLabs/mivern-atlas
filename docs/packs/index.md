@@ -11,8 +11,8 @@ These packs ship with Atlas. Choose a pack for the work it describes and add it 
 
 - [core](https://docs.mivern.ai/atlas/packs/core) · Engineering defaults for any language
 - [agent-workflow](https://docs.mivern.ai/atlas/packs/agent-workflow) · Scoping, delegating, verifying and handing off agent work
-- [engineering-workflows](https://docs.mivern.ai/atlas/packs/engineering-workflows) · Engineering skills for setup, boundaries, dependencies and review
-- [git-hygiene](https://docs.mivern.ai/atlas/packs/git-hygiene) · Commit hygiene, deploying branch safeguards and release rules
+- [engineering-workflows](https://docs.mivern.ai/atlas/packs/engineering-workflows) · Engineering skills for building, changing, reviewing and verifying codebases
+- [git-hygiene](https://docs.mivern.ai/atlas/packs/git-hygiene) · Commit and release rules with passing CI before updating branches that deploy
 - [docs-writing](https://docs.mivern.ai/atlas/packs/docs-writing) · READMEs, project docs, code comments and cited factual claims
 - [portable-library](https://docs.mivern.ai/atlas/packs/portable-library) · SDK and library boundaries for multiple hosts and runtimes
 
@@ -39,5 +39,5 @@ These packs ship with Atlas. Choose a pack for the work it describes and add it 
 ## Layout and runtime alternatives
 
 - [react-type-based](https://docs.mivern.ai/atlas/packs/react-type-based) · React layout and route ownership across pages, components, hooks and lib
-- [rust-no-std](https://docs.mivern.ai/atlas/packs/rust-no-std) · Rust no_std boundaries and verification for kernels and firmware
+- [rust-no-std](https://docs.mivern.ai/atlas/packs/rust-no-std) · Rust no&#95;std boundaries and verification for kernels and firmware
 - [typescript-classes](https://docs.mivern.ai/atlas/packs/typescript-classes) · TypeScript classes for contracts and stateful units

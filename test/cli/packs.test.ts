@@ -80,32 +80,37 @@ test('lists the latest local pack version while preserving the selected pin', ()
   expect(readFileSync(path, 'utf8')).toBe(before)
 })
 
-test('uses the latest local descriptor description and falls back to sanitized instructions', () => {
+test('uses only the latest local descriptor description or its sanitized intro', () => {
   const cwd = fixture()
 
-  for (const [name, description] of [
-    ['review', 'Review checklists and verification steps'],
-    ['notes', undefined],
+  for (const [name, olderDescription, latestDescription] of [
+    ['review', undefined, 'Review checklists and verification steps'],
+    ['notes', 'Description of the old notes', undefined],
   ] as const) {
     const folder = join(cwd, 'catalog', name)
     mkdirSync(folder, { recursive: true })
-    writeFileSync(join(folder, '1.0.0.md'), '# Older instructions')
+    writeFileSync(join(folder, 'old.md'), '# Older instructions')
 
     writeFileSync(
       join(folder, 'rules.md'),
       '# Rules\n\nRead\u200b the \x1b[31mnotes\x1b[0m.\n',
     )
 
-    writeFileSync(
-      join(folder, '2.0.0.json'),
-      JSON.stringify({
-        schema: 1,
-        name,
-        version: '2.0.0',
-        description,
-        resources: [{ kind: 'instructions', path: 'rules.md' }],
-      }),
-    )
+    for (const [version, description, path] of [
+      ['1.0.0', olderDescription, 'old.md'],
+      ['2.0.0', latestDescription, 'rules.md'],
+    ]) {
+      writeFileSync(
+        join(folder, `${version}.json`),
+        JSON.stringify({
+          schema: 1,
+          name,
+          version,
+          description,
+          resources: [{ kind: 'instructions', path }],
+        }),
+      )
+    }
   }
 
   expect(run(cwd, 'init').code).toBe(0)

@@ -63,11 +63,30 @@ test('preserves a one-line description during parsing and materialization', () =
 })
 
 test.each([
+  ['ASCII', 'a'],
+  ['supplementary', '🙂'],
+])('accepts exactly 120 %s code points', (_, character) => {
+  const description = character.repeat(120)
+  const raw = JSON.stringify({ ...example, description })
+
+  expect(parseDescriptor(raw, 'review/1.2.0.json').description).toBe(
+    description,
+  )
+})
+
+test.each([
   ['empty', ''],
   ['only spaces', '   '],
   ['non-string', null],
-  ['over 120 characters', 'a'.repeat(121)],
+  ['121 ASCII code points', 'a'.repeat(121)],
+  ['121 supplementary code points', '🙂'.repeat(121)],
+  ['leading space', ' Review'],
+  ['trailing space', 'Review '],
+  ['unpaired high surrogate', 'Review\ud800checks'],
+  ['unpaired low surrogate', 'Review\udfffchecks'],
   ['newline', 'Review\nchecks'],
+  ['carriage return', 'Review\rchecks'],
+  ['tab', 'Review\tchecks'],
   ['Unicode line separator', 'Review\u2028checks'],
   ['ANSI escape', 'Review\x1b[31mchecks'],
   ['C1 control', 'Review\u0085checks'],
@@ -147,16 +166,25 @@ test('rejects unsupported schema, version ranges, and case-folded path collision
 })
 
 test('bundled declarative packs preserve the previous version and instruction text', () => {
-  for (const name of ['core', 'react']) {
+  for (const [name, metadata] of [
+    ['core', {}],
+    [
+      'react',
+      {
+        description: 'React remote data, components, hooks and browser review',
+      },
+    ],
+  ] as const) {
     const original = readFileSync(
       new URL(`../../packs/${name}/1.0.0.md`, import.meta.url),
       'utf8',
     )
 
-    expect(resolvePack(name, '1.0.0')).toMatchObject({
+    expect(resolvePack(name, '1.0.0')).toEqual({
       name,
       version: '1.0.0',
       markdown: original,
+      ...metadata,
     })
   }
 })

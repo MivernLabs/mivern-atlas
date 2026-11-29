@@ -8,6 +8,7 @@ const blockStart =
 export function packIntroduction(markdown: string): {
   title: string | undefined
   description: string | null
+  paragraph: string
   rules: string
 } {
   const text = markdown
@@ -32,6 +33,7 @@ export function packIntroduction(markdown: string): {
   return {
     title,
     description: description || null,
+    paragraph,
     rules: body.slice(paragraph.length).trimStart(),
   }
 }

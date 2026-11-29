@@ -2,7 +2,7 @@
   "schema": 1,
   "name": "git-hygiene",
   "version": "1.0.0",
-  "description": "Commit hygiene, deploying branch safeguards and release rules",
+  "description": "Commit and release rules with passing CI before updating branches that deploy",
   "resources": [
     {
       "kind": "instructions",

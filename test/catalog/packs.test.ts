@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { expect, test } from 'bun:test'
+import { latestBundledPacks } from '../../src/catalog/index.ts'
 
 const packs = join(import.meta.dir, '../../packs')
 
@@ -25,6 +26,14 @@ test('bundled pack and skill Markdown has no trailing whitespace', () => {
   )
 
   expect(offending).toEqual([])
+})
+
+test('every latest bundled pack has a descriptor description', () => {
+  const missing = latestBundledPacks()
+    .filter(({ description }) => description === undefined)
+    .map(({ name, version }) => `${name}@${version}`)
+
+  expect(missing).toEqual([])
 })
 
 function latestPackMarkdown(): string[] {
