@@ -59,12 +59,13 @@ export const commands = [
   },
   {
     name: 'add',
-    description: 'Select a pack and sync guidance',
-    forms: [{ label: 'add <pack>', options: [scopePath] }],
+    description: 'Select packs and sync guidance',
+    forms: [{ label: 'add <pack> [<pack>...]', options: [scopePath] }],
     notes: [
       'Pass a bundled pack name, a sourced pack name or a local descriptor ending in .json. Add @version to a pack name to choose an exact version.',
     ],
     examples: [
+      'atlas add react typescript',
       'atlas add react@1.0.0',
       'atlas add rails --path control-plane',
       'atlas add team/review',

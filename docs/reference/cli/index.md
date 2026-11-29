@@ -20,7 +20,7 @@ For a typo, Atlas can suggest a command, option, pack, source alias, host ID or 
 When a command fails, read the error and any next steps on stderr. See the [troubleshooting guide](https://docs.mivern.ai/atlas/troubleshooting) for common failures.
 
 - [atlas init](https://docs.mivern.ai/atlas/reference/cli/init). Set up project or personal guidance.
-- [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select a pack and sync guidance.
+- [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select packs and sync guidance.
 - [atlas remove](https://docs.mivern.ai/atlas/reference/cli/remove). Remove a pack selection and sync guidance.
 - [atlas update](https://docs.mivern.ai/atlas/reference/cli/update). Advance root and scoped pins to the latest available versions.
 - [atlas sync](https://docs.mivern.ai/atlas/reference/cli/sync). Restore guidance and skills from pins.

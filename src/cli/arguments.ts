@@ -98,7 +98,7 @@ export function validateArguments(
       ? 4
       : command.name === 'skill'
         ? 3
-        : command.name === 'add' || command.name === 'remove'
+        : command.name === 'remove'
           ? 2
           : 1
 
@@ -109,7 +109,9 @@ export function validateArguments(
   if (
     command.name === 'scope'
       ? !validScopeArgs
-      : command.name !== 'update' && positionals.length !== expectedArgs
+      : command.name === 'add'
+        ? positionals.length < 2
+        : command.name !== 'update' && positionals.length !== expectedArgs
   ) {
     usageError(`Usage: atlas ${commandUsage(command)}.`, command)
 

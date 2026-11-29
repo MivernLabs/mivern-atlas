@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Select several new packs and sync guidance in one operation with `atlas add <pack> [<pack>...]`.
+
 - Update specific packs with `atlas update [pack...]` or limit the update to one project scope with `--path <scope>`. Preview available versions with `atlas update --dry-run`. Add `--json` to the preview for scripts.
 
 - Show a progress spinner on terminal stderr while Atlas waits for GitHub. This includes skill downloads when sync has no cached copy.

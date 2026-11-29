@@ -70,10 +70,10 @@ export async function resolvePacks(
     lock?: Lockfile
     offline?: boolean
     folder?: string
-    override?: Selection
+    overrides?: ReadonlyMap<string, Selection>
   },
 ): Promise<Record<string, Selection>> {
-  const { folder, override } = options
+  const { folder, overrides } = options
 
   const packs =
     folder === undefined ? manifest.packs : manifest.scopes![folder]!.packs
@@ -83,9 +83,8 @@ export async function resolvePacks(
   for (const name of Object.keys(packs)) {
     result.push([
       name,
-      override?.pack.name === name
-        ? override
-        : await selectPinnedPack(context, manifest, name, options),
+      overrides?.get(name) ??
+        (await selectPinnedPack(context, manifest, name, options)),
     ])
   }
 
@@ -98,16 +97,16 @@ export async function resolveSelections(
   lock: Lockfile | undefined,
   options: {
     offline?: boolean
-    override?: Selection
+    overrides?: ReadonlyMap<string, Selection>
     folder?: string
   } = {},
 ): Promise<PackGroups<Selection>> {
-  const { offline, override, folder } = options
+  const { offline, overrides, folder } = options
 
   const packs = await resolvePacks(context, manifest, {
     lock,
     offline,
-    override: folder === undefined ? override : undefined,
+    overrides: folder === undefined ? overrides : undefined,
   })
 
   const scopes: NonNullable<PackGroups<Selection>['scopes']> =
@@ -119,7 +118,7 @@ export async function resolveSelections(
         lock,
         offline,
         folder: path,
-        override: folder === path ? override : undefined,
+        overrides: folder === path ? overrides : undefined,
       }),
     }
   }
