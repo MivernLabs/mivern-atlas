@@ -4,7 +4,7 @@
 
 - Publish `@mivernlabs/atlas` and its eight platform packages to npmjs.com. Install with `npm install -g @mivernlabs/atlas` without a token. GitHub Packages still receives every release from the same tarballs. The packages no longer name a registry in `publishConfig`. The launcher package now includes a README.
 - Change the launcher message for a missing platform package to tell users to reinstall without `--omit=optional` and check any custom `@mivernlabs` registry. The earlier message told every user to set up GitHub Packages.
-- Sign the macOS x64 binary ad hoc to replace the Bun signature that compiling invalidated. Verify both macOS signatures with `codesign --verify --strict` before the release computes checksums.
+- Sign the macOS release binaries with a Developer ID certificate and the hardened runtime, and have Apple notarize them, so Gatekeeper runs a binary downloaded in a browser. The release checks each signature and its secure timestamp, stops when Apple does not accept a binary, and smoke-tests the signed binary before it computes checksums. A manual release run without the signing secrets signs both macOS binaries ad hoc, replacing the Bun signature that compiling invalidates in the x64 binary.
 - Explain common errors and show how to recover. Include the Atlas version and issue link on unexpected errors. Set `ATLAS_DEBUG=1` to see the stack trace and its causes for an error that Atlas does not explain with its own recovery steps.
 
 - Cancel active GitHub requests and release write locks on Ctrl+C, then exit with code 130.

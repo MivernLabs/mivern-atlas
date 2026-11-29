@@ -2,7 +2,7 @@
 
 1. Set a plain `X.Y.Z` version in the root `package.json`. Add a matching `## [X.Y.Z]` or `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`. Merge both changes into `main`.
 2. Prepare the public docs for the release in a separate pull request. After you update the version in `package.json`, run `bun scripts/docs/generate.ts` and `bun run check` in that pull request. The generated install page takes its version from `package.json`. Commit the generated pages with the docs updates. Do not merge that pull request until npmjs.com has the release. docs.mivern.ai publishes the Atlas `docs/` folder from the `main` branch. A push to `main` that changes `docs/` makes the **Publish docs** workflow ask the docs site to sync. The docs site then publishes those pages right away.
-3. In GitHub Actions, open **Release**, select **Run workflow**, and choose `main`. The manual workflow runs CI, builds and smoke-tests all eight targets, and packs the nine npm tarballs. Check both installed CLI names, Alpine musl on x64 and arm64, the Windows skill update, and the prepared asset checksums. Confirm that GitHub Actions skips the draft, npm publish and GitHub Release jobs.
+3. In GitHub Actions, open **Release**, select **Run workflow**, and choose `main`. The manual workflow runs CI, builds and smoke-tests all eight targets, and packs the nine npm tarballs. Check both installed CLI names, Alpine musl on x64 and arm64, the Windows skill update, and the prepared asset checksums. Confirm that GitHub Actions skips the macOS signing, draft, npm publish and GitHub Release jobs. A manual run signs the macOS binaries ad hoc.
 4. Within 48 hours before you push the tag, configure the npmjs trusted publishers by following [Set up trusted publishing](#set-up-trusted-publishing). npm cannot attach a trusted publisher to a package that does not exist on npmjs.com yet. For the first release that includes a new package, follow [Create the npmjs packages](#create-the-npmjs-packages) instead.
 5. Tag the merged commit with `v<version>` and push the tag. The tagged commit must be an ancestor of `origin/main`. For example, after you update your local `main` and verify its HEAD:
 
@@ -11,10 +11,31 @@
    git push origin v0.2.0
    ```
 
-6. Watch the **Release** workflow. The workflow saves the binaries, checksums, license and all nine npm tarballs on a draft GitHub Release. Before it publishes any package, it compares each existing package version on npmjs.com and then on GitHub Packages against the draft. Next, it publishes to GitHub Packages, publishes to npmjs.com, and publishes the draft. On each registry, it publishes the platform packages first and `@mivernlabs/atlas` last. The workflow checks the remote tag before each of these jobs makes changes.
+6. Watch the **Release** workflow. It signs and notarizes the two macOS binaries. It saves the binaries, checksums, license and all nine npm tarballs on a draft GitHub Release. Before it publishes any package, it compares each existing package version on npmjs.com and then on GitHub Packages against the draft. Next, it publishes to GitHub Packages, publishes to npmjs.com, and publishes the draft. On each registry, it publishes the platform packages first and `@mivernlabs/atlas` last. The workflow checks the remote tag before each of these jobs makes changes.
 7. Run `npm view @mivernlabs/atlas@<version> version`. The command prints the version once npmjs.com has the release. After you see the version, merge the docs pull request into `main`.
 
 Run `bun run release:check` to compile your host binary, smoke-test it, and install and check both npm launcher names in a temporary prefix.
+
+## Sign and notarize the macOS binaries
+
+The `sign-macos` job runs on tag pushes, once on `macos-15` for `darwin-arm64` and once on `macos-15-intel` for `darwin-x64`. It imports the Developer ID certificate into a temporary keychain and signs the binary with the hardened runtime, a secure timestamp and `scripts/release/entitlements.plist`. Those are the entitlements Bun's own notarized binary carries, because the hardened runtime otherwise blocks Bun's JIT. The job submits a zip of the binary to Apple with `notarytool`, stops unless Apple reports `Accepted`, smoke-tests the signed binary and replaces the build artifact. `prepare` then packs and checksums the signed bytes. Apple cannot staple a ticket to a single executable, so notarization does not change the bytes.
+
+The job reads six secrets from the GitHub environment `macos-signing`, which admits only `v*` tags.
+
+| Secret | Value |
+| --- | --- |
+| `MACOS_SIGNING_CERTIFICATE_P12_BASE64` | The Developer ID Application certificate and its private key, exported as `.p12` and encoded with `base64` |
+| `MACOS_SIGNING_CERTIFICATE_PASSWORD` | The `.p12` export password |
+| `MACOS_SIGNING_IDENTITY` | `Developer ID Application: Frederic Choquette (A5ZT6VG65P)` |
+| `APP_STORE_CONNECT_API_KEY_P8_BASE64` | The App Store Connect team API key file, encoded with `base64` |
+| `APP_STORE_CONNECT_API_KEY_ID` | The key ID |
+| `APP_STORE_CONNECT_API_ISSUER_ID` | The issuer ID |
+
+`notarytool` needs a team API key. Individual keys cannot use it. Keep the `.p12`, its password and the `.p8` file in a password manager. Apple offers the `.p8` download only once.
+
+If Apple rejects a binary, the job prints the notary log. Fix the cause and choose **Re-run failed jobs**. If Apple's service is down, rerun the failed jobs later. Apple allows 75 notarization submissions a day.
+
+The Developer ID certificate expires five years after its creation. Before it expires, create a new one, export it and replace the first two secrets. If a key leaks, revoke it in App Store Connect or on developer.apple.com and replace its secrets.
 
 ## Set up trusted publishing
 
