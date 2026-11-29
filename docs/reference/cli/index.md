@@ -13,6 +13,8 @@ Atlas shows its banner on Unicode-capable terminals even without color. Bare `at
 
 Usage errors go to stderr and exit with code 2. Atlas shows what went wrong and how to find help.
 
+For a typo, Atlas can suggest a command, option, pack, source alias, host ID or scope path.
+
 - [atlas init](https://docs.mivern.ai/atlas/reference/cli/init). Set up project or personal guidance.
 - [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select a pack and sync guidance.
 - [atlas remove](https://docs.mivern.ai/atlas/reference/cli/remove). Remove a pack selection and sync guidance.

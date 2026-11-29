@@ -12,7 +12,11 @@ import { manifestLocation, manifestForWrite } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
 import { validateProjectScope, scopeDirectory } from './scopes/index.ts'
 import { duplicateSource, sourceRoot } from './sources.ts'
-import { selectPinnedPack, resolveSelections } from './selection.ts'
+import {
+  lockedPackNames,
+  selectPinnedPack,
+  resolveSelections,
+} from './selection.ts'
 import { write } from './write-plan.ts'
 import { type ProjectReport } from './report.ts'
 import { reconcileProject } from './sync.ts'
@@ -41,7 +45,8 @@ export function addPack(
       throw new Error(
         `Scope "${folder}" differs only in case from "${alternative}". Use "${alternative}".`,
       )
-    if (folder !== undefined) scopeDirectory(context, folder)
+    if (folder !== undefined)
+      scopeDirectory(context, folder, Object.keys(manifest.scopes ?? {}))
 
     const lock = readLock(context)
     let selection: { name: string; version?: string }
@@ -144,7 +149,7 @@ export function addPack(
             manifest.sources,
             name,
             undefined,
-            { version },
+            { version, knownPacks: lockedPackNames(lock) },
           )
 
     const nextPacks = { ...packs, [name]: selected.pin }

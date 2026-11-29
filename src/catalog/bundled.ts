@@ -1,3 +1,4 @@
+import { AtlasError, suggest } from '../errors/index.ts'
 import { bundledDescriptors } from '../../packs/catalog.generated.ts'
 import {
   materializeDescriptor,
@@ -23,8 +24,17 @@ const packs = bundledDescriptors.map(({ label, descriptor, instructions }) => {
   )
 })
 
+const packNames = [...new Set(packs.map(({ name }) => name))]
+
 export function resolvePack(name: string, version?: string): Pack {
   const candidates = packs.filter((candidate) => candidate.name === name)
+
+  if (!candidates.length) {
+    throw new AtlasError('unknown-pack', `Unknown pack "${name}".`, {
+      suggestions: suggest(name, packNames),
+      next: [`Available: ${packNames.join(', ')}.`],
+    })
+  }
 
   const pack =
     version === undefined
@@ -33,9 +43,7 @@ export function resolvePack(name: string, version?: string): Pack {
 
   if (!pack) {
     throw new Error(
-      version === undefined
-        ? `Unknown pack "${name}". Available: ${[...new Set(packs.map((entry) => entry.name))].join(', ')}.`
-        : `Pack ${name}@${version} is unavailable in this Atlas build. Use a build that includes the pin.`,
+      `Pack ${name}@${version} is unavailable in this Atlas build. Use a build that includes the pin.`,
     )
   }
 

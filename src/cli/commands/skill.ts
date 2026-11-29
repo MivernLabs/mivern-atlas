@@ -1,7 +1,9 @@
 import { writeStatusLines } from '../status.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
-import { isHostId } from '../../hosts/index.ts'
+import { suggest } from '../../errors/index.ts'
+import { mark } from '../../output/index.ts'
+import { allHosts, isHostId } from '../../hosts/index.ts'
 import {
   installSkillLines,
   removeSkill,
@@ -32,11 +34,17 @@ export async function runSkill({
 
   const requested = values.host ?? []
 
-  if (!requested.every((host) => host === 'all' || isHostId(host))) {
-    return usageError(
-      'Pass --host with a supported host ID or all. Run atlas hosts for the IDs.',
-      command,
-    )
+  const invalidHost = requested.find(
+    (host) => host !== 'all' && !isHostId(host),
+  )
+
+  if (invalidHost !== undefined) {
+    return usageError(`Unknown host "${invalidHost}".`, command, {
+      suggestions: suggest(invalidHost, [...allHosts, 'all']),
+      next: [
+        ['Run ', mark('command', 'atlas hosts'), ' for supported host IDs.'],
+      ],
+    })
   }
 
   const hosts = requested.includes('all')

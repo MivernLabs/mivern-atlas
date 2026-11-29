@@ -42,6 +42,7 @@ export function commandPages(): Record<string, string> {
       'Use `--no-color` to turn off color or `--color` to force it, including in a pipe. A nonempty `NO_COLOR` takes precedence when both settings apply.',
       'Atlas shows its banner on Unicode-capable terminals even without color. Bare `atlas` shows the art above help. The first `atlas init` that creates `atlas.json` shows the art on stderr. On a terminal, `atlas --version` prints the banner and version line on stdout. In a pipe it prints the bare version.',
       'Usage errors go to stderr and exit with code 2. Atlas shows what went wrong and how to find help.',
+      'For a typo, Atlas can suggest a command, option, pack, source alias, host ID or scope path.',
       links.join('\n'),
       `See ${pageLink('exit codes and output', 'reference/exit-codes')} for scripting details.`,
     ].join('\n\n'),

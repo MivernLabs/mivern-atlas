@@ -1,3 +1,4 @@
+import { AtlasError, suggest } from '../../errors/index.ts'
 import { join } from 'node:path'
 import { mark, toned, type OutputLine } from '../../output/index.ts'
 import {
@@ -33,14 +34,28 @@ import { type ScopeReceipts } from './receipts.ts'
 export function scopeDirectory(
   context: ProjectContext,
   folder: string,
+  configured: readonly string[] = [],
 ): string {
   const directory = destination(context, join(context.root, folder))
 
   if (!stat(directory)?.isDirectory()) {
     const word = shellWord(folder)
 
-    throw new Error(
-      `Scope directory "${folder}" does not exist or is not a directory. ${word === undefined ? `Create it. ${lineBreakReason}` : `Create it or run atlas scope remove ${word}.`}`,
+    throw new AtlasError(
+      'missing-scope-directory',
+      `Scope directory "${folder}" does not exist or is not a directory.`,
+      {
+        suggestions: suggest(folder, configured),
+        next: [
+          word === undefined
+            ? `Create it. ${lineBreakReason}`
+            : [
+                'Create it or run ',
+                mark('command', `atlas scope remove ${word}`),
+                '.',
+              ],
+        ],
+      },
     )
   }
 
@@ -128,7 +143,10 @@ export function removeScope(
     // A folder that a removed scope left managed output in can be cleaned
     // the same way.
     if (!known && scopedSection(context, folder) === undefined)
-      throw new Error(`Unknown scope "${folder}". Run atlas scope list.`)
+      throw new AtlasError('unknown-scope', `Unknown scope "${folder}".`, {
+        suggestions: suggest(folder, Object.keys(scopes)),
+        next: [['Run ', mark('command', 'atlas scope list'), '.']],
+      })
 
     delete scopes[folder]
 

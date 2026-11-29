@@ -5,7 +5,7 @@ import { withUpgradeLock } from './write-lock.ts'
 import { manifestLocation, manifestForWrite } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
 import { sourceRoot } from './sources.ts'
-import { resolveSelections } from './selection.ts'
+import { lockedPackNames, resolveSelections } from './selection.ts'
 import { write } from './write-plan.ts'
 import { type ProjectReport } from './report.ts'
 import { type PackUpdate, packUpdateLines } from './pack-update-lines.ts'
@@ -15,11 +15,9 @@ export function updatePacks(context: ProjectContext): Promise<ProjectReport> {
     const location = manifestLocation(context)
     const manifest = manifestForWrite(context, location)
 
-    const previous = await resolveSelections(
-      context,
-      manifest,
-      readLock(context),
-    )
+    const lock = readLock(context)
+    const previous = await resolveSelections(context, manifest, lock)
+    const knownPacks = lockedPackNames(lock)
 
     const updates: PackUpdate[] = []
     let changed = 0
@@ -35,6 +33,8 @@ export function updatePacks(context: ProjectContext): Promise<ProjectReport> {
           sourceRoot(context, manifest),
           manifest.sources,
           name,
+          undefined,
+          { knownPacks },
         )
 
         const same = selected.pack.version === next.pack.version

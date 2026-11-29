@@ -1,3 +1,4 @@
+import { suggest } from '../errors/index.ts'
 import { parseArgs } from 'node:util'
 import { portablePath } from '../files/index.ts'
 import { type Scope } from '../hosts/index.ts'
@@ -67,7 +68,12 @@ export function validateArguments(
   if (values.version) return
 
   if (name !== undefined && !command) {
-    return usageError(`Unknown command "${name}".`)
+    return usageError(`Unknown command "${name}".`, undefined, {
+      suggestions: suggest(
+        name,
+        commands.map(({ name }) => name),
+      ),
+    })
   }
 
   if (values.help || !command) {
@@ -102,7 +108,10 @@ export function validateArguments(
   const scope = values.scope ?? 'project'
 
   if (scope !== 'project' && scope !== 'user')
-    return usageError('Pass --scope project or --scope user.', command)
+    return usageError(`Unknown profile scope "${scope}".`, command, {
+      suggestions: suggest(scope, ['project', 'user']),
+      why: 'Pass --scope project or --scope user.',
+    })
 
   if (
     scope === 'user' &&

@@ -1,3 +1,4 @@
+import { suggest } from '../errors/index.ts'
 import { type ParsedArguments } from './arguments.ts'
 import { commands, profileOptions, type Command } from './command-table.ts'
 import { usageError } from './usage.ts'
@@ -72,7 +73,17 @@ export function validateOptions(
     const { name, rawName, value, inlineValue } = token
 
     if (!Object.hasOwn(parseOptions, name)) {
-      usageError(`Unknown option ${rawName}.`, command)
+      usageError(`Unknown option ${rawName}.`, command, {
+        suggestions: suggest(
+          rawName,
+          Object.entries(parseOptions).flatMap(([name, option]) =>
+            'short' in option
+              ? [`--${name}`, `-${option.short}`]
+              : [`--${name}`],
+          ),
+          new Set([...allowed].map((name) => `--${name}`)),
+        ),
+      })
       return false
     }
 

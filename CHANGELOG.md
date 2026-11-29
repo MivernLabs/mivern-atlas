@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Suggest similar commands, options, pack names, source aliases, host IDs and scope paths.
+
 - Name unknown options and show which commands accept misplaced options.
 
 - Show usage errors with a next step on stderr.

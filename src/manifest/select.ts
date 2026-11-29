@@ -1,3 +1,4 @@
+import { AtlasError, suggest } from '../errors/index.ts'
 import { realpathSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep, isAbsolute, resolve } from 'node:path'
 import {
@@ -74,6 +75,7 @@ type ResolveOptions = {
   locked?: LockedPack
   cache?: string
   offline?: boolean
+  knownPacks?: readonly string[]
 }
 
 export async function selectPack(
@@ -112,12 +114,20 @@ export async function selectPack(
     sources && Object.hasOwn(sources, alias) ? sources[alias] : undefined
 
   if (spec === undefined)
-    throw new Error(
-      `Unknown pack source "${alias}". Configure it in atlas.json sources.`,
-    )
+    throw new AtlasError('unknown-source', `Unknown pack source "${alias}".`, {
+      why: 'Configure it in atlas.json sources.',
+      suggestions: suggest(alias, Object.keys(sources ?? {})),
+    })
 
   // Guidance packs read the guidance route of a split source.
   const source = isSplitSource(spec) ? spec.guidance : spec
+
+  const prefix = `${alias}/`
+  const lockedNames = (options.knownPacks ?? [])
+    .filter((key) => key.startsWith(prefix))
+    .map((key) => key.slice(prefix.length))
+  const alternatives = (names: Iterable<string>) =>
+    suggest(packName, names).map((candidate) => prefix + candidate)
 
   let version: string | undefined = requested
   let markdown: string
@@ -137,8 +147,28 @@ export async function selectPack(
     )
 
     if (!sourceStat(directory)?.isDirectory()) {
-      throw new Error(
-        `Cannot find a directory for local pack "${name}". Check sources.${alias} ("${portablePath(source)}") in atlas.json and ensure it contains a "${packName}" directory.`,
+      const catalog = resolve(directory, '..')
+      const folders = sourceStat(catalog)?.isDirectory()
+        ? readdirSync(catalog, { withFileTypes: true })
+            .filter(
+              (entry) =>
+                identifier.test(entry.name) &&
+                (entry.isDirectory() ||
+                  (entry.isSymbolicLink() &&
+                    sourceStat(join(catalog, entry.name))?.isDirectory())),
+            )
+            .map(({ name }) => name)
+        : []
+
+      throw new AtlasError(
+        'unknown-local-pack',
+        `Cannot find a directory for local pack "${name}".`,
+        {
+          suggestions: alternatives([...folders, ...lockedNames]),
+          next: [
+            `Check sources.${alias} ("${portablePath(source)}") in atlas.json and ensure it contains a "${packName}" directory.`,
+          ],
+        },
       )
     }
 
@@ -219,11 +249,25 @@ export async function selectPack(
           `No verified cached copy of "${name}". Run atlas sync online first.`,
         )
 
-      version ??= chooseVersion(
-        (await listGithubDirectory(source, commit, packName)).filter((file) =>
-          file.endsWith('.json'),
-        ),
-      )
+      if (version === undefined) {
+        try {
+          const files = await listGithubDirectory(source, commit, packName)
+          version = chooseVersion(
+            files.filter((file) => file.endsWith('.json')),
+          )
+        } catch (error) {
+          if (
+            !(error instanceof AtlasError) ||
+            error.code !== 'github-directory-missing'
+          )
+            throw error
+
+          throw new AtlasError(error.code, error.what, {
+            next: error.next,
+            suggestions: alternatives(lockedNames),
+          })
+        }
+      }
 
       if (!version)
         throw new Error(`GitHub pack "${name}" has no versioned descriptors.`)

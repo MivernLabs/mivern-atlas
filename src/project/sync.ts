@@ -1,3 +1,4 @@
+import { AtlasError, suggest } from '../errors/index.ts'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import { prepareSkillSync } from '../skills/index.ts'
 import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
@@ -100,6 +101,12 @@ export async function reconcileProject(
           folder === undefined
             ? manifest.packs
             : manifest.scopes?.[folder]?.packs
+
+        if (folder !== undefined && !packs)
+          throw new AtlasError('unknown-scope', `Unknown scope "${folder}".`, {
+            suggestions: suggest(folder, Object.keys(manifest.scopes ?? {})),
+            next: [['Run ', mark('command', 'atlas scope list'), '.']],
+          })
 
         const label = folder === undefined ? '' : ` from ${folder}`
 
