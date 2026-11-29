@@ -1,4 +1,4 @@
-import { writeStatusLines } from '../status.ts'
+import { writeProjectReport } from '../brand.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { type ProjectContext, addPack } from '../../project/index.ts'
@@ -11,5 +11,7 @@ export async function runAdd(
 
   if (pack === undefined) return usageError('Missing pack.', command)
 
-  writeStatusLines(await addPack(project, pack, values.path))
+  const started = performance.now()
+
+  writeProjectReport(await addPack(project, pack, values.path), started)
 }

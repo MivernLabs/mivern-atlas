@@ -7,6 +7,7 @@ import {
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
+import { commandStderr } from '../support/command-stderr.ts'
 
 const { test } = homesSupport
 const { fixture, localSkill, interruptRemoval, cli } = skillsSupport
@@ -29,7 +30,7 @@ function run(cwd: string, ...args: string[]) {
   return {
     code: result.exitCode,
     stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
+    stderr: commandStderr(result.stderr.toString()),
   }
 }
 

@@ -9,6 +9,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { directory, homeDirectory } from './homes.ts'
+import { commandStderr } from './command-stderr.ts'
 
 export const cli = fileURLToPath(new URL('../../src/main.ts', import.meta.url))
 
@@ -32,7 +33,7 @@ export function run(cwd: string, ...args: string[]) {
   return {
     code: result.exitCode,
     stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
+    stderr: commandStderr(result.stderr.toString()),
   }
 }
 

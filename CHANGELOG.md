@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add the Atlas terminal banner and brand mark. Report pinned packs, hosts and elapsed time on stderr for guidance writes. Align the file statuses in sync.
+
 - Add global `--no-color` and `--color` flags.
 
 - Align the command list in help and show options and examples for every command.

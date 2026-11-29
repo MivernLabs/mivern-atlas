@@ -19,6 +19,7 @@ import { validateProjectScope, scopeDirectory } from './scopes/index.ts'
 import { duplicateSource, sourceRoot } from './sources.ts'
 import { selectPinnedPack, resolveSelections } from './selection.ts'
 import { write } from './write-plan.ts'
+import { type ProjectReport } from './report.ts'
 import { reconcileProject } from './sync.ts'
 import { type PackUpdate, packUpdateLines } from './pack-update-lines.ts'
 
@@ -26,7 +27,7 @@ export function addPack(
   context: ProjectContext,
   request: string,
   folder?: string,
-): Promise<OutputLine[]> {
+): Promise<ProjectReport> {
   if (folder !== undefined) validateProjectScope(context, folder)
 
   return withUpgradeLock(context, async () => {
@@ -166,7 +167,7 @@ export function addPack(
       folder,
     })
 
-    const { messages } = write(context, location, next, resolved, true)
+    const { messages, counts } = write(context, location, next, resolved, true)
 
     const status = toned('success', [
       'Selected ',
@@ -220,12 +221,15 @@ export function addPack(
       }
     }
 
-    return [
-      status,
-      ...skillHints,
-      ...(duplicate ? [duplicate] : []),
-      ...messages,
-    ]
+    return {
+      counts,
+      lines: [
+        status,
+        ...skillHints,
+        ...(duplicate ? [duplicate] : []),
+        ...messages,
+      ],
+    }
   })
 }
 
@@ -233,7 +237,7 @@ export function removePack(
   context: ProjectContext,
   request: string,
   folder?: string,
-): Promise<OutputLine[]> {
+): Promise<ProjectReport> {
   if (folder !== undefined) validateProjectScope(context, folder)
 
   const { name, version } = packRequest(request)
@@ -244,7 +248,7 @@ export function removePack(
   return reconcileProject(context, { remove: { name, folder } })
 }
 
-export function updatePacks(context: ProjectContext): Promise<OutputLine[]> {
+export function updatePacks(context: ProjectContext): Promise<ProjectReport> {
   return withUpgradeLock(context, async () => {
     const location = manifestLocation(context)
     const manifest = manifestForWrite(context, location)
@@ -322,7 +326,13 @@ export function updatePacks(context: ProjectContext): Promise<OutputLine[]> {
       ...(scopes === undefined ? {} : { scopes }),
     }
 
-    const { messages } = write(context, location, next, resolved, changed > 0)
+    const { messages, counts } = write(
+      context,
+      location,
+      next,
+      resolved,
+      changed > 0,
+    )
 
     const status =
       changed > 0
@@ -340,6 +350,6 @@ export function updatePacks(context: ProjectContext): Promise<OutputLine[]> {
             ),
           ]
 
-    return [...status, ...messages]
+    return { counts, lines: [...status, ...messages] }
   })
 }

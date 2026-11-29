@@ -24,6 +24,7 @@ import {
   readBytes,
   type DestinationPlan,
 } from '../files/index.ts'
+import { type FileResult } from './report.ts'
 import { type FileWrite } from './write-plan.ts'
 import { type ProjectContext, label } from './context.ts'
 
@@ -169,9 +170,10 @@ export function planCodexConfig(
     writes: FileWrite[]
     messages: OutputLine[]
     dryRun?: boolean
+    files: FileResult[] | undefined
   },
 ): void {
-  const { hosts, destinations, writes, messages, dryRun } = options
+  const { hosts, destinations, writes, messages, dryRun, files } = options
   const configPath = codexPath(context, hosts)
 
   if (configPath !== undefined) {
@@ -187,12 +189,16 @@ export function planCodexConfig(
         ? file
         : portablePath(`${configPath} -> ${destination}`)
 
+    if (files)
+      files.push({ path: route, changed: config.replacement !== undefined })
+
     if (config.replacement !== undefined) {
-      messages.push([
-        `${dryRun ? 'Would set' : 'Set'} project_doc_max_bytes = 65536 in `,
-        mark('path', route),
-        '.',
-      ])
+      if (!files)
+        messages.push([
+          `${dryRun ? 'Would set' : 'Set'} project_doc_max_bytes = 65536 in `,
+          mark('path', route),
+          '.',
+        ])
 
       writes.push({
         path: configPath,
@@ -202,7 +208,7 @@ export function planCodexConfig(
         value: config.replacement,
         boundary,
       })
-    } else if (destination !== configPath) {
+    } else if (!files && destination !== configPath) {
       messages.push(['Current: ', mark('path', route)])
     }
   }

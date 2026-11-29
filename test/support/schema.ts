@@ -2,6 +2,7 @@ import { join, dirname } from 'node:path'
 import { mkdirSync, writeFileSync, symlinkSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { directory } from './homes.ts'
+import { commandStderr } from './command-stderr.ts'
 
 export const cli = join(import.meta.dir, '../../src/main.ts')
 
@@ -139,7 +140,7 @@ export function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
     return {
       code: result.exitCode,
       stdout: result.stdout.toString(),
-      stderr: result.stderr.toString(),
+      stderr: commandStderr(result.stderr.toString()),
     }
   }
 }

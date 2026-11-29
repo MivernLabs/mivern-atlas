@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import { terminalSymbols } from '../../src/terminal/index.ts'
 import { cliSupport } from '../support/index.ts'
+import { commandStderr } from '../support/command-stderr.ts'
 
 const { removeFixtures, fixture, run, cli } = cliSupport
 
@@ -232,7 +233,7 @@ test.each(['root', 'frontend'])(
       ...(scoped ? ['--path', 'frontend'] : []),
     )
 
-    expect(added.stderr.toString()).toBe('')
+    expect(commandStderr(added.stderr.toString())).toBe('')
     expect(added.exitCode).toBe(0)
     const target = join(cwd, scoped ? 'frontend/AGENTS.md' : 'AGENTS.md')
 

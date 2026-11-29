@@ -1,3 +1,4 @@
+export { type ProjectReport } from './report.ts'
 export { type ProjectContext, createProject } from './context.ts'
 export { initProject } from './init.ts'
 export { syncProject } from './sync.ts'

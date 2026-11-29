@@ -24,6 +24,8 @@ Commands print status on stdout. Atlas writes warnings, usage errors and operati
 
 Atlas uses the same text layout and symbols on terminals and in pipes. Atlas decides whether to color each stream separately. By default it colors terminal output and leaves pipes plain. Use `--no-color` to set `NO_COLOR=1` or `--color` to set `FORCE_COLOR=1`. A nonempty `NO_COLOR` takes precedence over `FORCE_COLOR`, including when you pass both flags.
 
+`sync`, `update`, `add`, `remove` and `init` print the pinned pack count, selected host count and elapsed time on stderr. On color terminals Atlas marks those lines with `■`. In pipes and on terminals without color it uses `[atlas]`. Dry-run and JSON output omit the operation header and timing. Atlas uses Tide 400 for the mark and banner when `COLORTERM` is `truecolor` or `24bit`. Other color terminals use ANSI blue.
+
 `atlas doctor --json` writes an array. Each entry has `ok` (boolean), `file` (a path or check label), `message` (human-readable text) and `level`. Possible levels are `ok`, `info`, `warn` and `fail`. The `ok` field is false for failures and true for all other levels. When Atlas shows a suggested action on a separate line in text mode, the JSON entry also includes it as an `action` string.
 
 `atlas hosts --json` writes an array with `id`, `name`, `checked`, `detected`, `selected`, `instructionFile`, `skillDirectory`, `notes` and `docs`. `selected` is true for a host Atlas targets in the listed scope: every host in project scope, and the profile's `hosts` or the detected hosts in user scope. Unavailable paths are `null`. `checked` is the registry's host capability review date. Atlas prints ignored home override warnings for host listing on stderr.

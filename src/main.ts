@@ -1,5 +1,6 @@
 import { version } from '../package.json'
 import { writeStdoutLine } from './terminal/index.ts'
+import { writeVersionBrand } from './cli/brand.ts'
 import { writeErrorLine } from './cli/status.ts'
 import { readArguments, runCommand, validateArguments } from './cli/index.ts'
 import { createProject } from './project/index.ts'
@@ -10,10 +11,12 @@ async function main(): Promise<void> {
   if (!args) return
 
   if (args.values.version) {
-    writeStdoutLine(version)
+    if (args.values.json || !writeVersionBrand()) writeStdoutLine(version)
 
     return
   }
+
+  if (Bun.argv.length === 2) writeVersionBrand()
 
   const invocation = validateArguments(args)
 

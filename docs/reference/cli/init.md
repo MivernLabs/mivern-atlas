@@ -21,6 +21,8 @@ mkdir -p ./atlas-test-home/.codex
 atlas init --scope user --home ./atlas-test-home
 ```
 
+The first initialization that creates `atlas.json` prints the Atlas banner on a color terminal. The version line uses `[atlas]` on terminals without color.
+
 Atlas exits with 0 after it writes or confirms the setup, 1 if initialization fails and 2 for rejected command syntax or flags.
 
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for parser errors and output formats.

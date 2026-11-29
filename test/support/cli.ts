@@ -2,6 +2,7 @@ import { rmSync, realpathSync, mkdtempSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { commandStderr } from './command-stderr.ts'
 
 export const cli = fileURLToPath(new URL('../../src/main.ts', import.meta.url))
 
@@ -20,7 +21,7 @@ export function run(cwd: string, ...args: string[]) {
   return {
     code: result.exitCode,
     stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
+    stderr: commandStderr(result.stderr.toString()),
   }
 }
 

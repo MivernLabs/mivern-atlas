@@ -3,6 +3,7 @@ import { rmSync } from 'node:fs'
 import { afterEach, expect, test } from 'bun:test'
 import { terminalSymbols } from '../../src/terminal/index.ts'
 import { cliSupport } from '../support/index.ts'
+import { commandStderr } from '../support/command-stderr.ts'
 
 const { cli, fixture, removeFixtures } = cliSupport
 
@@ -37,9 +38,10 @@ test('styled status views keep the same text and send warnings to stderr', () =>
         stdout: result.stdout
           .toString()
           .replaceAll(cwd.replaceAll('\\', '/'), '<project>'),
-        stderr: result.stderr
-          .toString()
-          .replaceAll(home.replaceAll('\\', '/'), '<home>'),
+        stderr: commandStderr(result.stderr.toString()).replaceAll(
+          home.replaceAll('\\', '/'),
+          '<home>',
+        ),
       }
     }
 
