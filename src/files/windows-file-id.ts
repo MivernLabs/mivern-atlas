@@ -17,6 +17,7 @@ const openReparsePoint = 0x00200000 // FILE_FLAG_OPEN_REPARSE_POINT
 const fileIdInfo = 18 // FILE_INFO_BY_HANDLE_CLASS FileIdInfo
 const fileIdInfoSize = 24
 const invalidHandle = -1n
+const openAttempts = 5
 
 function bindKernel() {
   return dlopen('kernel32.dll', {
@@ -33,7 +34,9 @@ function bindKernel() {
   }).symbols
 }
 
-let kernel: ReturnType<typeof bindKernel> | undefined
+type Kernel = ReturnType<typeof bindKernel>
+
+let kernel: Kernel | undefined
 
 function unreadable(path: string, why: string): Error {
   return new Error(
@@ -55,44 +58,59 @@ function placeholder(id: Buffer): boolean {
 // can change the error code, so lstat decides whether the entry is missing,
 // and the code only names the failure. Any other failure throws, because
 // Atlas must not take an entry it cannot identify for a missing one.
+//
+// Another command can remove the entry and create a new one between the
+// failed open and lstat, as contending lock holders do. lstat then finds the
+// new entry, so the open runs again. A failure that persists, such as a
+// sharing violation or a drive without file IDs, still throws after the last
+// attempt.
 export function windowsFileId(path: string): WindowsFileId | undefined {
-  kernel ??= bindKernel()
+  const symbols = (kernel ??= bindKernel())
 
   // lstat reads the same namespaced path, so a name that ends with a dot or
   // a space names the same entry in both calls.
   const namespaced = win32.toNamespacedPath(win32.resolve(path))
   const wide = Buffer.from(namespaced + '\0', 'utf16le')
 
-  const handle = kernel.CreateFileW(
-    wide,
-    readAttributes,
-    shareAll,
-    null,
-    openExisting,
-    backupSemantics | openReparsePoint,
-    null,
-  )
+  for (let attempt = 1; ; attempt++) {
+    const handle = symbols.CreateFileW(
+      wide,
+      readAttributes,
+      shareAll,
+      null,
+      openExisting,
+      backupSemantics | openReparsePoint,
+      null,
+    )
 
-  if (handle === invalidHandle) {
-    const code = kernel.GetLastError()
+    if (handle !== invalidHandle) return readFileId(symbols, path, handle)
+
+    const code = symbols.GetLastError()
 
     if (!lstatSync(namespaced, { throwIfNoEntry: false })) return undefined
 
-    throw unreadable(path, `Windows reported error ${code}`)
+    if (attempt === openAttempts)
+      throw unreadable(path, `Windows reported error ${code}`)
   }
+}
 
+function readFileId(
+  symbols: Kernel,
+  path: string,
+  handle: bigint,
+): WindowsFileId {
   try {
     const info = Buffer.alloc(fileIdInfoSize)
 
     if (
-      kernel.GetFileInformationByHandleEx(
+      symbols.GetFileInformationByHandleEx(
         handle,
         fileIdInfo,
         info,
         fileIdInfoSize,
       ) === 0
     )
-      throw unreadable(path, `Windows reported error ${kernel.GetLastError()}`)
+      throw unreadable(path, `Windows reported error ${symbols.GetLastError()}`)
 
     const id = info.subarray(8)
 
@@ -104,6 +122,6 @@ export function windowsFileId(path: string): WindowsFileId | undefined {
 
     return { volume: info.readBigUInt64LE(0), id: id.toString('hex') }
   } finally {
-    kernel.CloseHandle(handle)
+    symbols.CloseHandle(handle)
   }
 }
