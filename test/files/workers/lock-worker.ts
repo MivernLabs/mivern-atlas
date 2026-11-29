@@ -45,19 +45,46 @@ const claimPath = (path: string) =>
 // no-renames also without an atomic no-replace rename.
 const linkless = mode === 'no-renames' || mode === 'claim-folder-removed'
 
-if (mode === 'no-renames')
+// busy-probe also runs without a native no-replace rename, so the rename
+// checks the lock path first.
+if (mode === 'no-renames' || mode === 'busy-probe')
   mock.module('../../../src/files/native-rename.ts', () => ({
     bindNativeRenames: () => undefined,
   }))
 
-// busy-leftover and busy-lock run as on Windows, which reports EPERM for an
-// entry that another command is deleting. busy-target in signals names the
-// entry, and busy() takes EPERM as busy on any platform.
-const busyMode = mode === 'busy-leftover' || mode === 'busy-lock'
+// The busy modes run as on Windows, which reports EPERM for an entry that
+// another command is deleting, and busy() takes EPERM as busy on any
+// platform. busy-target in signals names the entry. busy-leftover,
+// busy-lock and busy-probe fail its lstat. busy-old-owner fails its read
+// with EPERM and denied-old-owner with EACCES, without the busy mapping.
+const busyMode = [
+  'busy-leftover',
+  'busy-lock',
+  'busy-probe',
+  'busy-old-owner',
+].includes(mode)
 
-const busyTarget = busyMode
-  ? fs.readFileSync(join(signals, 'busy-target'), 'utf8')
-  : undefined
+const failedStat = ['busy-leftover', 'busy-lock', 'busy-probe'].includes(mode)
+
+const failedRead =
+  mode === 'busy-old-owner'
+    ? 'EPERM'
+    : mode === 'denied-old-owner'
+      ? 'EACCES'
+      : undefined
+
+const busyTarget =
+  busyMode || failedRead !== undefined
+    ? fs.readFileSync(join(signals, 'busy-target'), 'utf8')
+    : undefined
+
+const refused = (code: string, call: string, path: string) =>
+  Object.assign(
+    new Error(`${code}: operation not permitted, ${call} '${path}'`),
+    {
+      code,
+    },
+  )
 
 if (busyMode) {
   const moves = await import('../../../src/files/lock-moves.ts')
@@ -87,6 +114,9 @@ mock.module('node:fs', () => ({
   ...fs,
   // pause-after-read stops right after it first reads the lock's owner.
   readFileSync(path: string, ...rest: unknown[]) {
+    if (failedRead !== undefined && path === busyTarget)
+      throw refused(failedRead, 'open', path)
+
     const result = (readFileSync as (...args: unknown[]) => unknown)(
       path,
       ...rest,
@@ -147,11 +177,7 @@ mock.module('node:fs', () => ({
     ;(writeFileSync as (...args: unknown[]) => unknown)(path, ...rest)
   },
   lstatSync(path: string, ...rest: unknown[]) {
-    if (path === busyTarget)
-      throw Object.assign(
-        new Error(`EPERM: operation not permitted, lstat '${path}'`),
-        { code: 'EPERM' },
-      )
+    if (failedStat && path === busyTarget) throw refused('EPERM', 'lstat', path)
 
     return (lstatSync as (...args: unknown[]) => unknown)(path, ...rest)
   },

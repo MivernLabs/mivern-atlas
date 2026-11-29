@@ -33,14 +33,31 @@ export function ownerText(): string {
   return JSON.stringify(owner) + '\n'
 }
 
+// The owner an owner or claim file names, or undefined when the file is
+// missing, is not a regular file or holds no valid owner. Any other read
+// failure throws, so a file that Atlas cannot read, such as one that Windows
+// reports busy while another command deletes it, never counts as one
+// without an owner.
 export function lockOwner(file: string): LockOwner | undefined {
-  try {
-    const bytes = readBytes(file)
+  let bytes: Buffer | undefined
 
-    return bytes && parseOwner(bytes)
-  } catch {
-    return undefined
+  try {
+    bytes = readBytes(file)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+
+    if (
+      code === undefined ||
+      code === 'ENOENT' ||
+      code === 'ENOTDIR' ||
+      code === 'EISDIR'
+    )
+      return undefined
+
+    throw error
   }
+
+  return bytes && parseOwner(bytes)
 }
 
 export function parseOwner(bytes: Buffer): LockOwner | undefined {

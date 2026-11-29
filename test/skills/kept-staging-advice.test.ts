@@ -2,7 +2,9 @@ import { join } from 'node:path'
 import {
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -84,4 +86,42 @@ test('sync names no folder that a link at the staging path leads to', () => {
   )
 
   expect(existsSync(join(mine, 'previous/SKILL.md'))).toBe(true)
+})
+
+// The host folder became a link to a folder of the user's that holds a
+// folder with the staging folder's name and an unrelated previous folder.
+// The staging path then leads through a link, so sync names no previous
+// folder and prints no command that would move the user's files.
+test('sync gives no restore advice for a staging path that leads through a linked host folder', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+  ).toBe(0)
+
+  interruptRemoval(cwd, 'afterRemove')
+  const base = join(cwd, '.agents/skills')
+
+  const [stage] = readdirSync(base).filter((name) =>
+    name.startsWith('.atlas-staging-'),
+  )
+
+  expect(stage).toBeDefined()
+  const mine = join(cwd, 'mine')
+  const theirs = join(mine, stage!, 'previous')
+  mkdirSync(theirs, { recursive: true })
+  writeFileSync(join(theirs, 'notes.md'), 'My notes.\n')
+  renameSync(base, join(cwd, 'skills-before'))
+  symlinkSync(mine, base, 'dir')
+
+  const sync = run(cwd, 'sync')
+  expect(sync.stderr).toBe('')
+  expect(sync.code).toBe(0)
+  expect(sync.stdout).toContain('Left the folder')
+  expect(sync.stdout).not.toContain('previous')
+  expect(sync.stdout).not.toContain('mv ')
+  expect(sync.stdout).not.toContain('Directory]::Move')
+  expect(readFileSync(join(theirs, 'notes.md'), 'utf8')).toBe('My notes.\n')
 })

@@ -58,7 +58,10 @@ export function takeLock(path: string, held: () => Error): HeldLock {
     } catch (error) {
       removeOwned(built)
 
-      if (!(error instanceof DestinationExists)) throw error
+      // Without a native no-replace rename, the rename first checks the
+      // lock path, and Windows can report that entry busy. A busy entry is
+      // there, so the command treats the rename as refused.
+      if (!(error instanceof DestinationExists) && !busy(error)) throw error
       // The holder released the lock after the rename refused it.
       if (!lockPresent(path)) continue
       if (clearStaleLock(path)) continue
@@ -66,22 +69,30 @@ export function takeLock(path: string, held: () => Error): HeldLock {
       throw held()
     }
 
-    removeLeftovers(folder)
+    // The lock moves aside before Atlas deletes its owner file, so the lock
+    // path never holds a lock without an owner. A folder that replaced the
+    // lock while it moved goes back.
+    const release = () => {
+      if (identity === undefined || fileIdentity(path) !== identity) return
 
-    return {
-      // The lock moves aside before Atlas deletes its owner file, so the
-      // lock path never holds a lock without an owner.
-      // A folder that replaced the lock while it moved goes back.
-      release() {
-        if (identity === undefined || fileIdentity(path) !== identity) return
+      const aside = join(folder, `${asidePrefix}${randomUUID()}`)
+      const moved = moveLockFolder(path, aside, identity)
 
-        const aside = join(folder, `${asidePrefix}${randomUUID()}`)
-        const moved = moveLockFolder(path, aside, identity)
-
-        if (moved === 'moved') removeOwned(aside)
-        else if (moved === 'other') restoreLock(aside, path)
-      },
+      if (moved === 'moved') removeOwned(aside)
+      else if (moved === 'other') restoreLock(aside, path)
     }
+
+    // A leftover that Atlas cannot read stops the command, which then gives
+    // the lock back.
+    try {
+      removeLeftovers(folder)
+    } catch (error) {
+      release()
+
+      throw error
+    }
+
+    return { release }
   }
 
   throw held()

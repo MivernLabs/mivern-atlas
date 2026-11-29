@@ -111,10 +111,9 @@ export function planRecovery(
             staging,
             destination: route.destination,
             removal: transaction.removal === true,
-            // A removal journal without a staging identity never moved
-            // the copy.
-            restorable:
-              !transaction.removal || transaction.identity !== undefined,
+            // A journal without a staging identity never moved a copy
+            // into its staging folder.
+            restorable: transaction.identity !== undefined,
           })
         : undefined
 

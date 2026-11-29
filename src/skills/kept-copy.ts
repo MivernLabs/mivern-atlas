@@ -4,6 +4,7 @@ import {
   type PathValue,
   inside,
   lineBreakReason,
+  physicalPath,
   portablePath,
   tryPhysicalPath,
 } from '../files/index.ts'
@@ -77,11 +78,14 @@ export function deleteAdvice(
 
 const lines = (...text: string[]) => text.map((line) => `\n${line}`).join('')
 
-// Whether path is a folder and not a link, read without following a link.
-// An entry Atlas cannot read counts as none.
-function realFolder(path: string): boolean {
+// Whether path is a folder that no link leads to, at it or in a folder
+// above it. An entry Atlas cannot read counts as none.
+function unlinkedFolder(path: string): boolean {
   try {
-    return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true
+    return (
+      lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true &&
+      physicalPath(path) === path
+    )
   } catch {
     return false
   }
@@ -93,9 +97,10 @@ function realFolder(path: string): boolean {
 // says how to move that copy back before it says how to delete the staging
 // folder. A removal can stop after it deleted part of that copy. restorable
 // is false for a journal that never moved the copy.
-// Atlas gives restore advice only when the staging path itself is a real
-// folder and holds a real previous folder, so it never names a folder that
-// a link leads to. Anything else gets the delete advice alone.
+// Atlas gives restore advice only when the staging folder and its previous
+// folder are folders whose physical paths equal the paths the journal
+// names, so no link along either path leads elsewhere, and Atlas never names
+// a folder of the user's. Anything else gets the delete advice alone.
 export function keptStagingAdvice(
   root: PathValue,
   scope: SkillScope,
@@ -109,7 +114,7 @@ export function keptStagingAdvice(
   const { staging, destination, removal, restorable } = journal
   const previous = join(staging, 'previous')
 
-  if (!restorable || !realFolder(staging) || !realFolder(previous))
+  if (!restorable || !unlinkedFolder(staging) || !unlinkedFolder(previous))
     return deleteAdvice(root, scope, staging)
 
   // The same sync can install the skill at destination after it prints

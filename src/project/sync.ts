@@ -1,11 +1,5 @@
 import { prepareSkillSync } from '../skills/index.ts'
-import { PartialFailure } from '../errors/index.ts'
-import {
-  DestinationPlan,
-  UnsafeDestination,
-  stat,
-  planStateIgnore,
-} from '../files/index.ts'
+import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
 import { type LockedPack } from '../lock/index.ts'
 import { type ProjectContext } from './context.ts'
 import { validateState, hasDirectory, withWriteLock } from './write-lock.ts'
@@ -55,42 +49,6 @@ export async function reconcileProject(
     context.homeOverride,
     offline,
   )
-
-  // A skill that cannot sync must not hold back guidance, which no skill
-  // reads. Sync then writes no skill. It reserves every recorded skill copy,
-  // so a guidance file that leads into one still stops the sync. A conflict
-  // between planned destinations stops the whole sync, as before.
-  let skillFailure: { error: unknown } | undefined
-
-  const removeNext =
-    'Atlas removed the pack and wrote the guidance. Fix the skill. Then run atlas sync to finish.'
-
-  const skillStep = <T>(step: () => T): T | undefined => {
-    try {
-      return step()
-    } catch (error) {
-      if (error instanceof UnsafeDestination) throw error
-
-      skillFailure = { error }
-
-      return undefined
-    }
-  }
-
-  const finish = (lines: (string | undefined)[]) => {
-    const output = lines.filter(Boolean).join('\n')
-
-    // A pack removal already saved atlas.json, so a rerun finds no pack to
-    // remove, and sync finishes the skills.
-    if (skillFailure)
-      throw new PartialFailure(
-        output,
-        skillFailure.error,
-        remove === undefined ? undefined : removeNext,
-      )
-
-    return output
-  }
 
   const operation = async () => {
     const destinations = new DestinationPlan(context.root)
@@ -160,23 +118,16 @@ export async function reconcileProject(
       guidance = [status, ...plan.messages].join('\n')
     }
 
-    const checkpoint = destinations.checkpoint()
-    const preparedSkills = skillStep(() => skills.validate(destinations))
-
-    if (!preparedSkills) skills.reserve(destinations, checkpoint)
+    const preparedSkills = skills.validate(destinations)
 
     if (dryRun)
-      return finish([
-        guidance,
-        preparedSkills && skills.preview(preparedSkills),
-      ])
+      return [guidance, skills.preview(preparedSkills)]
+        .filter(Boolean)
+        .join('\n')
 
     applyGuidance?.()
 
-    return finish([
-      guidance,
-      preparedSkills && skillStep(() => skills.apply(preparedSkills)),
-    ])
+    return [guidance, skills.apply(preparedSkills)].filter(Boolean).join('\n')
   }
 
   return dryRun

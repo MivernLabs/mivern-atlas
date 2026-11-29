@@ -5,7 +5,6 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
@@ -122,7 +121,7 @@ homeTest(
 // 1.0.0 folder that this machine's install record does not name, as a copy
 // or a restore from a backup leaves it, stays as it is.
 homeTest(
-  'sync keeps a moved pack skill copy that Atlas did not create here and still writes guidance',
+  'sync keeps a moved pack skill copy that Atlas did not create here',
   () => {
     const { run, copy, guidance, pinElsewhere } = movedPack()
     pinElsewhere()
@@ -142,13 +141,14 @@ homeTest(
       skillText('1.0.0'),
     )
 
-    expect(result.stdout).toMatch(/^Wrote .*CLAUDE\.md/m)
-    expect(readFileSync(guidance, 'utf8')).toContain('Council rules 1.1.0')
+    expect(readFileSync(guidance, 'utf8')).toContain('Council rules 1.0.0')
   },
 )
 
+// Sync changes guidance and skills together. When a skill cannot sync, sync
+// writes no guidance file and exits with 1.
 homeTest(
-  'a skill that cannot sync leaves the guidance sync to finish and exits 1',
+  'a skill that cannot sync stops the sync before it writes guidance',
   () => {
     const { run, home, guidance } = movedPack()
     const selections = join(home, '.atlas/atlas.skills.json')
@@ -170,77 +170,10 @@ homeTest(
       'Missing or stale lock for skill "council". Rerun atlas skill add with its pinned source.',
     )
 
-    expect(result.stdout).toMatch(/^Wrote .*CLAUDE\.md/m)
-    expect(readFileSync(guidance, 'utf8')).toContain('# A new personal rule')
-  },
-)
+    expect(result.stdout).toBe('')
 
-// A skill that fails still reserves its recorded copy, so guidance never
-// writes through a link into it.
-homeTest(
-  'a skill that cannot sync still stops guidance that leads into its copy',
-  () => {
-    const { run, home, copy, guidance } = movedPack()
-    const selections = join(home, '.atlas/atlas.skills.json')
-
-    writeFileSync(
-      selections,
-      readFileSync(selections, 'utf8').replace(
-        'council@1.0.0',
-        'council@1.1.0',
-      ),
+    expect(readFileSync(guidance, 'utf8')).not.toContain(
+      '# A new personal rule',
     )
-
-    rmSync(guidance)
-    symlinkSync(join(copy, 'SKILL.md'), guidance)
-
-    const result = run(['sync'])
-    expect(result.code).toBe(1)
-    expect(result.stderr).toContain('Multiple planned destinations')
-
-    expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(
-      skillText('1.0.0'),
-    )
-  },
-)
-
-// A pack removal saves atlas.json before skills sync, so a skill that fails
-// leaves the pack removed and the guidance written. A second removal finds
-// no pack, so the error says to run sync once the skill is fixed.
-homeTest(
-  'a pack removal with a skill that cannot sync says to finish with sync',
-  () => {
-    const { run, home, guidance } = movedPack()
-    const selections = join(home, '.atlas/atlas.skills.json')
-    const selected = readFileSync(selections, 'utf8')
-
-    writeFileSync(
-      selections,
-      selected.replace('council@1.0.0', 'council@1.1.0'),
-    )
-
-    const removed = run(['remove', 'personal/council'])
-    expect(removed.code).toBe(1)
-
-    expect(removed.stderr).toContain(
-      'Missing or stale lock for skill "council". Rerun atlas skill add with its pinned source. Atlas removed the pack and wrote the guidance. Fix the skill. Then run atlas sync to finish.',
-    )
-
-    expect(removed.stdout).toContain(
-      'Removed personal/council and synced guidance.',
-    )
-
-    expect(readFileSync(guidance, 'utf8')).not.toContain('Council rules')
-
-    expect(
-      JSON.parse(readFileSync(join(home, '.atlas/atlas.json'), 'utf8')).packs,
-    ).toEqual({})
-
-    expect(run(['remove', 'personal/council']).stderr).toContain(
-      'Pack "personal/council" is not selected.',
-    )
-
-    writeFileSync(selections, selected)
-    expect(run(['sync']).code).toBe(0)
   },
 )

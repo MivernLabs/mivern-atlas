@@ -9,7 +9,6 @@ import {
   type Skill,
   type SkillPin,
   type SkillHost,
-  type SkillSelection,
 } from '../state/index.ts'
 import { scopeDirectory, type SkillRoute, decodeRoute } from '../routes.ts'
 import { personalManifest, locateSource, sourceFolder } from '../sources.ts'
@@ -26,7 +25,6 @@ import { selectedSources } from '../kept-copy.ts'
 import { movedPackSources } from '../moved-sources.ts'
 import { applySkillSync } from './apply.ts'
 import { loadLockedSkill } from './locked-skill.ts'
-import { protectedSkillPaths } from './protected-paths.ts'
 
 export async function prepareSkillSync(
   root: string,
@@ -69,21 +67,7 @@ export async function prepareSkillSync(
     moved: ReadonlyMap<string, string>
   }[] = []
 
-  // The first skill that cannot sync. Sync then changes no skill, and the
-  // guidance sync reserves every recorded copy before it writes.
-  let failure: { error: unknown } | undefined
-
   for (const [name, selection] of Object.entries(state.selections)) {
-    try {
-      await prepareCopy(name, selection)
-    } catch (error) {
-      failure = { error }
-
-      break
-    }
-  }
-
-  async function prepareCopy(name: string, selection: SkillSelection) {
     const pin = lockedPin(state, name, selection)
 
     const { hosts, machineHosts, skip } = syncHosts({
@@ -102,7 +86,7 @@ export async function prepareSkillSync(
         ),
       })
 
-      return
+      continue
     }
 
     const { skill, sha256, text, sourceRoot } = await loadLockedSkill({
@@ -136,8 +120,6 @@ export async function prepareSkillSync(
   }
 
   function validate(destinations = new DestinationPlan(scope)) {
-    if (failure) throw failure.error
-
     if (JSON.stringify(ledger.read()) !== JSON.stringify(raw)) {
       throw new Error(
         'Skill selections changed during sync. Rerun the command.',
@@ -229,14 +211,6 @@ export async function prepareSkillSync(
   }
 
   return {
-    // Adds every path a guidance write must not reach to destinations,
-    // after validate failed or never ran. since is the checkpoint taken
-    // before validate, so a path that validate planned stays as it is,
-    // while one that guidance planned stops the sync.
-    reserve(destinations: DestinationPlan, since: number) {
-      for (const path of protectedSkillPaths(scope, scopeType, state))
-        destinations.reserve(path, since)
-    },
     preview(prepared: ReturnType<typeof validate>) {
       return [
         migrationMessage,
