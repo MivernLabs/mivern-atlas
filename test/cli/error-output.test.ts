@@ -46,6 +46,14 @@ test.each([
   [['add', 'react', '--path', '--color'], 'Option --path needs a value.'],
   [['doctor', '--json=false'], 'Option --json takes no value.'],
   [['-xv'], 'Unknown option -x.'],
+  [
+    ['scope', 'list', '--scope', 'user'],
+    'atlas scope list does not take --scope.\n  Per-path scopes apply only to the current project.\n',
+  ],
+  [
+    ['--home', 'x'],
+    'atlas does not take --home.\n  --scope and --home apply to project and user profile commands.\n',
+  ],
 ] as const)(
   'reports usage errors for %j in both color modes',
   (args, message) => {

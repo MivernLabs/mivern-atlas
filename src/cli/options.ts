@@ -52,11 +52,28 @@ function supportedForms(name: string): string[] {
   )
 }
 
-export function validateOptions(
-  tokens: ParsedArguments['tokens'],
+// Every command but scope takes --scope and --home, so listing them says less
+// than the reason they do not apply here.
+function misplacedReason(
+  name: string,
+  rawName: string,
+  command: Command | undefined,
+): string {
+  if (profileOptions.some(([label]) => optionName(label) === name)) {
+    return command?.name === 'scope'
+      ? 'Per-path scopes apply only to the current project.'
+      : '--scope and --home apply to project and user profile commands.'
+  }
+
+  const choices = new Intl.ListFormat('en').format(supportedForms(name))
+
+  return `${rawName} works with ${choices}.`
+}
+
+function allowedOptions(
   command: Command | undefined,
   subcommand: string | undefined,
-): boolean {
+): Set<string> {
   const allowed = new Set(globals)
 
   if (command) {
@@ -66,27 +83,32 @@ export function validateOptions(
       for (const [label] of profileOptions) allowed.add(optionName(label))
   }
 
-  const version = tokens.some(
-    (token) => token.kind === 'option' && token.name === 'version',
-  )
+  return allowed
+}
 
+// Rejects an option Atlas does not know and a missing or extra value. These
+// errors hold for any command, so they come before the command check.
+export function validateOptionSyntax(
+  tokens: ParsedArguments['tokens'],
+  command: Command | undefined,
+  subcommand: string | undefined,
+): boolean {
   for (const token of tokens) {
     if (token.kind !== 'option') continue
 
     const { name, rawName, value, inlineValue } = token
 
     if (!Object.hasOwn(parseOptions, name)) {
-      usageError(`Unknown option ${rawName}.`, command, {
-        suggestions: suggest(
-          rawName,
-          Object.entries(parseOptions).flatMap(([name, option]) =>
-            'short' in option
-              ? [`--${name}`, `-${option.short}`]
-              : [`--${name}`],
-          ),
-          new Set([...allowed].map((name) => `--${name}`)),
-        ),
-      })
+      // Every short flag is one letter, so a mistyped one is never a clue.
+      const suggestions = rawName.startsWith('--')
+        ? suggest(
+            name,
+            Object.keys(parseOptions),
+            allowedOptions(command, subcommand),
+          ).map((option) => `--${option}`)
+        : []
+
+      usageError(`Unknown option ${rawName}.`, command, { suggestions })
 
       return false
     }
@@ -108,8 +130,28 @@ export function validateOptions(
 
       return false
     }
+  }
 
-    if (version || allowed.has(name)) continue
+  return true
+}
+
+// Rejects a known option that the command does not take. --version accepts
+// any option, as it prints the version and ignores the rest.
+export function validateOptionPlacement(
+  tokens: ParsedArguments['tokens'],
+  command: Command | undefined,
+  subcommand: string | undefined,
+): boolean {
+  const version = tokens.some(
+    (token) => token.kind === 'option' && token.name === 'version',
+  )
+
+  if (version) return true
+
+  const allowed = allowedOptions(command, subcommand)
+
+  for (const token of tokens) {
+    if (token.kind !== 'option' || allowed.has(token.name)) continue
 
     const example = command?.forms.find(
       ({ label }) =>
@@ -119,11 +161,9 @@ export function validateOptions(
 
     const invocation = example?.label.split(' <')[0] ?? command?.name
     const label = invocation ? `atlas ${invocation}` : 'atlas'
-    const supported = supportedForms(name)
-    const choices = new Intl.ListFormat('en').format(supported)
 
-    usageError(`${label} does not take ${rawName}.`, command, {
-      why: `${rawName} works with ${choices}.`,
+    usageError(`${label} does not take ${token.rawName}.`, command, {
+      why: misplacedReason(token.name, token.rawName, command),
       next: [],
     })
 

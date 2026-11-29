@@ -5,7 +5,11 @@ import { portablePath } from '../files/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { commands, commandUsage, type Command } from './command-table.ts'
 import { printHelp, usageError } from './usage.ts'
-import { parseOptions, validateOptions } from './options.ts'
+import {
+  parseOptions,
+  validateOptionPlacement,
+  validateOptionSyntax,
+} from './options.ts'
 
 export function readArguments(): ParsedArguments {
   const args = Bun.argv.slice(2)
@@ -45,7 +49,7 @@ export function isBareInvocation(): boolean {
     .every((arg) => arg === '--color' || arg === '--no-color')
 }
 
-// validateOptions checks every token before the parsed values reach a handler.
+// validateOptionSyntax checks every token before the parsed values reach a handler.
 type ValidatedValues = ReturnType<
   typeof parseArgs<{ options: typeof parseOptions }>
 >['values']
@@ -64,13 +68,13 @@ export function validateArguments(
   const [name, pack] = positionals
   const command = commands.find((item) => item.name === name)
 
-  if (!validateOptions(args.tokens, command, pack)) return
+  if (!validateOptionSyntax(args.tokens, command, pack)) return
 
   const values = args.values as ValidatedValues
 
-  if (values.version) return
-
-  if (name !== undefined && !command) {
+  // An unknown command explains more than an option it does not take, so it
+  // is reported first. --version still prints the version after any command.
+  if (name !== undefined && !command && !values.version) {
     return usageError(`Unknown command "${name}".`, undefined, {
       suggestions: suggest(
         name,
@@ -78,6 +82,10 @@ export function validateArguments(
       ),
     })
   }
+
+  if (!validateOptionPlacement(args.tokens, command, pack)) return
+
+  if (values.version) return
 
   if (values.help || !command) {
     printHelp(command)
