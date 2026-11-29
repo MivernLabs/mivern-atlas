@@ -52,4 +52,6 @@ xattr -d com.apple.quarantine <file>
 
 The npm launcher installs both `atlas` and `mivern-atlas`. Use `mivern-atlas` if another `atlas` command is already on your PATH.
 
+On Windows, keep Atlas projects on an NTFS or ReFS drive. Atlas reads each folder's Windows file ID to tell which folders it created, and Windows gives no file ID on an exFAT drive. Atlas commands that write stop there with exit code 1.
+
 Next, [set up your first project](https://docs.mivern.ai/atlas/getting-started/first-project).
