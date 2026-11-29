@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { symlinkSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { directory } from './homes.ts'
 import { commandStderr } from './command-stderr.ts'
+import { childEnvironment } from './child-environment.ts'
 
 // Each case here builds its own linked home, so it runs the same way on every
 // platform. The shared suites also repeat their cases through a linked home.
@@ -40,13 +41,12 @@ export function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
   return (...args: string[]) => {
     const result = Bun.spawnSync([process.execPath, cli, ...args], {
       cwd,
-      env: {
-        ...process.env,
+      env: childEnvironment({
         PATH: '',
         CODEX_HOME: '',
         COPILOT_HOME: '',
         ...env,
-      },
+      }),
     })
 
     return {

@@ -5,15 +5,14 @@ import { version } from '../../package.json'
 import { atlasBanner } from '../../src/cli/atlas-banner.ts'
 import { allHosts } from '../../src/hosts/index.ts'
 import { terminalSymbols } from '../../src/terminal/index.ts'
-import { cliSupport } from '../support/index.ts'
+import { childEnvironment, cliSupport } from '../support/index.ts'
 
 const { cli, fixture, removeFixtures } = cliSupport
 
 afterEach(removeFixtures)
 
 function environment(home: string): NodeJS.ProcessEnv {
-  return {
-    ...process.env,
+  return childEnvironment({
     HOME: home,
     USERPROFILE: home,
     TERM: 'xterm-256color',
@@ -23,7 +22,7 @@ function environment(home: string): NodeJS.ProcessEnv {
     COLORTERM: 'truecolor',
     NO_COLOR: '',
     FORCE_COLOR: '1',
-  }
+  })
 }
 
 test('pipes retain the bare version and send the operation header and timing to stderr', () => {

@@ -9,6 +9,7 @@ import {
 import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { commandStderr } from './command-stderr.ts'
+import { childEnvironment } from './child-environment.ts'
 
 export const cli = join(import.meta.dir, '../../src/main.ts')
 
@@ -36,7 +37,7 @@ export function read(cwd: string, file: string) {
 export function run(cwd: string, ...args: string[]) {
   const result = Bun.spawnSync([process.execPath, cli, ...args], {
     cwd,
-    env: { ...process.env, PATH: '', CODEX_HOME: '', COPILOT_HOME: '' },
+    env: childEnvironment({ PATH: '', CODEX_HOME: '', COPILOT_HOME: '' }),
   })
 
   return {

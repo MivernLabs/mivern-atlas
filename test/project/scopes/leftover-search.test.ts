@@ -9,6 +9,7 @@ import {
 import { dirname, join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import {
+  childEnvironment,
   diagnosticRow,
   scopesSupport,
   withoutAccess,
@@ -30,12 +31,11 @@ const modes = [['git'], ['walk']] as const
 function doctor(cwd: string, mode: 'git' | 'walk', path?: string) {
   const result = Bun.spawnSync([process.execPath, cli, 'doctor'], {
     cwd,
-    env: {
-      ...process.env,
+    env: childEnvironment({
       PATH: path ?? (mode === 'git' ? dirname(git!) : fixture()),
       CODEX_HOME: '',
       COPILOT_HOME: '',
-    },
+    }),
   })
 
   return { code: result.exitCode, stdout: result.stdout.toString() }

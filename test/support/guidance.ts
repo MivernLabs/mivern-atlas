@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { directory, homeDirectory } from './homes.ts'
 import { commandStderr } from './command-stderr.ts'
+import { childEnvironment } from './child-environment.ts'
 
 export const cli = join(import.meta.dir, '../../src/main.ts')
 
@@ -17,13 +18,12 @@ export function runner(cwd: string, env: NodeJS.ProcessEnv = {}) {
   return (...args: string[]) => {
     const result = Bun.spawnSync([process.execPath, cli, ...args], {
       cwd,
-      env: {
-        ...process.env,
+      env: childEnvironment({
         PATH: '',
         CODEX_HOME: '',
         COPILOT_HOME: '',
         ...env,
-      },
+      }),
     })
 
     return {

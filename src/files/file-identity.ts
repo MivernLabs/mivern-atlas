@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, statfsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { linuxFileHandle } from './linux-file-handle.ts'
-import { windowsFileId } from './windows-file-id.ts'
+import { type WindowsFileId, windowsFileId } from './windows-file-id.ts'
 
 const extFilesystem = 0xef53
 
@@ -24,7 +24,7 @@ export function fileIdentity(path: string): string | undefined {
   if (process.platform === 'win32') {
     const found = windowsFileId(path)
 
-    return found && digest(`windows:${found.volume}:${found.id}`)
+    return found && windowsIdentity(found)
   }
 
   const info = lstatSync(path, { throwIfNoEntry: false })
@@ -54,6 +54,12 @@ export function fileIdentity(path: string): string | undefined {
   }
 
   return digest(identity)
+}
+
+// The hash of a Windows volume and its full 128-bit file ID. Tests call it
+// with injected IDs on any platform.
+export function windowsIdentity({ volume, id }: WindowsFileId): string {
+  return digest(`windows:${volume}:${id}`)
 }
 
 function digest(text: string): string {

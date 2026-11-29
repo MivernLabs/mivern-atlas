@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { windowsIdentity } from '../../src/files/file-identity.ts'
 import {
   type FileIdCalls,
   windowsFileId,
@@ -74,4 +75,32 @@ test('windowsFileId stops after five failed opens while the entry exists', () =>
 
   expect(log.opens).toBe(5)
   expect(log.closed).toEqual([])
+})
+
+// ReFS file IDs use all 128 bits of FILE_ID_INFO. Two IDs that differ only in
+// the upper 64 bits name different entries, so their identities differ too.
+test('windowsFileId and the identity keep the upper 64 bits of a file ID', () => {
+  const lower = Buffer.from('0123456789abcdef', 'hex')
+
+  const read = (upper: string) =>
+    windowsFileId('C:\\work\\a.md', {
+      open: () => 40n,
+      readId(_, info) {
+        info.writeBigUInt64LE(7n, 0)
+        lower.copy(info, 8)
+        Buffer.from(upper, 'hex').copy(info, 16)
+
+        return true
+      },
+      close() {},
+      lastError: () => 0,
+      exists: () => true,
+    })
+
+  const first = read('0000000000000001')
+  const second = read('8000000000000000')
+
+  expect(first).toEqual({ volume: 7n, id: '0123456789abcdef0000000000000001' })
+  expect(second).toEqual({ volume: 7n, id: '0123456789abcdef8000000000000000' })
+  expect(windowsIdentity(first!)).not.toBe(windowsIdentity(second!))
 })
