@@ -9,7 +9,7 @@ Commit configuration, locks, generated guidance and the Claude bridge before run
 
 ## GitHub Actions example
 
-Add these steps after checkout on an Ubuntu runner with Node.js 22 or later. Set the repository variable `ATLAS_VERSION` to the exact Atlas release your project uses.
+Add these steps after checkout on an Ubuntu runner with Node.js 22 or later. Set the repository variable `ATLAS_VERSION` to the exact Atlas release your project uses. You do not need a secret or token.
 
 ```yaml
 - name: Install Atlas
