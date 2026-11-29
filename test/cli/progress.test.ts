@@ -1,4 +1,4 @@
-import { existsSync, renameSync } from 'node:fs'
+import { existsSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { version } from '../../package.json'
@@ -233,6 +233,13 @@ ptyTest('shows progress for an uncached GitHub skill during sync', async () => {
   expect(sync.code).toBe(0)
   expect(Bun.stripANSI(sync.trace)).toContain('⠋ Downloading the react skill')
   expect(afterSpinner(sync.trace)).toStartWith(clearRow)
+
+  // Remove syncs the remaining skills, so it downloads the skill again.
+  rmSync(join(cwd, '.atlas', 'skill-cache'), { recursive: true })
+  const remove = await runPty([...base, 'remove', 'core'], { cwd, env })
+  expect(remove.code).toBe(0)
+  expect(Bun.stripANSI(remove.trace)).toContain('⠋ Downloading the react skill')
+  expect(afterSpinner(remove.trace)).toStartWith(clearRow)
 })
 
 ptyTest(

@@ -255,3 +255,30 @@ test('uses the injected environment for interactivity even when the process has 
 
   expect(writes.slice(-3)).toEqual(['\x1b[?25h', '\x1b[1G', '\x1b[0K'])
 })
+
+test('runs without progress when the command was already interrupted', async () => {
+  const { options, writes, controller, advance } = setup()
+  controller.abort()
+
+  await withProgress(options, async (progress) => {
+    expect(progress).toBeUndefined()
+    advance()
+  })
+
+  expect(writes).toEqual([])
+})
+
+test('ends synchronized output again before it shows the cursor', async () => {
+  const { options, writes, advance } = setup()
+
+  await withProgress(options, async (progress) => {
+    progress?.('Resolving team/review from github.com/acme/guidance')
+    advance()
+  })
+
+  const count = (code: string) => writes.filter((write) => write === code).length
+  const show = writes.lastIndexOf('\x1b[?25h')
+
+  expect(count('\x1b[?2026l')).toBeGreaterThan(count('\x1b[?2026h'))
+  expect(writes.slice(0, show).at(-1)).toBe('\x1b[?2026l')
+})

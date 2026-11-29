@@ -138,6 +138,11 @@ function createProgress(
     stop() {
       cancelStart?.()
       removeWriteHook?.()
+
+      // Ctrl+C can drop the end of a synchronized frame before the terminal
+      // reads it, so end synchronized output again before showing the cursor.
+      if (spinner) stream.write('\x1b[?2026l')
+
       spinner?.stop()
     },
   }
