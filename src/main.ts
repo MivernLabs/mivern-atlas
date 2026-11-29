@@ -1,6 +1,7 @@
 import { version } from '../package.json'
 import { writeStdoutLine } from './terminal/index.ts'
 import {
+  isBareInvocation,
   readArguments,
   runCommand,
   validateArguments,
@@ -22,7 +23,7 @@ async function main(): Promise<void> {
     return
   }
 
-  if (Bun.argv.length === 2) writeBanner('stdout')
+  if (isBareInvocation()) writeBanner('stdout')
 
   const invocation = validateArguments(args)
 

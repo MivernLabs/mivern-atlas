@@ -48,6 +48,14 @@ export function readArguments(): ParsedArguments | undefined {
   }
 }
 
+// Whether Atlas runs with no command, so the color flags alone still count
+// as a bare run, as NO_COLOR=1 does.
+export function isBareInvocation(): boolean {
+  return Bun.argv
+    .slice(2)
+    .every((arg) => arg === '--color' || arg === '--no-color')
+}
+
 type Arguments = ParsedArguments
 
 export type Invocation = {

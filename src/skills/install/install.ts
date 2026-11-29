@@ -107,15 +107,7 @@ export async function installSkillLines(
 
       return [
         ...recovered,
-        ...(install.summary.length > 0
-          ? install.summary.map((line) =>
-              typeof line !== 'string' &&
-              'tone' in line &&
-              line.tone === 'success'
-                ? { ...line, tone: 'info' as const }
-                : line,
-            )
-          : ['']),
+        ...(install.summary.length > 0 ? install.summary : ['']),
         ...obsolete,
       ]
     }),

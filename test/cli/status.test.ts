@@ -144,6 +144,18 @@ test('a dry-run skill install uses the info symbol', () => {
   expect(preview.code).toBe(0)
   expect(preview.stdout).toStartWith(`${terminalSymbols().info} install:`)
   expect(preview.stderr).toBe('')
+
+  const installed = cliSupport.run(
+    cwd,
+    'skill',
+    'add',
+    'react',
+    '--host',
+    'codex',
+  )
+
+  expect(installed.code).toBe(0)
+  expect(installed.stdout).toStartWith(`${terminalSymbols().ok} install:`)
 })
 
 test('pack hints exclude ambiguous skill names and offer a working selector', () => {
