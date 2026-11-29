@@ -73,11 +73,10 @@ export async function doctorProject(
     // live owner file is never deleted.
     for (const leftover of unreadableLeftovers(context.directory))
       diagnostics.push(
-        diagnostic(
-          'warn',
-          label(context, leftover),
-          `Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.${deleteAdvice(pathValue(context.root), context.scope, leftover)}`,
-        ),
+        diagnostic('warn', label(context, leftover), [
+          'Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.',
+          ...deleteAdvice(pathValue(context.root), context.scope, leftover),
+        ]),
       )
 
     if (context.scope === 'user' && !stat(context.manifest)) {

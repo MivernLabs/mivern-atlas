@@ -42,7 +42,7 @@ test(
 
     interrupt(
       cwd,
-      `installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
+      `installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
         exchange: () => false,
         rename(from, to) {
           require("node:fs").renameSync(from, to);

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
+import { renderLine } from '../../src/output/index.ts'
 import { pathValue } from '../../src/files/index.ts'
 import { deleteAdvice } from '../../src/skills/kept-copy.ts'
 import { homesSupport } from '../support/index.ts'
@@ -46,7 +47,7 @@ test.each(shells)(
     mkdirSync(join(root, 'skills/test.'))
     mkdirSync(join(root, 'Git'))
 
-    const advice = deleteAdvice(pathValue(root), 'project', path)
+    const advice = renderLine(deleteAdvice(pathValue(root), 'project', path))
     const lines = advice.split('\n')
     const at = lines.findIndex((line) => line.includes('run:'))
     const rest = lines[at]!.slice(lines[at]!.indexOf('run:') + 4).trim()

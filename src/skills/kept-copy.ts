@@ -1,5 +1,6 @@
 import { dirname, join, parse } from 'node:path'
 import { lstatSync } from 'node:fs'
+import { mark, type OutputPart } from '../output/index.ts'
 import {
   type PathValue,
   inside,
@@ -34,7 +35,7 @@ export function deleteAdvice(
     Name: 'It',
     folder: 'the folder',
   },
-): string {
+): OutputPart[] {
   const found = deleteCommand(path, {
     root: scope === 'project' ? root.resolved : dirname(path),
   })
@@ -43,13 +44,16 @@ export function deleteAdvice(
     case 'folder':
       return lines(
         `To delete ${subject.name}, run:`,
-        `  ${found.command}`,
+        mark('command', `  ${found.command}`),
         ...(found.note ? [found.note] : []),
       )
     // A link leads to a folder Atlas never checked, so the command deletes
     // only the link.
     case 'link':
-      return lines('To delete the link, run:', `  ${found.command}`)
+      return lines(
+        'To delete the link, run:',
+        mark('command', `  ${found.command}`),
+      )
     case 'links':
       return lines(
         ...(subject.name === 'it'
@@ -60,7 +64,7 @@ export function deleteAdvice(
               'Windows PowerShell 5.1 can delete the files a link points to.',
               `Delete the links in ${subject.name} first:`,
             ]),
-        ...found.commands.map((command) => `  ${command}`),
+        ...found.commands.map((command) => mark('command', `  ${command}`)),
         `Then delete ${subject.folder}.`,
       )
     case 'unsearched':
@@ -77,7 +81,8 @@ export function deleteAdvice(
   }
 }
 
-const lines = (...text: string[]) => text.map((line) => `\n${line}`).join('')
+const lines = (...text: OutputPart[]): OutputPart[] =>
+  text.flatMap((line) => ['\n', line])
 
 // Whether path is a folder that no link leads to, at it or in a folder
 // above it. An entry Atlas cannot read counts as none.
@@ -117,7 +122,7 @@ export function keptStagingAdvice(
     // The copy's entries as the journal recorded them before it moved it.
     tree: Tree | undefined
   },
-): string {
+): OutputPart[] {
   const { staging, destination, removal, restorable, tree } = journal
   const previous = join(staging, 'previous')
 
@@ -128,7 +133,7 @@ export function keptStagingAdvice(
 
   if (content === 'none') return deleteAdvice(root, scope, staging)
 
-  const copy = portablePath(destination)
+  const copy = mark('path', portablePath(destination))
 
   const subject = {
     name: 'the staging folder',
@@ -139,11 +144,12 @@ export function keptStagingAdvice(
   // Part of a copy is no copy to put back, so Atlas prints no command that
   // moves it.
   if (content === 'part')
-    return (
-      lines(
-        `Its "previous" folder may hold part of the skill copy that was at ${copy}, so Atlas prints no command that moves it back.`,
-      ) + deleteAdvice(root, scope, staging, subject)
-    )
+    return [
+      '\nIts "previous" folder may hold part of the skill copy that was at ',
+      copy,
+      ', so Atlas prints no command that moves it back.',
+      ...deleteAdvice(root, scope, staging, subject),
+    ]
 
   // The same sync can install the skill at destination after it prints
   // this, so the advice always says to move a folder there aside first.
@@ -151,19 +157,26 @@ export function keptStagingAdvice(
 
   const restore = command
     ? [
-        `Move any folder at ${copy} aside first. To restore the copy, run:`,
-        `  ${command}`,
+        '\nMove any folder at ',
+        copy,
+        ' aside first. To restore the copy, run:\n',
+        mark('command', `  ${command}`),
       ]
     : [
-        `${lineBreakReason} Move any folder at ${copy} aside first. Then move the copy back to ${copy} with your file manager.`,
+        `\n${lineBreakReason} Move any folder at `,
+        copy,
+        ' aside first. Then move the copy back to ',
+        copy,
+        ' with your file manager.',
       ]
 
-  return (
-    lines(
-      `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted ${removal ? 'removal' : 'install'}.`,
-      ...restore,
-    ) + deleteAdvice(root, scope, staging, subject)
-  )
+  return [
+    '\nIts "previous" folder holds the skill copy that was at ',
+    copy,
+    ` before the interrupted ${removal ? 'removal' : 'install'}.`,
+    ...restore,
+    ...deleteAdvice(root, scope, staging, subject),
+  ]
 }
 
 // Why Atlas keeps a copy that its install records do not show it created,

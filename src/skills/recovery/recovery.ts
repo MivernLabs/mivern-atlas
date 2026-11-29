@@ -1,6 +1,12 @@
 import { join } from 'node:path'
 import { rmdirSync } from 'node:fs'
 import {
+  mark,
+  toned,
+  type OutputLine,
+  type OutputPart,
+} from '../../output/index.ts'
+import {
   portablePath,
   type PathValue,
   stat,
@@ -34,7 +40,7 @@ export type Recovery = Journal & {
   // An in-place update that moved some files. Recovery moves the rest.
   resume?: boolean
   // The command that deletes a folder recovery leaves, as a sentence.
-  advice?: string
+  advice?: OutputPart[]
   // For a removal, the folders that hosts still selected for each skill read.
   readers?: Readers
   // For a removal, the source folders of the skills the scope selects or the
@@ -61,14 +67,20 @@ export function onlyDropped(
   )
 }
 
-export function recoveryMessage(entry: Recovery, dryRun: boolean): string {
+export function recoveryMessage(entry: Recovery, dryRun: boolean): OutputLine {
   const { transaction, staging, route, backup, published } = entry
 
   if (entry.removal) return removalMessage(entry, entry.removal, dryRun)
 
+  const copy = mark('path', portablePath(route.destination))
+
   if (entry.copied)
     return discardMessage(
-      `the record of an interrupted install at ${portablePath(route.destination)} because ${copiedReason}`,
+      [
+        'the record of an interrupted install at ',
+        copy,
+        ` because ${copiedReason}`,
+      ],
       entry,
       dryRun,
     )
@@ -77,24 +89,49 @@ export function recoveryMessage(entry: Recovery, dryRun: boolean): string {
   // at the staging path, so recovery removes it only while it is empty.
   if (transaction.identity === undefined && !transaction.adoption)
     return discardMessage(
-      `the record of an interrupted install at ${portablePath(route.destination)}`,
+      ['the record of an interrupted install at ', copy],
       entry,
       dryRun,
     )
 
   if (entry.resume)
-    return `${dryRun ? 'Would finish' : 'Finished'} interrupted in-place update of skill copy at ${portablePath(route.destination)}.`
+    return toned('success', [
+      `${dryRun ? 'Would finish' : 'Finished'} interrupted in-place update of skill copy at `,
+      copy,
+      '.',
+    ])
 
   if (transaction.adoption) {
-    return `${dryRun ? 'Would verify' : 'Verified'} interrupted skill adoption at ${portablePath(route.destination)}. Rerun atlas skill add if the selection was not saved.`
+    return toned('info', [
+      `${dryRun ? 'Would verify' : 'Verified'} interrupted skill adoption at `,
+      copy,
+      '. Rerun ',
+      mark('command', 'atlas skill add'),
+      ' if the selection was not saved.',
+    ])
   }
 
   if (published)
-    return `${dryRun ? 'Would recover' : 'Recovered'} recorded skill publication at ${portablePath(route.destination)}.`
+    return toned('success', [
+      `${dryRun ? 'Would recover' : 'Recovered'} recorded skill publication at `,
+      copy,
+      '.',
+    ])
 
-  return backup
-    ? `${dryRun ? 'Would restore' : 'Restored'} interrupted skill backup to ${portablePath(route.destination)}.`
-    : `${dryRun ? 'Would clean' : 'Cleaned'} recorded skill staging at ${portablePath(staging)}.`
+  return toned(
+    'success',
+    backup
+      ? [
+          `${dryRun ? 'Would restore' : 'Restored'} interrupted skill backup to `,
+          copy,
+          '.',
+        ]
+      : [
+          `${dryRun ? 'Would clean' : 'Cleaned'} recorded skill staging at `,
+          mark('path', portablePath(staging)),
+          '.',
+        ],
+  )
 }
 
 export function cleanTransaction(
@@ -208,7 +245,7 @@ export function recoverSkills(
   root: PathValue,
   scope: SkillScope,
   recoveries: Recovery[],
-): string[] {
+): OutputLine[] {
   return recoveries.map((entry) => {
     // applyRemoval checks a removal's route itself before it moves a copy.
     if (

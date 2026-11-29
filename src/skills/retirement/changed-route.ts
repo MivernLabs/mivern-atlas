@@ -1,3 +1,4 @@
+import { mark, type OutputLine } from '../../output/index.ts'
 import { portablePath, type PathValue } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
@@ -15,7 +16,7 @@ export function changedRouteMessage(options: {
   name: string
   route: SkillRoute
   retirement: RetirementCheck
-}): string | undefined {
+}): OutputLine | undefined {
   const { root, scope, name, route, retirement } = options
 
   try {
@@ -31,10 +32,24 @@ export function changedRouteMessage(options: {
   if (retired === undefined || retired === 'failed' || !retired.copy.skip)
     return undefined
 
-  const path = portablePath(route.destination)
+  const recorded = [
+    'The skill is no longer selected for the recorded copy at ',
+    mark('path', portablePath(route.destination)),
+    '. ',
+    mark('command', 'atlas sync'),
+  ]
 
   if (retired.blocked)
-    return `The skill is no longer selected for the recorded copy at ${path}. atlas sync stops before it drops the record. ${retired.blocked} Then run atlas sync.`
+    return [
+      ...recorded,
+      ` stops before it drops the record. ${retired.blocked} Then run `,
+      mark('command', 'atlas sync'),
+      '.',
+    ]
 
-  return `The skill is no longer selected for the recorded copy at ${path}. atlas sync drops the record and leaves what is at that path because ${retired.copy.skip}.${retired.copy.advice ?? ''}`
+  return [
+    ...recorded,
+    ` drops the record and leaves what is at that path because ${retired.copy.skip}.`,
+    ...(retired.copy.advice ?? []),
+  ]
 }

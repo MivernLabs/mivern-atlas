@@ -3,7 +3,7 @@ type MarkedPart = {
   readonly text: string
 }
 
-type OutputPart = string | MarkedPart
+export type OutputPart = string | MarkedPart
 
 export type Tone = 'success' | 'warning' | 'error' | 'info'
 

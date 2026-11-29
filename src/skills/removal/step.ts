@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
   stat,
@@ -26,10 +27,10 @@ import {
 // gone, which leaves the copy's path as it is.
 export type RemovalStep =
   | { action: 'discard' }
-  | { action: 'disown'; advice?: string }
+  | { action: 'disown'; advice?: OutputPart[] }
   | { action: 'finish'; leaves?: true }
   | { action: 'drop' }
-  | { action: 'keep'; reason: string; unmark: boolean; advice?: string }
+  | { action: 'keep'; reason: string; unmark: boolean; advice?: OutputPart[] }
 
 // Decides how recovery ends a journaled removal that inspectRemoval
 // accepted. Skill remove journals a copy only after this machine's install

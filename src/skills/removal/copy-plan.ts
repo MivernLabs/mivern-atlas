@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
   portablePath,
@@ -51,7 +52,7 @@ export type KeptCopy = {
   reason: string
   unmark: boolean
   editedMarker?: boolean
-  advice?: string
+  advice?: OutputPart[]
 }
 
 export function planCopyRemoval(options: {
