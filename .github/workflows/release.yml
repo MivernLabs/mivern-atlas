@@ -298,16 +298,4 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: |
-          bash scripts/release/verify-tag.sh
-          source scripts/release/github-release.sh
-          release=$(find_release)
-          if [[ -z "$release" ]]; then
-            echo "No release exists for $TAG. See Manual recovery in contributing/releasing.md." >&2
-            exit 1
-          fi
-          draft=$(jq -r .draft <<< "$release")
-          if [[ "$draft" == true ]]; then
-            release_id=$(jq -er .id <<< "$release")
-            gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -F draft=false
-          fi
+      - run: bash scripts/release/finish-release.sh
