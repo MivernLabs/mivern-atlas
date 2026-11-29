@@ -1,7 +1,7 @@
 # Release Atlas
 
 1. Set a plain `X.Y.Z` version in the root `package.json`. Add a matching `## [X.Y.Z]` or `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`. Merge both changes into `main`.
-2. Update the public docs for the release. Run `bun scripts/docs/generate.ts` and `bun run check`. Commit the generated pages with the docs updates before you tag. The docs site builds from the latest release tag.
+2. Prepare the public docs for the release in a separate pull request. After you update the version in `package.json`, run `bun scripts/docs/generate.ts` and `bun run check` in that pull request. The generated install page takes its version from `package.json`. Commit the generated pages with the docs updates. Do not merge that pull request until npmjs.com has the release. docs.mivern.ai publishes the Atlas `docs/` folder from the `main` branch. A push to `main` that changes `docs/` makes the **Publish docs** workflow ask the docs site to sync. The docs site then publishes those pages right away.
 3. In GitHub Actions, open **Release**, select **Run workflow**, and choose `main`. The manual workflow runs CI, builds and smoke-tests all eight targets, and packs the nine npm tarballs. Check both installed CLI names, Alpine musl on x64 and arm64, the Windows skill update, and the prepared asset checksums. Confirm that GitHub Actions skips the draft, npm publish and GitHub Release jobs.
 4. Within 48 hours before you push the tag, configure the npmjs trusted publishers by following [Set up trusted publishing](#set-up-trusted-publishing). npm cannot attach a trusted publisher to a package that does not exist on npmjs.com yet. For the first release that includes a new package, follow [Create the npmjs packages](#create-the-npmjs-packages) instead.
 5. Tag the merged commit with `v<version>` and push the tag. The tagged commit must be an ancestor of `origin/main`. For example, after you update your local `main` and verify its HEAD:
@@ -12,6 +12,7 @@
    ```
 
 6. Watch the **Release** workflow. The workflow saves the binaries, checksums, license and all nine npm tarballs on a draft GitHub Release. Before it publishes any package, it compares each existing package version on npmjs.com and then on GitHub Packages against the draft. Next, it publishes to GitHub Packages, publishes to npmjs.com, and publishes the draft. On each registry, it publishes the platform packages first and `@mivernlabs/atlas` last. The workflow checks the remote tag before each of these jobs makes changes.
+7. Run `npm view @mivernlabs/atlas@<version> version`. The command prints the version once npmjs.com has the release. After you see the version, merge the docs pull request into `main`.
 
 Run `bun run release:check` to compile your host binary, smoke-test it, and install and check both npm launcher names in a temporary prefix.
 
