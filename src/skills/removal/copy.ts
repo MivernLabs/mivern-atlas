@@ -194,17 +194,21 @@ export function removableStaging(path: string): boolean {
 
 // What sits at the staging path of a journal whose staging folder Atlas
 // cannot show it created. linked means a folder above the path leads through
-// a link, which Atlas checks before it reads the folder. unreadable means
-// Atlas cannot list the folder, which may then hold anything.
+// a link, which Atlas checks before it lists the folder. unreadable means
+// Atlas cannot read the entry or list the folder, which may then hold
+// anything.
 export function unprovenStaging(
   path: string,
-): 'linked' | 'unreadable' | 'empty' | 'other' {
-  if (linkedParent(path)) return 'linked'
+): 'absent' | 'linked' | 'unreadable' | 'empty' | 'other' {
+  const linked = linkedParent(path)
 
   try {
+    if (!stat(path)) return 'absent'
+    if (linked) return 'linked'
+
     return emptyFolder(path) ? 'empty' : 'other'
   } catch {
-    return 'unreadable'
+    return linked ? 'linked' : 'unreadable'
   }
 }
 

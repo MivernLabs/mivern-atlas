@@ -2,13 +2,14 @@ import { join, dirname, relative } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { mark } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
-import { type PathValue, leadsThroughLink } from '../../files/index.ts'
-import { type SkillScope } from '../state/index.ts'
 import {
-  type JournalKind,
-  stagingPrefix,
-  legacyStagingPrefix,
-} from '../transactions.ts'
+  type PathValue,
+  leadsThroughLink,
+  tryPhysicalPath,
+} from '../../files/index.ts'
+import { type SkillScope } from '../state/index.ts'
+import { stagingPrefix, legacyStagingPrefix } from '../transactions.ts'
+import { type JournalStaging } from '../journal-diagnostics.ts'
 import { deleteAdvice } from '../kept-copy.ts'
 import {
   linkedStagingAdvice,
@@ -18,16 +19,13 @@ import {
 import { hostFolder } from './leftovers.ts'
 
 // Staging folders in the host skill folders and the folders above them. A
-// staging folder that a journal names waits for that journal's recovery,
-// unless it came with a copied project or profile, which sync drops.
+// staging folder that a journal names gets the advice of what sync does
+// with that journal: it recovers it, stops on it, or drops it.
 export function leftoverStaging(
   root: PathValue,
   scope: SkillScope,
   bases: string[],
-  records: {
-    journaled: ReadonlySet<string>
-    copied: ReadonlyMap<string, JournalKind>
-  },
+  journals: ReadonlyMap<string, JournalStaging>,
   label: (file: string) => string,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
@@ -84,8 +82,21 @@ export function leftoverStaging(
     }
   }
 
-  const journaled = (path: string) =>
-    records.journaled.has(path) || records.copied.has(path)
+  // A journal can name a staging folder under a host folder that doctor
+  // does not scan, such as the folder of a deselected host, which a link
+  // leads to a scanned folder. Doctor resolves that path as well, so the
+  // spelling the journal recorded decides, as in sync.
+  for (const recorded of journals.keys()) {
+    const found = views.get(tryPhysicalPath(recorded) ?? recorded)
+
+    if (!found || found.some((view) => view.recorded === recorded)) continue
+
+    found.push({
+      requested: join(root.written, relative(root.resolved, recorded)),
+      recorded,
+      linked: leadsThroughLink(dirname(recorded)),
+    })
+  }
 
   for (const [folder, found] of views) {
     // The spelling a journal recorded decides, and a folder that only a
@@ -93,42 +104,57 @@ export function leftoverStaging(
     // may lead to a folder of the user's, so it gets no delete command, as
     // in sync.
     const view =
-      found.find(({ recorded }) => journaled(recorded)) ??
+      found.find(({ recorded }) => journals.has(recorded)) ??
       found.find(({ linked }) => !linked) ??
       found[0]!
 
     const { requested, recorded, linked } = view
-    const kind = records.copied.get(recorded) ?? records.copied.get(folder)
+    const journal = journals.get(recorded) ?? journals.get(folder)
     const unproven = linked ? 'linked' : unprovenStaging(folder)
 
     const advice = linked
       ? linkedStagingAdvice
       : (unprovenStagingAdvice(folder) ?? deleteAdvice(root, scope, folder))
 
+    const dropped = [
+      mark('command', 'atlas sync'),
+      ' drops the record and ',
+      ...(unproven === 'empty'
+        ? ['removes this empty folder.']
+        : ['leaves this folder.', ...advice]),
+    ]
+
     diagnostics.push({
       ok: true,
       level: 'warn',
       file: label(requested),
       message:
-        records.journaled.has(recorded) || records.journaled.has(folder)
+        journal === undefined
           ? [
-              'Skill staging directory belongs to a recorded transaction. Run ',
-              mark('command', 'atlas sync'),
-              ' to recover it.',
+              'Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.',
+              ...advice,
             ]
-          : kind !== undefined
+          : journal.action === 'copied'
             ? [
-                `Skill staging directory belongs to a recorded ${kind} that this machine did not start, as in a copied project or profile. `,
-                mark('command', 'atlas sync'),
-                ' drops the record and ',
-                ...(unproven === 'empty'
-                  ? ['removes this empty folder.']
-                  : ['leaves this folder.', ...advice]),
+                `Skill staging directory belongs to a recorded ${journal.kind} that this machine did not start, as in a copied project or profile. `,
+                ...dropped,
               ]
-            : [
-                'Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.',
-                ...advice,
-              ],
+            : journal.action === 'unstarted'
+              ? [
+                  `Skill staging directory belongs to a recorded ${journal.kind} that stopped before it recorded this folder's identity. `,
+                  ...dropped,
+                ]
+              : journal.stopped !== undefined
+                ? [
+                    'Skill staging directory belongs to a recorded install that ',
+                    mark('command', 'atlas sync'),
+                    ` cannot recover yet. ${journal.stopped}`,
+                  ]
+                : [
+                    'Skill staging directory belongs to a recorded transaction. Run ',
+                    mark('command', 'atlas sync'),
+                    ' to recover it.',
+                  ],
     })
   }
 

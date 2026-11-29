@@ -80,8 +80,9 @@ export function skillDiagnostics(
     )
   }
 
-  const { journaled, pending, copied } = scanSkillJournals(
+  const { journals, pending } = scanSkillJournals(
     root,
+    scope,
     label,
     diagnostics,
   )
@@ -96,9 +97,7 @@ export function skillDiagnostics(
       : []),
   ]
 
-  diagnostics.push(
-    ...leftoverStaging(root, scope, bases, { journaled, copied }, label),
-  )
+  diagnostics.push(...leftoverStaging(root, scope, bases, journals, label))
 
   const raw = ledger.read()
   const profile = scope === 'user' ? personalManifest(root) : undefined

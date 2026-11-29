@@ -151,12 +151,14 @@ export function cleanTransaction(
     return
   }
 
-  const dropped = onlyDropped(entry.transaction, entry.copied === true)
+  const planned = onlyDropped(entry.transaction, entry.copied === true)
 
-  if (!dropped) writePath(root, entry.staging, false)
+  if (!planned) writePath(root, entry.staging, false)
 
   checkJournal(root, entry)
 
+  // Cleanup trusts its own inspection over the plan, including whether the
+  // staging folder came with a copy.
   const verified = inspectTransaction(
     {
       ...entry,
@@ -164,11 +166,20 @@ export function cleanTransaction(
       published: undefined,
       resume: undefined,
       adopted: undefined,
+      copied: undefined,
     },
     scope === 'user',
   )
 
   const { staging, transaction, route } = verified
+
+  // The plan only dropped this journal and skipped the checks of the paths
+  // that recovery moves files through, so cleanup makes them now.
+  if (planned && !onlyDropped(transaction, verified.copied === true)) {
+    checkSkillRoute(root, scope, route)
+    writePath(root, staging, false)
+  }
+
   const staged = join(staging, 'staged')
 
   // rmdir removes only an empty folder, so this keeps a copied staging

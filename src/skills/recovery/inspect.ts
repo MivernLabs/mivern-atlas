@@ -66,6 +66,17 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
 
   const { publication, previous, identity } = transaction
 
+  // The journal was saved before Atlas recorded its new staging folder, so
+  // nothing was published. Atlas wrote nothing into the folder, and recovery
+  // removes it only while it is empty. Atlas cannot show that it created
+  // that folder, so inspection never reads it, and a path Atlas cannot read
+  // does not stop recovery.
+  if (identity === undefined) {
+    if (publication) throw fail()
+
+    return { ...entry, published: false }
+  }
+
   if (transaction.inPlace) return inspectInPlace(entry, fail)
 
   const published =
@@ -82,15 +93,6 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
     if (publication && !transaction.cleaning) throw fail()
 
     return { ...entry, published }
-  }
-
-  // The journal was saved before Atlas recorded its new staging folder, so
-  // nothing was published. Atlas wrote nothing into the folder, and recovery
-  // removes it only while it is empty.
-  if (identity === undefined) {
-    if (publication) throw fail()
-
-    return { ...entry, published: false }
   }
 
   if (!stat(staging)?.isDirectory() || fileIdentity(staging) !== identity)
