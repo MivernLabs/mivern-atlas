@@ -1,4 +1,4 @@
-import { toned, type OutputLine } from '../../output/index.ts'
+import { toned, type OnProgress, type OutputLine } from '../../output/index.ts'
 import { DestinationPlan, stat } from '../../files/index.ts'
 import { detectHosts } from '../../hosts/index.ts'
 import {
@@ -32,6 +32,7 @@ export async function prepareSkillSync(
   scopeType: SkillScope,
   home?: string,
   offline = false,
+  onProgress?: OnProgress,
 ) {
   const scope = scopeDirectory(root, scopeType, home)
   const ledger = new SkillState(scope, scopeType)
@@ -99,6 +100,7 @@ export async function prepareSkillSync(
       selection,
       pin,
       offline,
+      onProgress,
     })
 
     installs.push({

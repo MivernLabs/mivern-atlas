@@ -69,27 +69,31 @@ test('reports an error that follows Ctrl+C unless it is the abort itself', async
   }
 })
 
-// Bun dispatches a SIGINT that arrives during synchronous work on a later turn
+// Bun dispatches a signal that arrives during synchronous work on a later turn
 // of the event loop. The child sends it to itself during a busy write and
 // never awaits, so the signal is still queued when the command settles.
-test.skipIf(process.platform === 'win32')(
-  'Ctrl+C during a synchronous write exits with 130',
-  () => {
-    const cwd = fixture()
-    const script = join(cwd, 'sync-write.ts')
+for (const [signal, code] of [
+  ['SIGINT', 130],
+  ['SIGTERM', 143],
+] as const) {
+  test.skipIf(process.platform === 'win32')(
+    `${signal} during a synchronous write exits with ${code} after the write`,
+    () => {
+      const cwd = fixture()
+      const script = join(cwd, 'sync-write.ts')
 
-    const interrupt = fileURLToPath(
-      new URL('../../src/cli/interrupt.ts', import.meta.url),
-    )
+      const interrupt = fileURLToPath(
+        new URL('../../src/cli/interrupt.ts', import.meta.url),
+      )
 
-    writeFileSync(
-      script,
-      `
+      writeFileSync(
+        script,
+        `
     import { withInterrupt } from ${JSON.stringify(interrupt)}
 
     await withInterrupt(
       async () => {
-        process.kill(process.pid, 'SIGINT')
+        process.kill(process.pid, ${JSON.stringify(signal)})
         const until = Date.now() + 50
         while (Date.now() < until) {}
         process.stdout.write('write finished\\n')
@@ -99,14 +103,15 @@ test.skipIf(process.platform === 'win32')(
       },
     )
   `,
-    )
+      )
 
-    const child = Bun.spawnSync([process.execPath, script], { cwd })
+      const child = Bun.spawnSync([process.execPath, script], { cwd })
 
-    expect(child.stdout.toString()).toBe('write finished\n')
-    expect(child.exitCode).toBe(130)
-  },
-)
+      expect(child.stdout.toString()).toBe('write finished\n')
+      expect(child.exitCode).toBe(code)
+    },
+  )
+}
 
 test.skipIf(process.platform === 'win32')(
   'Ctrl+C cancels a real fetch and releases a child process write lock',

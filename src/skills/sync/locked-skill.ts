@@ -1,3 +1,4 @@
+import { type OnProgress } from '../../output/index.ts'
 import { type PathValue } from '../../files/index.ts'
 import { loadSkill } from '../load.ts'
 import {
@@ -22,6 +23,7 @@ export async function loadLockedSkill(options: {
   selection: SkillSelection
   pin: SkillPin
   offline: boolean
+  onProgress?: OnProgress | undefined
 }): Promise<{
   skill: Skill
   sha256: string
@@ -53,6 +55,7 @@ export async function loadLockedSkill(options: {
         name: selection.name,
         ref: selection.ref,
         path: selection.path,
+        onProgress: options.onProgress,
       },
       user ? scope : undefined,
     ))

@@ -161,3 +161,97 @@ test('clears immediately on abort and ignores late progress while the command un
 
   expect(writes.join('')).not.toContain('Late progress')
 })
+
+test('one stream shares a spinner across nested scopes', async () => {
+  const { options, writes, advance } = setup()
+
+  await withProgress(options, async (outer) => {
+    outer?.('Outer work')
+    advance()
+
+    await withProgress(options, async (inner) => {
+      inner?.('Inner work')
+    })
+
+    expect(writes.filter((text) => text === '\x1b[?25l')).toHaveLength(1)
+    expect(writes.join('')).toContain('Inner work')
+    expect(writes).not.toContain('\x1b[?25h')
+  })
+
+  expect(writes.filter((text) => text === '\x1b[?25h')).toHaveLength(1)
+})
+
+test('one stream keeps its spinner until the last concurrent scope settles', async () => {
+  const { options, writes, advance } = setup()
+  const firstFinished = Promise.withResolvers<void>()
+  const lastFinished = Promise.withResolvers<void>()
+
+  const first = withProgress(options, async (progress) => {
+    progress?.('First request')
+    advance()
+    await firstFinished.promise
+  })
+
+  const last = withProgress(options, async (progress) => {
+    progress?.('Last request')
+    await lastFinished.promise
+  })
+
+  try {
+    firstFinished.resolve()
+    await first
+
+    expect(writes.filter((text) => text === '\x1b[?25l')).toHaveLength(1)
+    expect(writes.join('')).toContain('Last request')
+    expect(writes).not.toContain('\x1b[?25h')
+  } finally {
+    lastFinished.resolve()
+    await last
+  }
+
+  expect(writes.filter((text) => text === '\x1b[?25h')).toHaveLength(1)
+})
+
+test.each([false, true])(
+  'ignores late progress whether a frame started or not %#',
+  async (started) => {
+    const { options, writes, advance } = setup()
+
+    const report = await withProgress(options, async (onProgress) => {
+      if (started) {
+        onProgress?.('Started work')
+        advance()
+      }
+
+      return onProgress
+    })
+
+    const before = [...writes]
+    report?.('Late progress')
+    advance()
+    expect(writes).toEqual(before)
+  },
+)
+
+test('uses the injected environment for interactivity even when the process has CI and TERM=dumb', async () => {
+  process.env.CI = '1'
+  process.env.TERM = 'dumb'
+
+  const { options, writes, advance } = setup(true, {
+    CI: undefined,
+    TERM: 'xterm-256color',
+  })
+
+  await withProgress(options, async (progress) => {
+    progress?.('Checking pack versions')
+    advance()
+    expect(process.env.CI).toBe('1')
+    expect(process.env.TERM).toBe('dumb')
+  })
+
+  expect(writes.join('')).toMatch(
+    /⠋\x1b\[39m Checking pack versions\x1b\[\?2026l/,
+  )
+
+  expect(writes.slice(-3)).toEqual(['\x1b[?25h', '\x1b[1G', '\x1b[0K'])
+})
