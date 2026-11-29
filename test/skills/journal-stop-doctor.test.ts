@@ -75,25 +75,30 @@ test('doctor reports a copy path failure that the journal stop does not cover', 
 
 // The user replaced the host skill folder with a regular file. Atlas cannot
 // read the staging path, no link explains why, and access would not help,
-// so sync keeps the original error instead of the access step.
-test('sync keeps the original error for a staging path below a file', () => {
-  const cwd = projectUpdate()
-  const base = join(cwd, '.agents/skills')
-  const moved = join(cwd, 'moved-skills')
-  renameSync(base, moved)
-  writeFileSync(base, 'Not a folder.\n')
+// so sync keeps the original error instead of the access step. Windows
+// reports a path below a file as missing, not as ENOTDIR, so no read error
+// occurs there.
+test.skipIf(process.platform === 'win32')(
+  'sync keeps the original error for a staging path below a file',
+  () => {
+    const cwd = projectUpdate()
+    const base = join(cwd, '.agents/skills')
+    const moved = join(cwd, 'moved-skills')
+    renameSync(base, moved)
+    writeFileSync(base, 'Not a folder.\n')
 
-  const sync = run(cwd, 'sync')
-  expect(sync.code).toBe(1)
-  expect(sync.stderr).toContain('ENOTDIR')
-  expect(sync.stderr).not.toContain('Give Atlas access')
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(1)
+    expect(sync.stderr).toContain('ENOTDIR')
+    expect(sync.stderr).not.toContain('Give Atlas access')
 
-  rmSync(base)
-  renameSync(moved, base)
-  const recovered = run(cwd, 'sync')
-  expect(recovered.stderr).toBe('')
-  expect(recovered.code).toBe(0)
-})
+    rmSync(base)
+    renameSync(moved, base)
+    const recovered = run(cwd, 'sync')
+    expect(recovered.stderr).toBe('')
+    expect(recovered.code).toBe(0)
+  },
+)
 
 // A removal stopped at hook, and the user then edited the journal's
 // requested path to one outside every host folder. Sync decodes the route

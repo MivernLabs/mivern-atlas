@@ -59,40 +59,45 @@ function expectRecovered(cwd: string, scope: string[], home: string) {
 
 // ~/.claude/skills led to ~/.agents/skills, and the user pointed it at
 // ~/.agents/skills/missing/.. instead. The text of that link names the
-// recorded folder, but the link does not resolve, so it is broken.
-test('sync names a host skill folder link through a missing folder', () => {
-  const home = homeFixture()
-  const claude = join(home, '.claude/skills')
-  const agents = join(home, '.agents/skills')
+// recorded folder, but the link does not resolve, so it is broken. Windows
+// removes the '..' from a link's target before it follows it, so there the
+// link leads to the recorded folder and sync recovers.
+test.skipIf(process.platform === 'win32')(
+  'sync names a host skill folder link through a missing folder',
+  () => {
+    const home = homeFixture()
+    const claude = join(home, '.claude/skills')
+    const agents = join(home, '.agents/skills')
 
-  const { cwd, scope } = personalUpdate(home, () => {
-    mkdirSync(agents, { recursive: true })
-    mkdirSync(join(home, '.claude'))
+    const { cwd, scope } = personalUpdate(home, () => {
+      mkdirSync(agents, { recursive: true })
+      mkdirSync(join(home, '.claude'))
+      symlinkSync(agents, claude, 'dir')
+    })
+
+    renameSync(claude, join(home, 'link-aside'))
+    // join would drop the .. segment, so the link text keeps it as written.
+    symlinkSync(`${agents}${sep}missing${sep}..`, claude, 'dir')
+
+    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync.`
+
+    for (const attempt of [
+      run(cwd, 'sync', ...scope),
+      run(cwd, 'sync', ...scope),
+    ]) {
+      expect(attempt.code).toBe(1)
+      expect(attempt.stderr).toContain(message)
+    }
+
+    expect(run(cwd, 'doctor', ...scope).stdout).toContain(
+      `Recorded skill install stops atlas sync. ${message}`,
+    )
+
+    renameSync(claude, join(home, 'broken-link'))
     symlinkSync(agents, claude, 'dir')
-  })
-
-  renameSync(claude, join(home, 'link-aside'))
-  // join would drop the .. segment, so the link text keeps it as written.
-  symlinkSync(`${agents}${sep}missing${sep}..`, claude, 'dir')
-
-  const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync.`
-
-  for (const attempt of [
-    run(cwd, 'sync', ...scope),
-    run(cwd, 'sync', ...scope),
-  ]) {
-    expect(attempt.code).toBe(1)
-    expect(attempt.stderr).toContain(message)
-  }
-
-  expect(run(cwd, 'doctor', ...scope).stdout).toContain(
-    `Recorded skill install stops atlas sync. ${message}`,
-  )
-
-  renameSync(claude, join(home, 'broken-link'))
-  symlinkSync(agents, claude, 'dir')
-  expectRecovered(cwd, scope, home)
-})
+    expectRecovered(cwd, scope, home)
+  },
+)
 
 // The user pointed ~/.claude/skills at a file or at itself. Atlas cannot
 // read the copy's path right inside that link, so the link is the cause and
