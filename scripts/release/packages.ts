@@ -17,7 +17,6 @@ const metadata = {
   license: 'MIT',
   repository: { type: 'git', url: `git+${homepage}.git` },
   homepage,
-  publishConfig: { registry: 'https://npm.pkg.github.com' },
 }
 
 export function generatePackages(
@@ -50,12 +49,13 @@ export function generatePackages(
   for (const file of launcherFiles)
     copyFileSync(join(import.meta.dir, file), join(main, file))
   chmodSync(join(main, launcher), 0o755)
+  copyFileSync(join(import.meta.dir, 'npm-readme.md'), join(main, 'README.md'))
 
   writeManifest(main, {
     name: packageName,
     bin: { atlas: launcher, 'mivern-atlas': launcher },
     engines: { node: '>=22' },
-    files: [...launcherFiles, 'LICENSE'],
+    files: [...launcherFiles, 'README.md', 'LICENSE'],
     optionalDependencies: Object.fromEntries(
       targets.map((target) => [
         `${packageName}-${targetName(target)}`,

@@ -51,7 +51,7 @@ function launch() {
 
   if (!path) {
     process.stderr.write(
-      `Atlas could not find ${expected}. npm silently skips optional dependencies when it cannot access the registry. Set @mivernlabs:registry=https://npm.pkg.github.com in .npmrc, authenticate with a token that has read:packages access, and reinstall with optional dependencies enabled.\n`,
+      `Atlas could not find ${expected}. npm skips an optional dependency it cannot fetch, without an error. Reinstall @mivernlabs/atlas without --omit=optional. If your .npmrc sets @mivernlabs:registry, check that the registry it names holds ${expected}.\n`,
     )
 
     process.exitCode = 1

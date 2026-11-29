@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-import { copyFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { gzipSync } from 'node:zlib'
 import { afterEach, expect, test } from 'bun:test'
 import { matchesPackageTarball } from '../../scripts/release/package-tarball'
 import { homesSupport } from '../support/index.ts'
+import { tarMember, writePackageTarball } from './tarball-fixture.ts'
 
 const { directory, removeFixtures } = homesSupport
 const binary = 'package/atlas-linux-x64'
@@ -18,35 +18,9 @@ const manifest = {
 
 afterEach(removeFixtures)
 
-function tarMember(name: string, bytes: Buffer, mode: number): Buffer {
-  // Write POSIX tar headers so duplicate names and modes work on every test host.
-  const header = Buffer.alloc(512)
-  const padding = Buffer.alloc((512 - (bytes.length % 512)) % 512)
-
-  header.write(name)
-  header.write(mode.toString(8).padStart(7, '0'), 100)
-  header.write(bytes.length.toString(8).padStart(11, '0'), 124)
-  header.fill(0x20, 148, 156)
-  header.write('0', 156)
-  header.write('ustar\0' + '00', 257)
-
-  const checksum = header.reduce((sum, byte) => sum + byte, 0)
-  header.write(checksum.toString(8).padStart(6, '0') + '\0 ', 148)
-
-  return Buffer.concat([header, bytes, padding])
-}
-
 function pack(members: Buffer[], metadata = manifest): string {
   const tarball = join(directory('atlas-tarball-'), 'atlas.tgz')
-  const json = Buffer.from(JSON.stringify(metadata))
-
-  const archive = Buffer.concat([
-    tarMember('package/package.json', json, 0o644),
-    ...members,
-    Buffer.alloc(1024),
-  ])
-
-  writeFileSync(tarball, gzipSync(archive))
+  writePackageTarball(tarball, metadata, members)
 
   return tarball
 }
