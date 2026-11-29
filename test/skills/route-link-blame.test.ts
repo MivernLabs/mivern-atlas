@@ -199,7 +199,7 @@ test.skipIf(root)(
 
       for (const output of [sync.stderr, run(cwd, 'doctor', ...scope).stdout]) {
         expect(output).not.toContain('leads through the link')
-        expect(output).not.toContain('Point the link back')
+        expect(output).not.toContain('A link or folder along that path changed')
       }
     })
 
@@ -228,7 +228,7 @@ test('sync names no link above a host skill folder whose target it cannot derive
   renameSync(claude, join(home, 'link-aside'))
   symlinkSync(join(home, 'other'), claude, 'dir')
 
-  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link along that path no longer leads where it led when the install started. ${why} Make each link along that path lead where it led when the install started. Then run atlas sync --scope user.`
+  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${why} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user.`
 
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.code).toBe(1)

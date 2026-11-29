@@ -1,4 +1,4 @@
-import { join, dirname, relative } from 'node:path'
+import { join, dirname, relative, sep } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { mark, type OutputPart } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
@@ -168,11 +168,10 @@ export function leftoverStaging(
 
     const advice = linked
       ? linkedStagingAdvice
-      : targets.has(folder)
-        ? linkTargetAdvice
-        : (kept?.advice ??
-          unprovenStagingAdvice(folder) ??
-          deleteAdvice(root, scope, folder))
+      : (linkTargetAdvice(targets, folder) ??
+        kept?.advice ??
+        unprovenStagingAdvice(folder) ??
+        deleteAdvice(root, scope, folder))
 
     const dropped = [
       mark('command', 'atlas sync'),
@@ -214,8 +213,9 @@ export function leftoverStaging(
 // The folders that the links at journals' staging paths lead to. Sync
 // stops on such a link or deletes only the link, and leaves the folder it
 // leads to, which may be the staging folder that the journal needs. So that
-// folder gets no delete command. Doctor resolves these links only to find
-// that folder, never to give advice for it as the journal's staging folder.
+// folder, and a scanned folder that holds it, get no delete command. Doctor
+// resolves these links only to find that folder, never to give advice for it
+// as the journal's staging folder.
 function linkTargets(stagings: Iterable<string>): Set<string> {
   const targets = new Set<string>()
 
@@ -234,8 +234,26 @@ function linkTargets(stagings: Iterable<string>): Set<string> {
   return targets
 }
 
-const linkTargetAdvice: OutputPart[] = [
+// The advice for a folder that a journal's staging link leads to, or that
+// holds such a folder, or undefined for any other folder. Deleting either
+// deletes the folder the link leads to, so neither gets a delete command.
+function linkTargetAdvice(
+  targets: Set<string>,
+  folder: string,
+): OutputPart[] | undefined {
+  if (targets.has(folder)) return linkedTargetAdvice
+  if ([...targets].some((target) => target.startsWith(folder + sep)))
+    return holdingTargetAdvice
+
+  return undefined
+}
+
+const linkedTargetAdvice: OutputPart[] = [
   "\nA record's staging path links to this folder. The record may need it as its staging folder. Atlas prints no command to delete this folder.",
+]
+
+const holdingTargetAdvice: OutputPart[] = [
+  "\nA record's staging path links to a folder inside this folder. The record may need that folder as its staging folder. Atlas prints no command to delete this folder.",
 ]
 
 // Why sync drops a journal, as the start of doctor's line.

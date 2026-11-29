@@ -246,7 +246,7 @@ function retargeted(copy: string, link: string, target: string) {
 // The message for a link above the host skill folder. It names no link,
 // because the journal cannot show which link along the path changed.
 function unproven(copy: string) {
-  return `Skill destination "${shownPath(copy)}" of an interrupted install goes through a link. A link along that path no longer leads where it led when the install started. ${why} Make each link along that path lead where it led when the install started. Then run atlas sync --scope user.`
+  return `Skill destination "${shownPath(copy)}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${why} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user.`
 }
 
 // The user linked ~/.claude to ~/my-claude before the install and pointed

@@ -109,7 +109,7 @@ function brokenRouteMessage(
     if (link !== dirname(requested)) {
       if (deniedLink(link)) return undefined
 
-      return `${copy} goes through a link. A link along that path no longer leads where it led when the install started. ${why} Make each link along that path lead where it led when the install started. ${run}`
+      return `${copy} goes through a link. A link or folder along that path changed after the install started. ${why} Put each link and folder along that path back as it was when the install started. ${run}`
     }
 
     const target = recordedTarget(destination, relative(link, requested))

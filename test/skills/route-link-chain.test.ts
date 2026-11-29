@@ -53,7 +53,7 @@ function chainedUpdate(skills: (home: string, mine: string) => void) {
 function expectUnblamed(cwd: string, home: string, scope: string[]) {
   const claude = join(home, '.claude')
 
-  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link along that path no longer leads where it led when the install started. ${why} Make each link along that path lead where it led when the install started. Then run atlas sync --scope user.`
+  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${why} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user.`
 
   for (const attempt of [
     run(cwd, 'sync', ...scope),
@@ -123,7 +123,8 @@ function caseInsensitiveDisk() {
 // ~/my-claude/skills is a plain folder, and the user renamed it to Skills.
 // ~/.claude/skills still reaches it on a disk that folds case, but its
 // physical path no longer matches the recorded one.
-test.skipIf(!caseInsensitiveDisk())(
+// Windows keeps the spelling it is given, so a case-only rename keeps the route.
+test.skipIf(!caseInsensitiveDisk() || process.platform === 'win32')(
   'sync names no link when the folder below ~/.claude changes case',
   () => {
     const { cwd, home, scope, mine } = chainedUpdate((_home, mine) => {
