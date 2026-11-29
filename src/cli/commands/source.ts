@@ -1,3 +1,4 @@
+import { writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { type ProjectContext, addSource } from '../../project/index.ts'
@@ -11,5 +12,7 @@ export async function runSource(
   if (pack !== 'add' || alias === undefined || target === undefined)
     return usageError('Expected source add.', command)
 
-  console.log(await addSource(project, alias, target, values.ref, values.path))
+  writeStdoutLine(
+    await addSource(project, alias, target, values.ref, values.path),
+  )
 }

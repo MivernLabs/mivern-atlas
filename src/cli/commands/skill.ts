@@ -1,3 +1,4 @@
+import { writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { isHostId } from '../../hosts/index.ts'
@@ -55,7 +56,7 @@ export async function runSkill({
     : values.host?.filter(isHostId)
 
   if (pack === 'remove') {
-    console.log(
+    writeStdoutLine(
       await removeSkill(process.cwd(), alias, {
         scope,
         // --host all removes every copy, as no --host does.
@@ -68,7 +69,7 @@ export async function runSkill({
     return
   }
 
-  console.log(
+  writeStdoutLine(
     await installSkill(process.cwd(), alias, {
       scope,
       hosts,

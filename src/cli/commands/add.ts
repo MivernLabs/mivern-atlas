@@ -1,3 +1,4 @@
+import { writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { type ProjectContext, addPack } from '../../project/index.ts'
@@ -10,5 +11,5 @@ export async function runAdd(
 
   if (pack === undefined) return usageError('Missing pack.', command)
 
-  console.log(await addPack(project, pack, values.path))
+  writeStdoutLine(await addPack(project, pack, values.path))
 }

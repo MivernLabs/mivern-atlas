@@ -1,0 +1,52 @@
+import { styleText } from 'node:util'
+
+type ColorStream = { readonly isTTY?: boolean | undefined }
+
+export function colorEnabled(
+  stream: ColorStream,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (env.NO_COLOR) return false
+  if (env.FORCE_COLOR !== undefined) return env.FORCE_COLOR !== '0'
+
+  return stream.isTTY === true && env.TERM !== 'dumb'
+}
+
+const formats = {
+  success: 'green',
+  warning: 'yellow',
+  error: 'red',
+  accent: 'blue',
+  hint: 'dim',
+  path: 'cyan',
+  pack: 'bold',
+  bold: 'bold',
+  dim: 'dim',
+} as const
+
+export type Style = {
+  readonly [Role in keyof typeof formats]: (text: string) => string
+}
+
+export function createStyle(
+  stream: ColorStream,
+  env: NodeJS.ProcessEnv = process.env,
+): Style {
+  const enabled = colorEnabled(stream, env)
+
+  // Atlas resolves color policy for the destination before applying ANSI codes.
+  const format = (role: keyof Style) => (text: string) =>
+    enabled ? styleText(formats[role], text, { validateStream: false }) : text
+
+  return {
+    success: format('success'),
+    warning: format('warning'),
+    error: format('error'),
+    accent: format('accent'),
+    hint: format('hint'),
+    path: format('path'),
+    pack: format('pack'),
+    bold: format('bold'),
+    dim: format('dim'),
+  }
+}

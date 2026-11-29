@@ -1,3 +1,4 @@
+import { writeStdoutLine, writeStderrLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { ignoredHostHomes, listHosts, userHome } from '../../hosts/index.ts'
 import { type ProjectContext, pinnedHosts } from '../../project/index.ts'
@@ -14,7 +15,7 @@ export function runHosts(
   try {
     pinned = pinnedHosts(project)
   } catch (error) {
-    console.error(
+    writeStderrLine(
       `Warning: ${errorMessage(error)} Listing detected hosts instead of the profile's hosts.`,
     )
   }
@@ -36,13 +37,13 @@ export function runHosts(
       // The listing above already resolved what it could.
     }
 
-    for (const warning of warnings) console.error(warning)
+    for (const warning of warnings) writeStderrLine(warning)
   }
 
-  if (values.json) console.log(JSON.stringify(hosts, null, 2))
+  if (values.json) writeStdoutLine(JSON.stringify(hosts, null, 2))
   else
     for (const host of hosts) {
-      console.log(
+      writeStdoutLine(
         `${host.id} (${host.name}, ${hostStatus(scope, host)})\n  Instructions: ${host.instructionFile ?? 'Unavailable'}\n  Skills: ${host.skillDirectory ?? 'No destination selected'}\n  ${host.notes}\n  ${host.docs.join(' ')}`,
       )
     }

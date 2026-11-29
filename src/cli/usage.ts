@@ -1,3 +1,4 @@
+import { writeStdoutLine, writeStderrLine } from '../terminal/index.ts'
 import { version } from '../../package.json'
 
 const profileOptions = '[--scope <project|user>] [--home <dir>]'
@@ -89,15 +90,15 @@ export function commandHelp(command: Command): string {
 }
 
 export function printHelp(command?: Command): void {
-  console.log(`Mivern Atlas ${version}, versioned agent guidance\n`)
+  writeStdoutLine(`Mivern Atlas ${version}, versioned agent guidance\n`)
 
   if (command) {
-    console.log(commandHelp(command))
+    writeStdoutLine(commandHelp(command))
 
     return
   }
 
-  console.log('Usage: atlas <command> [options]\n')
+  writeStdoutLine('Usage: atlas <command> [options]\n')
 
   // A command with several forms lists each on its own line, as the other
   // commands do, and describes them after the last form.
@@ -105,15 +106,17 @@ export function printHelp(command?: Command): void {
     const forms = item.usage.split(' | atlas ')
     const last = forms.pop()!
 
-    for (const form of forms) console.log(`  ${form}`)
-    console.log(`  ${last.padEnd(17)} ${item.description}`)
+    for (const form of forms) writeStdoutLine(`  ${form}`)
+    writeStdoutLine(`  ${last.padEnd(17)} ${item.description}`)
   }
 
-  console.log('\nOptions: -h, --help, -v, --version\nExample: atlas add react')
+  writeStdoutLine(
+    '\nOptions: -h, --help, -v, --version\nExample: atlas add react',
+  )
 }
 
 export function usageError(message: string, command?: Command): undefined {
-  console.error(
+  writeStderrLine(
     `atlas ${version}: ${message} Run atlas${command ? ` ${command.name}` : ''} --help for usage.`,
   )
 
