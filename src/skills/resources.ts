@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import {
   type GithubSource,
+  type GithubProgress,
   listGithubEntries,
   readGithubFile,
 } from '../github/index.ts'
@@ -92,12 +93,19 @@ export async function collectGithub(
   source: GithubSource,
   commit: string,
   directory: string,
+  onProgress?: GithubProgress,
 ): Promise<SkillFile[]> {
   const files: SkillFile[] = []
   let bytes = 0
 
   async function visit(dir: string, prefix = '') {
-    for (const entry of await listGithubEntries(source, commit, dir)) {
+    for (const entry of await listGithubEntries(
+      source,
+      commit,
+      dir,
+      undefined,
+      onProgress,
+    )) {
       const path = prefix + entry.name
 
       if (!isResourcePath(path) || path === marker || entry.name === '.git') {
@@ -110,7 +118,14 @@ export async function collectGithub(
       else if (entry.type === 'file') {
         if (files.length >= maxFiles) throw new Error(skillLimitMessage)
 
-        const content = await readGithubFile(source, commit, location)
+        const content = await readGithubFile(
+          source,
+          commit,
+          location,
+          undefined,
+          onProgress,
+        )
+
         bytes += content.length
 
         if (bytes > maxBytes) throw new Error(skillLimitMessage)

@@ -72,6 +72,7 @@ export async function reconcileProject(
     context.scope,
     context.homeOverride,
     offline,
+    context.onProgress,
   )
 
   const operation = async () => {

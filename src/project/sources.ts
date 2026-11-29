@@ -140,7 +140,14 @@ export function addSource(
       if (path !== undefined && !isGithubSubdir(path))
         throw new Error('--path must be a repository-relative directory.')
 
-      const commit = await resolveGithubCommit({ repo: target, ref, path })
+      const commit = await resolveGithubCommit(
+        { repo: target, ref, path },
+        undefined,
+        (repository) =>
+          context.onProgress?.([
+            `Looking up the ${alias} source on ${repository}`,
+          ]),
+      )
 
       source = {
         repo: target

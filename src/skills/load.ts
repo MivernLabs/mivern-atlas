@@ -13,6 +13,7 @@ import {
   parseDescriptor,
 } from '../catalog/index.ts'
 import { resolveGithubCommit, readGithubText } from '../github/index.ts'
+import { type OnProgress } from '../output/index.ts'
 import {
   parseManifest,
   packRequest,
@@ -31,6 +32,7 @@ export type Options = {
   ref?: string
   path?: string
   home?: string
+  onProgress?: OnProgress | undefined
 }
 
 export function selectResource<T extends { path: string }>(
@@ -120,11 +122,16 @@ export async function loadSkill(
       )
     }
 
-    const source = { repo: request, ref: options.ref }
-    const commit = await resolveGithubCommit(source)
+    const { path, ref } = options
+    const source = { repo: request, ref }
+
+    const progress = () =>
+      options.onProgress?.([`Downloading the ${basename(path)} skill`])
+
+    const commit = await resolveGithubCommit(source, undefined, progress)
 
     return {
-      files: await collectGithub(source, commit, options.path),
+      files: await collectGithub(source, commit, path, progress),
       source: `github:${request}:${options.path}`,
       revision: commit,
     }
@@ -210,7 +217,11 @@ export async function loadSkill(
   const selected =
     version ??
     pinnedVersion ??
-    (await selectPack(sourceRoot, sources, name)).pack.version
+    (
+      await selectPack(sourceRoot, sources, name, undefined, {
+        onProgress: options.onProgress,
+      })
+    ).pack.version
 
   const descriptorPath = `${packName}/${selected}.json`
   const catalog = (spec: string) => resolve(sourceRoot, spec)
@@ -218,7 +229,14 @@ export async function loadSkill(
   const raw =
     typeof source === 'string'
       ? readFileSync(join(catalog(source), descriptorPath), 'utf8')
-      : await readGithubText(source, source.ref, descriptorPath)
+      : await readGithubText(
+          source,
+          source.ref,
+          descriptorPath,
+          undefined,
+          (repository) =>
+            options.onProgress?.([`Resolving ${name} from ${repository}`]),
+        )
 
   const descriptor = parseDescriptor(raw, descriptorPath)
 
@@ -236,6 +254,10 @@ export async function loadSkill(
         source,
         source.ref,
         `${packName}/${skill.path}`,
+        () =>
+          options.onProgress?.([
+            `Downloading the ${basename(skill.path)} skill`,
+          ]),
       ),
       source: `github:${source.repo}:${source.path ?? ''}:${packName}/${skill.path}`,
       revision: `${selected}@${source.ref}`,

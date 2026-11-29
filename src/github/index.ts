@@ -8,3 +8,4 @@ export {
 export { resolveGithubCommit } from './resolve-ref.ts'
 export { checkGithubInterrupt, withGithubSignal } from './cancellation.ts'
 export { GithubRateLimitError } from './rate-limit.ts'
+export type { GithubProgress } from './transport.ts'

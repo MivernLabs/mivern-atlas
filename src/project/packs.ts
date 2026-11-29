@@ -149,7 +149,11 @@ export function addPack(
             manifest.sources,
             name,
             undefined,
-            { version, knownPacks: lockedPackNames(lock) },
+            {
+              version,
+              knownPacks: lockedPackNames(lock),
+              onProgress: context.onProgress,
+            },
           )
 
     const nextPacks = { ...packs, [name]: selected.pin }

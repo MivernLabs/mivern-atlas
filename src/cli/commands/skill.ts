@@ -2,7 +2,8 @@ import { writeStatusLines } from '../status.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { suggest } from '../../errors/index.ts'
-import { mark } from '../../output/index.ts'
+import { mark, type RunWithProgress } from '../../output/index.ts'
+import { type ProjectContext } from '../../project/index.ts'
 import { allHosts, isHostId } from '../../hosts/index.ts'
 import {
   installSkillLines,
@@ -10,12 +11,12 @@ import {
   isLocalRequest,
 } from '../../skills/index.ts'
 
-export async function runSkill({
-  command,
-  values,
-  positionals,
-  scope,
-}: Invocation): Promise<void> {
+export async function runSkill(
+  { command, values, positionals, scope }: Invocation,
+  _project: ProjectContext,
+  _started: number,
+  progress: RunWithProgress,
+): Promise<void> {
   const [, pack, alias] = positionals
 
   if ((pack !== 'add' && pack !== 'remove') || alias === undefined)
@@ -65,15 +66,18 @@ export async function runSkill({
     return
   }
 
-  const lines = await installSkillLines(process.cwd(), alias, {
-    scope,
-    hosts,
-    dryRun: values['dry-run'],
-    name: values.name,
-    ref: values.ref,
-    path: values.path,
-    home: values.home,
-  })
+  const lines = await progress((onProgress) =>
+    installSkillLines(process.cwd(), alias, {
+      scope,
+      hosts,
+      dryRun: values['dry-run'],
+      name: values.name,
+      ref: values.ref,
+      path: values.path,
+      home: values.home,
+      onProgress,
+    }),
+  )
 
   writeStatusLines(lines)
 }

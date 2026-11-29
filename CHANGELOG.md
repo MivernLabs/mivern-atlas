@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show a progress spinner on terminal stderr while Atlas waits for GitHub. This includes skill downloads when sync has no cached copy.
+- On macOS and Linux, cancel active GitHub requests, clear the spinner and release write locks on SIGTERM. Then exit with code 143.
 - Publish `@mivernlabs/atlas` and its eight platform packages to npmjs.com. Install with `npm install -g @mivernlabs/atlas` without a token. GitHub Packages still receives every release from the same tarballs. The packages no longer name a registry in `publishConfig`. The launcher package now includes a README.
 - Change the launcher message for a missing platform package to tell users to reinstall without `--omit=optional` and check any custom `@mivernlabs` registry. The earlier message told every user to set up GitHub Packages.
 - Sign the macOS release binaries with a Developer ID Application certificate, the hardened runtime, and a secure timestamp. Apple notarizes both binaries so Gatekeeper runs a binary you download in a browser. The release checks each signature and its secure timestamp. It stops when Apple does not accept a binary. It smoke-tests each signed binary before it computes checksums. A manual release run skips Developer ID signing and notarization. It signs both macOS binaries ad hoc instead. That ad hoc step replaces the Bun signature that compiling invalidates in the x64 binary.

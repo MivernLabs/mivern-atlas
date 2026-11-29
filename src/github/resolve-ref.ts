@@ -1,6 +1,7 @@
 import { record } from '../json/index.ts'
 import {
   type Fetch,
+  type GithubProgress,
   getJson,
   encode,
   unexpected,
@@ -19,6 +20,7 @@ const maxTagDepth = 5
 export async function resolveGithubCommit(
   source: GithubSource,
   fetcher: Fetch = fetch,
+  onProgress?: GithubProgress,
 ): Promise<string> {
   const target = parseSource(source)
   const { ref } = target
@@ -31,11 +33,12 @@ export async function resolveGithubCommit(
       target,
       `/git/commits/${ref.sha}`,
       context,
+      onProgress,
     )
 
     if (commit === undefined) {
       throw (
-        (await repositoryMissing(fetcher, target)) ??
+        (await repositoryMissing(fetcher, target, onProgress)) ??
         new Error(
           `Cannot find commit ${ref.sha} in ${target.label}. Check the SHA.`,
         )
@@ -57,6 +60,7 @@ export async function resolveGithubCommit(
         target,
         `/git/ref/${namespace}/${encode(ref.name.split('/'))}`,
         context,
+        onProgress,
       ),
     })),
   )
@@ -73,7 +77,7 @@ export async function resolveGithubCommit(
 
   if (!match) {
     throw (
-      (await repositoryMissing(fetcher, target)) ??
+      (await repositoryMissing(fetcher, target, onProgress)) ??
       new Error(
         `Cannot find ${ref.namespaces.length > 1 ? 'a branch or tag' : ref.namespaces[0] === 'heads' ? 'branch' : 'tag'} ${quote(ref.name)} in ${target.label}. Check the ref, or pin a full 40-character commit SHA.`,
       )
@@ -107,6 +111,7 @@ export async function resolveGithubCommit(
       target,
       `/git/tags/${object.sha}`,
       context,
+      onProgress,
     )
 
     if (!record(tag) || tag.sha !== object.sha) throw unexpected(context)

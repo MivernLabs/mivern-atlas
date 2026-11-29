@@ -9,6 +9,7 @@ description: Interpret command status and use Atlas output in scripts.
 | `1` | An operation failed or at least one diagnostic failed. |
 | `2` | Atlas rejected the command, argument count, flag or flag combination. |
 | `130` | Ctrl+C interrupted the command. Atlas cancels active GitHub requests and releases its write locks before it exits. |
+| `143` | On macOS and Linux, SIGTERM interrupted the command. Atlas cancels active GitHub requests and releases its write locks before it exits. |
 
 Atlas checks some argument errors after initial validation and exits with 1:
 
