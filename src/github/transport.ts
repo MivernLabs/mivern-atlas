@@ -4,6 +4,8 @@ import { type Target, type Token } from './source.ts'
 
 export type Fetch = typeof fetch
 
+export type GithubProgress = (repository: string) => void
+
 const api = 'https://api.github.com'
 
 const timeoutSeconds = 20
@@ -102,9 +104,13 @@ export async function getJson(
   target: Target,
   route: string,
   context: string,
+  onProgress?: GithubProgress,
 ): Promise<unknown> {
   const signal = githubSignal(AbortSignal.timeout(timeoutSeconds * 1000))
   let url = new URL(`${target.route}${route}`, api)
+
+  checkGithubInterrupt()
+  onProgress?.(`github.com/${target.label}`)
 
   try {
     for (let hop = 0; ; hop++) {
@@ -205,10 +211,11 @@ export function unexpected(context: string): Error {
 export async function repositoryMissing(
   fetcher: Fetch,
   target: Target,
+  onProgress?: GithubProgress,
 ): Promise<Error | undefined> {
   const context = `check ${target.label}`
 
-  return (await getJson(fetcher, target, '', context)) === undefined
+  return (await getJson(fetcher, target, '', context, onProgress)) === undefined
     ? new Error(
         `Cannot find GitHub repository ${target.label}.${privateHint(target)}`,
       )

@@ -1,3 +1,4 @@
+import { withProgress, type RunWithProgress } from '../output/index.ts'
 import { type ProjectContext } from '../project/index.ts'
 import { type Invocation } from './arguments.ts'
 import {
@@ -30,6 +31,18 @@ export function runCommand(
   invocation: Invocation,
   project: ProjectContext,
   started: number,
+  signal: AbortSignal,
 ): void | Promise<void> {
-  return handlers[invocation.command.name](invocation, project, started)
+  const { values } = invocation
+  const enabled = !values.json && !values['dry-run'] && !values.offline
+
+  const progress: RunWithProgress = (run) =>
+    withProgress({ signal, enabled }, run)
+
+  return handlers[invocation.command.name](
+    invocation,
+    project,
+    started,
+    progress,
+  )
 }

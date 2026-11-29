@@ -19,6 +19,13 @@ export function updatePacks(context: ProjectContext): Promise<ProjectReport> {
     const previous = await resolveSelections(context, manifest, lock)
     const knownPacks = lockedPackNames(lock)
 
+    const checking =
+      Object.keys(previous.packs).length +
+      Object.values(previous.scopes ?? {}).reduce(
+        (count, { packs }) => count + Object.keys(packs).length,
+        0,
+      )
+
     const updates: PackUpdate[] = []
     let changed = 0
 
@@ -34,7 +41,7 @@ export function updatePacks(context: ProjectContext): Promise<ProjectReport> {
           manifest.sources,
           name,
           undefined,
-          { knownPacks },
+          { knownPacks, checking, onProgress: context.onProgress },
         )
 
         const same = selected.pack.version === next.pack.version

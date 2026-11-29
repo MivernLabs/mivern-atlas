@@ -1,4 +1,5 @@
 import { resolve, join, relative, isAbsolute, sep } from 'node:path'
+import { type OnProgress } from '../output/index.ts'
 import { type Scope, userHome } from '../hosts/index.ts'
 import { portablePath, shellWord, writePath } from '../files/index.ts'
 
@@ -10,6 +11,7 @@ export type ProjectContext = {
   readonly lockfile: string
   readonly cache: string
   readonly scope: Scope
+  readonly onProgress?: OnProgress | undefined
   readonly homeOverride: string | undefined
   readonly beforeGuidanceRename: ((path: string) => void) | undefined
 }

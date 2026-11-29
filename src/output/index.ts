@@ -8,3 +8,8 @@ export {
   type Tone,
 } from './line.ts'
 export { renderLine, renderLines, renderStatusLine } from './render.ts'
+export {
+  withProgress,
+  type OnProgress,
+  type RunWithProgress,
+} from './progress.ts'

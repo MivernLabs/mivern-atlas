@@ -13,7 +13,7 @@ import {
 } from './cli/index.ts'
 import { createProject } from './project/index.ts'
 
-async function main(): Promise<void> {
+async function main(signal: AbortSignal): Promise<void> {
   const started = performance.now()
   const args = readArguments()
 
@@ -37,11 +37,11 @@ async function main(): Promise<void> {
     invocation.values.home,
   )
 
-  await runCommand(invocation, project, started)
+  await runCommand(invocation, project, started, signal)
 }
 
 await withInterrupt(
-  (signal) => withGithubSignal(signal, main),
+  (signal) => withGithubSignal(signal, () => main(signal)),
   (error) => {
     reportFailure(error)
     process.exitCode = 1

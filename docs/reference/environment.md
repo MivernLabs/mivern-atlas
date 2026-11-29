@@ -5,6 +5,8 @@ description: Look up the variables Atlas uses for GitHub authentication and host
 
 | Variable | Effect |
 | --- | --- |
+| `CI` | Turns off the progress spinner when set. An empty value still turns it off. |
+| `TERM` | Turns off the progress spinner when its value is `dumb`. |
 | `ATLAS_DEBUG` | Set to `1` to print the stack trace and its causes to stderr when a command fails with an error that Atlas does not explain with its own recovery steps. |
 | `GH_TOKEN` | First choice for the GitHub Contents API. |
 | `GITHUB_TOKEN` | Fallback when `GH_TOKEN` is unset or empty. |

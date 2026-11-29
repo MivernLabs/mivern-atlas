@@ -1,5 +1,6 @@
 import { realpathSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep, isAbsolute, resolve } from 'node:path'
+import { quantity, type OnProgress } from '../output/index.ts'
 import {
   parseDescriptor,
   type Pack,
@@ -80,6 +81,8 @@ type ResolveOptions = {
   cache?: string
   offline?: boolean
   knownPacks?: readonly string[]
+  onProgress?: OnProgress | undefined
+  checking?: number
 }
 
 export async function selectPack(
@@ -226,9 +229,28 @@ export async function selectPack(
           `No verified cached copy of "${name}". Run atlas sync online first.`,
         )
 
+      const { onProgress, checking } = options
+
+      const resolving = (repository: string) =>
+        onProgress?.([`Resolving ${name} from ${repository}`])
+
+      const listing =
+        checking === undefined
+          ? resolving
+          : () =>
+              onProgress?.([
+                `Checking ${quantity(checking, 'pack')} for updates`,
+              ])
+
       if (version === undefined) {
         try {
-          const files = await listGithubDirectory(source, commit, packName)
+          const files = await listGithubDirectory(
+            source,
+            commit,
+            packName,
+            undefined,
+            listing,
+          )
 
           version = chooseVersion(
             files.filter((file) => file.endsWith('.json')),
@@ -244,7 +266,7 @@ export async function selectPack(
       const path = `${packName}/${version}.json`
 
       const descriptor = packDescriptor(
-        await readGithubText(source, commit, path),
+        await readGithubText(source, commit, path, undefined, resolving),
         path,
         packName,
         version,
@@ -260,7 +282,13 @@ export async function selectPack(
         if (entry.kind === 'instructions')
           resources.set(
             entry.path,
-            await readGithubText(source, commit, `${packName}/${entry.path}`),
+            await readGithubText(
+              source,
+              commit,
+              `${packName}/${entry.path}`,
+              undefined,
+              resolving,
+            ),
           )
       }
 

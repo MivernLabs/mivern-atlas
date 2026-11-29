@@ -3,6 +3,7 @@ import { AtlasError } from '../errors/index.ts'
 import { record } from '../json/index.ts'
 import {
   type Fetch,
+  type GithubProgress,
   getJson,
   encode,
   unexpected,
@@ -30,6 +31,7 @@ export async function readGithubFile(
   commit: string,
   path: string,
   fetcher: Fetch = fetch,
+  onProgress?: GithubProgress,
 ): Promise<Uint8Array> {
   const target = parseSource(source)
   const sha = parseCommit(commit)
@@ -42,11 +44,12 @@ export async function readGithubFile(
     target,
     `/contents/${encode(segments)}?ref=${sha}`,
     context,
+    onProgress,
   )
 
   if (value === undefined) {
     throw (
-      (await repositoryMissing(fetcher, target)) ??
+      (await repositoryMissing(fetcher, target, onProgress)) ??
       new Error(
         `Cannot find ${full} in ${target.label} at commit ${sha}. Check the source path and file name.`,
       )
@@ -110,8 +113,9 @@ export async function readGithubText(
   commit: string,
   path: string,
   fetcher: Fetch = fetch,
+  onProgress?: GithubProgress,
 ): Promise<string> {
-  const bytes = await readGithubFile(source, commit, path, fetcher)
+  const bytes = await readGithubFile(source, commit, path, fetcher, onProgress)
 
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
@@ -129,6 +133,7 @@ export async function listGithubEntries(
   commit: string,
   path: string,
   fetcher: Fetch = fetch,
+  onProgress?: GithubProgress,
 ) {
   const target = parseSource(source)
   const sha = parseCommit(commit)
@@ -141,11 +146,11 @@ export async function listGithubEntries(
       ? `/contents?ref=${sha}`
       : `/contents/${encode(segments)}?ref=${sha}`
 
-  const value = await getJson(fetcher, target, route, context)
+  const value = await getJson(fetcher, target, route, context, onProgress)
 
   if (value === undefined) {
     throw (
-      (await repositoryMissing(fetcher, target)) ??
+      (await repositoryMissing(fetcher, target, onProgress)) ??
       new AtlasError(
         'github-directory-missing',
         `Cannot find directory ${where} in ${target.label} at commit ${sha}.`,
@@ -201,8 +206,9 @@ export async function listGithubDirectory(
   commit: string,
   path: string,
   fetcher: Fetch = fetch,
+  onProgress?: GithubProgress,
 ): Promise<string[]> {
-  return (await listGithubEntries(source, commit, path, fetcher))
+  return (await listGithubEntries(source, commit, path, fetcher, onProgress))
     .filter((entry) => entry.type === 'file')
     .map((entry) => entry.name)
 }

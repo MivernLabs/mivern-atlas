@@ -46,7 +46,7 @@ export async function selectPinnedPack(
     manifest.sources,
     name,
     pin,
-    { locked, cache: context.cache, offline },
+    { locked, cache: context.cache, offline, onProgress: context.onProgress },
   )
 
   if (

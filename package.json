@@ -21,6 +21,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "leven": "4.1.0"
+    "leven": "4.1.0",
+    "yocto-spinner": "1.2.2"
   }
 }
