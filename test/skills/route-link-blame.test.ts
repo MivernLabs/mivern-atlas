@@ -25,6 +25,9 @@ const root = process.getuid?.() === 0
 const why =
   'Recovery moves files only through the path the install recorded, so every rerun stops here while the link stays.'
 
+const unnamedWhy =
+  'Recovery moves files only through the path the install recorded, so every rerun stops here until that path is back as it was.'
+
 // A personal Claude update that stopped after it staged a file. links
 // builds the user's host folder links before the install.
 function personalUpdate(home: string, links: () => void) {
@@ -228,7 +231,7 @@ test('sync names no link above a host skill folder whose target it cannot derive
   renameSync(claude, join(home, 'link-aside'))
   symlinkSync(join(home, 'other'), claude, 'dir')
 
-  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${why} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user.`
+  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user.`
 
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.code).toBe(1)

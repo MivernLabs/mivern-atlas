@@ -153,13 +153,21 @@ export function leftoverStaging(
     const { requested, recorded, linked } = view
     const staging = journals.has(recorded) ? recorded : folder
     const journal = journals.get(staging)
+    const target = linkTarget(targets, folder)
 
     // Sync drops such a journal with the advice of droppedStaging for the
     // staging path it recorded, which names a previous folder that holds the
-    // copy, so doctor gives that advice too.
+    // copy, so doctor gives that advice too. Moving that previous folder out
+    // leaves another journal's staging folder inside this folder in place,
+    // so a folder that holds one keeps that advice and loses only its delete
+    // command.
     const kept =
       journal !== undefined && journal.action !== 'recover' && !linked
-        ? droppedStaging(root, scope, { ...journal, staging })
+        ? droppedStaging(root, scope, {
+            ...journal,
+            staging,
+            deletion: target === 'holding' ? holdingTargetAdvice : undefined,
+          })
         : undefined
 
     const unproven = linked
@@ -168,10 +176,12 @@ export function leftoverStaging(
 
     const advice = linked
       ? linkedStagingAdvice
-      : (linkTargetAdvice(targets, folder) ??
-        kept?.advice ??
-        unprovenStagingAdvice(folder) ??
-        deleteAdvice(root, scope, folder))
+      : target === 'target'
+        ? linkedTargetAdvice
+        : (kept?.advice ??
+          (target === 'holding' ? holdingTargetAdvice : undefined) ??
+          unprovenStagingAdvice(folder) ??
+          deleteAdvice(root, scope, folder))
 
     const dropped = [
       mark('command', 'atlas sync'),
@@ -210,40 +220,40 @@ export function leftoverStaging(
   return diagnostics
 }
 
-// The folders that the links at journals' staging paths lead to. Sync
-// stops on such a link or deletes only the link, and leaves the folder it
-// leads to, which may be the staging folder that the journal needs. So that
-// folder, and a scanned folder that holds it, get no delete command. Doctor
-// resolves these links only to find that folder, never to give advice for it
-// as the journal's staging folder.
+// The folders that journals' staging paths lead to through a link, at the
+// staging path or in a folder above it. Sync stops on such a link or deletes
+// only a link at the staging path, and leaves the folder it leads to, which
+// may be the staging folder that the journal needs. So that folder, and a
+// scanned folder that holds it, get no delete command. Doctor resolves these
+// paths only to find that folder, never to give advice for it as the
+// journal's staging folder.
 function linkTargets(stagings: Iterable<string>): Set<string> {
   const targets = new Set<string>()
 
   for (const staging of stagings) {
     try {
-      if (!stat(staging)?.isSymbolicLink()) continue
+      if (stat(staging) === undefined) continue
 
       const target = tryPhysicalPath(staging)
 
-      if (target !== undefined) targets.add(target)
+      if (target !== undefined && target !== staging) targets.add(target)
     } catch {
-      // A link that Atlas cannot resolve names no folder.
+      // A path that Atlas cannot resolve names no folder.
     }
   }
 
   return targets
 }
 
-// The advice for a folder that a journal's staging link leads to, or that
-// holds such a folder, or undefined for any other folder. Deleting either
-// deletes the folder the link leads to, so neither gets a delete command.
-function linkTargetAdvice(
+// Whether folder is one that a journal's staging path leads to through a
+// link, or holds such a folder. Deleting either deletes that folder.
+function linkTarget(
   targets: Set<string>,
   folder: string,
-): OutputPart[] | undefined {
-  if (targets.has(folder)) return linkedTargetAdvice
+): 'target' | 'holding' | undefined {
+  if (targets.has(folder)) return 'target'
   if ([...targets].some((target) => target.startsWith(folder + sep)))
-    return holdingTargetAdvice
+    return 'holding'
 
   return undefined
 }

@@ -74,6 +74,10 @@ function brokenRouteMessage(
   const why =
     'Recovery moves files only through the path the install recorded, so every rerun stops here while the link stays.'
 
+  // No link has to change when only a folder along the path changed.
+  const unnamedWhy =
+    'Recovery moves files only through the path the install recorded, so every rerun stops here until that path is back as it was.'
+
   const run = syncStep(scope)
 
   try {
@@ -109,7 +113,7 @@ function brokenRouteMessage(
     if (link !== dirname(requested)) {
       if (deniedLink(link)) return undefined
 
-      return `${copy} goes through a link. A link or folder along that path changed after the install started. ${why} Put each link and folder along that path back as it was when the install started. ${run}`
+      return `${copy} goes through a link. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started. ${run}`
     }
 
     const target = recordedTarget(destination, relative(link, requested))

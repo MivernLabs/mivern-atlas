@@ -16,7 +16,7 @@ const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
   skillsSupport
 
 const why =
-  'Recovery moves files only through the path the install recorded, so every rerun stops here while the link stays.'
+  'Recovery moves files only through the path the install recorded, so every rerun stops here until that path is back as it was.'
 
 // A personal Claude update through ~/.claude linked to ~/my-claude that
 // stopped after it staged a file. skills builds ~/my-claude/skills before
