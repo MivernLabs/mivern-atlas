@@ -1,0 +1,171 @@
+import { suggest } from '../errors/index.ts'
+import { type ParsedArguments } from './arguments.ts'
+import { commands, profileOptions, type Command } from './command-table.ts'
+import { usageError } from './usage.ts'
+
+export const parseOptions = {
+  help: { type: 'boolean', short: 'h' },
+  version: { type: 'boolean', short: 'v' },
+  'no-color': { type: 'boolean' },
+  color: { type: 'boolean' },
+  json: { type: 'boolean' },
+  offline: { type: 'boolean' },
+  ref: { type: 'string' },
+  path: { type: 'string' },
+  scope: { type: 'string' },
+  host: { type: 'string', multiple: true },
+  'dry-run': { type: 'boolean' },
+  name: { type: 'string' },
+  home: { type: 'string' },
+} as const
+
+const globals = ['help', 'version', 'color', 'no-color']
+
+function optionName(label: string): string {
+  return label.split(' ', 1)[0]!.slice(2)
+}
+
+function formOptions(command: Command, subcommand?: string): string[] {
+  const forms = command.forms.filter(
+    (form) => form.label.split(' ')[1] === subcommand,
+  )
+
+  const active = forms.length ? forms : command.forms
+
+  return active.flatMap((form) =>
+    'options' in form ? form.options.map(([label]) => optionName(label)) : [],
+  )
+}
+
+function supportedForms(name: string): string[] {
+  return commands.flatMap((command) =>
+    command.forms.flatMap((form) => {
+      const takesOption =
+        'options' in form &&
+        form.options.some(([label]) => optionName(label) === name)
+
+      return takesOption ? [`atlas ${form.label.split(' <')[0]}`] : []
+    }),
+  )
+}
+
+// Every command but scope takes --scope and --home, so listing them says less
+// than the reason they do not apply here.
+function misplacedReason(
+  name: string,
+  rawName: string,
+  command: Command | undefined,
+): string {
+  if (profileOptions.some(([label]) => optionName(label) === name)) {
+    return command?.name === 'scope'
+      ? 'Per-path scopes apply only to the current project.'
+      : '--scope and --home apply to project and user profile commands.'
+  }
+
+  const choices = new Intl.ListFormat('en').format(supportedForms(name))
+
+  return `${rawName} works with ${choices}.`
+}
+
+function allowedOptions(
+  command: Command | undefined,
+  subcommand: string | undefined,
+): Set<string> {
+  const allowed = new Set(globals)
+
+  if (command) {
+    for (const name of formOptions(command, subcommand)) allowed.add(name)
+
+    if (command.name !== 'scope')
+      for (const [label] of profileOptions) allowed.add(optionName(label))
+  }
+
+  return allowed
+}
+
+// Rejects an option Atlas does not know and a missing or extra value. These
+// errors hold for any command, so they come before the command check.
+export function validateOptionSyntax(
+  tokens: ParsedArguments['tokens'],
+  command: Command | undefined,
+  subcommand: string | undefined,
+): boolean {
+  for (const token of tokens) {
+    if (token.kind !== 'option') continue
+
+    const { name, rawName, value, inlineValue } = token
+
+    if (!Object.hasOwn(parseOptions, name)) {
+      // Every short flag is one letter, so a mistyped one is never a clue.
+      const suggestions = rawName.startsWith('--')
+        ? suggest(
+            name,
+            Object.keys(parseOptions),
+            allowedOptions(command, subcommand),
+          ).map((option) => `--${option}`)
+        : []
+
+      usageError(`Unknown option ${rawName}.`, command, { suggestions })
+
+      return false
+    }
+
+    const option = parseOptions[name as keyof typeof parseOptions]
+
+    if (
+      option.type === 'string' &&
+      (value === undefined ||
+        (!inlineValue && value !== '-' && value.startsWith('-')))
+    ) {
+      usageError(`Option ${rawName} needs a value.`, command)
+
+      return false
+    }
+
+    if (option.type === 'boolean' && value !== undefined) {
+      usageError(`Option ${rawName} takes no value.`, command)
+
+      return false
+    }
+  }
+
+  return true
+}
+
+// Rejects a known option that the command does not take. --version accepts
+// any option, as it prints the version and ignores the rest.
+export function validateOptionPlacement(
+  tokens: ParsedArguments['tokens'],
+  command: Command | undefined,
+  subcommand: string | undefined,
+): boolean {
+  const version = tokens.some(
+    (token) => token.kind === 'option' && token.name === 'version',
+  )
+
+  if (version) return true
+
+  const allowed = allowedOptions(command, subcommand)
+
+  for (const token of tokens) {
+    if (token.kind !== 'option' || allowed.has(token.name)) continue
+
+    const example = command?.forms.find(
+      ({ label }) =>
+        label.split(' ')[1] === subcommand &&
+        !label.split(' ')[1]?.startsWith('<'),
+    )
+
+    const invocation = example?.label.split(' <')[0] ?? command?.name
+    const label = invocation ? `atlas ${invocation}` : 'atlas'
+
+    usageError(`${label} does not take ${token.rawName}.`, command, {
+      why: misplacedReason(token.name, token.rawName, command),
+      next: [],
+    })
+
+    return false
+  }
+
+  return true
+}

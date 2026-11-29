@@ -1,4 +1,4 @@
-import { renderStatusLine, toned, type OutputLine } from '../output/index.ts'
+import { renderStatusLine, type OutputLine } from '../output/index.ts'
 import {
   createStyle,
   writeStderrLine,
@@ -14,10 +14,4 @@ export function writeStatusLines(lines: readonly OutputLine[]): void {
       writeStderrLine(renderStatusLine(line, stderr))
     else writeStdoutLine(renderStatusLine(line, stdout))
   }
-}
-
-export function writeErrorLine(message: string): void {
-  writeStderrLine(
-    renderStatusLine(toned('error', message), createStyle(process.stderr)),
-  )
 }

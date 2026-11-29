@@ -8,10 +8,10 @@ import {
   initCommand,
   scopeFlags,
 } from '../context.ts'
-import { validateState, lockMessage, hasDirectory } from '../write-lock.ts'
+import { validateState, lockError, hasDirectory } from '../write-lock.ts'
 import { manifestLocation, readManifest } from '../manifest-file.ts'
 import { readLock } from '../lockfile.ts'
-import { errorMessage } from '../../errors/index.ts'
+import { AtlasError, errorMessage } from '../../errors/index.ts'
 import {
   lineBreakReason,
   portablePath,
@@ -66,7 +66,11 @@ export async function doctorProject(
       diagnostics.push(
         staleLock(writeLock)
           ? diagnostic('warn', label(context, writeLock), staleLockMessage())
-          : diagnostic('fail', label(context, writeLock), lockMessage(context)),
+          : diagnostic(
+              'fail',
+              label(context, writeLock),
+              lockError(context).diagnosticMessage,
+            ),
       )
 
     // Lock cleanup leaves a leftover lock folder that it cannot read, so a
@@ -114,7 +118,7 @@ export async function doctorProject(
       lock = readLock(context)
     } catch (error) {
       invalidLock = true
-      diagnostics.push(diagnostic('fail', lockFile, errorMessage(error)))
+      diagnostics.push(diagnostic('fail', lockFile, doctorMessage(error)))
     }
 
     file = location.label
@@ -205,13 +209,13 @@ export async function doctorProject(
 
         scoped[folder] = { packs }
       } catch (error) {
-        diagnostics.push(diagnostic('fail', folder, errorMessage(error)))
+        diagnostics.push(diagnostic('fail', folder, doctorMessage(error)))
       }
 
       try {
         diagnostics.push(...checkScope(context, folder, packs, folders))
       } catch (error) {
-        diagnostics.push(diagnostic('fail', folder, errorMessage(error)))
+        diagnostics.push(diagnostic('fail', folder, doctorMessage(error)))
       }
     }
 
@@ -278,7 +282,7 @@ export async function doctorProject(
       diagnostics.push(...checkUserHosts(context, hosts))
     }
   } catch (error) {
-    diagnostics.push(diagnostic('fail', file, errorMessage(error)))
+    diagnostics.push(diagnostic('fail', file, doctorMessage(error)))
   }
 
   if (context.scope === 'project') {
@@ -291,4 +295,10 @@ export async function doctorProject(
   }
 
   return [...diagnostics, ...checkSkills(context, selected)]
+}
+
+function doctorMessage(error: unknown): string {
+  return error instanceof AtlasError
+    ? error.diagnosticMessage
+    : errorMessage(error)
 }

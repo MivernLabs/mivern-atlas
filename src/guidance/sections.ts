@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { AtlasError } from '../errors/index.ts'
+import { mark } from '../output/index.ts'
 import { portablePath } from '../files/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { rulesLabel } from './rules.ts'
@@ -97,7 +99,7 @@ function readSection(
   return { start, finish }
 }
 
-export class GuidanceEditError extends Error {
+export class GuidanceEditError extends AtlasError {
   readonly problem: string
 
   constructor(
@@ -107,9 +109,24 @@ export class GuidanceEditError extends Error {
   ) {
     const problem = `The Atlas section in ${file} was edited.`
 
-    super(
-      `${problem} Move those edits into ${rulePattern}, then run ${command}. Sync replaces the section once the rules render the same text. To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ${command}.`,
-    )
+    super('guidance-edited', problem, {
+      diagnosticMessage: `${problem} Move those edits into ${rulePattern}, then run ${command}. Sync replaces the section once the rules render the same text. To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ${command}.`,
+      why: 'Atlas owns the text between its markers and will not overwrite your edits.',
+      next: [
+        [
+          'Move those edits into ',
+          mark('path', rulePattern),
+          ', then run ',
+          mark('command', command),
+          '. Sync replaces the section once the rules render the same text.',
+        ],
+        [
+          'To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ',
+          mark('command', command),
+          '.',
+        ],
+      ],
+    })
 
     this.problem = problem
   }

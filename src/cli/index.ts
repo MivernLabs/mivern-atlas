@@ -6,4 +6,4 @@ export {
 export { runCommand } from './dispatch.ts'
 export { commands, commandUsage } from './command-table.ts'
 export { writeBanner, writeVersionBanner } from './banner.ts'
-export { writeErrorLine } from './status.ts'
+export { reportFailure } from './failure-report.ts'

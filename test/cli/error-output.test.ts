@@ -1,0 +1,82 @@
+import { expect, test } from 'bun:test'
+import { cli } from '../support/cli.ts'
+import { renderError } from '../../src/cli/error-output.ts'
+import { AtlasError } from '../../src/errors/index.ts'
+import { mark } from '../../src/output/index.ts'
+import { createStyle, terminalSymbols } from '../../src/terminal/index.ts'
+
+test('renders an error with optional details and preserves its plain message', () => {
+  const error = new AtlasError('usage', 'Unknown command "ad".', {
+    why: 'The command is unavailable.',
+    suggestions: ['add'],
+    next: [['Run ', mark('command', 'atlas --help'), ' to list commands.']],
+  })
+
+  const symbols = terminalSymbols()
+  const plain = renderError(error, createStyle({}, { NO_COLOR: '1' }))
+  const colored = renderError(error, createStyle({}, { FORCE_COLOR: '1' }))
+
+  expect(plain).toBe(
+    [
+      `${symbols.fail} Unknown command "ad".`,
+      '  Did you mean add?',
+      '  The command is unavailable.',
+      `  ${symbols.next} Run atlas --help to list commands.`,
+    ].join('\n'),
+  )
+
+  expect(colored).toContain('\x1b[34matlas --help\x1b[39m')
+  expect(colored).toContain('\x1b[31mUnknown command "ad".\x1b[39m')
+  expect(Bun.stripANSI(colored)).toBe(plain)
+  expect(error.message).toContain('Run atlas --help to list commands.')
+  expect(error.code).toBe('usage')
+})
+
+test.each([
+  [['doctor', '--jsn'], 'Unknown option --jsn.'],
+  [
+    ['update', '--json'],
+    'atlas update does not take --json.\n  --json works with atlas doctor and atlas hosts.',
+  ],
+  [
+    ['skill', 'remove', 'review', '--path', 'src'],
+    'atlas skill remove does not take --path.',
+  ],
+  [['add', 'react', '--path'], 'Option --path needs a value.'],
+  [['add', 'react', '--path', '--color'], 'Option --path needs a value.'],
+  [['doctor', '--json=false'], 'Option --json takes no value.'],
+  [['-xv'], 'Unknown option -x.'],
+  [
+    ['scope', 'list', '--scope', 'user'],
+    'atlas scope list does not take --scope.\n  Per-path scopes apply only to the current project.\n',
+  ],
+  [
+    ['--home', 'x'],
+    'atlas does not take --home.\n  --scope and --home apply to project and user profile commands.\n',
+  ],
+] as const)(
+  'reports usage errors for %j in both color modes',
+  (args, message) => {
+    const plain = runError(args, false)
+    const colored = runError(args, true)
+
+    expect(plain.exitCode).toBe(2)
+    expect(plain.stdout.toString()).toBe('')
+    expect(plain.stderr.toString()).toContain(message)
+    expect(colored.stderr.toString()).toContain('\x1b[31m')
+
+    expect(Bun.stripANSI(colored.stderr.toString())).toBe(
+      plain.stderr.toString(),
+    )
+  },
+)
+
+function runError(args: readonly string[], color: boolean) {
+  return Bun.spawnSync([process.execPath, cli, ...args], {
+    env: {
+      ...process.env,
+      FORCE_COLOR: color ? '1' : '0',
+      NO_COLOR: color ? '' : '1',
+    },
+  })
+}

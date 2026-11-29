@@ -1,12 +1,14 @@
 import { version } from '../package.json'
+import { withGithubSignal } from './github/index.ts'
+import { withInterrupt } from './cli/interrupt.ts'
 import { writeStdoutLine } from './terminal/index.ts'
 import {
   isBareInvocation,
   readArguments,
+  reportFailure,
   runCommand,
   validateArguments,
   writeBanner,
-  writeErrorLine,
   writeVersionBanner,
 } from './cli/index.ts'
 import { createProject } from './project/index.ts'
@@ -15,17 +17,17 @@ async function main(): Promise<void> {
   const started = performance.now()
   const args = readArguments()
 
-  if (!args) return
+  if (isBareInvocation()) writeBanner('stdout')
+
+  const invocation = validateArguments(args)
+
+  if (process.exitCode === 2) return
 
   if (args.values.version) {
     if (args.values.json || !writeVersionBanner()) writeStdoutLine(version)
 
     return
   }
-
-  if (isBareInvocation()) writeBanner('stdout')
-
-  const invocation = validateArguments(args)
 
   if (!invocation) return
 
@@ -38,12 +40,10 @@ async function main(): Promise<void> {
   await runCommand(invocation, project, started)
 }
 
-try {
-  await main()
-} catch (error) {
-  writeErrorLine(
-    `atlas ${version}: ${error instanceof Error ? error.message : String(error)}`,
-  )
-
-  process.exitCode = 1
-}
+await withInterrupt(
+  (signal) => withGithubSignal(signal, main),
+  (error) => {
+    reportFailure(error)
+    process.exitCode = 1
+  },
+)

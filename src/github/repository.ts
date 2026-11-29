@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { AtlasError } from '../errors/index.ts'
 import { record } from '../json/index.ts'
 import {
   type Fetch,
@@ -145,8 +146,10 @@ export async function listGithubEntries(
   if (value === undefined) {
     throw (
       (await repositoryMissing(fetcher, target)) ??
-      new Error(
-        `Cannot find directory ${where} in ${target.label} at commit ${sha}. Check the source path.`,
+      new AtlasError(
+        'github-directory-missing',
+        `Cannot find directory ${where} in ${target.label} at commit ${sha}.`,
+        { next: ['Check the source path.'] },
       )
     )
   }

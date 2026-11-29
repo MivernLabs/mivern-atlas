@@ -24,4 +24,6 @@ Atlas aligns the guidance paths and their `updated` or `unchanged` status on std
 
 Atlas exits with 0 for successful sync or preview, 1 for invalid state or failed reconciliation, and 2 for rejected command syntax or flags. A project with GitHub sources needs a warm cache for this example.
 
+If Atlas sees edits inside its managed section, move them into authored rules and rerun `atlas sync`. See [recovery](https://docs.mivern.ai/atlas/guides/recovery) for the paths and steps.
+
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for parser errors and output formats.

@@ -5,6 +5,8 @@ description: Interpret doctor diagnostics and restore guidance, pins and install
 
 Run `atlas doctor` from the project root or `atlas doctor --scope user` for a personal profile. Read the path and message together. A failure produces exit code 1. Warnings and information can appear in a successful run.
 
+If an unexpected error includes a version and an issue link, rerun the command with `ATLAS_DEBUG=1` to get the stack trace. Include the command, version and error when you report the issue.
+
 ## Search by message
 
 The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
@@ -12,6 +14,11 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | Message | What to do |
 | --- | --- |
 | `Select one skill with --name. Available:` | Pass `--name` with one of the listed skill folder names. |
+| `Atlas has a write lock.` | Wait for the other Atlas command to finish. If no Atlas command is running, remove the lock at the path shown, then rerun the command. |
+| `Missing .atlas directory.` | Run `atlas init` in the project root or `atlas init --scope user` for a personal profile. |
+| `Unknown pack source "<alias>".` | Check the alias in `atlas.json` or register it with `atlas source add <alias> <path-or-repo>`. |
+| `The GitHub API rate limit was reached.` | Wait for the limit to reset and rerun the command. For unauthenticated requests, set `GH_TOKEN` or `GITHUB_TOKEN` for a higher limit. |
+| `Atlas registered it as a local path.` | To register a GitHub catalog, use a new alias, an `https://github.com/` URL and `--ref`. |
 | `Source "<alias>" already exists in atlas.json.` | For a GitHub alias, edit its existing `ref` and run `atlas update`. See the [GitHub update steps](https://docs.mivern.ai/atlas/guides/update-packs). |
 | `No user hosts detected. Run atlas hosts --scope user or select a host with --host.` | Set the profile's `hosts` list or make the host detectable so personal sync can find it too. |
 | `"<path>" has local edits. Back it up before reinstalling.` | Back up and remove the installed copy, then sync. See [recovery](https://docs.mivern.ai/atlas/guides/recovery#an-edited-skill-copy). |

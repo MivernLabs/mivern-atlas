@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Explain common errors and show how to recover. Include the Atlas version and issue link on unexpected errors. Set `ATLAS_DEBUG=1` to see the stack trace and its causes for an error that Atlas does not explain with its own recovery steps.
+
+- Cancel active GitHub requests and release write locks on Ctrl+C, then exit with code 130.
+
+- Suggest similar commands, options, pack names, source aliases, host IDs and scopes.
+
+- Name unknown options and show which commands accept misplaced options.
+
+- Show usage errors on stderr with what went wrong and how to fix it.
+
 - Plain text output changes in this release. Use `--json` in scripts where a command supports it. Doctor keeps its whole report on stdout and counts warnings separately.
 
 - Add the Atlas terminal banner and brand mark. Report pinned packs, hosts and elapsed time on stderr for guidance writes. Align the file statuses in sync.

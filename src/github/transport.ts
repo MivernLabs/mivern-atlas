@@ -1,3 +1,5 @@
+import { GithubRateLimitError } from './rate-limit.ts'
+import { checkGithubInterrupt, githubSignal } from './cancellation.ts'
 import { type Target, type Token } from './source.ts'
 
 export type Fetch = typeof fetch
@@ -36,15 +38,15 @@ function statusError(
     const reset = Number(headers.get('x-ratelimit-reset'))
 
     const when =
-      Number.isSafeInteger(reset) && reset > 0
-        ? ` It resets at ${new Date(reset * 1000).toISOString()}.`
-        : ''
+      Number.isSafeInteger(reset) && reset > 0 && reset <= 8_640_000_000_000
+        ? `It resets at ${new Date(reset * 1000).toISOString()}.`
+        : undefined
 
     const advice = token
       ? 'Wait and try again.'
       : 'Set GH_TOKEN or GITHUB_TOKEN for a higher limit, or wait and try again.'
 
-    return `Could not ${context}. The GitHub API rate limit was reached.${when} ${advice}`
+    return new GithubRateLimitError(context, when, advice)
   }
 
   if (status === 403) {
@@ -101,11 +103,13 @@ export async function getJson(
   route: string,
   context: string,
 ): Promise<unknown> {
-  const signal = AbortSignal.timeout(timeoutSeconds * 1000)
+  const signal = githubSignal(AbortSignal.timeout(timeoutSeconds * 1000))
   let url = new URL(`${target.route}${route}`, api)
 
   try {
     for (let hop = 0; ; hop++) {
+      checkGithubInterrupt()
+
       const headers = new Headers({
         Accept: 'application/vnd.github+json',
         'User-Agent': 'mivern-atlas',
@@ -150,10 +154,14 @@ export async function getJson(
 
       if (!response.ok) {
         await response.body?.cancel()
-        throw new TransportError(statusError(response, context, target.token))
+        const failure = statusError(response, context, target.token)
+        throw typeof failure === 'string'
+          ? new TransportError(failure)
+          : failure
       }
 
       const text = await readLimited(response, context)
+      checkGithubInterrupt()
 
       try {
         return JSON.parse(text)
@@ -164,6 +172,9 @@ export async function getJson(
       }
     }
   } catch (error) {
+    checkGithubInterrupt()
+
+    if (error instanceof GithubRateLimitError) throw error
     if (error instanceof TransportError) throw new Error(error.message)
 
     if (

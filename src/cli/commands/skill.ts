@@ -1,7 +1,9 @@
 import { writeStatusLines } from '../status.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
-import { isHostId } from '../../hosts/index.ts'
+import { suggest } from '../../errors/index.ts'
+import { mark } from '../../output/index.ts'
+import { allHosts, isHostId } from '../../hosts/index.ts'
 import {
   installSkillLines,
   removeSkill,
@@ -19,18 +21,6 @@ export async function runSkill({
   if ((pack !== 'add' && pack !== 'remove') || alias === undefined)
     return usageError('Expected skill add or skill remove.', command)
 
-  if (
-    pack === 'remove' &&
-    (values.name !== undefined ||
-      values.ref !== undefined ||
-      values.path !== undefined)
-  ) {
-    return usageError(
-      'atlas skill remove takes the skill name and accepts --scope, --home, --host and --dry-run.',
-      command,
-    )
-  }
-
   // A local directory or GitHub URL already names one skill folder, so
   // --name has nothing to select.
   const folderSource = isLocalRequest(alias) || alias.startsWith('https://')
@@ -44,11 +34,17 @@ export async function runSkill({
 
   const requested = values.host ?? []
 
-  if (!requested.every((host) => host === 'all' || isHostId(host))) {
-    return usageError(
-      'Pass --host with a supported host ID or all. Run atlas hosts for the IDs.',
-      command,
-    )
+  const invalidHost = requested.find(
+    (host) => host !== 'all' && !isHostId(host),
+  )
+
+  if (invalidHost !== undefined) {
+    return usageError(`Unknown host "${invalidHost}".`, command, {
+      suggestions: suggest(invalidHost, [...allHosts, 'all']),
+      next: [
+        ['Run ', mark('command', 'atlas hosts'), ' for supported host IDs.'],
+      ],
+    })
   }
 
   const hosts = requested.includes('all')

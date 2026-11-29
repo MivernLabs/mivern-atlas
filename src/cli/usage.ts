@@ -5,6 +5,8 @@ import {
   writeStdoutLine,
   type Style,
 } from '../terminal/index.ts'
+import { AtlasError, type ErrorDetails } from '../errors/index.ts'
+import { mark } from '../output/index.ts'
 import {
   commands,
   commonOptions,
@@ -12,7 +14,7 @@ import {
   type Command,
 } from './command-table.ts'
 import { tagline } from './banner.ts'
-import { writeErrorLine } from './status.ts'
+import { writeAtlasError } from './error-output.ts'
 
 function optionRows(
   entries: readonly (readonly [label: string, description: string])[],
@@ -97,10 +99,20 @@ export function printHelp(command?: Command): void {
   )
 }
 
-export function usageError(message: string, command?: Command): undefined {
-  writeErrorLine(
-    `atlas ${version}: ${message} Run atlas${command ? ` ${command.name}` : ''} --help for usage.`,
+export function usageError(
+  what: string,
+  command?: Command,
+  details: ErrorDetails = {},
+): undefined {
+  const help = mark(
+    'command',
+    `atlas${command ? ` ${command.name}` : ''} --help`,
   )
 
+  const next = command
+    ? ['Run ', help, ' for its options.']
+    : ['Run ', help, ' to list commands.']
+
+  writeAtlasError(new AtlasError('usage', what, { next: [next], ...details }))
   process.exitCode = 2
 }

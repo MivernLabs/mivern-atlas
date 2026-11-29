@@ -187,7 +187,10 @@ test('skill remove rejects flags that apply only to skill add', () => {
   ]) {
     const result = run(cwd, 'skill', 'remove', 'review-check', ...flag)
     expect(result.code).toBe(2)
-    expect(result.stderr).toContain('atlas skill remove takes the skill name')
+
+    expect(result.stderr).toContain(
+      `atlas skill remove does not take ${flag[0]}.`,
+    )
   }
 })
 

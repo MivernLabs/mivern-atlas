@@ -16,6 +16,11 @@ import { listGithubDirectory, readGithubText } from '../github/index.ts'
 import { type SourcePaths, isSplitSource, sourceStat } from './sources.ts'
 import { type Pin } from './parse.ts'
 import { identifier, qualified, versionPattern } from './pack-name.ts'
+import {
+  missingLocalPackError,
+  unknownSourceError,
+  versionListingError,
+} from './pack-refusals.ts'
 
 function chooseVersion(files: string[]) {
   return files
@@ -74,6 +79,7 @@ type ResolveOptions = {
   locked?: LockedPack
   cache?: string
   offline?: boolean
+  knownPacks?: readonly string[]
 }
 
 export async function selectPack(
@@ -111,13 +117,17 @@ export async function selectPack(
   const spec =
     sources && Object.hasOwn(sources, alias) ? sources[alias] : undefined
 
-  if (spec === undefined)
-    throw new Error(
-      `Unknown pack source "${alias}". Configure it in atlas.json sources.`,
-    )
+  if (spec === undefined) throw unknownSourceError(alias, sources)
 
   // Guidance packs read the guidance route of a split source.
   const source = isSplitSource(spec) ? spec.guidance : spec
+
+  const missing = {
+    name,
+    alias,
+    packName,
+    known: options.knownPacks ?? [],
+  }
 
   let version: string | undefined = requested
   let markdown: string
@@ -136,11 +146,8 @@ export async function selectPack(
       packName,
     )
 
-    if (!sourceStat(directory)?.isDirectory()) {
-      throw new Error(
-        `Cannot find a directory for local pack "${name}". Check sources.${alias} ("${portablePath(source)}") in atlas.json and ensure it contains a "${packName}" directory.`,
-      )
-    }
+    if (!sourceStat(directory)?.isDirectory())
+      throw missingLocalPackError(missing, source, directory)
 
     const files = readdirSync(directory, { withFileTypes: true })
       .filter(
@@ -219,11 +226,17 @@ export async function selectPack(
           `No verified cached copy of "${name}". Run atlas sync online first.`,
         )
 
-      version ??= chooseVersion(
-        (await listGithubDirectory(source, commit, packName)).filter((file) =>
-          file.endsWith('.json'),
-        ),
-      )
+      if (version === undefined) {
+        try {
+          const files = await listGithubDirectory(source, commit, packName)
+
+          version = chooseVersion(
+            files.filter((file) => file.endsWith('.json')),
+          )
+        } catch (error) {
+          throw versionListingError(error, missing)
+        }
+      }
 
       if (!version)
         throw new Error(`GitHub pack "${name}" has no versioned descriptors.`)

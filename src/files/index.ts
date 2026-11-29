@@ -49,4 +49,5 @@ export {
   staleLock,
   staleLockMessage,
 } from './write-lock.ts'
+export { heldLockError } from './held-lock-error.ts'
 export { unreadableLeftovers } from './lock-folders.ts'

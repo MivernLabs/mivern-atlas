@@ -8,6 +8,17 @@ import { type Lockfile } from '../lock/index.ts'
 import { type ProjectContext } from './context.ts'
 import { sourceRoot } from './sources.ts'
 
+export function lockedPackNames(lock: Lockfile | undefined): string[] {
+  return lock === undefined
+    ? []
+    : [
+        ...Object.keys(lock.packs),
+        ...Object.values(lock.scopes ?? {}).flatMap(({ packs }) =>
+          Object.keys(packs),
+        ),
+      ]
+}
+
 export async function selectPinnedPack(
   context: ProjectContext,
   manifest: Manifest,

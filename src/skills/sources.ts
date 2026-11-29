@@ -11,6 +11,7 @@ import {
   samePlace,
 } from '../files/index.ts'
 import { parseManifest, packRequest, type Manifest } from '../manifest/index.ts'
+import { checkGithubInterrupt } from '../github/index.ts'
 import {
   type SkillSelection,
   type SkillHost,
@@ -142,7 +143,11 @@ export async function recordedSpelling(
 
     if (sameSkillSource(reached.source, skill.source, locate))
       return { recorded: pin.source, source: pin.source, selection: kept }
-  } catch {
+  } catch (error) {
+    // Ctrl+C stops the command here, before the install writes anything.
+    checkGithubInterrupt()
+
+    if (error instanceof Error && error.name === 'AbortError') throw error
     // The recorded source name or origin is gone, so the new request is recorded instead.
   }
 

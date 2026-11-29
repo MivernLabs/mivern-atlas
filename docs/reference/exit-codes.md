@@ -7,9 +7,10 @@ description: Interpret command status and use Atlas output in scripts.
 | --- | --- |
 | `0` | Success. Doctor warnings and informational entries also return success if no check failed. |
 | `1` | An operation failed or at least one diagnostic failed. |
-| `2` | The parser rejected the command, argument count, flag or flag combination. |
+| `2` | Atlas rejected the command, argument count, flag or flag combination. |
+| `130` | Ctrl+C interrupted the command. Atlas cancels active GitHub requests and releases its write locks before it exits. |
 
-Some argument errors occur after parser validation and exit with 1:
+Atlas checks some argument errors after initial validation and exits with 1:
 
 - `remove` with a version-qualified pack, or `add` or `remove` with an invalid scope path.
 - `scope remove` with an invalid path, or one that is not configured and holds no leftover scoped section.
@@ -20,7 +21,7 @@ Some argument errors occur after parser validation and exit with 1:
 
 Examples of exit code 2 include unknown commands or flags, missing operands, unsupported values for `--scope` and `--host`, `--path` on personal pack selections, and `--name` with a local directory or GitHub URL in `skill add`. `--home` without `--scope user` also returns 2 except on `hosts`.
 
-Commands print status on stdout. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its whole report, including warning rows, on stdout even when it exits with `1`.
+Commands print status on stdout. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its whole report, including warning rows, on stdout even when it exits with `1`. Unexpected errors include the Atlas version and a link to report the issue. Set `ATLAS_DEBUG=1` to print the stack trace and its causes for an error that Atlas does not explain with its own recovery steps.
 
 Plain text output changes in this release. Use `--json` in scripts where a command supports it. Both `atlas doctor --json` and `atlas hosts --json` print JSON on stdout.
 
