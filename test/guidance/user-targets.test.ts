@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import {
+  diagnosticRow,
   addHostBinary,
   guidanceSupport,
   homesSupport,
@@ -105,11 +106,18 @@ homeTest(
     const doctor = run('doctor', ...args)
     expect(doctor.code).toBe(0)
 
-    expect(doctor.stdout).toContain(
-      'WARN cursor: Cursor is unsupported for user guidance.',
+    expect(doctor.stdout).toMatch(
+      diagnosticRow(
+        'warn',
+        'cursor',
+        'Cursor is unsupported for user guidance.',
+      ),
     )
 
-    expect(doctor.stdout).toContain('OK ~/.cline/rules/atlas.md')
+    expect(doctor.stdout).toMatch(
+      diagnosticRow('ok', '~/.cline/rules/atlas.md'),
+    )
+
     expect(existsSync(join(home, '.atlas', 'atlas.lock.json'))).toBe(true)
   },
 )
@@ -145,7 +153,7 @@ homeTest(
       '@AGENTS.md',
     )
 
-    expect(run('doctor', ...args).stdout).toContain('WARN muse:')
+    expect(run('doctor', ...args).stdout).toMatch(diagnosticRow('warn', 'muse'))
 
     writeFileSync(
       manifest,
@@ -180,7 +188,11 @@ homeTest(
 
     const doctor = run('doctor', ...scope)
     expect(doctor.code).toBe(0)
-    expect(doctor.stdout).toContain('OK ~/codex/AGENTS.override.md')
+
+    expect(doctor.stdout).toMatch(
+      diagnosticRow('ok', '~/codex/AGENTS.override.md'),
+    )
+
     const hosts = run('hosts', ...scope, '--json')
     expect(hosts.code).toBe(0)
 

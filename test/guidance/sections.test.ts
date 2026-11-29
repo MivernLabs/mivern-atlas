@@ -2,7 +2,11 @@ import { join } from 'node:path'
 import { writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { expect } from 'bun:test'
-import { guidanceSupport, homesSupport } from '../support/index.ts'
+import {
+  diagnosticRow,
+  guidanceSupport,
+  homesSupport,
+} from '../support/index.ts'
 
 const { fixture, runner, projectGenerated, emptyProfile, userSection } =
   guidanceSupport
@@ -99,7 +103,10 @@ test('migrates a verified legacy file and warns about its authored link', () => 
 
   const doctor = run('doctor')
   expect(doctor.code).toBe(0)
-  expect(doctor.stdout).toContain('WARN AGENTS.md: Remove the old link')
+
+  expect(doctor.stdout).toMatch(
+    diagnosticRow('warn', 'AGENTS.md', 'Remove the old link'),
+  )
 })
 
 // Digests computed externally with shasum -a 256 over the respective LF-terminated body.

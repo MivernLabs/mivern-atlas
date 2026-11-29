@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import {
+  diagnosticRow,
   folderDeleteCommand,
   homesSupport,
   skillsSupport,
@@ -72,33 +73,44 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
 
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(1)
+
   // The process stopped, so the next command takes its locks over.
-  expect(doctor.stdout).toContain('WARN .atlas/.skill-write-lock:')
+  expect(doctor.stdout).toMatch(
+    diagnosticRow('warn', '.atlas/.skill-write-lock'),
+  )
 
   expect(doctor.stdout).toContain(
     'Skill "review-check" is missing from its recorded install path.',
   )
 
   expect(doctor.stdout).toMatch(
-    /WARN .atlas\/skill-transactions\/.* needs manual review/,
+    / {2}! \.atlas\/skill-transactions\/.* needs manual review/,
   )
 
   // A staging folder that no journal names is left from a crash, and doctor
   // gives the command that deletes it. The journal's own folder waits for sync.
   expect(doctor.stdout).toMatch(
-    /WARN .agents\/skills\/.atlas-staging-review-check\.[^:]+: Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it./,
+    / {2}! \.agents\/skills\/\.atlas-staging-review-check\.\S+ {2,}Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it./,
   )
 
-  expect(doctor.stdout).toContain(
-    `WARN .agents/skills/.atlas-staging-notes: Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nTo delete it, run:\n  ${folderDeleteCommand(join(base, '.atlas-staging-notes'))}`,
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      `.agents/skills/.atlas-staging-notes`,
+      `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nTo delete it, run:\n  ${folderDeleteCommand(join(base, '.atlas-staging-notes'))}`,
+    ),
   )
 
-  expect(doctor.stdout).toContain(
-    `WARN .agents/.atlas-skill-K89z1A: Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nTo delete it, run:\n  ${folderDeleteCommand(join(cwd, '.agents/.atlas-skill-K89z1A'))}`,
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      `.agents/.atlas-skill-K89z1A`,
+      `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nTo delete it, run:\n  ${folderDeleteCommand(join(cwd, '.agents/.atlas-skill-K89z1A'))}`,
+    ),
   )
 
   // skill add holds the manifest lock as well, so the killed process left both.
-  expect(doctor.stdout).toContain('WARN .atlas/.write-lock:')
+  expect(doctor.stdout).toMatch(diagnosticRow('warn', '.atlas/.write-lock'))
   for (const lock of ['.skill-write-lock', '.write-lock'])
     rmSync(join(cwd, '.atlas', lock), { recursive: true })
   const preview = run(cwd, 'sync', '--dry-run')

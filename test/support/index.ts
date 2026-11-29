@@ -44,3 +44,4 @@ export {
   scopes as scopesSupport,
   skills as skillsSupport,
 }
+export { diagnosticRow } from './diagnostic-row.ts'

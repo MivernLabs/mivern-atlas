@@ -11,12 +11,13 @@ import {
   symlinkSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { fileIdentity } from '../../src/files/index.ts'
 import {
+  diagnosticRow,
   folderDeleteCommand,
   homesSupport,
   skillsSupport,
 } from '../support/index.ts'
+import { fileIdentity } from '../../src/files/index.ts'
 
 const { test } = homesSupport
 
@@ -396,8 +397,12 @@ test('doctor reports a marked copy of a deselected skill that lost its removal j
   expect(readdirSync(join(cwd, '.atlas/skill-transactions'))).toEqual([])
   const folder = join(cwd, '.agents/skills/review-check')
 
-  expect(run(cwd, 'doctor').stdout).toContain(
-    'WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. Run atlas sync to finish its recorded removal.',
+  expect(run(cwd, 'doctor').stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      '.agents/skills/review-check/.atlas-skill.json',
+      'Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. Run atlas sync to finish its recorded removal.',
+    ),
   )
 
   // What Atlas 0.2.0 sync did to the journal.
@@ -408,8 +413,12 @@ test('doctor reports a marked copy of a deselected skill that lost its removal j
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(0)
 
-  expect(doctor.stdout).toContain(
-    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      `.agents/skills/review-check/.atlas-skill.json`,
+      `Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
+    ),
   )
 
   expect(success(cwd, 'sync')).not.toContain('Removed')

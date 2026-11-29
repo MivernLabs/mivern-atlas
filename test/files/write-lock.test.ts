@@ -11,13 +11,14 @@ import {
 } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect } from 'bun:test'
-import { machineIdentity, takeLock } from '../../src/files/index.ts'
 import {
+  diagnosticRow,
   expectKilled,
   folderDeleteCommand,
   homesSupport,
   skillsSupport,
 } from '../support/index.ts'
+import { machineIdentity, takeLock } from '../../src/files/index.ts'
 
 const { test, directory } = homesSupport
 const { fixture, run } = skillsSupport
@@ -358,8 +359,12 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       expect(run(cwd, 'sync').code).toBe(0)
       expect(existsSync(owner)).toBe(true)
 
-      expect(run(cwd, 'doctor').stdout).toContain(
-        `WARN .atlas/.atlas-write-lock-00000000-0000-4000-8000-000000000000: Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.\nTo delete it, run:\n  ${folderDeleteCommand(leftover)}`,
+      expect(run(cwd, 'doctor').stdout).toMatch(
+        diagnosticRow(
+          'warn',
+          `.atlas/.atlas-write-lock-00000000-0000-4000-8000-000000000000`,
+          `Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.\nTo delete it, run:\n  ${folderDeleteCommand(leftover)}`,
+        ),
       )
     } finally {
       chmodSync(owner, 0o600)

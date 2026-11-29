@@ -8,7 +8,12 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
+import {
+  diagnosticRow,
+  homesSupport,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -214,8 +219,12 @@ test('doctor leaves a recorded copy that sync moves to sync', () => {
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(0)
 
-  expect(doctor.stdout).toContain(
-    'WARN .claude/skills/review-check/.atlas-skill.json: Skill copy "review-check" is in a folder the skill is no longer selected for. This machine\'s install record shows that Atlas created it, and atlas sync moves or removes it.',
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      '.claude/skills/review-check/.atlas-skill.json',
+      'Skill copy "review-check" is in a folder the skill is no longer selected for. This machine\'s install record shows that Atlas created it, and atlas sync moves or removes it.',
+    ),
   )
 
   expect(doctor.stdout).not.toContain('To delete it')

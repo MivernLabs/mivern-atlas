@@ -9,6 +9,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import {
+  diagnosticRow,
   folderDeleteCommand,
   homesSupport,
   linkDeleteCommand,
@@ -76,8 +77,12 @@ test.each([
   const relative = copy.slice(cwd.length + 1)
   const doctor = success(cwd, 'doctor')
 
-  expect(doctor).toContain(
-    `WARN ${shownPath(relative)}/.atlas-skill.json: Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, but atlas sync keeps it because it has local edits. Back it up before you delete it.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
+  expect(doctor).toMatch(
+    diagnosticRow(
+      'warn',
+      `${shownPath(relative)}/.atlas-skill.json`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, but atlas sync keeps it because it has local edits. Back it up before you delete it.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
+    ),
   )
 
   expect(doctor).not.toContain('moves or removes it')
@@ -108,8 +113,12 @@ test('doctor says what sync does with a retired copy replaced with a link', () =
   const doctor = run(cwd, 'doctor')
   expect(doctor.stdout).not.toContain('Rerun')
 
-  expect(doctor.stdout).toContain(
-    `WARN .claude/skills/review-check/SKILL.md: The skill is no longer selected for the recorded copy at ${shownPath(copy)}. atlas sync drops the record and leaves what is at that path because its recorded route changed.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      `.claude/skills/review-check/SKILL.md`,
+      `The skill is no longer selected for the recorded copy at ${shownPath(copy)}. atlas sync drops the record and leaves what is at that path because its recorded route changed.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
+    ),
   )
 
   expect(success(cwd, 'sync')).toContain(
@@ -160,8 +169,12 @@ test('doctor leaves the decision to sync for a copy that holds the pack folder o
 
   const doctor = run(cwd, 'doctor').stdout
 
-  expect(doctor).toContain(
-    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. This copy may hold the source folder of another selected skill that the lock does not pin. atlas sync decides what to do with the copy once it loads that skill.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
+  expect(doctor).toMatch(
+    diagnosticRow(
+      'warn',
+      `.agents/skills/review-check/.atlas-skill.json`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. This copy may hold the source folder of another selected skill that the lock does not pin. atlas sync decides what to do with the copy once it loads that skill.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
+    ),
   )
 
   expect(doctor).not.toContain('atlas sync keeps it')
@@ -182,8 +195,12 @@ test('doctor says that sync removes an unchanged copy it retires', () => {
   selectProjectHosts(cwd, ['claude'])
   const copy = join(cwd, '.agents/skills/review-check')
 
-  expect(success(cwd, 'doctor')).toContain(
-    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, and atlas sync moves or removes it.`,
+  expect(success(cwd, 'doctor')).toMatch(
+    diagnosticRow(
+      'warn',
+      `.agents/skills/review-check/.atlas-skill.json`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, and atlas sync moves or removes it.`,
+    ),
   )
 
   expect(success(cwd, 'sync')).toContain(
@@ -247,8 +264,12 @@ test('doctor does not promise a retirement that an unmanaged folder blocks', () 
   const doctor = success(cwd, 'doctor')
   expect(doctor).not.toContain('and atlas sync moves or removes it')
 
-  expect(doctor).toContain(
-    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, but atlas sync stops before it moves or removes it. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas. Then run atlas sync.`,
+  expect(doctor).toMatch(
+    diagnosticRow(
+      'warn',
+      `.agents/skills/review-check/.atlas-skill.json`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, but atlas sync stops before it moves or removes it. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas. Then run atlas sync.`,
+    ),
   )
 
   expect(doctor).not.toContain('rm -r')
@@ -275,8 +296,12 @@ test('doctor gives no delete command for a recorded copy when the lock fails', (
 
   const doctor = run(cwd, 'doctor').stdout
 
-  expect(doctor).toContain(
-    `WARN .agents/skills/review-check/.atlas-skill.json: Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync handles it once the failure above is fixed.`,
+  expect(doctor).toMatch(
+    diagnosticRow(
+      'warn',
+      `.agents/skills/review-check/.atlas-skill.json`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync handles it once the failure above is fixed.`,
+    ),
   )
 
   expect(doctor).not.toContain('rm -r')

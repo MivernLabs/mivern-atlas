@@ -1,42 +1,24 @@
-import { mark, toned, type OutputLine } from '../../output/index.ts'
+import { type OutputLine, type OutputPart } from '../../output/index.ts'
+
 export type Diagnostic = {
   ok: boolean
   file: string
   message: OutputLine
   level: 'ok' | 'info' | 'warn' | 'fail'
+  action?: readonly OutputPart[]
 }
 
 export function diagnostic(
   level: Diagnostic['level'],
   file: string,
   message: OutputLine,
+  action?: readonly OutputPart[],
 ): Diagnostic {
-  return { ok: level !== 'fail', file, message, level }
-}
-
-const levelTone = {
-  ok: 'success',
-  info: 'info',
-  warn: 'warning',
-  fail: 'error',
-} as const
-
-export function diagnosticLine({
-  level,
-  file,
-  message,
-}: Diagnostic): OutputLine {
-  const parts =
-    typeof message === 'string'
-      ? [message]
-      : 'parts' in message
-        ? message.parts
-        : message
-
-  return toned(levelTone[level], [
-    `${level.toUpperCase()} `,
-    mark('path', file),
-    ': ',
-    ...parts,
-  ])
+  return {
+    ok: level !== 'fail',
+    file,
+    message,
+    level,
+    ...(action && { action }),
+  }
 }

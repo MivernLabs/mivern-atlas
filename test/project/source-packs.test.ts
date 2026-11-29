@@ -310,6 +310,6 @@ test('remove retires pack pins and cache only after the last root or scope selec
   expect(state(lock).scopes.web.packs).toEqual({})
   expect(readFileSync(scoped, 'utf8')).not.toContain('Example to remove')
   expect(existsSync(cache)).toBe(false)
-  expect(atlas('doctor')).not.toContain('FAIL')
+  expect(atlas('doctor')).not.toContain(terminalSymbols().fail)
   expect(run(cwd, 'remove', 'team/example').stderr).toContain('is not selected')
 })

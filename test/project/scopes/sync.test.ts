@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import { terminalSymbols } from '../../../src/terminal/index.ts'
 import { createProject, syncProject } from '../../../src/project/index.ts'
-import { scopesSupport } from '../../support/index.ts'
+import { diagnosticRow, scopesSupport } from '../../support/index.ts'
 
 const { removeFixtures, fixture, put, success, read, run } = scopesSupport
 
@@ -87,25 +87,37 @@ Apply the last control-plane rule.
 
   const diagnosis = success(cwd, 'doctor')
 
-  expect(diagnosis).toContain(
-    'OK control-plane/AGENTS.md: Generated guidance matches the rules and pins.',
+  expect(diagnosis).toMatch(
+    diagnosticRow(
+      'ok',
+      'control-plane/AGENTS.md',
+      'Generated guidance matches the rules and pins.',
+    ),
   )
 
-  expect(diagnosis).toContain(
-    'OK control-plane/CLAUDE.md: Imports control-plane/AGENTS.md.',
+  expect(diagnosis).toMatch(
+    diagnosticRow(
+      'ok',
+      'control-plane/CLAUDE.md',
+      'Imports control-plane/AGENTS.md.',
+    ),
   )
 
-  expect(diagnosis).toContain(
-    'OK apps/web/.claude/CLAUDE.md: Imports apps/web/AGENTS.md.',
+  expect(diagnosis).toMatch(
+    diagnosticRow(
+      'ok',
+      'apps/web/.claude/CLAUDE.md',
+      'Imports apps/web/AGENTS.md.',
+    ),
   )
 
-  expect(diagnosis).not.toContain('WARN')
+  expect(diagnosis).not.toContain('  ! ')
   expect(success(cwd, 'sync')).toContain('Guidance is up to date.')
 
   put(cwd, 'control-plane/CLAUDE.md', 'Use `@AGENTS.md` as a code example.\n')
 
-  expect(run(cwd, 'doctor').stdout).toContain(
-    'FAIL control-plane/CLAUDE.md: Add @AGENTS.md',
+  expect(run(cwd, 'doctor').stdout).toMatch(
+    diagnosticRow('fail', 'control-plane/CLAUDE.md', 'Add @AGENTS.md'),
   )
 
   success(cwd, 'sync')
@@ -186,7 +198,7 @@ test('resolves and updates scoped source packs independently', () => {
   const before = JSON.parse(read(cwd, 'atlas.lock.json'))
   expect(before.scopes.one.packs['team/review'].version).toBe('1.0.0')
   expect(before.scopes.two.packs['team/review'].version).toBe('2.0.0')
-  expect(success(cwd, 'doctor')).not.toContain('WARN')
+  expect(success(cwd, 'doctor')).not.toContain('  ! ')
 
   expect(success(cwd, 'update')).toBe(
     `${terminalSymbols().ok} Updated 1 pack pin and synced guidance.\n  one/team/review  1.0.0 ${terminalSymbols().next} 2.0.0  major  1 changed ${terminalSymbols().info} 0 bytes\n  two/team/review  2.0.0 ${' '.repeat(Bun.stringWidth(terminalSymbols().next) + 8)}current\n`,

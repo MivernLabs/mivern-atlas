@@ -6,7 +6,7 @@ Git mode does not see three kinds of folders. It skips ignored folders. It does 
 
 - `--scope project|user` checks the current project by default or the personal profile.
 - `--home <dir>` overrides the home. It requires `--scope user`.
-- `--json` writes the diagnostic array to stdout. The default output has one text line per diagnostic.
+- `--json` writes the diagnostic array to stdout. Text output aligns the check labels, shows suggested actions below their checks and ends with a count of failed and passed checks. A diagnostic may include an `action` string in JSON.
 
 Doctor already uses the verified cache for pinned GitHub guidance. `--offline` and `--dry-run` apply to `sync`.
 

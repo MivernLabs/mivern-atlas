@@ -1,7 +1,7 @@
 import { rmSync, mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
-import { scopesSupport } from '../../support/index.ts'
+import { diagnosticRow, scopesSupport } from '../../support/index.ts'
 
 const { removeFixtures, fixture, put, success, read, run } = scopesSupport
 
@@ -22,22 +22,38 @@ test('doctor warns about file and chain sizes and overlapping packs and fails fo
   success(cwd, 'sync')
   const report = success(cwd, 'doctor')
 
-  expect(report).toContain(
-    'WARN apps/AGENTS.md: Codex guidance chain (AGENTS.md + apps/AGENTS.md)',
+  expect(report).toMatch(
+    diagnosticRow(
+      'warn',
+      'apps/AGENTS.md',
+      'Codex guidance chain (AGENTS.md + apps/AGENTS.md)',
+    ),
   )
 
-  expect(report).toContain(
-    'WARN apps/ui/AGENTS.md: Codex guidance chain (AGENTS.md + apps/AGENTS.md + apps/ui/AGENTS.md)',
+  expect(report).toMatch(
+    diagnosticRow(
+      'warn',
+      'apps/ui/AGENTS.md',
+      'Codex guidance chain (AGENTS.md + apps/AGENTS.md + apps/ui/AGENTS.md)',
+    ),
   )
 
   expect(report).not.toContain('24,000-byte per-file limit')
 
-  expect(report).toContain(
-    'WARN apps: Pack react is selected at the root and in scope apps.',
+  expect(report).toMatch(
+    diagnosticRow(
+      'warn',
+      'apps',
+      'Pack react is selected at the root and in scope apps.',
+    ),
   )
 
-  expect(report).toContain(
-    'WARN apps/ui: Pack react is selected in nested scopes apps and apps/ui.',
+  expect(report).toMatch(
+    diagnosticRow(
+      'warn',
+      'apps/ui',
+      'Pack react is selected in nested scopes apps and apps/ui.',
+    ),
   )
 
   put(
@@ -49,23 +65,31 @@ test('doctor warns about file and chain sizes and overlapping packs and fails fo
   const larger = success(cwd, 'doctor')
 
   expect(larger).toMatch(
-    /WARN apps\/ui\/AGENTS\.md: \d+ bytes exceeds Antigravity's 24,000-byte per-file limit/,
+    / {2}! apps\/ui\/AGENTS\.md {2,}\d+ bytes exceeds Antigravity's 24,000-byte per-file limit/,
   )
 
   expect(larger).toMatch(
-    /WARN apps\/ui\/AGENTS\.md: \d+ bytes exceeds Codex's 32,768-byte default/,
+    / {2}! apps\/ui\/AGENTS\.md {2,}\d+ bytes exceeds Codex's 32,768-byte default/,
   )
 
   rmSync(join(cwd, 'apps/ui'), { recursive: true })
   const missing = run(cwd, 'doctor')
   expect(missing.code).toBe(1)
 
-  expect(missing.stdout).toContain(
-    'FAIL apps/ui: Scope directory "apps/ui" does not exist',
+  expect(missing.stdout).toMatch(
+    diagnosticRow(
+      'fail',
+      'apps/ui',
+      'Scope directory "apps/ui" does not exist',
+    ),
   )
 
-  expect(missing.stdout).toContain(
-    'OK apps/AGENTS.md: Generated guidance matches the rules and pins.',
+  expect(missing.stdout).toMatch(
+    diagnosticRow(
+      'ok',
+      'apps/AGENTS.md',
+      'Generated guidance matches the rules and pins.',
+    ),
   )
 
   success(cwd, 'scope', 'remove', 'apps/ui')
@@ -136,8 +160,12 @@ test('doctor fails on managed output left by a scope that atlas.json no longer s
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(1)
 
-  expect(doctor.stdout).toContain(
-    'FAIL web/AGENTS.md: Managed guidance remains for scope "web", which atlas.json no longer selects. Run atlas scope remove web to delete it.',
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'fail',
+      'web/AGENTS.md',
+      'Managed guidance remains for scope "web", which atlas.json no longer selects. Run atlas scope remove web to delete it.',
+    ),
   )
 
   expect(success(cwd, 'scope', 'remove', 'web')).toContain(

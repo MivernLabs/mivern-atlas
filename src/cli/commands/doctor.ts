@@ -1,29 +1,95 @@
-import { renderLine } from '../../output/index.ts'
-import { writeStdoutLine } from '../../terminal/index.ts'
+import {
+  mark,
+  renderLine,
+  renderStatusLine,
+  toned,
+} from '../../output/index.ts'
+import {
+  createStyle,
+  terminalSymbols,
+  writeStdoutLine,
+} from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import {
+  type Diagnostic,
   type ProjectContext,
   doctorProject,
-  diagnosticLine,
 } from '../../project/index.ts'
 
+const levelTone = {
+  ok: 'success',
+  info: 'info',
+  warn: 'warning',
+  fail: 'error',
+} as const
+
 export async function runDoctor(
-  { values }: Invocation,
+  { values, scope }: Invocation,
   project: ProjectContext,
 ): Promise<void> {
   const diagnostics = await doctorProject(project)
+  const failed = diagnostics.filter((item) => !item.ok).length
 
   if (values.json) {
-    const json = diagnostics.map((item) => ({
-      ...item,
-      message: renderLine(item.message),
-    }))
+    const json = diagnostics.map(({ action, ...item }) => {
+      const text = action === undefined ? undefined : renderLine(action)
+      const message = renderLine(item.message)
+
+      return {
+        ...item,
+        message: text === undefined ? message : `${message} ${text}`,
+        ...(text === undefined ? {} : { action: text }),
+      }
+    })
 
     writeStdoutLine(JSON.stringify(json, null, 2))
   } else {
-    for (const item of diagnostics)
-      writeStdoutLine(renderLine(diagnosticLine(item)))
+    printDiagnostics(diagnostics, scope, failed)
   }
 
-  process.exitCode = diagnostics.some((item) => !item.ok) ? 1 : 0
+  process.exitCode = failed ? 1 : 0
+}
+
+function printDiagnostics(
+  diagnostics: readonly Diagnostic[],
+  scope: Invocation['scope'],
+  failed: number,
+): void {
+  const style = createStyle(process.stdout)
+  const symbols = terminalSymbols()
+
+  const fileWidth = diagnostics.reduce(
+    (width, { file }) => Math.max(width, Bun.stringWidth(file)),
+    0,
+  )
+
+  const indent = ' '.repeat(2 + Bun.stringWidth(symbols.ok) + 1 + fileWidth + 2)
+
+  writeStdoutLine(
+    `${style.bold('Atlas doctor')} ${style.hint(symbols.info)} ${scope}\n`,
+  )
+
+  for (const { file, level, message, action } of diagnostics) {
+    const gap = ' '.repeat(fileWidth - Bun.stringWidth(file) + 2)
+
+    const label = renderStatusLine(
+      toned(levelTone[level], [mark('path', file)]),
+      style,
+    )
+
+    writeStdoutLine(`  ${label}${gap}${renderLine(message, style)}`)
+
+    if (action !== undefined) {
+      writeStdoutLine(
+        `${indent}${style.hint(symbols.next)} ${renderLine(action, style)}`,
+      )
+    }
+  }
+
+  const failures = `${failed} failed`
+  const passes = `${diagnostics.length - failed} passed`
+
+  writeStdoutLine(
+    `\n${failed ? style.error(failures) : failures} ${style.hint(symbols.info)} ${style.success(passes)}`,
+  )
 }

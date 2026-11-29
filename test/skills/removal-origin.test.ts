@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import {
+  diagnosticRow,
   folderDeleteCommand,
   homesSupport,
   linkDeleteCommand,
@@ -195,8 +196,12 @@ test('a host change after a clone keeps the committed copy and prints its delete
   const doctor = run(copy, 'doctor')
   expect(doctor.code).toBe(0)
 
-  expect(doctor.stdout).toContain(
-    `WARN .agents/skills/review-check/${marker}: Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder.`,
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      `.agents/skills/review-check/${marker}`,
+      `Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder.`,
+    ),
   )
 
   expect(doctor.stdout).toContain(command(folder))

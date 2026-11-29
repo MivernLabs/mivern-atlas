@@ -1,7 +1,12 @@
 import { join } from 'node:path'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
+import {
+  diagnosticRow,
+  homesSupport,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 const { fixture, localSkill, run, instructions } = skillsSupport
@@ -52,8 +57,12 @@ test('sync keeps the record of a copy whose marker was edited and reports the ed
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(0)
 
-  expect(doctor.stdout).toContain(
-    `WARN .agents/skills/review-check/${marker}: ${edited(folder)}`,
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      `.agents/skills/review-check/${marker}`,
+      `${edited(folder)}`,
+    ),
   )
 
   // An update refuses the copy with the same advice.

@@ -9,6 +9,7 @@ import {
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import {
+  diagnosticRow,
   homesSupport,
   skillsSupport,
   withoutAccess,
@@ -52,7 +53,13 @@ test('default project installs use the covering set and report deliberate duplic
         line.includes('duplicate copies of skill "review-check"'),
       ),
   ).toEqual([
-    'INFO .agents/skills/review-check/SKILL.md: Cursor, Copilot, Goose, Muse Code can read duplicate copies of skill "review-check" from .agents/skills/review-check/SKILL.md, .claude/skills/review-check/SKILL.md.',
+    expect.stringMatching(
+      diagnosticRow(
+        'info',
+        '.agents/skills/review-check/SKILL.md',
+        'Cursor, Copilot, Goose, Muse Code can read duplicate copies of skill "review-check" from .agents/skills/review-check/SKILL.md, .claude/skills/review-check/SKILL.md.',
+      ),
+    ),
   ])
 })
 

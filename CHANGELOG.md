@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Align doctor checks and show suggested actions and a failure summary. Include actions in doctor JSON when available.
+
 - Add status symbols and color to Atlas command output. Send warnings and their follow-up steps to stderr. Show pack version changes and guidance diffs in update.
 
 - Keep leftover `.atlas-write-lock-<id>` folders that Atlas cannot fully read. On every platform, an owner or claim file that Atlas cannot read no longer counts as abandoned after a minute, so Atlas leaves its folder and the command goes on. Doctor names such a folder with the command that deletes it. A claim file in the lock that Atlas cannot read keeps the lock held. A read error without an error code counts as a file that Atlas cannot read. On Windows, Atlas no longer stops with a raw EPERM, EACCES or EBUSY error, which Windows reports for an entry that another command is deleting or holds open. A leftover folder with a busy entry stays until the next command removes it. A busy entry of the `.write-lock` folder during a takeover, or a busy lock path during the rename check, reports a held lock, and a rerun takes it over. When the folder Atlas built for the lock stays busy and no lock exists, Atlas stops with a message that names that folder. Atlas never counts a busy entry as missing.
