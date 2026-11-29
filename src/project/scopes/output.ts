@@ -178,28 +178,39 @@ function diskSpelling(root: string, folder: string): string {
 // ("resolved", as on macOS) or keeps the one given ("kept", as on Windows).
 // Atlas looks up an entry of the folder under its name with the letters'
 // case swapped. A project root holds atlas.json, so an entry with a letter
-// exists even when the folder's own name has none, as in 2024.
-function diskCase(folder: string): 'sensitive' | 'resolved' | 'kept' {
-  let names: string[]
+// exists even when the folder's own name has none, as in 2024. A link, even
+// a dangling one, names the same thing in both spellings, so it is no probe.
+// Without a probe or a resolved path, Windows counts as "kept", so doctor
+// reads the folder entries there. Tests pass the platform.
+export function diskCase(
+  folder: string,
+  platform: NodeJS.Platform = process.platform,
+): 'sensitive' | 'resolved' | 'kept' {
+  const unknown = platform === 'win32' ? 'kept' : 'sensitive'
+  let entries: Dirent[]
 
   try {
-    names = readdirSync(folder)
+    entries = readdirSync(folder, { withFileTypes: true })
   } catch {
-    return 'sensitive'
+    return unknown
   }
 
-  const name = names.find((entry) => swapCase(entry) !== entry)
+  const probe = entries.find(
+    (entry) => !entry.isSymbolicLink() && swapCase(entry.name) !== entry.name,
+  )
 
-  if (name === undefined) return 'sensitive'
+  if (probe === undefined) return unknown
 
-  const entry = join(folder, name)
-  const swapped = join(folder, swapCase(name))
+  const entry = join(folder, probe.name)
+  const swapped = join(folder, swapCase(probe.name))
   const identity = fileIdentity(entry)
 
-  if (identity === undefined || fileIdentity(swapped) !== identity)
-    return 'sensitive'
+  if (identity === undefined) return unknown
+  if (fileIdentity(swapped) !== identity) return 'sensitive'
 
-  return tryPhysicalPath(swapped) === tryPhysicalPath(entry)
+  const resolved = tryPhysicalPath(entry)
+
+  return resolved !== undefined && tryPhysicalPath(swapped) === resolved
     ? 'resolved'
     : 'kept'
 }

@@ -310,3 +310,24 @@ test('removal keeps generated output that this checkout has no creation record f
   expect(read(cwd, 'web/AGENTS.md')).toBe(agents)
   expect(read(cwd, 'web/CLAUDE.md')).toBe(bridge)
 })
+
+// The hint quotes the folder for a POSIX shell, so pasting it runs no
+// command substitution from the folder's name.
+test('the missing scope hint quotes a folder name with shell syntax', () => {
+  const cwd = fixture()
+  put(cwd, 'atlas.json', '{"schema":1,"packs":{}}\n')
+  const folder = 'web$(touch pwned)`touch tick`'
+  const added = run(cwd, 'add', 'react', '--path', folder)
+
+  expect(added.stderr).toContain(
+    `Create it or run atlas scope remove 'web$(touch pwned)\`touch tick\`'.`,
+  )
+
+  if (process.platform === 'win32') return
+
+  const word = /atlas scope remove (.+)\.\n/.exec(added.stderr)![1]!
+  const echoed = Bun.spawnSync(['sh', '-c', `printf %s ${word}`], { cwd })
+  expect(echoed.stdout.toString()).toBe(folder)
+  expect(existsSync(join(cwd, 'pwned'))).toBe(false)
+  expect(existsSync(join(cwd, 'tick'))).toBe(false)
+})
