@@ -7,6 +7,8 @@ import { printHelp, usageError } from './usage.ts'
 const parseOptions = {
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean', short: 'v' },
+  'no-color': { type: 'boolean' },
+  color: { type: 'boolean' },
   json: { type: 'boolean' },
   offline: { type: 'boolean' },
   ref: { type: 'string' },
@@ -28,11 +30,16 @@ type ParsedArguments = ReturnType<
 
 export function readArguments(): ParsedArguments | undefined {
   try {
-    return parseArgs({
+    const parsed = parseArgs({
       args: Bun.argv.slice(2),
       options: parseOptions,
       allowPositionals: true,
     })
+
+    if (parsed.values['no-color']) process.env.NO_COLOR = '1'
+    if (parsed.values.color) process.env.FORCE_COLOR = '1'
+
+    return parsed
   } catch (error) {
     usageError(error instanceof Error ? error.message : String(error))
   }

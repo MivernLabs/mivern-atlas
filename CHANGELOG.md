@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add global `--no-color` and `--color` flags.
+
 - Align the command list in help and show options and examples for every command.
 
 - Align doctor checks and show suggested actions and a failure summary. Include actions in doctor JSON when available.

@@ -7,6 +7,8 @@ description: "Look up Atlas commands and their options."
 
 Run project commands from the project root. Use `atlas --help` to list commands, `atlas <command> --help` for command help and `atlas --version` to print the version. Each command shows its options and examples. The short forms for help and version are `-h` and `-v`. Use the identical `mivern-atlas` command if a different `atlas` is on your PATH.
 
+Use `--no-color` to turn off color or `--color` to force it, including in a pipe. A nonempty `NO_COLOR` takes precedence when both settings apply.
+
 - [atlas init](https://docs.mivern.ai/atlas/reference/cli/init). Set up project or personal guidance.
 - [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select a pack and sync guidance.
 - [atlas remove](https://docs.mivern.ai/atlas/reference/cli/remove). Remove a pack selection and sync guidance.

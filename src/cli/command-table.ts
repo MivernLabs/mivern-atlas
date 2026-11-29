@@ -11,6 +11,8 @@ const homeOption = [
 ] as const
 
 export const commonOptions: readonly HelpRow[] = [
+  ['--no-color', 'Turn off color (NO_COLOR=1 does the same)'],
+  ['--color', 'Force color (FORCE_COLOR=1 does the same)'],
   ['-h, --help', 'Show help for Atlas or a command'],
   ['-v, --version', 'Print the Atlas version'],
 ]

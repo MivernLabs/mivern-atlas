@@ -20,7 +20,9 @@ Some argument errors occur after parser validation and exit with 1:
 
 Examples of exit code 2 include unknown commands or flags, missing operands, unsupported values for `--scope` and `--host`, `--path` on personal pack selections, and `--name` with a local directory or GitHub URL in `skill add`. `--home` without `--scope user` also returns 2 except on `hosts`.
 
-Commands print status on stdout. Atlas writes warnings and argument and operational errors to stderr. Doctor prints its diagnostics on stdout even when it returns `1`.
+Commands print status on stdout. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its diagnostics on stdout even when it returns `1`.
+
+Atlas uses the same text layout and symbols on terminals and in pipes. Atlas decides whether to color each stream separately. By default it colors terminal output and leaves pipes plain. Use `--no-color` to set `NO_COLOR=1` or `--color` to set `FORCE_COLOR=1`. A nonempty `NO_COLOR` takes precedence over `FORCE_COLOR`, including when you pass both flags.
 
 `atlas doctor --json` writes an array. Each entry has `ok` (boolean), `file` (a path or check label), `message` (human-readable text) and `level`. Possible levels are `ok`, `info`, `warn` and `fail`. The `ok` field is false for failures and true for all other levels. When Atlas shows a suggested action on a separate line in text mode, the JSON entry also includes it as an `action` string.
 
