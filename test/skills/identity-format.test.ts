@@ -5,6 +5,7 @@ import { expect } from 'bun:test'
 import {
   folderDeleteCommand,
   homesSupport,
+  linuxHandlesInTmp,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
@@ -12,8 +13,9 @@ import {
 const { test } = homesSupport
 const { fixture, localSkill, run } = skillsSupport
 
-// The identity format of Atlas before it read Windows file IDs: the device,
-// the index that stat reports as ino and the birth time.
+// The identity format of Atlas before it read Windows file IDs and Linux
+// file handles: the device, the index that stat reports as ino and the birth
+// time.
 function oldIdentity(path: string) {
   const info = lstatSync(path)
 
@@ -22,12 +24,15 @@ function oldIdentity(path: string) {
     .digest('hex')
 }
 
-// A Windows install record from an earlier version holds an identity of the
-// old format, which matches no folder now. Atlas then cannot show that it
-// created the copy, so it keeps it and prints the command that deletes it.
-// POSIX identities keep their format, so there is no older one to read.
-test.skipIf(process.platform !== 'win32')(
-  'skill remove keeps a Windows copy whose record holds an identity of the old format',
+// An install record from an earlier version holds an identity of the old
+// format on Windows, and on a Linux ext filesystem that gives file handles.
+// It matches no folder now. Atlas then cannot show that it created the copy,
+// so it keeps it and prints the command that deletes it. macOS identities and
+// Linux identities on other filesystems keep the old format.
+const oldFormatDiffers = process.platform === 'win32' || linuxHandlesInTmp()
+
+test.skipIf(!oldFormatDiffers)(
+  'skill remove keeps a copy whose record holds an identity of the old format',
   () => {
     const cwd = fixture()
     localSkill(cwd)

@@ -25,6 +25,7 @@ export {
 } from './delete-commands.ts'
 export { expectKilled } from './killed.ts'
 export { childEnvironment } from './child-environment.ts'
+export { linuxHandlesInTmp } from './file-handle.ts'
 export {
   single,
   paste,
