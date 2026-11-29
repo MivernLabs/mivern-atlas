@@ -33,7 +33,53 @@ function bindKernel() {
   }).symbols
 }
 
-let kernel: ReturnType<typeof bindKernel> | undefined
+// The Windows calls windowsFileId makes. Tests replace them to inject
+// failures on any platform.
+export type FileIdCalls = {
+  // A handle to the entry itself, or undefined when the open failed.
+  open(namespaced: string): bigint | undefined
+  // Whether the handle's FILE_ID_INFO now fills info.
+  readId(handle: bigint, info: Buffer): boolean
+  close(handle: bigint): void
+  lastError(): number
+  exists(namespaced: string): boolean
+}
+
+let kernelCalls: FileIdCalls | undefined
+
+function bindCalls(): FileIdCalls {
+  const kernel = bindKernel()
+
+  return {
+    open(namespaced) {
+      const handle = kernel.CreateFileW(
+        Buffer.from(namespaced + '\0', 'utf16le'),
+        readAttributes,
+        shareAll,
+        null,
+        openExisting,
+        backupSemantics | openReparsePoint,
+        null,
+      )
+
+      return handle === invalidHandle ? undefined : handle
+    },
+    readId: (handle, info) =>
+      kernel.GetFileInformationByHandleEx(
+        handle,
+        fileIdInfo,
+        info,
+        fileIdInfoSize,
+      ) !== 0,
+    close: (handle) => void kernel.CloseHandle(handle),
+    lastError: () => kernel.GetLastError(),
+    exists: (namespaced) =>
+      lstatSync(namespaced, { throwIfNoEntry: false }) !== undefined,
+  }
+}
+
+// How many times Atlas opens an entry that lstat finds after an open failed.
+const maxOpens = 5
 
 function unreadable(path: string, why: string): Error {
   return new Error(
@@ -53,46 +99,46 @@ function placeholder(id: Buffer): boolean {
 // only for attributes and shares every access, so it never blocks another
 // program. JavaScript runs between the failed call and GetLastError, which
 // can change the error code, so lstat decides whether the entry is missing,
-// and the code only names the failure. Any other failure throws, because
-// Atlas must not take an entry it cannot identify for a missing one.
-export function windowsFileId(path: string): WindowsFileId | undefined {
-  kernel ??= bindKernel()
-
+// and the code only names the failure.
+//
+// Another command can remove the entry and create a new one at the path
+// between the failed open and lstat, as commands that contend for a write
+// lock do. So when lstat finds an entry after a failed open, Atlas opens it
+// again, up to maxOpens times. It throws when every open fails while an
+// entry is there, because Atlas must not take an entry it cannot identify
+// for a missing one. An identity always comes from an open handle.
+export function windowsFileId(
+  path: string,
+  calls: FileIdCalls = (kernelCalls ??= bindCalls()),
+): WindowsFileId | undefined {
   // lstat reads the same namespaced path, so a name that ends with a dot or
   // a space names the same entry in both calls.
   const namespaced = win32.toNamespacedPath(win32.resolve(path))
-  const wide = Buffer.from(namespaced + '\0', 'utf16le')
+  let code = 0
 
-  const handle = kernel.CreateFileW(
-    wide,
-    readAttributes,
-    shareAll,
-    null,
-    openExisting,
-    backupSemantics | openReparsePoint,
-    null,
-  )
+  for (let attempt = 0; attempt < maxOpens; attempt++) {
+    const handle = calls.open(namespaced)
 
-  if (handle === invalidHandle) {
-    const code = kernel.GetLastError()
+    if (handle !== undefined) return readFileId(path, handle, calls)
 
-    if (!lstatSync(namespaced, { throwIfNoEntry: false })) return undefined
+    code = calls.lastError()
 
-    throw unreadable(path, `Windows reported error ${code}`)
+    if (!calls.exists(namespaced)) return undefined
   }
 
+  throw unreadable(path, `Windows reported error ${code}`)
+}
+
+function readFileId(
+  path: string,
+  handle: bigint,
+  calls: FileIdCalls,
+): WindowsFileId {
   try {
     const info = Buffer.alloc(fileIdInfoSize)
 
-    if (
-      kernel.GetFileInformationByHandleEx(
-        handle,
-        fileIdInfo,
-        info,
-        fileIdInfoSize,
-      ) === 0
-    )
-      throw unreadable(path, `Windows reported error ${kernel.GetLastError()}`)
+    if (!calls.readId(handle, info))
+      throw unreadable(path, `Windows reported error ${calls.lastError()}`)
 
     const id = info.subarray(8)
 
@@ -104,6 +150,6 @@ export function windowsFileId(path: string): WindowsFileId | undefined {
 
     return { volume: info.readBigUInt64LE(0), id: id.toString('hex') }
   } finally {
-    kernel.CloseHandle(handle)
+    calls.close(handle)
   }
 }

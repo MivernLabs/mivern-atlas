@@ -42,10 +42,20 @@ export type ObsoleteCopy = SkillRoute & {
   advice?: string
 }
 
-export function copyPin(pin: SkillPin, receipt: InstallPath): CopyPin {
-  return receipt.sha256 === undefined
-    ? pin
-    : { source: pin.source, sha256: receipt.sha256, revision: receipt.revision }
+// The pin of the copy an install record names. A copy of an earlier version
+// whose folder moved names the source that version had.
+export function copyPin(
+  pin: SkillPin,
+  receipt: InstallPath,
+  moved?: ReadonlyMap<string, string>,
+): CopyPin {
+  if (receipt.sha256 === undefined) return pin
+
+  const source =
+    (receipt.revision !== undefined && moved?.get(receipt.revision)) ||
+    pin.source
+
+  return { source, sha256: receipt.sha256, revision: receipt.revision }
 }
 
 function obsoleteRouteAvailable(

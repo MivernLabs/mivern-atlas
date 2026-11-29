@@ -1,7 +1,6 @@
 import { join, dirname } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
 import {
-  type PathValue,
   displayPath,
   stat,
   staleLock,
@@ -26,18 +25,12 @@ import {
   requestedBases,
   decodeRoute,
   hostUsesRoute,
-  checkSkillRoute,
   selectionRoot,
-  type SkillRoute,
 } from './routes.ts'
 import { personalManifest } from './sources.ts'
+import { movedPackSources } from './moved-sources.ts'
 import { syncHosts } from './sync-hosts.ts'
-import {
-  hasLocalEdits,
-  localEditsMessage,
-  editedMarker,
-  editedMarkerMessage,
-} from './ownership.ts'
+import { editedMarker, editedMarkerMessage } from './ownership.ts'
 import {
   copyPin,
   leftoverStaging,
@@ -47,6 +40,7 @@ import {
 import { marker } from './resources.ts'
 import { duplicateSkillDiagnostics } from './duplicates.ts'
 import { scanSkillJournals } from './journal-diagnostics.ts'
+import { routeDiagnostics } from './route-diagnostics.ts'
 
 export function skillDiagnostics(
   directory: string,
@@ -136,6 +130,15 @@ export function skillDiagnostics(
     })
   }
 
+  const retirement = retirementCheck({
+    root,
+    scope,
+    state,
+    legacyPins: raw.pins,
+    active: scope === 'user' ? selected : undefined,
+    profile: profile !== undefined,
+  })
+
   for (const [name, selection] of Object.entries(state.selections)) {
     let pin
 
@@ -172,6 +175,14 @@ export function skillDiagnostics(
     }
 
     const installDirs = coverSkillDirs(hosts, scope)
+
+    const moved = movedPackSources({
+      root: scope === 'user' ? selectionRoot(root, selection) : directory,
+      selection,
+      skill: pin,
+      records: installRecords(state, name),
+      home: scope === 'user' ? root : undefined,
+    })
 
     for (const path of pin.paths ?? []) {
       if (
@@ -213,7 +224,7 @@ export function skillDiagnostics(
         record !== undefined &&
         editedMarker(
           route.destination,
-          copyPin(pin, record),
+          copyPin(pin, record, moved),
           record.identity,
           scope === 'user' ? root : undefined,
           {
@@ -224,9 +235,14 @@ export function skillDiagnostics(
         )
 
       diagnostics.push(
-        ...checkCopy(root, scope, name, route, {
+        ...routeDiagnostics({
+          root,
+          scope,
+          name,
+          route,
           label: label(file),
           installed,
+          retirement,
         }),
         ...(edited
           ? [
@@ -242,15 +258,6 @@ export function skillDiagnostics(
     }
   }
 
-  const retirement = retirementCheck({
-    root,
-    scope,
-    state,
-    legacyPins: raw.pins,
-    active: scope === 'user' ? selected : undefined,
-    profile: profile !== undefined,
-  })
-
   diagnostics.push(
     ...leftoverCopies(root, scope, bases, state, pending, label, retirement),
   )
@@ -259,33 +266,4 @@ export function skillDiagnostics(
     ...diagnostics,
     ...duplicateSkillDiagnostics(root, scope, selected, raw, home),
   ]
-}
-
-// Sync installs this route, so a missing or edited copy stops it.
-function checkCopy(
-  root: PathValue,
-  scope: SkillScope,
-  name: string,
-  route: SkillRoute,
-  options: { label: string; installed: boolean },
-): Diagnostic[] {
-  const fail = (message: string): Diagnostic[] => [
-    { ok: false, level: 'fail', file: options.label, message },
-  ]
-
-  try {
-    checkSkillRoute(root, scope, route)
-
-    if (!stat(join(route.destination, 'SKILL.md'))?.isFile())
-      return fail(
-        `Skill "${name}" is missing from its recorded install path. Run atlas sync.`,
-      )
-
-    if (options.installed && hasLocalEdits(route.destination, scope === 'user'))
-      return fail(localEditsMessage(route.destination))
-
-    return []
-  } catch (error) {
-    return fail(errorMessage(error))
-  }
 }

@@ -21,7 +21,11 @@ import {
   stagingPrefix,
   legacyStagingPrefix,
 } from '../transactions.ts'
-import { deleteAdvice, unprovenCopy } from '../kept-copy.ts'
+import {
+  deleteAdvice,
+  unprovenCopy,
+  unpinnedSourceReason,
+} from '../kept-copy.ts'
 import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
 import { emptyFolder } from '../removal/index.ts'
@@ -170,9 +174,11 @@ export function leftoverCopies(
             ? `${recorded}, but atlas sync stops before it moves or removes it. ${retired.blocked} Then run atlas sync.`
             : retired?.copy.removable
               ? `${recorded}, and atlas sync moves or removes it.`
-              : retired
-                ? `${recorded}, but atlas sync keeps it because ${keptReason(retired.copy, copy, scope)}.${retired.copy.advice ?? ''}`
-                : `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.${deleteAdvice(root, scope, copy)}`
+              : retired?.copy.skip === unpinnedSourceReason
+                ? `${recorded}. This copy may hold the source folder of another selected skill that the lock does not pin. atlas sync decides what to do with the copy once it loads that skill.${retired.copy.advice ?? ''}`
+                : retired
+                  ? `${recorded}, but atlas sync keeps it because ${keptReason(retired.copy, copy, scope)}.${retired.copy.advice ?? ''}`
+                  : `Skill copy "${entry.name}" holds an Atlas ownership file, but the skill is not selected for this folder. Atlas did not delete it because it cannot show that it created it on this machine.${deleteAdvice(root, scope, copy)}`
 
       diagnostics.push({
         ok: true,

@@ -1,11 +1,13 @@
-import { dirname, parse } from 'node:path'
+import { dirname, join, parse } from 'node:path'
+import { lstatSync } from 'node:fs'
 import {
   type PathValue,
   inside,
   lineBreakReason,
+  portablePath,
   tryPhysicalPath,
 } from '../files/index.ts'
-import { deleteCommand } from '../git/index.ts'
+import { deleteCommand, moveCommand } from '../git/index.ts'
 import { type SkillScope, type SkillSelection } from './state/index.ts'
 import { sourceFolder, locateSource, isLocalRequest } from './sources.ts'
 import { localPackFolder } from './load.ts'
@@ -25,17 +27,16 @@ export function deleteAdvice(
   root: PathValue,
   scope: SkillScope,
   path: string,
+  subject: { name: string; Name: string } = { name: 'it', Name: 'It' },
 ): string {
   const found = deleteCommand(path, {
     root: scope === 'project' ? root.resolved : dirname(path),
   })
 
-  const lines = (...text: string[]) => text.map((line) => `\n${line}`).join('')
-
   switch (found.kind) {
     case 'folder':
       return lines(
-        'To delete it, run:',
+        `To delete ${subject.name}, run:`,
         `  ${found.command}`,
         ...(found.note ? [found.note] : []),
       )
@@ -51,14 +52,60 @@ export function deleteAdvice(
       )
     case 'unsearched':
       return lines(
-        'It holds too many entries for Atlas to check for links, and Windows PowerShell 5.1 can delete the files a link points to. So Atlas gives no command that deletes it.',
+        `${subject.Name} holds too many entries for Atlas to check for links, and Windows PowerShell 5.1 can delete the files a link points to. So Atlas gives no command that deletes it.`,
         'Delete the links in it first, then delete the folder.',
       )
     // Command substitution drops a trailing newline, so a command for such a
     // path would name another folder.
     case 'unprintable':
-      return lines(`${lineBreakReason} Delete it with your file manager.`)
+      return lines(
+        `${lineBreakReason} Delete ${subject.name} with your file manager.`,
+      )
   }
+}
+
+const lines = (...text: string[]) => text.map((line) => `\n${line}`).join('')
+
+// The advice for a staging folder that Atlas leaves because it cannot show
+// that it created it. Its previous folder holds the skill copy that was at
+// destination before an interrupted install or removal, so the advice says
+// how to move that copy back before it says how to delete the staging
+// folder.
+export function keptStagingAdvice(
+  root: PathValue,
+  scope: SkillScope,
+  staging: string,
+  destination: string,
+): string {
+  const previous = join(staging, 'previous')
+  const kept = lstatSync(previous, { throwIfNoEntry: false })
+
+  if (!kept?.isDirectory()) return deleteAdvice(root, scope, staging)
+
+  // The same sync can install the skill at destination after it prints
+  // this, so the advice always says to move a folder there aside first.
+  const command = moveCommand(previous, destination)
+  const copy = portablePath(destination)
+
+  const restore = command
+    ? [
+        `Move any folder at ${copy} aside first. To restore the copy, run:`,
+        `  ${command}`,
+      ]
+    : [
+        `${lineBreakReason} Move any folder at ${copy} aside first. Then move the copy back to ${copy} with your file manager.`,
+      ]
+
+  return (
+    lines(
+      `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted command.`,
+      ...restore,
+    ) +
+    deleteAdvice(root, scope, staging, {
+      name: 'the staging folder',
+      Name: 'The staging folder',
+    })
+  )
 }
 
 // Why Atlas keeps a copy that its install records do not show it created,
@@ -94,6 +141,12 @@ export class SourceFolders extends Set<string> {
   }
 }
 
+// Why Atlas keeps a copy that overlaps the folder a selected skill without
+// a pin may read from. Sync learns that skill's source folder only once it
+// loads the skill.
+export const unpinnedSourceReason =
+  'it may hold the source folder of another selected skill that the lock does not pin'
+
 // Why Atlas keeps a copy at place because it is or holds a source folder, or
 // undefined when it holds none. Removal, retirement and recovery share this
 // rule. own is the skill's own source folder, which Atlas keeps without a
@@ -123,11 +176,7 @@ export function heldSource(
     holds(region) || inside(physical(region), physical(place))
 
   if ([...regions.values()].some(overlaps))
-    return {
-      reason:
-        'it may hold the source folder of another selected skill that the lock does not pin',
-      advise: true,
-    }
+    return { reason: unpinnedSourceReason, advise: true }
 }
 
 // The local source folders of the skills a scope selects, other than

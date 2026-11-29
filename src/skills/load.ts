@@ -33,7 +33,7 @@ export type Options = {
   home?: string
 }
 
-function selectResource<T extends { path: string }>(
+export function selectResource<T extends { path: string }>(
   resources: readonly T[],
   name?: string,
 ): T {

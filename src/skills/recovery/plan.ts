@@ -19,7 +19,7 @@ import {
 } from '../routes.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type Readers } from '../readers.ts'
-import { deleteAdvice } from '../kept-copy.ts'
+import { keptStagingAdvice } from '../kept-copy.ts'
 import { removalStep, emptyFolder } from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
 import { type Recovery } from './recovery.ts'
@@ -107,7 +107,7 @@ export function planRecovery(
       (transaction.identity === undefined || found.copied) &&
       stat(staging) &&
       !emptyFolder(staging)
-        ? deleteAdvice(root, scope, staging)
+        ? keptStagingAdvice(root, scope, staging, route.destination)
         : undefined
 
     const inspected = { ...found, advice }

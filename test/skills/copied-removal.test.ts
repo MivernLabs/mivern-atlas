@@ -3,16 +3,29 @@ import { cpSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { expect } from 'bun:test'
 import {
   folderDeleteCommand,
+  folderMoveCommand,
   homesSupport,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
+import {
+  paste as pastePosix,
+  pastePowerShell,
+  powerShellTimeout,
+} from '../git/delete-command/support.ts'
 
 // A project or profile copied while a removal journal waits for recovery
 // carries the journal and its staging folder. The copied folder is not the
 // one this machine created, so recovery drops the journal and leaves the
 // copied folder unless it is empty. The next command then runs normally.
 const { test, directory } = homesSupport
+
+// Runs a printed command as a user pastes it into the platform's shell.
+const paste = (command: string, cwd: string) =>
+  process.platform === 'win32'
+    ? pastePowerShell(command, cwd)
+    : pastePosix(command, cwd)
+
 const { fixture, homeFixture, localSkill, run, interrupt } = skillsSupport
 
 function success(cwd: string, ...args: string[]) {
@@ -96,11 +109,25 @@ test.each([
     )
 
     if (moved) {
+      // The staging folder holds the copy the removal moved aside, and the
+      // advice says how to move it back before it says how to delete the
+      // staging folder.
+      const copy = join(copied, '.agents/skills/review-check')
+      const previous = join(staging, 'previous')
+      const restore = folderMoveCommand(previous, copy)
+      const remove = folderDeleteCommand(staging)
+
       expect(sync).toContain(
-        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
+        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted command.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`,
       )
 
       expect(existsSync(staging)).toBe(true)
+      // The interrupted removal may have deleted some files of the copy.
+      paste(restore, copiedCwd)
+      expect(existsSync(previous)).toBe(false)
+      expect(existsSync(copy)).toBe(true)
+      paste(remove, copiedCwd)
+      expect(existsSync(staging)).toBe(false)
     } else {
       expect(sync).toContain('Removed its empty staging folder.')
       expect(existsSync(staging)).toBe(false)
@@ -118,6 +145,7 @@ test.each([
       'Finished interrupted removal',
     )
   },
+  powerShellTimeout,
 )
 
 // An install journal that a copied project or profile carries names a

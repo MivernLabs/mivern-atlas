@@ -152,10 +152,11 @@ test('deleteCommand gives no command on Windows for a folder with an unreadable 
 })
 
 // git rm -r deletes a tracked link's entry and not its target, so a folder
-// that Git tracks whole keeps git rm on Windows. Atlas still searches the
-// folder for links first, so a search that stops early gives no command.
+// that Git tracks whole keeps git rm on Windows. Atlas does not search such
+// a folder for links, so a folder with more entries than the search reads
+// still gets git rm.
 test.skipIf(!git)(
-  'deleteCommand searches a tracked folder for links before git rm on Windows',
+  'deleteCommand gives git rm for a tracked folder on Windows without a link search',
   () => {
     const { root, search, run, commit } = repository()
     const path = folder(root, 'skills/review-check')
@@ -173,9 +174,7 @@ test.skipIf(!git)(
       command: `git rm -r ${powerShellWord(path)}`,
     })
 
-    expect(deleteCommand(path, { ...options, limit: 1 })).toEqual({
-      kind: 'unsearched',
-    })
+    expect(deleteCommand(path, { ...options, limit: 1 })).toEqual(result)
 
     if (process.platform !== 'win32') return
 

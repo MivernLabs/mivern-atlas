@@ -1,11 +1,5 @@
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { type Stats, lstatSync, readdirSync } from 'node:fs'
-
-// Whether a .git entry lies below path. The search stops after a bounded
-// number of entries, which skill copies stay far below.
-export function holdsRepository(path: string): boolean {
-  return findBelow(path, (entry) => basename(entry) === '.git') !== undefined
-}
 
 // The links below path, or "unknown" when the search stopped before it read
 // every entry. The search does not enter a link, so deleting these links

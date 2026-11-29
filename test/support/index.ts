@@ -17,6 +17,7 @@ export { withoutAccess, deniedError } from './access.ts'
 export { shownPath } from './shown-path.ts'
 export {
   folderDeleteCommand,
+  folderMoveCommand,
   linkDeleteCommand,
   powerShellQuoted,
   powerShellWord,

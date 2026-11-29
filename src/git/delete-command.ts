@@ -7,7 +7,7 @@ import {
   tryPhysicalPath,
 } from '../files/index.ts'
 import { type GitSearch, runGit } from './command.ts'
-import { holdsRepository, linksBelow } from './delete-tree-scan.ts'
+import { linksBelow } from './delete-tree-scan.ts'
 
 // How to delete a folder that Atlas keeps. A folder command deletes the
 // whole folder, and note says what Git shows afterwards when the command is
@@ -110,12 +110,6 @@ function chooseCommand(
   const here = tryPhysicalPath(cwd) ?? cwd
   const within = inside(physical, here)
 
-  // Windows PowerShell 5.1 can follow a link that Remove-Item meets, so
-  // Atlas searches the folder for links before it chooses any command.
-  const links = windows ? linksBelow(physical, options.limit) : []
-
-  if (links === 'unknown') return { kind: 'unsearched' }
-
   const leave = (folder: string) =>
     windows
       ? `Set-Location -LiteralPath ${powerShellString(portablePath(folder))}; `
@@ -125,6 +119,12 @@ function chooseCommand(
   const untracked = tracked === undefined ? undefined : tracked.untracked
 
   if (tracked === undefined || untracked !== undefined) {
+    // Windows PowerShell 5.1 can follow a link that Remove-Item meets, so
+    // Atlas searches the folder for links before it chooses Remove-Item.
+    const links = windows ? linksBelow(physical, options.limit) : []
+
+    if (links === 'unknown') return { kind: 'unsearched' }
+
     if (links.length > 0)
       return {
         kind: 'links',
@@ -144,7 +144,8 @@ function chooseCommand(
   const literal = /[*?[\\]/.test(shown) ? '--literal-pathspecs ' : ''
 
   // git rm -r deletes a tracked link's entry and not the folder it leads to,
-  // so a folder that Git tracks whole takes git rm with links too.
+  // so a folder that Git tracks whole takes git rm without a link search,
+  // however many entries it holds.
   if (within)
     return {
       kind: 'folder',
@@ -243,12 +244,30 @@ function trackedWorkTree(
       .toString('utf8')
       .split('\0')
       .some((line) => line.startsWith('160000 ')) ||
-    holdsRepository(path)
+    trackedRepository(cwd, listed)
 
   return submodule ||
     others.some((found) => found === undefined || found.length > 0)
     ? { work, untracked: 'shown' }
     : { work }
+}
+
+// Whether a folder that holds a tracked file also holds a .git entry, as a
+// nested repository does. Git lists such an entry in no ls-files output.
+// Git lists every other folder below the path, one that holds a nested
+// repository included, as untracked, so these folders are the only ones the
+// other checks miss. listed holds the tracked paths relative to cwd.
+function trackedRepository(cwd: string, listed: Buffer): boolean {
+  const folders = new Set<string>()
+
+  for (const file of listed.toString('utf8').split('\0')) {
+    for (let folder = dirname(file); folder !== '.'; folder = dirname(folder))
+      folders.add(folder)
+  }
+
+  return [...folders].some((folder) =>
+    lstatSync(join(cwd, folder, '.git'), { throwIfNoEntry: false }),
+  )
 }
 
 // Whether a folder between here and the work tree, here included, holds its
@@ -265,7 +284,7 @@ function nestedRepository(work: string, here: string): boolean {
 
 // PowerShell reads ', ‘, ’, ‚ and ‛ as single quotes, so each one doubles
 // inside a single-quoted string, which expands nothing else.
-function powerShellString(value: string): string {
+export function powerShellString(value: string): string {
   return `'${value.replace(/['‘’‚‛]/g, '$&$&')}'`
 }
 

@@ -35,7 +35,6 @@ const {
   rmdirSync,
   writeFileSync,
   linkSync,
-  lstatSync,
 } = fs
 
 const claimPath = (path: string) =>
@@ -50,15 +49,14 @@ if (mode === 'no-renames')
     bindNativeRenames: () => undefined,
   }))
 
-// A rival command's claim, which no-renames publishes at the moment its own
-// check finds the claim path free.
+// A rival command's claim, which no-renames publishes when its own link to
+// the claim path fails for want of hard links. The worker leaves a copy in
+// signals, so the test can compare the claim byte for byte.
 const rival = JSON.stringify({
   pid: process.ppid,
   host: 'rival',
   started: new Date().toISOString(),
 })
-
-let rivalWritten = false
 
 let paused = false
 let owners = 0
@@ -139,18 +137,13 @@ mock.module('node:fs', () => ({
 
     return (readdirSync as (...args: unknown[]) => unknown)(path, ...rest)
   },
-  lstatSync(path: string, ...rest: unknown[]) {
-    const result = (lstatSync as (...args: unknown[]) => unknown)(path, ...rest)
-
-    if (mode === 'no-renames' && claimPath(path) && !result && !rivalWritten) {
-      rivalWritten = true
-      writeFileSync(path, rival, { flag: 'wx' })
-    }
-
-    return result
-  },
   // A claim reaches its path through a link.
   linkSync(from: string, to: string) {
+    if (mode === 'no-renames' && claimPath(to)) {
+      writeFileSync(to, rival, { flag: 'wx' })
+      writeFileSync(join(signals, 'rival.json'), rival)
+    }
+
     if (linkless)
       throw Object.assign(new Error('ENOTSUP: hard links'), {
         code: 'ENOTSUP',

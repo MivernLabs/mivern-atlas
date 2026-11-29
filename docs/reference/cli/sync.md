@@ -9,7 +9,7 @@ description: "Restore root and scoped guidance and skills from pinned content."
 Usage: atlas sync [--scope <project|user>] [--home <dir>] [--offline] [--dry-run]
 ```
 
-Reconcile generated guidance, locks and installed skills against saved selections. Project sync includes the root and all configured subdirectories. Personal sync uses the profile's `hosts` or detects hosts when the field is absent. Sync preserves pack versions.
+Reconcile generated guidance, locks and installed skills against saved selections. Project sync includes the root and all configured subdirectories. Personal sync uses the profile's `hosts` or detects hosts when the field is absent. Sync preserves pack versions. When a skill fails its checks or cannot load, sync still writes the guidance and leaves every skill as it was. Sync then prints the skill error and exits with 1. If a guidance file leads into a recorded skill copy, sync still stops before writing anything.
 
 - `--scope project|user` selects the current project by default or the personal profile.
 - `--home <dir>` overrides the home. It requires `--scope user`.

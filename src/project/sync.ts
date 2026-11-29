@@ -1,5 +1,11 @@
 import { prepareSkillSync } from '../skills/index.ts'
-import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
+import { PartialFailure } from '../errors/index.ts'
+import {
+  DestinationPlan,
+  UnsafeDestination,
+  stat,
+  planStateIgnore,
+} from '../files/index.ts'
 import { type LockedPack } from '../lock/index.ts'
 import { type ProjectContext } from './context.ts'
 import { validateState, hasDirectory, withWriteLock } from './write-lock.ts'
@@ -49,6 +55,32 @@ export async function reconcileProject(
     context.homeOverride,
     offline,
   )
+
+  // A skill that cannot sync must not hold back guidance, which no skill
+  // reads. Sync then writes no skill. It reserves every recorded skill copy,
+  // so a guidance file that leads into one still stops the sync. A conflict
+  // between planned destinations stops the whole sync, as before.
+  let skillFailure: { error: unknown } | undefined
+
+  const skillStep = <T>(step: () => T): T | undefined => {
+    try {
+      return step()
+    } catch (error) {
+      if (error instanceof UnsafeDestination) throw error
+
+      skillFailure = { error }
+
+      return undefined
+    }
+  }
+
+  const finish = (lines: (string | undefined)[]) => {
+    const output = lines.filter(Boolean).join('\n')
+
+    if (skillFailure) throw new PartialFailure(output, skillFailure.error)
+
+    return output
+  }
 
   const operation = async () => {
     const destinations = new DestinationPlan(context.root)
@@ -118,16 +150,22 @@ export async function reconcileProject(
       guidance = [status, ...plan.messages].join('\n')
     }
 
-    const preparedSkills = skills.validate(destinations)
+    const preparedSkills = skillStep(() => skills.validate(destinations))
+
+    if (!preparedSkills) skills.reserve(destinations)
 
     if (dryRun)
-      return [guidance, skills.preview(preparedSkills)]
-        .filter(Boolean)
-        .join('\n')
+      return finish([
+        guidance,
+        preparedSkills && skills.preview(preparedSkills),
+      ])
 
     applyGuidance?.()
 
-    return [guidance, skills.apply(preparedSkills)].filter(Boolean).join('\n')
+    return finish([
+      guidance,
+      preparedSkills && skillStep(() => skills.apply(preparedSkills)),
+    ])
   }
 
   return dryRun

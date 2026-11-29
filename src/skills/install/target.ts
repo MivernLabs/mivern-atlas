@@ -28,6 +28,9 @@ export function planTarget(options: {
   settled?: { source: string; revision?: string; sha256: string }
   legacySource?: string
   catalogRoot?: string
+  // The sources an earlier version of the same pack skill had, by revision,
+  // when its folder moved between versions.
+  moved?: ReadonlyMap<string, string>
 }): InstallItem['action'] {
   const { target, sha256, home, restored } = options
 
@@ -86,13 +89,14 @@ export function planTarget(options: {
 
 type InstalledPin = { source?: string; revision?: string; sha256?: string }
 
-// The copy's marker must name the skill's source, or the source an older
-// Atlas recorded for it.
+// The copy's marker must name the skill's source, the source an older Atlas
+// recorded for it, or the source of the same pack skill at the version the
+// marker names, as a move between versions leaves it.
 function checkInstalledSource(
   installed: InstalledPin | null,
   options: Parameters<typeof planTarget>[0],
 ): asserts installed is InstalledPin {
-  const { target, skill, home, legacySource, catalogRoot } = options
+  const { target, skill, home, legacySource, catalogRoot, moved } = options
 
   const installedSource =
     installed &&
@@ -106,11 +110,17 @@ function checkInstalledSource(
     installed?.source &&
     personalSkillSource(home, installed.source, catalogRoot)
 
+  const movedSource =
+    installed?.revision === undefined
+      ? undefined
+      : moved?.get(installed.revision)
+
   if (
     !installed ||
     (installedSource !== skill.source &&
       legacyCatalog !== skill.source &&
-      (legacySource === undefined || installedSource !== legacySource))
+      (legacySource === undefined || installedSource !== legacySource) &&
+      (movedSource === undefined || installedSource !== movedSource))
   )
     throw new Error(
       `"${portablePath(target)}" belongs to a different skill source.`,

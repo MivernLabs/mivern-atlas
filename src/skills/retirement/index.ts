@@ -1,4 +1,4 @@
-export { retirementCheck } from './check.ts'
+export { type RetirementCheck, retirementCheck } from './check.ts'
 export { leftoverStaging, leftoverCopies } from './leftovers.ts'
 export { planRetirements } from './plan.ts'
 export {
@@ -9,3 +9,4 @@ export {
   publicationCandidate,
   planRetirement,
 } from './retire.ts'
+export { changedRouteMessage } from './changed-route.ts'

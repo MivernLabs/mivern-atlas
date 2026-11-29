@@ -5,6 +5,7 @@ import {
   existsSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -194,6 +195,37 @@ test.each([
     expect(run(cwd, 'doctor').stdout).not.toContain('skill-removals')
   },
 )
+
+// An editor that saves a file by replacing it gives the file a new identity
+// and keeps its content. Recovery checks a copy that Atlas has not moved yet
+// as a fresh retirement does, by its folder and its content, so it finishes
+// the removal instead of keeping the copy as changed.
+test('sync finishes an interrupted retirement after an editor saved a file unchanged', () => {
+  const cwd = fixture()
+  const folder = retiring(cwd)
+  journalRetirement(cwd)
+  const file = join(folder, 'a.md')
+  const identity = fileIdentity(file)
+  const saved = join(cwd, 'a.md.saving')
+  writeFileSync(saved, readFileSync(file))
+  renameSync(saved, file)
+  expect(fileIdentity(file)).not.toBe(identity)
+
+  const preview = success(cwd, 'sync', '--dry-run')
+  expect(preview).not.toContain('Would keep skill copy')
+
+  const sync = success(cwd, 'sync')
+
+  expect(sync).toContain(
+    `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
+  )
+
+  expect(sync).not.toContain('Kept skill copy')
+  expect(existsSync(folder)).toBe(false)
+  expect(removals(cwd)).toEqual([])
+  expect(staging(cwd)).toEqual([])
+  expect(run(cwd, 'doctor').code).toBe(0)
+})
 
 // OpenCode reads .claude/skills, but sync installs its copy in .agents/skills
 // once Claude goes. Recovery follows the same rule as the retirement.

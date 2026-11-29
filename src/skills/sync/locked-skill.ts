@@ -1,0 +1,88 @@
+import { type PathValue } from '../../files/index.ts'
+import { loadSkill } from '../load.ts'
+import {
+  type SkillState,
+  type SkillScope,
+  type SkillPin,
+  type SkillSelection,
+  type Skill,
+} from '../state/index.ts'
+import { selectionRoot } from '../routes.ts'
+import { sameSkillSource, locateSource } from '../sources.ts'
+import { digest, skillName } from '../resources.ts'
+
+// Loads the skill a lock entry pins, from the verified cache or its source,
+// and checks that it is the locked skill.
+export async function loadLockedSkill(options: {
+  root: string
+  scope: PathValue
+  scopeType: SkillScope
+  ledger: SkillState
+  name: string
+  selection: SkillSelection
+  pin: SkillPin
+  offline: boolean
+}): Promise<{
+  skill: Skill
+  sha256: string
+  text: string
+  sourceRoot: string
+}> {
+  const { root, scope, scopeType, ledger, name, selection, pin, offline } =
+    options
+
+  const user = scopeType === 'user'
+  const cached = ledger.cached(pin)
+
+  if (!cached && offline && pin.source.startsWith('github:')) {
+    throw new Error(
+      `No verified cached copy of skill "${name}". Run atlas sync online first.`,
+    )
+  }
+
+  const sourceRoot = user ? selectionRoot(scope, selection) : root
+
+  const loaded =
+    cached ??
+    (await loadSkill(
+      sourceRoot,
+      selection.request,
+      {
+        scope: scopeType,
+        hosts: selection.hosts,
+        name: selection.name,
+        ref: selection.ref,
+        path: selection.path,
+      },
+      user ? scope : undefined,
+    ))
+
+  // A source recorded under another spelling of the same place is the same source. Keep the recorded spelling.
+  const skill =
+    loaded.source !== pin.source &&
+    sameSkillSource(pin.source, loaded.source, (route) =>
+      locateSource(root, scope, user, route),
+    )
+      ? { ...loaded, source: pin.source }
+      : loaded
+
+  const sha256 = digest(skill.files)
+
+  if (
+    skillName(skill.files) !== name ||
+    skill.source !== pin.source ||
+    skill.revision !== pin.revision ||
+    sha256 !== pin.sha256
+  ) {
+    throw new Error(
+      `Skill "${name}" differs from its lock. Restore the pinned source or rerun atlas skill add to select a new version.`,
+    )
+  }
+
+  const { pin: fetched, text } = ledger.encode(skill, sha256, selection)
+
+  if (fetched.cache !== pin.cache)
+    throw new Error(`Skill "${name}" resources differ from the locked bundle.`)
+
+  return { skill, sha256, text, sourceRoot }
+}

@@ -104,6 +104,7 @@ export function applyInstall(options: {
         home: user ? root : undefined,
         legacySource: plan.legacySource,
         catalogRoot: plan.catalogRoot,
+        moved: plan.moved,
       })
 
       if (

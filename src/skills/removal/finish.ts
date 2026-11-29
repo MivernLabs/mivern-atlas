@@ -4,11 +4,17 @@ import {
   type PathValue,
   stat,
   renameDirectoryNoReplace,
+  replaceFile,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
 import { checkJournal, removeJournal } from '../transactions.ts'
-import { remainingTree, removeTree } from '../transaction-tree.ts'
+import {
+  type Tree,
+  remainingTree,
+  removeTree,
+  snapshot,
+} from '../transaction-tree.ts'
 import { matchingMarker } from '../ownership.ts'
 import { type Readers } from '../readers.ts'
 import { marker } from '../resources.ts'
@@ -39,7 +45,7 @@ export function applyRemoval(
   inspectRemoval(entry)
 
   const { transaction, staging, route } = entry
-  const tree = transaction.previous!
+  let tree = transaction.previous!
   const backup = join(staging, 'previous')
   const reading = options.readers(transaction.name)
   const step = removalStep(root, scope, entry, reading, options.loading)
@@ -80,8 +86,13 @@ export function applyRemoval(
 
   // A copy that recovery deletes and Atlas has not moved yet goes into the
   // staging folder first. Once the copy moved, anything at its path stays.
+  // removalStep checked such a copy as a fresh removal does, by its folder
+  // and its content. A file that an editor replaced since the journal was
+  // written has another identity, so Atlas records the copy's entries again
+  // before it moves the copy, and deletes only those.
   if (!step.leaves && !stat(backup) && stat(route.destination)) {
     checkSkillRoute(root, scope, route)
+    tree = recordTree(root, entry)
     renameDirectoryNoReplace(route.destination, backup)
   }
 
@@ -93,6 +104,21 @@ export function applyRemoval(
   removeJournal(root, entry)
 
   return step
+}
+
+// The copy's entries as the journal records them before the move. The
+// journal changes only when an entry's identity changed.
+function recordTree(root: PathValue, entry: RemovalJournal): Tree {
+  const { transaction, route } = entry
+  const tree = snapshot(route.destination)
+
+  if (JSON.stringify(tree) !== JSON.stringify(transaction.previous)) {
+    const path = checkJournal(root, entry)
+    transaction.previous = tree
+    replaceFile(path, JSON.stringify(transaction) + '\n')
+  }
+
+  return tree
 }
 
 // Moves a kept copy back if needed, then drops the journal before it touches

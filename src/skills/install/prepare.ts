@@ -23,6 +23,7 @@ import { skillName, digest } from '../resources.ts'
 import { planRecovery } from '../recovery/index.ts'
 import { selectedReaders } from '../readers.ts'
 import { selectedSources } from '../kept-copy.ts'
+import { movedPackSources } from '../moved-sources.ts'
 import { planInstall, reserveRecoveryTargets } from './plan.ts'
 
 export async function prepareInstall(
@@ -186,6 +187,13 @@ export async function prepareInstall(
           ? machineHosts
           : undefined,
       legacySource: raw.pins[name]?.source,
+      moved: movedPackSources({
+        root: sourceRoot,
+        selection,
+        skill: chosen,
+        records: installRecords(state, name),
+        home,
+      }),
       catalogRoot:
         home === undefined
           ? undefined

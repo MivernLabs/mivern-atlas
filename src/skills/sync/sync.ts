@@ -1,6 +1,5 @@
 import { DestinationPlan, stat } from '../../files/index.ts'
 import { detectHosts } from '../../hosts/index.ts'
-import { loadSkill } from '../load.ts'
 import {
   SkillState,
   lockedPin,
@@ -10,22 +9,12 @@ import {
   type Skill,
   type SkillPin,
   type SkillHost,
+  type SkillSelection,
 } from '../state/index.ts'
-import {
-  scopeDirectory,
-  type SkillRoute,
-  decodeRoute,
-  selectionRoot,
-} from '../routes.ts'
-import {
-  personalManifest,
-  sameSkillSource,
-  locateSource,
-  sourceFolder,
-} from '../sources.ts'
+import { scopeDirectory, type SkillRoute, decodeRoute } from '../routes.ts'
+import { personalManifest, locateSource, sourceFolder } from '../sources.ts'
 import { syncHosts } from '../sync-hosts.ts'
 import { selectedReaders } from '../readers.ts'
-import { digest, skillName } from '../resources.ts'
 import { recoveryMessage, planRecovery } from '../recovery/index.ts'
 import { planInstall, reserveRecoveryTargets } from '../install/index.ts'
 import {
@@ -34,7 +23,9 @@ import {
   obsoleteMessage,
 } from '../retirement/index.ts'
 import { selectedSources } from '../kept-copy.ts'
+import { movedPackSources } from '../moved-sources.ts'
 import { applySkillSync } from './apply.ts'
+import { loadLockedSkill } from './locked-skill.ts'
 
 export async function prepareSkillSync(
   root: string,
@@ -74,9 +65,24 @@ export async function prepareSkillSync(
     hosts: SkillHost[]
     machineHosts?: SkillHost[]
     catalogRoot?: string
+    moved: ReadonlyMap<string, string>
   }[] = []
 
+  // The first skill that cannot sync. Sync then changes no skill, and the
+  // guidance sync reserves every recorded copy before it writes.
+  let failure: { error: unknown } | undefined
+
   for (const [name, selection] of Object.entries(state.selections)) {
+    try {
+      await prepareCopy(name, selection)
+    } catch (error) {
+      failure = { error }
+
+      break
+    }
+  }
+
+  async function prepareCopy(name: string, selection: SkillSelection) {
     const pin = lockedPin(state, name, selection)
 
     const { hosts, machineHosts, skip } = syncHosts({
@@ -95,62 +101,19 @@ export async function prepareSkillSync(
         ),
       })
 
-      continue
+      return
     }
 
-    const cached = ledger.cached(pin)
-
-    if (!cached && offline && pin.source.startsWith('github:')) {
-      throw new Error(
-        `No verified cached copy of skill "${name}". Run atlas sync online first.`,
-      )
-    }
-
-    const sourceRoot = user ? selectionRoot(scope, selection) : root
-
-    const loaded =
-      cached ??
-      (await loadSkill(
-        sourceRoot,
-        selection.request,
-        {
-          scope: scopeType,
-          hosts: selection.hosts,
-          name: selection.name,
-          ref: selection.ref,
-          path: selection.path,
-        },
-        user ? scope : undefined,
-      ))
-
-    // A source recorded under another spelling of the same place is the same source. Keep the recorded spelling.
-    const skill =
-      loaded.source !== pin.source &&
-      sameSkillSource(pin.source, loaded.source, (route) =>
-        locateSource(root, scope, user, route),
-      )
-        ? { ...loaded, source: pin.source }
-        : loaded
-
-    const sha256 = digest(skill.files)
-
-    if (
-      skillName(skill.files) !== name ||
-      skill.source !== pin.source ||
-      skill.revision !== pin.revision ||
-      sha256 !== pin.sha256
-    ) {
-      throw new Error(
-        `Skill "${name}" differs from its lock. Restore the pinned source or rerun atlas skill add to select a new version.`,
-      )
-    }
-
-    const { pin: fetched, text } = ledger.encode(skill, sha256, selection)
-
-    if (fetched.cache !== pin.cache)
-      throw new Error(
-        `Skill "${name}" resources differ from the locked bundle.`,
-      )
+    const { skill, sha256, text, sourceRoot } = await loadLockedSkill({
+      root,
+      scope,
+      scopeType,
+      ledger,
+      name,
+      selection,
+      pin,
+      offline,
+    })
 
     installs.push({
       name,
@@ -161,10 +124,19 @@ export async function prepareSkillSync(
       hosts,
       machineHosts,
       catalogRoot: user ? sourceRoot : undefined,
+      moved: movedPackSources({
+        root: sourceRoot,
+        selection,
+        skill,
+        records: installRecords(state, name),
+        home: user ? scope : undefined,
+      }),
     })
   }
 
   function validate(destinations = new DestinationPlan(scope)) {
+    if (failure) throw failure.error
+
     if (JSON.stringify(ledger.read()) !== JSON.stringify(raw)) {
       throw new Error(
         'Skill selections changed during sync. Rerun the command.',
@@ -220,6 +192,7 @@ export async function prepareSkillSync(
         machineHosts: item.machineHosts,
         legacySource: raw.pins[item.name]?.source,
         catalogRoot: item.catalogRoot,
+        moved: item.moved,
         adoptRecorded: true,
         sources: loading,
       }),
@@ -255,6 +228,29 @@ export async function prepareSkillSync(
   }
 
   return {
+    // Adds the recorded route of every skill copy to destinations, so a
+    // guidance file that leads into a copy stops the sync while no skill
+    // syncs. A route that validate already planned stays as it is.
+    reserve(destinations: DestinationPlan) {
+      const names = new Set([
+        ...Object.keys(state.pins),
+        ...Object.keys(state.installs ?? {}),
+      ])
+
+      for (const name of names) {
+        const pin = Object.hasOwn(state.pins, name)
+          ? state.pins[name]
+          : undefined
+
+        for (const path of [
+          ...(pin?.paths ?? []),
+          ...(installRecords(state, name) ?? []),
+        ]) {
+          const route = decodeRoute(scope, scopeType, name, path)
+          destinations.reserve(route.requested, route.destination)
+        }
+      }
+    },
     preview(prepared: ReturnType<typeof validate>) {
       return [
         migrationMessage,

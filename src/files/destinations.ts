@@ -170,6 +170,15 @@ export class DestinationPlan {
 
     this.#paths.push(destination)
   }
+
+  // Adds a destination that an earlier step may have planned already. It
+  // throws as add does when it overlaps any other planned destination.
+  reserve(requested: string, destination: string) {
+    if (this.#paths.some((path) => pathKey(path) === pathKey(destination)))
+      return
+
+    this.add(requested, destination)
+  }
 }
 
 export function hostWritePath(
