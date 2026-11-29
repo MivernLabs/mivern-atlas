@@ -1,3 +1,4 @@
+import { renderLines } from '../../output/index.ts'
 import { writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import {
@@ -12,7 +13,8 @@ export async function runScope(
 ): Promise<void> {
   const [, pack, alias] = positionals
 
-  writeStdoutLine(
-    pack === 'list' ? listScopes(project) : await removeScope(project, alias!),
-  )
+  const lines =
+    pack === 'list' ? listScopes(project) : await removeScope(project, alias!)
+
+  writeStdoutLine(renderLines(lines))
 }
