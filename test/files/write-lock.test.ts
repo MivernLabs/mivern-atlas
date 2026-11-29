@@ -168,6 +168,27 @@ test.each([
   expect(readdirSync(folder)).toEqual(['signals'])
 })
 
+test('a command leaves a replacement lock held after claim linking fails', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+  staleLock(lock)
+  const original = readFileSync(join(lock, 'owner.json'))
+  const child = start('einval-replaced-lock', lock, signals)
+
+  expect(await output(child)).toBe('Error: held')
+  expect(readdirSync(lock)).toEqual(['owner.json'])
+
+  expect(JSON.parse(readFileSync(join(lock, 'owner.json'), 'utf8')).pid).toBe(
+    child.pid,
+  )
+
+  expect(readFileSync(join(folder, 'previous-lock', 'owner.json'))).toEqual(
+    original,
+  )
+})
+
 // Without hard links and without an atomic no-replace rename, a claim could
 // replace a rival's claim. The command keeps the lock held instead, and the
 // held message gives the manual step.
