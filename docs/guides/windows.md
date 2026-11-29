@@ -5,6 +5,8 @@ description: Choose a Windows build and write portable paths for sources and pro
 
 Use the npm launcher with Node.js 22 or later, or download the Windows executable for your CPU. Follow [installation](https://docs.mivern.ai/atlas/getting-started/install) to verify the binary and put `atlas.exe` on your PATH.
 
+On Windows, keep Atlas projects on an NTFS or ReFS drive. Atlas reads each folder's Windows file ID to tell which folders it created, and Windows gives no file ID on an exFAT drive. Atlas commands that write stop there with exit code 1. Move the project to an NTFS drive, such as your system drive, to use Atlas with it.
+
 Atlas stores your personal profile in `%USERPROFILE%\.atlas`. In PowerShell, address it as `$env:USERPROFILE\.atlas`. Try a separate home and the Codex user target with these PowerShell commands:
 
 ```powershell

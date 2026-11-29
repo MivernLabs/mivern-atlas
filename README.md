@@ -6,6 +6,8 @@ Mivern Atlas manages versioned coding-agent rules and skills for projects and pe
 
 The repository, its releases and its npm packages are private to MivernLabs. With access, download a standalone binary and verify it against `SHA256SUMS` on the [release page](https://github.com/MivernLabs/mivern-atlas/releases/latest), or install `@mivernlabs/atlas` with npm and Node.js 22 or later. Use `mivern-atlas` if another CLI already uses `atlas` on your PATH. See [installation](docs/getting-started/install.md) for the registry setup and verification steps.
 
+On Windows, keep Atlas projects on an NTFS or ReFS drive. Atlas reads each folder's Windows file ID to tell which folders it created, and Windows gives no file ID on an exFAT drive. Atlas commands that write stop there with exit code 1.
+
 ## Set up a project
 
 Run these commands from the project root.
