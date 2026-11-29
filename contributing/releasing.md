@@ -62,9 +62,9 @@ npm trusted publishing cannot create a new package. When a package name does not
    ```
 
 3. Run `npm login`. npm opens a two-hour session and asks for 2FA when it publishes.
-4. Run `bun scripts/release/publish.ts --registry https://registry.npmjs.org --create`. The script skips each package that already matches and publishes the remaining packages with public access, starting with the platform packages. Expect one 2FA prompt for each package.
+4. Run `bun scripts/release/publish.ts --registry https://registry.npmjs.org --manifest dist/RELEASE_ASSET_SHA256SUMS --create`. Before the script contacts any registry, it checks the SHA-256 of all nine tarballs in `dist/tarballs` against `dist/RELEASE_ASSET_SHA256SUMS`. If a tarball is missing from the manifest or differs from it, the script stops and publishes nothing. With `--create`, the script publishes only the packages whose name does not exist on npmjs.com yet. It skips every package whose name already exists. The script publishes each new package with public access. It publishes the platform packages first and `@mivernlabs/atlas` last. npm asks for 2FA once for each package it publishes. The script keeps the terminal so npm can show that prompt.
 5. For each new package on npmjs.com, open **Settings**, then **Publishing access**, and select "Require two-factor authentication and disallow tokens". Trusted publishing keeps working with this setting.
-6. Choose **Re-run failed jobs** on the release run. `publish-npmjs` verifies that each package matches the draft and skips it. The `release` job then publishes the draft.
+6. Choose **Re-run failed jobs** on the release run. `publish-npmjs` skips each package version that already matches the draft. It publishes any remaining versions through trusted publishing. On the first npmjs release, the `--create` run publishes all nine packages, so `publish-npmjs` publishes nothing. When a later release adds a platform, the `--create` run publishes only the new platform package. `publish-npmjs` then publishes the other eight packages with `@mivernlabs/atlas` last. That rerun needs trusted publishers on those eight existing packages. The `release` job then takes the release out of draft.
 7. Add trusted publishers for the new packages within 48 hours before the next release tag.
 
 ## Install from GitHub Packages
@@ -80,7 +80,7 @@ GitHub Packages receives every release for users inside MivernLabs who prefer it
 
 Use **Re-run failed jobs** on the original run so GitHub reuses the prepared artifact. **Re-run all jobs** rebuilds the packages and overwrites that artifact. If the rebuilt bytes differ, the workflow stops at the existing draft.
 
-Each publish job downloads the registry tarball for each existing package version and compares its SHA-512 hash with the draft tarball. When the registry provides `dist.integrity`, the job checks that value too. This check covers all nine packages on both registries. The GitHub Packages job also runs the npmjs comparison, so a mismatch on either registry stops the job before any publish. A version on npmjs.com is permanent. npm never accepts a version number again after you unpublish it.
+Each publish job first checks the SHA-256 of all nine tarballs against the draft's `RELEASE_ASSET_SHA256SUMS` from the `draft-manifest` artifact. If a tarball is missing from that manifest or differs from it, the job stops before any publish. Next, each publish job downloads the registry tarball for each existing package version and compares its SHA-512 hash with the draft tarball. When the registry provides `dist.integrity`, the job checks that value too. This check covers all nine packages on both registries. The GitHub Packages job also runs the npmjs comparison, so a mismatch on either registry stops the job before any publish. A version on npmjs.com is permanent. npm never accepts a version number again after you unpublish it.
 
 If `publish-npmjs` fails with `ENEEDAUTH` or a 404 from the token exchange, check the trusted publisher configuration on npmjs.com. Confirm that the fields match the table above, that you ticked "allow publish", and that the configuration has not expired. Fix the configuration and choose **Re-run failed jobs**. The job skips the packages that already match.
 
@@ -100,6 +100,7 @@ If the original artifact or rerun is unavailable but the draft is complete and v
 2. Download the draft assets into an empty `dist/draft` folder and verify `RELEASE_ASSET_SHA256SUMS`.
 3. Confirm that `dist/draft/BUILD_COMMIT` contains the checked-out commit and that the remote tag still resolves to that commit.
 4. Copy the nine saved tarballs into `dist/tarballs`.
-5. Configure npm for GitHub Packages with a token that can read and write the packages, then run `bun scripts/release/publish.ts --registry https://npm.pkg.github.com` from that checkout.
-6. For npmjs.com, run `npm login` and then `bun scripts/release/publish.ts --registry https://registry.npmjs.org --create`. The script publishes only the missing packages.
-7. Verify the tag again before you publish the draft in GitHub.
+5. Run `bun scripts/release/publish.ts --registry https://registry.npmjs.org --manifest dist/draft/RELEASE_ASSET_SHA256SUMS --check-only` to compare npmjs.com without publishing. If the script finds a mismatch on npmjs.com, stop the recovery. An npmjs version is permanent.
+6. Configure npm for GitHub Packages with a token that can read and write the packages. Run `bun scripts/release/publish.ts --registry https://npm.pkg.github.com --manifest dist/draft/RELEASE_ASSET_SHA256SUMS` from that checkout.
+7. For npmjs.com, run `npm login`. If a package name is missing on npmjs.com, run `bun scripts/release/publish.ts --registry https://registry.npmjs.org --manifest dist/draft/RELEASE_ASSET_SHA256SUMS --create` first. Then run `bun scripts/release/publish.ts --registry https://registry.npmjs.org --manifest dist/draft/RELEASE_ASSET_SHA256SUMS` to publish the remaining versions. Each run publishes only what npmjs.com lacks.
+8. Verify the tag again before you publish the draft in GitHub.
