@@ -1,11 +1,15 @@
 import { join, dirname, basename } from 'node:path'
-import { portablePath, type PathValue } from '../../files/index.ts'
+import {
+  portablePath,
+  type PathValue,
+  isAccessDenied,
+} from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, skillDestination } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
 import { copiedStaging } from '../removal/index.ts'
 import { onlyDropped } from './recovery.ts'
-import { checkRecoveryRoute, brokenRoute } from './route.ts'
+import { BrokenRoute, checkRecoveryRoute, brokenRoute } from './route.ts'
 
 type Journal = {
   route: SkillRoute
@@ -53,9 +57,12 @@ export function checkBeforeRecovery(
 // Whether the staging folder came with a copy. Recovery decides that from
 // the staging path, which a link that breaks an install's route can make
 // unreadable, as a link to a folder Atlas may not search, to a file or to
-// itself. The route's message then names that link. Otherwise the folder
-// at the staging path may hold the copy from before the interrupted
-// command, so sync stops until Atlas can read it.
+// itself. The route's message then names that link. Otherwise a folder that
+// Atlas may not search keeps the folder at the staging path from Atlas, and
+// that folder may hold the copy from before the interrupted command, so sync
+// stops until Atlas can read it. Any other failure, as a file in place of a
+// folder or a Windows file ID that Atlas cannot read, keeps its own message
+// and step.
 function readStaging(
   root: PathValue,
   scope: SkillScope,
@@ -71,9 +78,11 @@ function readStaging(
       ? undefined
       : brokenRoute(root, scope, journal)
 
+    if (broken !== undefined) throw new BrokenRoute(broken, { cause: error })
+    if (!isAccessDenied(error)) throw error
+
     throw new Error(
-      broken ??
-        `Atlas cannot read the staging folder ${portablePath(staging)} from an interrupted ${kind}. That folder may hold the skill copy from before the ${kind}. Atlas keeps the record and stops on every rerun. Give Atlas access to every folder along that path. Then run atlas sync.`,
+      `Atlas cannot read the staging folder ${portablePath(staging)} from an interrupted ${kind}. That folder may hold the skill copy from before the ${kind}. Atlas keeps the record and stops on every rerun. Give Atlas access to every folder along that path. Then run atlas sync.`,
       { cause: error },
     )
   }

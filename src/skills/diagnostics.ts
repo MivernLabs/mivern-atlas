@@ -99,13 +99,12 @@ export function skillDiagnostics(
 
   diagnostics.push(...leftoverStaging(root, scope, bases, journals, label))
 
-  // The copies whose journals stop sync before it reaches them.
-  const stopping = new Set(
-    [...journals.values()].flatMap((journal) =>
-      journal.action === 'recover' && journal.stopped !== undefined
-        ? [journal.destination]
-        : [],
-    ),
+  // The routes whose failed check stops sync on a journal. The journal's
+  // line already reports that failure.
+  const stoppedRoutes = [...journals.values()].flatMap((journal) =>
+    journal.action === 'recover' && journal.stopped?.route !== undefined
+      ? [journal.stopped.route]
+      : [],
   )
 
   const raw = ledger.read()
@@ -250,7 +249,11 @@ export function skillDiagnostics(
           route,
           label: label(file),
           installed,
-          stopped: stopping.has(route.destination),
+          reported: stoppedRoutes.some(
+            ({ requested, destination }) =>
+              requested === route.requested &&
+              destination === route.destination,
+          ),
           retirement,
         }),
         ...(edited

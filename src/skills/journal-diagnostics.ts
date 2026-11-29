@@ -3,14 +3,14 @@ import { type Diagnostic } from '../project/index.ts'
 import { type PathValue } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
-import { decodeRoute } from './routes.ts'
+import { type SkillRoute, decodeRoute, checkSkillRoute } from './routes.ts'
 import {
   type JournalKind,
   type SkillTransaction,
   transactionRecords,
   readTransaction,
 } from './transactions.ts'
-import { checkBeforeRecovery } from './recovery/index.ts'
+import { BrokenRoute, checkBeforeRecovery } from './recovery/index.ts'
 
 // What sync does with the staging folder that a journal names. recover
 // finishes or undoes the journal, and stopped holds the message that stops
@@ -22,10 +22,15 @@ export type JournalStaging = {
   transaction: SkillTransaction
   destination: string
 } & (
-  | { action: 'recover'; stopped?: string }
+  | { action: 'recover'; stopped?: JournalStop }
   | { action: 'copied' }
   | { action: 'unstarted' }
 )
+
+// The message that stops sync on a journal. route is the journal's route
+// when the failure of that route's check stops sync, so the journal's line
+// already reports that failure.
+export type JournalStop = { message: string; route?: SkillRoute }
 
 export function scanSkillJournals(
   root: PathValue,
@@ -52,11 +57,16 @@ export function scanSkillJournals(
 
       const checked = beforeRecovery(transaction, staging)
 
-      found = checked.copied
-        ? { ...journal, action: 'copied' }
-        : transaction.identity === undefined && !transaction.adoption
-          ? { ...journal, action: 'unstarted' }
-          : { ...journal, action: 'recover', stopped: checked.stopped }
+      // Sync drops a journal only after these checks pass, so a failed
+      // check stops it for any journal.
+      found =
+        checked.stopped !== undefined
+          ? { ...journal, action: 'recover', stopped: checked.stopped }
+          : checked.copied
+            ? { ...journal, action: 'copied' }
+            : transaction.identity === undefined && !transaction.adoption
+              ? { ...journal, action: 'unstarted' }
+              : { ...journal, action: 'recover' }
 
       journals.set(staging, found)
 
@@ -75,7 +85,7 @@ export function scanSkillJournals(
           : found?.action === 'unstarted'
             ? `Recorded skill ${kind} stopped before it recorded its staging folder's identity. atlas sync drops the record and leaves the skill copy as it is.`
             : found?.stopped !== undefined
-              ? `Recorded skill ${kind} stops atlas sync. ${found.stopped}`
+              ? `Recorded skill ${kind} stops atlas sync. ${found.stopped.message}`
               : 'Recorded skill transaction needs manual review if sync cannot recover it.',
     })
   }
@@ -85,18 +95,36 @@ export function scanSkillJournals(
   function beforeRecovery(
     transaction: SkillTransaction,
     staging: string,
-  ): { copied: boolean; stopped?: string } {
+  ): { copied: boolean; stopped?: JournalStop } {
+    let route: SkillRoute | undefined
+
     try {
-      const route = decodeRoute(
-        root,
-        scope,
-        transaction.name,
-        transaction.route,
-      )
+      route = decodeRoute(root, scope, transaction.name, transaction.route)
 
       return checkBeforeRecovery(root, scope, { route, transaction, staging })
     } catch (error) {
-      return { copied: false, stopped: errorMessage(error) }
+      const message = errorMessage(error)
+
+      const fromRoute =
+        route !== undefined &&
+        (error instanceof BrokenRoute || message === routeFailure(route))
+
+      return {
+        copied: false,
+        stopped: fromRoute ? { message, route } : { message },
+      }
+    }
+  }
+
+  // The message of a failed route check. A route check that fails without a
+  // link to name stops the journal with this message.
+  function routeFailure(route: SkillRoute): string | undefined {
+    try {
+      checkSkillRoute(root, scope, route)
+
+      return undefined
+    } catch (error) {
+      return errorMessage(error)
     }
   }
 

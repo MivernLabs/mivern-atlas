@@ -1,14 +1,19 @@
 import { join, dirname, relative, resolve, sep } from 'node:path'
-import { readlinkSync } from 'node:fs'
 import {
   portablePath,
   type PathValue,
   stat,
-  tryPhysicalPath,
+  physicalPath,
+  isAccessDenied,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
+
+// The failure of an install journal's route check, with the message that
+// names the link breaking the recorded route. Doctor reads it to tell that
+// the journal's line already reports a route that the lock also records.
+export class BrokenRoute extends Error {}
 
 // Checks the route of an install journal that recovery moves files through.
 // A link that the user put along that route after the interruption stays at
@@ -31,7 +36,7 @@ export function checkRecoveryRoute(
 
     if (message === undefined) throw error
 
-    throw new Error(message, { cause: error })
+    throw new BrokenRoute(message, { cause: error })
   }
 }
 
@@ -66,8 +71,9 @@ function brokenRouteMessage(
 
   try {
     // The recorded destination was a physical path, so the first link along
-    // it now is the change that breaks the route.
-    const [moved] = links(root.resolved, destination)
+    // it now is the change that breaks the route, also when Atlas cannot
+    // read an entry below that link.
+    const [moved] = links(root.resolved, destination).found
 
     if (moved === destination)
       return `${copy} is now a link. ${why} ${replacedCopy(transaction, staging) ? 'Replace the link with the original folder.' : 'Move the link aside.'} ${run}`
@@ -79,24 +85,28 @@ function brokenRouteMessage(
     // ~/.claude/skills linked to ~/.agents/skills. It breaks the route only
     // when it no longer leads where it led when the install recorded the
     // route. The folders below the last link along the path are plain now,
-    // so leading it there again restores the recorded route. The journal
-    // records only the physical destination. It proves where the host skill
-    // folder led, which is the destination's parent. A link above that
-    // folder may have led to a folder whose own link led on, as ~/.claude
-    // linked to ~/my-claude and ~/my-claude/skills linked to
-    // ~/.agents/skills, so Atlas names no folder for it.
-    const link = links(root.written, requested).at(-1)
+    // so leading it there again restores the recorded route.
+    const walk = links(root.written, requested)
+    const link = walk.found.at(-1)
 
-    if (link === undefined) return undefined
+    if (link === undefined || !blamed(walk, link)) return undefined
+
+    // The journal records only the physical destination. It proves where
+    // the host skill folder led, which is the destination's parent. A link
+    // above that folder may have led to a folder whose own link led on, as
+    // ~/.claude linked to ~/my-claude and ~/my-claude/skills linked to
+    // ~/.agents/skills, so Atlas names no folder for it.
+    if (link !== dirname(requested)) {
+      if (deniedLink(link)) return undefined
+
+      return `${copy} leads through the link ${portablePath(link)}. ${why} Point the link back to where it led when the install started. ${run}`
+    }
 
     const target = recordedTarget(destination, relative(link, requested))
 
-    if (target === undefined || leadsTo(link, target)) return undefined
+    if (target === undefined || mayLeadTo(link, target)) return undefined
 
-    if (link === dirname(requested))
-      return `${copy} leads through the link ${portablePath(link)}. That link no longer leads to ${portablePath(target)}. ${why} Make the link lead to ${portablePath(target)} again. ${run}`
-
-    return `${copy} leads through the link ${portablePath(link)}. ${why} Point the link back to where it led when the install started. ${run}`
+    return `${copy} leads through the link ${portablePath(link)}. That link no longer leads to ${portablePath(target)}. ${why} Make the link lead to ${portablePath(target)} again. ${run}`
   } catch {
     return undefined
   }
@@ -128,21 +138,53 @@ function recordedTarget(destination: string, below: string) {
   return join(target, below) === destination ? target : undefined
 }
 
-// Whether a link leads to folder. A link that Atlas cannot resolve, as one
-// to a folder it may not search, leads to the folder its text names.
-function leadsTo(link: string, folder: string): boolean {
-  const physical = tryPhysicalPath(link)
-
-  if (physical !== undefined) return physical === folder
-
-  return resolve(dirname(link), readlinkSync(link)) === folder
+// Whether a link may still lead to folder. A link that Atlas cannot resolve
+// because it may not search a folder along it may lead there, so Atlas
+// cannot show that it changed. A link that does not resolve for another
+// reason, as one to a missing folder, to itself or through a file, leads
+// nowhere.
+function mayLeadTo(link: string, folder: string): boolean {
+  try {
+    return physicalPath(link) === folder
+  } catch (error) {
+    return isAccessDenied(error)
+  }
 }
 
-// Each link along path below base, in order, up to the first entry that
-// Atlas cannot read. A link to a file, to itself or to a folder Atlas may
-// not search makes every entry below it unreadable, and that link is still
-// the change that breaks the route.
-function links(base: string, path: string): string[] {
+// Whether Atlas may not search a folder along the link, so it cannot show
+// where the link leads.
+function deniedLink(link: string): boolean {
+  try {
+    physicalPath(link)
+
+    return false
+  } catch (error) {
+    return isAccessDenied(error)
+  }
+}
+
+// Whether a walk along the host's spelling may name its last link. When the
+// walk stopped at an entry that Atlas may not read, that entry may be the
+// cause, and the link may be unchanged. An entry that Atlas cannot read for
+// another reason, right inside the link, comes from a link to a file or to
+// itself. Below a plain folder under the link it comes from that folder.
+function blamed(walk: Walk, link: string): boolean {
+  const { stop } = walk
+
+  if (stop === undefined) return true
+
+  return !stop.denied && dirname(stop.entry) === link
+}
+
+// The links along a path below base, in order, up to the first entry that
+// Atlas cannot read, and that entry. A link to a file, to itself or to a
+// folder Atlas may not search makes every entry below it unreadable.
+type Walk = {
+  found: string[]
+  stop?: { entry: string; denied: boolean }
+}
+
+function links(base: string, path: string): Walk {
   const found: string[] = []
   let current = base
 
@@ -151,10 +193,10 @@ function links(base: string, path: string): string[] {
 
     try {
       if (stat(current)?.isSymbolicLink()) found.push(current)
-    } catch {
-      break
+    } catch (error) {
+      return { found, stop: { entry: current, denied: isAccessDenied(error) } }
     }
   }
 
-  return found
+  return { found }
 }

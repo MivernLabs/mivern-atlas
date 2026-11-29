@@ -30,6 +30,14 @@ export function isUnresolvable(error: unknown): boolean {
   return unresolvableCodes.has((error as NodeJS.ErrnoException)?.code ?? '')
 }
 
+// A folder or entry that Atlas may not search or read. Atlas then cannot show
+// what lies at or behind that path.
+export function isAccessDenied(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException)?.code
+
+  return code === 'EACCES' || code === 'EPERM'
+}
+
 export function inside(root: string, path: string): boolean {
   const route = relative(root, path)
 

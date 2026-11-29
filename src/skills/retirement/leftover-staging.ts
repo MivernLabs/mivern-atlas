@@ -196,9 +196,9 @@ export function leftoverStaging(
             ? [droppedReason(journal), ...dropped]
             : journal.stopped !== undefined
               ? [
-                  'Skill staging directory belongs to a recorded install that ',
+                  `Skill staging directory belongs to a recorded ${journal.kind} that `,
                   mark('command', 'atlas sync'),
-                  ` cannot recover yet. ${journal.stopped}`,
+                  ` cannot recover yet. ${journal.stopped.message}`,
                 ]
               : [
                   'Skill staging directory belongs to a recorded transaction. Run ',
