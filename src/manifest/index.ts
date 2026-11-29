@@ -7,6 +7,7 @@ export {
   storedRoute,
   isGithubSubdir,
   locateDirectPack,
+  sourceStat,
 } from './sources.ts'
 export {
   type Pin,
@@ -17,6 +18,12 @@ export {
   parseManifest,
 } from './parse.ts'
 export { packRequest, isSourceAlias } from './pack-name.ts'
-export { type Selection, selectPack } from './select.ts'
+export { type Selection, selectPack, preparePack } from './select.ts'
 export { manifestRoutes, generatedAlias, planUpgrade } from './upgrade.ts'
 export { validateScopePath, reservedScopeFolders } from './scope-path.ts'
+export {
+  githubPackLocation,
+  latestPackVersion,
+  localPackFiles,
+  localPackFolders,
+} from './pack-files.ts'

@@ -1,6 +1,10 @@
 import { posix } from 'node:path'
 import { bundledDescriptors } from '../../packs/catalog.generated.ts'
-import { resolvePack, bundledSkills } from '../../src/catalog/index.ts'
+import {
+  resolvePack,
+  bundledSkills,
+  packIntroduction,
+} from '../../src/catalog/index.ts'
 import { record } from '../../src/json/index.ts'
 import { fence, navigation, page, pageLink } from './markdown.ts'
 
@@ -36,15 +40,13 @@ const groups = {
 function packPagesFor(name: string, versions: string[]) {
   const pack = resolvePack(name)
   const markdown = pack.markdown.replaceAll('\r\n', '\n').trim()
-  const firstSection = /^(# .+)\n\n([^\n]+)(?:\n\n|$)/.exec(markdown)
+  const { title, description, rules } = packIntroduction(markdown)
 
-  if (markdown && !firstSection) {
+  if (markdown && (!title || !description)) {
     throw new Error(`Expected a title and a short description in pack ${name}.`)
   }
 
-  const title = firstSection?.[1]?.slice(2) ?? name
-  const description = firstSection?.[2] ?? 'Install skills from this pack.'
-  const rules = firstSection ? markdown.slice(firstSection[0].length) : ''
+  const summary = description ?? 'Install skills from this pack.'
 
   const earlier = versions
     .filter((version) => version !== pack.version)
@@ -72,7 +74,7 @@ function packPagesFor(name: string, versions: string[]) {
       : []),
   ].join('\n\n')
 
-  return { description, content: page(title, description, body) }
+  return { description: summary, content: page(title ?? name, summary, body) }
 }
 
 function skillSection(skill: (typeof bundledSkills)[number]): string {

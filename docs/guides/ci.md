@@ -22,10 +22,12 @@ Add these steps after checkout on an Ubuntu runner with Node.js 22 or later. Set
     npm install -g "@mivernlabs/atlas@${ATLAS_VERSION:?Set the ATLAS_VERSION repository variable}"
 - name: Check Atlas
   run: |
-    atlas doctor --json
+    atlas doctor --no-input --json
     atlas sync --dry-run
 ```
 
 Doctor writes a diagnostic array on stdout and exits with 1 when any result fails. Warnings and information keep a successful exit status. See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes).
 
 If GitHub sources need a warm cache on a clean runner, provide read access and run `atlas sync --dry-run` first, then `atlas sync` to populate it. Check that the real sync did not change tracked artifacts with `git diff --exit-code HEAD`. Use `git status --short` to inspect new files. Run doctor and dry-run sync after warming the cache.
+
+Use `--no-input` on any Atlas command to prevent prompts in scripts.

@@ -34,10 +34,7 @@ test('renders an error with optional details and preserves its plain message', (
 
 test.each([
   [['doctor', '--jsn'], 'Unknown option --jsn.'],
-  [
-    ['update', '--json'],
-    'atlas update does not take --json.\n  --json works with atlas doctor and atlas hosts.',
-  ],
+  [['update', '--json'], '--json requires --dry-run for atlas update.'],
   [
     ['skill', 'remove', 'review', '--path', 'src'],
     'atlas skill remove does not take --path.',

@@ -1,0 +1,219 @@
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, expect, test } from 'bun:test'
+import { cliSupport } from '../support/index.ts'
+
+const { cli, fixture, run, removeFixtures } = cliSupport
+
+afterEach(removeFixtures)
+
+test('selects multiple packs in one scope and reports the selection once', () => {
+  const cwd = fixture()
+
+  expect(run(cwd, 'init').code).toBe(0)
+  mkdirSync(join(cwd, 'web'))
+
+  const result = run(cwd, 'add', 'react', 'typescript@1.0.0', '--path', 'web')
+  expect(result.code).toBe(0)
+
+  expect(result.stdout).toContain(
+    'Selected 2 packs and synced guidance.\n  web/react@1.0.0\n  web/typescript@1.0.0\n',
+  )
+
+  expect(result.stdout.match(/and synced guidance/g)).toHaveLength(1)
+
+  for (const file of ['atlas.json', 'atlas.lock.json']) {
+    const raw = JSON.parse(readFileSync(join(cwd, file), 'utf8'))
+    expect(Object.keys(raw.packs)).toEqual(['core'])
+    expect(Object.keys(raw.scopes.web.packs)).toEqual(['react', 'typescript'])
+  }
+
+  const guidance = readFileSync(join(cwd, 'web', 'AGENTS.md'), 'utf8')
+  expect(guidance).toContain('react@1.0.0')
+  expect(guidance).toContain('typescript@1.0.0')
+})
+
+test.each([
+  ['reactt', 'Did you mean react?'],
+  ['react@1.0.0', 'Pack "react" appears more than once.'],
+  ['core', 'Pack "core" is already selected.'],
+])(
+  'leaves the project unchanged when validation fails for %s',
+  (bad, message) => {
+    const cwd = fixture()
+    expect(run(cwd, 'init').code).toBe(0)
+    const files = ['atlas.json', 'atlas.lock.json', 'AGENTS.md']
+
+    const snapshot = () => [
+      ...files.map((file) => readFileSync(join(cwd, file), 'utf8')),
+      ...readdirSync(join(cwd, '.atlas')),
+    ]
+
+    const before = snapshot()
+
+    const result = run(cwd, 'add', 'react', bad)
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain(message)
+    expect(snapshot()).toEqual(before)
+  },
+)
+
+test('names the manifest when a batch includes a personal pin', () => {
+  const cwd = fixture()
+  const home = fixture()
+  const profile = ['--scope', 'user', '--home', home]
+  expect(run(cwd, 'init', ...profile).code).toBe(0)
+  expect(run(cwd, 'add', 'core', ...profile).code).toBe(0)
+  const result = run(cwd, 'add', 'react', 'core', ...profile)
+  expect(result.code).toBe(1)
+
+  expect(result.stderr).toContain(
+    '~/.atlas/atlas.json already pins core@1.2.0.',
+  )
+})
+
+test.each([
+  ['team/custom', './packs/custom/1.0.0.json'],
+  ['./packs/custom/1.0.0.json', 'team/custom'],
+])('warns when %s and %s select the same pack', (first, second) => {
+  const cwd = fixture()
+  const folder = join(cwd, 'packs', 'custom')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'rules.md'), '# Custom rules')
+
+  writeFileSync(
+    join(folder, '1.0.0.json'),
+    JSON.stringify({
+      schema: 1,
+      name: 'custom',
+      version: '1.0.0',
+      resources: [{ kind: 'instructions', path: 'rules.md' }],
+    }),
+  )
+
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'team', './packs').code).toBe(0)
+
+  const result = run(cwd, 'add', first, second)
+  expect(result.code).toBe(0)
+
+  expect(result.stderr).toMatch(
+    /Pack custom is now selected from both team and local-[a-f0-9]+, which name the same folder/,
+  )
+
+  expect(result.stderr).toContain(
+    'Run atlas remove team/custom to keep only the new source.',
+  )
+
+  const manifest = JSON.parse(readFileSync(join(cwd, 'atlas.json'), 'utf8'))
+
+  expect(Object.keys(manifest.packs).sort()).toEqual([
+    'core',
+    expect.stringMatching(/^local-[a-f0-9]+\/custom$/),
+    'team/custom',
+  ])
+})
+
+test('checks every request before fetching and writes nothing if a later fetch fails', () => {
+  const cwd = fixture()
+  const mock = fixture()
+  const preload = join(mock, 'github.ts')
+  const requests = join(mock, 'requests.log')
+  const ref = 'a'.repeat(40)
+
+  writeFileSync(
+    preload,
+    `
+    import { appendFileSync } from 'node:fs'
+    import { createHash } from 'node:crypto'
+    globalThis.fetch = async (input) => {
+      const url = new URL(input)
+      appendFileSync(${JSON.stringify(requests)}, url.pathname + '\\n')
+      if (url.searchParams.get('ref') !== '${ref}') throw new Error('Unexpected ref')
+      const path = url.pathname.split('/contents/')[1]
+      if (!path?.startsWith('good/')) return new Response(null, { status: 503 })
+      const text = path.endsWith('.json')
+        ? JSON.stringify({ schema: 1, name: 'good', version: '1.0.0', resources: [{ kind: 'instructions', path: 'rules.md' }] })
+        : '# GitHub rules'
+      const bytes = Buffer.from(text)
+      const sha = createHash('sha1').update('blob ' + bytes.length + '\\0').update(bytes).digest('hex')
+      return Response.json({ type: 'file', path, size: bytes.length, encoding: 'base64', content: bytes.toString('base64'), sha })
+    }
+  `,
+  )
+
+  expect(run(cwd, 'init').code).toBe(0)
+  const manifest = join(cwd, 'atlas.json')
+  const initial = JSON.parse(readFileSync(manifest, 'utf8'))
+  const local = join(cwd, 'catalog', 'notes')
+  mkdirSync(local, { recursive: true })
+  writeFileSync(join(local, '1.0.0.md'), '# Local notes')
+
+  initial.sources = {
+    team: { repo: 'example/handbook', ref },
+    loc: './catalog',
+  }
+
+  writeFileSync(manifest, JSON.stringify(initial))
+  const before = snapshot(cwd)
+
+  function add(...packs: string[]) {
+    return Bun.spawnSync(
+      [process.execPath, '--preload', preload, cli, 'add', ...packs],
+      {
+        cwd,
+        env: { ...process.env, GH_TOKEN: '', GITHUB_TOKEN: '' },
+      },
+    )
+  }
+
+  for (const [pack, message] of [
+    ['core', 'already selected'],
+    ['team/good@1.0.0', 'appears more than once'],
+    ['not a pack', 'Invalid pack request'],
+    ['reactt', 'Unknown pack "reactt"'],
+    ['react@99.99.99', 'Pack react@99.99.99 is unavailable'],
+    ['nope/thing', 'Unknown pack source "nope"'],
+    ['loc/missing', 'Cannot find a directory for local pack "loc/missing"'],
+    ['loc/notes@99.99.99', 'Local pack loc/notes@99.99.99 must resolve'],
+  ] as const) {
+    const invalid = add('team/good@1.0.0', pack)
+    expect(invalid.exitCode).toBe(1)
+    expect(invalid.stderr.toString()).toContain(message)
+    expect(existsSync(requests)).toBe(false)
+    expect(snapshot(cwd)).toEqual(before)
+  }
+
+  const failed = add('team/good@1.0.0', 'team/bad@1.0.0')
+  expect(failed.exitCode).toBe(1)
+  expect(failed.stdout.toString()).toBe('')
+  expect(failed.stderr.toString()).toContain('503')
+
+  expect(
+    readFileSync(requests, 'utf8')
+      .trim()
+      .split('\n')
+      .map((path) => path.split('/contents/')[1]),
+  ).toEqual(['good/1.0.0.json', 'good/rules.md', 'bad/1.0.0.json'])
+
+  expect(snapshot(cwd)).toEqual(before)
+  expect(existsSync(join(cwd, '.atlas', 'cache'))).toBe(false)
+})
+
+function snapshot(directory: string): unknown {
+  return readdirSync(directory, { withFileTypes: true }).map((entry) => {
+    const path = join(directory, entry.name)
+
+    return [
+      entry.name,
+      entry.isDirectory() ? snapshot(path) : readFileSync(path),
+    ]
+  })
+}

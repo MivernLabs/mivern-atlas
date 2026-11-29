@@ -7,6 +7,8 @@ description: "Look up Atlas commands and their options."
 
 Run project commands from the project root. Use `atlas --help` to list commands, `atlas <command> --help` for command help and `atlas --version` to print the version. Each command shows its options and examples. The short forms for help and version are `-h` and `-v`. Use the identical `mivern-atlas` command if a different `atlas` is on your PATH.
 
+Use `--no-input` to prevent prompts in any command, even in a terminal. The current commands run without prompts by default.
+
 Use `--no-color` to turn off color or `--color` to force it, including in a pipe. A nonempty `NO_COLOR` takes precedence when both settings apply.
 
 Atlas shows its banner on Unicode-capable terminals even without color. Bare `atlas` shows the art above help. The first `atlas init` that creates `atlas.json` shows the art on stderr. On a terminal, `atlas --version` prints the banner and version line on stdout. In a pipe it prints the bare version.
@@ -20,7 +22,7 @@ For a typo, Atlas can suggest a command, option, pack, source alias, host ID or 
 When a command fails, read the error and any next steps on stderr. See the [troubleshooting guide](https://docs.mivern.ai/atlas/troubleshooting) for common failures.
 
 - [atlas init](https://docs.mivern.ai/atlas/reference/cli/init). Set up project or personal guidance.
-- [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select a pack and sync guidance.
+- [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select packs and sync guidance.
 - [atlas remove](https://docs.mivern.ai/atlas/reference/cli/remove). Remove a pack selection and sync guidance.
 - [atlas update](https://docs.mivern.ai/atlas/reference/cli/update). Advance root and scoped pins to the latest available versions.
 - [atlas sync](https://docs.mivern.ai/atlas/reference/cli/sync). Restore guidance and skills from pins.
@@ -28,6 +30,7 @@ When a command fails, read the error and any next steps on stderr. See the [trou
 - [atlas scope](https://docs.mivern.ai/atlas/reference/cli/scope). List or remove per-path scopes.
 - [atlas source](https://docs.mivern.ai/atlas/reference/cli/source). Register a local or GitHub catalog.
 - [atlas skill](https://docs.mivern.ai/atlas/reference/cli/skill). Install or remove a skill.
+- [atlas packs](https://docs.mivern.ai/atlas/reference/cli/packs). List available packs and mark selected ones.
 - [atlas hosts](https://docs.mivern.ai/atlas/reference/cli/hosts). List host detection, instruction paths and skill directories.
 
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for scripting details.

@@ -6,5 +6,7 @@ export {
   removeScope,
   validateProjectScope,
   scopeDirectory,
+  unknownScopeError,
+  validateScopeSpelling,
   planScopeRemoval,
 } from './scopes.ts'

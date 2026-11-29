@@ -8,17 +8,19 @@ Keep the old version available until consumers no longer use it. Publish changed
 Run these commands from the project root to update all root and nested selections and check the resulting files.
 
 ```sh
+atlas update --dry-run
 atlas update
 atlas doctor
 ```
 
 Atlas validates current selections first and reports each pin whose version changed. Review the manifest, lock and guidance diff. Commit the files together.
 
-To move just one selected pack, add its exact version again. Use `--path <scope>` for a nested scope and `--scope user` for a personal profile. Use the name alone to remove a pin.
+Pass pack names to update only those packs. Use `--path <scope>` to limit the update to one configured project scope. Use `--scope user` to update your personal profile. To pin one pack to an exact version, add it with `@version`.
 
 ```sh
+atlas update core typescript
+atlas update react --path apps/web
 atlas add core@1.2.0
-atlas remove core
 ```
 
 For a GitHub catalog, `update` searches within the configured commit. To move to a newer commit, edit `sources.<alias>.ref` in `atlas.json`. Use the new full lowercase 40-character commit SHA. Keep the old commit reachable, for example under a tag, so older checkouts and existing locks can still fetch it. The new snapshot must also contain the unchanged old pack versions needed by your pins. Then run `atlas update` and `atlas doctor`.

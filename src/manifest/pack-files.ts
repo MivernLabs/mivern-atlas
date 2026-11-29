@@ -1,0 +1,45 @@
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { type GithubSource } from '../github/index.ts'
+import { identifier, versionPattern } from './pack-name.ts'
+import { sourceStat } from './sources.ts'
+
+export function latestPackVersion(
+  files: readonly string[],
+): string | undefined {
+  return files
+    .map((file) => file.replace(/\.(?:json|md)$/, ''))
+    .filter((version) => versionPattern.test(version))
+    .sort((a, b) => Bun.semver.order(b, a))[0]
+}
+
+export function localPackFolders(catalog: string): string[] {
+  return readdirSync(catalog, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        identifier.test(entry.name) &&
+        (entry.isDirectory() ||
+          (entry.isSymbolicLink() &&
+            sourceStat(join(catalog, entry.name))?.isDirectory())),
+    )
+    .map(({ name }) => name)
+}
+
+export function localPackFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true })
+    .filter(
+      (file) =>
+        (file.isFile() || file.isSymbolicLink()) &&
+        /\.(json|md)$/.test(file.name),
+    )
+    .map((file) => file.name)
+}
+
+export function githubPackLocation(source: GithubSource): string {
+  const repo = source.repo
+    .replace(/^https:\/\/github\.com\//, '')
+    .replace(/\.git$/, '')
+    .toLowerCase()
+
+  return `github:${repo}:${source.path ?? ''}`
+}

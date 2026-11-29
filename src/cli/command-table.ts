@@ -11,6 +11,7 @@ const homeOption = [
 ] as const
 
 export const commonOptions: readonly HelpRow[] = [
+  ['--no-input', 'Never prompt'],
   ['--no-color', 'Turn off color (NO_COLOR=1 does the same)'],
   ['--color', 'Force color (FORCE_COLOR=1 does the same)'],
   ['-h, --help', 'Show help for Atlas or a command'],
@@ -59,12 +60,13 @@ export const commands = [
   },
   {
     name: 'add',
-    description: 'Select a pack and sync guidance',
-    forms: [{ label: 'add <pack>', options: [scopePath] }],
+    description: 'Select packs and sync guidance',
+    forms: [{ label: 'add <pack> [<pack>...]', options: [scopePath] }],
     notes: [
       'Pass a bundled pack name, a sourced pack name or a local descriptor ending in .json. Add @version to a pack name to choose an exact version.',
     ],
     examples: [
+      'atlas add react typescript',
       'atlas add react@1.0.0',
       'atlas add rails --path control-plane',
       'atlas add team/review',
@@ -81,8 +83,22 @@ export const commands = [
     name: 'update',
     description:
       'Advance root and scoped pins to the latest available versions',
-    forms: [{ label: 'update' }],
-    examples: ['atlas update', 'atlas update --scope user'],
+    forms: [
+      {
+        label: 'update [<pack>...]',
+        options: [
+          ['--path <scope>', 'Limit updates to a configured project scope'],
+          dryRun,
+          ['--json', 'Print the preview as JSON. Requires --dry-run'],
+        ],
+      },
+    ],
+    examples: [
+      'atlas update',
+      'atlas update core --path apps/web',
+      'atlas update --dry-run --json',
+      'atlas update --scope user',
+    ],
   },
   {
     name: 'sync',
@@ -183,6 +199,28 @@ export const commands = [
     examples: [
       'atlas skill add react@1.0.0 --host codex --host claude',
       'atlas skill remove remote-data-ownership --dry-run',
+    ],
+  },
+  {
+    name: 'packs',
+    description: 'List available packs and mark selected ones',
+    forms: [
+      {
+        label: 'packs',
+        options: [
+          [
+            '--path <scope>',
+            'Show selections for an existing project directory',
+          ],
+          ['--json', 'Print the catalog as JSON'],
+          ['--offline', 'List GitHub packs from verified cached pins'],
+        ],
+      },
+    ],
+    examples: [
+      'atlas packs',
+      'atlas packs --path apps/web',
+      'atlas packs --offline --json',
     ],
   },
   {

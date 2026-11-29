@@ -41,12 +41,14 @@ export type ParsedArguments = ReturnType<
   }>
 >
 
-// Whether Atlas runs with no command, so the color flags alone still count
-// as a bare run, as NO_COLOR=1 does.
+// These flags change how Atlas runs without choosing a command.
 export function isBareInvocation(): boolean {
   return Bun.argv
     .slice(2)
-    .every((arg) => arg === '--color' || arg === '--no-color')
+    .every(
+      (arg) =>
+        arg === '--color' || arg === '--no-color' || arg === '--no-input',
+    )
 }
 
 // validateOptionSyntax checks every token before the parsed values reach a handler.
@@ -98,7 +100,7 @@ export function validateArguments(
       ? 4
       : command.name === 'skill'
         ? 3
-        : command.name === 'add' || command.name === 'remove'
+        : command.name === 'remove'
           ? 2
           : 1
 
@@ -109,7 +111,9 @@ export function validateArguments(
   if (
     command.name === 'scope'
       ? !validScopeArgs
-      : positionals.length !== expectedArgs
+      : command.name === 'add'
+        ? positionals.length < 2
+        : command.name !== 'update' && positionals.length !== expectedArgs
   ) {
     usageError(`Usage: atlas ${commandUsage(command)}.`, command)
 
@@ -134,7 +138,7 @@ export function validateArguments(
 
   if (
     scope === 'user' &&
-    (command.name === 'add' || command.name === 'remove') &&
+    ['add', 'remove', 'update', 'packs'].includes(command.name) &&
     values.path !== undefined
   ) {
     return usageError(
