@@ -1,5 +1,6 @@
 export { inspectTransaction } from './inspect.ts'
-export { stageRoute, planRecovery } from './plan.ts'
+export { planRecovery } from './plan.ts'
+export { stageRoute, checkBeforeRecovery } from './checks.ts'
 export {
   type Recovery,
   recoverSkills,

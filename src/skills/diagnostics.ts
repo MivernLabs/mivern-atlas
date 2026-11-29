@@ -99,6 +99,15 @@ export function skillDiagnostics(
 
   diagnostics.push(...leftoverStaging(root, scope, bases, journals, label))
 
+  // The copies whose journals stop sync before it reaches them.
+  const stopping = new Set(
+    [...journals.values()].flatMap((journal) =>
+      journal.action === 'recover' && journal.stopped !== undefined
+        ? [journal.destination]
+        : [],
+    ),
+  )
+
   const raw = ledger.read()
   const profile = scope === 'user' ? personalManifest(root) : undefined
 
@@ -241,6 +250,7 @@ export function skillDiagnostics(
           route,
           label: label(file),
           installed,
+          stopped: stopping.has(route.destination),
           retirement,
         }),
         ...(edited

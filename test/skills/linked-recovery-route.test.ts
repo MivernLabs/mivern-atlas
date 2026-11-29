@@ -240,10 +240,14 @@ function retargeted(copy: string, link: string, target: string) {
   return `Skill destination "${shownPath(copy)}" of an interrupted install leads through the link ${shownPath(link)}. That link no longer leads to ${shownPath(target)}. ${why} Make the link lead to ${shownPath(target)} again. Then run atlas sync.`
 }
 
+function unproven(copy: string, link: string) {
+  return `Skill destination "${shownPath(copy)}" of an interrupted install leads through the link ${shownPath(link)}. ${why} Point the link back to where it led when the install started. Then run atlas sync.`
+}
+
 // The user linked ~/.claude to ~/my-claude before the install and pointed
 // it at another folder after the interruption. The link sits above the host
-// skill folder, so it must lead to ~/my-claude again, not to the folder
-// that held the copy.
+// skill folder, and the journal records only the folder that held the copy,
+// so the message names no folder for the link.
 test('sync says to point a link above the host skill folder back where it led', () => {
   const { cwd, home, scope } = personalInstall((home) => {
     const mine = join(home, 'my-claude')
@@ -259,11 +263,7 @@ test('sync says to point a link above the host skill folder back where it led', 
   renameSync(claude, join(home, 'link-aside'))
   symlinkSync(join(home, 'other'), claude, 'dir')
 
-  expectStop(
-    cwd,
-    scope,
-    retargeted(join(claude, 'skills/review-check'), claude, mine),
-  )
+  expectStop(cwd, scope, unproven(join(claude, 'skills/review-check'), claude))
 
   renameSync(claude, join(home, 'other-link'))
   symlinkSync(mine, claude, 'dir')

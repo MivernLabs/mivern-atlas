@@ -1,6 +1,6 @@
 import { join, dirname, relative } from 'node:path'
 import { readdirSync } from 'node:fs'
-import { mark } from '../../output/index.ts'
+import { mark, type OutputPart } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
 import {
   type PathValue,
@@ -138,6 +138,8 @@ export function leftoverStaging(
     })
   }
 
+  const targets = linkTargets(journals.keys())
+
   for (const [folder, found] of views) {
     // The spelling a journal recorded decides, and a folder that only a
     // linked host folder reaches counts as reached through a link, which
@@ -166,9 +168,11 @@ export function leftoverStaging(
 
     const advice = linked
       ? linkedStagingAdvice
-      : (kept?.advice ??
-        unprovenStagingAdvice(folder) ??
-        deleteAdvice(root, scope, folder))
+      : targets.has(folder)
+        ? linkTargetAdvice
+        : (kept?.advice ??
+          unprovenStagingAdvice(folder) ??
+          deleteAdvice(root, scope, folder))
 
     const dropped = [
       mark('command', 'atlas sync'),
@@ -206,6 +210,33 @@ export function leftoverStaging(
 
   return diagnostics
 }
+
+// The folders that the links at journals' staging paths lead to. Sync
+// stops on such a link or deletes only the link, and leaves the folder it
+// leads to, which may be the staging folder that the journal needs. So that
+// folder gets no delete command. Doctor resolves these links only to find
+// that folder, never to give advice for it as the journal's staging folder.
+function linkTargets(stagings: Iterable<string>): Set<string> {
+  const targets = new Set<string>()
+
+  for (const staging of stagings) {
+    try {
+      if (!stat(staging)?.isSymbolicLink()) continue
+
+      const target = tryPhysicalPath(staging)
+
+      if (target !== undefined) targets.add(target)
+    } catch {
+      // A link that Atlas cannot resolve names no folder.
+    }
+  }
+
+  return targets
+}
+
+const linkTargetAdvice: OutputPart[] = [
+  "\nA record's staging path links to this folder. The record may need it as its staging folder. Atlas prints no command to delete this folder.",
+]
 
 // Why sync drops a journal, as the start of doctor's line.
 function droppedReason({ kind, action }: JournalStaging): string {

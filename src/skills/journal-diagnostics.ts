@@ -10,8 +10,7 @@ import {
   transactionRecords,
   readTransaction,
 } from './transactions.ts'
-import { copiedStaging } from './removal/index.ts'
-import { checkRecoveryRoute } from './recovery/index.ts'
+import { checkBeforeRecovery } from './recovery/index.ts'
 
 // What sync does with the staging folder that a journal names. recover
 // finishes or undoes the journal, and stopped holds the message that stops
@@ -51,15 +50,13 @@ export function scanSkillJournals(
       const destination = join(root.resolved, transaction.route.destination)
       const journal = { kind, transaction, destination }
 
-      found = copiedStaging({ transaction, staging })
+      const checked = beforeRecovery(transaction, staging)
+
+      found = checked.copied
         ? { ...journal, action: 'copied' }
         : transaction.identity === undefined && !transaction.adoption
           ? { ...journal, action: 'unstarted' }
-          : {
-              ...journal,
-              action: 'recover',
-              stopped: stopped(transaction, staging),
-            }
+          : { ...journal, action: 'recover', stopped: checked.stopped }
 
       journals.set(staging, found)
 
@@ -83,16 +80,12 @@ export function scanSkillJournals(
     })
   }
 
-  // Sync checks the route of an install journal it recovers before it
-  // reads the staging folder, and stops when the check fails, as when the
-  // route leads through a link. A removal checks its route only before it
-  // moves a copy.
-  function stopped(
-    transaction: ReturnType<typeof readTransaction>,
+  // Sync makes these checks on every journal before it plans recovery, and
+  // stops when one fails, as when an install's route leads through a link.
+  function beforeRecovery(
+    transaction: SkillTransaction,
     staging: string,
-  ): string | undefined {
-    if (transaction.removal) return undefined
-
+  ): { copied: boolean; stopped?: string } {
     try {
       const route = decodeRoute(
         root,
@@ -101,12 +94,10 @@ export function scanSkillJournals(
         transaction.route,
       )
 
-      checkRecoveryRoute(root, scope, { route, transaction, staging })
+      return checkBeforeRecovery(root, scope, { route, transaction, staging })
     } catch (error) {
-      return errorMessage(error)
+      return { copied: false, stopped: errorMessage(error) }
     }
-
-    return undefined
   }
 
   return { journals, pending }

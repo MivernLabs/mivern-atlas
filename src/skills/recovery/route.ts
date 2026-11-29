@@ -1,4 +1,5 @@
-import { join, relative, resolve, sep } from 'node:path'
+import { join, dirname, relative, resolve, sep } from 'node:path'
+import { readlinkSync } from 'node:fs'
 import {
   portablePath,
   type PathValue,
@@ -34,6 +35,23 @@ export function checkRecoveryRoute(
   }
 }
 
+// The message that names the link breaking the recorded route of an
+// install journal, or undefined when the route holds or no link explains
+// the failure.
+export function brokenRoute(
+  root: PathValue,
+  scope: SkillScope,
+  journal: Parameters<typeof checkRecoveryRoute>[2],
+): string | undefined {
+  try {
+    checkSkillRoute(root, scope, journal.route)
+
+    return undefined
+  } catch {
+    return brokenRouteMessage(root, journal)
+  }
+}
+
 function brokenRouteMessage(
   root: PathValue,
   { route, transaction, staging }: Parameters<typeof checkRecoveryRoute>[2],
@@ -60,19 +78,25 @@ function brokenRouteMessage(
     // A link on the host's spelling of the route may be the user's own, as
     // ~/.claude/skills linked to ~/.agents/skills. It breaks the route only
     // when it no longer leads where it led when the install recorded the
-    // route. Atlas derives that folder from the recorded destination for the
-    // last link along the path only. The folders below that link are plain
-    // now, so leading it to that folder again restores the recorded route.
+    // route. The folders below the last link along the path are plain now,
+    // so leading it there again restores the recorded route. The journal
+    // records only the physical destination. It proves where the host skill
+    // folder led, which is the destination's parent. A link above that
+    // folder may have led to a folder whose own link led on, as ~/.claude
+    // linked to ~/my-claude and ~/my-claude/skills linked to
+    // ~/.agents/skills, so Atlas names no folder for it.
     const link = links(root.written, requested).at(-1)
 
     if (link === undefined) return undefined
 
     const target = recordedTarget(destination, relative(link, requested))
 
-    if (target === undefined || tryPhysicalPath(link) === target)
-      return undefined
+    if (target === undefined || leadsTo(link, target)) return undefined
 
-    return `${copy} leads through the link ${portablePath(link)}. That link no longer leads to ${portablePath(target)}. ${why} Make the link lead to ${portablePath(target)} again. ${run}`
+    if (link === dirname(requested))
+      return `${copy} leads through the link ${portablePath(link)}. That link no longer leads to ${portablePath(target)}. ${why} Make the link lead to ${portablePath(target)} again. ${run}`
+
+    return `${copy} leads through the link ${portablePath(link)}. ${why} Point the link back to where it led when the install started. ${run}`
   } catch {
     return undefined
   }
@@ -104,7 +128,20 @@ function recordedTarget(destination: string, below: string) {
   return join(target, below) === destination ? target : undefined
 }
 
-// Each link along path below base, in order.
+// Whether a link leads to folder. A link that Atlas cannot resolve, as one
+// to a folder it may not search, leads to the folder its text names.
+function leadsTo(link: string, folder: string): boolean {
+  const physical = tryPhysicalPath(link)
+
+  if (physical !== undefined) return physical === folder
+
+  return resolve(dirname(link), readlinkSync(link)) === folder
+}
+
+// Each link along path below base, in order, up to the first entry that
+// Atlas cannot read. A link to a file, to itself or to a folder Atlas may
+// not search makes every entry below it unreadable, and that link is still
+// the change that breaks the route.
 function links(base: string, path: string): string[] {
   const found: string[] = []
   let current = base
@@ -112,7 +149,11 @@ function links(base: string, path: string): string[] {
   for (const part of relative(base, path).split(sep)) {
     current = join(current, part)
 
-    if (stat(current)?.isSymbolicLink()) found.push(current)
+    try {
+      if (stat(current)?.isSymbolicLink()) found.push(current)
+    } catch {
+      break
+    }
   }
 
   return found

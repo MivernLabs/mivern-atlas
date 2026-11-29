@@ -97,12 +97,13 @@ test.each([
     expect(doctor).toContain(reason)
     expect(doctor).toContain(link)
 
-    // The personal target reaches doctor only through a linked host folder,
-    // so it gets no delete command. The project target is a staging-named
-    // folder that no record names, as on main.
-    if (layout === 'personal')
-      expect(doctor).not.toContain(folderDeleteCommand(target))
-    else expect(doctor).toContain('left from an interrupted run')
+    // The personal target reaches doctor only through a linked host folder.
+    // The project target is a staging-named folder that no record names, and
+    // the journal's staging link leads to it. Neither gets a delete command.
+    expect(doctor).not.toContain(folderDeleteCommand(target))
+
+    if (layout === 'project')
+      expect(doctor).toContain('left from an interrupted run')
 
     const sync = run(cwd, 'sync', ...scope)
     expect(sync.code).toBe(0)

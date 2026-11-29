@@ -152,6 +152,26 @@ describe('pack cache identity', () => {
     },
   )
 
+  // The second file ID check runs before Atlas decodes the bytes. So a file
+  // that changed while Atlas read it reports the change, not a fault in
+  // bytes that Atlas cannot tie to the entry.
+  test.skipIf(!windows)(
+    'a read reports a changed Windows file ID before it decodes the bytes',
+    () => {
+      const { directory, pin, path } = cached()
+      writeFileSync(path, Buffer.from([0xff, 0xfe, 0xfd]))
+      let calls = 0
+      const identify = () => (calls++ === 0 ? 'a' : 'b')
+
+      const message = failure(() =>
+        readCachedPack(directory, pin, { identify }),
+      )
+
+      expect(message).toContain('it changed while being read')
+      expect(message).not.toContain('it is not valid UTF-8')
+    },
+  )
+
   test('a read returns the verified content with the real identity', () => {
     const { directory, pin } = cached()
 
