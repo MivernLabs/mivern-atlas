@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { linkSync, readdirSync, rmSync } from 'node:fs'
 import { stat, readBytes } from './writes.ts'
+import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import {
   DestinationExists,
@@ -11,7 +12,7 @@ import {
 } from './directory-exchange.ts'
 import {
   ownerFile,
-  lockOwner,
+  readableOwner,
   parseOwner,
   stale,
   claims,
@@ -22,7 +23,12 @@ import {
   removeOwned,
   removeLeftovers,
 } from './lock-folders.ts'
-import { busy, moveLockFolder, warnLeftLockFolder } from './lock-moves.ts'
+import {
+  busy,
+  lockPresent,
+  moveLockFolder,
+  warnLeftLockFolder,
+} from './lock-moves.ts'
 
 // Atlas builds a write lock under a temporary name with owner.json inside,
 // then moves it to the lock path with a rename that refuses an existing
@@ -45,6 +51,10 @@ export type HeldLock = { release: () => void }
 export function takeLock(path: string, held: () => Error): HeldLock {
   const folder = dirname(path)
 
+  // The folder this command built when Windows last reported it busy and no
+  // lock stood at the path, as when antivirus software scans a new folder.
+  let busySource: string | undefined
+
   for (let attempt = 0; attempt < attempts; attempt++) {
     const built = buildLock(folder)
     // A rename within a volume keeps the identity on every platform, so the
@@ -58,12 +68,23 @@ export function takeLock(path: string, held: () => Error): HeldLock {
     } catch (error) {
       removeOwned(built)
 
+      const refused = error instanceof DestinationExists
+
+      if (!refused && !busy(error)) throw error
+
+      // The holder released the lock after the rename refused it. A busy
+      // error with no lock at the path came from the folder this command
+      // built, so the command tries again with a new one.
+      if (!lockPresent(path)) {
+        busySource = refused ? undefined : built
+        continue
+      }
+
       // Without a native no-replace rename, the rename first checks the
       // lock path, and Windows can report that entry busy. A busy entry is
       // there, so the command treats the rename as refused.
-      if (!(error instanceof DestinationExists) && !busy(error)) throw error
-      // The holder released the lock after the rename refused it.
-      if (!lockPresent(path)) continue
+      busySource = undefined
+
       if (clearStaleLock(path)) continue
 
       throw held()
@@ -82,18 +103,15 @@ export function takeLock(path: string, held: () => Error): HeldLock {
       else if (moved === 'other') restoreLock(aside, path)
     }
 
-    // A leftover that Atlas cannot read stops the command, which then gives
-    // the lock back.
-    try {
-      removeLeftovers(folder)
-    } catch (error) {
-      release()
-
-      throw error
-    }
+    removeLeftovers(folder)
 
     return { release }
   }
+
+  if (busySource !== undefined)
+    throw new Error(
+      `Windows reports the folder ${portablePath(busySource)} busy, so Atlas cannot take the write lock. A program such as antivirus software may hold it. Wait for it to finish, then run the command again.`,
+    )
 
   throw held()
 }
@@ -137,7 +155,7 @@ function takeover(path: string): { owner: Buffer; newest: number } | undefined {
   if (!numbers) return
 
   for (const number of numbers) {
-    const claim = lockOwner(join(path, `claim-${number}.json`))
+    const claim = readableOwner(join(path, `claim-${number}.json`))
 
     if (!claim || !stale(claim)) return
   }
@@ -157,17 +175,6 @@ function clearStaleLock(path: string): boolean {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true
     if (busy(error)) return false
-
-    throw error
-  }
-}
-
-// Whether a lock sits at path. An entry that Windows reports busy is there.
-function lockPresent(path: string): boolean {
-  try {
-    return stat(path) !== undefined
-  } catch (error) {
-    if (busy(error)) return true
 
     throw error
   }

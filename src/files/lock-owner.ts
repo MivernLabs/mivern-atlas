@@ -139,3 +139,14 @@ export function claims(names: string[]): number[] | undefined {
 
   return numbers.sort((first, second) => first - second)
 }
+
+// The owner a claim file names. A claim that Atlas cannot read cannot show
+// that the lock is stale, so it counts as one without an owner, which keeps
+// the lock held.
+export function readableOwner(file: string): LockOwner | undefined {
+  try {
+    return lockOwner(file)
+  } catch {
+    return undefined
+  }
+}

@@ -47,7 +47,7 @@ const linkless = mode === 'no-renames' || mode === 'claim-folder-removed'
 
 // busy-probe also runs without a native no-replace rename, so the rename
 // checks the lock path first.
-if (mode === 'no-renames' || mode === 'busy-probe')
+if (mode === 'no-renames' || mode === 'busy-probe' || mode === 'busy-source')
   mock.module('../../../src/files/native-rename.ts', () => ({
     bindNativeRenames: () => undefined,
   }))
@@ -61,20 +61,24 @@ const busyMode = [
   'busy-leftover',
   'busy-lock',
   'busy-probe',
+  'busy-source',
   'busy-old-owner',
 ].includes(mode)
 
 const failedStat = ['busy-leftover', 'busy-lock', 'busy-probe'].includes(mode)
 
+// denied-claim fails the read with EACCES too. busy-source fails every
+// rename of a built folder to the lock path with EPERM, as antivirus
+// software that holds a new folder makes Windows do.
 const failedRead =
   mode === 'busy-old-owner'
     ? 'EPERM'
-    : mode === 'denied-old-owner'
+    : mode === 'denied-old-owner' || mode === 'denied-claim'
       ? 'EACCES'
       : undefined
 
 const busyTarget =
-  busyMode || failedRead !== undefined
+  (busyMode && mode !== 'busy-source') || failedRead !== undefined
     ? fs.readFileSync(join(signals, 'busy-target'), 'utf8')
     : undefined
 
@@ -135,6 +139,9 @@ mock.module('node:fs', () => ({
     return result
   },
   renameSync(from: string, to: string) {
+    if (mode === 'busy-source' && to === lock)
+      throw refused('EPERM', 'rename', from)
+
     renameSync(from, to)
 
     if (mode === 'pause-after-read' && from === lock) {

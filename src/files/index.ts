@@ -48,3 +48,4 @@ export {
   staleLock,
   staleLockMessage,
 } from './write-lock.ts'
+export { unreadableLeftovers } from './lock-folders.ts'

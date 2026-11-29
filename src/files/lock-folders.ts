@@ -104,38 +104,21 @@ export function removeOwned(folder: string): void {
 // Removes the temporary and replaced lock folders that crashed commands
 // left, including the folders that claims take shape in. A folder goes only
 // when it is empty, or when it holds only owner and claim files that no
-// running command holds. The command holds the
-// lock while it does this, and a command that is still building or taking a
-// lock is running, so its folder stays. Windows reports EPERM, EACCES or
-// EBUSY for an entry that another command is deleting or holds open. Such a
-// folder stays for this run, and the next command removes it.
+// running command holds. The command holds the lock while it does this, and
+// a command that is still building or taking a lock is running, so its
+// folder stays. A folder whose entries Atlas cannot read stays too, so a
+// live owner file is never deleted, and the command goes on.
 export function removeLeftovers(folder: string): void {
   for (const name of readdirSync(folder)) {
     if (!asideName.test(name)) continue
 
     const leftover = join(folder, name)
-    const kind = busyStat(() => stat(leftover))
+    const found = inspectLeftover(leftover)
 
-    if (kind === 'busy' || !kind?.isDirectory()) continue
-
-    let names: string[]
+    if (found.state !== 'abandoned') continue
 
     try {
-      names = readdirSync(leftover)
-    } catch {
-      continue
-    }
-
-    const left =
-      claims(names) !== undefined &&
-      busyStat(() =>
-        names.every((entry) => abandoned(join(leftover, entry))),
-      ) === true
-
-    if (!left) continue
-
-    try {
-      for (const entry of names) rmSync(join(leftover, entry))
+      for (const entry of found.names) rmSync(join(leftover, entry))
 
       rmdirSync(leftover)
     } catch {
@@ -144,13 +127,39 @@ export function removeLeftovers(folder: string): void {
   }
 }
 
-// What read returns, or "busy" when Windows reports the entry busy.
-function busyStat<T>(read: () => T): T | 'busy' {
-  try {
-    return read()
-  } catch (error) {
-    if (busy(error)) return 'busy'
+// The leftover lock folders in folder that Atlas cannot read, which cleanup
+// leaves for the user. Doctor names them.
+export function unreadableLeftovers(folder: string): string[] {
+  if (!stat(folder)?.isDirectory()) return []
 
-    throw error
+  return readdirSync(folder)
+    .filter((name) => asideName.test(name))
+    .map((name) => join(folder, name))
+    .filter((leftover) => inspectLeftover(leftover).state === 'unreadable')
+}
+
+// What cleanup does with a leftover folder. Windows reports EPERM, EACCES or
+// EBUSY for an entry that another command is deleting or holds open, and
+// such a folder stays for this run without a report. A folder or file that
+// Atlas cannot read for another reason stays as unreadable.
+function inspectLeftover(
+  leftover: string,
+): { state: 'abandoned'; names: string[] } | { state: 'kept' | 'unreadable' } {
+  try {
+    if (!stat(leftover)?.isDirectory()) return { state: 'kept' }
+
+    const names = readdirSync(leftover)
+
+    const left =
+      claims(names) !== undefined &&
+      names.every((entry) => abandoned(join(leftover, entry)))
+
+    return left ? { state: 'abandoned', names } : { state: 'kept' }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+
+    if (code === 'ENOENT' || busy(error)) return { state: 'kept' }
+
+    return { state: 'unreadable' }
   }
 }

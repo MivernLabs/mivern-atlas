@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { hostname } from 'node:os'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -11,7 +12,12 @@ import {
 import { fileURLToPath } from 'node:url'
 import { expect } from 'bun:test'
 import { machineIdentity, takeLock } from '../../src/files/index.ts'
-import { expectKilled, homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  expectKilled,
+  folderDeleteCommand,
+  homesSupport,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test, directory } = homesSupport
 const { fixture, run } = skillsSupport
@@ -258,9 +264,10 @@ test('a leftover lock folder whose old owner file reads busy stays', async () =>
   expect(readdirSync(folder).sort()).toEqual(['signals'])
 })
 
-// A permission error is no busy entry. The command stops with it and gives
-// the lock it took back, and the folder stays.
-test('a leftover lock folder whose old owner file cannot be read stops the command', async () => {
+// A permission error on an old owner file leaves the folder too. Atlas
+// cannot read whether a running command holds it, so it never deletes it,
+// and the command goes on.
+test('a leftover lock folder whose old owner file cannot be read stays', async () => {
   const folder = directory('atlas-lock-')
   const signals = join(folder, 'signals')
   mkdirSync(signals)
@@ -278,11 +285,79 @@ test('a leftover lock folder whose old owner file cannot be read stops the comma
   utimesSync(owner, old, old)
   writeFileSync(join(signals, 'busy-target'), owner)
 
-  expect(await output(start('denied-old-owner', lock, signals))).toStartWith(
-    'Error: EACCES',
+  expect(await output(start('denied-old-owner', lock, signals))).toBe(
+    'acquired',
   )
 
   expect(existsSync(owner)).toBe(true)
+  expect(existsSync(lock)).toBe(false)
+})
+
+// On POSIX, an owner file that nobody may read stays with its folder, sync
+// succeeds, and doctor names the folder with the command that deletes it.
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'sync leaves a leftover lock folder with an unreadable owner file and doctor names it',
+  () => {
+    const cwd = fixture()
+    expect(run(cwd, 'init').code).toBe(0)
+
+    const leftover = join(
+      cwd,
+      '.atlas/.atlas-write-lock-00000000-0000-4000-8000-000000000000',
+    )
+
+    mkdirSync(leftover)
+    const owner = join(leftover, 'owner.json')
+    writeFileSync(owner, '')
+    const old = new Date(Date.now() - 120_000)
+    utimesSync(owner, old, old)
+    chmodSync(owner, 0o000)
+
+    try {
+      const sync = run(cwd, 'sync')
+      expect(sync.stderr).toBe('')
+      expect(sync.code).toBe(0)
+      expect(run(cwd, 'sync').code).toBe(0)
+      expect(existsSync(owner)).toBe(true)
+
+      expect(run(cwd, 'doctor').stdout).toContain(
+        `WARN .atlas/.atlas-write-lock-00000000-0000-4000-8000-000000000000: Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.\nTo delete it, run:\n  ${folderDeleteCommand(leftover)}`,
+      )
+    } finally {
+      chmodSync(owner, 0o600)
+    }
+  },
+)
+
+// A claim that Atlas cannot read cannot show that the lock is stale, so the
+// lock stays held.
+test('a stale lock with an unreadable claim stays held', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+  staleLock(lock)
+  const claim = join(lock, 'claim-1.json')
+  writeFileSync(claim, readFileSync(join(lock, 'owner.json')))
+  writeFileSync(join(signals, 'busy-target'), claim)
+
+  expect(await output(start('denied-claim', lock, signals))).toBe('Error: held')
+  expect(existsSync(claim)).toBe(true)
+})
+
+// A folder this command built that Windows keeps busy, with no lock at the
+// path, is not a held lock. The command names the busy folder instead.
+test('a built lock folder that stays busy stops the command with its name', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+  const result = await output(start('busy-source', lock, signals))
+
+  expect(result).toMatch(
+    /^Error: Windows reports the folder .+\.atlas-write-lock-[0-9a-f-]+ busy, so Atlas cannot take the write lock\./,
+  )
+
   expect(existsSync(lock)).toBe(false)
 })
 
