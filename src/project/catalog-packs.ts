@@ -47,7 +47,11 @@ export type CatalogPack = {
 export async function listPacks(
   context: ProjectContext,
   { folder, offline }: { folder: string | undefined; offline: boolean },
-): Promise<{ packs: CatalogPack[]; hasGithubSource: boolean }> {
+): Promise<{
+  packs: CatalogPack[]
+  hasGithubSource: boolean
+  sources: ReadonlyMap<string, string | GithubSource>
+}> {
   if (folder !== undefined) validateProjectScope(context, folder)
 
   validateState(context)
@@ -77,8 +81,15 @@ export async function listPacks(
     }
   }
 
-  const hasGithubSource = Object.values(manifest?.sources ?? {}).some(
-    (source) => typeof guidanceRoute(source) !== 'string',
+  const sources = new Map(
+    Object.entries(manifest?.sources ?? {}).map(([alias, spec]) => [
+      alias,
+      guidanceRoute(spec),
+    ]),
+  )
+
+  const hasGithubSource = [...sources.values()].some(
+    (route) => typeof route !== 'string',
   )
 
   const selected =
@@ -103,7 +114,7 @@ export async function listPacks(
       selected: selected !== undefined && Object.hasOwn(selected, pack.name),
     }))
 
-  return { packs, hasGithubSource }
+  return { packs, hasGithubSource, sources }
 }
 
 async function listSources(

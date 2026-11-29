@@ -81,6 +81,9 @@ function allowedOptions(
   if (command) {
     for (const name of formOptions(command, subcommand)) allowed.add(name)
 
+    // Bare add must explain why JSON mode cannot open the picker.
+    if (command.name === 'add' && subcommand === undefined) allowed.add('json')
+
     if (command.name !== 'scope')
       for (const [label] of profileOptions) allowed.add(optionName(label))
   }

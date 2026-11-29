@@ -20,4 +20,4 @@ export {
   versionBump,
   type PackUpdate,
 } from './pack-update-lines.ts'
-export { listPacks } from './catalog-packs.ts'
+export { listPacks, type CatalogPack } from './catalog-packs.ts'

@@ -1,18 +1,24 @@
 import { writeProjectReport } from '../operation-report.ts'
 import { type RunWithProgress } from '../../output/index.ts'
 import { type Invocation } from '../arguments.ts'
-import { usageError } from '../usage.ts'
+import { choosePacksToAdd } from '../pickers/add.ts'
 import { type ProjectContext, addPacks } from '../../project/index.ts'
 
 export async function runAdd(
-  { command, values, positionals }: Invocation,
+  invocation: Invocation,
   project: ProjectContext,
   started: number,
   progress: RunWithProgress,
+  signal: AbortSignal,
 ): Promise<void> {
-  const [, ...packs] = positionals
+  const { positionals, values } = invocation
 
-  if (packs.length === 0) return usageError('Missing pack.', command)
+  const packs =
+    positionals.length > 1
+      ? positionals.slice(1)
+      : await choosePacksToAdd(invocation, project, progress, signal)
+
+  if (!packs?.length) return
 
   const report = await progress((onProgress) =>
     addPacks({ ...project, onProgress }, packs, values.path),

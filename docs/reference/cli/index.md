@@ -23,9 +23,11 @@ When a command fails, read the error and any next steps on stderr. See the [trou
 
 ## Interactive pickers
 
-Run `atlas update -i` to choose which pins to update. Pickers need a terminal and are disabled by `--no-input`, `--json`, `CI` and `TERM=dumb`.
+Run `atlas update -i` to choose which pins to update. Run `atlas add` without pack names to browse the catalog. Pickers need a terminal. `--no-input`, `--json`, `CI=true` and `TERM=dumb` turn them off.
 
-Use the arrow keys or `j` and `k` to move, Space to toggle a row, `a` to toggle all and `i` to invert the selection. Enter applies the selection. Esc or Ctrl+C cancels without writing and exits with code 130.
+Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles all rows and `i` inverts the selection. Press Enter to apply the selection. Press Esc or Ctrl+C to cancel without writing. Atlas exits with code 130 when you cancel.
+
+## Commands
 
 - [atlas init](https://docs.mivern.ai/atlas/reference/cli/init). Set up project or personal guidance.
 - [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select packs and sync guidance.

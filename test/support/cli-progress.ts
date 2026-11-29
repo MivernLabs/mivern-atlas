@@ -44,6 +44,11 @@ export function setup() {
       const { pathname } = new URL(input)
       const path = pathname.split('/contents/')[1]
 
+      if (pathname.endsWith('/contents')) {
+        await setTimeout(300, undefined, { signal })
+        return Response.json([{ type: 'dir', name: 'review', path: 'review' }])
+      }
+
       if (path === 'review') {
         const delay = Number(process.env.ATLAS_FIXTURE_DELAY ?? 400)
         if (delay > 0) await setTimeout(delay, undefined, { signal })
