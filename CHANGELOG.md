@@ -3,11 +3,8 @@
 ## [Unreleased]
 
 - Open a catalog picker when you run `atlas add` without pack names in a terminal. It shows each pack's latest version and description. Press Enter to add the newly checked packs in one operation.
-
-- Choose which pack pins to update with `atlas update -i`. Patch and minor updates start checked. Major updates start unchecked. Press Esc or Ctrl+C to cancel without writing.
-
+- Choose which pack pins to update with `atlas update -i`. Patch and minor updates start checked. Major updates start unchecked. Esc or Ctrl+C in the picker cancels without writing. After you press Enter, Atlas finishes the write.
 - Use the Atlas terminal palette and symbols for interactive pickers.
-
 - Accept the global `--no-input` flag to prevent prompts.
 - List bundled packs and packs from configured sources with `atlas packs`. Add `--json` for scripts. Add `--offline` to limit GitHub results to verified cached pins.
 - Use optional one-line pack descriptions in `atlas packs` and the docs catalog. Pack descriptors with this field require Atlas 0.3.0 or later.

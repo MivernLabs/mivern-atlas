@@ -25,9 +25,11 @@ atlas add core@1.2.0
 
 ## Choose updates in a terminal
 
-Run `atlas update -i` to review changes grouped by scope. Patch and minor updates start checked. Major updates start unchecked. Move to a row to see its source and which sections changed. Press Space to toggle a row. Press Enter to apply the checked updates. Press Esc or Ctrl+C to cancel without writing.
+Run `atlas update -i` to review changes grouped by scope. Patch and minor updates start checked. Major updates start unchecked. Move to a row to see its source and which sections changed. Press Space to toggle a row. Press Enter to apply the checked updates. Esc or Ctrl+C in the picker cancels without writing. After you press Enter, Atlas finishes the write.
 
-Run `atlas update -i --path apps/web` for one project scope. Run `atlas update -i --scope user` for your personal profile. Run the command again if Atlas reports that `atlas.json` changed while the picker was open.
+Run `atlas update -i --path apps/web` for one project scope. Run `atlas update -i --scope user` for your personal profile. Atlas checks whether `atlas.json` changed while the picker was open. Run the command again if Atlas reports a change.
+
+## Browse available packs
 
 Run `atlas add` without pack names to browse available packs. Pass `--path` or `--scope user` to set the target. The picker shows descriptions and marks packs you already selected. Run `atlas packs` to list available packs in a script.
 

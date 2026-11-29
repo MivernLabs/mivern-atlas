@@ -1,45 +1,28 @@
-import { join } from 'node:path'
-import { AtlasError } from '../errors/index.ts'
-import { readBytes, stat } from '../files/index.ts'
 import { mark, toned, type OnProgress } from '../output/index.ts'
-import {
-  selectPack,
-  type Manifest,
-  type Selection,
-  type Pin,
-  type PackGroups,
-} from '../manifest/index.ts'
-import { type Lockfile } from '../lock/index.ts'
-import { destination, type ProjectContext } from './context.ts'
-import {
-  withUpgradeLock,
-  validateState,
-  hasDirectory,
-  missingAtlasError,
-} from './write-lock.ts'
+import { type Selection, type Pin, type PackGroups } from '../manifest/index.ts'
+import { type ProjectContext } from './context.ts'
+import { withUpgradeLock, requireAtlasState } from './write-lock.ts'
 import {
   manifestLocation,
+  snapshotUpdateManifest,
   manifestForWrite,
-  type ManifestLocation,
 } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
-import { sourceRoot } from './sources.ts'
-import { lockedPackNames, resolveSelections } from './selection.ts'
+import { resolveSelections } from './selection.ts'
 import { writePlan } from './write-plan.ts'
 import { type ProjectReport } from './report.ts'
 import { type PackUpdate, packUpdateLines } from './pack-update-lines.ts'
-import { updateTargets } from './update-targets.ts'
+import {
+  planUpdates,
+  revalidateUpdates,
+  type UpdateChoice,
+  type PlannedUpdate,
+  type UpdateState,
+} from './update-candidates.ts'
 import { validateProjectScope } from './scopes/index.ts'
 
 type UpdateOptions = { names?: readonly string[]; folder?: string | undefined }
 
-type UpdateChoice = PackUpdate & { source: string }
-type PlannedUpdate = { row: UpdateChoice; next: Selection }
-type UpdateState = {
-  location: ManifestLocation
-  manifest: Manifest
-  lock: Lockfile | undefined
-}
 type InteractiveUpdate = {
   updates: readonly UpdateChoice[]
   apply: (
@@ -102,37 +85,18 @@ export async function prepareInteractiveUpdate(
   validateUpdatePreview(context, folder)
 
   const location = manifestLocation(context)
-  const path = destination(context, location.path)
-  const initial = readBytes(path)
 
-  const alternate =
-    context.scope === 'project'
-      ? location.path === context.manifest
-        ? join(context.directory, 'atlas.json')
-        : context.manifest
-      : undefined
+  const { snapshot, assertManifestUnchanged } = snapshotUpdateManifest(
+    context,
+    location,
+  )
 
-  const state = readUpdateState(context, location, initial?.toString('utf8'))
+  const state = readUpdateState(context, location, snapshot)
   const { planned } = await planUpdates(context, state, { names, folder })
 
   const available = planned.filter(
     ({ row }) => Bun.semver.order(row.after.version, row.before.version) > 0,
   )
-
-  function assertManifestUnchanged(): void {
-    const current = readBytes(destination(context, location.path))
-
-    if (
-      current === undefined ||
-      initial?.equals(current) !== true ||
-      (alternate !== undefined && stat(alternate) !== undefined)
-    ) {
-      throw new AtlasError(
-        'picker-manifest-changed',
-        'atlas.json changed while the picker was open. Run atlas update -i again.',
-      )
-    }
-  }
 
   return {
     updates: available.map(({ row }) => row),
@@ -147,12 +111,17 @@ export async function prepareInteractiveUpdate(
           const currentContext = { ...context, onProgress }
           const currentState = readUpdateState(currentContext, location)
 
-          // Read current pins and the lock under the write lock, then apply the
-          // exact versions the picker displayed.
+          // Resolve current pins and selected targets under the write lock.
           const pins = await resolveSelections(
             currentContext,
             currentState.manifest,
             currentState.lock,
+          )
+
+          const confirmed = await revalidateUpdates(
+            currentContext,
+            currentState,
+            selected,
           )
 
           assertManifestUnchanged()
@@ -161,7 +130,7 @@ export async function prepareInteractiveUpdate(
             currentContext,
             currentState,
             pins,
-            selected,
+            confirmed,
           )
 
           plan.apply(context.beforeGuidanceRename)
@@ -180,9 +149,7 @@ function validateUpdatePreview(
 ): void {
   if (folder !== undefined) validateProjectScope(context, folder)
 
-  validateState(context)
-
-  if (!hasDirectory(context)) throw missingAtlasError(context)
+  requireAtlasState(context)
 }
 
 function readUpdateState(
@@ -258,52 +225,6 @@ function planUpdateWrites(
   })
 
   return { changed, plan }
-}
-
-async function planUpdates(
-  context: ProjectContext,
-  { manifest, lock, location }: UpdateState,
-  { names, folder }: { names: readonly string[]; folder: string | undefined },
-): Promise<{ resolved: PackGroups<Selection>; planned: PlannedUpdate[] }> {
-  const targets = updateTargets(context, manifest, {
-    names,
-    folder,
-    label: location.label,
-    lock,
-  })
-
-  const resolved = await resolveSelections(context, manifest, lock)
-  const knownPacks = lockedPackNames(lock)
-  const planned: PlannedUpdate[] = []
-
-  for (const { name, folder } of targets) {
-    const selected =
-      folder === undefined
-        ? resolved.packs[name]!
-        : resolved.scopes![folder]!.packs[name]!
-
-    const next = await selectPack(
-      sourceRoot(context, manifest),
-      manifest.sources,
-      name,
-      undefined,
-      { knownPacks, checking: targets.length, onProgress: context.onProgress },
-    )
-
-    const same = selected.pack.version === next.pack.version
-
-    planned.push({
-      row: {
-        before: selected.pack,
-        after: same ? selected.pack : next.pack,
-        folder,
-        source: next.lock.source,
-      },
-      next,
-    })
-  }
-
-  return { resolved, planned }
 }
 
 function packPins(packs: Record<string, Selection>): Record<string, Pin> {

@@ -247,7 +247,9 @@ export function commandUsage(command: Command): string {
     .map(({ label, options = [] }) =>
       [
         label,
-        ...[...profile, ...options].map(([option]) => `[${option}]`),
+        ...[...profile, ...options].map(
+          ([option]) => `[${option.replace(', ', '|')}]`,
+        ),
       ].join(' '),
     )
     .join(' | atlas ')

@@ -1,6 +1,29 @@
-import { expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { render } from '@inquirer/testing'
 import { pick, pickerGroup, PickerCancelled } from '../../src/terminal/index.ts'
+
+const terminalEnv = {
+  TERM: process.env.TERM,
+  CI: process.env.CI,
+  WT_SESSION: process.env.WT_SESSION,
+  TERMINUS_SUBLIME: process.env.TERMINUS_SUBLIME,
+  ConEmuTask: process.env.ConEmuTask,
+  TERM_PROGRAM: process.env.TERM_PROGRAM,
+  TERMINAL_EMULATOR: process.env.TERMINAL_EMULATOR,
+}
+
+beforeEach(() => {
+  for (const name of Object.keys(terminalEnv)) delete process.env[name]
+
+  process.env.TERM = 'xterm-256color'
+})
+
+afterEach(() => {
+  for (const [name, value] of Object.entries(terminalEnv)) {
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  }
+})
 
 const config = {
   message: 'Choose packs',
@@ -16,7 +39,7 @@ test('renders the Atlas theme and key help', async () => {
   expect(screen).toContain('Bundled')
   expect(screen).toContain('› ◯ Core')
   expect(screen).toContain('enter add')
-  expect(screen).toContain('ctrl+c/esc cancel')
+  expect(screen).toContain('esc/ctrl+c cancel')
 
   prompt.events.keypress('enter')
   expect(await prompt.answer).toEqual([])
@@ -30,3 +53,27 @@ for (const key of [{ name: 'escape' }, { name: 'c', ctrl: true }]) {
     await expect(prompt.answer).rejects.toBeInstanceOf(PickerCancelled)
   })
 }
+
+test('uses ASCII selection icons and fits key help in 80 columns', async () => {
+  process.env.TERM = 'linux'
+  const prompt = await render(pick<string>, config)
+  const screen = prompt.getScreen()
+
+  expect(screen).toContain('> ( ) Core')
+  const help = screen.split('\n').at(-1)!
+  expect(help).toContain('up/down move')
+  expect(help).toContain('esc/ctrl+c cancel')
+  expect(Bun.stringWidth(help)).toBeLessThanOrEqual(80)
+
+  prompt.events.keypress('enter')
+  expect(await prompt.answer).toEqual([])
+})
+
+test('returns an empty selection when the picker has no choice rows', async () => {
+  const answer = await pick<string>({
+    ...config,
+    choices: [pickerGroup('Bundled')],
+  })
+
+  expect(answer).toEqual([])
+})

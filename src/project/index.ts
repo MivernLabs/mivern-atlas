@@ -11,13 +11,15 @@ export {
 } from './update-packs.ts'
 export { listScopes, removeScope } from './scopes/index.ts'
 export { addSource } from './sources.ts'
-export { pinnedHosts } from './manifest-file.ts'
+export { pinnedHosts, requirePackManifest } from './manifest-file.ts'
 export { doctorProject, type Diagnostic } from './doctor/index.ts'
 export {
   packUpdateLines,
   packVersionRows,
   packSectionChanges,
+  packChangeSummary,
   versionBump,
   type PackUpdate,
 } from './pack-update-lines.ts'
 export { listPacks, type CatalogPack } from './catalog-packs.ts'
+export { requireAtlasState } from './write-lock.ts'

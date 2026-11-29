@@ -11,7 +11,7 @@ Usage  atlas add [<pack>...] [--scope <project|user>] [--home <dir>] [--path <sc
 
 Select a [bundled pack](https://docs.mivern.ai/atlas/packs), an `alias/name` from a registered source or a local versioned descriptor ending in `.json`. When you pass several packs, Atlas validates them all before writing the manifest, lock and guidance in one operation. Every pack in a multi-pack add must be new to that scope. For a single already selected pack, omit `@version` to keep its pin. Pass an exact version to change it. New pack names use the latest available version unless you pass `@version`.
 
-Run `atlas add` without pack names to open the catalog picker in an interactive terminal. It groups packs by source and shows each pack's latest version and description. Packs you already selected appear checked. You cannot toggle them. Press Enter to add the newly checked packs in one operation. Press Esc or Ctrl+C to cancel without writing.
+Run `atlas add` without pack names to open the catalog picker in an interactive terminal. It groups packs by source and shows each pack's latest version and description. Packs you already selected appear checked. You cannot toggle them. Press Enter to add the newly checked packs in one operation. Esc or Ctrl+C in the picker cancels without writing. After you press Enter, Atlas finishes the write.
 
 In scripts, pass pack names. Run `atlas packs` to list the catalog. Add `--json` for JSON output.
 

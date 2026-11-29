@@ -14,7 +14,7 @@ atlas update core typescript
 atlas update react --path apps/web
 ```
 
-The picker needs an interactive terminal. In scripts, run `atlas update` with optional pack names. Preview changes with `atlas update --dry-run --json`. Press Esc or Ctrl+C to cancel without writing. If `atlas.json` changes while the picker is open, run `atlas update -i` again.
+The picker needs an interactive terminal. In scripts, run `atlas update` with optional pack names. Preview changes with `atlas update --dry-run --json`. Esc or Ctrl+C in the picker cancels without writing. After you press Enter, Atlas finishes the write. If `atlas.json` changes while the picker is open, run `atlas update -i` again.
 
 Atlas verifies the current pins before it previews or writes updates. Keep old versions available for this check. A GitHub catalog stays at its configured commit. Update skills separately through [skill add](https://docs.mivern.ai/atlas/reference/cli/skill).
 

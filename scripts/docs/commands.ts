@@ -48,7 +48,7 @@ export function commandPages(): Record<string, string> {
       'When a command fails, read the error and any next steps on stderr. See the [troubleshooting guide](https://docs.mivern.ai/atlas/troubleshooting) for common failures.',
       '## Interactive pickers',
       'Run `atlas update -i` to choose which pins to update. Run `atlas add` without pack names to browse the catalog. Pickers need a terminal. `--no-input`, `--json`, `CI=true` and `TERM=dumb` turn them off.',
-      'Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles all rows and `i` inverts the selection. Press Enter to apply the selection. Press Esc or Ctrl+C to cancel without writing. Atlas exits with code 130 when you cancel.',
+      'Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles all available choices and `i` inverts the selection. Press Enter to apply the selection. Esc or Ctrl+C in the picker cancels without writing. After you press Enter, Atlas finishes the write. Atlas exits with code 130 when you cancel.',
       '## Commands',
       links.join('\n'),
       `See ${pageLink('exit codes and output', 'reference/exit-codes')} for scripting details.`,

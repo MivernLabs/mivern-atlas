@@ -81,9 +81,6 @@ function allowedOptions(
   if (command) {
     for (const name of formOptions(command, subcommand)) allowed.add(name)
 
-    // Bare add must explain why JSON mode cannot open the picker.
-    if (command.name === 'add' && subcommand === undefined) allowed.add('json')
-
     if (command.name !== 'scope')
       for (const [label] of profileOptions) allowed.add(optionName(label))
   }
@@ -128,7 +125,9 @@ export function validateOptionSyntax(
       const suggestions = rawName.startsWith('--')
         ? suggest(
             name,
-            Object.keys(parseOptions),
+            Object.keys(parseOptions).filter(
+              (option) => command?.name !== 'add' || option !== 'json',
+            ),
             allowedOptions(command, subcommand),
           ).map((option) => `--${option}`)
         : []
@@ -177,6 +176,12 @@ export function validateOptionPlacement(
 
   for (const token of tokens) {
     if (token.kind !== 'option' || allowed.has(token.name)) continue
+    if (
+      token.name === 'json' &&
+      command?.name === 'add' &&
+      subcommand === undefined
+    )
+      continue
 
     const example = command?.forms.find(
       ({ label }) =>

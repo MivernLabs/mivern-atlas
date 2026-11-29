@@ -6,7 +6,7 @@ import { cli, fixture } from './cli.ts'
 
 type PickerFixture = ReturnType<typeof pickerFixture>
 
-export function pickerFixture() {
+export function pickerFixture({ initialize = true } = {}) {
   const cwd = fixture()
   const home = fixture()
   const stdout = join(home, 'stdout')
@@ -53,7 +53,7 @@ export function pickerFixture() {
     }
   }
 
-  expect(run('init').code).toBe(0)
+  if (initialize) expect(run('init').code).toBe(0)
 
   return { cwd, home, env, preload, stdout, run }
 }
@@ -62,6 +62,8 @@ export async function runPickerPty(
   { cwd, env, preload, stdout }: PickerFixture,
   args: string[],
   options: {
+    columns?: number
+    rows?: number
     env?: NodeJS.ProcessEnv
     onFrame?: (trace: string) => string | undefined
     preload?: string
@@ -87,8 +89,8 @@ export async function runPickerPty(
       timeout: 4000,
       killSignal: 'SIGKILL',
       terminal: {
-        cols: 125,
-        rows: 32,
+        cols: options.columns ?? 125,
+        rows: options.rows ?? 32,
         data(terminal, data) {
           chunks.push(Buffer.from(data))
           const trace = Bun.stripANSI(Buffer.concat(chunks).toString())
@@ -120,7 +122,7 @@ export function sendAfterPrompt(keys: string, beforeSend?: () => void) {
   let sent = false
 
   return (trace: string): string | undefined => {
-    if (sent || !trace.includes('ctrl+c/esc cancel')) return undefined
+    if (sent || !trace.includes('esc/ctrl+c cancel')) return undefined
 
     sent = true
     beforeSend?.()

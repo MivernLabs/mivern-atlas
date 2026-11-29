@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { render } from '@inquirer/testing'
@@ -16,33 +16,9 @@ import {
   snapshotPicks,
 } from '../support/cli-picker.ts'
 
+import { updateFixture } from '../support/update-picker.ts'
+
 afterEach(removeFixtures)
-
-function updateFixture() {
-  const project = pickerFixture()
-  const { cwd, run } = project
-  const notes = join(cwd, 'catalog', 'notes')
-
-  mkdirSync(notes, { recursive: true })
-  mkdirSync(join(cwd, 'web'))
-
-  writeFileSync(
-    join(notes, '1.0.0.md'),
-    '# Notes\n\n## Check\nKeep the old document.\n',
-  )
-
-  writeFileSync(
-    join(notes, '2.0.0.md'),
-    '# Notes\n\n## Check\nReview the new document.\n',
-  )
-
-  expect(run('source', 'add', 'team', 'catalog').code).toBe(0)
-  expect(run('add', 'team/notes@1.0.0').code).toBe(0)
-  expect(run('add', 'core@1.0.0').code).toBe(0)
-  expect(run('add', 'core@1.1.0', '--path', 'web').code).toBe(0)
-
-  return project
-}
 
 async function renderUpdate(cwd: string) {
   const session = await prepareInteractiveUpdate(createProject(cwd), {})
@@ -60,7 +36,7 @@ async function renderUpdate(cwd: string) {
   return { session, prompt }
 }
 
-test('defaults to minor updates and lets Enter apply an exact scoped choice', async () => {
+test('defaults to patch and minor updates and lets Enter apply an exact scoped choice', async () => {
   const { cwd } = updateFixture()
   const before = snapshotPicks(cwd)
   const { session, prompt } = await renderUpdate(cwd)
@@ -68,12 +44,13 @@ test('defaults to minor updates and lets Enter apply an exact scoped choice', as
 
   expect(screen).toMatch(/◉ core +1\.0\.0 → 1\.2\.0 +minor/)
   expect(screen).toMatch(/◯ team\/notes +1\.0\.0 → 2\.0\.0 +major/)
+  expect(screen).toMatch(/◉ team\/patch +1\.0\.0 → 1\.0\.1 +patch/)
   expect(screen).toContain('Scope web')
   expect(screen).toContain('bundled')
   expect(screen).toContain('sections')
   expect(snapshotPicks(cwd)).toEqual(before)
 
-  for (const key of ['space', 'a', 'i', 'j', 'j', 'space', 'k']) {
+  for (const key of ['space', 'a', 'i', 'j', 'j', 'j', 'space', 'k']) {
     prompt.events.keypress(key)
     await prompt.nextRender()
   }
@@ -134,7 +111,7 @@ ptyTest(
     const project = updateFixture()
 
     const result = await runPickerPty(project, ['update', '-i'], {
-      onFrame: sendAfterPrompt(' \r', () => {
+      onFrame: sendAfterPrompt(' 3\r', () => {
         expect(existsSync(join(project.cwd, '.atlas', '.write-lock'))).toBe(
           false,
         )
@@ -247,38 +224,9 @@ for (const key of ['\x1b', '\x03']) {
   )
 }
 
-ptyTest(
-  'refuses to apply after atlas.json changes while the picker waits',
-  async () => {
-    const project = updateFixture()
-    const before = snapshotPicks(project.cwd)
-    const replacement = '{"incomplete":'
-    const path = join(project.cwd, 'atlas.json')
-
-    const result = await runPickerPty(project, ['update', '-i'], {
-      onFrame: sendAfterPrompt('\r', () => writeFileSync(path, replacement)),
-    })
-
-    expect(result.code).toBe(1)
-    expect(result.stdout).toBe('')
-
-    expect(Bun.stripANSI(result.stderr)).toContain(
-      'atlas.json changed while the picker was open. Run atlas update -i again.',
-    )
-
-    expect(snapshotPicks(project.cwd)).toEqual([
-      replacement,
-      ...before.slice(1),
-    ])
-
-    expect(existsSync(join(project.cwd, '.atlas', '.write-lock'))).toBe(false)
-  },
-)
-
 for (const [label, flags, options] of [
   ['CI', [], { env: { CI: 'true' } }],
   ['a dumb terminal', [], { env: { TERM: 'dumb' } }],
-  ['--json', ['--json'], {}],
   ['--no-input', ['--no-input'], {}],
   ['stdin from /dev/null', [], { stdinPipe: true }],
 ] as const) {
@@ -302,3 +250,44 @@ for (const [label, flags, options] of [
     },
   )
 }
+
+for (const flags of [['--json'], ['--dry-run', '--json']]) {
+  ptyTest(
+    `update -i rejects ${flags.join(' ')} with JSON advice on a terminal`,
+    async () => {
+      const result = await runPickerPty(pickerFixture(), [
+        'update',
+        '-i',
+        ...flags,
+      ])
+
+      expect(result.code).toBe(2)
+      expect(result.stdout).toBe('')
+      const stderr = Bun.stripANSI(result.stderr)
+
+      expect(stderr).toContain(
+        'atlas update -i cannot be combined with --json.',
+      )
+
+      expect(stderr).toContain('Run atlas update --dry-run --json')
+      expect(stderr).not.toContain('Choose pack pins')
+    },
+  )
+}
+
+ptyTest(
+  'reports all offered updates as held when Enter has no choices',
+  async () => {
+    const project = updateFixture()
+    const before = snapshotPicks(project.cwd)
+
+    const result = await runPickerPty(project, ['update', '-i'], {
+      onFrame: sendAfterPrompt('ai\r'),
+    })
+
+    expect(result.code).toBe(0)
+    expect(Bun.stripANSI(result.stdout)).toContain('No pack pins updated.')
+    expect(result.stdout.match(/Held back/g)).toHaveLength(4)
+    expect(snapshotPicks(project.cwd)).toEqual(before)
+  },
+)

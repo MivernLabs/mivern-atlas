@@ -25,7 +25,7 @@ export function packUpdateLines(updates: readonly PackUpdate[]): OutputLine[] {
       gap,
       bump,
       ' '.repeat(7 - bump.length),
-      ...changeSummary(before.markdown, after.markdown),
+      ...packChangeSummary(before.markdown, after.markdown),
     ]
   })
 }
@@ -109,7 +109,7 @@ export function versionBump(
   return 'patch'
 }
 
-function changeSummary(before: string, after: string): OutputPart[] {
+export function packChangeSummary(before: string, after: string): OutputPart[] {
   const { added, removed, changed } = packSectionChanges(before, after)
   const bytes = Buffer.byteLength(after) - Buffer.byteLength(before)
 

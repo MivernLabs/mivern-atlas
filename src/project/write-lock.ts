@@ -61,9 +61,7 @@ export async function withWriteLock<T>(
   context: ProjectContext,
   action: () => Promise<T>,
 ): Promise<T> {
-  validateState(context)
-
-  if (!hasDirectory(context)) throw missingAtlasError(context)
+  requireAtlasState(context)
 
   const lock = join(destination(context, context.directory), '.write-lock')
 
@@ -74,6 +72,12 @@ export async function withWriteLock<T>(
   } finally {
     if (stat(context.directory)?.isDirectory()) held.release()
   }
+}
+
+export function requireAtlasState(context: ProjectContext): void {
+  validateState(context)
+
+  if (!hasDirectory(context)) throw missingAtlasError(context)
 }
 
 export function missingAtlasError(context: ProjectContext): AtlasError {

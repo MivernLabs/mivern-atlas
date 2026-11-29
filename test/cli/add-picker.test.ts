@@ -43,9 +43,7 @@ test('starts with only existing packs checked and keeps them checked through bul
   expect(screen).toContain('Bundled')
   expect(screen).toMatch(/◯ agent-workflow +1\.\d+\.\d+ +Scoping, delegating/)
 
-  expect(screen).toMatch(
-    /◉ core +1\.\d+\.\d+ +Engineering defaults for any language \(selected\)/,
-  )
+  expect(screen).toMatch(/◉ core +1\.\d+\.\d+ +.* \(selected\)/)
 
   for (const key of ['a', 'i', '4', 'space']) {
     prompt.events.keypress(key)
@@ -57,10 +55,25 @@ test('starts with only existing packs checked and keeps them checked through bul
       expect(prompt.getScreen()).toContain('This pack is already selected.')
   }
 
+  const all = await listPacks(createProject(cwd), {
+    folder: undefined,
+    offline: false,
+  })
+
+  for (let index = 1; index < all.packs.length; index += 1) {
+    prompt.events.keypress('j')
+    await prompt.nextRender()
+  }
+
+  expect(prompt.getScreen()).toContain('aaa · catalog')
+  expect(prompt.getScreen()).toContain('› ◯ aaa/notes')
+  prompt.events.keypress('space')
+  await prompt.nextRender()
+
   prompt.events.keypress('enter')
   const answer = await prompt.answer
 
-  expect(answer).toEqual(['agent-workflow', 'core'])
+  expect(answer).toEqual(['agent-workflow', 'core', 'aaa/notes'])
   expect(snapshotPicks(cwd)).toEqual(before)
 
   await addPacks(
@@ -70,7 +83,11 @@ test('starts with only existing packs checked and keeps them checked through bul
 
   const manifest = JSON.parse(snapshotPicks(cwd)[0]!)
 
-  expect(Object.keys(manifest.packs).sort()).toEqual(['agent-workflow', 'core'])
+  expect(Object.keys(manifest.packs).sort()).toEqual([
+    'aaa/notes',
+    'agent-workflow',
+    'core',
+  ])
 })
 
 for (const key of [{ name: 'escape' }, { name: 'c', ctrl: true }]) {

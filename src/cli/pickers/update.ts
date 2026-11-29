@@ -7,7 +7,7 @@ import {
 } from '../../output/index.ts'
 import {
   packSectionChanges,
-  packUpdateLines,
+  packChangeSummary,
   packVersionRows,
   prepareInteractiveUpdate,
   versionBump,
@@ -19,6 +19,7 @@ import {
   createStyle,
   pick,
   pickerGroup,
+  pickerRow,
   terminalSymbols,
   type PickerConfig,
 } from '../../terminal/index.ts'
@@ -40,7 +41,22 @@ export async function runInteractiveUpdate(
   progress: RunWithProgress,
   signal: AbortSignal,
 ): Promise<void> {
-  if (!canPrompt({ json: values.json, noInput: values['no-input'] }))
+  if (values.json)
+    return usageError(
+      'atlas update -i cannot be combined with --json.',
+      command,
+      {
+        next: [
+          [
+            'Run ',
+            mark('command', 'atlas update --dry-run --json'),
+            ' to preview updates as JSON.',
+          ],
+        ],
+      },
+    )
+
+  if (!canPrompt({ noInput: values['no-input'] }))
     return usageError(
       'atlas update -i needs an interactive terminal.',
       command,
@@ -132,7 +148,11 @@ export function updatePicker(
   style: ReturnType<typeof createStyle>,
   scope: ProjectContext['scope'],
 ): PickerConfig<UpdateChoice> {
-  const groups = Map.groupBy(updates, ({ folder }) => folder)
+  const rows = packVersionRows(
+    updates.map((update) => ({ ...update, folder: undefined })),
+  )
+
+  const groups = Map.groupBy(updates.entries(), ([, { folder }]) => folder)
   const choices: PickerConfig<UpdateChoice>['choices'][number][] = []
 
   for (const [folder, group] of groups) {
@@ -143,19 +163,25 @@ export function updatePicker(
           : 'Personal profile'
         : `Scope ${folder}`
 
-    const rows = packUpdateLines(
-      group.map((row) => ({ ...row, folder: undefined })),
-    )
-
     choices.push(pickerGroup(title))
 
-    for (const [index, value] of group.entries()) {
+    for (const [index, value] of group) {
       const { before, after, source } = value
+      const { parts, gap } = rows[index]!
+      const bump = versionBump(before.version, after.version)!
+      const versionRow = renderLine(parts, style).trimStart()
+      const label = versionRow + gap + bump
+
+      const detail =
+        ' '.repeat(7 - bump.length) +
+        renderLine(packChangeSummary(before.markdown, after.markdown), style)
 
       choices.push({
         value,
-        name: renderLine(rows[index]!, style).trimStart(),
-        checked: versionBump(before.version, after.version) !== 'major',
+        name: pickerRow(label, detail, {
+          compact: versionRow.replace(/ {2,}/g, ' '),
+        }),
+        checked: bump !== 'major',
         description: updateDetail(before, after, source),
       })
     }

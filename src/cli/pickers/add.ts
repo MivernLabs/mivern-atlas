@@ -2,6 +2,8 @@ import { type GithubSource } from '../../github/index.ts'
 import { mark, toned, type RunWithProgress } from '../../output/index.ts'
 import {
   listPacks,
+  requireAtlasState,
+  requirePackManifest,
   type CatalogPack,
   type ProjectContext,
 } from '../../project/index.ts'
@@ -10,6 +12,7 @@ import {
   createStyle,
   pick,
   pickerGroup,
+  pickerRow,
   terminalSymbols,
   type PickerConfig,
   type Style,
@@ -42,11 +45,22 @@ export async function choosePacksToAdd(
       },
     )
 
+  requireAtlasState(project)
+  requirePackManifest(project)
+
   const folder = values.path
 
   const { packs, sources } = await progress((onProgress) =>
     listPacks({ ...project, onProgress }, { folder, offline: false }),
   )
+
+  if (packs.every(({ selected }) => selected)) {
+    writeStatusLines([
+      toned('info', 'All available packs are already selected.'),
+    ])
+
+    return
+  }
 
   const title = `Choose packs to add to ${pickerTarget(project.scope, folder)}`
   const style = createStyle(process.stderr)
@@ -104,21 +118,26 @@ export function addPicker(
     choices.push(pickerGroup(title))
 
     for (const { description, name, selected, version } of group) {
-      const label = [
-        style.pack(name),
-        ' '.repeat(nameWidth - Bun.stringWidth(name) + 2),
-        version,
-        ...(description === null
-          ? []
-          : [
-              ' '.repeat(versionWidth - version.length + 2),
-              style.hint(description),
-            ]),
-      ].join('')
+      const label =
+        style.pack(name) +
+        ' '.repeat(nameWidth - Bun.stringWidth(name) + 2) +
+        version
+
+      const detail =
+        description === null
+          ? ''
+          : ' '.repeat(versionWidth - version.length + 2) +
+            style.hint(description)
+
+      const row = pickerRow(label, detail, {
+        suffix: selected ? ' (selected)' : '',
+        compact: `${style.pack(name)} ${version}`,
+      })
 
       choices.push({
         value: name,
-        name: label,
+        name: row,
+        ...(description === null ? {} : { description: `  ${description}` }),
         checked: selected,
         ...(selected ? { disabled: '(selected)' } : {}),
       })
