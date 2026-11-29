@@ -48,8 +48,8 @@ function interruptCleanup(hook: string) {
       process.execPath,
       '-e',
       `
-    import { installSkill } from ${JSON.stringify(skillsModule)};
-    await installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
+    import { installSkillLines } from ${JSON.stringify(skillsModule)};
+    await installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
       ${hook}
       afterRemove: () => process.exit(75),
     });

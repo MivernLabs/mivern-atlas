@@ -251,7 +251,7 @@ test('recovery stops when a file of an interrupted in-place update was deleted',
 
   interrupt(
     cwd,
-    `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterMove: () => process.exit(75) })`,
+    `installSkillLines(process.cwd(), "./review-check", ${options}, undefined, { afterMove: () => process.exit(75) })`,
   )
 
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
@@ -288,7 +288,7 @@ test('sync resumes the cleanup of an adopted update that stopped before its firs
 
   interrupt(
     cwd,
-    `installSkill(process.cwd(), "./review-check", ${options}, () => { throw new Error("stop") }, { afterRemove: () => process.exit(75) })`,
+    `installSkillLines(process.cwd(), "./review-check", ${options}, () => { throw new Error("stop") }, { afterRemove: () => process.exit(75) })`,
   )
 
   expect(leftovers(cwd)).toHaveLength(2)
@@ -305,7 +305,7 @@ test('sync resumes the cleanup of an adopted update that moved every file', () =
 
   interrupt(
     cwd,
-    `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterRemove: () => process.exit(75) })`,
+    `installSkillLines(process.cwd(), "./review-check", ${options}, undefined, { afterRemove: () => process.exit(75) })`,
   )
 
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
@@ -333,7 +333,7 @@ function stoppedAfterFirstMove(cwd: string, moves = 1) {
 
   interrupt(
     cwd,
-    `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterMove: (() => { let n = 0; return () => { if (++n === ${moves}) process.exit(75) } })() })`,
+    `installSkillLines(process.cwd(), "./review-check", ${options}, undefined, { afterMove: (() => { let n = 0; return () => { if (++n === ${moves}) process.exit(75) } })() })`,
   )
 
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(updated)
@@ -421,7 +421,7 @@ function stoppedAfterFirstDeletion(cwd: string) {
 
   interrupt(
     cwd,
-    `installSkill(process.cwd(), "./review-check", ${options}, undefined, { afterMove: (() => { let n = 0; return () => { if (++n === 2) process.exit(75) } })() })`,
+    `installSkillLines(process.cwd(), "./review-check", ${options}, undefined, { afterMove: (() => { let n = 0; return () => { if (++n === 2) process.exit(75) } })() })`,
   )
 
   expect(existsSync(join(folder, 'b.md'))).toBe(false)

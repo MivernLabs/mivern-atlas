@@ -234,7 +234,7 @@ test('an install interrupted before it records its staging folder is discarded',
 
   interrupt(
     cwd,
-    'installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStaging: () => process.exit(75) })',
+    'installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStaging: () => process.exit(75) })',
   )
 
   expect(transactions(cwd)).toHaveLength(1)
@@ -268,7 +268,7 @@ test('an update interrupted before it records its staging folder keeps the insta
 
   interrupt(
     cwd,
-    'installSkill(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStaging: () => process.exit(75) })',
+    'installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStaging: () => process.exit(75) })',
   )
 
   expect(staging(cwd)).toHaveLength(1)

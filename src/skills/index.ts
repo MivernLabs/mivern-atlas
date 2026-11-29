@@ -1,8 +1,4 @@
-export {
-  installSkill,
-  installSkillLines,
-  withSkillWriteLock,
-} from './install/index.ts'
+export { installSkillLines, withSkillWriteLock } from './install/index.ts'
 export { removeSkill } from './removal/index.ts'
 export { skillSourceUses, skillsUseSource, isLocalRequest } from './sources.ts'
 export { prepareSkillSync } from './sync/index.ts'

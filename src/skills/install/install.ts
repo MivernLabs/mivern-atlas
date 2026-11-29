@@ -1,6 +1,6 @@
 import { mkdirSync, rmdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { renderLines, type OutputLine } from '../../output/index.ts'
+import { type OutputLine } from '../../output/index.ts'
 import {
   planStateIgnore,
   type PathValue,
@@ -21,18 +21,6 @@ import {
   type PublicationHooks,
   applyInstall,
 } from './publish.ts'
-
-export async function installSkill(
-  root: string,
-  request: string,
-  options: Options,
-  beforePublish?: BeforeSkillPublish,
-  hooks?: PublicationHooks,
-): Promise<string> {
-  return renderLines(
-    await installSkillLines(root, request, options, beforePublish, hooks),
-  )
-}
 
 export async function installSkillLines(
   root: string,

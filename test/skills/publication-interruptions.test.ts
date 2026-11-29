@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { fileIdentity } from '../../src/files/index.ts'
-import { installSkill } from '../../src/skills/index.ts'
+import { installSkillLines } from '../../src/skills/index.ts'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
@@ -65,7 +65,7 @@ test.each([
 
   interrupt(
     cwd,
-    `installSkill(process.cwd(), "./review-check", ${options}, undefined, ${nth('afterStagedFile', count)})`,
+    `installSkillLines(process.cwd(), "./review-check", ${options}, undefined, ${nth('afterStagedFile', count)})`,
   )
 
   expect(journals(cwd)).toHaveLength(1)
@@ -86,7 +86,7 @@ test('an install that stops before staging keeps a folder that replaced its stag
   const base = join(cwd, '.agents/skills')
 
   await expect(
-    installSkill(
+    installSkillLines(
       cwd,
       './review-check',
       { scope: 'project', hosts: ['codex'] },
@@ -205,7 +205,7 @@ test.each([
 
     interrupt(
       cwd,
-      `installSkill(process.cwd(), "./review-check", ${options}, ${hook})`,
+      `installSkillLines(process.cwd(), "./review-check", ${options}, ${hook})`,
     )
 
     expect(journals(cwd)).toHaveLength(1)
