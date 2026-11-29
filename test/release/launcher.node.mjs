@@ -82,12 +82,18 @@ test('reports an unsupported platform and lists the available builds', (t) => {
   )
 })
 
-test('gives registry advice when the supported platform package is missing', (t) => {
+test('gives reinstall advice when the supported platform package is missing', (t) => {
   const run = launchFor(t, 'linux', 'x64')
 
   assert.equal(run.status, 1)
   assert.match(run.stderr, /Atlas could not find @mivernlabs\/atlas-linux-x64/)
-  assert.match(run.stderr, /Set @mivernlabs:registry=/)
+
+  assert.match(
+    run.stderr,
+    /Reinstall @mivernlabs\/atlas without --omit=optional/,
+  )
+
+  assert.doesNotMatch(run.stderr, /npm\.pkg\.github\.com|read:packages/)
 })
 
 test('passes through an ordinary exit code', macOnly, (t) => {
