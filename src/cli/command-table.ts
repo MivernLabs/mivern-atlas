@@ -85,7 +85,7 @@ export const commands = [
       'Advance root and scoped pins to the latest available versions',
     forms: [
       {
-        label: 'update [pack...]',
+        label: 'update [<pack>...]',
         options: [
           ['--path <scope>', 'Limit updates to a configured project scope'],
           dryRun,

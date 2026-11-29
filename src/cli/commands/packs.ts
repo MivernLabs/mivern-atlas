@@ -12,15 +12,15 @@ export async function runPacks(
 ): Promise<void> {
   const offline = values.offline === true
 
-  const packs = await progress((onProgress) =>
+  const { packs, hasGithubSource } = await progress((onProgress) =>
     listPacks({ ...project, onProgress }, { folder: values.path, offline }),
   )
 
-  if (offline)
+  if (offline && hasGithubSource)
     writeStatusLines([
       toned(
         'warning',
-        'Offline. GitHub results show verified cached pins only.',
+        'Atlas is offline, so GitHub sources list only verified cached pins.',
       ),
     ])
 

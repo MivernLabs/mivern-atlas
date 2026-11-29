@@ -1,15 +1,36 @@
-export function packDescription(markdown: string): string | null {
-  const text = Bun.stripANSI(markdown).trim().replace(/\r\n?/g, '\n')
-  const title = /^#\s+([^\n]+)\n?/.exec(text)
-  const body = text.slice(title?.[0].length ?? 0).trimStart()
-  const intro = body.split(/\n\s*\n/, 1)[0] ?? ''
-  const summary = /^Select this pack for\s+(.+)/is.exec(intro)?.[1]
+export function packIntroduction(markdown: string): {
+  title: string | undefined
+  description: string | null
+  rules: string
+} {
+  const text = markdown.replace(/\r\n?/g, '\n').trim()
+  const heading = /^# +([^\n]+)(?:\n|$)/.exec(text)
+  const body = text.slice(heading?.[0].length ?? 0).trimStart()
 
-  const line =
-    summary ?? title?.[1] ?? (/^[\p{L}\p{N}]/u.test(intro) ? intro : '')
+  const opening =
+    body.split(/\n[^\S\n]*\n|\n(?= {0,3}#{1,6}(?: |$))/, 1)[0] ?? ''
 
-  // Catalog text is untrusted terminal data.
-  const plain = line.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()
+  const paragraph = /^ {0,3}(?:#{1,6}(?: |$)|```|~~~|>|[-*+] |\d+[.)] )/.test(
+    opening,
+  )
+    ? ''
+    : opening
 
-  return plain || null
+  const title = heading?.[1]
+  const description = descriptionText(paragraph) || descriptionText(title ?? '')
+
+  return {
+    title,
+    description: description || null,
+    rules: body.slice(paragraph.length).trimStart(),
+  }
+}
+
+function descriptionText(text: string): string {
+  return Bun.stripANSI(text)
+    .replace(/[\p{Cc}\p{Cf}]/gu, (character) =>
+      /\s/.test(character) ? ' ' : '',
+    )
+    .replace(/\s+/g, ' ')
+    .trim()
 }

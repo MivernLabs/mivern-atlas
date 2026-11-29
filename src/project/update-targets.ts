@@ -1,31 +1,47 @@
+import { join } from 'node:path'
 import { bundledPackNames } from '../catalog/index.ts'
 import { AtlasError, suggest } from '../errors/index.ts'
 import { shellWord } from '../files/index.ts'
-import { type Manifest } from '../manifest/index.ts'
+import {
+  type Manifest,
+  isSourceAlias,
+  latestPackVersion,
+  localPackFiles,
+  sourceStat,
+} from '../manifest/index.ts'
+import { type Lockfile } from '../lock/index.ts'
 import { mark } from '../output/index.ts'
 import { scopeFlags, type ProjectContext } from './context.ts'
-import { scopeDirectory } from './scopes/index.ts'
+import { scopeDirectory, unknownScopeError } from './scopes/index.ts'
+import { lockedPackNames } from './selection.ts'
+import { guidanceRoute, sourceDirectory } from './sources.ts'
 
 export type UpdateTarget = { name: string; folder: string | undefined }
 
 export function updateTargets(
   context: ProjectContext,
   manifest: Manifest,
-  names: readonly string[],
-  folder: string | undefined,
+  {
+    names,
+    folder,
+    label,
+    lock,
+  }: {
+    names: readonly string[]
+    folder: string | undefined
+    label: string
+    lock: Lockfile | undefined
+  },
 ): UpdateTarget[] {
   const scopes = manifest.scopes ?? {}
 
   if (folder !== undefined) {
-    scopeDirectory(context, folder, Object.keys(scopes))
+    const configured = Object.keys(scopes)
 
     if (!Object.hasOwn(scopes, folder))
-      throw new AtlasError('unknown-scope', `Unknown scope "${folder}".`, {
-        suggestions: suggest(folder, Object.keys(scopes)),
-        next: [
-          ['Run ', mark('command', 'atlas scope list'), ' to list scopes.'],
-        ],
-      })
+      throw unknownScopeError(folder, configured)
+
+    scopeDirectory(context, folder, configured)
   }
 
   const targets: UpdateTarget[] = [
@@ -39,15 +55,17 @@ export function updateTargets(
   const scope = scopeFlags(context)
   const path = folder === undefined ? '' : shellWord(folder)
 
-  const preview =
+  const flags =
     scope === undefined || path === undefined
+      ? undefined
+      : `${scope}${folder === undefined ? '' : ` --path ${path}`}`
+
+  const preview =
+    flags === undefined
       ? 'Run atlas update --dry-run with the same scope options to list pins.'
       : [
           'Run ',
-          mark(
-            'command',
-            `atlas update --dry-run${scope}${folder === undefined ? '' : ` --path ${path}`}`,
-          ),
+          mark('command', `atlas update --dry-run${flags}`),
           ' to list pins.',
         ]
 
@@ -59,14 +77,20 @@ export function updateTargets(
         {
           why:
             folder === undefined
-              ? 'The selected profile has no pin for this pack.'
-              : `Scope "${folder}" has no pin for this pack.`,
-          suggestions: suggest(
-            name,
-            [...selected, ...bundledPackNames],
-            selected,
-          ),
-          next: [preview],
+              ? `${label} has no pin for this pack${context.scope === 'project' ? ' in the root or any scope' : ''}.`
+              : `${label} has no pin for this pack in scope "${folder}".`,
+          suggestions: suggest(name, selected),
+          next:
+            knownPack(context, manifest, lock, name) && flags !== undefined
+              ? [
+                  [
+                    'Run ',
+                    mark('command', `atlas add ${name}${flags}`),
+                    ' to select it.',
+                  ],
+                  preview,
+                ]
+              : [preview],
         },
       )
   }
@@ -74,4 +98,39 @@ export function updateTargets(
   return names.length === 0
     ? targets
     : targets.filter(({ name }) => names.includes(name))
+}
+
+function knownPack(
+  context: ProjectContext,
+  manifest: Manifest,
+  lock: Lockfile | undefined,
+  name: string,
+): boolean {
+  if (bundledPackNames.includes(name)) return true
+
+  const [alias, pack, extra] = name.split('/')
+
+  if (
+    !alias ||
+    !pack ||
+    extra !== undefined ||
+    !isSourceAlias(alias) ||
+    !isSourceAlias(pack)
+  )
+    return false
+
+  const source = manifest.sources?.[alias]
+
+  if (!source || !Object.hasOwn(manifest.sources ?? {}, alias)) return false
+
+  const route = guidanceRoute(source)
+
+  if (typeof route !== 'string') return lockedPackNames(lock).includes(name)
+
+  const directory = join(sourceDirectory(context, manifest, route), pack)
+
+  return (
+    sourceStat(directory)?.isDirectory() === true &&
+    latestPackVersion(localPackFiles(directory)) !== undefined
+  )
 }

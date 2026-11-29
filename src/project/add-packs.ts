@@ -1,16 +1,15 @@
 import { AtlasError } from '../errors/index.ts'
-import {
-  mark,
-  toned,
-  type OutputLine,
-  type OutputPart,
-} from '../output/index.ts'
+import { mark, toned, type OutputLine } from '../output/index.ts'
 import { packRequest, selectPack, type Selection } from '../manifest/index.ts'
 import { type ProjectContext } from './context.ts'
 import { withUpgradeLock } from './write-lock.ts'
 import { manifestLocation, manifestForWrite } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
-import { validateProjectScope, scopeDirectory } from './scopes/index.ts'
+import {
+  validateProjectScope,
+  scopeDirectory,
+  validateScopeSpelling,
+} from './scopes/index.ts'
 import { sourceRoot } from './sources.ts'
 import {
   lockedPackNames,
@@ -43,16 +42,7 @@ export function addPacks(
     const scopes = manifest.scopes ?? {}
 
     if (folder !== undefined) {
-      const alternative = Object.keys(scopes).find(
-        (path) =>
-          path !== folder && path.toLowerCase() === folder.toLowerCase(),
-      )
-
-      if (alternative !== undefined)
-        throw new Error(
-          `Scope "${folder}" differs only in case from "${alternative}". Use "${alternative}".`,
-        )
-
+      validateScopeSpelling(folder, Object.keys(scopes))
       scopeDirectory(context, folder, Object.keys(scopes))
     }
 
@@ -63,12 +53,13 @@ export function addPacks(
       folder === undefined ? manifest.packs : (scopes[folder]?.packs ?? {})
 
     const nextPacks = { ...packs }
-    const selections = new Map<string, Selection>()
+    const pending = new Set<string>()
+    const parsed = []
     const warnings: OutputLine[] = []
 
     for (const request of requests) {
       const direct = request.endsWith('.json')
-        ? directPackRequest(context, manifest, request)
+        ? directPackRequest(context, manifest, { request, pending, folder })
         : undefined
 
       if (direct) {
@@ -83,7 +74,7 @@ export function addPacks(
       const existingVersion =
         typeof existing === 'string' ? existing : existing?.version
 
-      if (selections.has(name))
+      if (pending.has(name))
         throw new AtlasError(
           'duplicate-pack',
           `Pack "${name}" appears more than once.`,
@@ -106,8 +97,8 @@ export function addPacks(
           {
             why:
               folder === undefined
-                ? `This profile already pins ${name}@${existingVersion}.`
-                : `Scope "${folder}" already pins ${name}@${existingVersion}.`,
+                ? `${location.label} already pins ${name}@${existingVersion}.`
+                : `${location.label} already pins ${name}@${existingVersion} in scope "${folder}".`,
             next: [
               [
                 'Run ',
@@ -118,6 +109,13 @@ export function addPacks(
           },
         )
 
+      pending.add(name)
+      parsed.push({ name, version, existing, existingVersion })
+    }
+
+    const selections = new Map<string, Selection>()
+
+    for (const { name, version, existing, existingVersion } of parsed) {
       const selected =
         existing !== undefined &&
         (version === undefined || version === existingVersion)
@@ -151,15 +149,16 @@ export function addPacks(
     const { messages, counts } = write(context, location, next, resolved, true)
     const selected = [...selections.values()]
 
-    const pins = selected.flatMap<OutputPart>(({ pack }, index) => [
-      ...(index === 0 ? [] : [', ']),
+    const pins = selected.map(({ pack }) =>
       mark('pack', `${pack.name}@${pack.version}`),
-    ])
+    )
+
+    const multiple = pins.length > 1
 
     const status = toned('success', [
       mark('verb', 'Selected'),
       ' ',
-      ...pins,
+      multiple ? `${pins.length} packs` : pins[0]!,
       ...(folder === undefined ? [] : [' for ', mark('path', folder)]),
       ' and synced guidance.',
     ])
@@ -168,6 +167,7 @@ export function addPacks(
       counts,
       lines: [
         status,
+        ...(multiple ? pins.map((pin) => ['  ', pin]) : []),
         ...selected.flatMap((selection) =>
           packSkillHints(context, {
             selected: selection,

@@ -31,6 +31,30 @@ import { hostDestination, claudeFiles } from '../host-targets.ts'
 import { scopedSection, foreignSection } from './output.ts'
 import { type ScopeReceipts } from './receipts.ts'
 
+export function unknownScopeError(
+  folder: string,
+  configured: readonly string[],
+): AtlasError {
+  return new AtlasError('unknown-scope', `Unknown scope "${folder}".`, {
+    suggestions: suggest(folder, configured),
+    next: [['Run ', mark('command', 'atlas scope list'), ' to list scopes.']],
+  })
+}
+
+export function validateScopeSpelling(
+  folder: string,
+  configured: readonly string[],
+): void {
+  const alternative = configured.find(
+    (path) => path !== folder && path.toLowerCase() === folder.toLowerCase(),
+  )
+
+  if (alternative !== undefined)
+    throw new Error(
+      `Scope "${folder}" differs only in case from "${alternative}". Use "${alternative}".`,
+    )
+}
+
 export function scopeDirectory(
   context: ProjectContext,
   folder: string,

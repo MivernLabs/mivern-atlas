@@ -1,5 +1,6 @@
 import {
   mkdirSync,
+  existsSync,
   writeFileSync,
   readFileSync,
   readdirSync,
@@ -23,7 +24,7 @@ test('lists bundled packs before init and marks only the target selections', () 
   expect(JSON.parse(empty.stdout)).toContainEqual({
     name: 'core',
     version: '1.2.0',
-    description: 'engineering defaults in any language.',
+    description: 'Select this pack for engineering defaults in any language.',
     selected: false,
   })
 
@@ -75,7 +76,7 @@ test('lists the latest local pack version while preserving the selected pin', ()
     selected: true,
   })
 
-  expect(result.stderr).toContain('Offline.')
+  expect(result.stderr).toBe('')
   expect(readFileSync(path, 'utf8')).toBe(before)
 })
 
@@ -105,14 +106,15 @@ test('lists a pinned GitHub catalog and uses verified cache entries offline', ()
         { name: '1.2.0.json', path: 'packs/review/1.2.0.json', type: 'file' },
       ])
       if (path === 'packs/notes') return Response.json([])
+      const version = /^packs\\/review\\/(.+)\\.json$/.exec(path)?.[1]
       const files = {
-        'packs/review/1.2.0.json': JSON.stringify({
-          schema: 1, name: 'review', version: '1.2.0',
-          resources: [{ kind: 'instructions', path: 'README.md' }],
-        }),
         'packs/review/README.md': '# Code review',
       }
-      const bytes = Buffer.from(files[path])
+      const content = version ? JSON.stringify({
+        schema: 1, name: 'review', version,
+        resources: [{ kind: 'instructions', path: 'README.md' }],
+      }) : files[path]
+      const bytes = Buffer.from(content)
       const sha = createHash('sha1').update('blob ' + bytes.length + '\\0').update(bytes).digest('hex')
       return Response.json({ type: 'file', path, size: bytes.length, encoding: 'base64', content: bytes.toString('base64'), sha })
     }
@@ -151,6 +153,11 @@ test('lists a pinned GitHub catalog and uses verified cache entries offline', ()
     expect(result.stderr.toString()).not.toContain('Unexpected')
     expect(result.exitCode).toBe(0)
 
+    if (args.includes('--offline'))
+      expect(result.stderr.toString()).toContain(
+        'Atlas is offline, so GitHub sources list only verified cached pins.',
+      )
+
     return JSON.parse(result.stdout.toString())
   }
 
@@ -166,7 +173,27 @@ test('lists a pinned GitHub catalog and uses verified cache entries offline', ()
   expect(command('--offline')).not.toContainEqual(row)
   expect(readdirSync(join(cwd, '.atlas'))).toEqual(before)
 
-  expect(github(false, 'add', 'team/review').exitCode).toBe(0)
+  expect(github(false, 'add', 'team/review@1.0.0').exitCode).toBe(0)
+
+  expect(command('--offline')).toContainEqual({
+    ...row,
+    selected: true,
+    version: '1.0.0',
+  })
+
+  const updated = github(false, 'update', 'team/review')
+  expect(updated.exitCode).toBe(0)
+  expect(updated.stdout.toString()).toContain('Updated 1 pack pin')
+  const saved = JSON.parse(readFileSync(manifest, 'utf8'))
+  expect(saved.sources.team.ref).toBe(ref)
+  expect(saved.packs['team/review'].version).toBe('1.2.0')
+  const lock = JSON.parse(readFileSync(join(cwd, 'atlas.lock.json'), 'utf8'))
+
+  expect(lock.packs['team/review']).toMatchObject({
+    version: '1.2.0',
+    commit: ref,
+  })
+
   expect(command('--offline')).toContainEqual({ ...row, selected: true })
 
   // The online listing checks versions but reads the already cached content.
@@ -196,3 +223,51 @@ test('reports the personal manifest when a configured catalog is missing', () =>
     'Check the source path in ~/.atlas/atlas.json.',
   )
 })
+
+test('preserves the whole intro and removes terminal and format controls', () => {
+  const cwd = fixture()
+  const folder = join(cwd, 'catalog', 'review')
+  mkdirSync(folder, { recursive: true })
+
+  writeFileSync(
+    join(folder, '1.0.0.md'),
+    '# Review\n\nSelect this pack for \x1b[31mre\x07vi\u202Eew\x1b[0m.\nKeep  the next line.\n\n## Rules\nLeave these out.',
+  )
+
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'team', 'catalog').code).toBe(0)
+  const result = run(cwd, 'packs', '--json')
+  expect(result.code).toBe(0)
+
+  expect(JSON.parse(result.stdout)).toContainEqual({
+    name: 'team/review',
+    version: '1.0.0',
+    description: 'Select this pack for review. Keep the next line.',
+    selected: false,
+  })
+
+  expect(run(cwd, 'packs').stdout).toContain(
+    'Select this pack for review. Keep the next line.',
+  )
+})
+
+const caseProbe = fixture()
+mkdirSync(join(caseProbe, 'web'))
+
+test.skipIf(!existsSync(join(caseProbe, 'WEB')))(
+  'rejects a differently cased scope on case-insensitive filesystems',
+  () => {
+    const cwd = fixture()
+    mkdirSync(join(cwd, 'web'))
+    expect(run(cwd, 'init').code).toBe(0)
+    expect(run(cwd, 'add', 'react', '--path', 'web').code).toBe(0)
+
+    const result = run(cwd, 'packs', '--path', 'WEB', '--json')
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+
+    expect(result.stderr).toContain(
+      'Scope "WEB" differs only in case from "web". Use "web".',
+    )
+  },
+)

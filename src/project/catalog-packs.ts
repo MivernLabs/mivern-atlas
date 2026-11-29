@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import {
   latestBundledPacks,
-  packDescription,
+  packIntroduction,
   type Pack,
 } from '../catalog/index.ts'
 import { AtlasError } from '../errors/index.ts'
@@ -27,7 +27,12 @@ import { mark } from '../output/index.ts'
 import { destination, type ProjectContext } from './context.ts'
 import { readLock } from './lockfile.ts'
 import { manifestLocation, readManifest } from './manifest-file.ts'
-import { scopeDirectory, validateProjectScope } from './scopes/index.ts'
+import {
+  scopeDirectory,
+  unknownScopeError,
+  validateProjectScope,
+  validateScopeSpelling,
+} from './scopes/index.ts'
 import { guidanceRoute, sourceDirectory, sourceRoot } from './sources.ts'
 import { validateState } from './write-lock.ts'
 
@@ -41,7 +46,7 @@ export type CatalogPack = {
 export async function listPacks(
   context: ProjectContext,
   { folder, offline }: { folder: string | undefined; offline: boolean },
-): Promise<CatalogPack[]> {
+): Promise<{ packs: CatalogPack[]; hasGithubSource: boolean }> {
   if (folder !== undefined) validateProjectScope(context, folder)
 
   validateState(context)
@@ -52,8 +57,28 @@ export async function listPacks(
     ? readManifest(context, location)
     : undefined
 
-  if (folder !== undefined)
-    scopeDirectory(context, folder, Object.keys(manifest?.scopes ?? {}))
+  if (folder !== undefined) {
+    const scopes = manifest?.scopes ?? {}
+    const configured = Object.keys(scopes)
+    validateScopeSpelling(folder, configured)
+
+    try {
+      scopeDirectory(context, folder, configured)
+    } catch (error) {
+      if (
+        error instanceof AtlasError &&
+        error.code === 'missing-scope-directory' &&
+        !Object.hasOwn(scopes, folder)
+      )
+        throw unknownScopeError(folder, configured)
+
+      throw error
+    }
+  }
+
+  const hasGithubSource = Object.values(manifest?.sources ?? {}).some(
+    (source) => typeof guidanceRoute(source) !== 'string',
+  )
 
   const selected =
     folder === undefined ? manifest?.packs : manifest?.scopes?.[folder]?.packs
@@ -61,32 +86,38 @@ export async function listPacks(
   const bundled = latestBundledPacks()
 
   const sourced = manifest
-    ? await listSources(context, manifest, { label: location.label, offline })
+    ? await listSources(context, manifest, {
+        label: location.label,
+        offline,
+        hasGithubSource,
+      })
     : []
 
-  return [...bundled, ...sourced]
+  const packs = [...bundled, ...sourced]
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map(({ name, version, markdown }) => ({
       name,
       version,
-      description: packDescription(markdown),
+      description: packIntroduction(markdown).description,
       selected: selected !== undefined && Object.hasOwn(selected, name),
     }))
+
+  return { packs, hasGithubSource }
 }
 
 async function listSources(
   context: ProjectContext,
   manifest: Manifest,
-  { label, offline }: { label: string; offline: boolean },
+  {
+    label,
+    offline,
+    hasGithubSource,
+  }: { label: string; offline: boolean; hasGithubSource: boolean },
 ): Promise<Pack[]> {
   const packs: Pack[] = []
   const sources = Object.entries(manifest.sources ?? {})
 
-  const lock = sources.some(
-    ([, spec]) => typeof guidanceRoute(spec) !== 'string',
-  )
-    ? readLock(context)
-    : undefined
+  const lock = hasGithubSource ? readLock(context) : undefined
 
   for (const [alias, spec] of sources) {
     const source = guidanceRoute(spec)

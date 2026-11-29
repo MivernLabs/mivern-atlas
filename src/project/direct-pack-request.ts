@@ -6,12 +6,20 @@ import {
 } from '../manifest/index.ts'
 import { lineBreakReason, pathValue, shellWord } from '../files/index.ts'
 import { type ProjectContext, scopeFlags } from './context.ts'
-import { duplicateSource } from './sources.ts'
+import { duplicateSource, guidanceRoute } from './sources.ts'
 
 export function directPackRequest(
   context: ProjectContext,
   manifest: Manifest,
-  request: string,
+  {
+    request,
+    pending,
+    folder,
+  }: {
+    request: string
+    pending: ReadonlySet<string>
+    folder: string | undefined
+  },
 ): {
   manifest: Manifest
   name: string
@@ -31,12 +39,14 @@ export function directPackRequest(
     (name) => Object.hasOwn(sources, name) && sources[name] !== direct.path,
   )
 
-  const twin = duplicateSource(
-    manifest,
-    alias,
-    direct.path,
-    direct.descriptor.name,
-  )
+  const twin =
+    duplicateSource(manifest, alias, direct.path, direct.descriptor.name) ??
+    Object.entries(sources).find(
+      ([name, source]) =>
+        name !== alias &&
+        guidanceRoute(source) === direct.path &&
+        pending.has(`${name}/${direct.descriptor.name}`),
+    )?.[0]
 
   if (twin !== undefined) {
     // Point at each scope that holds the old selection, which may differ from this one.
@@ -54,6 +64,18 @@ export function directPackRequest(
           return word === undefined ? undefined : ` --path ${word}`
         }),
     ]
+
+    if (pending.has(key)) {
+      const word = folder === undefined ? '' : shellWord(folder)
+
+      paths.push(
+        folder === undefined
+          ? ''
+          : word === undefined
+            ? undefined
+            : ` --path ${word}`,
+      )
+    }
 
     const printable =
       flags !== undefined && paths.every((path) => path !== undefined)

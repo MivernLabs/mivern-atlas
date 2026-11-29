@@ -13,19 +13,11 @@ import {
   hasDirectory,
   missingAtlasError,
 } from './write-lock.ts'
-import {
-  manifestLocation,
-  manifestForWrite,
-  readManifest,
-} from './manifest-file.ts'
+import { manifestLocation, manifestForWrite } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
 import { sourceRoot } from './sources.ts'
-import {
-  lockedPackNames,
-  resolveSelections,
-  selectPinnedPack,
-} from './selection.ts'
-import { write } from './write-plan.ts'
+import { lockedPackNames, resolveSelections } from './selection.ts'
+import { writePlan } from './write-plan.ts'
 import { type ProjectReport } from './report.ts'
 import { type PackUpdate, packUpdateLines } from './pack-update-lines.ts'
 import { updateTargets, type UpdateTarget } from './update-targets.ts'
@@ -43,23 +35,9 @@ export async function previewPackUpdates(
 
   if (!hasDirectory(context)) throw missingAtlasError(context)
 
-  const manifest = readManifest(context, manifestLocation(context))
-  const targets = updateTargets(context, manifest, names, folder)
-  const lock = readLock(context)
+  const { updates } = await prepareUpdate(context, { names, folder })
 
-  const planned = await planUpdates(
-    context,
-    manifest,
-    lock,
-    targets,
-    (target) =>
-      selectPinnedPack(context, manifest, target.name, {
-        lock,
-        folder: target.folder,
-      }),
-  )
-
-  return planned.map(({ row }) => row)
+  return updates
 }
 
 export function updatePacks(
@@ -69,60 +47,14 @@ export function updatePacks(
   if (folder !== undefined) validateProjectScope(context, folder)
 
   return withUpgradeLock(context, async () => {
-    const location = manifestLocation(context)
-    const manifest = manifestForWrite(context, location)
-    const targets = updateTargets(context, manifest, names, folder)
-    const lock = readLock(context)
-    const resolved = await resolveSelections(context, manifest, lock)
+    const { updates, changed, plan } = await prepareUpdate(context, {
+      names,
+      folder,
+    })
 
-    const planned = await planUpdates(
-      context,
-      manifest,
-      lock,
-      targets,
-      ({ name, folder }) =>
-        folder === undefined
-          ? resolved.packs[name]!
-          : resolved.scopes![folder]!.packs[name]!,
-    )
+    plan.apply(context.beforeGuidanceRename)
 
-    const updates = planned.map(({ row }) => row)
-    let changed = 0
-
-    for (const { row, next } of planned) {
-      if (row.before.version === row.after.version) continue
-
-      const packs =
-        row.folder === undefined
-          ? resolved.packs
-          : resolved.scopes![row.folder]!.packs
-
-      packs[row.before.name] = next
-      changed += 1
-    }
-
-    const next = {
-      ...manifest,
-      packs: packPins(resolved.packs),
-      ...(manifest.scopes === undefined
-        ? {}
-        : {
-            scopes: Object.fromEntries(
-              Object.entries(resolved.scopes ?? {}).map(
-                ([folder, { packs }]) => [folder, { packs: packPins(packs) }],
-              ),
-            ),
-          }),
-    }
-
-    const { messages, counts } = write(
-      context,
-      location,
-      next,
-      resolved,
-      changed > 0,
-    )
-
+    const { messages, counts } = plan
     const filtered = names.length > 0 || folder !== undefined
 
     const status =
@@ -142,6 +74,75 @@ export function updatePacks(
 
     return { counts, lines: [status, ...rows, ...messages] }
   })
+}
+
+async function prepareUpdate(
+  context: ProjectContext,
+  { names, folder }: { names: readonly string[]; folder: string | undefined },
+): Promise<{
+  updates: PackUpdate[]
+  changed: number
+  plan: ReturnType<typeof writePlan>
+}> {
+  const location = manifestLocation(context)
+  const manifest = manifestForWrite(context, location)
+  const lock = readLock(context)
+
+  const targets = updateTargets(context, manifest, {
+    names,
+    folder,
+    label: location.label,
+    lock,
+  })
+
+  const resolved = await resolveSelections(context, manifest, lock)
+
+  const planned = await planUpdates(
+    context,
+    manifest,
+    lock,
+    targets,
+    ({ name, folder }) =>
+      folder === undefined
+        ? resolved.packs[name]!
+        : resolved.scopes![folder]!.packs[name]!,
+  )
+
+  const updates = planned.map(({ row }) => row)
+  let changed = 0
+
+  for (const { row, next } of planned) {
+    if (row.before.version === row.after.version) continue
+
+    const packs =
+      row.folder === undefined
+        ? resolved.packs
+        : resolved.scopes![row.folder]!.packs
+
+    packs[row.before.name] = next
+    changed += 1
+  }
+
+  const next = {
+    ...manifest,
+    packs: packPins(resolved.packs),
+    ...(manifest.scopes === undefined
+      ? {}
+      : {
+          scopes: Object.fromEntries(
+            Object.entries(resolved.scopes ?? {}).map(([folder, { packs }]) => [
+              folder,
+              { packs: packPins(packs) },
+            ]),
+          ),
+        }),
+  }
+
+  const plan = writePlan(context, location, next, resolved, {
+    writeManifest: changed > 0,
+  })
+
+  return { updates, changed, plan }
 }
 
 async function planUpdates(

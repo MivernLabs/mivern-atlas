@@ -24,3 +24,11 @@ test('rejects values for --no-input', () => {
   expect(result.code).toBe(2)
   expect(result.stderr).toContain('Option --no-input takes no value.')
 })
+
+test('shows bare help with --no-input alone', () => {
+  const cwd = fixture()
+  const result = run(cwd, '--no-input')
+  expect(result.code).toBe(0)
+  expect(result.stdout).toContain('atlas <command> [options]')
+  expect(result).toEqual(run(cwd))
+})

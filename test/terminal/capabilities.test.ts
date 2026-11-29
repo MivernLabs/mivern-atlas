@@ -94,13 +94,15 @@ describe('canPrompt', () => {
   const interactive = {
     stdin: { isTTY: true },
     stdout: { isTTY: true },
+    stderr: { isTTY: true },
     env: {},
   }
 
-  test('requires stdin and stdout to be TTYs', () => {
+  test('requires stdin, stdout and stderr to be TTYs', () => {
     expect(canPrompt({}, interactive)).toBe(true)
     expect(canPrompt({}, { ...interactive, stdin: {} })).toBe(false)
     expect(canPrompt({}, { ...interactive, stdout: {} })).toBe(false)
+    expect(canPrompt({}, { ...interactive, stderr: {} })).toBe(false)
   })
 
   test('disables prompts for CI except for empty, zero and false values', () => {

@@ -1,4 +1,4 @@
-Update selected pack pins to the latest available versions. With no pack names, Atlas updates every pin in the profile, including project root and per-path pins. Pass pack names to update only those packs wherever the profile pins them.
+Update selected pack pins to the latest available versions. With no pack names, Atlas updates every pin in the project or personal profile. A project update includes the root and all configured scopes. Pass pack names to limit the update to those packs.
 
 - `--path <scope>` limits the update to a configured project scope. Do not combine `--path` with `--scope user`.
 - `--dry-run` lists the checked pins and available updates without writing files.
