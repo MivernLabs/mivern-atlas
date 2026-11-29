@@ -29,6 +29,7 @@ function formOptions(command: Command, subcommand?: string): string[] {
   const forms = command.forms.filter(
     (form) => form.label.split(' ')[1] === subcommand,
   )
+
   const active = forms.length ? forms : command.forms
 
   return active.flatMap((form) =>
@@ -57,8 +58,10 @@ export function validateOptions(
   subcommand: string | undefined,
 ): boolean {
   const allowed = new Set(globals)
+
   if (command) {
     for (const name of formOptions(command, subcommand)) allowed.add(name)
+
     if (command.name !== 'scope')
       for (const [label] of profileOptions) allowed.add(optionName(label))
   }
@@ -84,21 +87,25 @@ export function validateOptions(
           new Set([...allowed].map((name) => `--${name}`)),
         ),
       })
+
       return false
     }
 
     const option = parseOptions[name as keyof typeof parseOptions]
+
     if (
       option.type === 'string' &&
       (value === undefined ||
         (!inlineValue && value !== '-' && value.startsWith('-')))
     ) {
       usageError(`Option ${rawName} needs a value.`, command)
+
       return false
     }
 
     if (option.type === 'boolean' && value !== undefined) {
       usageError(`Option ${rawName} takes no value.`, command)
+
       return false
     }
 
@@ -109,14 +116,17 @@ export function validateOptions(
         label.split(' ')[1] === subcommand &&
         !label.split(' ')[1]?.startsWith('<'),
     )
+
     const invocation = example?.label.split(' <')[0] ?? command?.name
     const label = invocation ? `atlas ${invocation}` : 'atlas'
     const supported = supportedForms(name)
     const choices = new Intl.ListFormat('en').format(supported)
+
     usageError(`${label} does not take ${rawName}.`, command, {
       why: `${rawName} works with ${choices}.`,
       next: [],
     })
+
     return false
   }
 

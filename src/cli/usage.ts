@@ -5,6 +5,8 @@ import {
   writeStdoutLine,
   type Style,
 } from '../terminal/index.ts'
+import { AtlasError, type ErrorDetails } from '../errors/index.ts'
+import { mark } from '../output/index.ts'
 import {
   commands,
   commonOptions,
@@ -12,8 +14,6 @@ import {
   type Command,
 } from './command-table.ts'
 import { tagline } from './banner.ts'
-import { AtlasError, type ErrorDetails } from '../errors/index.ts'
-import { mark } from '../output/index.ts'
 import { writeAtlasError } from './error-output.ts'
 
 function optionRows(
@@ -108,6 +108,7 @@ export function usageError(
     'command',
     `atlas${command ? ` ${command.name}` : ''} --help`,
   )
+
   const next = command
     ? ['Run ', help, ' for its options.']
     : ['Run ', help, ' to list commands.']

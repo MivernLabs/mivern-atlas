@@ -7,3 +7,4 @@ export {
 } from './repository.ts'
 export { resolveGithubCommit } from './resolve-ref.ts'
 export { withGithubSignal } from './cancellation.ts'
+export { GithubRateLimitError } from './rate-limit.ts'

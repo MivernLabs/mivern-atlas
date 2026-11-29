@@ -5,6 +5,7 @@ description: Look up the variables Atlas uses for GitHub authentication and host
 
 | Variable | Effect |
 | --- | --- |
+| `ATLAS_DEBUG` | Set to `1` to print a stack trace to stderr for unexpected errors. |
 | `GH_TOKEN` | First choice for the GitHub Contents API. |
 | `GITHUB_TOKEN` | Fallback when `GH_TOKEN` is unset or empty. |
 | `PATH` | Used to detect registered host executables and to find the Atlas binary in your shell. |

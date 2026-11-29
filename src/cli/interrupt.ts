@@ -13,6 +13,7 @@ export async function withInterrupt(
     if (!controller.signal.aborted) reportError(error)
   } finally {
     process.off('SIGINT', interrupt)
+
     if (controller.signal.aborted) process.exitCode = 130
   }
 }

@@ -11,6 +11,7 @@ test('renders an error with optional details and preserves its plain message', (
     suggestions: ['add'],
     next: [['Run ', mark('command', 'atlas --help'), ' to list commands.']],
   })
+
   const symbols = terminalSymbols()
   const plain = renderError(error, createStyle({}, { NO_COLOR: '1' }))
   const colored = renderError(error, createStyle({}, { FORCE_COLOR: '1' }))
@@ -23,6 +24,7 @@ test('renders an error with optional details and preserves its plain message', (
       `  ${symbols.next} Run atlas --help to list commands.`,
     ].join('\n'),
   )
+
   expect(colored).toContain('\x1b[34matlas --help\x1b[39m')
   expect(colored).toContain('\x1b[31mUnknown command "ad".\x1b[39m')
   expect(Bun.stripANSI(colored)).toBe(plain)
@@ -54,6 +56,7 @@ test.each([
     expect(plain.stdout.toString()).toBe('')
     expect(plain.stderr.toString()).toContain(message)
     expect(colored.stderr.toString()).toContain('\x1b[31m')
+
     expect(Bun.stripANSI(colored.stderr.toString())).toBe(
       plain.stderr.toString(),
     )

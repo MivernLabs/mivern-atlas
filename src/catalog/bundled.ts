@@ -32,7 +32,10 @@ export function resolvePack(name: string, version?: string): Pack {
   if (!candidates.length) {
     throw new AtlasError('unknown-pack', `Unknown pack "${name}".`, {
       suggestions: suggest(name, packNames),
-      next: [`Available: ${packNames.join(', ')}.`],
+      diagnosticMessage: `Unknown pack "${name}". Available: ${packNames.join(', ')}.`,
+      next: [
+        `Choose from the ${packNames.length} bundled packs at https://docs.mivern.ai/atlas/packs.`,
+      ],
     })
   }
 

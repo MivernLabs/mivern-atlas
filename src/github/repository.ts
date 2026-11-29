@@ -1,5 +1,5 @@
-import { AtlasError } from '../errors/index.ts'
 import { createHash } from 'node:crypto'
+import { AtlasError } from '../errors/index.ts'
 import { record } from '../json/index.ts'
 import {
   type Fetch,

@@ -216,11 +216,11 @@ export function addSource(
     ) {
       lines.push(
         toned('warning', [
-          'Atlas registered ',
+          '"',
           mark('path', target),
-          ' as a local path. That folder does not exist here.\n  ',
+          '" is not a folder here. Atlas registered it as a local path.\n  ',
           symbol('next'),
-          ' To register the GitHub catalog under another alias, run ',
+          ' For a GitHub catalog, register a new alias with ',
           mark(
             'command',
             `atlas source add <new-alias> https://${target} --ref <commit>`,

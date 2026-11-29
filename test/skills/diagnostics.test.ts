@@ -234,7 +234,7 @@ test.each(['SKILL.md', 'reference.md'])(
       ok: false,
       level: 'fail',
       file: '.agents/skills/review-check/SKILL.md',
-      message: sync.stderr.replace(/^\S+ atlas [^:]+: /, '').trim(),
+      message: sync.stderr.split('\n', 1)[0]!.replace(/^\S+ /, ''),
     })
   },
 )

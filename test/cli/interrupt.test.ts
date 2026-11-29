@@ -16,6 +16,7 @@ test('SIGINT aborts the command and sets exit code 130 after cleanup', async () 
     await withInterrupt(
       async (signal) => {
         process.emit('SIGINT')
+
         try {
           signal.throwIfAborted()
         } finally {
@@ -43,18 +44,23 @@ test.skipIf(process.platform === 'win32')(
     expect(run(cwd, 'init').code).toBe(0)
     const lock = join(cwd, '.atlas/.write-lock')
     const preload = join(cwd, 'redirect-fetch.ts')
+
     const { promise: started, resolve: requestStarted } =
       Promise.withResolvers<void>()
+
     const { promise: completed, resolve: completeRequest } =
       Promise.withResolvers<Response>()
+
     const server = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
       fetch: () => {
         requestStarted()
+
         return completed
       },
     })
+
     writeFileSync(
       preload,
       `
@@ -103,6 +109,7 @@ test.skipIf(process.platform === 'win32')(
           throw new Error('The GitHub request did not start.')
         }),
       ])
+
       expect(existsSync(lock)).toBe(true)
       child.kill('SIGINT')
       expect(await child.exited).toBe(130)
@@ -111,7 +118,9 @@ test.skipIf(process.platform === 'win32')(
       expect(existsSync(lock)).toBe(false)
     } finally {
       completeRequest(new Response('{}'))
+
       if (child.exitCode === null) child.kill()
+
       await child.exited
       await server.stop(true)
     }

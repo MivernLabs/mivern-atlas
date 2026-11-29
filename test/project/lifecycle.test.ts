@@ -114,9 +114,10 @@ test('the edited-section advice clears the error by moving edits into rules or b
   writeFileSync(agents, insert(readFileSync(agents, 'utf8')))
   const edited = run(cwd, 'sync')
   expect(edited.code).toBe(1)
+  expect(edited.stderr).toContain('The Atlas section in AGENTS.md was edited.')
 
   expect(edited.stderr).toContain(
-    'The Atlas section in AGENTS.md was edited. Move those edits into .atlas/rules/*.md, then run atlas sync.',
+    'Move those edits into .atlas/rules/*.md, then run atlas sync.',
   )
 
   expect(run(cwd, 'doctor').code).toBe(1)

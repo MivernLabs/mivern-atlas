@@ -89,7 +89,7 @@ test('an upgrading update during a skill add is refused by the manifest lock', a
 })
 
 test.skipIf(root)(
-  "a state folder Atlas cannot read gets main's message",
+  'reports a denied state folder as an unexpected error',
   () => {
     const home = directory('atlas-home-')
     const run = runner(home)
@@ -99,9 +99,13 @@ test.skipIf(root)(
       const synced = run('sync', '--scope', 'user', '--home', home)
       expect(synced.code).toBe(1)
 
-      // main (27b74bd) prints this line for the same state.
       expect(synced.stderr).toBe(
-        `${terminalSymbols().fail} atlas ${version}: ${deniedError.text}, lstat '${join(home, '.atlas/.gitignore')}'\n`,
+        [
+          `${terminalSymbols().fail} ${deniedError.text}, lstat '${join(home, '.atlas/.gitignore')}'`,
+          `  Atlas ${version}`,
+          `  ${terminalSymbols().next} Report this error at https://github.com/MivernLabs/mivern-atlas/issues/new.`,
+          '',
+        ].join('\n'),
       )
     })
   },

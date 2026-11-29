@@ -4,7 +4,12 @@ import { prepareSkillSync } from '../skills/index.ts'
 import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
 import { type LockedPack } from '../lock/index.ts'
 import { type ProjectContext } from './context.ts'
-import { validateState, hasDirectory, withWriteLock } from './write-lock.ts'
+import {
+  validateState,
+  hasDirectory,
+  missingAtlasError,
+  withWriteLock,
+} from './write-lock.ts'
 import {
   manifestLocation,
   rawManifest,
@@ -57,8 +62,11 @@ export async function reconcileProject(
     }
   }
 
-  if (context.scope === 'user' && !hasDirectory(context) && !remove)
-    return noProfile()
+  if (!hasDirectory(context)) {
+    if (context.scope === 'user' && !remove) return noProfile()
+
+    throw missingAtlasError(context)
+  }
 
   const skills = await prepareSkillSync(
     context.cwd,

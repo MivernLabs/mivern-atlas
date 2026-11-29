@@ -24,4 +24,6 @@ Atlas sends personal source portability warnings to stderr. It also warns when i
 
 Atlas exits with 0 on success, 1 for an existing alias, missing GitHub ref, invalid source or operation failure, and 2 for rejected command syntax or flags.
 
+Start a GitHub URL with `https://`. If a path like `github.com/acme/guidance` has no local directory, Atlas registers it as a local path and prints a warning. To register the GitHub catalog, use a new alias, the full URL and `--ref`.
+
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for parser errors and output formats.

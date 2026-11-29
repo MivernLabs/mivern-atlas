@@ -1,5 +1,6 @@
-import { suggest } from '../errors/index.ts'
 import { parseArgs } from 'node:util'
+import { suggest } from '../errors/index.ts'
+import { mark } from '../output/index.ts'
 import { portablePath } from '../files/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { commands, commandUsage, type Command } from './command-table.ts'
@@ -8,6 +9,7 @@ import { parseOptions, validateOptions } from './options.ts'
 
 export function readArguments(): ParsedArguments {
   const args = Bun.argv.slice(2)
+
   const parsed = parseArgs({
     args,
     options: parseOptions,
@@ -63,6 +65,7 @@ export function validateArguments(
   const command = commands.find((item) => item.name === name)
 
   if (!validateOptions(args.tokens, command, pack)) return
+
   const values = args.values as ValidatedValues
 
   if (values.version) return
@@ -108,9 +111,17 @@ export function validateArguments(
   const scope = values.scope ?? 'project'
 
   if (scope !== 'project' && scope !== 'user')
-    return usageError(`Unknown profile scope "${scope}".`, command, {
+    return usageError(`Unknown --scope value "${scope}".`, command, {
       suggestions: suggest(scope, ['project', 'user']),
-      why: 'Pass --scope project or --scope user.',
+      next: [
+        [
+          'Pass ',
+          mark('command', '--scope project'),
+          ' or ',
+          mark('command', '--scope user'),
+          '.',
+        ],
+      ],
     })
 
   if (

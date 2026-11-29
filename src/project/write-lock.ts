@@ -1,4 +1,6 @@
 import { join } from 'node:path'
+import { AtlasError } from '../errors/index.ts'
+import { mark } from '../output/index.ts'
 import {
   stat,
   atlasDirectory,
@@ -57,16 +59,47 @@ export async function withWriteLock<T>(
 ): Promise<T> {
   validateState(context)
 
-  if (!hasDirectory(context)) {
-    throw new Error(`Missing .atlas directory. Run ${initCommand(context)}.`)
-  }
+  if (!hasDirectory(context)) throw missingAtlasError(context)
 
   const lock = join(destination(context, context.directory), '.write-lock')
-  const held = takeLock(lock, () => new Error(lockMessage(context)))
+
+  const held = takeLock(
+    lock,
+    () =>
+      new AtlasError('write-lock-held', 'Atlas has a write lock.', {
+        why: 'Another Atlas command may still be writing, or an earlier run was interrupted.',
+        next: [
+          'Wait for the other command to finish.',
+          [
+            'If no Atlas command is running, remove ',
+            mark(
+              'path',
+              label(context, join(context.directory, '.write-lock')),
+            ),
+            ' and rerun your command.',
+          ],
+        ],
+      }),
+  )
 
   try {
     return await action()
   } finally {
     if (stat(context.directory)?.isDirectory()) held.release()
   }
+}
+
+export function missingAtlasError(context: ProjectContext): AtlasError {
+  const init = initCommand(context)
+  const project = context.scope === 'project'
+
+  return new AtlasError('missing-atlas', 'Missing .atlas directory.', {
+    next: [
+      [
+        'Run ',
+        mark('command', project ? 'atlas init' : init),
+        project ? ' in the project root.' : '.',
+      ],
+    ],
+  })
 }

@@ -1,5 +1,5 @@
-import { AtlasError, suggest } from '../../errors/index.ts'
 import { join } from 'node:path'
+import { AtlasError, suggest } from '../../errors/index.ts'
 import { mark, toned, type OutputLine } from '../../output/index.ts'
 import {
   type GuidanceTarget,
