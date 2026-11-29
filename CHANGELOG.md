@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Use the Atlas terminal palette and symbols for interactive pickers.
+
 - Accept the global `--no-input` flag to prevent prompts. Atlas commands already run without prompts.
 - List bundled packs and packs from configured sources with `atlas packs`. Add `--json` for scripts. Add `--offline` to limit GitHub results to verified cached pins.
 - Use optional one-line pack descriptions in `atlas packs` and the docs catalog. Pack descriptors with this field require Atlas 0.3.0 or later.
