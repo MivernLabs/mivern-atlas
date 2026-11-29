@@ -1,12 +1,12 @@
-import { error, log } from 'node:console'
+/* eslint no-console: "off" -- Bun preloads can wrap the global console methods. */
 
 export function writeStdoutLine(text: string): void {
-  log(text)
+  console.log(text)
 }
 
 export function writeStderrLine(text: string): void {
   // Bun's console adds ANSI codes to stderr under FORCE_COLOR.
-  error(text)
+  console.error(text)
 }
 
 export function writeStderr(text: string): void {

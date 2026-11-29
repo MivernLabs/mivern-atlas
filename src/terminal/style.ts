@@ -7,7 +7,8 @@ export function colorEnabled(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
   if (env.NO_COLOR) return false
-  if (env.FORCE_COLOR !== undefined) return env.FORCE_COLOR !== '0'
+  if (env.FORCE_COLOR !== undefined)
+    return !['0', 'false'].includes(env.FORCE_COLOR)
 
   return stream.isTTY === true && env.TERM !== 'dumb'
 }

@@ -29,3 +29,42 @@ test('writers preserve Bun console bytes when color is forced in a pipe', () => 
   expect(wrapped.stdout).toEqual(baseline.stdout)
   expect(wrapped.stderr).toEqual(baseline.stderr)
 })
+
+test('line writers call the current global console methods', () => {
+  const terminal = new URL('../../src/terminal/index.ts', import.meta.url)
+
+  const result = Bun.spawnSync(
+    [
+      process.execPath,
+      '-e',
+      `import { writeStdoutLine, writeStderrLine } from ${JSON.stringify(terminal.href)};
+     const { log, error } = console;
+     console.log = (text) => log("log: " + text);
+     console.error = (text) => error("error: " + text);
+     writeStdoutLine("status"); writeStderrLine("warning");`,
+    ],
+    { env: { NO_COLOR: '1' } },
+  )
+
+  expect(result.exitCode).toBe(0)
+  expect(result.stdout.toString()).toBe('log: status\n')
+  expect(result.stderr.toString()).toBe('error: warning\n')
+})
+
+test('writeStderr writes the given bytes without appending a newline', () => {
+  const terminal = new URL('../../src/terminal/index.ts', import.meta.url)
+
+  const result = Bun.spawnSync(
+    [
+      process.execPath,
+      '-e',
+      `import { writeStderr } from ${JSON.stringify(terminal.href)};
+     writeStderr("warning");`,
+    ],
+    { env: { FORCE_COLOR: '1' } },
+  )
+
+  expect(result.exitCode).toBe(0)
+  expect(result.stdout.toString()).toBe('')
+  expect(result.stderr.toString()).toBe('warning')
+})
