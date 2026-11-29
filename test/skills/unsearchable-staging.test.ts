@@ -70,7 +70,9 @@ test.skipIf(root)(
 
 // Planning found no folder to advise on, and the folder above the staging
 // path then became unsearchable. The message makes cleanup's own check, so
-// it reports no removal and does not fail.
+// it reports no removal and does not fail. A Windows Dev Drive still lets the
+// runner read the folder through the deny entry, and the message then
+// reports the removal that cleanup makes.
 test.skipIf(root)(
   'discardMessage reports no removal for a staging path it cannot read',
   () => {
@@ -78,15 +80,34 @@ test.skipIf(root)(
     const staging = join(base, '.atlas-staging-review-check.id')
     mkdirSync(staging, { recursive: true })
 
-    const message = withoutAccess(base, () =>
-      discardMessage(['the record'], { staging }, false),
-    )
+    const { message, readable } = withoutAccess(base, () => ({
+      message: discardMessage(['the record'], { staging }, false),
+      readable: canList(staging),
+    }))
 
     expect(message).toEqual({
       tone: 'info',
-      parts: ['Discarded ', 'the record', '.', ''],
+      parts: [
+        'Discarded ',
+        'the record',
+        '.',
+        readable ? ' Removed its empty staging folder.' : '',
+      ],
     })
+
+    // Only Windows grants that read, so the case holds elsewhere.
+    if (process.platform !== 'win32') expect(readable).toBe(false)
 
     expect(existsSync(staging)).toBe(true)
   },
 )
+
+function canList(path: string) {
+  try {
+    readdirSync(path)
+
+    return true
+  } catch {
+    return false
+  }
+}
