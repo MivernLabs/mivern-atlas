@@ -1,4 +1,4 @@
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
@@ -6,6 +6,7 @@ import {
   readCachedPack,
   writeCachedPack,
 } from '../../src/lock/index.ts'
+import { WindowsFileIdError } from '../../src/files/index.ts'
 import { lockSupport } from '../support/index.ts'
 
 const { removeFixtures, failure, workspace, pinFor } = lockSupport
@@ -49,6 +50,26 @@ describe('pack cache identity', () => {
     expect(existsSync(path)).toBe(true)
   })
 
+  // The removal step compares identities on every platform, so it must stop
+  // when it cannot read one and keep the file.
+  test('the removal keeps a cache file whose identity fails at removal time', () => {
+    const { directory, pin, path } = cached()
+    let removing = false
+
+    const identify = () => {
+      if (removing) throw new Error('the drive gives no file ID')
+
+      return 'planned'
+    }
+
+    const remove = planCachedPackRemoval(directory, pin, { identify })
+    removing = true
+
+    // Windows starts the reason with a capital letter as its own sentence.
+    expect(failure(() => remove!())).toMatch(/the drive gives no file ID/i)
+    expect(existsSync(path)).toBe(true)
+  })
+
   test('the removal deletes an unchanged cache file', () => {
     const { directory, pin, path } = cached()
     planCachedPackRemoval(directory, pin)!()
@@ -63,17 +84,55 @@ describe('pack cache identity', () => {
     () => {
       const { directory, pin } = cached()
 
+      const identify = (path: string) => {
+        throw new WindowsFileIdError(path, 'Windows reported error 87')
+      }
+
+      const read = failure(() => readCachedPack(directory, pin, { identify }))
+
+      const removal = failure(() =>
+        planCachedPackRemoval(directory, pin, { identify }),
+      )
+
+      for (const message of [read, removal]) {
+        expect(message).toContain(
+          'Atlas cannot read the Windows file ID of the cached file',
+        )
+
+        // The message names the short reason, not the advice that the
+        // skill message gives.
+        expect(message).toContain(
+          'Then rerun the command. Windows reported error 87.',
+        )
+
+        expect(message).not.toContain('folders it created')
+      }
+    },
+  )
+
+  // The descriptor check ties the open file to the entry that lstat found.
+  // A file ID that stays the same across the open cannot show that, because
+  // Atlas reads the ID through a handle that it opens on the path.
+  test.skipIf(!windows)(
+    'a read reports a cache file replaced with the same content after lstat',
+    () => {
+      const { directory, pin, path } = cached()
+      const replacement = join(directory, 'replacement')
+      let calls = 0
+
       const identify = () => {
-        throw new Error('Atlas cannot read the Windows file ID')
+        if (calls++ === 0) {
+          writeFileSync(replacement, markdown)
+          rmSync(path)
+          renameSync(replacement, path)
+        }
+
+        return 'same'
       }
 
       expect(
         failure(() => readCachedPack(directory, pin, { identify })),
-      ).toContain('Atlas cannot read the Windows file ID of the cached file')
-
-      expect(
-        failure(() => planCachedPackRemoval(directory, pin, { identify })),
-      ).toContain('Atlas cannot read the Windows file ID of the cached file')
+      ).toContain('it changed while being read')
     },
   )
 

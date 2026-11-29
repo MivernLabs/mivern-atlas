@@ -81,10 +81,22 @@ function bindCalls(): FileIdCalls {
 // How many times Atlas opens an entry that lstat finds after an open failed.
 const maxOpens = 5
 
+// The failure to read an entry's file ID. reason holds the short cause,
+// such as the Windows error code, so a caller with its own message can name
+// it without the advice that this message gives.
+export class WindowsFileIdError extends Error {
+  constructor(
+    path: string,
+    readonly reason: string,
+  ) {
+    super(
+      `Atlas cannot read the Windows file ID of ${portablePath(path)}: ${reason}. Atlas needs it to show which folders it created, so it stops here. Close any program that holds the entry, or move the project to an NTFS or ReFS drive, then run the command again.`,
+    )
+  }
+}
+
 function unreadable(path: string, why: string): Error {
-  return new Error(
-    `Atlas cannot read the Windows file ID of ${portablePath(path)}: ${why}. Atlas needs it to show which folders it created, so it stops here. Close any program that holds the entry, or move the project to an NTFS or ReFS drive, then run the command again.`,
-  )
+  return new WindowsFileIdError(path, why)
 }
 
 // Some network shares report a file ID of all zeros, and the ID of all ones

@@ -8,15 +8,17 @@ import {
   readFileSync,
   closeSync,
 } from 'node:fs'
-import { portablePath } from '../files/index.ts'
+import { portablePath, WindowsFileIdError } from '../files/index.ts'
+import { errorMessage } from '../errors/index.ts'
 import { record } from '../json/index.ts'
 
 // One file of the verified content cache: <directory>/<sha256>.md holding
 // LF-normalized pack Markdown. Content is only ever read as text and
 // compared by digest; it is never executed.
 // What tells one cache file from another while it exists: the device, the
-// inode and the birth time on POSIX, and the volume and the 128-bit file ID
-// on Windows, where the 64-bit index that stat reports is not unique on
+// inode and the birth time on POSIX, plus the file handle on Linux ext
+// filesystems when the kernel gives one, and the volume and the 128-bit file
+// ID on Windows, where the 64-bit index that stat reports is not unique on
 // ReFS. It throws when Windows gives no file ID. Tests replace it to inject
 // a failure.
 export type Identify = (path: string) => string | undefined
@@ -66,9 +68,12 @@ export function readVerified(
       `${unexpected}: it is a symbolic link or not a regular file. Move it aside, then rerun your command to fetch the pack again.`,
     )
 
-  // Atlas reads the full Windows file ID through a handle that it opens on
-  // the path, not through the descriptor it reads from, so it reads the ID
-  // before it opens the file and again after it reads it. The digest check
+  // The inode check ties the descriptor to the entry that lstat found. On
+  // ReFS that 64-bit index can match a different file, so Windows also needs
+  // the full file ID. Atlas reads it through a handle that it opens on the
+  // path, not through the descriptor, so it reads the ID before it opens the
+  // file and again after the descriptor checks. The same ID on both sides of
+  // the open shows that the descriptor holds that file. The digest check
   // proves the content that Atlas read.
   const before = windows ? cacheIdentity(path, identify) : undefined
 
@@ -92,7 +97,13 @@ export function readVerified(
     if (
       !opened.isFile() ||
       opened.dev !== stats.dev ||
-      (!windows && opened.ino !== stats.ino)
+      opened.ino !== stats.ino
+    )
+      throw changed()
+
+    if (
+      windows &&
+      (before === undefined || cacheIdentity(path, identify) !== before)
     )
       throw changed()
 
@@ -112,12 +123,6 @@ export function readVerified(
         `${unexpected}: it is not valid UTF-8. Move it aside, then rerun your command to fetch the pack again.`,
       )
     }
-
-    if (
-      windows &&
-      (before === undefined || cacheIdentity(path, identify) !== before)
-    )
-      throw changed()
 
     if (guidanceDigest(text) !== digest) {
       throw new Error(
@@ -143,8 +148,14 @@ export function cacheIdentity(
   try {
     return identify(path)
   } catch (error) {
+    // The CLI prints the cause only in debug mode, so the message carries
+    // the short reason, such as a Windows error code.
+    const reason = (
+      error instanceof WindowsFileIdError ? error.reason : errorMessage(error)
+    ).replace(/\.$/, '')
+
     throw new Error(
-      `Atlas cannot read the Windows file ID of the cached file ${portablePath(path)}, so it cannot check that the file stayed the same. Atlas stopped without using or deleting the file. Close any program that holds the file, or move the project to an NTFS or ReFS drive. Then rerun the command.`,
+      `Atlas cannot read the Windows file ID of the cached file ${portablePath(path)}, so it cannot check that the file stayed the same. Atlas stopped without using or deleting the file. Close any program that holds the file, or move the project to an NTFS or ReFS drive. Then rerun the command. ${reason.charAt(0).toUpperCase()}${reason.slice(1)}.`,
       { cause: error },
     )
   }

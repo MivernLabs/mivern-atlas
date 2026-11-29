@@ -20,6 +20,7 @@ export {
 } from './paths.ts'
 export { lineBreakReason, shellWord } from './shell-word.ts'
 export { fileIdentity } from './file-identity.ts'
+export { WindowsFileIdError } from './windows-file-id.ts'
 export {
   stat,
   readBytes,
