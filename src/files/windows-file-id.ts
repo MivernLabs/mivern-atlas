@@ -58,10 +58,10 @@ function placeholder(id: Buffer): boolean {
 export function windowsFileId(path: string): WindowsFileId | undefined {
   kernel ??= bindKernel()
 
-  const wide = Buffer.from(
-    win32.toNamespacedPath(win32.resolve(path)) + '\0',
-    'utf16le',
-  )
+  // lstat reads the same namespaced path, so a name that ends with a dot or
+  // a space names the same entry in both calls.
+  const namespaced = win32.toNamespacedPath(win32.resolve(path))
+  const wide = Buffer.from(namespaced + '\0', 'utf16le')
 
   const handle = kernel.CreateFileW(
     wide,
@@ -76,7 +76,7 @@ export function windowsFileId(path: string): WindowsFileId | undefined {
   if (handle === invalidHandle) {
     const code = kernel.GetLastError()
 
-    if (!lstatSync(path, { throwIfNoEntry: false })) return undefined
+    if (!lstatSync(namespaced, { throwIfNoEntry: false })) return undefined
 
     throw unreadable(path, `Windows reported error ${code}`)
   }

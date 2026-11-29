@@ -68,8 +68,11 @@ export function removeOwned(folder: string): void {
     names = readdirSync(folder)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+    if (!busy(error)) throw error
 
-    throw error
+    warnLeftLockFolder(folder, inUse)
+
+    return
   }
 
   for (const name of names) {

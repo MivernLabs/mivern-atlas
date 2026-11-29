@@ -47,6 +47,11 @@ export function takeLock(path: string, held: () => Error): HeldLock {
 
   for (let attempt = 0; attempt < attempts; attempt++) {
     const built = buildLock(folder)
+    // A rename within a volume keeps the identity on every platform, so the
+    // lock takes the identity of the folder this command built. Read after
+    // the rename, it could be the one of a lock that another command placed
+    // there after a release.
+    const identity = fileIdentity(built)
 
     try {
       renameDirectoryNoReplace(built, path)
@@ -61,7 +66,6 @@ export function takeLock(path: string, held: () => Error): HeldLock {
       throw held()
     }
 
-    const identity = fileIdentity(path)
     removeLeftovers(folder)
 
     return {
@@ -184,7 +188,9 @@ function claimStaleLock(path: string): boolean {
   const aside = join(dirname(path), `${asidePrefix}${randomUUID()}`)
   const moved = moveLockFolder(path, aside, identity)
 
-  if (moved === 'changed') return false
+  // The stale lock vanished or another lock replaced it, so the command
+  // tries the lock path again, as when it finds no lock there.
+  if (moved === 'changed') return !stat(path)
 
   if (moved === 'other' || !holds(aside)) {
     restoreLock(aside, path)

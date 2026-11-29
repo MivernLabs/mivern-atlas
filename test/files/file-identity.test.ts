@@ -8,6 +8,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { fileIdentity } from '../../src/files/index.ts'
+import { renameDirectoryNoReplace } from '../../src/files/directory-exchange.ts'
 import { homesSupport } from '../support/index.ts'
 
 const { test, directory } = homesSupport
@@ -60,4 +61,31 @@ test('identity names a folder and a link to it apart and a missing path not at a
   expect(fileIdentity(target)).toBe(fileIdentity(target)!)
   expect(fileIdentity(join(folder, 'missing'))).toBeUndefined()
   expect(fileIdentity(join(folder, 'missing', 'deeper'))).toBeUndefined()
+})
+
+// takeLock reads the identity of the folder it built before it renames the
+// folder to the lock path, so the identity must survive that rename: the
+// file ID on Windows, and the device, inode and birth time elsewhere.
+test('a lock folder keeps its identity through the no-replace rename', () => {
+  const folder = directory('atlas-identity-')
+  const built = join(folder, '.atlas-lock-built')
+  const lock = join(folder, '.write-lock')
+  mkdirSync(built)
+  writeFileSync(join(built, 'owner.json'), '{"pid":1}')
+  const identity = fileIdentity(built)
+  renameDirectoryNoReplace(built, lock)
+
+  expect(identity).toBeDefined()
+  expect(fileIdentity(lock)).toBe(identity)
+})
+
+// Windows strips a trailing dot when it parses a plain path, but not a
+// namespaced one. Both Windows calls read the namespaced path, so a name
+// with the dot is missing even next to the entry without it.
+test('a name with a trailing dot or space is not the entry without it', () => {
+  const folder = directory('atlas-identity-')
+  mkdirSync(join(folder, 'review'))
+
+  expect(fileIdentity(join(folder, 'review.'))).toBeUndefined()
+  expect(fileIdentity(join(folder, 'review '))).toBeUndefined()
 })
