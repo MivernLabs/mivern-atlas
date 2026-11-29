@@ -1,5 +1,8 @@
+import { mark, type OutputLine } from '../../output/index.ts'
 import { portablePath } from '../../files/index.ts'
 import { marker } from '../resources.ts'
+import { type KeptCopy } from './copy-plan.ts'
+import { type RemovalPlan, type planRemoval } from './plan.ts'
 import { type RemovalStep } from './step.ts'
 import { type RemovalJournal, emptyFolder } from './copy.ts'
 
@@ -65,4 +68,61 @@ export function discardMessage(
   return emptyFolder(staging)
     ? `${discarded} ${dryRun ? 'Would remove' : 'Removed'} its empty staging folder.`
     : discarded
+}
+
+// What a removal reports when nothing is left to remove, as when sync
+// already finished an interrupted removal before this rerun.
+export function finishedMessage(
+  name: string,
+  label: string,
+  plan: Exclude<ReturnType<typeof planRemoval>, RemovalPlan>,
+): OutputLine {
+  if (plan.kind === 'absent')
+    return [
+      'Skill ',
+      mark('bold', name),
+      ` has no selection or lock entry in this ${label}, so its removal is complete.`,
+    ]
+
+  const stays =
+    plan.hosts.length > 0
+      ? ` It stays selected for ${plan.hosts.join(', ')}.`
+      : ''
+
+  return [
+    'Skill ',
+    mark('bold', name),
+    ` is not selected for ${plan.absent.join(', ')}, so its removal for ${plan.absent.length > 1 ? 'them' : 'it'} is complete.${stays}`,
+  ]
+}
+
+export function absentMessages(name: string, absent: string[]): OutputLine[] {
+  return absent.length === 0
+    ? []
+    : [
+        [
+          'Skill ',
+          mark('bold', name),
+          ` is not selected for ${absent.join(', ')}, so its removal for ${absent.length > 1 ? 'them' : 'it'} is complete.`,
+        ],
+      ]
+}
+
+export function keptMessage(
+  { copy, reason, unmark, editedMarker, advice }: KeptCopy,
+  dryRun: boolean,
+): OutputLine {
+  const ownership = unmark
+    ? ` ${dryRun ? 'Would remove' : 'Removed'} the ${marker} file that Atlas added to it.`
+    : editedMarker
+      ? ` ${dryRun ? 'Would leave' : 'Left'} its ${marker} file because it differs from the file Atlas writes.`
+      : ''
+
+  return [
+    mark('warning', dryRun ? 'Would keep' : 'Kept'),
+    ' skill copy at ',
+    mark('path', portablePath(copy.destination)),
+    ` because ${reason}.${ownership}`,
+    advice ?? '',
+  ]
 }

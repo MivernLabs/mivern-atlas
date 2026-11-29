@@ -1,3 +1,4 @@
+import { type OutputLine } from '../../output/index.ts'
 import { type PathValue } from '../../files/index.ts'
 import {
   type SkillState,
@@ -32,8 +33,8 @@ export function applySkillSync(options: {
   }
   hooks: { afterRemove?: (file: string) => void }
   migrationMessage: string
-  skipped: { message: string }[]
-}): string {
+  skipped: { message: OutputLine }[]
+}): OutputLine[] {
   const {
     scope,
     scopeType,
@@ -114,9 +115,7 @@ export function applySkillSync(options: {
     migrationMessage,
     ...skipped.map(({ message }) => message),
     ...recovered,
-    ...prepared.copies.map(({ plan }) => plan.summary),
+    ...prepared.copies.flatMap(({ plan }) => plan.summary),
     ...obsolete,
-  ]
-    .filter(Boolean)
-    .join('\n')
+  ].filter(Boolean)
 }

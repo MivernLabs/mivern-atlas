@@ -1,3 +1,4 @@
+import { mark } from '../../output/index.ts'
 import { type ProjectContext, label } from '../context.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type RegisteredHost } from '../../hosts/index.ts'
@@ -19,11 +20,11 @@ export function checkUserHosts(
 
   if (hosts.length === 0)
     diagnostics.push(
-      diagnostic(
-        'warn',
-        label(context, context.manifest),
-        'No user guidance hosts selected. Run atlas hosts --scope user to inspect detection or set hosts in the manifest.',
-      ),
+      diagnostic('warn', label(context, context.manifest), [
+        'No user guidance hosts selected. Run ',
+        mark('command', 'atlas hosts --scope user'),
+        ' to inspect detection or set hosts in the manifest.',
+      ]),
     )
 
   for (const host of hosts) {
@@ -66,11 +67,11 @@ export function checkUserHosts(
         )
       else if (config.bytes === undefined)
         diagnostics.push(
-          diagnostic(
-            'warn',
-            file,
-            'Run atlas sync --scope user to set project_doc_max_bytes = 65536.',
-          ),
+          diagnostic('warn', file, [
+            'Run ',
+            mark('command', 'atlas sync --scope user'),
+            ' to set project_doc_max_bytes = 65536.',
+          ]),
         )
       else if (config.bytes < 65536)
         diagnostics.push(

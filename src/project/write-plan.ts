@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { mark } from '../output/index.ts'
 import {
   type Manifest,
   type PackGroups,
@@ -183,11 +184,13 @@ export function writePlan(
     currentManifest !== serialized
 
   if (legacy)
-    messages.push(
-      dryRun
-        ? 'Would move guidance from .atlas/AGENTS.md into AGENTS.md.'
-        : 'Guidance moved from .atlas/AGENTS.md into AGENTS.md.',
-    )
+    messages.push([
+      dryRun ? 'Would move guidance from ' : 'Guidance moved from ',
+      mark('path', '.atlas/AGENTS.md'),
+      ' into ',
+      mark('path', 'AGENTS.md'),
+      '.',
+    ])
 
   const sourced = [
     resolved.packs,

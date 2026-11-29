@@ -1,4 +1,5 @@
 import { renameSync } from 'node:fs'
+import { writeStderr } from '../terminal/index.ts'
 import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import { stat } from './writes.ts'
@@ -60,7 +61,7 @@ export function moveLockFolder(
 // after the command printed its result, where no other report reaches the
 // user, so the warning goes to stderr.
 export function warnLeftLockFolder(folder: string, reason: string): void {
-  process.stderr.write(
+  writeStderr(
     `Warning: Atlas left the lock folder ${portablePath(folder)}, because ${reason}.\n`,
   )
 }

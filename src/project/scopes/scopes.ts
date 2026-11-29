@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { renderLines, type OutputLine } from '../../output/index.ts'
 import {
   type GuidanceTarget,
   renderGuidance,
@@ -130,12 +131,12 @@ export function removeScope(
 
     plan.apply(context.beforeGuidanceRename)
 
-    return [
+    return renderLines([
       known
         ? `Removed scope ${folder} and synced guidance.`
         : `Removed leftover output of scope ${folder} and synced guidance.`,
       ...plan.messages,
-    ].join('\n')
+    ])
   })
 }
 
@@ -146,7 +147,7 @@ export function planScopeRemoval(
   receipts: ScopeReceipts,
   destinations: DestinationPlan,
   writes: FileWrite[],
-  messages: string[],
+  messages: OutputLine[],
 ): void {
   const directory = destination(context, join(context.root, folder))
   hostDestination(context, join(directory, '.claude/CLAUDE.md'))

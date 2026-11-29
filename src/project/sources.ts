@@ -1,4 +1,5 @@
 import { resolve, isAbsolute } from 'node:path'
+import { mark, type OutputLine } from '../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -58,7 +59,7 @@ export function sourcePortability(
   manifest: Manifest,
   alias: string,
   source: SourceSpec,
-): string | undefined {
+): OutputLine | undefined {
   if (context.scope !== 'user') return
   if (isSplitSource(source))
     return (
@@ -80,7 +81,13 @@ export function sourcePortability(
   }
 
   if (!inside(pathValue(context.directory).resolved, destination)) {
-    return `Source "${alias}" resolves outside ~/.atlas. This profile is not portable with this source.`
+    return [
+      mark('warning', 'Source "'),
+      alias,
+      '" resolves outside ',
+      mark('path', '~/.atlas'),
+      '. This profile is not portable with this source.',
+    ]
   }
 }
 
@@ -90,7 +97,7 @@ export function addSource(
   target: string,
   ref?: string,
   path?: string,
-): Promise<string> {
+): Promise<OutputLine[]> {
   return withUpgradeLock(context, async () => {
     if (!isSourceAlias(alias))
       throw new Error(
@@ -187,28 +194,46 @@ export function addSource(
     const resolved = await resolveSelections(context, next, readLock(context))
     const { messages } = write(context, location, next, resolved, true)
 
-    const status =
-      typeof source === 'string'
-        ? `Added source ${alias}.`
-        : `Added source ${alias} at commit ${source.ref}.`
+    const status: OutputLine = [
+      mark('success', 'Added'),
+      ` source ${alias}`,
+      typeof source === 'string' ? '.' : ` at commit ${source.ref}.`,
+    ]
 
     const folder =
       typeof source === 'string'
         ? sourceDirectory(context, next, source)
         : 'its repository'
 
-    const joined =
-      existing === undefined
-        ? []
-        : skillsKeep
-          ? [
-              `Guidance packs now read source ${alias} from ${portablePath(folder)}. Skills keep reading ${portablePath(sourceDirectory(context, next, (existing as SplitSource).skills))}, because skills still use it.`,
-            ]
-          : [
-              `Guidance packs and skills now both read source ${alias} from ${portablePath(folder)}.`,
-            ]
+    const lines: OutputLine[] = [status]
 
-    return [status, ...joined, ...(note ? [note] : []), ...messages].join('\n')
+    if (existing !== undefined) {
+      const route = mark('path', portablePath(folder))
+
+      if (skillsKeep) {
+        const skillFolder = sourceDirectory(
+          context,
+          next,
+          (existing as SplitSource).skills,
+        )
+
+        lines.push([
+          `Guidance packs now read source ${alias} from `,
+          route,
+          '. Skills keep reading ',
+          mark('path', portablePath(skillFolder)),
+          ', because skills still use it.',
+        ])
+      } else {
+        lines.push([
+          `Guidance packs and skills now both read source ${alias} from `,
+          route,
+          '.',
+        ])
+      }
+    }
+
+    return [...lines, ...(note ? [note] : []), ...messages]
   })
 }
 

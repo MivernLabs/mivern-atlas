@@ -1,3 +1,4 @@
+import { mark, type OutputLine } from '../output/index.ts'
 import {
   locateDirectPack,
   generatedAlias,
@@ -21,7 +22,7 @@ export function addPack(
   context: ProjectContext,
   request: string,
   folder?: string,
-): Promise<string> {
+): Promise<OutputLine[]> {
   if (folder !== undefined) validateProjectScope(context, folder)
 
   return withUpgradeLock(context, async () => {
@@ -44,7 +45,7 @@ export function addPack(
 
     const lock = readLock(context)
     let selection: { name: string; version?: string }
-    let duplicate: string | undefined
+    let duplicate: OutputLine | undefined
 
     if (request.endsWith('.json')) {
       const direct = locateDirectPack(
@@ -89,11 +90,23 @@ export function addPack(
         const printable =
           flags !== undefined && paths.every((path) => path !== undefined)
 
-        duplicate =
-          `Pack ${direct.descriptor.name} is now selected from both ${twin} and ${alias}, which name the same folder. ` +
-          (printable
-            ? `Run ${paths.map((path) => `atlas remove ${key}${path}${flags}`).join(' and ')} to keep only the new source.`
-            : `Remove ${key} to keep only the new source. ${lineBreakReason}`)
+        duplicate = [
+          mark('warning', 'Pack '),
+          mark('pack', direct.descriptor.name),
+          ` is now selected from both ${twin} and ${alias}, which name the same folder. `,
+          ...(printable
+            ? [
+                'Run ',
+                ...paths.flatMap((path, index) => [
+                  index === 0 ? '' : ' and ',
+                  mark('command', `atlas remove ${key}${path}${flags}`),
+                ]),
+                ' to keep only the new source.',
+              ]
+            : [
+                `Remove ${key} to keep only the new source. ${lineBreakReason}`,
+              ]),
+        ]
       }
 
       sources[alias] = direct.path
@@ -150,13 +163,16 @@ export function addPack(
     })
 
     const { messages } = write(context, location, next, resolved, true)
-    const label = folder === undefined ? '' : ` for ${folder}`
 
-    return [
-      `Selected ${name}@${selected.pack.version}${label} and synced guidance.`,
-      ...(duplicate ? [duplicate] : []),
-      ...messages,
-    ].join('\n')
+    const status: OutputLine = [
+      mark('success', 'Selected'),
+      ' ',
+      mark('pack', `${name}@${selected.pack.version}`),
+      ...(folder === undefined ? [] : [' for ', mark('path', folder)]),
+      ' and synced guidance.',
+    ]
+
+    return [status, ...(duplicate ? [duplicate] : []), ...messages]
   })
 }
 
@@ -164,7 +180,7 @@ export function removePack(
   context: ProjectContext,
   request: string,
   folder?: string,
-): Promise<string> {
+): Promise<OutputLine[]> {
   if (folder !== undefined) validateProjectScope(context, folder)
 
   const { name, version } = packRequest(request)
@@ -175,7 +191,7 @@ export function removePack(
   return reconcileProject(context, { remove: { name, folder } })
 }
 
-export function updatePacks(context: ProjectContext): Promise<string> {
+export function updatePacks(context: ProjectContext): Promise<OutputLine[]> {
   return withUpgradeLock(context, async () => {
     const location = manifestLocation(context)
     const manifest = manifestForWrite(context, location)
@@ -186,7 +202,7 @@ export function updatePacks(context: ProjectContext): Promise<string> {
       readLock(context),
     )
 
-    const updates: string[] = []
+    const updates: OutputLine[] = []
 
     const updatePacks = async (
       packs: Record<string, Selection>,
@@ -202,11 +218,11 @@ export function updatePacks(context: ProjectContext): Promise<string> {
         )
 
         if (selected.pack.version !== next.pack.version) {
-          const label = folder === undefined ? name : `${folder}: ${name}`
-
-          updates.push(
-            `${label}: ${selected.pack.version} → ${next.pack.version}`,
-          )
+          updates.push([
+            ...(folder === undefined ? [] : [mark('path', folder), ': ']),
+            mark('pack', name),
+            `: ${selected.pack.version} → ${next.pack.version}`,
+          ])
         }
 
         releases.push([
@@ -263,9 +279,9 @@ export function updatePacks(context: ProjectContext): Promise<string> {
 
     const status =
       updates.length > 0
-        ? `Updated pack pins:\n${updates.join('\n')}`
-        : 'Selected packs are current in the configured sources.'
+        ? [[mark('success', 'Updated'), ' pack pins:'], ...updates]
+        : ['Selected packs are current in the configured sources.']
 
-    return [status, ...messages].join('\n')
+    return [...status, ...messages]
   })
 }

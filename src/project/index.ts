@@ -5,4 +5,8 @@ export { addPack, removePack, updatePacks } from './packs.ts'
 export { listScopes, removeScope } from './scopes/index.ts'
 export { addSource } from './sources.ts'
 export { pinnedHosts } from './manifest-file.ts'
-export { doctorProject, type Diagnostic } from './doctor/index.ts'
+export {
+  doctorProject,
+  diagnosticLine,
+  type Diagnostic,
+} from './doctor/index.ts'

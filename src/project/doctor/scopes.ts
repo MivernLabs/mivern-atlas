@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { mark } from '../../output/index.ts'
 import { type ProjectContext, label } from '../context.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type Selection, type Manifest } from '../../manifest/index.ts'
@@ -82,11 +83,13 @@ export function checkPackOverlap(manifest: Manifest): Diagnostic[] {
     for (const name of Object.keys(packs)) {
       if (Object.hasOwn(manifest.packs, name)) {
         diagnostics.push(
-          diagnostic(
-            'warn',
-            folder,
-            `Pack ${name} is selected at the root and in scope ${folder}. Root packs already apply everywhere.`,
-          ),
+          diagnostic('warn', folder, [
+            'Pack ',
+            mark('pack', name),
+            ' is selected at the root and in scope ',
+            mark('path', folder),
+            '. Root packs already apply everywhere.',
+          ]),
         )
       }
 
@@ -96,11 +99,15 @@ export function checkPackOverlap(manifest: Manifest): Diagnostic[] {
           Object.hasOwn(group.packs, name)
         ) {
           diagnostics.push(
-            diagnostic(
-              'warn',
-              folder,
-              `Pack ${name} is selected in nested scopes ${ancestor} and ${folder}.`,
-            ),
+            diagnostic('warn', folder, [
+              'Pack ',
+              mark('pack', name),
+              ' is selected in nested scopes ',
+              mark('path', ancestor),
+              ' and ',
+              mark('path', folder),
+              '.',
+            ]),
           )
         }
       }
@@ -120,10 +127,17 @@ export function checkRemovedScopes(
     .map(({ folder, file }) => {
       const word = shellWord(folder)
 
-      return diagnostic(
-        'fail',
-        file,
-        `Managed guidance remains for scope "${folder}", which atlas.json no longer selects. ${word === undefined ? lineBreakReason : `Run atlas scope remove ${word} to delete it.`}`,
-      )
+      return diagnostic('fail', file, [
+        'Managed guidance remains for scope "',
+        mark('path', folder),
+        '", which atlas.json no longer selects. ',
+        ...(word === undefined
+          ? [lineBreakReason]
+          : [
+              'Run ',
+              mark('command', `atlas scope remove ${word}`),
+              ' to delete it.',
+            ]),
+      ])
     })
 }

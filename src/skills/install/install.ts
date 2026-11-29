@@ -1,5 +1,6 @@
 import { mkdirSync, rmdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { renderLines, type OutputLine } from '../../output/index.ts'
 import {
   planStateIgnore,
   type PathValue,
@@ -28,6 +29,18 @@ export async function installSkill(
   beforePublish?: BeforeSkillPublish,
   hooks?: PublicationHooks,
 ): Promise<string> {
+  return renderLines(
+    await installSkillLines(root, request, options, beforePublish, hooks),
+  )
+}
+
+export async function installSkillLines(
+  root: string,
+  request: string,
+  options: Options,
+  beforePublish?: BeforeSkillPublish,
+  hooks?: PublicationHooks,
+): Promise<OutputLine[]> {
   const scope = scopeDirectory(root, options.scope, options.home)
   const ledger = new SkillState(scope, options.scope)
 
@@ -37,9 +50,9 @@ export async function installSkill(
 
     return [
       ...recoveries.map((entry) => recoveryMessage(entry, true)),
-      install.summary,
+      ...(install.summary.length > 0 ? install.summary : ['']),
       ...install.obsolete.map((copy) => obsoleteMessage(copy, true)),
-    ].join('\n')
+    ]
   }
 
   // Read atlas.json and load the skill under the manifest lock and then the
@@ -98,7 +111,11 @@ export async function installSkill(
         recoveries.filter((entry) => entry.transaction.name === name),
       )
 
-      return [...recovered, install.summary, ...obsolete].join('\n')
+      return [
+        ...recovered,
+        ...(install.summary.length > 0 ? install.summary : ['']),
+        ...obsolete,
+      ]
     }),
   )
 }

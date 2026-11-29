@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { mark, type OutputLine } from '../../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -51,7 +52,7 @@ export type InstallPlan = {
   items: InstallItem[]
   obsolete: ObsoleteCopy[]
   paths: InstallPath[]
-  summary: string
+  summary: OutputLine[]
   legacySource?: string
   catalogRoot?: string
   moved?: ReadonlyMap<string, string>
@@ -250,12 +251,21 @@ export function planInstall(options: {
 
   const { obsolete, paths } = planRetirements(options, { recorded, items })
 
-  const summary = items
-    .flatMap(({ requested, destination, action, editedMarker }) => [
-      `${action}: ${requested === destination ? portablePath(destination) : `${portablePath(requested)} -> ${portablePath(destination)}`}`,
-      ...(editedMarker ? [editedMarkerMessage(destination)] : []),
-    ])
-    .join('\n')
+  const summary = items.flatMap<OutputLine>(
+    ({ requested, destination, action, editedMarker }) => [
+      [
+        mark('success', action),
+        ': ',
+        ...(requested === destination
+          ? []
+          : [mark('path', portablePath(requested)), ' -> ']),
+        mark('path', portablePath(destination)),
+      ],
+      ...(editedMarker
+        ? [[mark('warning', editedMarkerMessage(destination))]]
+        : []),
+    ],
+  )
 
   return {
     items,

@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { realpathSync } from 'node:fs'
+import { mark } from '../../output/index.ts'
 import { type ProjectContext, label } from '../context.ts'
 import { legacyGuidance } from '../legacy-guidance.ts'
 import { errorMessage } from '../../errors/index.ts'
@@ -61,11 +62,14 @@ export function checkTarget(
 
       diagnostics.push(
         drift
-          ? diagnostic(
-              'fail',
-              target.file,
-              `Generated guidance is missing or stale. Run atlas sync${context.scope === 'user' ? ' --scope user' : ''}.`,
-            )
+          ? diagnostic('fail', target.file, [
+              'Generated guidance is missing or stale. Run ',
+              mark(
+                'command',
+                `atlas sync${context.scope === 'user' ? ' --scope user' : ''}`,
+              ),
+              '.',
+            ])
           : diagnostic(
               'ok',
               target.file,
@@ -88,11 +92,13 @@ export function checkProjectFiles(context: ProjectContext): Diagnostic[] {
     try {
       if (legacyGuidance(context))
         diagnostics.push(
-          diagnostic(
-            'warn',
-            label(context, legacy),
-            'Run atlas sync to move generated guidance into AGENTS.md.',
-          ),
+          diagnostic('warn', label(context, legacy), [
+            'Run ',
+            mark('command', 'atlas sync'),
+            ' to move generated guidance into ',
+            mark('path', 'AGENTS.md'),
+            '.',
+          ]),
         )
     } catch (error) {
       diagnostics.push(
@@ -124,11 +130,12 @@ export function checkClaude(
     })
 
     return bridge
-      ? diagnostic(
-          'ok',
-          label(context, bridge),
-          `Imports ${root ? 'root AGENTS.md' : label(context, agents)}.`,
-        )
+      ? diagnostic('ok', label(context, bridge), [
+          'Imports ',
+          root ? 'root ' : '',
+          mark('path', root ? 'AGENTS.md' : label(context, agents)),
+          '.',
+        ])
       : diagnostic(
           'fail',
           label(context, files[0] ?? claude),

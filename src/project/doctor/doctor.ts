@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { mark } from '../../output/index.ts'
 import { targetHosts, projectHostWarnings, targets } from '../host-targets.ts'
 import { allHosts } from '../../hosts/index.ts'
 import {
@@ -81,11 +82,11 @@ export async function doctorProject(
 
     if (context.scope === 'user' && !stat(context.manifest)) {
       diagnostics.push(
-        diagnostic(
-          'warn',
-          label(context, context.manifest),
-          'No personal guidance profile. Run atlas init --scope user.',
-        ),
+        diagnostic('warn', label(context, context.manifest), [
+          'No personal guidance profile. Run ',
+          mark('command', 'atlas init --scope user'),
+          '.',
+        ]),
       )
 
       const detected = targetHosts(context, { schema: 1, packs: {} })
@@ -148,11 +149,18 @@ export async function doctorProject(
           const flags = scopeFlags(context)
 
           diagnostics.push(
-            diagnostic(
-              'warn',
-              location.label,
-              `Pack ${pack} is selected from both ${twin} and ${alias}, which name the same folder. ${flags === undefined ? `Remove ${twin}/${pack} to keep one. ${lineBreakReason}` : `Run atlas remove ${twin}/${pack}${flags} to keep one.`}`,
-            ),
+            diagnostic('warn', location.label, [
+              'Pack ',
+              mark('pack', pack),
+              ` is selected from both ${twin} and ${alias}, which name the same folder. `,
+              ...(flags === undefined
+                ? [`Remove ${twin}/${pack} to keep one. ${lineBreakReason}`]
+                : [
+                    'Run ',
+                    mark('command', `atlas remove ${twin}/${pack}${flags}`),
+                    ' to keep one.',
+                  ]),
+            ]),
           )
         }
       }
@@ -163,11 +171,19 @@ export async function doctorProject(
       if (!isSplitSource(source)) continue
 
       diagnostics.push(
-        diagnostic(
-          'info',
-          location.label,
-          `Source ${alias} reads guidance packs from ${portablePath(sourceDirectory(context, manifest, source.guidance))} and skills from ${portablePath(sourceDirectory(context, manifest, source.skills))}.`,
-        ),
+        diagnostic('info', location.label, [
+          `Source ${alias} reads guidance packs from `,
+          mark(
+            'path',
+            portablePath(sourceDirectory(context, manifest, source.guidance)),
+          ),
+          ' and skills from ',
+          mark(
+            'path',
+            portablePath(sourceDirectory(context, manifest, source.skills)),
+          ),
+          '.',
+        ]),
       )
     }
 
@@ -212,7 +228,14 @@ export async function doctorProject(
           'ok',
           file,
           file === '.atlas/atlas.json'
-            ? `${available} To migrate, move this file to root atlas.json and run atlas sync.`
+            ? [
+                available,
+                ' To migrate, move this file to root ',
+                mark('path', 'atlas.json'),
+                ' and run ',
+                mark('command', 'atlas sync'),
+                '.',
+              ]
             : available,
         ),
       )
@@ -226,11 +249,14 @@ export async function doctorProject(
         diagnostics.push(
           lockMatches
             ? diagnostic('ok', lockFile, 'Lock matches the selected packs.')
-            : diagnostic(
-                'fail',
-                lockFile,
-                `Lock is missing or stale. Run atlas sync${context.scope === 'user' ? ' --scope user' : ''}.`,
-              ),
+            : diagnostic('fail', lockFile, [
+                'Lock is missing or stale. Run ',
+                mark(
+                  'command',
+                  `atlas sync${context.scope === 'user' ? ' --scope user' : ''}`,
+                ),
+                '.',
+              ]),
         )
     }
 

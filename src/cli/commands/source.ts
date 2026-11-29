@@ -1,3 +1,4 @@
+import { renderLines } from '../../output/index.ts'
 import { writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
@@ -13,6 +14,8 @@ export async function runSource(
     return usageError('Expected source add.', command)
 
   writeStdoutLine(
-    await addSource(project, alias, target, values.ref, values.path),
+    renderLines(
+      await addSource(project, alias, target, values.ref, values.path),
+    ),
   )
 }

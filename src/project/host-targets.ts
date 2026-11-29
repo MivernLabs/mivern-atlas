@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { mark, type OutputLine } from '../output/index.ts'
 import { type Manifest } from '../manifest/index.ts'
 import {
   detectHosts,
@@ -123,15 +124,15 @@ export function hostDestination(
 export function unsupported(
   context: ProjectContext,
   selected: RegisteredHost[],
-): string[] {
+): OutputLine[] {
   const ignored =
     context.scope === 'user' ? projectHostWarnings(context, selected) : []
 
   return [
-    ...ignored,
+    ...ignored.map((message) => [mark('warning', message)]),
     ...selected
       .filter((host) => !host.userInstruction)
-      .map((host) => `${host.name}: unsupported, skipped.`),
+      .map((host) => [mark('warning', `${host.name}: unsupported, skipped.`)]),
   ]
 }
 
@@ -166,7 +167,7 @@ export function planCodexConfig(
     hosts: RegisteredHost[]
     destinations: DestinationPlan
     writes: FileWrite[]
-    messages: string[]
+    messages: OutputLine[]
     dryRun?: boolean
   },
 ): void {
@@ -187,9 +188,11 @@ export function planCodexConfig(
         : portablePath(`${configPath} -> ${destination}`)
 
     if (config.replacement !== undefined) {
-      messages.push(
-        `${dryRun ? 'Would set' : 'Set'} project_doc_max_bytes = 65536 in ${route}.`,
-      )
+      messages.push([
+        `${dryRun ? 'Would set' : 'Set'} project_doc_max_bytes = 65536 in `,
+        mark('path', route),
+        '.',
+      ])
 
       writes.push({
         path: configPath,
@@ -200,7 +203,7 @@ export function planCodexConfig(
         boundary,
       })
     } else if (destination !== configPath) {
-      messages.push(`Current: ${route}`)
+      messages.push(['Current: ', mark('path', route)])
     }
   }
 }
