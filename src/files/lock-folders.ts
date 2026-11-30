@@ -40,14 +40,29 @@ export function buildLock(folder: string): string {
 
       return built
     } catch (error) {
-      // macOS can report EINVAL instead of ENOENT for a folder that another
-      // command removed while this one created the file in it.
-      if (!stat(built)) continue
-
-      rmdirSync(built)
+      if (removedByOther(built)) continue
 
       throw error
     }
+  }
+}
+
+// Removes a folder whose owner file this process could not create. Returns
+// true when another command's cleanup removed the folder first. The create
+// fails with ENOENT, or EINVAL on macOS, once the folder is gone. Windows
+// deletes a folder in two steps: it marks the folder for deletion, which
+// makes the create fail with EPERM, and removes the name a moment later. So
+// on Windows the folder can still show after the failed create and be gone
+// by this rmdir.
+function removedByOther(built: string): boolean {
+  try {
+    rmdirSync(built)
+
+    return false
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true
+
+    throw error
   }
 }
 

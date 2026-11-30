@@ -168,6 +168,22 @@ test.each([
   expect(readdirSync(folder)).toEqual(['signals'])
 })
 
+// Windows marks a folder for deletion before it removes the name, so a
+// command can fail to create its owner file in a folder that another
+// command's cleanup is deleting, still see the folder, and find it gone when
+// it removes it. The command builds another folder and takes the lock.
+test('a command takes the lock when another command deletes its new lock folder', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+
+  const child = start('built-folder-removed', lock, signals)
+  expect(await output(child)).toBe('acquired')
+  expect(await new Response(child.stderr).text()).toBe('')
+  expect(readdirSync(folder)).toEqual(['signals'])
+})
+
 test('a command leaves a replacement lock held after claim linking fails', async () => {
   const folder = directory('atlas-lock-')
   const signals = join(folder, 'signals')
