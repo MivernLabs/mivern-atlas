@@ -11,3 +11,4 @@ export {
   unsafeRemovals,
 } from './fix.ts'
 export { orderedDisabled } from './order.ts'
+export { prepareInteractiveRules, type RuleChoice } from './picker.ts'

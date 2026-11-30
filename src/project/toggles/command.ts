@@ -1,6 +1,10 @@
 import { AtlasError, suggest } from '../../errors/index.ts'
 import { quoteHeading } from '../../guidance/index.ts'
-import { type DisabledSections, type Manifest } from '../../manifest/index.ts'
+import {
+  type DisabledSections,
+  type Manifest,
+  type Selection,
+} from '../../manifest/index.ts'
 import { type OutputLine } from '../../output/index.ts'
 import { type ProjectContext } from '../context.ts'
 import { describeRules, type GuidanceBudget } from '../guidance-rules.ts'
@@ -46,22 +50,8 @@ export function toggleRule(
   if (folder !== undefined) validateProjectScope(context, folder)
 
   return withUpgradeLock(context, async () => {
-    const location = manifestLocation(context)
-    const manifest = manifestForWrite(context, location)
-    const folders = Object.keys(manifest.scopes ?? {})
-    const scope = folder === undefined ? undefined : manifest.scopes?.[folder]
-
-    if (folder !== undefined) {
-      validateScopeSpelling(folder, folders)
-
-      if (!Object.hasOwn(manifest.scopes ?? {}, folder))
-        throw unknownScopeError(folder, folders)
-    }
-
-    const scoped =
-      folder === undefined ? undefined : scopeTarget(context, folder, undefined)
-
-    const pins = (scope ?? manifest).packs
+    const state = ruleToggleState(context, folder)
+    const { manifest, pins, disabled, scoped } = state
 
     if (!Object.hasOwn(pins, pack)) {
       const target =
@@ -78,22 +68,13 @@ export function toggleRule(
       )
     }
 
-    const lock = readLock(context)
-    let checked: Promise<void> | undefined
-
-    const beforeRemote = () =>
-      (checked ??= checkGuidanceEdits(context, manifest, {
-        lock,
-        folder,
-        changesPins: true,
-      }))
-
-    const options = { lock, folder, beforeRemote }
+    const options = ruleResolution(context, state)
     const selected = await selectPinnedPack(context, manifest, pack, options)
-    const disabled = (scope ?? manifest).disabled
     const current = disabled?.[pack] ?? []
     const { entries, section } = editDisabled(request, selected.pack, current)
     const changed = entries !== current
+
+    const overrides = new Map([[pack, selected]])
 
     const next = changed
       ? withDisabled(manifest, {
@@ -108,23 +89,13 @@ export function toggleRule(
         })
       : manifest
 
-    const overrides = new Map([[pack, selected]])
-
-    const resolved = changed
-      ? await resolveSelections(context, next, lock, { ...options, overrides })
+    const write = changed
+      ? await planRuleToggle(context, state, next, { options, overrides })
       : undefined
 
-    const packs = resolved
-      ? folder === undefined
-        ? resolved.packs
-        : resolved.scopes![folder]!.packs
-      : await resolvePacks(context, next, { ...options, overrides })
-
-    const plan =
-      resolved &&
-      writePlan(context, location, next, resolved, {
-        writeManifest: true,
-      })
+    const packs =
+      write?.packs ??
+      (await resolvePacks(context, next, { ...options, overrides }))
 
     const { file, budgets, items } = describeRules(context, next, packs, scoped)
 
@@ -140,7 +111,7 @@ export function toggleRule(
           )
         : undefined
 
-    plan?.apply(context.beforeGuidanceRename)
+    const warnings = write?.apply() ?? []
 
     return {
       result: {
@@ -156,18 +127,108 @@ export function toggleRule(
         file: { path: file.path, bytes: file.bytes },
       },
       budgets,
-      warnings:
-        plan?.messages.filter(
-          (line) =>
-            typeof line !== 'string' &&
-            'tone' in line &&
-            line.tone === 'warning',
-        ) ?? [],
+      warnings,
     }
   })
 }
 
-function withDisabled(
+export function ruleToggleState(
+  context: ProjectContext,
+  folder: string | undefined,
+  {
+    location = manifestLocation(context),
+    snapshot,
+  }: {
+    location?: ReturnType<typeof manifestLocation>
+    snapshot?: string | undefined
+  } = {},
+) {
+  const manifest = manifestForWrite(context, location, snapshot)
+  const folders = Object.keys(manifest.scopes ?? {})
+
+  if (folder !== undefined) {
+    validateScopeSpelling(folder, folders)
+
+    if (!Object.hasOwn(manifest.scopes ?? {}, folder))
+      throw unknownScopeError(folder, folders)
+  }
+
+  const group = folder === undefined ? manifest : manifest.scopes![folder]!
+
+  const scoped =
+    folder === undefined ? undefined : scopeTarget(context, folder, undefined)
+
+  return {
+    location,
+    manifest,
+    pins: group.packs,
+    disabled: group.disabled,
+    scoped,
+    folder,
+  }
+}
+
+export function ruleResolution(
+  context: ProjectContext,
+  { manifest, folder }: ReturnType<typeof ruleToggleState>,
+) {
+  const lock = readLock(context)
+  let checked: Promise<void> | undefined
+
+  const beforeRemote = () =>
+    (checked ??= checkGuidanceEdits(context, manifest, {
+      lock,
+      folder,
+      changesPins: true,
+    }))
+
+  return { lock, folder, beforeRemote }
+}
+
+export async function planRuleToggle(
+  context: ProjectContext,
+  { location }: ReturnType<typeof ruleToggleState>,
+  next: Manifest,
+  {
+    options,
+    overrides,
+    verify,
+  }: {
+    options: ReturnType<typeof ruleResolution>
+    overrides?: ReadonlyMap<string, Selection>
+    verify?: (packs: Record<string, Selection>) => void
+  },
+) {
+  const { folder, lock } = options
+
+  const resolved = await resolveSelections(context, next, lock, {
+    ...options,
+    overrides,
+  })
+
+  const packs =
+    folder === undefined ? resolved.packs : resolved.scopes![folder]!.packs
+
+  verify?.(packs)
+
+  const plan = writePlan(context, location, next, resolved, {
+    writeManifest: true,
+  })
+
+  return {
+    packs,
+    apply(): OutputLine[] {
+      plan.apply(context.beforeGuidanceRename)
+
+      return plan.messages.filter(
+        (line) =>
+          typeof line !== 'string' && 'tone' in line && line.tone === 'warning',
+      )
+    },
+  }
+}
+
+export function withDisabled(
   manifest: Manifest,
   {
     folder,

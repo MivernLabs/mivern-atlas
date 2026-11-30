@@ -17,6 +17,16 @@ Project budgets use the 32,768-byte Codex default and the 24,000-byte Antigravit
 - Each entry in `budgets` has `host` (`codex` or `antigravity`), `limit`, `bytes` and `files`. Each entry in `files` has `path` and `bytes`. Guidance exceeds its budget when `bytes` is greater than `limit`.
 - Each entry in `items` has `kind` (`rule` or `pack`), `name`, `version` and `bytes`. For an authored rule, `name` is its source path and `version` is `null`. A pack also has `overheadBytes` and `sections`. Each section has `heading`, `bytes` and `enabled`. Atlas sets `enabled` to `false` for a section that `disabled` in `atlas.json` turns off. A section whose heading appears more than once in the pack also has a 1-based `occurrence`. Add the sizes of the enabled sections and the pack overhead to get the pack size.
 
+## Choose sections interactively
+
+Run `atlas rules -i` to choose which pack sections appear in guidance. Use `--path <scope>` for a configured project scope or `--scope user` for your personal profile. A checked section is enabled. Atlas numbers repeated headings in the order they appear in the pack.
+
+Move with the arrow keys or `j` and `k`. Press Space to toggle a section. Press `a` to check all available sections in the pack under the cursor, or clear them if they are all checked. Press `i` to invert the available choices. The byte total updates as you toggle. It shows the Codex and Antigravity budgets for projects, including the active ancestor files in the Codex budget for a scope. For a personal profile, it shows the Antigravity budget when selected. Otherwise it shows the projected file size.
+
+Press Enter to write the selection and sync guidance. Atlas writes nothing when the selection is unchanged. Esc or Ctrl+C cancels without writing and exits with code 130. The picker needs an interactive terminal. Use `atlas rules disable` and `atlas rules enable` in scripts.
+
+Atlas warns about stale entries and keeps them until you clear them with `atlas rules enable`. If a stale entry names multiple sections without an occurrence, clear it before toggling those sections.
+
 ## Disable or enable a section
 
 Run `atlas rules disable core "Spacing within functions"` to leave one section out of guidance. Run `atlas rules enable core "Spacing within functions"` to restore it. Both commands write the selection to `atlas.json` and sync guidance. A repeated request succeeds without writing. To remove an entry for a heading that has disappeared from the pinned pack, pass its stored heading and occurrence to `atlas rules enable`.

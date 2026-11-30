@@ -5,11 +5,11 @@ import {
   pickerColumns,
   wrapPickerWords,
 } from './picker-layout.ts'
-import { createStyle } from './style.ts'
+import { createStyle, type Style } from './style.ts'
 import { isUnicodeSupported, terminalSymbols } from './symbols.ts'
 
 type CheckboxConfig<Value> = Parameters<typeof checkbox<Value>>[0]
-type PromptContext = NonNullable<Parameters<typeof checkbox>[1]>
+export type PromptContext = NonNullable<Parameters<typeof checkbox>[1]>
 
 export type PickerConfig<Value> = Pick<
   CheckboxConfig<Value>,
@@ -25,16 +25,17 @@ export function pickerGroup(title: string): Separator {
   }
 }
 
-function pickerChrome<Value>(
-  config: PickerConfig<Value>,
-  style: ReturnType<typeof createStyle>,
-) {
+export function pickerHeader(
+  title: string,
+  action: string,
+  style: Style,
+  all = 'all',
+): { message: string; help: string; width: number } {
   const unicode = isUnicodeSupported()
   const width = pickerColumns() - 1
-
   const titleWidth = width - 2
 
-  const titleWords = config.message
+  const titleWords = title
     .split(/\s+/)
     .map((word) => fitPickerText(word, titleWidth))
 
@@ -44,12 +45,24 @@ function pickerChrome<Value>(
     [
       [unicode ? '↑↓' : 'up/dn', 'move'],
       ['space', 'toggle'],
-      ['a', 'all'],
+      ['a', all],
       ['i', 'invert'],
-      ['enter', config.action],
+      ['enter', action],
       ['esc/ctrl+c', 'cancel'],
     ].map(([key, hint]) => `${key} ${style.hint(hint!)}`),
     { width, separator: style.hint(` ${terminalSymbols(unicode).info} `) },
+  )
+
+  return { message, help, width }
+}
+
+function pickerChrome<Value>(config: PickerConfig<Value>, style: Style) {
+  const unicode = isUnicodeSupported()
+
+  const { message, help, width } = pickerHeader(
+    config.message,
+    config.action,
+    style,
   )
 
   const disabledError = 'This pack is already selected.'
@@ -138,6 +151,13 @@ function loadCheckbox(): {
   default: typeof checkbox
   Separator: typeof Separator
 } {
+  return loadPickerLibrary(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- Load before restoring the environment.
+    return require('@inquirer/checkbox') as ReturnType<typeof loadCheckbox>
+  })
+}
+
+export function loadPickerLibrary<Library>(load: () => Library): Library {
   const { NO_COLOR, NODE_DISABLE_COLORS, FORCE_COLOR } = process.env
 
   const suppressForce =
@@ -149,12 +169,7 @@ function loadCheckbox(): {
     // Inquirer's color probe can trigger Bun's "NO_COLOR is ignored" warning
     // when NO_COLOR and FORCE_COLOR are both set.
 
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- Load before restoring the environment.
-    const library = require('@inquirer/checkbox') as ReturnType<
-      typeof loadCheckbox
-    >
-
-    return library
+    return load()
   } finally {
     if (suppressForce) process.env.FORCE_COLOR = FORCE_COLOR
   }
@@ -169,13 +184,32 @@ export async function pick<Value>(
   if (!config.choices.some((choice) => !Separator.isSeparator(choice)))
     return []
 
+  return runPicker((promptContext, style) => {
+    const chrome = pickerChrome({ ...config, action }, style)
+
+    return checkboxPrompt<Value>(
+      {
+        ...config,
+        message: chrome.message,
+        loop: false,
+        pageSize: chrome.pageSize,
+        theme: pickerTheme(chrome, style),
+      },
+      promptContext,
+    )
+  }, context)
+}
+
+export async function runPicker<Value>(
+  prompt: (context: PromptContext, style: Style) => Promise<Value>,
+  context: PromptContext,
+): Promise<Value> {
   const { output = process.stderr, signal } = context
 
   const style = createStyle({
     isTTY: 'isTTY' in output && output.isTTY === true,
   })
 
-  const chrome = pickerChrome({ ...config, action }, style)
   const input: NodeJS.ReadableStream = context.input ?? process.stdin
   const escape = new AbortController()
   const cancelled = new PickerCancelled()
@@ -185,20 +219,14 @@ export async function pick<Value>(
   }
 
   // Inquirer owns readline and handles Ctrl+C. Esc is an Atlas shortcut.
-  const answer = checkboxPrompt<Value>(
-    {
-      ...config,
-      message: chrome.message,
-      loop: false,
-      pageSize: chrome.pageSize,
-      theme: pickerTheme(chrome, style),
-    },
+  const answer = prompt(
     {
       input,
       output,
       signal: signal ? AbortSignal.any([signal, escape.signal]) : escape.signal,
       clearPromptOnDone: true,
     },
+    style,
   )
 
   input.on('keypress', cancel)

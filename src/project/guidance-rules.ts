@@ -89,34 +89,40 @@ export async function listRules(
   const scoped =
     folder === undefined ? undefined : scopeTarget(context, folder, undefined)
 
-  const packs = await resolvePacks(context, manifest, {
-    lock,
-    folder,
-    offline: true,
-  }).catch((error: unknown): never => {
-    if (!(error instanceof CachedPackMissing)) throw error
-
-    const flags = scopeFlags(context)
-
-    const next =
-      flags === undefined
-        ? [
-            'Run ',
-            mark('command', 'atlas sync'),
-            ' online with the same scope and home options.',
-          ]
-        : ['Run ', mark('command', `atlas sync${flags}`), ' online first.']
-
-    throw new AtlasError(
-      'rules-uncached-pack',
-      `Atlas has no verified cached copy of "${error.pack}".`,
-      {
-        next: [next],
-      },
-    )
-  })
+  const packs = await resolveRulePacks(context, manifest, { lock, folder })
 
   return describeRules(context, manifest, packs, scoped)
+}
+
+export function resolveRulePacks(
+  context: ProjectContext,
+  manifest: Manifest,
+  options: Parameters<typeof resolvePacks>[2],
+): Promise<Record<string, Selection>> {
+  return resolvePacks(context, manifest, { ...options, offline: true }).catch(
+    (error: unknown): never => {
+      if (!(error instanceof CachedPackMissing)) throw error
+
+      const flags = scopeFlags(context)
+
+      const next =
+        flags === undefined
+          ? [
+              'Run ',
+              mark('command', 'atlas sync'),
+              ' online with the same scope and home options.',
+            ]
+          : ['Run ', mark('command', `atlas sync${flags}`), ' online first.']
+
+      throw new AtlasError(
+        'rules-uncached-pack',
+        `Atlas has no verified cached copy of "${error.pack}".`,
+        {
+          next: [next],
+        },
+      )
+    },
+  )
 }
 
 export function describeRules(

@@ -30,6 +30,7 @@
 - Replace a read-only guidance file on Windows and keep its read-only attribute, as Atlas already does on macOS and Linux. Before, Windows refused the rename with `EPERM`.
 - Check the reserved Cline guidance file before fetching packs during `atlas add`.
 - Skip malformed local pack descriptors in shell completion and keep suggesting valid packs.
+- Add `atlas rules -i` to choose enabled pack sections for a project, scope or personal profile. The picker shows the projected guidance bytes as you toggle. Enter saves and syncs changed selections in one operation.
 
 ## [0.3.0]
 

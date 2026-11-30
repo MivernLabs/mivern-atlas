@@ -129,7 +129,9 @@ export function validateArguments(
           : 'rules'
         : undefined
 
-    usageError(`Usage: atlas ${commandUsage(command, label)}.`, command)
+    const usage = commandUsage(command, label, values.interactive ?? false)
+
+    usageError(`Usage: atlas ${usage}.`, command)
 
     return
   }

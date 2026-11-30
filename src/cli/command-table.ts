@@ -244,6 +244,10 @@ export const commands = [
         options: [
           ['--path <scope>', 'Show rules for a configured project scope'],
           ['--json', 'Print rules and budgets as JSON'],
+          [
+            '-i, --interactive',
+            'Choose enabled pack sections and sync guidance',
+          ],
         ],
       },
       {
@@ -261,6 +265,7 @@ export const commands = [
       'atlas rules',
       'atlas rules --path apps/web',
       'atlas rules --scope user --json',
+      'atlas rules -i',
       'atlas rules disable core "Spacing within functions"',
       'atlas rules enable core "Spacing within functions"',
     ],
@@ -299,18 +304,27 @@ export function commandProfileOptions(command?: Command): readonly HelpRow[] {
     : profileOptions
 }
 
-export function commandUsage(command: Command, label?: string): string {
+export function commandUsage(
+  command: Command,
+  label?: string,
+  interactive = label === undefined,
+): string {
   const forms: readonly CommandForm[] = command.forms
   const profile = commandProfileOptions(command)
 
   return forms
     .filter((form) => label === undefined || form.label === label)
-    .map(({ label, options = [] }) =>
+    .map(({ label: formLabel, options = [] }) =>
       [
-        label,
-        ...[...profile, ...options].map(
-          ([option]) => `[${option.replace(', ', '|')}]`,
-        ),
+        formLabel,
+        ...[...profile, ...options]
+          .filter(
+            ([option]) =>
+              interactive ||
+              label !== 'rules' ||
+              option !== '-i, --interactive',
+          )
+          .map(([option]) => `[${option.replace(', ', '|')}]`),
       ].join(' '),
     )
     .join(' | atlas ')

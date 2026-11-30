@@ -4,6 +4,7 @@ import {
   symbol,
   toned,
   type OutputPart,
+  type RunWithProgress,
 } from '../../output/index.ts'
 import { escapeHidden } from '../../guidance/index.ts'
 import {
@@ -14,6 +15,7 @@ import {
 import { createStyle, writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { writeStatusLines } from '../status.ts'
+import { runInteractiveRules } from '../pickers/rules.ts'
 import { runRuleToggle } from './rule-toggle.ts'
 
 const hostNames = { codex: 'Codex', antigravity: 'Antigravity' } as const
@@ -22,11 +24,18 @@ const visibleSections = 3
 export async function runRules(
   invocation: Invocation,
   project: ProjectContext,
+  _started: number,
+  _progress: RunWithProgress,
+  signal: AbortSignal,
 ): Promise<void> {
   if (invocation.positionals.length > 1)
     return runRuleToggle(invocation, project)
 
   const { values } = invocation
+
+  if (values.interactive)
+    return runInteractiveRules(invocation, project, signal)
+
   const rules = await listRules(project, values.path)
 
   if (values.json) writeStdoutLine(JSON.stringify(rules, null, 2))

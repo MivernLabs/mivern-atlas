@@ -132,15 +132,24 @@ export function editDisabled(
       },
     )
 
-  const entry =
-    section.occurrence === undefined &&
-    !entries.some(
-      (entry) => typeof entry !== 'string' && sectionKey(entry.heading) === key,
-    )
-      ? section.heading
-      : { heading: section.heading, occurrence: occurrence ?? 1 }
+  const entry = disabledEntry(section, entries)
 
   return { section, entries: [...entries, entry] }
+}
+
+export function disabledEntry(
+  section: KeyedSection,
+  entries: readonly DisabledSection[],
+): DisabledSection {
+  const key = sectionKey(section.heading)
+
+  const numbered = entries.some(
+    (entry) => typeof entry !== 'string' && sectionKey(entry.heading) === key,
+  )
+
+  return section.occurrence === undefined && !numbered
+    ? section.heading
+    : { heading: section.heading, occurrence: section.occurrence ?? 1 }
 }
 
 function occurrenceHint(count: number): OutputPart[] {
