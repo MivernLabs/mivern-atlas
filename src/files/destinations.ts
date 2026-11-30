@@ -12,7 +12,7 @@ import {
   tryPhysicalPath,
   type PathValue,
 } from './paths.ts'
-import { overlaps } from './path-overlap.ts'
+import { overlapCheck } from './path-overlap.ts'
 
 const machineEntries = [
   'cache/',
@@ -115,6 +115,7 @@ export class DestinationPlan {
   readonly #state: string[]
   readonly #paths: string[] = []
   readonly #requested: string[] = []
+  readonly #overlaps = overlapCheck()
 
   constructor(root: string | PathValue) {
     const roots =
@@ -143,7 +144,8 @@ export class DestinationPlan {
   add(requested: string, destination: string) {
     if (
       this.#state.some(
-        (path) => overlaps(path, destination) || overlaps(path, requested),
+        (path) =>
+          this.#overlaps(path, destination) || this.#overlaps(path, requested),
       )
     ) {
       throw new UnsafeDestination(
@@ -151,7 +153,7 @@ export class DestinationPlan {
       )
     }
 
-    if (this.#paths.some((path) => overlaps(path, destination))) {
+    if (this.#paths.some((path) => this.#overlaps(path, destination))) {
       throw new UnsafeDestination(
         `Multiple planned destinations overlap at ${portablePath(destination)}. Give each host destination its own path.`,
       )
@@ -171,7 +173,9 @@ export class DestinationPlan {
       const planned = [requested, destination, tryPhysicalPath(destination)]
 
       const reached = protectedPaths.find((path) =>
-        planned.some((form) => form !== undefined && overlaps(path, form)),
+        planned.some(
+          (form) => form !== undefined && this.#overlaps(path, form),
+        ),
       )
 
       if (reached === undefined) continue

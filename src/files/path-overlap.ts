@@ -1,38 +1,55 @@
-import { lstatSync, readdirSync, statSync } from 'node:fs'
+import { lstatSync, opendirSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, parse, resolve, sep } from 'node:path'
 
 // macOS and Windows fold case by default, but a case-sensitive APFS volume or
 // an NTFS folder with case sensitivity on keeps Copies and copies apart.
 const folding = process.platform === 'darwin' || process.platform === 'win32'
 
-// Whether one path equals or lies inside the other. Names that differ only in
-// case match where the folder that looks them up folds case, and also where
-// Atlas cannot tell, so an overlap never passes on a disk that folds case.
-export function overlaps(first: string, second: string): boolean {
-  return nests(first, second) || nests(second, first)
-}
+export type Overlaps = (first: string, second: string) => boolean
 
-function nests(parent: string, child: string): boolean {
-  const outer = names(parent)
-  const inner = names(child)
+// Builds the check whether one path equals or lies inside the other. Names
+// that differ only in case or Unicode form match where the folder that looks
+// them up treats them as one entry, and also where Atlas cannot tell, so an
+// overlap never passes on a disk that folds case. Each check keeps what the
+// disk answered, so a plan asks once for each folder and pair of names.
+export function overlapCheck(): Overlaps {
+  const answers = new Map<string, boolean>()
+  const probes = new Map<string, boolean>()
 
-  if (outer.length > inner.length) return false
+  const oneEntry = (folder: string, first: string, second: string) => {
+    const key = [folder, first, second].join('\0')
+    const known = answers.get(key)
 
-  for (const [index, name] of outer.entries()) {
-    const other = inner[index]!
+    if (known !== undefined) return known
 
-    if (name === other) continue
-    if (!folding || name.toLowerCase() !== other.toLowerCase()) return false
+    const answer = foldsCase(folder, first, second, probes)
+    answers.set(key, answer)
 
-    // Windows reads a drive letter or a share name in any case.
-    if (index === 0) continue
-
-    const folder = join(...outer.slice(0, index))
-
-    if (!foldsCase(folder, name, other)) return false
+    return answer
   }
 
-  return true
+  const nests = (parent: string, child: string) => {
+    const outer = names(parent)
+    const inner = names(child)
+
+    if (outer.length > inner.length) return false
+
+    for (const [index, name] of outer.entries()) {
+      const other = inner[index]!
+
+      if (name === other) continue
+      if (!folding || caseKey(name) !== caseKey(other)) return false
+
+      // Windows reads a drive letter or a share name in any case.
+      if (index === 0) continue
+
+      if (!oneEntry(join(...outer.slice(0, index)), name, other)) return false
+    }
+
+    return true
+  }
+
+  return (first, second) => nests(first, second) || nests(second, first)
 }
 
 function names(path: string): string[] {
@@ -42,11 +59,22 @@ function names(path: string): string[] {
   return [root, ...absolute.slice(root.length).split(sep).filter(Boolean)]
 }
 
+// A key that matches every pair a disk may fold, such as ß and SS, ſ and s,
+// or a name in NFC and NFD. The disk then decides.
+function caseKey(name: string) {
+  return name.normalize('NFC').toUpperCase().toLowerCase()
+}
+
 // Whether a lookup in folder finds first and second as one entry. Atlas
-// compares the identities of both spellings when either exists. Otherwise it
-// asks the same of another entry in the deepest folder that exists, where a
-// missing folder would be created.
-function foldsCase(folder: string, first: string, second: string): boolean {
+// compares both spellings when either exists. Otherwise it asks the same of
+// another entry in the deepest folder that exists, where a missing folder
+// would be created.
+function foldsCase(
+  folder: string,
+  first: string,
+  second: string,
+  probes: Map<string, boolean>,
+): boolean {
   const direct = sameEntry(folder, first, second)
 
   if (direct !== undefined) return direct
@@ -55,44 +83,68 @@ function foldsCase(folder: string, first: string, second: string): boolean {
 
   if (existing === undefined) return true
 
-  let entries: string[]
+  const known = probes.get(existing)
+
+  if (known !== undefined) return known
+
+  const answer = folderFoldsCase(existing)
+  probes.set(existing, answer)
+
+  return answer
+}
+
+// Every disk that folds case folds ASCII letters, while a disk can keep
+// other letters apart that JavaScript maps, such as ı and I or ß and SS. So
+// the probe swaps only ASCII letters, and a folder without such an entry
+// counts as one that folds case.
+function folderFoldsCase(folder: string): boolean {
+  let probe: string | undefined
 
   try {
-    entries = readdirSync(existing)
+    const entries = opendirSync(folder)
+
+    try {
+      for (let entry = entries.readSync(); entry; entry = entries.readSync()) {
+        if (!/[A-Za-z]/.test(entry.name)) continue
+
+        probe = entry.name
+        break
+      }
+    } finally {
+      entries.closeSync()
+    }
   } catch {
     return true
   }
 
-  const cased = entries.find((name) => swapCase(name) !== name)
+  if (probe === undefined) return true
 
-  if (cased === undefined) return true
+  const swapped = probe.replace(/[A-Za-z]/g, (letter) =>
+    letter === letter.toLowerCase()
+      ? letter.toUpperCase()
+      : letter.toLowerCase(),
+  )
 
-  const swapped = swapCase(cased)
-
-  if (entries.includes(swapped)) return false
-
-  return sameEntry(existing, cased, swapped) ?? true
+  return sameEntry(folder, probe, swapped) ?? true
 }
 
 // True when both spellings lead to one entry, false when only one exists or
-// they lead to two, and undefined when neither exists or Atlas cannot read
-// them.
+// the folder lists both, and undefined when neither exists or Atlas cannot
+// read them. Some file systems make up an inode number for each lookup, so
+// two numbers prove two entries only when the folder lists both names.
 function sameEntry(folder: string, first: string, second: string) {
   try {
-    const one = lstatSync(join(folder, first), {
-      bigint: true,
-      throwIfNoEntry: false,
-    })
-
-    const two = lstatSync(join(folder, second), {
-      bigint: true,
-      throwIfNoEntry: false,
-    })
+    const options = { bigint: true, throwIfNoEntry: false } as const
+    const one = lstatSync(join(folder, first), options)
+    const two = lstatSync(join(folder, second), options)
 
     if (one === undefined && two === undefined) return undefined
     if (one === undefined || two === undefined) return false
+    if (one.dev === two.dev && one.ino === two.ino) return true
 
-    return one.dev === two.dev && one.ino === two.ino
+    const listed = readdirSync(folder)
+
+    return !(listed.includes(first) && listed.includes(second))
   } catch {
     return undefined
   }
@@ -111,14 +163,4 @@ function existingFolder(path: string): string | undefined {
 
     if (dirname(folder) === folder) return undefined
   }
-}
-
-function swapCase(name: string) {
-  return [...name]
-    .map((letter) =>
-      letter === letter.toLowerCase()
-        ? letter.toUpperCase()
-        : letter.toLowerCase(),
-    )
-    .join('')
 }

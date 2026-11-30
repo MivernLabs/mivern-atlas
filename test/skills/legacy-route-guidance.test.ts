@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
 
 const { test, directory } = homesSupport
 const { fixture, homeFixture, localSkill, run } = skillsSupport
@@ -113,7 +113,11 @@ test('sync keeps a legacy route whose destination left the home at the folder it
   const synced = run(cwd, 'sync', ...scope)
   expect(synced.code).toBe(0)
   expect(synced.stderr).toContain('Skipped review-check')
-  expect(synced.stderr).not.toContain('Skipped legacy skill paths')
+
+  // The old destination outside the home stays skipped.
+  expect(synced.stderr).toContain(
+    'Skipped legacy skill paths outside this home.',
+  )
 
   expect(json(lockPath).skills['review-check'].paths).toEqual([
     {
@@ -148,5 +152,76 @@ test('a legacy route whose host folder left the home stays skipped', () => {
   )
 
   expect(json(lockPath).skills['review-check'].paths).toBeUndefined()
+  expect(bytes(join(home, 'old-skills/review-check'))).toEqual(outside)
+})
+
+// A host folder that Atlas cannot resolve to a folder shows no copy, so the
+// route stays skipped, as before, and no command fails on it.
+test.each([
+  ['a link to itself', (skills: string) => symlinkSync('skills', skills)],
+  ['a file', (skills: string) => writeFileSync(skills, '')],
+])('a legacy route whose host folder is %s stays skipped', (_, replace) => {
+  const { cwd, home, scope, outside } = movedLegacyRoute()
+  const skills = join(home, '.agents/skills')
+  rmSync(skills)
+  replace(skills)
+
+  for (const args of [
+    ['sync', '--dry-run'],
+    ['sync'],
+    ['skill', 'remove', 'review-check'],
+  ]) {
+    const result = run(cwd, ...args, ...scope)
+    expect(result.stderr).not.toContain('Report this error')
+    expect(result.code).toBe(0)
+  }
+
+  expect(bytes(join(home, 'old-skills/review-check'))).toEqual(outside)
+})
+
+// A copy folder that Atlas may not search shows no copy, so the route stays
+// skipped, as before.
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'a legacy route whose copy folder Atlas may not search stays skipped',
+  () => {
+    const { cwd, home, scope } = movedLegacyRoute()
+
+    withoutAccess(join(home, 'new-skills'), () => {
+      for (const args of [['sync'], ['skill', 'remove', 'review-check']]) {
+        const result = run(cwd, ...args, ...scope)
+        expect(result.stderr).not.toContain('Report this error')
+        expect(result.code).toBe(0)
+      }
+    })
+  },
+)
+
+// Two host folders that now lead to one folder name one copy, so the lock
+// keeps one route for it.
+test('two legacy routes that now reach one copy keep one route', () => {
+  const { cwd, home, scope, lockPath, outside } = movedLegacyRoute()
+  const claude = join(home, '.claude/skills')
+  mkdirSync(join(home, '.claude'))
+  symlinkSync('../new-skills', claude, 'dir')
+  symlinkSync(directory('atlas-outside-'), join(home, 'old-b'), 'dir')
+  const lock = json(lockPath)
+
+  lock.skills['review-check'].paths.push({
+    requested: join(claude, 'review-check'),
+    destination: join(home, 'old-b/review-check'),
+  })
+
+  writeFileSync(lockPath, JSON.stringify(lock))
+  const synced = run(cwd, 'sync', ...scope)
+  expect(synced.stderr).not.toContain('overlap')
+  expect(synced.code).toBe(0)
+
+  expect(json(lockPath).skills['review-check'].paths).toEqual([
+    {
+      requested: '.agents/skills/review-check',
+      destination: 'new-skills/review-check',
+    },
+  ])
+
   expect(bytes(join(home, 'old-skills/review-check'))).toEqual(outside)
 })

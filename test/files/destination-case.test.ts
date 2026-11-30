@@ -3,7 +3,6 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -22,6 +21,10 @@ const layouts = {
   'the protected folder exists': ['Copies/review-check'],
   // Neither spelling exists, so Atlas probes another entry of the folder.
   'only another entry exists': ['Other'],
+  // A disk can keep ı and I, or ß and SS, apart while it folds ASCII, so the
+  // probe swaps only the ASCII letters of such an entry.
+  'only an entry with ı exists': ['Yazılım'],
+  'only an entry with ß exists': ['Straße'],
   // An empty folder shows nothing, so Atlas folds case.
   'the folder is empty': [],
 }
@@ -39,15 +42,16 @@ function layout(root: string, folders: string[]) {
     mkdirSync(join(root, folder), { recursive: true })
 }
 
-function caseInsensitiveDisk(folder: string) {
+function caseInsensitiveDisk() {
+  const folder = workspace()
   writeFileSync(join(folder, 'probe'), '')
   const folds = existsSync(join(folder, 'PROBE'))
-  rmSync(join(folder, 'probe'))
+  removeFixtures()
 
   return folds
 }
 
-test.skipIf(!caseInsensitiveDisk(workspace()))(
+test.skipIf(!caseInsensitiveDisk())(
   'paths that differ only in case overlap on a disk that folds case',
   () => {
     try {
@@ -74,22 +78,25 @@ test.skipIf(process.platform !== 'darwin')(
     const hdiutil = (...args: string[]) =>
       execFileSync('hdiutil', args, { stdio: 'pipe' })
 
-    hdiutil(
-      'create',
-      '-size',
-      '16m',
-      '-fs',
-      'Case-sensitive APFS',
-      '-volname',
-      'AtlasCase',
-      '-type',
-      'UDIF',
-      image,
-    )
-
-    hdiutil('attach', '-nobrowse', '-mountpoint', volume, image)
+    let attached = false
 
     try {
+      hdiutil(
+        'create',
+        '-size',
+        '16m',
+        '-fs',
+        'Case-sensitive APFS',
+        '-volname',
+        'AtlasCase',
+        '-type',
+        'UDIF',
+        image,
+      )
+
+      hdiutil('attach', '-nobrowse', '-mountpoint', volume, image)
+      attached = true
+
       for (const [name, folders] of Object.entries(layouts)) {
         const root = join(volume, name)
         mkdirSync(root)
@@ -135,8 +142,11 @@ test.skipIf(process.platform !== 'darwin')(
       expect(readFileSync(other, 'utf8')).not.toBe('')
       expect(readFileSync(copy, 'utf8')).toBe(before)
     } finally {
-      hdiutil('detach', volume, '-force')
-      homesSupport.removeFixtures()
+      try {
+        if (attached) hdiutil('detach', volume, '-force')
+      } finally {
+        homesSupport.removeFixtures()
+      }
     }
   },
   60000,
