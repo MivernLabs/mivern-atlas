@@ -4,19 +4,9 @@ import {
   generatedAlias,
   type Manifest,
 } from '../manifest/index.ts'
-import {
-  lineBreakReason,
-  pathValue,
-  samePlace,
-  shellWord,
-} from '../files/index.ts'
+import { lineBreakReason, pathValue, shellWord } from '../files/index.ts'
 import { type ProjectContext, scopeFlags } from './context.ts'
-import {
-  duplicateSource,
-  generated,
-  guidanceRoute,
-  sourceDirectory,
-} from './sources.ts'
+import { duplicateSource, guidanceRoute } from './sources.ts'
 
 export function directPackRequest(
   context: ProjectContext,
@@ -44,18 +34,11 @@ export function directPackRequest(
 export function packSourceWarnings(
   context: ProjectContext,
   manifest: Manifest,
-  {
-    pending,
-    folder,
-    direct,
-  }: {
-    pending: ReadonlySet<string>
-    folder: string | undefined
-    direct: boolean
-  },
+  directPacks: ReadonlySet<string>,
 ): OutputLine[] {
+  if (directPacks.size === 0) return []
+
   const warnings: OutputLine[] = []
-  const sources = Object.entries(manifest.sources ?? {})
   const selected = new Map<string, (string | undefined)[]>()
 
   for (const [scope, packs] of [
@@ -71,12 +54,12 @@ export function packSourceWarnings(
     }
   }
 
-  for (const name of pending) {
+  for (const name of directPacks) {
     const [alias, pack] = name.split('/')
 
     if (!alias || !pack) continue
 
-    const source = sources.find(([key]) => key === alias)?.[1]
+    const source = manifest.sources?.[alias]
 
     if (source === undefined) continue
 
@@ -84,59 +67,17 @@ export function packSourceWarnings(
 
     if (typeof route !== 'string') continue
 
-    if (pending.size === 1) {
-      if (!direct) continue
+    const twin = duplicateSource(manifest, alias, route, pack)
 
-      const twin = duplicateSource(manifest, alias, route, pack)
-
-      if (twin !== undefined)
-        warnings.push(
-          duplicateWarning(context, {
-            keep: alias,
-            twin,
-            pack,
-            scopes: selected.get(`${twin}/${pack}`) ?? [],
-          }),
-        )
-
-      continue
-    }
-
-    const directory = sourceDirectory(context, manifest, route)
-
-    for (const [twin, twinSource] of sources) {
-      if (twin === alias) continue
-
-      const key = `${twin}/${pack}`
-      const scopes = selected.get(key) ?? []
-
-      if (pending.has(key)) {
-        // Keep the descriptor alias when both forms were requested together.
-        const preferTwin =
-          generated.test(alias) === generated.test(twin)
-            ? twin < alias
-            : generated.test(twin)
-
-        if (preferTwin) continue
-      } else if (scopes.length === 0) continue
-
-      const twinRoute = guidanceRoute(twinSource)
-
-      if (
-        typeof twinRoute !== 'string' ||
-        !samePlace(directory, sourceDirectory(context, manifest, twinRoute))
-      )
-        continue
-
+    if (twin !== undefined)
       warnings.push(
         duplicateWarning(context, {
           keep: alias,
           twin,
           pack,
-          scopes: pending.has(key) ? [...new Set([...scopes, folder])] : scopes,
+          scopes: selected.get(`${twin}/${pack}`) ?? [],
         }),
       )
-    }
   }
 
   return warnings

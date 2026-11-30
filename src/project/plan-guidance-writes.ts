@@ -1,4 +1,6 @@
 import { join } from 'node:path'
+import { type Lockfile } from '../lock/index.ts'
+import { CachedPackMissing, type Manifest } from '../manifest/index.ts'
 import { mark, type OutputLine } from '../output/index.ts'
 import {
   type DestinationPlan,
@@ -6,14 +8,101 @@ import {
   readBytes,
 } from '../files/index.ts'
 import {
+  assertGuidanceUnedited,
+  GuidanceEditError,
+  renderGuidance,
   type GuidanceTarget,
   planGuidance,
   scopeClaudeBridge,
 } from '../guidance/index.ts'
 import { type ProjectContext, label } from './context.ts'
-import { hostDestination, claudeFiles } from './host-targets.ts'
+import {
+  hostDestination,
+  claudeFiles,
+  targets,
+  targetHosts,
+} from './host-targets.ts'
+import { legacyGuidance } from './legacy-guidance.ts'
+import { scopeTarget } from './scopes/index.ts'
+import { resolvePacks } from './selection.ts'
 import { type FileResult } from './report.ts'
 import { type FileWrite } from './write-plan.ts'
+
+export async function checkGuidanceEdits(
+  context: ProjectContext,
+  manifest: Manifest,
+  {
+    lock,
+    folder,
+    changesPins,
+  }: {
+    lock: Lockfile | undefined
+    folder: string | undefined
+    changesPins: boolean
+  },
+): Promise<void> {
+  legacyGuidance(context)
+
+  const folders = Object.keys(manifest.scopes ?? {})
+
+  if (folder !== undefined && !folders.includes(folder)) folders.push(folder)
+
+  const hosts = targetHosts(context, manifest)
+
+  const guidance = [
+    ...targets(context, hosts, ''),
+    ...folders.map((scope) => scopeTarget(context, scope, undefined)),
+  ]
+
+  const rendered = new Map<string | undefined, string>()
+
+  for (const target of guidance) {
+    const path = hostDestination(context, target.path, target.boundary)
+    const current = readBytes(path)
+
+    try {
+      assertGuidanceUnedited(target, current, context.scope)
+    } catch (error) {
+      if (
+        !(error instanceof GuidanceEditError) ||
+        (changesPins && target.folder === folder)
+      )
+        throw error
+
+      // An unchanged group can accept an edited section if its rules now render
+      // the same body. Use only local packs and verified pins for this check.
+      let section = rendered.get(target.folder)
+
+      if (section === undefined) {
+        try {
+          const packs = await resolvePacks(context, manifest, {
+            lock,
+            folder: target.folder,
+            offline: true,
+          })
+
+          section =
+            target.folder === undefined
+              ? renderGuidance(context.root, packs, context.scope, { folders })
+              : scopeTarget(context, target.folder, packs, folders).section
+
+          rendered.set(target.folder, section)
+        } catch (failure) {
+          if (failure instanceof CachedPackMissing) throw error
+
+          throw failure
+        }
+      }
+
+      // Some personal targets render a bridge instead of the pack section.
+      assertGuidanceUnedited(
+        { ...target, section: target.section || section },
+        current,
+        context.scope,
+      )
+    }
+  }
+}
 
 export function planGuidanceWrites(
   context: ProjectContext,

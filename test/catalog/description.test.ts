@@ -22,10 +22,27 @@ test('skips opening comments before the title and the intro', () => {
     title: 'Pack',
     description: 'Read this first.',
     paragraph: 'Read this first.',
-    rules: '',
+    rules: '<!-- note -->\n<!-- Internal\nnote -->\n<!-- Another note -->',
   })
 
   expect(packIntroduction('# Pack\n\n<!-- No intro -->').description).toBe(
     'Pack',
+  )
+})
+
+test('keeps opening comments with rules when there is no title', () => {
+  expect(
+    packIntroduction('<!-- note -->\nRead this first.\n\n## Rules'),
+  ).toEqual({
+    title: undefined,
+    description: 'Read this first.',
+    paragraph: 'Read this first.',
+    rules: '<!-- note -->\n\n## Rules',
+  })
+})
+
+test('keeps comments separate when the title follows a comment on the same line', () => {
+  expect(packIntroduction('<!-- A --># Pack\n\n<!-- B -->\nIntro').rules).toBe(
+    '<!-- A -->\n<!-- B -->',
   )
 })

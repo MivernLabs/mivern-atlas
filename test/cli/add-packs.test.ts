@@ -3,6 +3,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -82,7 +83,7 @@ test('names the manifest when a batch includes a personal pin', () => {
 test.each([
   ['team/custom', './packs/custom/1.0.0.json'],
   ['./packs/custom/1.0.0.json', 'team/custom'],
-])('warns when %s and %s select the same pack', (first, second) => {
+])('selects %s and %s without a generated duplicate', (first, second) => {
   const cwd = fixture()
   const folder = join(cwd, 'packs', 'custom')
   mkdirSync(folder, { recursive: true })
@@ -104,13 +105,7 @@ test.each([
   const result = run(cwd, 'add', first, second)
   expect(result.code).toBe(0)
 
-  expect(result.stderr).toMatch(
-    /Pack custom is now selected from both team and local-[a-f0-9]+, which name the same folder/,
-  )
-
-  expect(result.stderr).toContain(
-    'Run atlas remove team/custom to keep only the new source.',
-  )
+  expect(result.stderr).not.toContain('selected from both')
 
   const manifest = JSON.parse(readFileSync(join(cwd, 'atlas.json'), 'utf8'))
 
@@ -119,6 +114,62 @@ test.each([
     expect.stringMatching(/^local-[a-f0-9]+\/custom$/),
     'team/custom',
   ])
+})
+
+test('named sources follow the single add warning rule in a batch', () => {
+  const cwd = fixture()
+  const folder = join(cwd, 'packs', 'custom')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, '1.0.0.md'), '# Custom rules')
+
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'team', './packs').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'other', './packs').code).toBe(0)
+  expect(run(cwd, 'add', 'team/custom').code).toBe(0)
+
+  const result = run(cwd, 'add', 'other/custom', 'react')
+  expect(result.code).toBe(0)
+  expect(result.stderr).not.toContain('selected from both')
+})
+
+test('warns when a batch selects a generated twin and a direct descriptor', () => {
+  const cwd = fixture()
+  const folder = join(cwd, 'packs', 'custom')
+  const alias = 'local-000000000000'
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'rules.md'), '# Custom rules')
+
+  writeFileSync(
+    join(folder, '1.0.0.json'),
+    JSON.stringify({
+      schema: 1,
+      name: 'custom',
+      version: '1.0.0',
+      resources: [{ kind: 'instructions', path: 'rules.md' }],
+    }),
+  )
+
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', alias, 'packs').code).toBe(0)
+  const result = run(cwd, 'add', `${alias}/custom`, './packs/custom/1.0.0.json')
+  expect(result.code).toBe(0)
+  expect(result.stderr).toContain(`selected from both ${alias} and local-`)
+  expect(result.stderr).toContain(`Run atlas remove ${alias}/custom`)
+})
+
+test('preserves a re-add when local rules already render the edited section', () => {
+  const cwd = fixture()
+  expect(run(cwd, 'init').code).toBe(0)
+  const guidance = join(cwd, 'AGENTS.md')
+  const original = readFileSync(guidance, 'utf8').split('\n')[0]!
+  writeFileSync(join(cwd, '.atlas', 'rules', 'extra.md'), 'Edited.\n')
+
+  expect(run(cwd, 'sync').code).toBe(0)
+  const rendered = readFileSync(guidance, 'utf8')
+  writeFileSync(guidance, original + rendered.slice(rendered.indexOf('\n')))
+
+  expect(run(cwd, 'add', 'core').code).toBe(0)
+  expect(readFileSync(guidance, 'utf8')).toBe(rendered)
 })
 
 test('checks every request before fetching and writes nothing if a later fetch fails', () => {
@@ -191,6 +242,27 @@ test('checks every request before fetching and writes nothing if a later fetch f
     expect(snapshot(cwd)).toEqual(before)
   }
 
+  const guidance = join(cwd, 'AGENTS.md')
+  const original = readFileSync(guidance, 'utf8')
+
+  writeFileSync(
+    guidance,
+    original.replace('<!-- atlas:end -->', 'Edited.\n<!-- atlas:end -->'),
+  )
+
+  const edited = snapshot(cwd)
+
+  const blocked = add('team/good@1.0.0')
+  expect(blocked.exitCode).toBe(1)
+
+  expect(blocked.stderr.toString()).toContain(
+    'The Atlas section in AGENTS.md was edited.',
+  )
+
+  expect(existsSync(requests)).toBe(false)
+  expect(snapshot(cwd)).toEqual(edited)
+  writeFileSync(guidance, original)
+
   const failed = add('team/good@1.0.0', 'team/bad@1.0.0')
   expect(failed.exitCode).toBe(1)
   expect(failed.stdout.toString()).toBe('')
@@ -205,6 +277,51 @@ test('checks every request before fetching and writes nothing if a later fetch f
 
   expect(snapshot(cwd)).toEqual(before)
   expect(existsSync(join(cwd, '.atlas', 'cache'))).toBe(false)
+
+  mkdirSync(join(cwd, 'web'))
+  const scopedRules = join(cwd, '.atlas', 'scopes', 'web')
+  mkdirSync(scopedRules, { recursive: true })
+  const scopedRule = join(scopedRules, 'extra.md')
+  writeFileSync(scopedRule, 'Before.\n')
+  expect(run(cwd, 'add', 'react', '--path', 'web').code).toBe(0)
+  const scopedGuidance = join(cwd, 'web', 'AGENTS.md')
+
+  const editedScope = readFileSync(scopedGuidance, 'utf8').replace(
+    'Before.',
+    'After.',
+  )
+
+  writeFileSync(scopedGuidance, editedScope)
+  writeFileSync(scopedRule, 'After.\n')
+
+  // A root add can clear the checksum in an unchanged scope without fetching
+  // any pack to decide whether that scope's body already matches its rules.
+  const repaired = add('team/good@1.0.0')
+  expect(repaired.exitCode).toBe(0)
+  expect(readFileSync(scopedGuidance, 'utf8')).not.toBe(editedScope)
+  expect(readFileSync(scopedGuidance, 'utf8')).toContain('After.')
+  expect(run(cwd, 'remove', 'team/good').code).toBe(0)
+  expect(add('team/good@1.0.0', '--path', 'web').exitCode).toBe(0)
+
+  // A local add can still fetch a pinned scoped pack when its cache is cold.
+  // The preflight must also run before that request.
+  rmSync(join(cwd, '.atlas', 'cache'), { recursive: true })
+  writeFileSync(requests, '')
+  const current = readFileSync(guidance, 'utf8')
+
+  writeFileSync(
+    guidance,
+    current.replace('<!-- atlas:end -->', 'Pending edit.\n<!-- atlas:end -->'),
+  )
+
+  const blockedScope = add('typescript')
+  expect(blockedScope.exitCode).toBe(1)
+
+  expect(blockedScope.stderr.toString()).toContain(
+    'The Atlas section in AGENTS.md was edited.',
+  )
+
+  expect(readFileSync(requests, 'utf8')).toBe('')
 })
 
 function snapshot(directory: string): unknown {
