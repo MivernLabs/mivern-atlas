@@ -7,14 +7,19 @@ import {
   type OutputPart,
 } from '../output/index.ts'
 import { terminalSymbols } from '../terminal/index.ts'
+import { disabledChangeNotes, type disabledChanges } from './toggles/index.ts'
 
 export type PackUpdate = {
   before: Pack
   after: Pack
   folder: string | undefined
+  disabled?: ReturnType<typeof disabledChanges>
 }
 
-export function packUpdateLines(updates: readonly PackUpdate[]): OutputLine[] {
+export function packUpdateLines(
+  updates: readonly PackUpdate[],
+  { showDisabled = false }: { showDisabled?: boolean } = {},
+): OutputLine[] {
   return packVersionRows(updates).map(({ parts, update, gap }) => {
     const { before, after } = update
     const bump = versionBump(before.version, after.version)
@@ -27,6 +32,14 @@ export function packUpdateLines(updates: readonly PackUpdate[]): OutputLine[] {
       bump,
       ' '.repeat(7 - bump.length),
       ...packChangeSummary(before.markdown, after.markdown),
+      ...(showDisabled
+        ? disabledChangeNotes(after, update.disabled).flatMap((note) => [
+            ' ',
+            symbol('info'),
+            ' ',
+            ...note,
+          ])
+        : []),
     ]
   })
 }

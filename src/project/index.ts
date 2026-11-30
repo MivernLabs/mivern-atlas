@@ -30,6 +30,7 @@ export {
   type ProjectCompletion,
   type Candidate,
 } from './completion/index.ts'
+export { disabledChangesJson, disabledChangeNotes } from './toggles/index.ts'
 export { toggleRule } from './toggles/command.ts'
 export { ruleCandidates } from './completion/index.ts'
 export { prepareInteractiveRules, type RuleChoice } from './toggles/index.ts'

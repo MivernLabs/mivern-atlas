@@ -6,6 +6,7 @@ import {
   type RunWithProgress,
 } from '../../output/index.ts'
 import {
+  disabledChangeNotes,
   packSectionChanges,
   packChangeSummary,
   packVersionRows,
@@ -166,7 +167,7 @@ export function updatePicker(
     choices.push(pickerGroup(title))
 
     for (const [index, value] of group) {
-      const { before, after, source } = value
+      const { before, after } = value
       const { parts, version, gap } = rows[index]!
       const bump = versionBump(before.version, after.version)!
       const versionRow = renderLine(parts, style).trimStart()
@@ -184,7 +185,7 @@ export function updatePicker(
           bump,
         }),
         checked: bump !== 'major',
-        description: updateDetail(before, after, source),
+        description: updateDetail(value, style),
       })
     }
   }
@@ -193,9 +194,8 @@ export function updatePicker(
 }
 
 function updateDetail(
-  before: PackUpdate['before'],
-  after: PackUpdate['after'],
-  source: string,
+  { before, after, source, disabled }: UpdateChoice,
+  style: ReturnType<typeof createStyle>,
 ): string {
   const { next, info } = terminalSymbols()
 
@@ -225,6 +225,9 @@ function updateDetail(
       `    ${sign} ${names.join(', ')}${remaining > 0 ? ` and ${remaining} more` : ''}`,
     )
   }
+
+  for (const note of disabledChangeNotes(after, disabled))
+    lines.push(`    ${renderLine(note, style)}`)
 
   return lines.join('\n')
 }

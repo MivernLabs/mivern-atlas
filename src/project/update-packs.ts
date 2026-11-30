@@ -19,6 +19,7 @@ import {
   type PlannedUpdate,
   type UpdateState,
 } from './update-candidates.ts'
+import { shiftedWarnings } from './toggles/index.ts'
 import { validateProjectScope } from './scopes/index.ts'
 
 type UpdateOptions = { names?: readonly string[]; folder?: string | undefined }
@@ -74,7 +75,17 @@ export function updatePacks(
 
     const rows = changed > 0 || filtered ? packUpdateLines(updates) : []
 
-    return { counts, lines: [status, ...rows, ...messages] }
+    return {
+      counts,
+      lines: [
+        status,
+        ...rows,
+        ...messages,
+        ...updates.flatMap(({ after, folder, disabled }) =>
+          shiftedWarnings(context, after, folder, disabled),
+        ),
+      ],
+    }
   })
 }
 
@@ -136,7 +147,15 @@ export async function prepareInteractiveUpdate(
 
           plan.apply(context.beforeGuidanceRename)
 
-          return { counts: plan.counts, lines: plan.messages }
+          return {
+            counts: plan.counts,
+            lines: [
+              ...plan.messages,
+              ...confirmed.flatMap(({ row: { after, folder, disabled } }) =>
+                shiftedWarnings(context, after, folder, disabled),
+              ),
+            ],
+          }
         },
         assertManifestUnchanged,
       )
@@ -175,11 +194,14 @@ async function prepareUpdate(
   const state = readUpdateState(context)
   const { resolved, planned } = await planUpdates(context, state, options)
 
-  const updates = planned.map(({ row: { before, after, folder } }) => ({
-    before,
-    after,
-    folder,
-  }))
+  const updates = planned.map(
+    ({ row: { before, after, folder, disabled } }) => ({
+      before,
+      after,
+      folder,
+      disabled,
+    }),
+  )
 
   const { changed, plan } = planUpdateWrites(context, state, resolved, planned)
 

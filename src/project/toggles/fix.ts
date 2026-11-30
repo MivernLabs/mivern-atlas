@@ -11,9 +11,11 @@ import { manifestLocation } from '../manifest-file.ts'
 import { staleSectionProblem, type StaleSection } from './stale.ts'
 import { type ToggleGroup } from './groups.ts'
 
+type ToggleLocation = Pick<StaleSection, 'pack' | 'folder' | 'entry'>
+
 export function enableCommand(
   context: ProjectContext,
-  stale: Pick<StaleSection, 'pack' | 'folder' | 'entry'>,
+  stale: ToggleLocation,
 ): string | undefined {
   const { pack, folder, entry } = stale
   const heading = typeof entry === 'string' ? entry : entry.heading
@@ -47,7 +49,7 @@ export function enableCommand(
 
 export function staleSectionFix(
   context: ProjectContext,
-  stale: StaleSection,
+  stale: ToggleLocation,
 ): OutputPart[] {
   const command = enableCommand(context, stale)
 
@@ -113,9 +115,6 @@ export function toggleWarnings(
   groups: readonly ToggleGroup[],
   stale: readonly StaleSection[],
 ): OutputLine[] {
-  const where = (folder: string | undefined) =>
-    folder === undefined ? [] : [mark('path', escapeHidden(folder)), ': ']
-
   return [
     ...groups.flatMap((group) =>
       unsafeRemovals(group).map(({ name, openBlock }) =>
@@ -130,12 +129,24 @@ export function toggleWarnings(
       ),
     ),
     ...stale.map((entry) =>
-      toned('warning', [
-        ...where(entry.folder),
-        ...staleSectionProblem(entry),
-        ' ',
-        ...staleSectionFix(context, entry),
-      ]),
+      toggleWarning(context, entry, staleSectionProblem(entry)),
     ),
   ]
+}
+
+export function toggleWarning(
+  context: ProjectContext,
+  toggle: ToggleLocation,
+  problem: readonly OutputPart[],
+): OutputLine {
+  return toned('warning', [
+    ...where(toggle.folder),
+    ...problem,
+    ' ',
+    ...staleSectionFix(context, toggle),
+  ])
+}
+
+function where(folder: string | undefined): OutputPart[] {
+  return folder === undefined ? [] : [mark('path', escapeHidden(folder)), ': ']
 }

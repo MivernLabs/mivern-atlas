@@ -31,6 +31,8 @@ export type PackToggles = {
   // The section each entry turns off, by index, in entry order.
   readonly positions: readonly (number | undefined)[]
   readonly unresolved: readonly UnresolvedSection[]
+  // The number of matching headings for each entry, in entry order.
+  readonly matchCounts: readonly number[]
   // How Atlas removes the disabled sections, when an entry resolves.
   readonly removal: PackRemoval | undefined
 }
@@ -41,19 +43,27 @@ export function packToggles(
   markdown: string,
   entries: readonly DisabledSection[],
 ): PackToggles {
+  const resolved = resolvePackToggles(markdown, entries)
+  const { text, intro, sections, disabled } = resolved
+
+  const removal =
+    disabled.size === 0
+      ? undefined
+      : removeSections({ text, intro, sections, disabled })
+
+  return { ...resolved, removal }
+}
+
+export function resolvePackToggles(
+  markdown: string,
+  entries: readonly DisabledSection[],
+): Omit<PackToggles, 'removal'> {
   const text = normalize(markdown).trim()
   const parsed = packSections(text)
   const intro = parsed[0]?.heading === undefined ? parsed[0]!.text : ''
   const sections = keyedSections(parsed)
 
-  const resolved = resolveEntries(sections, entries)
-
-  const removal =
-    resolved.disabled.size === 0
-      ? undefined
-      : removeSections({ text, intro, sections, disabled: resolved.disabled })
-
-  return { text, intro, sections, ...resolved, removal }
+  return { text, intro, sections, ...resolveEntries(sections, entries) }
 }
 
 // Toggles for the packs that a root, scope or profile disables sections of.
@@ -112,10 +122,13 @@ function resolveEntries(
 
   const disabled = new Set<number>()
   const unresolved: UnresolvedSection[] = []
+  const matchCounts: number[] = []
 
   const positions = entries.map((entry) => {
     const heading = typeof entry === 'string' ? entry : entry.heading
     const matches = byKey.get(sectionKey(heading)) ?? []
+
+    matchCounts.push(matches.length)
 
     const index =
       typeof entry === 'string'
@@ -136,5 +149,5 @@ function resolveEntries(
     return index
   })
 
-  return { disabled, positions, unresolved }
+  return { disabled, positions, unresolved, matchCounts }
 }
