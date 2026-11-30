@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import { join, parse } from 'node:path'
 import {
   chmodSync,
@@ -6,6 +7,7 @@ import {
   readlinkSync,
   realpathSync,
   rmdirSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -235,6 +237,17 @@ test.skipIf(process.platform !== 'win32')(
     symlinkSync('b\\x\\..\\y', copy, 'dir')
 
     expect(pathForms(copy)).toContain(join(root, 'missing/y'))
+
+    // Windows itself collapses the "..": with missing\y present and
+    // missing\x absent, the link leads to missing\y.
+    const target = join(root, 'missing/y')
+    mkdirSync(target, { recursive: true })
+
+    try {
+      expect(realpathSync.native(copy)).toBe(realpathSync.native(target))
+    } finally {
+      rmSync(join(root, 'missing'), { recursive: true })
+    }
   },
 )
 
@@ -293,9 +306,10 @@ test.each([
   expect(windowsLinkPath(folder, text)).toBe(path)
 })
 
-// The current folder on another drive differs between processes.
-test.each(['D:x', 'D:'])(
-  'a drive-relative Windows link target %p names no single path',
+// The current folder on another drive differs between processes, and a UNC
+// target without a share would read on the current drive.
+test.each(['D:x', 'D:', '\\\\srv', '\\\\srv\\', '\\??\\UNC\\srv'])(
+  'a Windows link target %p names no single path',
   (text) => {
     expect(windowsLinkPath('C:\\a', text)).toBeUndefined()
   },
@@ -305,19 +319,37 @@ test.each(['D:x', 'D:'])(
 // holds the link. The link stays on the system drive, and the test runs
 // Atlas from a drive that subst maps to a temporary folder, so the two
 // drives differ on a runner with one disk. A link on a subst drive is #112.
-const substSkip = (() => {
-  if (process.platform !== 'win32') return 'Windows only'
+// The drive letter that subst maps, found before the test registers so the
+// test can skip with a reason. A letter that looks free can belong to a
+// disconnected network drive, so each one is tried until a mapping works,
+// and the probe removes that mapping right away.
+const substProbe = ((): { drive: string } | { skip: string } => {
+  if (process.platform !== 'win32') return { skip: 'Windows only' }
 
-  if (Bun.spawnSync(['subst']).exitCode !== 0) return 'subst is not available'
+  for (const letter of 'ZYXWVUTSRQPONMLKJIHGFED') {
+    const drive = `${letter}:`
 
-  return freeDrive() === undefined ? 'no drive letter is free' : undefined
+    if (existsSync(`${drive}\\`)) continue
+
+    let mapped
+
+    try {
+      mapped = Bun.spawnSync(['subst', drive, tmpdir()])
+    } catch {
+      return { skip: 'subst is not available' }
+    }
+
+    if (mapped.exitCode !== 0) continue
+
+    Bun.spawnSync(['subst', drive, '/d'])
+
+    return { drive }
+  }
+
+  return { skip: 'no drive letter maps with subst' }
 })()
 
-function freeDrive() {
-  return [...'ZYXWVUTSRQPONMLKJIHGFED']
-    .map((letter) => `${letter}:`)
-    .find((drive) => !existsSync(`${drive}\\`))
-}
+const substSkip = 'skip' in substProbe ? substProbe.skip : undefined
 
 const rootedName =
   'a rooted link target takes the drive of the folder that holds the link'
@@ -336,7 +368,7 @@ test.skipIf(substSkip !== undefined)(
     expect(made.exitCode).toBe(0)
     expect(readlinkSync(copy)).toBe(rooted)
 
-    const drive = freeDrive()!
+    const { drive } = substProbe as { drive: string }
     const mapped = Bun.spawnSync(['subst', drive, directory('atlas-subst-')])
     expect(mapped.exitCode).toBe(0)
     const cwd = process.cwd()

@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -669,5 +670,16 @@ test.skipIf(process.platform !== 'win32')(
 
     refused(run(cwd, 'add', 'agent-workflow', ...scope))
     expect(existsSync(join(home, '.codex/AGENTS.md'))).toBe(false)
+
+    // Windows itself collapses the "..": with ~\.codex present and
+    // ~\.codex\new still missing, the link leads to ~\.codex.
+    const codex = join(home, '.codex')
+    mkdirSync(codex)
+
+    try {
+      expect(realpathSync.native(copy)).toBe(realpathSync.native(codex))
+    } finally {
+      rmSync(codex, { recursive: true })
+    }
   },
 )

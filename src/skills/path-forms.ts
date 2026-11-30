@@ -151,7 +151,9 @@ function brokenLink(path: string): string | undefined {
 // through a folder that exists, so a ".." after a missing part or a broken
 // link names no single path, and the set keeps only the link, as it does for
 // a drive-relative Windows target. A broken link without a ".." after it is
-// followed by the caller.
+// followed by the caller. A Windows target arrives with its ".." already
+// collapsed by windowsLinkPath, so the rule that keeps only the link acts
+// only on POSIX.
 function linkTarget(folder: string, link: string): string | undefined {
   const parts = targetParts(folder, link)
 
@@ -183,7 +185,9 @@ function targetParts(folder: string, link: string): string[] | undefined {
 // drive Atlas runs from. Windows reads ".." in a target as text, so the path
 // collapses it before any folder is looked up. A drive-relative target such
 // as "D:x" depends on the current folder on that drive of each process that
-// opens the link, so it names no single path.
+// opens the link, so it names no single path. So does a UNC target without
+// a share, such as "\\srv", which Windows would otherwise read on the
+// current drive.
 export function windowsLinkPath(
   folder: string,
   text: string,
@@ -191,6 +195,7 @@ export function windowsLinkPath(
   const target = windowsTarget(text)
 
   if (/^[a-z]:(?![\\/])/i.test(target)) return undefined
+  if (/^[\\/]{2}[^\\/]*[\\/]*$/.test(target)) return undefined
 
   if (/^[\\/](?![\\/])/.test(target))
     return win32.normalize(win32.parse(folder).root + target.slice(1))
