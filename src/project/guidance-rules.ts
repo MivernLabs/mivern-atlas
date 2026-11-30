@@ -1,6 +1,6 @@
 import { guidanceLimits } from '../hosts/index.ts'
 import { AtlasError } from '../errors/index.ts'
-import { atlasDirectory, readBytes } from '../files/index.ts'
+import { readBytes } from '../files/index.ts'
 import { mark } from '../output/index.ts'
 import {
   guidancePlan,
@@ -19,6 +19,7 @@ import {
   validateScopeSpelling,
 } from './scopes/index.ts'
 import { hostDestination, targetHosts, targets } from './host-targets.ts'
+import { hasDirectory, missingAtlasError } from './write-lock.ts'
 import { legacyGuidance } from './legacy-guidance.ts'
 import {
   codexGuidanceChain,
@@ -59,7 +60,10 @@ export async function listRules(
   context: ProjectContext,
   folder?: string,
 ): Promise<GuidanceRules> {
-  atlasDirectory(context.root)
+  const initialized = hasDirectory(context)
+
+  if (!initialized && context.scope === 'project')
+    throw missingAtlasError(context)
 
   const manifest = readManifest(context, manifestLocation(context))
   const folders = Object.keys(manifest.scopes ?? {})
@@ -136,16 +140,17 @@ export async function listRules(
     if (item.kind === 'rule')
       return { kind: 'rule', name: item.name, version: null, bytes }
 
-    const sections = packSections(item.markdown).flatMap(({ title, text }) =>
-      title
-        ? [
-            {
-              heading: title.replace(/^##\s+/, '').replace(/\s+#+$/, ''),
-              bytes: length(text),
-              enabled: true,
-            },
-          ]
-        : [],
+    const sections = packSections(item.markdown).flatMap(
+      ({ title, heading, text }) =>
+        title !== undefined
+          ? [
+              {
+                heading,
+                bytes: length(text),
+                enabled: true,
+              },
+            ]
+          : [],
     )
 
     return {
@@ -176,22 +181,20 @@ export async function listRules(
     )
   }
 
-  if (context.scope === 'user') {
-    for (const host of ['codex', 'antigravity'] as const) {
-      const selected = hosts.find(({ id }) => id === host)
+  const antigravity = hosts.find(({ id }) => id === 'antigravity')
 
-      if (!selected) continue
+  if (antigravity) {
+    const [target] = targets(context, [antigravity], content.section)
 
-      const [target] = targets(context, [selected], content.section)
+    if (target) {
+      const size =
+        target.path === primary?.path && planned
+          ? planned
+          : projectFileSize(context, target)
 
-      if (target) {
-        const size =
-          target.path === primary?.path && planned
-            ? planned
-            : projectFileSize(context, target)
-
-        budgets.push(budget(host, [{ path: target.file, bytes: size.bytes }]))
-      }
+      budgets.push(
+        budget('antigravity', [{ path: target.file, bytes: size.bytes }]),
+      )
     }
   }
 

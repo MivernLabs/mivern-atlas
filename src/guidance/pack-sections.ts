@@ -1,34 +1,62 @@
 type PackSection = {
-  readonly title: string
+  readonly title: string | undefined
+  readonly heading: string
   readonly text: string
 }
 
-// Keep the source lines of each section so callers can count or compare them.
+const fenceMarker = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/
+const headingMarker = /^ {0,3}##(?=[ \t]|$)([^\r\n]*)$/
+const commentStart = /^ {0,3}<!--/
+
+// Split at top-level ATX headings while retaining the original bytes.
 export function packSections(markdown: string): PackSection[] {
   const result: PackSection[] = []
   let fence: string | undefined
-  let title = ''
+  let inComment = false
+  let title: string | undefined
+  let heading = ''
   let lines: string[] = []
 
-  for (const line of markdown.split(/\r?\n/)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+  for (const raw of markdown.split('\n')) {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw
 
-    if (fence !== undefined) {
-      if (marker && marker[1]!.startsWith(fence) && !marker[2]!.trim())
-        fence = undefined
-    } else if (marker) {
-      fence = marker[1]
-    } else if (/^ {0,3}##\s+\S/.test(line)) {
-      if (lines.length) result.push({ title, text: lines.join('\n') + '\n' })
+    if (inComment || (fence === undefined && commentStart.test(line))) {
+      inComment = !line.includes('-->')
+    } else {
+      const marker = fenceMarker.exec(line)
+      const delimiter = marker?.[1]
+      const info = marker?.[2] ?? ''
 
-      title = line.trim()
-      lines = []
+      if (fence !== undefined) {
+        if (delimiter?.startsWith(fence) && /^[ \t]*$/.test(info))
+          fence = undefined
+      } else if (
+        delimiter &&
+        (!delimiter.startsWith('`') || !info.includes('`'))
+      ) {
+        fence = delimiter
+      } else {
+        const match = headingMarker.exec(line)
+
+        if (match) {
+          if (lines.length)
+            result.push({ title, heading, text: lines.join('\n') + '\n' })
+
+          title = line.trim()
+
+          heading = (match[1] ?? '')
+            .replace(/[ \t]+#+[ \t]*$/, '')
+            .replace(/^[ \t]+|[ \t]+$/g, '')
+
+          lines = []
+        }
+      }
     }
 
-    lines.push(line)
+    lines.push(raw)
   }
 
-  result.push({ title, text: lines.join('\n') })
+  result.push({ title, heading, text: lines.join('\n') })
 
   return result
 }

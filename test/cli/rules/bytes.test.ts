@@ -135,7 +135,21 @@ test('counts the written UTF-8 and CRLF bytes in render order', () => {
     pack.sections.reduce((sum, { bytes }) => sum + bytes, pack.overheadBytes),
   ).toBe(pack.bytes)
 
-  expect(rules(cwd, []).stdout).toContain('... 1 more')
+  const plain = rules(cwd, []).stdout
+
+  expect(plain).toContain('... 1 more')
+
+  const digitEnds = plain
+    .split('\n')
+    .slice(5)
+    .flatMap((line) => {
+      const ending = /\d(?: bytes)?$/.exec(line)
+
+      return ending ? [Bun.stringWidth(line.slice(0, ending.index + 1))] : []
+    })
+
+  expect(digitEnds.length).toBeGreaterThan(4)
+  expect(new Set(digitEnds).size).toBe(1)
   expect(readFileSync(join(cwd, 'AGENTS.md'))).toEqual(before)
 })
 
@@ -162,4 +176,26 @@ test('warns on each host budget and preserves the plain layout in color', () => 
     true,
     true,
   ])
+})
+
+test('reports the projected size when the existing managed section is stale', () => {
+  const cwd = fixture()
+  success(cwd, 'init')
+  const path = join(cwd, 'AGENTS.md')
+  const before = readFileSync(path)
+
+  put(cwd, '.atlas/rules/project.md', '# New guidance\n' + 'é'.repeat(17_000))
+  const projected = view(cwd)
+
+  expect(projected.file.bytes).toBeGreaterThan(before.length)
+
+  expect(projected.budgets.map(({ bytes }) => bytes)).toEqual([
+    projected.file.bytes,
+    projected.file.bytes,
+  ])
+
+  expect(readFileSync(path)).toEqual(before)
+
+  success(cwd, 'sync', '--offline')
+  expect(projected.file.bytes).toBe(readFileSync(path).length)
 })

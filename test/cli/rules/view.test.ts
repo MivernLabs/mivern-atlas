@@ -9,6 +9,7 @@ import {
   put,
   read,
   removeFixtures,
+  run,
   success,
 } from '../../support/scopes.ts'
 import { rules, view } from './support.ts'
@@ -106,6 +107,24 @@ test('uses personal hosts and reports a file only for a guidance destination', (
   ])
 
   expect(existsSync(join(home, '.gemini'))).toBe(false)
+
+  put(home, '.atlas/rules/personal.md', 'é'.repeat(17_000))
+  manifest(['codex', 'antigravity'])
+  const both = view(cwd, ...flags)
+
+  expect(both.file.path).toBe('~/.codex/AGENTS.md')
+  expect(both.budgets.map(({ host }) => host)).toEqual(['antigravity'])
+  expect(both.budgets[0]?.files[0]?.path).toBe('~/.gemini/AGENTS.md')
+
+  expect(rules(cwd, flags).stderr).toContain(
+    'Antigravity truncates ~/.gemini/AGENTS.md',
+  )
+
+  expect(rules(cwd, flags).stderr).not.toContain('Codex truncates')
+
+  manifest(['codex'])
+  expect(view(cwd, ...flags).budgets).toEqual([])
+  expect(rules(cwd, flags).stderr).toBe('')
 
   manifest([])
   const untargeted = view(cwd, ...flags)
@@ -218,4 +237,40 @@ test('refuses a linked Atlas state directory', () => {
   expect(result.code).toBe(1)
   expect(result.stdout).toBe('')
   expect(result.stderr).toContain('must be a real directory (found a symlink)')
+})
+
+test('requires project initialization even when the manifest exists', () => {
+  const root = fixture()
+  const cwd = join(root, 'project')
+  put(root, 'project/atlas.json', JSON.stringify({ schema: 2, packs: {} }))
+
+  const result = rules(cwd, ['--json'])
+  const sync = run(cwd, 'sync', '--no-color')
+
+  expect(result.code).toBe(1)
+  expect(result.stdout).toBe('')
+  expect(result.stderr).toBe(sync.stderr)
+  expect(result.stderr).toContain('Run atlas init in the project root.')
+  expect(existsSync(join(cwd, '.atlas'))).toBe(false)
+})
+
+test('reports an edited managed section with the same recovery steps as sync', () => {
+  const cwd = fixture()
+  success(cwd, 'init')
+
+  const edited = read(cwd, 'AGENTS.md').replace(
+    '<!-- atlas:end -->',
+    'Direct edit.\n<!-- atlas:end -->',
+  )
+
+  put(cwd, 'AGENTS.md', edited)
+
+  const result = rules(cwd, ['--json'])
+  const sync = run(cwd, 'sync', '--no-color')
+
+  expect(result.code).toBe(1)
+  expect(result.stdout).toBe('')
+  expect(result.stderr).toBe(sync.stderr)
+  expect(result.stderr).toContain('The Atlas section in AGENTS.md was edited.')
+  expect(read(cwd, 'AGENTS.md')).toBe(edited)
 })

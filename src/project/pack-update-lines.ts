@@ -166,14 +166,17 @@ function sections(markdown: string): Map<string, string> {
   const result = new Map<string, string>()
   const occurrences = new Map<string, number>()
 
-  for (const { title, text } of packSections(markdown.trim())) {
+  for (const { title, text } of packSections(
+    markdown.trim().replaceAll('\r\n', '\n'),
+  )) {
     const content = text.trim()
 
     if (!content) continue
 
-    const count = occurrences.get(title) ?? 0
-    occurrences.set(title, count + 1)
-    result.set(title ? `${count}:${title}` : '', content)
+    const key = title ?? ''
+    const count = occurrences.get(key) ?? 0
+    occurrences.set(key, count + 1)
+    result.set(key ? `${count}:${key}` : '', content)
   }
 
   return result

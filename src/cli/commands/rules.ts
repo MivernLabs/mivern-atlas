@@ -76,7 +76,7 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
     writeStdoutLine('\n  No authored rules or selected packs.')
   else {
     writeStdoutLine('')
-    const rows: { parts: OutputPart[]; bytes?: string }[] = []
+    const rows: { parts: OutputPart[]; bytes?: string; unit?: true }[] = []
     const rule = items[0]?.kind === 'rule' ? items[0] : undefined
 
     if (rule) {
@@ -100,7 +100,8 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
               visible(item.name.slice(item.name.lastIndexOf('/') + 1)),
             ),
           ],
-          bytes: byteCount(item.bytes),
+          bytes: number(item.bytes),
+          unit: true,
         })
 
         continue
@@ -108,7 +109,8 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
 
       rows.push({
         parts: ['  ', mark('pack', item.name), ' ', item.version],
-        bytes: byteCount(item.bytes),
+        bytes: number(item.bytes),
+        unit: true,
       })
 
       for (const { heading, bytes, enabled } of item.sections.slice(
@@ -120,7 +122,7 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
             '    ',
             symbol(enabled ? 'ok' : 'unchecked'),
             ' ',
-            visible(heading),
+            visible(heading || '(empty heading)'),
           ],
           bytes: number(bytes),
         })
@@ -132,21 +134,27 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
         rows.push({ parts: ['    ', mark('hint', `... ${hidden} more`)] })
     }
 
-    const width = Math.max(
-      ...rows
-        .filter(({ bytes }) => bytes !== undefined)
-        .map(({ parts }) => Bun.stringWidth(renderLine(parts))),
+    const sized = rows.filter(({ bytes }) => bytes !== undefined)
+
+    const labelWidth = Math.max(
+      ...sized.map(({ parts }) => Bun.stringWidth(renderLine(parts))),
     )
 
-    for (const { parts, bytes } of rows) {
+    const sizeWidth = Math.max(...sized.map(({ bytes }) => bytes?.length ?? 0))
+
+    for (const { parts, bytes, unit } of rows) {
       const line = renderLine(parts, style)
 
-      const gap =
-        bytes === undefined ? '' : ' '.repeat(width - Bun.stringWidth(line) + 2)
+      if (bytes === undefined) {
+        writeStdoutLine(line)
 
-      writeStdoutLine(
-        line + gap + (bytes === undefined ? '' : style.hint(bytes)),
-      )
+        continue
+      }
+
+      const gap = labelWidth - Bun.stringWidth(line) + 2
+      const size = bytes.padStart(sizeWidth) + (unit ? ' bytes' : '')
+
+      writeStdoutLine(line + ' '.repeat(gap) + style.hint(size))
     }
   }
 
