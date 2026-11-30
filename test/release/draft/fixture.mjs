@@ -60,10 +60,11 @@ export function fixture(t) {
 }
 
 // With immutable set, the fake GitHub makes the release immutable on publish.
-export function seedReleases(root, pages, { immutable = false } = {}) {
+// gh.mjs documents the other options.
+export function seedReleases(root, pages, options = {}) {
   writeFileSync(
     join(root, 'releases.json'),
-    JSON.stringify({ pages, immutable }),
+    JSON.stringify({ pages, immutable: false, ...options }),
   )
 }
 

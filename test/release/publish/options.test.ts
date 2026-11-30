@@ -113,7 +113,7 @@ describe('publish options', () => {
     )
 
     expect(steps).toContain(
-      'bash scripts/release/fetch-draft-manifest.sh <run-id> dist/tarballs',
+      'bash scripts/release/fetch-draft-manifest.sh <run-id> --tarballs dist/tarballs',
     )
 
     expect(steps).not.toContain('from the draft release')

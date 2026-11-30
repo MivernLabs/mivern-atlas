@@ -30,7 +30,9 @@ function assetFile(asset) {
 }
 
 if (/\/actions\/runs\/\d+$/.test(endpoint ?? '')) {
-  // run.json overrides the metadata of the tag run that the scripts expect.
+  // Run 42 is the only run. run.json overrides its metadata.
+  if (!endpoint.endsWith('/actions/runs/42')) exit(1)
+
   emit({
     path: '.github/workflows/release.yml',
     event: 'push',
@@ -61,23 +63,30 @@ if (/\/actions\/runs\/\d+$/.test(endpoint ?? '')) {
   args.includes('PATCH') &&
   endpoint === 'repos/example/atlas/releases/1'
 ) {
-  writeFileSync(
-    releaseFile,
-    JSON.stringify({
-      ...releases,
-      pages: releases.pages.map((page) =>
-        page.map((release) =>
-          release.id === 1
-            ? {
-                ...release,
-                draft: false,
-                immutable: releases.immutable === true,
-              }
-            : release,
-        ),
-      ),
-    }),
+  // Like GitHub, the request renames the release when it sends tag_name.
+  // reportTag makes the response name another tag.
+  const field = args.find((arg) => arg.startsWith('tag_name='))
+  const tag = field?.slice('tag_name='.length)
+
+  const pages = releases.pages.map((page) =>
+    page.map((release) =>
+      release.id === 1
+        ? {
+            ...release,
+            tag_name: tag ?? release.tag_name,
+            draft: false,
+            immutable: releases.immutable === true,
+          }
+        : release,
+    ),
   )
+
+  writeFileSync(releaseFile, JSON.stringify({ ...releases, pages }))
+
+  const published = pages.flat().find((release) => release.id === 1)
+  emit({ ...published, tag_name: releases.reportTag ?? published.tag_name })
+} else if (endpoint === 'repos/example/atlas/releases/1') {
+  emit(releases.pages.flat().find((release) => release.id === 1))
 } else if (endpoint?.includes('/git/ref/tags/')) {
   emit({ type: 'commit', sha: env.GITHUB_SHA })
 } else if (endpoint?.endsWith('/releases?per_page=100')) {
@@ -90,6 +99,23 @@ if (/\/actions\/runs\/\d+$/.test(endpoint ?? '')) {
     emit([[]])
   } else {
     emit(releases.pages)
+
+    // renameAfterLookup simulates an editor who renames the draft right after
+    // the script found it.
+    if (releases.renameAfterLookup)
+      writeFileSync(
+        releaseFile,
+        JSON.stringify({
+          ...releases,
+          renameAfterLookup: undefined,
+          pages: releases.pages.map((page) =>
+            page.map((release) => ({
+              ...release,
+              tag_name: releases.renameAfterLookup,
+            })),
+          ),
+        }),
+      )
   }
 } else if (args[0] === 'release' && args[1] === 'create') {
   const release = {

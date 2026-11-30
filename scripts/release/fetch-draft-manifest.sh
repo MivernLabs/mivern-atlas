@@ -2,21 +2,30 @@
 # Manual recovery takes the expected checksums from the draft-manifest artifact
 # of the tag run, never from the draft release. Anyone with write access can
 # replace a draft asset together with the draft's RELEASE_ASSET_SHA256SUMS, but
-# not the artifact of a finished run. The script checks every file in <folder>
-# against that artifact and then writes it to dist/RELEASE_ASSET_SHA256SUMS.
-# If the artifact has expired or is missing, it stops and writes nothing.
+# not the artifact of a finished run. With --draft, the folder must hold every
+# draft asset that the artifact lists plus the draft's manifest. With
+# --tarballs, it must hold exactly the listed npm tarballs. The script checks
+# each file against the artifact and then writes the artifact's manifest to
+# dist/RELEASE_ASSET_SHA256SUMS. If the artifact has expired or is missing, it
+# stops and writes nothing.
 set -euo pipefail
 
-usage='Usage: TAG=v<version> GH_REPO=<owner>/<repo> GITHUB_SHA=<commit> bash scripts/release/fetch-draft-manifest.sh <run-id> <folder>'
-if [[ $# -ne 2 || -z "${TAG:-}" || -z "${GH_REPO:-}" || -z "${GITHUB_SHA:-}" ]]; then
+usage='Usage: TAG=v<version> GH_REPO=<owner>/<repo> GITHUB_SHA=<commit> bash scripts/release/fetch-draft-manifest.sh <run-id> (--draft | --tarballs) <folder>'
+if [[ $# -ne 3 || -z "${TAG:-}" || -z "${GH_REPO:-}" || -z "${GITHUB_SHA:-}" ]]; then
   echo "$usage" >&2
   exit 2
 fi
 
 run=$1
-folder=$2
+mode=$2
+folder=$3
 manifest=RELEASE_ASSET_SHA256SUMS
 hint='See Manual recovery in contributing/releasing.md.'
+
+if [[ "$mode" != --draft && "$mode" != --tarballs ]]; then
+  echo "$usage" >&2
+  exit 2
+fi
 
 if [[ ! -d "$folder" ]]; then
   echo "$folder is not a folder. $usage" >&2
@@ -44,7 +53,7 @@ if [[ "$live" -eq 0 ]]; then
   if [[ -n "$expired" ]]; then
     echo "The draft-manifest artifact of run $run expired at $expired." >&2
   else
-    echo "Run $run has no draft-manifest artifact." >&2
+    echo "Run $run has no draft-manifest artifact. GitHub removes an artifact some time after it expires, so it may have expired." >&2
   fi
 
   echo "Recovery cannot check the draft without it, and the draft's own $manifest cannot vouch for the draft. $hint" >&2
@@ -57,39 +66,42 @@ trap 'rm -rf "$downloaded"' EXIT
 gh run download "$run" --name draft-manifest --dir "$downloaded"
 trusted=$downloaded/$manifest
 
-if [[ -e "$folder/$manifest" ]] && ! cmp -s "$folder/$manifest" "$trusted"; then
+if [[ "$mode" == --draft ]]; then
+  expected=$( (echo "$manifest"; awk '{print $2}' "$trusted") | sort)
+else
+  expected=$(awk '$2 ~ /[.]tgz$/ {print $2}' "$trusted" | sort)
+fi
+
+present=$(find "$folder" -mindepth 1 -maxdepth 1 -exec basename {} \; | sort)
+if [[ "$present" != "$expected" ]]; then
+  echo "$folder does not hold exactly the files that the draft-manifest artifact of run $run lists for $mode. $hint" >&2
+  diff <(echo "$expected") <(echo "$present") >&2 || true
+  exit 1
+fi
+
+if [[ "$mode" == --draft ]] && ! cmp -s "$folder/$manifest" "$trusted"; then
   echo "$folder/$manifest differs from the draft-manifest artifact of run $run, so the draft was changed. $hint" >&2
   exit 1
 fi
 
 checked=0
-while IFS= read -r -d '' file; do
-  name=$(basename "$file")
-  [[ "$name" != "$manifest" ]] || continue
+while read -r hash name; do
+  [[ "$mode" == --draft || "$name" == *.tgz ]] || continue
 
+  file=$folder/$name
   if [[ -L "$file" || ! -f "$file" ]]; then
     echo "$file is not a regular file. $hint" >&2
     exit 1
   fi
 
-  hash=$(awk -v name="$name" '$2 == name {print $1}' "$trusted")
-  if [[ -z "$hash" ]]; then
-    echo "The draft-manifest artifact of run $run lists no $name. $hint" >&2
-    exit 1
-  fi
-
-  if [[ $(sha256sum "$file" | awk '{print $1}') != "$hash" ]]; then
+  actual=$(sha256sum "$file" | awk '{print $1}')
+  if [[ "$actual" != "$hash" ]]; then
     echo "$name in $folder differs from the draft-manifest artifact of run $run. $hint" >&2
     exit 1
   fi
 
   checked=$((checked + 1))
-done < <(find "$folder" -mindepth 1 -maxdepth 1 -print0)
-
-if [[ "$checked" -eq 0 ]]; then
-  echo "$folder holds no files to check. $hint" >&2
-  exit 1
-fi
+done < "$trusted"
 
 mkdir -p dist
 cp "$trusted" "dist/$manifest"

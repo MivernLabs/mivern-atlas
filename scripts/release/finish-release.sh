@@ -7,8 +7,8 @@
 # GitHub cannot make the publish request conditional on the asset list, so a
 # short window remains between the last listing and the publish. The script
 # lists the assets again right before the request, stops if anything changed,
-# and checks the published release once more. With release immutability on,
-# that last check is final. See "Manual recovery" in contributing/releasing.md.
+# publishes under $TAG by release id, and checks the published release once more. With release immutability on,
+# that last check is final. See "Publish the draft" in contributing/releasing.md.
 set -euo pipefail
 
 manifest=RELEASE_ASSET_SHA256SUMS
@@ -60,7 +60,7 @@ asset_hash() {
 }
 
 check_assets() {
-  local listed present
+  local listed present actual
   listed=$( (echo "$manifest"; awk '{print $2}' "$expected") | sort)
   present=$(jq -r '.[].name' <<< "$assets" | sort)
   if [[ "$listed" != "$present" ]]; then
@@ -70,12 +70,24 @@ check_assets() {
   fi
 
   while read -r hash name; do
-    if [[ $(asset_hash "$name") != "$hash" ]]; then
+    actual=$(asset_hash "$name")
+    if [[ "$actual" != "$hash" ]]; then
       echo "$name on the release for $TAG differs from $manifest. $hint" >&2
       exit 1
     fi
-  done < <(sha256sum "$expected" | awk -v name="$manifest" '{print $1, name}'; cat "$expected")
+  done < <(echo "$manifest_hash $manifest"; cat "$expected")
 }
+
+# A release that someone renamed after the lookup must not pass as $TAG.
+check_release() {
+  if ! jq -e --argjson id "$release_id" --arg tag "$TAG" \
+    '.id == $id and .tag_name == $tag and .draft == false' <<< "$1" > /dev/null; then
+    echo "GitHub did not report release $release_id as the published release for $TAG. $hint" >&2
+    exit 1
+  fi
+}
+
+manifest_hash=$(sha256sum "$expected" | awk '{print $1}')
 
 assets=$(list_assets)
 check_assets
@@ -88,9 +100,12 @@ if [[ $(jq -r .draft <<< "$release") == true ]]; then
     exit 1
   fi
 
-  gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -F draft=false --silent
+  # Sending tag_name publishes the release under $TAG even if someone renamed it.
+  published=$(gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -f tag_name="$TAG" -F draft=false)
+  check_release "$published"
 
-  release=$(find_release)
+  release=$(gh api "repos/$GH_REPO/releases/$release_id")
+  check_release "$release"
   assets=$(list_assets)
   hint="The release for $TAG is public now. Follow \"An asset changed during publishing\" under Manual recovery in contributing/releasing.md."
   check_assets
