@@ -1,4 +1,7 @@
-import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, expect, test } from 'bun:test'
 import { powerShellString, powerShellWord } from '../../src/files/index.ts'
 import { createProject, scopeFlags } from '../../src/project/index.ts'
 
@@ -70,9 +73,16 @@ test.skipIf(shell === null).each(readable.map((value) => [value]))(
 
 // PowerShell builds a native program's command line itself, so a word can
 // reach a program differently than it reaches a cmdlet. The running Bun
-// binary prints the arguments it receives.
+// binary runs a script that prints the arguments it receives. Bun passes
+// every argument after a script path to the script, while after -e it reads
+// a word such as -profile as its own option.
+const scripts = mkdtempSync(join(tmpdir(), 'native-arguments-'))
+const script = join(scripts, 'arguments.js')
+writeFileSync(script, 'console.log(JSON.stringify(process.argv.slice(2)))\n')
+afterAll(() => rmSync(scripts, { recursive: true, force: true }))
+
 function nativeArguments(words: string): string[] {
-  const program = `${powerShellString(process.execPath)} -e ${powerShellString('console.log(JSON.stringify(process.argv.slice(1)))')}`
+  const program = `${powerShellString(process.execPath)} ${powerShellString(script)}`
 
   const result = Bun.spawnSync([
     shell!,
