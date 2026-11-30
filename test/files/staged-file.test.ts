@@ -6,18 +6,25 @@ import { homesSupport, guidanceSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 const { fixture } = guidanceSupport
-const windows = process.platform === 'win32'
 
+const failing = (code: string) => () => {
+  throw Object.assign(new Error(`${code}: injected`), { code })
+}
+
+// A read-only guide shows that publish and restore keep the mode. Windows
+// keeps only the read-only attribute, and it refuses to replace or delete a
+// read-only file unless Atlas clears the attribute first (#85).
 function guide() {
   const cwd = fixture()
   const path = join(cwd, 'AGENTS.md')
   fs.writeFileSync(path, '# Mine\r\n')
-
-  // A read-only mode shows that restore keeps the mode. Windows keeps no
-  // such bits, and it refuses to replace a read-only file (#85).
-  if (!windows) fs.chmodSync(path, 0o444)
+  fs.chmodSync(path, 0o444)
 
   return { cwd, path, before: fs.readFileSync(path) }
+}
+
+function readOnly(path: string) {
+  return (fs.statSync(path).mode & 0o222) === 0
 }
 
 test('restore puts back the replaced file with its identity', () => {
@@ -28,13 +35,12 @@ test('restore puts back the replaced file with its identity', () => {
   staged.publish()
 
   expect(fs.readFileSync(path, 'utf8')).toBe('# New\n')
-
-  if (!windows) expect(fs.statSync(path).mode & 0o777).toBe(0o444)
-
+  expect(readOnly(path)).toBe(true)
   expect(staged.restore()).toBe(true)
   staged.discard()
 
   expect(fs.readFileSync(path)).toEqual(before)
+  expect(readOnly(path)).toBe(true)
   expect(fileIdentity(path)).toBe(identity)
   expect(fs.lstatSync(path).nlink).toBe(1)
   expect(fs.readdirSync(cwd)).toEqual(['AGENTS.md'])
@@ -75,6 +81,7 @@ test('a rename that fails removes the second link to the original', () => {
   }
 
   expect(fs.lstatSync(path).nlink).toBe(1)
+  expect(readOnly(path)).toBe(true)
   expect(staged.restore()).toBe(false)
   staged.discard()
   expect(fs.readFileSync(path)).toEqual(before)
@@ -104,12 +111,41 @@ test('a second write replaces the staged content and leaves no file behind', () 
   staged.discard()
 
   expect(fs.readFileSync(path, 'utf8')).toBe('# Second\n')
+  expect(readOnly(path)).toBe(true)
   expect(fs.readdirSync(cwd)).toEqual(['AGENTS.md'])
 })
 
-const failing = (code: string) => () => {
-  throw Object.assign(new Error(`${code}: injected`), { code })
-}
+test('a read-only guide is replaced, stays read-only and leaves no staged file', () => {
+  const { cwd, path, before } = guide()
+  const staged = stageFile(path, 'replace', before)
+  staged.write('# New\n')
+  staged.publish()
+  staged.discard()
+
+  expect(fs.readFileSync(path, 'utf8')).toBe('# New\n')
+  expect(readOnly(path)).toBe(true)
+  expect(fs.lstatSync(path).nlink).toBe(1)
+  expect(fs.readdirSync(cwd)).toEqual(['AGENTS.md'])
+})
+
+test('a staged file of a read-only guide leaves with its folder after a failed rename', () => {
+  const { cwd, path, before } = guide()
+  const staged = stageFile(path, 'replace', before)
+  staged.write('# New\n')
+  const rename = spyOn(fs, 'renameSync').mockImplementation(failing('EBUSY'))
+
+  try {
+    expect(() => staged.publish()).toThrow('EBUSY: injected')
+  } finally {
+    rename.mockRestore()
+  }
+
+  staged.discard()
+
+  expect(fs.readFileSync(path)).toEqual(before)
+  expect(readOnly(path)).toBe(true)
+  expect(fs.readdirSync(cwd)).toEqual(['AGENTS.md'])
+})
 
 test('a write that fails leaves no staged file behind', () => {
   const { cwd, path, before } = guide()
@@ -168,7 +204,15 @@ test('a restore that cannot set the mode says the bytes are back', () => {
   const staged = stageFile(path, 'replace', before, failing('ENOTSUP'))
   staged.write('# New\n')
   staged.publish()
-  const chmod = spyOn(fs, 'chmodSync').mockImplementation(failing('EPERM'))
+  const clear = fs.chmodSync
+
+  // On Windows restore clears the read-only attribute before its rename,
+  // and only the mode it sets after the rename fails.
+  const chmod = spyOn(fs, 'chmodSync').mockImplementation((file, mode) => {
+    if (mode !== 0o666) failing('EPERM')()
+
+    clear(file, mode)
+  })
 
   try {
     expect(() => staged.restore()).toThrow(

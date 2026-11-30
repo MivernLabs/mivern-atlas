@@ -4,7 +4,7 @@ import { mark, toned, type OutputLine } from '../output/index.ts'
 import { stat, createFile } from '../files/index.ts'
 import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
 import { personalRules, projectRules } from '../guidance/index.ts'
-import { errorMessage } from '../errors/index.ts'
+import { AtlasError, errorMessage } from '../errors/index.ts'
 import { type ProjectReport } from './report.ts'
 import { type ProjectContext, destination } from './context.ts'
 import { manifestLocation, manifestForWrite } from './manifest-file.ts'
@@ -146,10 +146,30 @@ export async function initProject(
         lines: [initialized, ...replanned.messages],
       }
     } catch (error) {
-      throw new Error(
-        `Could not finish initialization. Rerun atlas init. ${errorMessage(error)}`,
-        { cause: error },
-      )
+      throw unfinished(error)
     }
   })
+}
+
+// The error for a failure after init began to write. An Atlas error keeps
+// its code, headline and next steps, which already name the fix and the
+// rerun, and gains the note that init did not finish.
+function unfinished(error: unknown): Error {
+  if (!(error instanceof AtlasError))
+    return new Error(
+      `Could not finish initialization. Rerun atlas init. ${errorMessage(error)}`,
+      { cause: error },
+    )
+
+  const kept = new AtlasError(error.code, error.what, {
+    why: [error.why, 'Atlas did not finish initialization.']
+      .filter(Boolean)
+      .join(' '),
+    next: error.next,
+    suggestions: error.suggestions,
+  })
+
+  kept.cause = error
+
+  return kept
 }

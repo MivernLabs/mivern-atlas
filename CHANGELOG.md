@@ -18,6 +18,9 @@
 - Report a folder that refuses writes, such as one without write access or on a read-only volume, with a message that names the folder and the next step. Report a file that refuses a change, such as one another program holds open, with a message that names the file. Before, Atlas printed the raw `EACCES` or `EPERM` error as an unexpected error.
 - Remove a retired pack's cache file only after Atlas writes the lock, so a failed write keeps the file that the old lock pins.
 - A sync that stops because a guidance file changed while it ran no longer lists the files it had already written, because it now puts them back.
+- Keep an Atlas error from a write that `atlas init` began, such as a scope folder that refuses writes, with its headline and next step on their own lines. Init adds that it did not finish initialization. Before, init printed the whole message on one line after "Could not finish initialization."
+- Remove a file that Atlas created with an exclusive open and could not finish, such as a scope's `CLAUDE.md` on a disk without hard links when the write fails with `ENOSPC`. Atlas removes the file only while it is still the one Atlas opened, and names it when it cannot remove it. Before, the empty or partial file stayed, and a later sync took it for an existing Claude file.
+- Replace a read-only guidance file on Windows and keep its read-only attribute, as Atlas already does on macOS and Linux. Before, Windows refused the rename with `EPERM`.
 - Apply the same duplicate source warning rule to single and batch adds.
 - Check for edits to managed guidance before fetching packs during `atlas add`.
 - Keep opening HTML comments in the rules on generated pack pages.

@@ -3,8 +3,12 @@ import {
   fsyncSync,
   type linkSync,
   openSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { fileIdentity } from './file-identity.ts'
+import { portablePath } from './paths.ts'
+import { errorText } from './error-text.ts'
 
 // Publishes file at path without replacing an entry there. A hard link
 // shows the file at path with all its bytes at once. Returns linked when
@@ -38,12 +42,51 @@ export function createAt(
     throw error
   }
 
-  try {
-    writeFileSync(handle, value)
-    fsyncSync(handle)
+  let identity: string | undefined
 
-    return 'written'
-  } finally {
-    closeSync(handle)
+  try {
+    try {
+      identity = fileIdentity(path)
+      writeFileSync(handle, value)
+      fsyncSync(handle)
+    } finally {
+      closeSync(handle)
+    }
+  } catch (error) {
+    removeUnfinished(path, identity, error)
+
+    throw error
   }
+
+  return 'written'
+}
+
+// Removes the file that createAt reserved and could not finish, so a later
+// run does not take it for a complete one. A file with another identity
+// replaced it after the open and stays. When Atlas cannot show that the file
+// is its own, or cannot remove it, the error names the file.
+function removeUnfinished(
+  path: string,
+  identity: string | undefined,
+  error: unknown,
+): void {
+  let failure: unknown
+
+  try {
+    if (identity !== undefined) {
+      if (fileIdentity(path) === identity) unlinkSync(path)
+
+      return
+    }
+  } catch (cleanup) {
+    failure = cleanup
+  }
+
+  throw new Error(
+    `${errorText(error)} Atlas left an unfinished ${portablePath(path)}. Delete it, then rerun the command.`,
+    {
+      cause:
+        failure === undefined ? error : new AggregateError([error, failure]),
+    },
+  )
 }
