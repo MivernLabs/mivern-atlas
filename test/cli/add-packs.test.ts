@@ -3,6 +3,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -131,6 +132,31 @@ test('named sources follow the single add warning rule in a batch', () => {
   expect(result.stderr).not.toContain('selected from both')
 })
 
+test('warns when a batch selects a generated twin and a direct descriptor', () => {
+  const cwd = fixture()
+  const folder = join(cwd, 'packs', 'custom')
+  const alias = 'local-000000000000'
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'rules.md'), '# Custom rules')
+
+  writeFileSync(
+    join(folder, '1.0.0.json'),
+    JSON.stringify({
+      schema: 1,
+      name: 'custom',
+      version: '1.0.0',
+      resources: [{ kind: 'instructions', path: 'rules.md' }],
+    }),
+  )
+
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', alias, 'packs').code).toBe(0)
+  const result = run(cwd, 'add', `${alias}/custom`, './packs/custom/1.0.0.json')
+  expect(result.code).toBe(0)
+  expect(result.stderr).toContain(`selected from both ${alias} and local-`)
+  expect(result.stderr).toContain(`Run atlas remove ${alias}/custom`)
+})
+
 test('preserves a re-add when local rules already render the edited section', () => {
   const cwd = fixture()
   expect(run(cwd, 'init').code).toBe(0)
@@ -251,6 +277,51 @@ test('checks every request before fetching and writes nothing if a later fetch f
 
   expect(snapshot(cwd)).toEqual(before)
   expect(existsSync(join(cwd, '.atlas', 'cache'))).toBe(false)
+
+  mkdirSync(join(cwd, 'web'))
+  const scopedRules = join(cwd, '.atlas', 'scopes', 'web')
+  mkdirSync(scopedRules, { recursive: true })
+  const scopedRule = join(scopedRules, 'extra.md')
+  writeFileSync(scopedRule, 'Before.\n')
+  expect(run(cwd, 'add', 'react', '--path', 'web').code).toBe(0)
+  const scopedGuidance = join(cwd, 'web', 'AGENTS.md')
+
+  const editedScope = readFileSync(scopedGuidance, 'utf8').replace(
+    'Before.',
+    'After.',
+  )
+
+  writeFileSync(scopedGuidance, editedScope)
+  writeFileSync(scopedRule, 'After.\n')
+
+  // A root add can clear the checksum in an unchanged scope without fetching
+  // any pack to decide whether that scope's body already matches its rules.
+  const repaired = add('team/good@1.0.0')
+  expect(repaired.exitCode).toBe(0)
+  expect(readFileSync(scopedGuidance, 'utf8')).not.toBe(editedScope)
+  expect(readFileSync(scopedGuidance, 'utf8')).toContain('After.')
+  expect(run(cwd, 'remove', 'team/good').code).toBe(0)
+  expect(add('team/good@1.0.0', '--path', 'web').exitCode).toBe(0)
+
+  // A local add can still fetch a pinned scoped pack when its cache is cold.
+  // The preflight must also run before that request.
+  rmSync(join(cwd, '.atlas', 'cache'), { recursive: true })
+  writeFileSync(requests, '')
+  const current = readFileSync(guidance, 'utf8')
+
+  writeFileSync(
+    guidance,
+    current.replace('<!-- atlas:end -->', 'Pending edit.\n<!-- atlas:end -->'),
+  )
+
+  const blockedScope = add('typescript')
+  expect(blockedScope.exitCode).toBe(1)
+
+  expect(blockedScope.stderr.toString()).toContain(
+    'The Atlas section in AGENTS.md was edited.',
+  )
+
+  expect(readFileSync(requests, 'utf8')).toBe('')
 })
 
 function snapshot(directory: string): unknown {

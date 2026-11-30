@@ -40,3 +40,9 @@ test('keeps opening comments with rules when there is no title', () => {
     rules: '<!-- note -->\n\n## Rules',
   })
 })
+
+test('keeps comments separate when the title follows a comment on the same line', () => {
+  expect(packIntroduction('<!-- A --># Pack\n\n<!-- B -->\nIntro').rules).toBe(
+    '<!-- A -->\n<!-- B -->',
+  )
+})

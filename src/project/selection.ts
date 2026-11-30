@@ -27,7 +27,7 @@ export async function selectPinnedPack(
     lock?: Lockfile
     folder?: string
     offline?: boolean
-    beforeRemote?: () => void
+    beforeRemote?: () => Promise<void>
   } = {},
 ): Promise<Selection> {
   const { lock, folder, offline, beforeRemote } = options
@@ -82,7 +82,7 @@ export async function resolvePacks(
     offline?: boolean
     folder?: string
     overrides?: ReadonlyMap<string, Selection>
-    beforeRemote?: () => void
+    beforeRemote?: () => Promise<void>
   },
 ): Promise<Record<string, Selection>> {
   const { folder, overrides } = options
@@ -110,7 +110,7 @@ export async function resolveSelections(
   options: {
     offline?: boolean
     overrides?: ReadonlyMap<string, Selection>
-    beforeRemote?: () => void
+    beforeRemote?: () => Promise<void>
     folder?: string
   } = {},
 ): Promise<PackGroups<Selection>> {
@@ -131,6 +131,7 @@ export async function resolveSelections(
       packs: await resolvePacks(context, manifest, {
         lock,
         offline,
+        beforeRemote,
         folder: path,
         overrides: folder === path ? overrides : undefined,
       }),

@@ -95,7 +95,7 @@ type ResolveOptions = {
   offline?: boolean
   knownPacks?: readonly string[]
   onProgress?: OnProgress | undefined
-  beforeRemote?: (() => void) | undefined
+  beforeRemote?: (() => Promise<void>) | undefined
   checking?: number
 }
 
@@ -267,7 +267,7 @@ export function preparePack(
   if (options.offline) throw new CachedPackMissing(name)
 
   return async () => {
-    options.beforeRemote?.()
+    if (options.beforeRemote) await options.beforeRemote()
 
     const { onProgress, checking } = options
 

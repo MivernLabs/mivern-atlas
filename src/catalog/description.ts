@@ -32,7 +32,7 @@ export function packIntroduction(markdown: string): {
     description: description || null,
     paragraph,
     rules: [
-      (beforeTitle + beforeIntro).trimEnd(),
+      [beforeTitle.trimEnd(), beforeIntro.trimEnd()].filter(Boolean).join('\n'),
       body.slice(paragraph.length).trimStart(),
     ]
       .filter(Boolean)
