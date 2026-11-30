@@ -4,5 +4,10 @@ export {
   staleSectionProblem,
   staleSections,
 } from './stale.ts'
-export { enableCommand, staleSectionFix, staleSectionWarnings } from './fix.ts'
+export {
+  staleSectionFix,
+  toggleWarnings,
+  unsafeRemovalProblem,
+  unsafeRemovals,
+} from './fix.ts'
 export { orderedDisabled } from './order.ts'

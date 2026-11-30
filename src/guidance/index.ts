@@ -18,10 +18,10 @@ export {
   type PackToggles,
   type UnresolvedSection,
   packToggles,
-  quoteHeading,
   selectionToggles,
 } from './pack-toggles.ts'
-export { type RenderedSection, filteredPack } from './filtered-pack.ts'
+export { type RenderedSection, renderedSections } from './filtered-pack.ts'
+export { quoteHeading } from './quote-heading.ts'
 export { codexConfig } from './codex.ts'
 export {
   type PackSection,

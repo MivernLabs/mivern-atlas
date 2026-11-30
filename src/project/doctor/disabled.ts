@@ -4,6 +4,8 @@ import {
   staleSectionProblem,
   staleSections,
   type ToggleGroup,
+  unsafeRemovalProblem,
+  unsafeRemovals,
 } from '../toggles/index.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
 
@@ -20,8 +22,9 @@ export function checkDisabledSections(
 
     const file = group.folder ?? label
     const stale = staleSections(group)
+    const unsafe = unsafeRemovals(group)
 
-    if (stale.length === 0)
+    if (stale.length === 0 && unsafe.length === 0)
       return [
         diagnostic(
           'ok',
@@ -30,13 +33,22 @@ export function checkDisabledSections(
         ),
       ]
 
-    return stale.map((entry) =>
-      diagnostic(
-        'warn',
-        file,
-        staleSectionProblem(entry),
-        staleSectionFix(context, entry),
+    return [
+      ...unsafe.map((name) =>
+        diagnostic(
+          'warn',
+          file,
+          unsafeRemovalProblem(name, group.packs[name]!.pack.version),
+        ),
       ),
-    )
+      ...stale.map((entry) =>
+        diagnostic(
+          'warn',
+          file,
+          staleSectionProblem(entry),
+          staleSectionFix(context, entry),
+        ),
+      ),
+    ]
   })
 }

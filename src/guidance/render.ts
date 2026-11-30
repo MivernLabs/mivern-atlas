@@ -4,7 +4,7 @@ import { type Scope } from '../hosts/index.ts'
 import { rulesLabel, readRules, scopeRules } from './rules.ts'
 import { normalize, section } from './sections.ts'
 import { type PackToggles } from './pack-toggles.ts'
-import { disabledComment, filteredPack } from './filtered-pack.ts'
+import { disabledComment } from './filtered-pack.ts'
 
 function codeSpan(path: string) {
   const longestRun = Math.max(
@@ -99,7 +99,8 @@ export function renderGuidanceContent(
 
 // Disabling filters the rendered text only. The lock still hashes the whole
 // pack, so a toggle leaves the lock and the cache as they are. A pack without
-// disabled sections renders without a section parse.
+// disabled sections renders without a section parse. A pack whose kept text
+// would render differently renders whole, and sync warns.
 function renderPack(
   name: string,
   pack: Selection['pack'],
@@ -108,10 +109,12 @@ function renderPack(
   const marker = `<!-- pack: ${name}@${pack.version} -->`
   const item = { kind: 'pack', name, version: pack.version } as const
 
-  if (toggles === undefined || toggles.disabled.size === 0)
+  const removal = toggles?.removal
+
+  if (!removal?.safe)
     return { ...item, text: `${marker}\n\n${normalize(pack.markdown).trim()}` }
 
-  const { intro, sections } = filteredPack(toggles)
+  const { intro, sections } = removal
 
   const body = [
     intro,

@@ -5,7 +5,7 @@ import { mark } from '../output/index.ts'
 import {
   guidancePlan,
   renderGuidanceContent,
-  filteredPack,
+  renderedSections,
   packToggles,
   type GuidanceTarget,
 } from '../guidance/index.ts'
@@ -162,7 +162,7 @@ export async function listRules(
 
     // A disabled section shows the bytes it would add. Totals and budgets
     // count only rendered bytes.
-    const sections = filteredPack(toggles[item.name]!).sections.map(
+    const sections = renderedSections(toggles[item.name]!).sections.map(
       ({ heading, occurrence, text, enabled }) => ({
         heading,
         ...(occurrence === undefined ? {} : { occurrence }),

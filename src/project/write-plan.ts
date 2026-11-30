@@ -48,7 +48,7 @@ import { publishWrites } from './publish/index.ts'
 import {
   orderedDisabled,
   staleSections,
-  staleSectionWarnings,
+  toggleWarnings,
   toggleGroups,
 } from './toggles/index.ts'
 
@@ -106,8 +106,9 @@ export function writePlan(
 
   const messages = [
     ...unsupported(context, hosts),
-    ...staleSectionWarnings(
+    ...toggleWarnings(
       context,
+      [groups.root, ...groups.scopes.values()],
       [groups.root, ...groups.scopes.values()].flatMap(staleSections),
     ),
   ]

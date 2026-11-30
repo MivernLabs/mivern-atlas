@@ -5,6 +5,7 @@ import {
   sectionKey,
 } from './pack-sections/index.ts'
 import { normalize } from './sections.ts'
+import { type PackRemoval, removeSections } from './filtered-pack.ts'
 
 // A titled pack section with its place among sections of the same heading.
 // The occurrence is set only for a heading that the pack repeats.
@@ -30,6 +31,8 @@ export type PackToggles = {
   // The section each entry turns off, by index, in entry order.
   readonly positions: readonly (number | undefined)[]
   readonly unresolved: readonly UnresolvedSection[]
+  // How Atlas removes the disabled sections, when an entry resolves.
+  readonly removal: PackRemoval | undefined
 }
 
 // A pack's sections as Atlas renders them, with the ones that entries turn
@@ -43,7 +46,14 @@ export function packToggles(
   const intro = parsed[0]?.heading === undefined ? parsed[0]!.text : ''
   const sections = keyedSections(parsed)
 
-  return { text, intro, sections, ...resolveEntries(sections, entries) }
+  const resolved = resolveEntries(sections, entries)
+
+  const removal =
+    resolved.disabled.size === 0
+      ? undefined
+      : removeSections({ text, intro, sections, disabled: resolved.disabled })
+
+  return { text, intro, sections, ...resolved, removal }
 }
 
 // Toggles for the packs that a root, scope or profile disables sections of.
@@ -59,15 +69,6 @@ export function selectionToggles(
         ? []
         : [[name, packToggles(selection.pack.markdown, entries)]]
     }),
-  )
-}
-
-// A heading as a JSON string that shows every control and line separator as
-// an escape, for the comment line and for warnings.
-export function quoteHeading(heading: string): string {
-  return JSON.stringify(heading).replace(
-    /[\u007f-\u009f\u2028\u2029]/g,
-    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
   )
 }
 

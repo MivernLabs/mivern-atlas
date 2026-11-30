@@ -1,16 +1,21 @@
 import { expect, test } from 'bun:test'
 import {
-  filteredPack,
   packToggles,
   quoteHeading,
+  renderedSections,
 } from '../../src/guidance/index.ts'
 import { disabledComment } from '../../src/guidance/filtered-pack.ts'
 
-function filtered(markdown: string, entries: string[]) {
-  const { intro, sections } = filteredPack(packToggles(markdown, entries))
+function removal(markdown: string, entries: string[]) {
+  const toggles = packToggles(markdown, entries)
+  const { intro, sections } = renderedSections(toggles)
   const kept = sections.filter(({ enabled }) => enabled)
 
-  return { body: intro + kept.map(({ text }) => text).join(''), intro, kept }
+  return {
+    safe: toggles.removal?.safe,
+    body: intro + kept.map(({ text }) => text).join(''),
+    parts: [intro, ...kept.map(({ text }) => text)],
+  }
 }
 
 test.each([
@@ -37,30 +42,68 @@ test.each([
 ])(
   'keeps the structure of kept sections around %s',
   (_case, markdown, entries) => {
-    const { body, intro, kept } = filtered(markdown, entries)
+    const { safe, body, parts } = removal(markdown, entries)
+
+    expect(safe).toBe(true)
 
     expect(Bun.markdown.html(body)).toBe(
-      [intro, ...kept.map(({ text }) => text)]
-        .map((text) => Bun.markdown.html(text))
-        .join(''),
+      parts.map((text) => Bun.markdown.html(text)).join(''),
     )
   },
 )
 
-test('disables every section of a pack without an intro', () => {
-  const markdown = '## A\n\nOne.\n\n## B\n\nTwo.\n'
-  const { body, kept } = filtered(markdown, ['A', 'B'])
+test('removes a section when a kept link uses a kept definition', () => {
+  const { safe, body } = removal(
+    '## Keep\n\nSee [ref].\n\n## Skip\n\nGone.\n\n## Defs\n\n[ref]: https://example.com\n',
+    ['Skip'],
+  )
 
-  expect(body).toBe('')
-  expect(kept).toEqual([])
+  expect(safe).toBe(true)
+  expect(Bun.markdown.html(body)).toContain('<a href="https://example.com">')
 })
 
-test('writes headings in the comment as escaped JSON strings', () => {
+test('keeps trailing spaces in a kept code block at the end of the pack', () => {
+  const { safe, body } = removal('## Keep\n\n    code  \n## Skip\nBody\n', [
+    'Skip',
+  ])
+
+  expect(safe).toBe(true)
+  expect(body).toBe('## Keep\n\n    code  ')
+})
+
+test.each([
+  [
+    'a heading that would join a list',
+    '## Keep\n- item\n## Skip\n  ## Later\nBody.\n',
+  ],
+  [
+    'a link definition in a dropped section',
+    '## Keep\n\nSee [ref].\n\n## Skip\n\n[ref]: https://example.com\n',
+  ],
+])(
+  'renders the whole pack when removing would change %s',
+  (_case, markdown) => {
+    const toggles = packToggles(markdown, ['Skip'])
+    const { sections } = renderedSections(toggles)
+
+    expect(toggles.removal?.safe).toBe(false)
+    expect(sections.every(({ enabled }) => enabled)).toBe(true)
+  },
+)
+
+test('disables every section of a pack without an intro', () => {
+  const { safe, body } = removal('## A\n\nOne.\n\n## B\n\nTwo.\n', ['A', 'B'])
+
+  expect(safe).toBe(true)
+  expect(body).toBe('')
+})
+
+test('quotes headings with hidden characters as escapes', () => {
   const heading =
-    'Quote " back\\slash -- end --> \u0085\u2028\u2029\u007f\u001b'
+    'Quote " back\\slash -- end --> \u0085\u2028\u2029\u007f\u200b\u202e\u2066\ufeff'
 
   expect(quoteHeading(heading)).toBe(
-    '"Quote \\" back\\\\slash -- end --> \\u0085\\u2028\\u2029\\u007f\\u001b"',
+    '"Quote \\" back\\\\slash -\\u002d end -\\u002d> \\u0085\\u2028\\u2029\\u007f\\u200b\\u202e\\u2066\\ufeff"',
   )
 
   const comment = disabledComment([
@@ -69,9 +112,12 @@ test('writes headings in the comment as escaped JSON strings', () => {
   ])
 
   expect(comment).toBe(
-    '<!-- disabled: "Quote \\" back\\\\slash -\\u002d end -\\u002d> \\u0085\\u2028\\u2029\\u007f\\u001b", "Examples" (2) -->',
+    `<!-- disabled: ${quoteHeading(heading)}, "Examples" (2) -->`,
   )
 
   expect(comment.slice(4, -3)).not.toContain('--')
-  expect(comment).not.toMatch(/[\u007f-\u009f\u2028\u2029]/)
+
+  expect(comment).not.toMatch(
+    /[\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/,
+  )
 })
