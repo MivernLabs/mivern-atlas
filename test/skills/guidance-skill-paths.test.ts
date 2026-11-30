@@ -644,3 +644,30 @@ test.skipIf(process.platform === 'win32')(
     )
   },
 )
+
+// Windows reads ".." in a link target as text, so a copy link to
+// "..\..\.codex\new\.." leads to ~\.codex even while that folder is missing.
+// The Codex guidance file there would land inside the copy.
+test.skipIf(process.platform !== 'win32')(
+  'a Windows copy link through a missing folder protects the folder it names',
+  () => {
+    const { cwd, home, scope, copy } = profile()
+    addSkill(cwd, scope)
+    const manifest = join(home, '.atlas/atlas.json')
+
+    writeFileSync(
+      manifest,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(manifest, 'utf8')),
+        hosts: ['codex'],
+      }),
+    )
+
+    rmSync(copy, { recursive: true })
+    rmSync(join(home, '.codex'), { recursive: true, force: true })
+    symlinkSync('..\\..\\.codex\\new\\..', copy, 'dir')
+
+    refused(run(cwd, 'add', 'agent-workflow', ...scope))
+    expect(existsSync(join(home, '.codex/AGENTS.md'))).toBe(false)
+  },
+)

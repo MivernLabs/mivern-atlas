@@ -213,6 +213,31 @@ test.each([
   expect(windowsTarget(text)).toBe(target)
 })
 
+// Windows reads ".." in a link target as text, so a ".." after a missing
+// folder or a broken link still names one path there.
+test.skipIf(process.platform !== 'win32')(
+  'a ".." after a missing folder in a Windows target keeps the collapsed path',
+  () => {
+    const root = home()
+    const copy = join(root, 'skills/review-check')
+    symlinkSync('gone\\sub\\..', copy, 'dir')
+
+    expect(pathForms(copy)).toContain(join(root, 'skills/gone'))
+  },
+)
+
+test.skipIf(process.platform !== 'win32')(
+  'a ".." after a broken link in a Windows target follows that link',
+  () => {
+    const root = home()
+    symlinkSync(join(root, 'missing'), join(root, 'skills/b'), 'dir')
+    const copy = join(root, 'skills/review-check')
+    symlinkSync('b\\x\\..\\y', copy, 'dir')
+
+    expect(pathForms(copy)).toContain(join(root, 'missing/y'))
+  },
+)
+
 // Windows reports a junction's target with a \??\ prefix.
 test.skipIf(process.platform !== 'win32')(
   'a junction to a missing folder keeps its target',
@@ -254,11 +279,16 @@ test.each([
     'C:\\Users\\u\\.claude',
   ],
   ['D:\\work\\skills', '\\Users\\u\\.claude', 'D:\\Users\\u\\.claude'],
-  ['D:\\work\\skills', '/Users/u/.claude', 'D:/Users/u/.claude'],
+  ['D:\\work\\skills', '/Users/u/.claude', 'D:\\Users\\u\\.claude'],
   ['\\\\srv\\share\\skills', '\\x', '\\\\srv\\share\\x'],
   ['C:\\a', 'E:\\b', 'E:\\b'],
   ['C:\\a', 'b\\c', 'C:\\a\\b\\c'],
   ['C:\\a', '\\??\\C:\\b', 'C:\\b'],
+  // Windows reads ".." in a target as text, also after a missing folder.
+  ['C:\\a', 'gone\\sub\\..', 'C:\\a\\gone'],
+  ['C:\\u\\.agents\\skills', '..\\..\\.codex\\new\\..', 'C:\\u\\.codex'],
+  ['C:\\a', 'b\\x\\..\\y', 'C:\\a\\b\\y'],
+  ['C:\\a', '\\gone\\..\\x', 'C:\\x'],
 ])('a Windows link in %p to %p names %p', (folder, text, path) => {
   expect(windowsLinkPath(folder, text)).toBe(path)
 })

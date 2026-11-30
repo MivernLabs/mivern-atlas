@@ -180,9 +180,10 @@ function targetParts(folder: string, link: string): string[] | undefined {
 
 // The path a Windows link names, read from the folder that holds it. A target
 // rooted at "\" takes that folder's drive, as Windows reads it, never the
-// drive Atlas runs from. A drive-relative target such as "D:x" depends on
-// the current folder on that drive of each process that opens the link, so
-// it names no single path.
+// drive Atlas runs from. Windows reads ".." in a target as text, so the path
+// collapses it before any folder is looked up. A drive-relative target such
+// as "D:x" depends on the current folder on that drive of each process that
+// opens the link, so it names no single path.
 export function windowsLinkPath(
   folder: string,
   text: string,
@@ -192,9 +193,11 @@ export function windowsLinkPath(
   if (/^[a-z]:(?![\\/])/i.test(target)) return undefined
 
   if (/^[\\/](?![\\/])/.test(target))
-    return win32.parse(folder).root.replace(/[\\/]+$/, '') + target
+    return win32.normalize(win32.parse(folder).root + target.slice(1))
 
-  return win32.isAbsolute(target) ? target : `${folder}\\${target}`
+  if (win32.isAbsolute(target)) return win32.normalize(target)
+
+  return win32.normalize(win32.join(folder, target))
 }
 
 // A junction or a link can report its target with a \??\ or \\?\ prefix.
