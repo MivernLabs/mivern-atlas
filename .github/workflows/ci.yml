@@ -45,8 +45,10 @@ jobs:
           version: 0.13.5
       - run: bun install --frozen-lockfile
       - run: bun run check
-      - run: bun run release:check
+      # Run the tests before the compiled smoke test, so a smoke failure
+      # cannot hide test failures on the same runner.
       - run: bun test
+      - run: bun run release:check
       - run: bun run smoke
       - run: node --test test/release/launcher.node.mjs
       - if: runner.os == 'Linux'
