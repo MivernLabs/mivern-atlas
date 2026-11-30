@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   closeSync,
   ftruncateSync,
   linkSync,
@@ -17,6 +18,9 @@ import { dirname, join } from 'node:path'
 import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import { createAt } from './create-at.ts'
+
+// This file holds one state machine, whose stage, publish, restore and
+// discard steps share their state, so it stays above 300 lines.
 
 // How a staged file reaches its destination. replace renames the new file
 // over whatever is there, create links it to a free path and never replaces
@@ -62,8 +66,9 @@ const linkUnsupported = new Set([
 // a copy of them. Right before the rename, publish also links the original
 // file into the folder, and restore renames it back, so the destination
 // keeps its identity, mode and bytes. The copy serves where the disk cannot
-// link. A crash between the link and the rename leaves the destination with
-// a second link in the temporary folder.
+// link, and a file restored from it gets a new identity. A crash between the
+// link and the rename leaves the destination with a second link in the
+// temporary folder.
 export function stageFile(
   destination: string,
   change: StagedChange,
@@ -107,7 +112,9 @@ export function stageFile(
     }
   } catch (error) {
     try {
-      discard()
+      // Without its identity the folder is still empty, so rmdir is safe.
+      if (temporaryIdentity === undefined) rmdirSync(temporary)
+      else discard()
     } catch {
       // The setup failure explains the stop. A cleanup failure would hide it.
     }
@@ -159,6 +166,24 @@ export function stageFile(
     return identity
   }
 
+  // Removes the second link that keepOriginal made, after a rename that
+  // failed. Windows refuses that while another program holds the file, and
+  // a second link left behind makes later writes refuse the file, so the
+  // error names it.
+  function dropOriginal(error: unknown) {
+    try {
+      unlinkSync(original)
+      originalIdentity = undefined
+    } catch (failure) {
+      state = 'kept'
+
+      throw new Error(
+        `${errorText(error)} Atlas left a second link to ${portablePath(destination)} at ${portablePath(original)}. Delete that file once no program holds ${portablePath(destination)}.`,
+        { cause: new AggregateError([error, failure]) },
+      )
+    }
+  }
+
   function publish(beforePublish?: () => void): boolean {
     if (change === 'remove') {
       beforePublish?.()
@@ -178,7 +203,14 @@ export function stageFile(
     if (change === 'replace') {
       if (previous !== undefined) originalIdentity = keepOriginal()
 
-      renameSync(next, destination)
+      try {
+        renameSync(next, destination)
+      } catch (error) {
+        if (originalIdentity !== undefined) dropOriginal(error)
+
+        throw error
+      }
+
       state = 'published'
       published = nextIdentity
 
@@ -239,6 +271,9 @@ export function stageFile(
 
         if (source === undefined) unlinkSync(destination)
         else renameSync(source, destination)
+
+        // The copy got owner write access so that Windows can delete it.
+        if (source === copy) chmodSync(destination, mode & 0o7777)
       }
     } catch (error) {
       state = 'kept'
