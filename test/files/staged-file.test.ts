@@ -27,6 +27,10 @@ test('restore puts back the replaced file with its identity', () => {
   staged.write('# New\n')
   staged.publish()
 
+  expect(fs.readFileSync(path, 'utf8')).toBe('# New\n')
+
+  if (!windows) expect(fs.statSync(path).mode & 0o777).toBe(0o444)
+
   expect(staged.restore()).toBe(true)
   staged.discard()
 

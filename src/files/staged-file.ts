@@ -1,7 +1,7 @@
 import {
   chmodSync,
   closeSync,
-  ftruncateSync,
+  constants,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -12,7 +12,6 @@ import {
   rmdirSync,
   unlinkSync,
   writeFileSync,
-  writeSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { portablePath } from './paths.ts'
@@ -82,7 +81,6 @@ export function stageFile(
   const copy = join(temporary, 'previous')
   const original = join(temporary, 'original')
   let temporaryIdentity: string | undefined
-  let nextHandle: number | undefined
   let nextIdentity: string | undefined
   let copyIdentity: string | undefined
   let originalIdentity: string | undefined
@@ -94,7 +92,9 @@ export function stageFile(
     temporaryIdentity = fileIdentity(temporary)
 
     if (change !== 'remove') {
-      nextHandle = openSync(next, 'wx', mode)
+      // Owner write access lets each write reopen the file. Publish gives
+      // it the destination's mode.
+      closeSync(openSync(next, 'wx', mode | 0o200))
       nextIdentity = fileIdentity(next)
     }
 
@@ -122,29 +122,22 @@ export function stageFile(
     throw error
   }
 
-  function closeNext() {
-    if (nextHandle === undefined) return
-
-    closeSync(nextHandle)
-    nextHandle = undefined
-  }
-
+  // Each write opens the staged file and closes it again, because Windows
+  // refuses to move a folder that holds an open file.
   function write(bytes: string | Uint8Array) {
-    if (nextHandle === undefined)
+    if (nextIdentity === undefined)
       throw new Error(`No new file is staged for ${portablePath(destination)}.`)
 
-    const buffer = typeof bytes === 'string' ? Buffer.from(bytes) : bytes
-    ftruncateSync(nextHandle, 0)
-    let offset = 0
+    const handle = openSync(
+      next,
+      constants.O_WRONLY | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0),
+    )
 
-    while (offset < buffer.length)
-      offset += writeSync(
-        nextHandle,
-        buffer,
-        offset,
-        buffer.length - offset,
-        offset,
-      )
+    try {
+      writeFileSync(handle, bytes)
+    } finally {
+      closeSync(handle)
+    }
 
     value = bytes
   }
@@ -197,7 +190,8 @@ export function stageFile(
     if (value === undefined)
       throw new Error(`No content is staged for ${portablePath(destination)}.`)
 
-    closeNext()
+    if ((mode & 0o200) === 0) chmodSync(next, mode & 0o7777)
+
     beforePublish?.()
 
     if (change === 'replace') {
@@ -293,8 +287,6 @@ export function stageFile(
   }
 
   function discard() {
-    closeNext()
-
     if (state === 'kept') return
     if (
       temporaryIdentity === undefined ||
