@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { diskCase, folderCase } from '../../src/files/index.ts'
-import { homesSupport } from '../support/index.ts'
+import { homesSupport, withoutAttributes } from '../support/index.ts'
 
 const { test, directory } = homesSupport
 
@@ -197,3 +197,39 @@ test('diskCase ignores a pair of names that do not swap back', () => {
 
   expect(diskCase(folder, process.platform, list)).toBe(diskCase(folder))
 })
+
+// An entry can vanish after the listing, so Atlas reads no identity for it.
+// The listing names such an entry first here, and diskCase must then try
+// the next probe instead of falling back to the unknown rule.
+test('diskCase tries the next probe when it cannot read the first', () => {
+  const folder = directory('atlas-disk-case-')
+  writeFileSync(join(folder, 'atlas.json'), '{}')
+  const list = () => [{ name: 'Vanished', link: false }, ...listing(folder)]
+
+  expect(diskCase(folder, 'win32', list)).toBe(diskCase(folder))
+  expect(diskCase(folder, 'linux', list)).toBe(diskCase(folder))
+})
+
+// Only macOS has ACL entries that deny reading an entry's attributes, and
+// root reads every entry.
+const skipAttributes = process.platform !== 'darwin' || process.getuid?.() === 0
+
+test.skipIf(skipAttributes)(
+  'diskCase tries the next probe when it may not read the first one',
+  () => {
+    const folder = directory('atlas-disk-case-')
+    const hidden = join(folder, 'Notes')
+    mkdirSync(hidden)
+    writeFileSync(join(folder, 'atlas.json'), '{}')
+    const expected = diskCase(folder)
+
+    const list = () => [
+      { name: 'Notes', link: false },
+      { name: 'atlas.json', link: false },
+    ]
+
+    withoutAttributes([hidden], () => {
+      expect(diskCase(folder, 'win32', list)).toBe(expected)
+    })
+  },
+)

@@ -60,10 +60,10 @@ export function leftoverStaging(options: {
   // Journals record physical staging paths. On a disk that ignores case,
   // macOS spells such a path as the disk does and Windows keeps the
   // spelling Atlas gave, and doctor scans the spelling Atlas uses for host
-  // folders. So doctor compares these paths by the case rule of the folder
-  // that holds each one. NTFS and Linux casefold set that rule for each
-  // folder, so doctor reads the rule of each folder that holds such a path,
-  // and only when a journal gives it paths to compare.
+  // folders. So doctor compares each name along these paths by the case
+  // rule of the folder that holds that name. NTFS and Linux casefold set
+  // that rule for each folder, so doctor reads the rule of each folder along
+  // such a path, and only when a journal gives it paths to compare.
   const key =
     journals.size === 0
       ? (path: string) => path

@@ -63,18 +63,26 @@ function probedCase(
   if (swappable.some(({ name }) => names.has(swapCase(name))))
     return 'sensitive'
 
-  // The probe's swapped name is not in the listing, so the lookup reaches
-  // either nothing or the probe itself.
-  const probe = swappable.find(({ link }) => !link)
+  // A probe's swapped name is not in the listing, so the lookup reaches
+  // either nothing or the probe itself. Atlas may not read a probe's
+  // attributes, as under an ACL that denies them, a probe can vanish after
+  // the listing, and the platform may not give an identity. Doctor only
+  // compares paths with the rule, so Atlas tries the next probe, and a
+  // folder without a readable probe leaves the rule unknown.
+  for (const { name, link } of swappable) {
+    if (link) continue
 
-  if (probe === undefined) return undefined
+    const rule = entryCase(join(folder, name), join(folder, swapCase(name)))
 
-  const entry = join(folder, probe.name)
-  const swapped = join(folder, swapCase(probe.name))
+    if (rule !== undefined) return rule
+  }
 
-  // Atlas may not read the probe's attributes, as under an ACL that denies
-  // them, and the platform may not give its identity. Doctor only compares
-  // paths with the rule, so such a probe leaves the rule unknown.
+  return undefined
+}
+
+// The rule that looking entry up as swapped gives, or undefined when Atlas
+// cannot read entry's identity.
+function entryCase(entry: string, swapped: string): DiskCase | undefined {
   try {
     const identity = fileIdentity(entry)
 

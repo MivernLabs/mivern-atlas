@@ -200,3 +200,25 @@ test.skipIf(skipPermissions)(
     }
   },
 )
+
+// A readable file at .cursor/skills holds no skills, so doctor skips it
+// without a warning, as before it named skipped folders. A file has no
+// search permission, which doctor must not report as a folder it cannot
+// search.
+test('doctor skips a file at a host skill folder path without a warning', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'cursor').code,
+  ).toBe(0)
+
+  mkdirSync(join(cwd, '.cursor'), { recursive: true })
+  writeFileSync(join(cwd, '.cursor/skills'), 'Notes.\n', { mode: 0o644 })
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.stderr).toBe('')
+  expect(doctor.stdout).not.toContain('Atlas cannot list or search')
+  expect(doctor.code).toBe(0)
+})

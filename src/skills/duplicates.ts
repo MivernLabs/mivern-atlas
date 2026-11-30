@@ -52,8 +52,10 @@ export function duplicateSkillDiagnostics(options: {
 
   // A host folder that Atlas cannot resolve, list or search, such as a link
   // to a folder it may not search, holds no skills doctor can compare.
-  // Doctor names a folder that it may not list or search. A file inside a
-  // folder it can search still reports its own error.
+  // Doctor names a folder that it may not list or search. A path that leads
+  // to something other than a folder holds no skills either, and doctor
+  // skips it without a warning. A file inside a folder it can search still
+  // reports its own error.
   function names(path: string): { name: string; file: string }[] {
     let physical
     let entries
@@ -65,10 +67,9 @@ export function duplicateSkillDiagnostics(options: {
       const cached = scanned.get(physical)
 
       if (cached) return cached
+      if (!stat(physical)?.isDirectory()) return []
 
-      entries = stat(physical)?.isDirectory()
-        ? readdirSync(path, { withFileTypes: true })
-        : []
+      entries = readdirSync(path, { withFileTypes: true })
 
       // Looking up an entry needs search access to the folder. Atlas asks
       // the folder itself, because an entry's own permissions can deny
