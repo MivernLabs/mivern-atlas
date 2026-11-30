@@ -230,20 +230,17 @@ test.skipIf(!ignoresCase)(
       },
     })
 
+    // On Windows, Atlas can spell the command in the record's letter case,
+    // not the disk's, and Windows reads either spelling as the same folder.
+    const spelled = (text: string) =>
+      process.platform === 'win32' ? text.toLowerCase() : text
+
     const command = folderDeleteCommand(renamed)
     const doctor = run(cwd, 'doctor', ...scope).stdout
-    expect(doctor).toContain(command)
+    expect(spelled(doctor)).toContain(spelled(command))
     expect(doctor).not.toContain("A record's staging path links to")
 
-    // Sync on Windows spells the command in the record's letter case, not
-    // the disk's, and Windows reads either spelling as the same folder.
     const sync = run(cwd, 'sync', ...scope)
-    const output = sync.stdout + sync.stderr
-
-    if (process.platform === 'win32') {
-      expect(output.toLowerCase()).toContain(command.toLowerCase())
-    } else {
-      expect(output).toContain(command)
-    }
+    expect(spelled(sync.stdout + sync.stderr)).toContain(spelled(command))
   },
 )
