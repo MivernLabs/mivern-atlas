@@ -7,7 +7,7 @@ import {
 } from '../skills/index.ts'
 import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
 import { type LockedPack } from '../lock/index.ts'
-import { type ProjectContext, scopeFlags } from './context.ts'
+import { type ProjectContext, scopeFlags, scopedStep } from './context.ts'
 import {
   validateState,
   hasDirectory,
@@ -64,7 +64,7 @@ export async function reconcileProject(
       lines: [
         toned('info', [
           'No personal guidance profile. Run ',
-          mark('command', 'atlas init --scope user'),
+          ...scopedStep(context, 'atlas init'),
           '.',
         ]),
         ...unsupported(context, hosts),

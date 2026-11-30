@@ -56,6 +56,27 @@ test('doctor repeats the home in the steps that rerun a personal command', () =>
   )
 })
 
+// A home without a profile gets the step that creates it there, and the
+// pasted step creates the profile in that home, not in the default one.
+test('doctor and sync repeat the home in the step that creates a personal profile', () => {
+  const cwd = fixture()
+  const home = join(homeFixture(), 'new home')
+  mkdirSync(home)
+  const scope = ['--scope', 'user', '--home', home]
+  const step = `Run atlas init --scope user --home ${shellArgument(home)}.`
+
+  expect(run(cwd, 'doctor', ...scope).stdout).toContain(step)
+
+  const sync = run(cwd, 'sync', ...scope)
+  expect(sync.stdout + sync.stderr).toContain(step)
+
+  expect(run(cwd, 'init', '--scope', 'user', `--home=${home}`).code).toBe(0)
+
+  expect(readFileSync(join(home, '.atlas/atlas.json'), 'utf8')).toContain(
+    'schema',
+  )
+})
+
 // No word on one line names a home that ends with a line break, so the step
 // names the options in words.
 test.skipIf(process.platform === 'win32')(

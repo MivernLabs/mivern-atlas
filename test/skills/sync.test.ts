@@ -9,7 +9,7 @@ import {
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { prepareSkillSync } from '../../src/skills/index.ts'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, shellArgument, skillsSupport } from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 const { fixture, run, homeFixture, localSkill, instructions } = skillsSupport
@@ -93,7 +93,7 @@ homeTest(
     expect(result.code).toBe(0)
 
     expect(result.stdout).toContain(
-      'No personal guidance profile. Run atlas init --scope user.',
+      `No personal guidance profile. Run atlas init --scope user --home ${shellArgument(home)}.`,
     )
 
     expect(existsSync(join(home, '.atlas/atlas.json'))).toBe(false)

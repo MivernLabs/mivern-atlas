@@ -92,7 +92,7 @@ export async function doctorProject(
           'warn',
           label(context, context.manifest),
           'No personal guidance profile.',
-          ['Run ', mark('command', 'atlas init --scope user'), '.'],
+          ['Run ', ...scopedStep(context, 'atlas init'), '.'],
         ),
       )
 

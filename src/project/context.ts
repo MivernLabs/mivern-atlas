@@ -53,10 +53,15 @@ export function label(context: ProjectContext, path: string): string {
   return portablePath(outside ? path : `~/${route}`)
 }
 
+// The step that creates this scope's profile or project, in plain text.
 export function initCommand(context: ProjectContext): string {
-  return context.scope === 'user'
-    ? 'atlas init --scope user'
-    : 'atlas init in the project root'
+  if (context.scope === 'project') return 'atlas init in the project root'
+
+  const flags = scopeFlags(context)
+
+  return flags === undefined
+    ? 'atlas init with the same scope and home options'
+    : `atlas init${flags}`
 }
 
 // The flags that name this scope in a command Atlas prints, quoted for the

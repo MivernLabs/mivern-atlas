@@ -72,10 +72,13 @@ test.skipIf(shell === null).each(readable.map((value) => [value]))(
 )
 
 // PowerShell builds a native program's command line itself, so a word can
-// reach a program differently than it reaches a cmdlet. The running Bun
-// binary runs a script that prints the arguments it receives. Bun passes
-// every argument after a script path to the script, while after -e it reads
-// a word such as -profile as its own option.
+// reach a program differently than it reaches a cmdlet. Windows PowerShell
+// 5.1 drops literal double quotes from such a command line, so these checks
+// run only under PowerShell 7 (pwsh). The running Bun binary runs a script
+// that prints the arguments it receives. Bun passes every argument after a
+// script path to the script, while after -e it reads a word such as -profile
+// as its own option.
+const pwsh = Bun.which('pwsh')
 const scripts = mkdtempSync(join(tmpdir(), 'native-arguments-'))
 const script = join(scripts, 'arguments.js')
 writeFileSync(script, 'console.log(JSON.stringify(process.argv.slice(2)))\n')
@@ -85,7 +88,7 @@ function nativeArguments(words: string): string[] {
   const program = `${powerShellString(process.execPath)} ${powerShellString(script)}`
 
   const result = Bun.spawnSync([
-    shell!,
+    pwsh!,
     '-NoProfile',
     '-Command',
     `& ${program} ${words}`,
@@ -94,9 +97,7 @@ function nativeArguments(words: string): string[] {
   return JSON.parse(result.stdout.toString()) as string[]
 }
 
-test
-  .skipIf(shell === null)
-  .each([...special, ...plain].map((value) => [value]))(
+test.skipIf(pwsh === null).each([...special, ...plain].map((value) => [value]))(
   'a native program reads powerShellWord(%p) back as the value',
   (value) => {
     expect(nativeArguments(powerShellWord(value))).toEqual([value])
@@ -105,7 +106,7 @@ test
 
 // A home that starts with - follows --home= in the same word, and a space
 // makes PowerShell quote the value inside that word.
-test.skipIf(shell === null)(
+test.skipIf(pwsh === null)(
   'a native program reads a --home= step back as its options',
   () => {
     const home = '-my profile'
@@ -122,6 +123,16 @@ test.skipIf(shell === null)(
       '--scope',
       'user',
       `--home=${home}`,
+    ])
+
+    // An empty home is the bare word --home=, which no PowerShell mode drops.
+    const empty = scopeFlags(createProject(process.cwd(), 'user', ''), 'win32')
+
+    expect(nativeArguments(`sync${empty}`)).toEqual([
+      'sync',
+      '--scope',
+      'user',
+      '--home=',
     ])
   },
 )
