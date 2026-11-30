@@ -12,7 +12,8 @@ import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 
-const { fixture, localSkill, run, interrupt, instructions } = skillsSupport
+const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
+  skillsSupport
 
 const prefix = '.atlas-staging-'
 
@@ -165,10 +166,57 @@ test.skipIf(!ignoresCase)(
     renameSync(join(base, stage!), moved)
     symlinkSync(moved, join(base, stage!), 'dir')
 
+    // .claude/Skills is no link, so doctor names the record's link to the
+    // folder.
     const doctor = run(cwd, 'doctor')
     expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
+
+    expect(doctor.stdout).toContain(
+      "A record's staging path links to this folder.",
+    )
+
+    expect(doctor.stdout).not.toContain('Its path leads through a link')
     expect(doctor.stdout).not.toContain('rm -r')
     expect(doctor.stdout).not.toContain('Remove-Item')
     expect(doctor.code).toBe(1)
+  },
+)
+
+// The disk spells the personal Claude folder ~/.Claude/Skills, and a first
+// install stopped before it recorded its staging folder's identity. The
+// journal records the disk's spelling, and doctor scans ~/.claude/skills.
+// Neither path leads through a link, so sync removes the empty folder, and
+// doctor says so.
+test.skipIf(!ignoresCase)(
+  'doctor says sync removes an empty staging folder in a personal host folder spelled in another case',
+  () => {
+    const cwd = fixture()
+    const home = homeFixture()
+    const scope = ['--scope', 'user', '--home', home]
+    localSkill(cwd)
+    expect(run(cwd, 'init', ...scope).code).toBe(0)
+    mkdirSync(join(home, '.Claude/Skills'), { recursive: true })
+
+    interrupt(
+      cwd,
+      `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["claude"] }, undefined, { afterStaging: () => process.exit(75) })`,
+      home,
+    )
+
+    const base = join(home, '.Claude/Skills')
+    const [stage] = readdirSync(base).filter((name) => name.startsWith(prefix))
+    expect(stage).toBeDefined()
+
+    const doctor = run(cwd, 'doctor', ...scope).stdout
+
+    expect(doctor).toContain(
+      "belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops the record and removes this empty folder.",
+    )
+
+    expect(doctor).not.toContain('Its path leads through a link')
+
+    const sync = run(cwd, 'sync', ...scope)
+    expect(sync.code).toBe(0)
+    expect(existsSync(join(base, stage!))).toBe(false)
   },
 )

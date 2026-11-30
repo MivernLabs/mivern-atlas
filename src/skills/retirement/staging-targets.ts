@@ -42,8 +42,9 @@ export function linkTargets(
 
 // Whether an entry at path, or a folder above it below scope, is a link,
 // read without following a link. Journals record physical paths, so a link
-// there came later.
-function linkAlong(scope: string, path: string): boolean {
+// there came later. The disk looks each entry up by its own case rule, so a
+// folder spelled in another case than the disk counts as no link.
+export function linkAlong(scope: string, path: string): boolean {
   for (let entry = path; entry !== scope; entry = dirname(entry)) {
     if (stat(entry)?.isSymbolicLink()) return true
     if (dirname(entry) === entry) return false

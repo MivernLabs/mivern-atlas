@@ -1,18 +1,20 @@
-import { join, dirname, relative } from 'node:path'
-import { mark } from '../../output/index.ts'
+import { join, dirname, relative, basename } from 'node:path'
+import { type OutputPart, mark } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
 import {
   type PathValue,
   type DiskCase,
-  leadsThroughLink,
   tryPhysicalPath,
   stat,
   diskCase,
   casePathKey,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
-import { stagingPrefix, legacyStagingPrefix } from '../transactions.ts'
-import { type JournalStaging } from '../journal-diagnostics.ts'
+import {
+  type JournalStaging,
+  type UnreadableRecord,
+  decidingJournal,
+} from '../journal-diagnostics.ts'
 import { deleteAdvice } from '../kept-copy.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import {
@@ -27,122 +29,95 @@ import {
   targetAdvice,
   targetDeletion,
 } from './staging-targets.ts'
+import {
+  type StagingFolder,
+  stagingFolders,
+  throughLink,
+} from './staging-views.ts'
 
 // Staging folders in the host skill folders and the folders above them. A
 // staging folder that a journal names gets the advice of what sync does
-// with that journal: it recovers it, stops on it, or drops it. pathCase is
-// how the scope's disk treats letter case. Tests pass it.
+// with that journal: it recovers it, stops on it, or drops it. unreadable
+// holds the records that Atlas cannot read, by id. pathCase is how the
+// scope's disk treats letter case. Tests pass it.
 export function leftoverStaging(options: {
   root: PathValue
   scope: SkillScope
   bases: string[]
   folders: HostFolders
   journals: ReadonlyMap<string, JournalStaging>
+  unreadable: ReadonlyMap<string, UnreadableRecord>
   label: (file: string) => string
   pathCase?: DiskCase
 }): Diagnostic[] {
-  const { root, scope, bases, folders, journals, label } = options
+  const { root, scope, bases, folders, journals, unreadable, label } = options
   const diagnostics: Diagnostic[] = []
 
   // Journals record physical staging paths. On a disk that ignores case,
   // macOS spells such a path as the disk does and Windows keeps the
   // spelling Atlas gave, and doctor scans the spelling Atlas uses for host
-  // folders. So doctor compares every path here by the disk's case rule.
-  const key = casePathKey(options.pathCase ?? diskCase(root.resolved))
+  // folders. So doctor compares these paths by the disk's case rule. It
+  // reads that rule only when a journal gives it paths to compare.
+  const key =
+    journals.size === 0
+      ? (path: string) => path
+      : casePathKey(options.pathCase ?? diskCase(root.resolved))
 
-  // Each journal by the key of the staging path it recorded.
-  const recordedJournals = new Map(
-    [...journals].map(([recorded, journal]) => [
-      key(recorded),
-      { recorded, journal },
-    ]),
-  )
-
-  const locations = [
-    ...bases.map((base) => ({ base, prefix: stagingPrefix })),
-    ...[...new Set(bases.map(dirname))].flatMap((base) => [
-      { base, prefix: legacyStagingPrefix },
-      { base, prefix: stagingPrefix },
-    ]),
-  ]
-
-  // Each staging-named folder, keyed by the case key of its physical path,
-  // with that path and every host folder spelling that reaches it. Journals name staging folders by the
-  // path they recorded, under the resolved root, and a linked host folder
-  // can reach the same folder as another host folder. So doctor checks every
-  // spelling before it calls a folder unrecorded.
-  const views = new Map<
+  // The journal that decides the advice for each staging path, by its key.
+  // Two journals can name one staging folder, in one spelling or two.
+  const recordedJournals = new Map<
     string,
-    {
-      folder: string
-      found: { requested: string; recorded: string; linked: boolean }[]
-    }
+    { recorded: string; journal: JournalStaging }
   >()
 
-  const scanned = new Set<string>()
+  for (const [recorded, journal] of journals) {
+    const known = recordedJournals.get(key(recorded))
 
-  for (const { base: requested, prefix } of locations) {
-    const location = JSON.stringify([requested, prefix])
+    if (known && decidingJournal(known.journal, journal) === known.journal)
+      continue
 
-    if (scanned.has(location)) continue
+    recordedJournals.set(key(recorded), { recorded, journal })
+  }
 
-    scanned.add(location)
-    const read = folders.read(requested)
+  const views = stagingFolders({ root, bases, folders, key })
+  const viewed = new Set<string>()
+  const viewedKeys = new Map<string, StagingFolder>()
 
-    if (read === undefined) continue
-
-    const recordedBase = join(root.resolved, relative(root.written, requested))
-    const linked = leadsThroughLink(recordedBase)
-
-    for (const entry of read.entries) {
-      if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue
-
-      const folder = join(read.base, entry.name)
-
-      const view = {
-        requested: join(requested, entry.name),
-        recorded: join(recordedBase, entry.name),
-        linked,
-      }
-
-      const known = views.get(key(folder))
-
-      if (!known) views.set(key(folder), { folder, found: [view] })
-      else if (
-        !known.found.some(({ requested }) => requested === view.requested)
-      )
-        known.found.push(view)
+  for (const each of views.values()) {
+    for (const { recorded } of each.found) {
+      viewed.add(recorded)
+      viewedKeys.set(key(recorded), each)
     }
   }
 
-  const viewed = new Set(
-    [...views.values()].flatMap(({ found }) =>
-      found.map((view) => key(view.recorded)),
-    ),
-  )
-
   // A journal can name a staging folder under a host folder that doctor
   // does not scan, such as the folder of a deselected host, which a link
-  // leads to a scanned folder. Doctor resolves the folders above that path,
-  // so the spelling the journal recorded decides, as in sync. It never
+  // leads to a scanned folder, or in a spelling that differs from the
+  // scanned one only in letter case. Doctor resolves the folders above that
+  // path, so the spelling the journal recorded decides, as in sync. It never
   // resolves a link at the staging path itself, which may lead to a folder
   // of the user's.
   const unviewed: [string, JournalStaging][] = []
 
-  for (const [recorded, journal] of journals) {
-    if (viewed.has(key(recorded))) continue
+  for (const { recorded, journal } of recordedJournals.values()) {
+    if (viewed.has(recorded)) continue
 
-    const found = realFolder(recorded)
-      ? views.get(key(tryPhysicalPath(recorded) ?? recorded))?.found
+    // A scanned spelling with the same key already names this journal's
+    // folder, so the journal gets no line of its own.
+    const known = viewedKeys.get(key(recorded))
+
+    const reached = realFolder(recorded)
+      ? (views.get(key(tryPhysicalPath(recorded) ?? recorded)) ?? known)
       : undefined
 
-    if (found) {
-      found.push({
+    if (reached) {
+      reached.found.push({
         requested: join(root.written, relative(root.resolved, recorded)),
         recorded,
-        linked: leadsThroughLink(dirname(recorded)),
+        linked: throughLink(root, dirname(recorded)),
       })
-    } else if (journal.action !== 'recover') unviewed.push([recorded, journal])
+    } else if (known === undefined && journal.action !== 'recover')
+      unviewed.push([recorded, journal])
   }
 
   const targets = new Set(
@@ -192,6 +167,10 @@ export function leftoverStaging(options: {
     // may lead to a folder of the user's, so it gets no delete command, as
     // in sync.
     const view =
+      found.find(
+        ({ recorded }) =>
+          recordedJournals.get(key(recorded))?.recorded === recorded,
+      ) ??
       found.find(({ recorded }) => recordedJournals.has(key(recorded))) ??
       found.find(({ linked }) => !linked) ??
       found[0]!
@@ -229,37 +208,51 @@ export function leftoverStaging(options: {
         unprovenStagingAdvice(folder) ??
         deleteAdvice(root, scope, folder))
 
-    const dropped = [
-      mark('command', 'atlas sync'),
-      ' drops the record and ',
-      ...(unproven === 'empty'
-        ? ['removes this empty folder.']
-        : ['leaves this folder.', ...advice]),
-    ]
+    // Staging folder names end in the id of their record, which names the
+    // record file. Atlas cannot read the record, so the folder may hold the
+    // copy that the record moved into it.
+    const unread =
+      journal === undefined ? unreadable.get(recordId(folder)) : undefined
+
+    let message: OutputPart[]
+
+    if (unread !== undefined) {
+      message = [
+        `This staging folder belongs to skill ${unread.kind} record ${label(unread.record)}. Atlas cannot read that record. The folder may hold the skill copy. Atlas prints no command to delete the folder.`,
+      ]
+    } else if (journal === undefined) {
+      message = [
+        'Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.',
+        ...advice,
+      ]
+    } else if (journal.action !== 'recover') {
+      message = [
+        droppedReason(journal),
+        mark('command', 'atlas sync'),
+        ' drops the record and ',
+        ...(unproven === 'empty'
+          ? ['removes this empty folder.']
+          : ['leaves this folder.', ...advice]),
+      ]
+    } else if (journal.stopped !== undefined) {
+      message = [
+        `Skill staging directory belongs to a recorded ${journal.kind} that `,
+        mark('command', 'atlas sync'),
+        ` cannot recover yet. ${journal.stopped.message}`,
+      ]
+    } else {
+      message = [
+        'Skill staging directory belongs to a recorded transaction. Run ',
+        mark('command', 'atlas sync'),
+        ' to recover it.',
+      ]
+    }
 
     diagnostics.push({
       ok: true,
       level: 'warn',
       file: label(requested),
-      message:
-        journal === undefined
-          ? [
-              'Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.',
-              ...advice,
-            ]
-          : journal.action !== 'recover'
-            ? [droppedReason(journal), ...dropped]
-            : journal.stopped !== undefined
-              ? [
-                  `Skill staging directory belongs to a recorded ${journal.kind} that `,
-                  mark('command', 'atlas sync'),
-                  ` cannot recover yet. ${journal.stopped.message}`,
-                ]
-              : [
-                  'Skill staging directory belongs to a recorded transaction. Run ',
-                  mark('command', 'atlas sync'),
-                  ' to recover it.',
-                ],
+      message,
     })
   }
 
@@ -271,6 +264,13 @@ function droppedReason({ kind, action }: JournalStaging): string {
   return action === 'copied'
     ? `Skill staging directory belongs to a recorded ${kind} that this machine did not start, as in a copied project or profile. `
     : `Skill staging directory belongs to a recorded ${kind} that stopped before it recorded this folder's identity. `
+}
+
+// The record id that a staging folder's name ends in.
+function recordId(folder: string): string {
+  const name = basename(folder)
+
+  return name.slice(name.lastIndexOf('.') + 1)
 }
 
 // Whether path is a folder and not a link, read without following a link.

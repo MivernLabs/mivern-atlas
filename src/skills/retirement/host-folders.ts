@@ -1,5 +1,4 @@
-import { join } from 'node:path'
-import { type Dirent, readdirSync } from 'node:fs'
+import { type Dirent, accessSync, constants, readdirSync } from 'node:fs'
 import { type Diagnostic } from '../../project/index.ts'
 import {
   type PathValue,
@@ -40,8 +39,9 @@ export function hostFolders(root: PathValue, scope: SkillScope): HostFolders {
       const entries = readdirSync(base, { withFileTypes: true })
 
       // Listing a folder needs read access, and looking up an entry needs
-      // search access, so one entry shows whether Atlas may search it.
-      if (entries[0] !== undefined) stat(join(base, entries[0].name))
+      // search access. Atlas asks the folder itself, because an entry's own
+      // permissions can deny reading its attributes.
+      accessSync(base, constants.X_OK)
 
       return { base, entries }
     } catch (error) {
@@ -74,7 +74,8 @@ export function hostFolders(root: PathValue, scope: SkillScope): HostFolders {
 }
 
 // The folder Atlas would write for a host skill folder, or undefined when it
-// is missing or unsafe to read.
+// is missing or unsafe to read. Throws the access error for a folder that
+// Atlas may not resolve.
 function hostFolder(
   root: PathValue,
   scope: SkillScope,
@@ -85,6 +86,11 @@ function hostFolder(
 
     return stat(base)?.isDirectory() ? base : undefined
   } catch (error) {
+    // A personal host folder that Atlas may not resolve because it lacks
+    // access counts as one it cannot read, so doctor names it.
+    if (error instanceof UnsafeDestination && isAccessDenied(error.cause))
+      throw error.cause
+
     if (
       error instanceof UnsafeDestination ||
       (error as NodeJS.ErrnoException).code === 'ENOTDIR'

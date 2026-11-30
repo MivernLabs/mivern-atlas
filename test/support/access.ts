@@ -1,4 +1,5 @@
 import { chmodSync, statSync } from 'node:fs'
+import { userInfo } from 'node:os'
 
 // The error Bun reports for a denied read. Windows maps ERROR_ACCESS_DENIED to EPERM.
 export const deniedError =
@@ -74,6 +75,37 @@ function icacls(...args: string[]) {
   if (result.exitCode !== 0) {
     throw new Error(
       `icacls ${args.join(' ')} exited with ${result.exitCode}: ${result.stdout.toString()}${result.stderr.toString()}`,
+    )
+  }
+}
+
+// Runs `body` while a macOS ACL entry denies the current user reading the
+// attributes of each path, then removes every ACL entry of those paths.
+// lstat of such a path fails with EACCES, while its folder stays listable
+// and searchable. chmod -a cannot read the entry it would remove, so the
+// helper clears the whole ACL, and each path must start without one.
+export function withoutAttributes<T>(paths: string[], body: () => T): T {
+  const entry = `user:${userInfo().username} deny readattr`
+  const denied: string[] = []
+
+  try {
+    for (const path of paths) {
+      chmod('+a', entry, path)
+      denied.push(path)
+    }
+
+    return body()
+  } finally {
+    for (const path of denied) chmod('-N', path)
+  }
+}
+
+function chmod(...args: string[]) {
+  const result = Bun.spawnSync(['chmod', ...args])
+
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `chmod ${args.join(' ')} exited with ${result.exitCode}: ${result.stderr.toString()}`,
     )
   }
 }

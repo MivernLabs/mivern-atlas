@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
@@ -53,7 +54,7 @@ function linkedProfile() {
   mkdirSync(join(home, '.agents'), { recursive: true })
   symlinkSync(held, join(home, '.agents/skills'), 'dir')
 
-  return { cwd, scope, held }
+  return { cwd, home, scope, held }
 }
 
 test.skipIf(skipPermissions)(
@@ -75,12 +76,19 @@ test.skipIf(skipPermissions)(
   () => {
     const { cwd, scope, held } = linkedProfile()
 
-    withoutAccess(held, () => {
-      const doctor = run(cwd, 'doctor', ...scope)
-      expect(doctor.stderr).toBe('')
-      expect(doctor.stdout).not.toContain(deniedError.code)
-      expect(doctor.stdout).toContain('atlas.json')
-    })
+    withoutAccess(held, () => expectSkipped(run(cwd, 'doctor', ...scope)))
+  },
+)
+
+test.skipIf(skipPermissions)(
+  'doctor skips a plain personal host folder it may not list',
+  () => {
+    const { cwd, home, scope } = linkedProfile()
+    const skills = join(home, '.agents/skills')
+    unlinkSync(skills)
+    mkdirSync(skills)
+
+    withoutAccess(skills, () => expectSkipped(run(cwd, 'doctor', ...scope)))
   },
 )
 

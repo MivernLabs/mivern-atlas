@@ -1,5 +1,11 @@
 import { join } from 'node:path'
-import { lstatSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { expect } from 'bun:test'
 import { diskCase, folderCase } from '../../src/files/index.ts'
 import { homesSupport } from '../support/index.ts'
@@ -80,3 +86,22 @@ function lstatFolds(folder: string) {
     lstatSync(join(folder, 'dANGLING'), { throwIfNoEntry: false }) !== undefined
   )
 }
+// Root reads every folder, and Windows ignores mode bits.
+const skipPermissions = process.getuid?.() === 0 || process.platform === 'win32'
+
+// Atlas may list a folder with mode 0444 but may not read its entries'
+// attributes, so the probe tells nothing about the disk.
+test.skipIf(skipPermissions)(
+  'diskCase leaves the rule unknown when it may not read the probe',
+  () => {
+    const folder = directory('atlas-disk-case-')
+    writeFileSync(join(folder, 'atlas.json'), '{}')
+    chmodSync(folder, 0o444)
+
+    try {
+      expect(diskCase(folder)).toBe('sensitive')
+    } finally {
+      chmodSync(folder, 0o755)
+    }
+  },
+)

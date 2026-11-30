@@ -8,6 +8,7 @@ import { type SkillRoute, decodeRoute, checkSkillRoute } from './routes.ts'
 import {
   type JournalKind,
   type SkillTransaction,
+  transactionId,
   transactionRecords,
   readTransaction,
   transactionPaths,
@@ -42,6 +43,26 @@ export type JournalStaging = {
 // already reports that failure.
 export type JournalStop = { message: string; route?: SkillRoute }
 
+// A journal record that Atlas cannot read, which stops sync.
+export type UnreadableRecord = { record: string; kind: JournalKind }
+
+// Which of two journals that name one staging folder decides its advice. A
+// journal that stops sync keeps the folder, and one that sync recovers
+// needs it, so each wins over one that sync drops, whose advice can delete
+// the folder. The earlier journal wins a tie.
+export function decidingJournal(
+  earlier: JournalStaging,
+  later: JournalStaging,
+): JournalStaging {
+  return weight(later) < weight(earlier) ? later : earlier
+}
+
+function weight(journal: JournalStaging): number {
+  if (journal.action !== 'recover') return 2
+
+  return journal.stopped === undefined ? 1 : 0
+}
+
 // A journal record with what its checks found. found is undefined for a
 // record that Atlas cannot read, and unreadable then holds sync's message.
 type Scanned = {
@@ -71,6 +92,8 @@ export function scanSkillJournals(options: {
   // Each staging folder a journal names, by the path it recorded, and for a
   // journal whose checks stop sync, also by the path Atlas derives for it.
   journals: Map<string, JournalStaging>
+  // The records that Atlas cannot read, by the id in their file names.
+  unreadable: Map<string, UnreadableRecord>
   // Copies whose local journals defer marker inspection.
   pending: Set<string>
   // The routes whose failed check stops sync on a journal. The journal's
@@ -96,10 +119,11 @@ export function scanSkillJournals(options: {
 
     let recovery: Recovery
 
+    // Sync stops on a journal whose inspection fails, with its message.
     try {
       recovery = journalRecovery(root, scope, opened, { readers, loading })
-    } catch {
-      // The journal's line says that it may need manual review.
+    } catch (error) {
+      found.stopped = { message: errorMessage(error) }
       continue
     }
 
@@ -112,26 +136,37 @@ export function scanSkillJournals(options: {
   }
 
   const journals = new Map<string, JournalStaging>()
+  const unreadable = new Map<string, UnreadableRecord>()
   const pending = new Set<string>()
   const stoppedRoutes: SkillRoute[] = []
   const stoppedCopies = new Set<string>()
 
+  const name = (staging: string, journal: JournalStaging) => {
+    const known = journals.get(staging)
+
+    journals.set(staging, known ? decidingJournal(known, journal) : journal)
+  }
+
   for (const each of scanned) {
     const { record, kind, found } = each
+    const id = basename(record, '.json')
 
-    if (found === undefined) continue
+    if (found === undefined) {
+      if (transactionId.test(id)) unreadable.set(id, { record, kind })
 
-    journals.set(join(root.resolved, found.transaction.staging), found)
+      continue
+    }
+
+    name(join(root.resolved, found.transaction.staging), found)
 
     // A journal whose staging field no longer names the folder Atlas
     // derives for it stops sync, which leaves that folder in place.
     const derived =
       stopOf(each) === undefined
         ? undefined
-        : derivedStaging(record, kind, found.transaction)
+        : derivedStaging(id, kind, found.transaction)
 
-    if (derived !== undefined && !journals.has(derived))
-      journals.set(derived, found)
+    if (derived !== undefined) name(derived, found)
 
     if (found.action !== 'copied') pending.add(found.destination)
 
@@ -163,7 +198,14 @@ export function scanSkillJournals(options: {
     }
   })
 
-  return { journals, pending, stoppedRoutes, stoppedCopies, diagnostics }
+  return {
+    journals,
+    unreadable,
+    pending,
+    stoppedRoutes,
+    stoppedCopies,
+    diagnostics,
+  }
 
   function scan(entry: { record: string; kind: JournalKind }): Scanned {
     const { record, kind } = entry
@@ -240,10 +282,10 @@ export function scanSkillJournals(options: {
     }
   }
 
-  // The staging path Atlas derives for a journal from its name and route,
-  // or undefined when Atlas cannot derive it.
+  // The staging path Atlas derives for a journal from its record id and
+  // route, or undefined when Atlas cannot derive it.
   function derivedStaging(
-    record: string,
+    id: string,
     kind: JournalKind,
     transaction: SkillTransaction,
   ): string | undefined {
@@ -254,8 +296,6 @@ export function scanSkillJournals(options: {
         transaction.name,
         transaction.route,
       )
-
-      const id = basename(record, '.json')
 
       return transactionPaths(root, scope, route, id, kind).staging
     } catch {

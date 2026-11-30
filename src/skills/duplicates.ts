@@ -1,4 +1,10 @@
-import { realpathSync, readdirSync, readFileSync } from 'node:fs'
+import {
+  accessSync,
+  constants,
+  realpathSync,
+  readdirSync,
+  readFileSync,
+} from 'node:fs'
 import { join, dirname } from 'node:path'
 import {
   type PathValue,
@@ -57,8 +63,10 @@ export function duplicateSkillDiagnostics(
         ? readdirSync(path, { withFileTypes: true })
         : []
 
-      // Looking up an entry needs search access to the folder.
-      if (entries[0] !== undefined) stat(join(path, entries[0].name))
+      // Looking up an entry needs search access to the folder. Atlas asks
+      // the folder itself, because an entry's own permissions can deny
+      // reading its attributes.
+      accessSync(physical, constants.X_OK)
     } catch (error) {
       if (isUnresolvable(error)) return []
 

@@ -7,12 +7,23 @@ import {
   leftoverStaging,
 } from '../../src/skills/retirement/index.ts'
 import { type JournalStaging } from '../../src/skills/journal-diagnostics.ts'
+import { type Diagnostic } from '../../src/project/index.ts'
 import { homesSupport } from '../support/index.ts'
 
 const { test, directory } = homesSupport
 
 const id = '0a1b2c3d-0000-4000-8000-000000000001'
 const stage = `.atlas-staging-review-check.${id}`
+
+// A diagnostic message as the text that doctor prints.
+function messageText(message: Diagnostic['message']): string {
+  return [message]
+    .flat()
+    .map((part) =>
+      typeof part === 'string' ? part : 'text' in part ? part.text : '',
+    )
+    .join('')
+}
 
 // A project whose .agents/skills holds a staging folder, and a journal that
 // spells that folder's path with .Agents/Skills, as Windows NTFS keeps the
@@ -44,9 +55,10 @@ function doctorLines(pathCase: 'sensitive' | 'kept') {
     bases: [join(root.written, '.agents/skills')],
     folders: hostFolders(root, 'project'),
     journals: new Map([[recorded, journal]]),
+    unreadable: new Map(),
     label: (file) => file,
     pathCase,
-  }).map(({ message }) => [message].flat().join(''))
+  }).map(({ message }) => messageText(message))
 }
 
 test('doctor matches a journal staging path that differs from the scanned folder only in case', () => {
@@ -79,3 +91,57 @@ test.skipIf(resolvesCase())(
     expect(lines.join('\n')).toContain('left from an interrupted run')
   },
 )
+
+// Two journals name one staging folder in two spellings. Sync stops on the
+// first and would drop the second, so the stop decides the advice and
+// doctor prints no command that deletes the folder.
+test('doctor keeps the stopping journal of two that spell one staging folder in two cases', () => {
+  const root = pathValue(directory('atlas-staging-keys-'))
+  const folder = join(root.resolved, '.agents/skills', stage)
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'notes.md'), 'Notes.\n')
+
+  const journal = (spelling: string) => ({
+    kind: 'install' as const,
+    destination: join(root.resolved, spelling, 'review-check'),
+    transaction: {
+      name: 'review-check',
+      route: {
+        requested: '.agents/skills/review-check',
+        destination: `${spelling}/review-check`,
+      },
+      staging: `${spelling}/${stage}`,
+      backup: `${spelling}/${stage}/previous`,
+    },
+  })
+
+  const stopping: JournalStaging = {
+    ...journal('.Agents/Skills'),
+    action: 'recover',
+    stopped: { message: 'Stopped here.' },
+  }
+
+  const dropped: JournalStaging = {
+    ...journal('.agents/skills'),
+    action: 'unstarted',
+  }
+
+  const lines = leftoverStaging({
+    root,
+    scope: 'project',
+    bases: [join(root.written, '.agents/skills')],
+    folders: hostFolders(root, 'project'),
+    journals: new Map<string, JournalStaging>([
+      [join(root.resolved, '.Agents/Skills', stage), stopping],
+      [folder, dropped],
+    ]),
+    unreadable: new Map(),
+    label: (file) => file,
+    pathCase: 'kept',
+  }).map(({ message }) => messageText(message))
+
+  expect(lines).toHaveLength(1)
+  expect(lines[0]).toContain('cannot recover yet. Stopped here.')
+  expect(lines[0]).not.toContain('rm -r')
+  expect(lines[0]).not.toContain('Remove-Item')
+})

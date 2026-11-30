@@ -111,7 +111,9 @@ export function skillDiagnostics(
     ),
   })
 
-  const { journals, pending, stoppedRoutes, stoppedCopies } = scannedJournals
+  const { journals, unreadable, pending, stoppedRoutes, stoppedCopies } =
+    scannedJournals
+
   diagnostics.push(...scannedJournals.diagnostics)
 
   const bases = [
@@ -129,7 +131,15 @@ export function skillDiagnostics(
   const folders = hostFolders(root, scope)
 
   diagnostics.push(
-    ...leftoverStaging({ root, scope, bases, folders, journals, label }),
+    ...leftoverStaging({
+      root,
+      scope,
+      bases,
+      folders,
+      journals,
+      unreadable,
+      label,
+    }),
   )
 
   if (raw.foreignRoutes)

@@ -12,8 +12,8 @@ export type DiskCase = 'sensitive' | 'resolved' | 'kept'
 // case swapped. A project root holds atlas.json, so an entry with a letter
 // exists even when the folder's own name has none, as in 2024. A link, even
 // a dangling one, names the same thing in both spellings, so it is no probe.
-// Without a probe or a resolved path, Windows counts as "kept", so doctor
-// reads the folder entries there. Tests pass the platform.
+// Without a readable probe or a resolved path, Windows counts as "kept", so
+// doctor reads the folder entries there. Tests pass the platform.
 export function diskCase(
   folder: string,
   platform: NodeJS.Platform = process.platform,
@@ -35,16 +35,24 @@ export function diskCase(
 
   const entry = join(folder, probe.name)
   const swapped = join(folder, swapCase(probe.name))
-  const identity = fileIdentity(entry)
 
-  if (identity === undefined) return unknown
-  if (fileIdentity(swapped) !== identity) return 'sensitive'
+  // Atlas may not read the probe's attributes, as under an ACL that denies
+  // them, and the platform may not give its identity. Doctor only compares
+  // paths with the rule, so such a probe leaves the rule unknown.
+  try {
+    const identity = fileIdentity(entry)
 
-  const resolved = tryPhysicalPath(entry)
+    if (identity === undefined) return unknown
+    if (fileIdentity(swapped) !== identity) return 'sensitive'
 
-  return resolved !== undefined && tryPhysicalPath(swapped) === resolved
-    ? 'resolved'
-    : 'kept'
+    const resolved = tryPhysicalPath(entry)
+
+    return resolved !== undefined && tryPhysicalPath(swapped) === resolved
+      ? 'resolved'
+      : 'kept'
+  } catch {
+    return unknown
+  }
 }
 
 function swapCase(name: string): string {
