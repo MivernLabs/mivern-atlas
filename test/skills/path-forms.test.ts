@@ -1,8 +1,19 @@
-import { join } from 'node:path'
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join, parse } from 'node:path'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readlinkSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, shownPath } from '../support/index.ts'
-import { pathForms, windowsTarget } from '../../src/skills/path-forms.ts'
+import {
+  pathForms,
+  windowsLinkPath,
+  windowsTarget,
+} from '../../src/skills/path-forms.ts'
 
 const { test, directory } = homesSupport
 
@@ -215,6 +226,67 @@ test.skipIf(modesIgnored)(
       )
     } finally {
       chmodSync(skills, 0o755)
+    }
+  },
+)
+
+test.each([
+  [
+    'C:\\Users\\u\\.agents\\skills',
+    '\\Users\\u\\.claude',
+    'C:\\Users\\u\\.claude',
+  ],
+  ['D:\\work\\skills', '\\Users\\u\\.claude', 'D:\\Users\\u\\.claude'],
+  ['D:\\work\\skills', '/Users/u/.claude', 'D:/Users/u/.claude'],
+  ['\\\\srv\\share\\skills', '\\x', '\\\\srv\\share\\x'],
+  ['C:\\a', 'E:\\b', 'E:\\b'],
+  ['C:\\a', 'b\\c', 'C:\\a\\b\\c'],
+  ['C:\\a', '\\??\\C:\\b', 'C:\\b'],
+])('a Windows link in %p to %p names %p', (folder, text, path) => {
+  expect(windowsLinkPath(folder, text)).toBe(path)
+})
+
+// The current folder on another drive differs between processes.
+test.each(['D:x', 'D:'])(
+  'a drive-relative Windows link target %p names no single path',
+  (text) => {
+    expect(windowsLinkPath('C:\\a', text)).toBeUndefined()
+  },
+)
+
+// Windows reads a target rooted at "\" from the drive of the folder that
+// holds the link. Atlas runs from another drive when the runner has one,
+// and from another folder otherwise.
+test.skipIf(process.platform !== 'win32')(
+  'a rooted link target takes the drive of the folder that holds the link',
+  () => {
+    const root = home()
+    const copy = join(root, 'skills/review-check')
+    const drive = parse(root).root
+    const missing = join(root, 'missing')
+    const rooted = missing.slice(drive.length - 1)
+
+    const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', copy, rooted])
+    expect(made.exitCode).toBe(0)
+    expect(readlinkSync(copy)).toBe(rooted)
+
+    const other = ['C', 'D', 'E']
+      .map((letter) => `${letter}:\\`)
+      .find(
+        (path) =>
+          path.toUpperCase() !== drive.toUpperCase() && existsSync(path),
+      )
+
+    const cwd = process.cwd()
+    process.chdir(other ?? join(root, 'skills'))
+
+    try {
+      const forms = pathForms(copy)
+      expect(forms).toContain(missing)
+
+      if (other !== undefined) expect(forms).not.toContain(join(other, rooted))
+    } finally {
+      process.chdir(cwd)
     }
   },
 )

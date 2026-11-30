@@ -8,6 +8,7 @@ import {
   relative,
   resolve,
   sep,
+  win32,
 } from 'node:path'
 import {
   physicalPath,
@@ -104,11 +105,12 @@ function brokenForms(
     })
 
   followed.add(link)
+  const target = linkTarget(folder, link)
 
-  return [
-    ...forms,
-    ...resolvedForms(join(linkTarget(folder, link), rest), followed),
-  ]
+  // A target that names no single path keeps only the link, as a loop does.
+  if (target === undefined) return forms
+
+  return [...forms, ...resolvedForms(join(target, rest), followed)]
 }
 
 // The first link along the path that Atlas cannot follow to an entry.
@@ -148,9 +150,11 @@ function brokenLink(path: string): string | undefined {
 // that exists resolves through the system before the rest joins it. A broken
 // link in that part that a ".." follows gives way to its own target. A loop
 // there reaches nothing, so its spelled path stands.
-function linkTarget(folder: string, link: string): string {
+function linkTarget(folder: string, link: string): string | undefined {
   let parts = targetParts(folder, link)
   const swapped = new Set<string>()
+
+  if (parts === undefined) return undefined
 
   for (let hops = 0; hops < maxLinks; hops++) {
     const found = existingPart(parts)
@@ -171,7 +175,11 @@ function linkTarget(folder: string, link: string): string {
       return join(broken, ...rest)
 
     swapped.add(broken)
-    parts = [...targetParts(parent, broken), ...rest]
+    const next = targetParts(parent, broken)
+
+    if (next === undefined) return join(broken, ...rest)
+
+    parts = [...next, ...rest]
   }
 
   throw Object.assign(new Error(`Too many links at ${link}`), {
@@ -179,13 +187,32 @@ function linkTarget(folder: string, link: string): string {
   })
 }
 
-function targetParts(folder: string, link: string): string[] {
-  const windows = process.platform === 'win32'
+function targetParts(folder: string, link: string): string[] | undefined {
   const text = readlinkSync(link)
-  const target = windows ? windowsTarget(text) : text
-  const raw = isAbsolute(target) ? target : `${folder}${sep}${target}`
 
-  return raw.split(windows ? /[\\/]/ : '/')
+  if (process.platform === 'win32')
+    return windowsLinkPath(folder, text)?.split(/[\\/]/)
+
+  return (isAbsolute(text) ? text : `${folder}/${text}`).split('/')
+}
+
+// The path a Windows link names, read from the folder that holds it. A target
+// rooted at "\" takes that folder's drive, as Windows reads it, never the
+// drive Atlas runs from. A drive-relative target such as "D:x" depends on
+// the current folder on that drive of each process that opens the link, so
+// it names no single path.
+export function windowsLinkPath(
+  folder: string,
+  text: string,
+): string | undefined {
+  const target = windowsTarget(text)
+
+  if (/^[a-z]:(?![\\/])/i.test(target)) return undefined
+
+  if (/^[\\/](?![\\/])/.test(target))
+    return win32.parse(folder).root.replace(/[\\/]+$/, '') + target
+
+  return win32.isAbsolute(target) ? target : `${folder}\\${target}`
 }
 
 // A junction or a link can report its target with a \??\ or \\?\ prefix.
