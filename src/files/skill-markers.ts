@@ -1,6 +1,6 @@
 import { lstatSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { isAccessDenied, portablePath, tryPhysicalPath } from './paths.ts'
+import { isAccessDenied, physicalPath, portablePath } from './paths.ts'
 import { UnsafeDestination } from './writes.ts'
 
 // Finds the skill copy that a write would land in, by the ownership file
@@ -55,9 +55,11 @@ export class SkillMarkerSearch {
   }
 }
 
+// Any path that Atlas cannot resolve stops the search, because the folders
+// above its written spelling are not the ones the write would land in.
 function resolved(path: string): string {
   try {
-    return tryPhysicalPath(path) ?? path
+    return physicalPath(path)
   } catch (error) {
     throw uncheckedFolder(path, error)
   }

@@ -3,6 +3,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   statSync,
   symlinkSync,
@@ -11,7 +12,8 @@ import {
 import { expect } from 'bun:test'
 import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
 
-const { test } = homesSupport
+// Each case also runs with the home spelled through a link.
+const { homeTest: test } = homesSupport
 const { fixture, homeFixture, localSkill, run } = skillsSupport
 
 // Every file below folder with its text.
@@ -24,9 +26,15 @@ function bytes(folder: string) {
   )
 }
 
+// The message names the copy by its resolved path, where the write lands.
 function refused(result: ReturnType<typeof run>, copy: string) {
+  const shown = shownPath(realpathSync(copy))
   expect(result.code).toBe(1)
-  expect(result.stderr).toContain(`skill copy ${shownPath(copy)}`)
+  expect(result.stderr).toContain(`skill copy ${shown}`)
+
+  expect(result.stderr).toContain(
+    `If Atlas did not install that folder, delete ${shown}/.atlas-skill.json.`,
+  )
 }
 
 function addSkill(cwd: string, ...scope: string[]) {
@@ -80,6 +88,29 @@ test('personal guidance linked into a project skill copy is refused', () => {
     ['sync'],
   ])
     refused(run(project, ...args, ...scope), copy)
+
+  expect(bytes(copy)).toEqual(before)
+})
+
+// A skill that fails to load lets sync write guidance (#116), but a marked
+// copy still stops the whole command before it writes anything.
+test('a partial personal sync still refuses guidance in a project skill copy', () => {
+  const { project, home, scope, copy } = projectCopy()
+  addSkill(project, ...scope)
+  const lock = join(home, '.atlas/atlas.skills.lock.json')
+  writeFileSync(lock, '{"schema":1,"skills":{}}\n')
+  const partial = run(project, 'sync', ...scope)
+  expect(partial.code).toBe(1)
+  expect(partial.stderr).toContain('did not sync')
+
+  linkClaude(home, join(copy, 'SKILL.md'))
+  const before = bytes(copy)
+
+  for (const args of [['sync', '--dry-run'], ['sync']]) {
+    const result = run(project, ...args, ...scope)
+    refused(result, copy)
+    expect(result.stderr).not.toContain('did not sync')
+  }
 
   expect(bytes(copy)).toEqual(before)
 })

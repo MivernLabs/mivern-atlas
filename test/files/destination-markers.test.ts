@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { expect, test } from 'bun:test'
 import { DestinationPlan, UnsafeDestination } from '../../src/files/index.ts'
 import { lockSupport, shownPath, withoutAccess } from '../support/index.ts'
@@ -124,6 +124,29 @@ test.skipIf(!posixUser)(
         )
       })
     } finally {
+      removeFixtures()
+    }
+  },
+)
+
+// macOS cannot resolve a path through a folder it may search but not read.
+// The search then stops instead of climbing the written spelling, whose
+// folders are not the ones the write lands in.
+test.skipIf(!posixUser)(
+  'refuse stops or refuses through a linked folder it may search but not read',
+  () => {
+    const { root, copy } = rootWithCopy()
+    const docs = join(copy, 'a/docs')
+    mkdirSync(docs)
+    symlinkSync(join(copy, 'a'), join(root, 'work'), 'dir')
+    chmodSync(docs, 0o311)
+
+    try {
+      expect(refusal(root, join(root, 'work/docs/AGENTS.md'))).toThrow(
+        UnsafeDestination,
+      )
+    } finally {
+      chmodSync(docs, 0o755)
       removeFixtures()
     }
   },
