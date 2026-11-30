@@ -118,6 +118,13 @@ const rival = JSON.stringify({
 let paused = false
 let owners = 0
 
+// built-folder-removed runs as on Windows while another command's cleanup
+// deletes the first folder this command builds. Windows marks the folder
+// for deletion, so creating the owner file fails with EPERM while the folder
+// still shows. The deletion completes right before this command's rmdir.
+let deleting: string | undefined
+let deleted = false
+
 mock.module('node:fs', () => ({
   ...fs,
   // pause-after-read stops right after it first reads the lock's owner.
@@ -175,6 +182,32 @@ mock.module('node:fs', () => ({
       kill()
   },
   writeFileSync(path: string, ...rest: unknown[]) {
+    if (
+      mode === 'built-folder-removed' &&
+      !deleted &&
+      basename(path) === 'owner.json' &&
+      dirname(path) !== lock &&
+      lockFolder(dirname(path))
+    ) {
+      deleted = true
+      deleting = dirname(path)
+
+      throw refused('EPERM', 'open', path)
+    }
+
+    // built-folder-kept fails the owner file of the first folder with EIO
+    // after something else put a file in it, so the folder stays.
+    if (
+      mode === 'built-folder-kept' &&
+      basename(path) === 'owner.json' &&
+      dirname(path) !== lock &&
+      lockFolder(dirname(path))
+    ) {
+      writeFileSync(join(dirname(path), 'other'), '')
+
+      throw refused('EIO', 'open', path)
+    }
+
     // A kill right after the claim file is created and before it is
     // written. The command writes its lock's owner file first and its
     // claim next, as a claim file or as the owner file of a folder.
@@ -188,6 +221,14 @@ mock.module('node:fs', () => ({
     }
 
     ;(writeFileSync as (...args: unknown[]) => unknown)(path, ...rest)
+  },
+  rmdirSync(path: string, ...rest: unknown[]) {
+    if (path === deleting) {
+      deleting = undefined
+      rmdirSync(path)
+    }
+
+    return (rmdirSync as (...args: unknown[]) => unknown)(path, ...rest)
   },
   lstatSync(path: string, ...rest: unknown[]) {
     if (failedStat && path === busyTarget) throw refused('EPERM', 'lstat', path)

@@ -31,6 +31,7 @@
 - Check the reserved Cline guidance file before fetching packs during `atlas add`.
 - Skip malformed local pack descriptors in shell completion and keep suggesting valid packs.
 - Add `atlas rules -i` to choose enabled pack sections for a project, scope or personal profile. The picker shows the projected guidance bytes as you toggle. Enter saves and syncs changed selections in one operation.
+- Take the write lock or report it held on Windows when another command's cleanup deletes the lock folder that this command just created. Before, the command could fail with a raw `ENOENT` from `rmdir`, because on Windows the folder could still show after the owner file create failed and be gone a moment later.
 - Preview disabled entries that do not resolve in the new version or whose heading count changes. The dry-run JSON includes those entries under `disabled`. After writing, Atlas warns about stale entries and changed occurrence counts.
 
 ## [0.3.0]
