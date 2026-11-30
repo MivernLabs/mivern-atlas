@@ -132,3 +132,71 @@ test.skipIf(skipPermissions)(
     })
   },
 )
+
+// A project review-check copy for Codex.
+function codexProject() {
+  const cwd = fixture()
+  localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+  ).toBe(0)
+
+  return cwd
+}
+
+// Only the duplicate scan reads Cursor's .cursor/skills, so doctor names
+// that folder once, with that scan alone.
+test.skipIf(skipPermissions)(
+  'doctor names a folder that only the duplicate scan skipped',
+  () => {
+    const cwd = fixture()
+    localSkill(cwd)
+    expect(run(cwd, 'init').code).toBe(0)
+
+    expect(
+      run(cwd, 'skill', 'add', './review-check', '--host', 'cursor').code,
+    ).toBe(0)
+
+    const cursor = join(cwd, '.cursor/skills')
+    mkdirSync(cursor, { recursive: true })
+
+    withoutAccess(cursor, () => {
+      const doctor = run(cwd, 'doctor')
+      expect(doctor.stderr).toBe('')
+      expect(doctor.stdout).toContain('.cursor/skills')
+
+      const line =
+        'Atlas cannot list or search this folder. Doctor skipped it while scanning for duplicate skills.'
+
+      expect(doctor.stdout.split(line)).toHaveLength(2)
+      expect(doctor.stdout).not.toContain(unreadable)
+    })
+  },
+)
+
+// Atlas may search .agents but not list it. Only the staging scan lists
+// that folder, so doctor's line names that scan alone. Atlas still reads
+// .agents/skills, so doctor names no other folder.
+test.skipIf(skipPermissions)(
+  'doctor names only the scans that skipped a folder',
+  () => {
+    const cwd = codexProject()
+    const agents = join(cwd, '.agents')
+    chmodSync(agents, 0o311)
+
+    try {
+      const doctor = run(cwd, 'doctor')
+      expect(doctor.stderr).toBe('')
+
+      const line =
+        'Atlas cannot list or search this folder. Doctor skipped it while scanning for staging folders.'
+
+      expect(doctor.stdout.split(line)).toHaveLength(2)
+      expect(doctor.stdout).not.toContain(unreadable)
+    } finally {
+      chmodSync(agents, 0o755)
+    }
+  },
+)

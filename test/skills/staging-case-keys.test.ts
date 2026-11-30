@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { diskCase, pathValue } from '../../src/files/index.ts'
 import {
@@ -57,7 +57,8 @@ function doctorLines(pathCase: 'sensitive' | 'kept') {
     journals: new Map([[recorded, journal]]),
     unreadable: new Map(),
     label: (file) => file,
-    pathCase,
+    stopped: new Set(),
+    pathCase: () => pathCase,
   }).map(({ message }) => messageText(message))
 }
 
@@ -137,7 +138,8 @@ test('doctor keeps the stopping journal of two that spell one staging folder in 
     ]),
     unreadable: new Map(),
     label: (file) => file,
-    pathCase: 'kept',
+    stopped: new Set(),
+    pathCase: () => 'kept',
   }).map(({ message }) => messageText(message))
 
   expect(lines).toHaveLength(1)
@@ -145,3 +147,59 @@ test('doctor keeps the stopping journal of two that spell one staging folder in 
   expect(lines[0]).not.toContain('rm -r')
   expect(lines[0]).not.toContain('Remove-Item')
 })
+
+// Whether the disk that holds the test folders ignores letter case.
+function ignoresCase() {
+  const folder = directory('atlas-staging-keys-')
+  writeFileSync(join(folder, 'probe'), '')
+
+  return existsSync(join(folder, 'PROBE'))
+}
+
+// The scope folder ignores case, and a case-sensitive volume is mounted at
+// .agents/skills. The user renamed a recorded staging folder there in
+// another case. Sync finds no folder at the recorded path, so doctor must
+// not match the renamed folder to the journal. The test needs a disk that
+// reads case, because a disk that ignores case finds the folder under the
+// recorded spelling.
+test.skipIf(ignoresCase())(
+  'doctor compares staging paths by the case rule of the host folder',
+  () => {
+    const root = pathValue(directory('atlas-staging-keys-'))
+    const base = join(root.resolved, '.agents/skills')
+    const renamed = `.atlas-staging-Review-Check.${id}`
+    mkdirSync(join(base, renamed), { recursive: true })
+
+    const journal: JournalStaging = {
+      kind: 'install',
+      action: 'recover',
+      destination: join(base, 'review-check'),
+      transaction: {
+        name: 'review-check',
+        route: {
+          requested: '.agents/skills/review-check',
+          destination: '.agents/skills/review-check',
+        },
+        staging: `.agents/skills/${stage}`,
+        backup: `.agents/skills/${stage}/previous`,
+        identity: 'recorded',
+      },
+    }
+
+    const lines = leftoverStaging({
+      root,
+      scope: 'project',
+      bases: [join(root.written, '.agents/skills')],
+      folders: hostFolders(root, 'project'),
+      journals: new Map([[join(base, stage), journal]]),
+      unreadable: new Map(),
+      stopped: new Set(),
+      label: (file) => file,
+      pathCase: (folder) => (folder === base ? 'sensitive' : 'resolved'),
+    }).map(({ message }) => messageText(message))
+
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('left from an interrupted run')
+    expect(lines[0]).not.toContain('to recover it.')
+  },
+)

@@ -108,30 +108,32 @@ export function scanSkillJournals(options: {
   const { root, scope, label, readers, loading } = options
   const scanned = transactionRecords(root).map((entry) => scan(entry))
 
-  // Sync stops on the second journal that holds a backup of the same copy.
-  // Only a journal that sync recovers can hold a backup, and sync stops
-  // before it reaches this check for a journal that fails inspection.
+  // Sync inspects every journal that passes the checks before recovery, in
+  // record order, also one that it then drops, and stops on the first
+  // inspection that fails. It also stops on the second journal that holds a
+  // backup of the same copy. Doctor reports every such stop.
   const prior: Recovery[] = []
 
-  for (const { found, opened } of scanned) {
-    if (found?.action !== 'recover' || found.stopped !== undefined) continue
-    if (opened === undefined) continue
+  for (const each of scanned) {
+    const { found, opened } = each
 
-    let recovery: Recovery
-
-    // Sync stops on a journal whose inspection fails, with its message.
-    try {
-      recovery = journalRecovery(root, scope, opened, { readers, loading })
-    } catch (error) {
-      found.stopped = { message: errorMessage(error) }
-      continue
-    }
+    if (found === undefined || opened === undefined) continue
+    if (found.action === 'recover' && found.stopped !== undefined) continue
 
     try {
+      const recovery = journalRecovery(root, scope, opened, {
+        readers,
+        loading,
+      })
+
       checkBackups(prior, recovery)
       prior.push(recovery)
     } catch (error) {
-      found.stopped = { message: errorMessage(error) }
+      each.found = {
+        ...found,
+        action: 'recover',
+        stopped: { message: errorMessage(error) },
+      }
     }
   }
 

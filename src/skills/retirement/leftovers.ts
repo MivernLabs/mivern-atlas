@@ -66,7 +66,7 @@ export function leftoverCopies(options: {
   const seen = new Set<string>()
 
   for (const requested of bases) {
-    const folder = folders.read(requested)
+    const folder = folders.read(requested, 'leftover skill copies')
 
     if (folder === undefined) continue
 

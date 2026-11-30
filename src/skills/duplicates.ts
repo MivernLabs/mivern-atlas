@@ -11,6 +11,7 @@ import {
   displayPath,
   stat,
   isUnresolvable,
+  isAccessDenied,
 } from '../files/index.ts'
 import { type Diagnostic } from '../project/index.ts'
 import {
@@ -29,14 +30,19 @@ import {
 import { stagingPrefix } from './transactions.ts'
 import { declaredSkillName } from './resources.ts'
 import { checkObsolete } from './ownership.ts'
+import { type HostFolders } from './retirement/index.ts'
 
-export function duplicateSkillDiagnostics(
-  root: PathValue,
-  scope: SkillScope,
-  selected: SkillHost[],
-  state: ReturnType<SkillState['read']>,
-  home?: string,
-): Diagnostic[] {
+// folders names each host folder that the scan cannot list or search, once
+// for all of doctor's scans.
+export function duplicateSkillDiagnostics(options: {
+  root: PathValue
+  scope: SkillScope
+  selected: SkillHost[]
+  state: ReturnType<SkillState['read']>
+  folders: HostFolders
+  home?: string | undefined
+}): Diagnostic[] {
+  const { root, scope, selected, state, folders, home } = options
   const diagnostics: Diagnostic[] = []
   const scanned = new Map<string, { name: string; file: string }[]>()
   const duplicates = new Map<string, { hosts: string[]; files: Set<string> }>()
@@ -45,8 +51,9 @@ export function duplicateSkillDiagnostics(
     displayPath(root, file, scope === 'user' ? '~/' : '')
 
   // A host folder that Atlas cannot resolve, list or search, such as a link
-  // to a folder it may not search, holds no skills doctor can compare. A
-  // file inside a folder it can search still reports its own error.
+  // to a folder it may not search, holds no skills doctor can compare.
+  // Doctor names a folder that it may not list or search. A file inside a
+  // folder it can search still reports its own error.
   function names(path: string): { name: string; file: string }[] {
     let physical
     let entries
@@ -68,6 +75,7 @@ export function duplicateSkillDiagnostics(
       // reading its attributes.
       accessSync(physical, constants.X_OK)
     } catch (error) {
+      if (isAccessDenied(error)) folders.skip(path, 'duplicate skills')
       if (isUnresolvable(error)) return []
 
       throw error

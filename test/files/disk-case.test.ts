@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import {
   chmodSync,
   lstatSync,
+  existsSync,
   mkdirSync,
   symlinkSync,
   writeFileSync,
@@ -37,10 +38,19 @@ test('diskCase finds no probe in a folder that holds only a link', () => {
   expect(diskCase(folder, 'darwin')).toBe('sensitive')
 })
 
+// The fixture disk decides the expected rule, because a Mac can hold its
+// temporary folder on a case-sensitive volume.
 test('diskCase probes a real entry and skips the link next to it', () => {
   const folder = linkOnly()
   writeFileSync(join(folder, 'atlas.json'), '{}')
   mkdirSync(join(folder, 'Notes'))
+  const ignoresCase = existsSync(join(folder, 'ATLAS.JSON'))
+
+  const expected = !ignoresCase
+    ? 'sensitive'
+    : process.platform === 'darwin'
+      ? 'resolved'
+      : 'kept'
 
   expect(diskCase(folder)).toBe(expected)
 })

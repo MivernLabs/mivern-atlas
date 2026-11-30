@@ -45,7 +45,7 @@ export function stagingFolders(options: {
     if (scanned.has(location)) continue
 
     scanned.add(location)
-    const read = folders.read(requested)
+    const read = folders.read(requested, 'staging folders')
 
     if (read === undefined) continue
 

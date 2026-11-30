@@ -138,6 +138,7 @@ export function skillDiagnostics(
       folders,
       journals,
       unreadable,
+      stopped: stoppedCopies,
       label,
     }),
   )
@@ -309,11 +310,18 @@ export function skillDiagnostics(
       label,
       retirement,
     }),
-    ...folders.unreadable(label),
   )
 
-  return [
-    ...diagnostics,
-    ...duplicateSkillDiagnostics(root, scope, selected, raw, home),
-  ]
+  // The duplicate scan reads host folders too, so doctor names the folders
+  // that any scan skipped after it.
+  const duplicates = duplicateSkillDiagnostics({
+    root,
+    scope,
+    selected,
+    state: raw,
+    folders,
+    home,
+  })
+
+  return [...diagnostics, ...folders.unreadable(label), ...duplicates]
 }

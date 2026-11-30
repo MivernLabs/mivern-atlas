@@ -1,4 +1,4 @@
-import { join, dirname, relative, basename } from 'node:path'
+import { join, dirname, relative } from 'node:path'
 import { type OutputPart, mark } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
 import {
@@ -7,7 +7,6 @@ import {
   tryPhysicalPath,
   stat,
   diskCase,
-  casePathKey,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import {
@@ -34,12 +33,14 @@ import {
   stagingFolders,
   throughLink,
 } from './staging-views.ts'
+import { folderCaseKey, recordId } from './staging-keys.ts'
 
 // Staging folders in the host skill folders and the folders above them. A
 // staging folder that a journal names gets the advice of what sync does
 // with that journal: it recovers it, stops on it, or drops it. unreadable
-// holds the records that Atlas cannot read, by id. pathCase is how the
-// scope's disk treats letter case. Tests pass it.
+// holds the records that Atlas cannot read, by id. stopped holds the copy
+// paths of journals that stop sync. pathCase gives how the disk that holds a
+// folder treats letter case. Tests pass it.
 export function leftoverStaging(options: {
   root: PathValue
   scope: SkillScope
@@ -47,21 +48,27 @@ export function leftoverStaging(options: {
   folders: HostFolders
   journals: ReadonlyMap<string, JournalStaging>
   unreadable: ReadonlyMap<string, UnreadableRecord>
+  stopped: ReadonlySet<string>
   label: (file: string) => string
-  pathCase?: DiskCase
+  pathCase?: (folder: string) => DiskCase
 }): Diagnostic[] {
-  const { root, scope, bases, folders, journals, unreadable, label } = options
+  const { root, scope, bases, folders, journals, unreadable, stopped, label } =
+    options
+
   const diagnostics: Diagnostic[] = []
 
   // Journals record physical staging paths. On a disk that ignores case,
   // macOS spells such a path as the disk does and Windows keeps the
   // spelling Atlas gave, and doctor scans the spelling Atlas uses for host
-  // folders. So doctor compares these paths by the disk's case rule. It
-  // reads that rule only when a journal gives it paths to compare.
+  // folders. So doctor compares these paths by the case rule of the disk
+  // that holds the folder they name. A host folder can lie on another
+  // volume than the scope folder, so doctor reads the rule of each folder
+  // that holds such a path, and only when a journal gives it paths to
+  // compare.
   const key =
     journals.size === 0
       ? (path: string) => path
-      : casePathKey(options.pathCase ?? diskCase(root.resolved))
+      : folderCaseKey(options.pathCase ?? ((folder) => diskCase(folder)))
 
   // The journal that decides the advice for each staging path, by its key.
   // Two journals can name one staging folder, in one spelling or two.
@@ -240,6 +247,13 @@ export function leftoverStaging(options: {
         mark('command', 'atlas sync'),
         ` cannot recover yet. ${journal.stopped.message}`,
       ]
+    } else if (stopped.has(journal.destination)) {
+      // Sync stops on the other journal before it recovers any journal.
+      message = [
+        `Skill staging directory belongs to a recorded ${journal.kind}. `,
+        mark('command', 'atlas sync'),
+        ' stops on another record for the same skill copy before it recovers this one.',
+      ]
     } else {
       message = [
         'Skill staging directory belongs to a recorded transaction. Run ',
@@ -264,13 +278,6 @@ function droppedReason({ kind, action }: JournalStaging): string {
   return action === 'copied'
     ? `Skill staging directory belongs to a recorded ${kind} that this machine did not start, as in a copied project or profile. `
     : `Skill staging directory belongs to a recorded ${kind} that stopped before it recorded this folder's identity. `
-}
-
-// The record id that a staging folder's name ends in.
-function recordId(folder: string): string {
-  const name = basename(folder)
-
-  return name.slice(name.lastIndexOf('.') + 1)
 }
 
 // Whether path is a folder and not a link, read without following a link.
