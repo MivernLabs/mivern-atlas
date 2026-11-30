@@ -25,6 +25,9 @@
 - Narrow the window between the last asset check and the GitHub Release publish request. `finish-release.sh` lists the assets again right before the request and stops if any asset changed. It publishes by release id with the tag name in the same request, and checks that GitHub reports the release as published under that tag. After the publish, it checks the published assets again and fails if an asset differs. It warns when the published release is not immutable. GitHub offers no conditional publish, so a window of one API round trip remains.
 - Fetch pinned GitHub pack catalogs in a fixed number of requests and cache each listing by commit. GitHub listings now require a complete recursive tree and a repository archive of at most 64 MiB before and after decompression.
 - Warn on stderr when `atlas packs` skips an unreadable pack. Keep listing the rest of the catalog.
+- Keep an Atlas error from a write that `atlas init` began, such as a scope folder that refuses writes, with its headline and next step on their own lines. Init adds that it did not finish initialization. Before, init printed the whole message on one line after "Could not finish initialization."
+- Remove a file that Atlas created with an exclusive open and could not finish, such as a scope's `CLAUDE.md` on a disk without hard links when the write fails with `ENOSPC`. Atlas removes the file only while it is still the one Atlas opened, and names it when it cannot remove it. Before, the empty or partial file stayed, and a later sync took it for an existing Claude file.
+- Replace a read-only guidance file on Windows and keep its read-only attribute, as Atlas already does on macOS and Linux. Before, Windows refused the rename with `EPERM`.
 
 ## [0.3.0]
 

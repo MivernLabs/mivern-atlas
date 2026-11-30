@@ -9,7 +9,13 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { createProject, initProject } from '../../../src/project/index.ts'
-import { guidanceSupport, homesSupport } from '../../support/index.ts'
+import { terminalSymbols } from '../../../src/terminal/index.ts'
+import {
+  deniedError,
+  guidanceSupport,
+  homesSupport,
+  withoutWriteAccess,
+} from '../../support/index.ts'
 
 const { fixture, homeFixture, runner, userGenerated, projectGenerated } =
   guidanceSupport
@@ -125,3 +131,30 @@ test('a concurrent invalid bridge makes init fail and asks the user to rerun', a
 
   expect(existsSync(join(cwd, 'AGENTS.md'))).toBe(false)
 })
+
+test.skipIf(process.getuid?.() === 0)(
+  'init keeps the Atlas error of a refused scope write',
+  () => {
+    const cwd = fixture()
+    const run = runner(cwd)
+    const web = join(cwd, 'web')
+    mkdirSync(web)
+
+    writeFileSync(
+      join(cwd, 'atlas.json'),
+      '{"schema":1,"packs":{},"scopes":{"web":{"packs":{}}}}\n',
+    )
+
+    const refused = withoutWriteAccess(web, () => run('init'))
+
+    expect(refused.code).toBe(1)
+
+    expect(refused.stderr).toContain(
+      `Atlas cannot write to web.\n  The system refused the write with ${deniedError.code}. Atlas did not finish initialization.\n  ${terminalSymbols().next} Give your user write access to web, then rerun the command.`,
+    )
+
+    expect(refused.stderr).not.toContain('Could not finish initialization')
+    expect(run('init').code).toBe(0)
+    expect(existsSync(join(web, 'AGENTS.md'))).toBe(true)
+  },
+)

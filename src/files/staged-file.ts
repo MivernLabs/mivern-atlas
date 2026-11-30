@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path'
 import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import { createAt } from './create-at.ts'
+import { errorText } from './error-text.ts'
 
 // This file holds one state machine, whose stage, publish, restore and
 // discard steps share their state, so it stays above 300 lines.
@@ -45,6 +46,14 @@ export type StagedFile = {
   discard(): void
 }
 
+const windows = process.platform === 'win32'
+
+// Clears the read-only attribute on Windows, where a file's mode holds only
+// that attribute.
+function writable(path: string) {
+  chmodSync(path, 0o666)
+}
+
 // Codes for a disk or system that cannot hard-link a file.
 const linkUnsupported = new Set([
   'EPERM',
@@ -67,6 +76,14 @@ const linkUnsupported = new Set([
 // link, and a file restored from it gets a new identity. A crash between the
 // link and the rename leaves the destination with a second link in the
 // temporary folder.
+//
+// Windows marks a file without owner write access read-only, and a rename
+// cannot replace that file, which POSIX allows in a writable folder. So on
+// Windows publish and restore clear the attribute of the file they replace
+// right before the rename and set it again after, and a read-only guide
+// stays read-only on every platform (#85). Bun deletes a read-only file on
+// Windows, so discard needs no such step. A crash between clearing the
+// attribute and setting it again leaves that file writable.
 export function stageFile(
   destination: string,
   change: StagedChange,
@@ -74,6 +91,7 @@ export function stageFile(
   link = linkSync,
 ): StagedFile {
   const mode = lstatSync(destination, { throwIfNoEntry: false })?.mode ?? 0o666
+  const readOnly = windows && (mode & 0o200) === 0
   mkdirSync(dirname(destination), { recursive: true })
   const temporary = mkdtempSync(join(dirname(destination), '.atlas-write-'))
   const copy = join(temporary, 'previous')
@@ -93,12 +111,8 @@ export function stageFile(
     temporaryIdentity = fileIdentity(temporary)
 
     if (change === 'replace' && previous !== undefined) {
-      // Owner write access lets discard delete the copy on Windows, which
-      // may refuse to delete a read-only file. Restore sets the
-      // destination's mode after it renames the copy back. A staged new
-      // file takes the destination's mode instead, because Atlas never
-      // reopens it, so on Windows a read-only guide can leave it behind
-      // (#85).
+      // The copy has owner write access, and restore sets the
+      // destination's mode after it renames the copy back.
       const handle = openSync(copy, 'wx', mode | 0o200)
 
       try {
@@ -167,6 +181,20 @@ export function stageFile(
     return identity
   }
 
+  // Sets the read-only attribute of the destination again after a rename
+  // that failed once Atlas cleared it. When Windows refuses, the error says
+  // so, because the destination keeps its bytes but loses the attribute.
+  function putBackReadOnly(error: unknown) {
+    try {
+      chmodSync(destination, mode & 0o7777)
+    } catch (failure) {
+      throw new Error(
+        `${errorText(error)} ${portablePath(destination)} is no longer read-only. Set the attribute again if you need it.`,
+        { cause: new AggregateError([error, failure]) },
+      )
+    }
+  }
+
   // Removes the second link that keepOriginal made, after a rename that
   // failed. Windows refuses that while another program holds the file, and
   // a second link left behind makes later writes refuse the file, so the
@@ -201,18 +229,38 @@ export function stageFile(
     beforePublish?.()
 
     if (change === 'replace') {
-      if (previous !== undefined) originalIdentity = keepOriginal()
+      let cleared = false
 
       try {
+        if (previous !== undefined) originalIdentity = keepOriginal()
+
+        if (readOnly) {
+          writable(destination)
+          cleared = true
+        }
+
         renameSync(next, destination)
       } catch (error) {
-        if (originalIdentity !== undefined) dropOriginal(error)
+        let failure = error
 
-        throw error
+        try {
+          if (originalIdentity !== undefined) dropOriginal(error)
+        } catch (kept) {
+          failure = kept
+        }
+
+        if (cleared) putBackReadOnly(failure)
+
+        throw failure
       }
 
       state = 'published'
       published = nextIdentity
+
+      // Every link to the replaced file shares its attribute, so the
+      // original gets it back, also for a link outside the folder.
+      if (cleared && originalIdentity !== undefined)
+        chmodSync(original, mode & 0o7777)
 
       return true
     }
@@ -272,7 +320,17 @@ export function stageFile(
         const source = saved()
 
         if (source === undefined) unlinkSync(destination)
-        else renameSync(source, destination)
+        else {
+          if (readOnly) writable(destination)
+
+          try {
+            renameSync(source, destination)
+          } catch (error) {
+            if (readOnly) putBackReadOnly(error)
+
+            throw error
+          }
+        }
 
         fromCopy = source === copy
       }
@@ -290,9 +348,11 @@ export function stageFile(
 
     state = 'restored'
 
-    // The copy has owner write access, so the destination gets its mode
-    // back. Its bytes are already in place when that fails.
-    if (fromCopy) {
+    // The copy has owner write access, and on Windows a publish that failed
+    // after its rename can leave the original without the read-only
+    // attribute, so the destination gets its mode back. Its bytes are
+    // already in place when that fails.
+    if (fromCopy || (readOnly && change === 'replace')) {
       try {
         chmodSync(destination, mode & 0o7777)
       } catch (error) {
@@ -358,10 +418,4 @@ export function stageFile(
     restore,
     discard,
   }
-}
-
-function errorText(error: unknown): string {
-  const text = error instanceof Error ? error.message : String(error)
-
-  return /[.!?]$/.test(text) ? text : `${text}.`
 }
