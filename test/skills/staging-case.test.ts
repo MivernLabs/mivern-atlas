@@ -7,7 +7,11 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -44,9 +48,11 @@ type Layout = {
   // The spellings of the home or project at the update and at later commands.
   installed?: (home: string) => string
   later?: (home: string) => string
+  // The install hook that stops the update, afterStagedFile by default.
+  hook?: string
 }
 
-// Starts an update that stops after it staged a file, applies the layout's
+// Starts an update that stops at the layout's hook, applies the layout's
 // changes and returns the paths the later commands use.
 function interrupted(layout: Layout) {
   const cwd = fixture()
@@ -82,7 +88,7 @@ function interrupted(layout: Layout) {
 
   interrupt(
     at,
-    `installSkillLines(process.cwd(), "./review-check", ${options}, undefined, { afterStagedFile: () => process.exit(75) })`,
+    `installSkillLines(process.cwd(), "./review-check", ${options}, undefined, { ${layout.hook ?? 'afterStagedFile'}: () => process.exit(75) })`,
     home,
   )
 
@@ -195,3 +201,41 @@ for (const [name, layout] of renamed)
       expectJournalStaging(cwd, scope)
     },
   )
+
+// An update that stopped before it recorded its staging folder's identity,
+// with a file added to that folder and the folder renamed only in letter
+// case. Sync drops the record. No link lies along the recorded staging path,
+// so doctor gives the delete command that sync prints and never says that a
+// record's staging path links to the folder.
+test.skipIf(!ignoresCase)(
+  'doctor and sync give the delete command for a staging folder renamed only in case',
+  () => {
+    const prefix = '.atlas-staging-'
+    let renamed = ''
+
+    const { cwd, scope } = interrupted({
+      personal: false,
+      hook: 'afterStaging',
+      after: (home) => {
+        const base = join(home, '.agents/skills')
+
+        const [name] = readdirSync(base).filter((entry) =>
+          entry.startsWith(prefix),
+        )
+
+        expect(name).toBeDefined()
+        writeFileSync(join(base, name!, 'notes.md'), 'Notes.\n')
+        renamed = join(base, prefix + name!.slice(prefix.length).toUpperCase())
+        renameSync(join(base, name!), renamed)
+      },
+    })
+
+    const command = folderDeleteCommand(renamed)
+    const doctor = run(cwd, 'doctor', ...scope).stdout
+    expect(doctor).toContain(command)
+    expect(doctor).not.toContain("A record's staging path links to")
+
+    const sync = run(cwd, 'sync', ...scope)
+    expect(sync.stdout + sync.stderr).toContain(command)
+  },
+)

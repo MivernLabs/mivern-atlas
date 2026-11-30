@@ -1,6 +1,6 @@
-import { join, dirname, relative, sep } from 'node:path'
+import { join, dirname, relative } from 'node:path'
 import { readdirSync } from 'node:fs'
-import { mark, type OutputPart } from '../../output/index.ts'
+import { mark } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
 import {
   type PathValue,
@@ -19,6 +19,12 @@ import {
   unprovenStagingAdvice,
 } from '../removal/index.ts'
 import { hostFolder } from './leftovers.ts'
+import {
+  linkTarget,
+  linkTargets,
+  targetAdvice,
+  targetDeletion,
+} from './staging-targets.ts'
 
 // Staging folders in the host skill folders and the folders above them. A
 // staging folder that a journal names gets the advice of what sync does
@@ -112,16 +118,29 @@ export function leftoverStaging(
     } else if (journal.action !== 'recover') unviewed.push([recorded, journal])
   }
 
+  const targets = linkTargets(root.resolved, journals.keys())
+
   // Sync drops such a journal and gives its own advice for whatever sits at
   // the staging path, such as the command that deletes only a link there, so
-  // doctor gives the same advice.
+  // doctor gives the same advice. A folder there that another journal's
+  // staging path leads to, or into, gets no delete command, as a scanned one.
   for (const [recorded, journal] of unviewed) {
+    const target = realFolder(recorded)
+      ? linkTarget(targets, tryPhysicalPath(recorded) ?? recorded)
+      : undefined
+
     const { found, advice = [] } = droppedStaging(root, scope, {
       ...journal,
       staging: recorded,
+      deletion: targetDeletion(target),
     })
 
     if (found === 'absent') continue
+
+    // A path that leads through a link or that Atlas cannot read keeps
+    // sync's advice, which names that reason, even when that path itself
+    // counts among the folders that staging paths lead to.
+    const shown = found === 'other' ? (targetAdvice(target) ?? advice) : advice
 
     diagnostics.push({
       ok: true,
@@ -133,12 +152,10 @@ export function leftoverStaging(
         ' drops the record and ',
         ...(found === 'empty'
           ? ['removes this empty folder.']
-          : ['leaves this folder.', ...advice]),
+          : ['leaves this folder.', ...shown]),
       ],
     })
   }
-
-  const targets = linkTargets(journals.keys())
 
   for (const [folder, found] of views) {
     // The spelling a journal recorded decides, and a folder that only a
@@ -158,15 +175,15 @@ export function leftoverStaging(
     // Sync drops such a journal with the advice of droppedStaging for the
     // staging path it recorded, which names a previous folder that holds the
     // copy, so doctor gives that advice too. Moving that previous folder out
-    // leaves another journal's staging folder inside this folder in place,
-    // so a folder that holds one keeps that advice and loses only its delete
-    // command.
+    // leaves another journal's staging folder elsewhere in this folder in
+    // place, so a folder that holds one keeps that advice and loses only its
+    // delete command.
     const kept =
       journal !== undefined && journal.action !== 'recover' && !linked
         ? droppedStaging(root, scope, {
             ...journal,
             staging,
-            deletion: target === 'holding' ? holdingTargetAdvice : undefined,
+            deletion: targetDeletion(target),
           })
         : undefined
 
@@ -176,12 +193,11 @@ export function leftoverStaging(
 
     const advice = linked
       ? linkedStagingAdvice
-      : target === 'target'
-        ? linkedTargetAdvice
-        : (kept?.advice ??
-          (target === 'holding' ? holdingTargetAdvice : undefined) ??
-          unprovenStagingAdvice(folder) ??
-          deleteAdvice(root, scope, folder))
+      : (targetAdvice(target) ??
+        kept?.advice ??
+        targetDeletion(target) ??
+        unprovenStagingAdvice(folder) ??
+        deleteAdvice(root, scope, folder))
 
     const dropped = [
       mark('command', 'atlas sync'),
@@ -219,52 +235,6 @@ export function leftoverStaging(
 
   return diagnostics
 }
-
-// The folders that journals' staging paths lead to through a link, at the
-// staging path or in a folder above it. Sync stops on such a link or deletes
-// only a link at the staging path, and leaves the folder it leads to, which
-// may be the staging folder that the journal needs. So that folder, and a
-// scanned folder that holds it, get no delete command. Doctor resolves these
-// paths only to find that folder, never to give advice for it as the
-// journal's staging folder.
-function linkTargets(stagings: Iterable<string>): Set<string> {
-  const targets = new Set<string>()
-
-  for (const staging of stagings) {
-    try {
-      if (stat(staging) === undefined) continue
-
-      const target = tryPhysicalPath(staging)
-
-      if (target !== undefined && target !== staging) targets.add(target)
-    } catch {
-      // A path that Atlas cannot resolve names no folder.
-    }
-  }
-
-  return targets
-}
-
-// Whether folder is one that a journal's staging path leads to through a
-// link, or holds such a folder. Deleting either deletes that folder.
-function linkTarget(
-  targets: Set<string>,
-  folder: string,
-): 'target' | 'holding' | undefined {
-  if (targets.has(folder)) return 'target'
-  if ([...targets].some((target) => target.startsWith(folder + sep)))
-    return 'holding'
-
-  return undefined
-}
-
-const linkedTargetAdvice: OutputPart[] = [
-  "\nA record's staging path links to this folder. The record may need it as its staging folder. Atlas prints no command to delete this folder.",
-]
-
-const holdingTargetAdvice: OutputPart[] = [
-  "\nA record's staging path links to a folder inside this folder. The record may need that folder as its staging folder. Atlas prints no command to delete this folder.",
-]
 
 // Why sync drops a journal, as the start of doctor's line.
 function droppedReason({ kind, action }: JournalStaging): string {
