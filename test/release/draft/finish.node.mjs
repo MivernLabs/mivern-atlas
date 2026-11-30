@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
-import { copyFileSync, readFileSync, readdirSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { createHash } from 'node:crypto'
 import {
   fixture,
   manifest,
@@ -32,6 +39,31 @@ function completeDraft(t, overrides = {}) {
 
 function isDraft(root) {
   return releases(root)[0][0].draft
+}
+
+// From the given asset listing on, GitHub reports binary with other bytes, as
+// if an editor deleted it and uploaded a new file.
+function replaceBinaryFrom(root, listing, seeded) {
+  const contents = 'replaced'
+  mkdirSync(join(root, 'replaced'))
+  writeFileSync(join(root, 'replaced/binary'), contents)
+
+  const assets = seeded.map((asset) =>
+    asset.name === 'binary'
+      ? {
+          ...asset,
+          id: 99,
+          size: contents.length,
+          digest:
+            'sha256:' + createHash('sha256').update(contents).digest('hex'),
+        }
+      : asset,
+  )
+
+  writeFileSync(
+    join(root, 'replaced.json'),
+    JSON.stringify({ from: listing, assets }),
+  )
 }
 
 test('publishes the draft when every asset matches the manifest', (t) => {
@@ -123,4 +155,46 @@ test('stops when no release exists for the tag', (t) => {
   seedReleases(root, [[{ ...release, id: 9, tag_name: 'v0.1.0' }]])
 
   runScript(root, 'finish-release.sh', /No release exists for v0\.2\.0/)
+})
+
+test('keeps the draft when an asset changes between the check and the publish request', (t) => {
+  const { root, entries } = completeDraft(t)
+  replaceBinaryFrom(root, 2, seed(root, entries))
+
+  runScript(
+    root,
+    'finish-release.sh',
+    /The assets on the release for v0\.2\.0 changed while this job checked them/,
+  )
+
+  assert.equal(isDraft(root), true)
+})
+
+test('fails when an asset changes as the release goes public', (t) => {
+  const { root, entries } = completeDraft(t)
+  replaceBinaryFrom(root, 3, seed(root, entries))
+
+  runScript(
+    root,
+    'finish-release.sh',
+    /binary on the release for v0\.2\.0 differs from RELEASE_ASSET_SHA256SUMS\. The release for v0\.2\.0 is public now/,
+  )
+
+  assert.equal(isDraft(root), false)
+})
+
+test('warns when the published release is not immutable', (t) => {
+  const mutable = completeDraft(t)
+  seed(mutable.root, mutable.entries)
+
+  assert.match(
+    runScript(mutable.root, 'finish-release.sh').stdout,
+    /::warning::The release for v0\.2\.0 is not immutable/,
+  )
+
+  const immutable = completeDraft(t)
+  seed(immutable.root, immutable.entries)
+  seedReleases(immutable.root, [[release]], { immutable: true })
+
+  assert.equal(runScript(immutable.root, 'finish-release.sh').stdout, '')
 })

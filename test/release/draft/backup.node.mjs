@@ -16,7 +16,7 @@ test('reuses the draft-assets backup that an earlier attempt of the run saved', 
     artifacts: [{ name: 'draft-assets', expired: false }],
   })
 
-  assert.equal(runScript(root, 'draft-backup.sh'), 'backup=saved\n')
+  assert.equal(runScript(root, 'draft-backup.sh').output, 'backup=saved\n')
 })
 
 test('saves a new backup only from prepared assets that match their checksums', (t) => {
@@ -27,7 +27,7 @@ test('saves a new backup only from prepared assets that match their checksums', 
     artifacts: [{ name: 'draft-assets', expired: true }],
   })
 
-  assert.equal(runScript(root, 'draft-backup.sh'), 'backup=new\n')
+  assert.equal(runScript(root, 'draft-backup.sh').output, 'backup=new\n')
 
   writeFileSync(join(root, 'dist/release/binary'), 'changed')
   runScript(root, 'draft-backup.sh', /computed checksum did NOT match/)
@@ -38,7 +38,7 @@ test('stops instead of using new bytes when it cannot list the artifacts', (t) =
   prepare(root, { binary: 'abc' })
   listArtifacts(root, { fail: true })
 
-  const output = runScript(
+  const { output } = runScript(
     root,
     'draft-backup.sh',
     /Could not check for the draft-assets backup of this run\. Re-run failed jobs\./,

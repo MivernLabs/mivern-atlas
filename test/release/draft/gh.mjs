@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto'
 import { execPath, argv, env, exit, stdout } from 'node:process'
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 const args = argv.slice(2)
@@ -13,12 +19,36 @@ const releases = JSON.parse(readFileSync(releaseFile, 'utf8'))
 const upload = args.find((arg) => arg.startsWith('https://uploads.github.com/'))
 const emit = (value) => stdout.write(JSON.stringify(value) + '\n')
 const save = (metadata) => writeFileSync(file, JSON.stringify(metadata))
+const listings = 'asset-listings'
+
+const replaced = existsSync('replaced.json')
+  ? JSON.parse(readFileSync('replaced.json', 'utf8'))
+  : undefined
 
 function assetFile(asset) {
   return join('remote', asset.name)
 }
 
-if (endpoint?.includes('/actions/runs/')) {
+if (/\/actions\/runs\/\d+$/.test(endpoint ?? '')) {
+  // run.json overrides the metadata of the tag run that the scripts expect.
+  emit({
+    path: '.github/workflows/release.yml',
+    event: 'push',
+    head_branch: env.TAG,
+    head_sha: env.GITHUB_SHA,
+    ...(existsSync('run.json')
+      ? JSON.parse(readFileSync('run.json', 'utf8'))
+      : {}),
+  })
+} else if (args[0] === 'run' && args[1] === 'download') {
+  // artifact/<name>/ holds the files of each artifact of run 42.
+  const name = args[args.indexOf('--name') + 1]
+  const source = join('artifact', name)
+
+  if (args[2] !== '42' || !existsSync(source)) exit(1)
+
+  cpSync(source, args[args.indexOf('--dir') + 1], { recursive: true })
+} else if (endpoint?.includes('/actions/runs/')) {
   // artifacts.json lists this run's artifacts. A file with fail set makes the lookup fail.
   const listed = existsSync('artifacts.json')
     ? JSON.parse(readFileSync('artifacts.json', 'utf8'))
@@ -37,7 +67,13 @@ if (endpoint?.includes('/actions/runs/')) {
       ...releases,
       pages: releases.pages.map((page) =>
         page.map((release) =>
-          release.id === 1 ? { ...release, draft: false } : release,
+          release.id === 1
+            ? {
+                ...release,
+                draft: false,
+                immutable: releases.immutable === true,
+              }
+            : release,
         ),
       ),
     }),
@@ -66,17 +102,27 @@ if (endpoint?.includes('/actions/runs/')) {
 
   writeFileSync(releaseFile, JSON.stringify({ pages: [[release]], lag: 1 }))
 } else if (endpoint === 'repos/example/atlas/releases/1/assets?per_page=100') {
-  emit([assets])
+  // replaced.json simulates an editor: from listing number "from" on, GitHub
+  // reports its assets instead, and serves their bytes from replaced/.
+  const count = existsSync(listings)
+    ? Number(readFileSync(listings, 'utf8')) + 1
+    : 1
+
+  writeFileSync(listings, String(count))
+
+  emit([count >= (replaced?.from ?? Infinity) ? replaced.assets : assets])
 } else if (args.includes('DELETE')) {
   if (!assets.some((asset) => asset.id === id)) exit(2)
 
   save(assets.filter((asset) => asset.id !== id))
 } else if (args.includes('Accept: application/octet-stream')) {
   const asset = assets.find((entry) => entry.id === id)
+  const swapped = replaced?.assets.find((entry) => entry.id === id)
 
-  if (asset?.state !== 'uploaded') exit(2)
-
-  stdout.write(readFileSync(assetFile(asset)))
+  if (asset === undefined && swapped?.state === 'uploaded')
+    stdout.write(readFileSync(join('replaced', swapped.name)))
+  else if (asset?.state !== 'uploaded') exit(2)
+  else stdout.write(readFileSync(assetFile(asset)))
 } else if (upload && args.includes('POST')) {
   const { pathname, searchParams } = new URL(upload)
   const source = args[args.indexOf('--input') + 1]

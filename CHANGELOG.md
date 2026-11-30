@@ -11,6 +11,8 @@
 - Apply the same duplicate source warning rule to single and batch adds.
 - Check for edits to managed guidance before fetching packs during `atlas add`.
 - Keep opening HTML comments in the rules on generated pack pages.
+- Take the expected release checksums from the `draft-manifest` workflow artifact during manual recovery, never from the editable draft release. `scripts/release/fetch-draft-manifest.sh` checks that the artifact comes from the tag run of `release.yml` at the tagged commit. It stops when the artifact has expired or is missing. The npm bootstrap steps use the same script.
+- Narrow the window between the last asset check and the GitHub Release publish request. `finish-release.sh` lists the assets again right before the request and stops if any asset changed. After the publish, it checks the published release again and fails if an asset differs. It warns when the published release is not immutable. GitHub offers no conditional publish, so a window of one API round trip remains.
 
 ## [0.3.0]
 
