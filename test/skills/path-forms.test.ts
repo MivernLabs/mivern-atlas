@@ -1,4 +1,3 @@
-import { tmpdir } from 'node:os'
 import { join, parse } from 'node:path'
 import {
   chmodSync,
@@ -273,42 +272,51 @@ test.each(['D:x', 'D:'])(
 )
 
 // Windows reads a target rooted at "\" from the drive of the folder that
-// holds the link. The test runs Atlas from another drive, so it needs a
-// runner with two drives.
-const linkDrive = parse(tmpdir()).root.toUpperCase()
+// holds the link. The link stays on the system drive, and the test runs
+// Atlas from a drive that subst maps to a temporary folder, so the two
+// drives differ on a runner with one disk. A link on a subst drive is #112.
+const substSkip = (() => {
+  if (process.platform !== 'win32') return 'Windows only'
 
-const otherDrive =
-  process.platform === 'win32'
-    ? [...'CDEFGHIJKLMNOPQRSTUVWXYZ']
-        .map((letter) => `${letter}:\\`)
-        .find((path) => path !== linkDrive && existsSync(path))
-    : undefined
+  if (Bun.spawnSync(['subst']).exitCode !== 0) return 'subst is not available'
+
+  return freeDrive() === undefined ? 'no drive letter is free' : undefined
+})()
+
+function freeDrive() {
+  return [...'ZYXWVUTSRQPONMLKJIHGFED']
+    .map((letter) => `${letter}:`)
+    .find((drive) => !existsSync(`${drive}\\`))
+}
 
 const rootedName =
   'a rooted link target takes the drive of the folder that holds the link'
 
-test.skipIf(otherDrive === undefined)(
-  process.platform === 'win32' && otherDrive === undefined
-    ? `${rootedName} (skipped: the runner has one drive)`
+test.skipIf(substSkip !== undefined)(
+  process.platform === 'win32' && substSkip !== undefined
+    ? `${rootedName} (skipped: ${substSkip})`
     : rootedName,
   () => {
     const root = home()
     const copy = join(root, 'skills/review-check')
-    const drive = parse(root).root
     const missing = join(root, 'missing')
-    const rooted = missing.slice(drive.length - 1)
+    const rooted = missing.slice(parse(root).root.length - 1)
 
     const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', copy, rooted])
     expect(made.exitCode).toBe(0)
     expect(readlinkSync(copy)).toBe(rooted)
 
+    const drive = freeDrive()!
+    const mapped = Bun.spawnSync(['subst', drive, directory('atlas-subst-')])
+    expect(mapped.exitCode).toBe(0)
     const cwd = process.cwd()
-    process.chdir(otherDrive!)
 
     try {
+      process.chdir(`${drive}\\`)
+
       const forms = pathForms(copy)
       expect(forms).toContain(missing)
-      expect(forms).not.toContain(join(otherDrive!, rooted))
+      expect(forms).not.toContain(`${drive}${rooted}`)
 
       // Windows itself follows the link to the folder on the link's drive.
       mkdirSync(missing)
@@ -316,6 +324,7 @@ test.skipIf(otherDrive === undefined)(
       rmdirSync(missing)
     } finally {
       process.chdir(cwd)
+      Bun.spawnSync(['subst', drive, '/d'])
     }
   },
 )
