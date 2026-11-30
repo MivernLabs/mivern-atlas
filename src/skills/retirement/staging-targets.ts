@@ -26,7 +26,12 @@ export function linkTargets(
 
       const target = tryPhysicalPath(staging)
 
-      if (target !== undefined) targets.add(target)
+      // A staging path that leads to a file names no staging folder that a
+      // record could need, so it withholds no command.
+      if (target === undefined) continue
+      if (!stat(target)?.isDirectory()) continue
+
+      targets.add(target)
     } catch {
       // A path that Atlas cannot resolve names no folder.
     }

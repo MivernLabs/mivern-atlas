@@ -207,8 +207,7 @@ for (const [name, layout] of renamed)
 // case. Sync drops the record. No link lies along the recorded staging path,
 // so doctor gives the delete command that sync prints and never says that a
 // record's staging path links to the folder.
-// Sync on Windows spells the command with the record's case, not the disk's.
-test.skipIf(!ignoresCase || process.platform === 'win32')(
+test.skipIf(!ignoresCase)(
   'doctor and sync give the delete command for a staging folder renamed only in case',
   () => {
     const prefix = '.atlas-staging-'
@@ -236,7 +235,15 @@ test.skipIf(!ignoresCase || process.platform === 'win32')(
     expect(doctor).toContain(command)
     expect(doctor).not.toContain("A record's staging path links to")
 
+    // Sync on Windows spells the command in the record's letter case, not
+    // the disk's, and Windows reads either spelling as the same folder.
     const sync = run(cwd, 'sync', ...scope)
-    expect(sync.stdout + sync.stderr).toContain(command)
+    const output = sync.stdout + sync.stderr
+
+    if (process.platform === 'win32') {
+      expect(output.toLowerCase()).toContain(command.toLowerCase())
+    } else {
+      expect(output).toContain(command)
+    }
   },
 )
