@@ -25,6 +25,7 @@ import {
 import { legacyGuidance } from './legacy-guidance.ts'
 import { scopeTarget } from './scopes/index.ts'
 import { resolvePacks } from './selection.ts'
+import { toggleGroup } from './toggles/index.ts'
 import { type FileResult } from './report.ts'
 import { type FileWrite } from './write-plan.ts'
 
@@ -81,10 +82,21 @@ export async function checkGuidanceEdits(
             offline: true,
           })
 
+          const group = toggleGroup(
+            packs,
+            target.folder === undefined
+              ? manifest.disabled
+              : manifest.scopes?.[target.folder]?.disabled,
+            target.folder,
+          )
+
           section =
             target.folder === undefined
-              ? renderGuidance(context.root, packs, context.scope, { folders })
-              : scopeTarget(context, target.folder, packs, folders).section
+              ? renderGuidance(context.root, packs, context.scope, {
+                  folders,
+                  toggles: group.toggles,
+                })
+              : scopeTarget(context, target.folder, group, folders).section
 
           rendered.set(target.folder, section)
         } catch (failure) {
