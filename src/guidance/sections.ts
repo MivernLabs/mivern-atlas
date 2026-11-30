@@ -141,43 +141,16 @@ export type GuidanceTarget = {
   folder?: string
 }
 
-export function assertGuidanceUnedited(
-  target: GuidanceTarget,
-  current: Buffer | undefined,
+function readTargetSection(
+  { file, section, whole, folder }: GuidanceTarget,
+  current: Buffer,
   scope: Scope,
-): void {
-  if (current !== undefined)
-    readSection(current, target.file, scope, {
-      folder: target.folder,
-      rendered: begin.exec(target.section.split('\n', 1)[0]!)?.[1],
-    })
-}
-
-export function bomLength(bytes: Buffer): number {
-  return bytes.subarray(0, bom.length).equals(bom) ? bom.length : 0
-}
-
-export function planGuidance(
-  target: GuidanceTarget,
-  bytes: Buffer | undefined,
-  scope: Scope,
-  migrating = false,
-) {
-  return guidancePlan(target, bytes, scope, migrating).value
-}
-
-export function guidancePlan(
-  { file, section: expected, whole, folder }: GuidanceTarget,
-  bytes: Buffer | undefined,
-  scope: Scope,
-  migrating = false,
-): { newline: string; value: Buffer | undefined } {
-  const current = bytes ?? Buffer.alloc(0)
+): ReturnType<typeof readSection> {
   const offset = bomLength(current)
 
   const location = readSection(current, file, scope, {
     folder,
-    rendered: begin.exec(expected.split('\n', 1)[0]!)?.[1],
+    rendered: begin.exec(section.split('\n', 1)[0]!)?.[1],
   })
 
   if (
@@ -194,12 +167,47 @@ export function guidancePlan(
     )
   }
 
+  return location
+}
+
+export function assertGuidanceUnedited(
+  target: GuidanceTarget,
+  current: Buffer | undefined,
+  scope: Scope,
+): void {
+  if (current !== undefined) readTargetSection(target, current, scope)
+}
+
+export function bomLength(bytes: Buffer): number {
+  return bytes.subarray(0, bom.length).equals(bom) ? bom.length : 0
+}
+
+export function planGuidance(
+  target: GuidanceTarget,
+  bytes: Buffer | undefined,
+  scope: Scope,
+  migrating = false,
+) {
+  return guidancePlan(target, bytes, scope, migrating).value
+}
+
+export function guidancePlan(
+  target: GuidanceTarget,
+  bytes: Buffer | undefined,
+  scope: Scope,
+  migrating = false,
+): { newline: string; value: Buffer | undefined } {
+  const current = bytes ?? Buffer.alloc(0)
+  const offset = bomLength(current)
+
+  const location = readTargetSection(target, current, scope)
+
   const originalSection = location
     ? current.subarray(location.start, location.finish)
     : current
 
   const newline = /\r?\n/.exec(originalSection.toString('latin1'))?.[0] ?? '\n'
-  const rendered = Buffer.from(expected.replaceAll('\n', newline))
+  const rendered = Buffer.from(target.section.replaceAll('\n', newline))
   const authored = current.subarray(offset, location?.start ?? current.length)
 
   const removeRouter =

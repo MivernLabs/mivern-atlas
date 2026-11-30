@@ -8,7 +8,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
-import { cliSupport } from '../support/index.ts'
+import { childEnvironment, cliSupport } from '../support/index.ts'
 
 const { cli, fixture, run, removeFixtures } = cliSupport
 
@@ -322,6 +322,76 @@ test('checks every request before fetching and writes nothing if a later fetch f
   )
 
   expect(readFileSync(requests, 'utf8')).toBe('')
+})
+
+test('checks the reserved Cline file before fetching a personal pack', () => {
+  const cwd = fixture()
+  const home = fixture()
+  const profile = ['--scope', 'user', '--home', home]
+  const cline = join(home, '.cline', 'rules', 'atlas.md')
+  const preload = join(cwd, 'github.ts')
+  const requests = join(cwd, 'requests.log')
+
+  mkdirSync(join(home, '.cline'))
+  expect(run(cwd, 'init', ...profile).code).toBe(0)
+
+  const manifest = join(home, '.atlas', 'atlas.json')
+  const initial = JSON.parse(readFileSync(manifest, 'utf8'))
+
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      ...initial,
+      hosts: ['cline'],
+      sources: { team: { repo: 'example/handbook', ref: 'a'.repeat(40) } },
+    }),
+  )
+
+  writeFileSync(cline, '# Local instructions\n\n' + readFileSync(cline, 'utf8'))
+
+  writeFileSync(
+    preload,
+    `
+    import { writeFileSync } from 'node:fs'
+    globalThis.fetch = async (input) => {
+      writeFileSync(${JSON.stringify(requests)}, String(input))
+      return new Response(null, { status: 503 })
+    }
+  `,
+  )
+
+  const before = snapshot(home)
+
+  const result = Bun.spawnSync(
+    [
+      process.execPath,
+      '--preload',
+      preload,
+      cli,
+      'add',
+      'team/good@1.0.0',
+      ...profile,
+    ],
+    {
+      cwd,
+      env: childEnvironment({
+        HOME: home,
+        USERPROFILE: home,
+        BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0',
+        GH_TOKEN: '',
+        GITHUB_TOKEN: '',
+      }),
+    },
+  )
+
+  expect(result.exitCode).toBe(1)
+  expect(existsSync(requests)).toBe(false)
+
+  expect(result.stderr.toString()).toContain(
+    '~/.cline/rules/atlas.md is reserved for Atlas guidance. Move local instructions to a separate rule file, then run atlas sync --scope user.',
+  )
+
+  expect(snapshot(home)).toEqual(before)
 })
 
 function snapshot(directory: string): unknown {
