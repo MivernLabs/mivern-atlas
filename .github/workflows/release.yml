@@ -79,6 +79,8 @@ jobs:
         if: ${{ !matrix.musl }}
         with:
           node-version: ${{ env.RELEASE_NODE_VERSION }}
+      # The binary bundles the runtime dependencies in package.json.
+      - run: bun install --frozen-lockfile
       - name: Compile binary
         shell: bash
         run: bun scripts/release/build.ts "$TARGET"
