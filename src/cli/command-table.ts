@@ -61,11 +61,13 @@ export const commands = [
   {
     name: 'add',
     description: 'Select packs and sync guidance',
-    forms: [{ label: 'add <pack> [<pack>...]', options: [scopePath] }],
+    forms: [{ label: 'add [<pack>...]', options: [scopePath] }],
     notes: [
+      'Run without pack names to choose from the catalog in a terminal.',
       'Pass a bundled pack name, a sourced pack name or a local descriptor ending in .json. Add @version to a pack name to choose an exact version.',
     ],
     examples: [
+      'atlas add',
       'atlas add react typescript',
       'atlas add react@1.0.0',
       'atlas add rails --path control-plane',
@@ -88,6 +90,7 @@ export const commands = [
         label: 'update [<pack>...]',
         options: [
           ['--path <scope>', 'Limit updates to a configured project scope'],
+          ['-i, --interactive', 'Choose which pack pins to update'],
           dryRun,
           ['--json', 'Print the preview as JSON. Requires --dry-run'],
         ],
@@ -95,6 +98,7 @@ export const commands = [
     ],
     examples: [
       'atlas update',
+      'atlas update -i',
       'atlas update core --path apps/web',
       'atlas update --dry-run --json',
       'atlas update --scope user',
@@ -243,7 +247,9 @@ export function commandUsage(command: Command): string {
     .map(({ label, options = [] }) =>
       [
         label,
-        ...[...profile, ...options].map(([option]) => `[${option}]`),
+        ...[...profile, ...options].map(
+          ([option]) => `[${option.replace(', ', '|')}]`,
+        ),
       ].join(' '),
     )
     .join(' | atlas ')

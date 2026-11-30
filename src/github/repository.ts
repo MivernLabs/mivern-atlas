@@ -25,6 +25,8 @@ function describe(segments: string[]) {
   return segments.length === 0 ? 'the repository root' : segments.join('/')
 }
 
+export class GithubFileMissing extends Error {}
+
 /** Reads a UTF-8 file at `path`, relative to the source path, from an exact commit. Symbolic links are refused. */
 export async function readGithubFile(
   source: GithubSource,
@@ -50,7 +52,7 @@ export async function readGithubFile(
   if (value === undefined) {
     throw (
       (await repositoryMissing(fetcher, target, onProgress)) ??
-      new Error(
+      new GithubFileMissing(
         `Cannot find ${full} in ${target.label} at commit ${sha}. Check the source path and file name.`,
       )
     )

@@ -11,7 +11,7 @@ test('supports contextual help and distinguishes usage errors', () => {
   const cwd = fixture()
   const help = run(cwd, 'add', '--help')
   expect(help.code).toBe(0)
-  expect(help.stdout).toContain('atlas add <pack>')
+  expect(help.stdout).toContain('atlas add [<pack>...]')
   const missing = run(cwd, 'add')
   expect(missing.code).toBe(2)
   expect(missing.stderr).toContain('atlas add <pack>')

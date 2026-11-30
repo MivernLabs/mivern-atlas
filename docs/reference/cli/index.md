@@ -7,7 +7,7 @@ description: "Look up Atlas commands and their options."
 
 Run project commands from the project root. Use `atlas --help` to list commands, `atlas <command> --help` for command help and `atlas --version` to print the version. Each command shows its options and examples. The short forms for help and version are `-h` and `-v`. Use the identical `mivern-atlas` command if a different `atlas` is on your PATH.
 
-Use `--no-input` to prevent prompts in any command, even in a terminal. The current commands run without prompts by default.
+Use `--no-input` to prevent prompts in any command, even in a terminal.
 
 Use `--no-color` to turn off color or `--color` to force it, including in a pipe. A nonempty `NO_COLOR` takes precedence when both settings apply.
 
@@ -20,6 +20,14 @@ Atlas writes usage errors to stderr and exits with code 2. It shows what went wr
 For a typo, Atlas can suggest a command, option, pack, source alias, host ID or scope.
 
 When a command fails, read the error and any next steps on stderr. See the [troubleshooting guide](https://docs.mivern.ai/atlas/troubleshooting) for common failures.
+
+## Interactive pickers
+
+Run `atlas update -i` to choose which pins to update. Run `atlas add` without pack names to browse the catalog. Pickers need a terminal. `--no-input`, `--json`, `CI=true` and `TERM=dumb` turn them off.
+
+Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles all available choices and `i` inverts the selection. Press Enter to apply the selection. Esc or Ctrl+C in the picker cancels without writing. After you press Enter, Atlas finishes the write. Atlas exits with code 130 when you cancel.
+
+## Commands
 
 - [atlas init](https://docs.mivern.ai/atlas/reference/cli/init). Set up project or personal guidance.
 - [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select packs and sync guidance.

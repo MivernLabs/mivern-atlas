@@ -23,6 +23,18 @@ atlas update react --path apps/web
 atlas add core@1.2.0
 ```
 
+## Choose updates in a terminal
+
+Run `atlas update -i` to review changes grouped by scope. Patch and minor updates start checked. Major updates start unchecked. Move to a row to see its source and which sections changed. Press Space to toggle a row. Press Enter to apply the checked updates. Esc or Ctrl+C in the picker cancels without writing. After you press Enter, Atlas finishes the write.
+
+Run `atlas update -i --path apps/web` for one project scope. Run `atlas update -i --scope user` for your personal profile. Atlas checks whether `atlas.json` changed while the picker was open. Run the command again if Atlas reports a change.
+
+## Browse available packs
+
+Run `atlas add` without pack names to browse available packs. Pass `--path` or `--scope user` to set the target. The picker shows descriptions and marks packs you already selected. Run `atlas packs` to list available packs in a script.
+
+## Update a GitHub catalog
+
 For a GitHub catalog, `update` searches within the configured commit. To move to a newer commit, edit `sources.<alias>.ref` in `atlas.json`. Use the new full lowercase 40-character commit SHA. Keep the old commit reachable, for example under a tag, so older checkouts and existing locks can still fetch it. The new snapshot must also contain the unchanged old pack versions needed by your pins. Then run `atlas update` and `atlas doctor`.
 
 Registering the same alias again fails with `Source "<alias>" already exists in atlas.json.`

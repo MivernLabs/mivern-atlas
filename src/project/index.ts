@@ -4,10 +4,22 @@ export { initProject } from './init.ts'
 export { syncProject } from './sync.ts'
 export { addPack, addPacks } from './add-packs.ts'
 export { removePack } from './packs.ts'
-export { updatePacks, previewPackUpdates } from './update-packs.ts'
+export {
+  updatePacks,
+  previewPackUpdates,
+  prepareInteractiveUpdate,
+} from './update-packs.ts'
 export { listScopes, removeScope } from './scopes/index.ts'
 export { addSource } from './sources.ts'
-export { pinnedHosts } from './manifest-file.ts'
+export { pinnedHosts, requirePackManifest } from './manifest-file.ts'
 export { doctorProject, type Diagnostic } from './doctor/index.ts'
-export { packUpdateLines, versionBump } from './pack-update-lines.ts'
-export { listPacks } from './catalog-packs.ts'
+export {
+  packUpdateLines,
+  packVersionRows,
+  packSectionChanges,
+  packChangeSummary,
+  versionBump,
+  type PackUpdate,
+} from './pack-update-lines.ts'
+export { listPacks, type CatalogPack } from './catalog-packs.ts'
+export { requireAtlasState } from './write-lock.ts'

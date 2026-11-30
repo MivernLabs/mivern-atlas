@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { stat, readOptional, pathValue } from '../files/index.ts'
+import { AtlasError } from '../errors/index.ts'
+import { stat, readBytes, readOptional, pathValue } from '../files/index.ts'
 import {
   parseManifest,
   type Manifest,
@@ -64,20 +65,56 @@ export function pinnedHosts(context: ProjectContext): HostId[] | undefined {
   return readManifest(context, manifestLocation(context)).hosts
 }
 
-// See planUpgrade in upgrade.ts.
-function upgradePlan(context: ProjectContext, location: ManifestLocation) {
-  return planUpgrade(
-    pathValue(context.root),
-    rawManifest(context, location),
-    readManifest(context, location),
-    () => skillSourceUses(context.cwd, context.scope, context.homeOverride),
-  )
-}
-
 // A command that writes atlas.json upgrades it to schema 2 in the same write.
 export function manifestForWrite(
   context: ProjectContext,
   location: ManifestLocation,
+  snapshot?: string,
 ): Manifest {
-  return upgradePlan(context, location).manifest
+  const raw =
+    snapshot === undefined
+      ? rawManifest(context, location)
+      : parseManifest(snapshot, location.label, context.scope)
+
+  const routed = manifestRoutes(raw, context.root, context.scope === 'user')
+
+  return planUpgrade(pathValue(context.root), raw, routed, () =>
+    skillSourceUses(context.cwd, context.scope, context.homeOverride),
+  ).manifest
+}
+
+export function snapshotUpdateManifest(
+  context: ProjectContext,
+  location: ManifestLocation,
+): { snapshot: string | undefined; assertManifestUnchanged: () => void } {
+  const initial = readBytes(destination(context, location.path))
+
+  const alternate =
+    context.scope === 'project'
+      ? location.path === context.manifest
+        ? join(context.directory, 'atlas.json')
+        : context.manifest
+      : undefined
+
+  return {
+    snapshot: initial?.toString('utf8'),
+    assertManifestUnchanged() {
+      const current = readBytes(destination(context, location.path))
+
+      if (
+        current === undefined ||
+        initial?.equals(current) !== true ||
+        (alternate !== undefined && stat(alternate) !== undefined)
+      ) {
+        throw new AtlasError(
+          'picker-manifest-changed',
+          'atlas.json changed while the picker was open. Run atlas update -i again.',
+        )
+      }
+    },
+  }
+}
+
+export function requirePackManifest(context: ProjectContext): void {
+  rawManifest(context, manifestLocation(context))
 }

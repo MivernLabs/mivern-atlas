@@ -15,6 +15,7 @@ import {
 } from '../lock/index.ts'
 import { portablePath, type PathValue, anchorPath } from '../files/index.ts'
 import {
+  GithubFileMissing,
   listGithubDirectory,
   readGithubText,
   type GithubSource,
@@ -54,6 +55,8 @@ function packDescriptor(
 
   return descriptor
 }
+
+export class PackVersionMissing extends Error {}
 
 export async function readGithubPackDescriptor(
   source: GithubSource,
@@ -215,7 +218,9 @@ export function preparePack(
     const version = requested ?? latestPackVersion(files)
 
     if (!version)
-      throw new Error(`Local pack "${name}" has no versioned pack files.`)
+      throw new PackVersionMissing(
+        `Local pack "${name}" has no versioned pack files.`,
+      )
 
     const descriptorPath = join(directory, `${version}.json`)
 
@@ -310,14 +315,21 @@ export function preparePack(
     }
 
     if (!version)
-      throw new Error(`GitHub pack "${name}" has no versioned descriptors.`)
+      throw new PackVersionMissing(
+        `GitHub pack "${name}" has no versioned descriptors.`,
+      )
 
     const descriptor = await readGithubPackDescriptor(
       source,
       packName,
       version,
       resolving,
-    )
+    ).catch((error: unknown) => {
+      if (error instanceof GithubFileMissing)
+        throw new PackVersionMissing(error.message, { cause: error })
+
+      throw error
+    })
 
     const skillPaths = descriptor.resources
       .filter(({ kind }) => kind === 'skill')

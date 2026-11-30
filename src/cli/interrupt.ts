@@ -1,4 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
+import { PickerCancelled } from '../terminal/index.ts'
 
 // Abort on Ctrl+C or SIGTERM. Let the command finish its writes and release
 // its locks before setting the exit code.
@@ -26,7 +27,8 @@ export async function withInterrupt(
   try {
     await run(controller.signal)
   } catch (error) {
-    failure = { error }
+    if (error instanceof PickerCancelled) interrupt()
+    else failure = { error }
   }
 
   // Bun queues a signal that arrives during synchronous work, such as a write,

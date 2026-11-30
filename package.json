@@ -15,12 +15,15 @@
   },
   "devDependencies": {
     "@dashbrains/eslint-config": "1.1.0",
+    "@inquirer/testing": "3.4.1",
     "@types/bun": "1.4.5",
+    "@types/mute-stream": "0.0.4",
     "eslint": "10.16.0",
     "prettier": "3.10.1",
     "typescript": "5.9.3"
   },
   "dependencies": {
+    "@inquirer/checkbox": "5.3.1",
     "leven": "4.1.0",
     "yocto-spinner": "1.2.2"
   }
