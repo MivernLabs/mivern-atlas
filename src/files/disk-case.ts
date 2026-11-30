@@ -1,5 +1,5 @@
-import { join } from 'node:path'
-import { type Dirent, readdirSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { type Dirent, readdirSync, statSync } from 'node:fs'
 import { tryPhysicalPath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 
@@ -18,20 +18,90 @@ export function diskCase(
   folder: string,
   platform: NodeJS.Platform = process.platform,
 ): DiskCase {
-  const unknown = platform === 'win32' ? 'kept' : 'sensitive'
+  const rule = probedCase(folder)
+
+  return rule === undefined || rule === 'failed' ? unknownCase(platform) : rule
+}
+
+// The case rule for each folder, read once for each volume. A folder that
+// Atlas cannot list, or whose entries have no letter in their names, as in
+// 2024, takes the rule of the nearest folder above it on the same volume.
+// So every folder on one volume gets one rule, and a host folder on another
+// volume gets the rule of its own volume. The rule stays unknown when Atlas
+// cannot read the volume, when it may not read the first probe it finds,
+// and when no folder up to the volume's top gives a probe.
+export function volumeCase(
+  platform: NodeJS.Platform = process.platform,
+): (folder: string) => DiskCase {
+  const rules = new Map<number, DiskCase>()
+
+  return (folder) => {
+    const physical = tryPhysicalPath(folder) ?? folder
+    const volume = volumeOf(physical)
+
+    if (volume === undefined) return unknownCase(platform)
+
+    const known = rules.get(volume)
+
+    if (known !== undefined) return known
+
+    const probed = volumeProbe(physical, volume)
+
+    const rule =
+      probed === undefined || probed === 'failed'
+        ? unknownCase(platform)
+        : probed
+
+    rules.set(volume, rule)
+
+    return rule
+  }
+}
+
+// What the first probe at or above folder on volume gives.
+function volumeProbe(folder: string, volume: number): Probe {
+  for (let current = folder; volumeOf(current) === volume;) {
+    const rule = probedCase(current)
+
+    if (rule !== undefined) return rule
+    if (dirname(current) === current) return undefined
+
+    current = dirname(current)
+  }
+
+  return undefined
+}
+
+function volumeOf(path: string): number | undefined {
+  try {
+    return statSync(path).dev
+  } catch {
+    return undefined
+  }
+}
+
+function unknownCase(platform: NodeJS.Platform): DiskCase {
+  return platform === 'win32' ? 'kept' : 'sensitive'
+}
+
+// What a probe entry of folder gives: a rule, failed when Atlas may not read
+// the probe, or undefined when the folder gives no probe.
+type Probe = DiskCase | 'failed' | undefined
+
+function probedCase(folder: string): Probe {
   let entries: Dirent[]
 
   try {
     entries = readdirSync(folder, { withFileTypes: true })
   } catch {
-    return unknown
+    return undefined
   }
 
   const probe = entries.find(
     (entry) => !entry.isSymbolicLink() && swapCase(entry.name) !== entry.name,
   )
 
-  if (probe === undefined) return unknown
+  if (probe === undefined) return undefined
 
   const entry = join(folder, probe.name)
   const swapped = join(folder, swapCase(probe.name))
@@ -42,7 +112,7 @@ export function diskCase(
   try {
     const identity = fileIdentity(entry)
 
-    if (identity === undefined) return unknown
+    if (identity === undefined) return 'failed'
     if (fileIdentity(swapped) !== identity) return 'sensitive'
 
     const resolved = tryPhysicalPath(entry)
@@ -51,7 +121,7 @@ export function diskCase(
       ? 'resolved'
       : 'kept'
   } catch {
-    return unknown
+    return 'failed'
   }
 }
 

@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { diskCase, folderCase } from '../../src/files/index.ts'
+import { diskCase, folderCase, volumeCase } from '../../src/files/index.ts'
 import { homesSupport } from '../support/index.ts'
 
 const { test, directory } = homesSupport
@@ -110,6 +110,49 @@ test.skipIf(skipPermissions)(
 
     try {
       expect(diskCase(folder)).toBe('sensitive')
+    } finally {
+      chmodSync(folder, 0o755)
+    }
+  },
+)
+
+// The rule of the disk that holds the fixture folders, read from a folder
+// with a lettered entry.
+function fixtureRule() {
+  const folder = directory('atlas-disk-case-')
+  writeFileSync(join(folder, 'atlas.json'), '{}')
+
+  return diskCase(folder)
+}
+
+// A folder that holds only 2024 gives no probe. On a disk that ignores case,
+// it must still get that disk's rule, as every other folder there does.
+test('volumeCase gives a folder without lettered entries the rule of its volume', () => {
+  const folder = join(directory('atlas-disk-case-'), 'Backup')
+  mkdirSync(join(folder, '2024'), { recursive: true })
+  const rule = volumeCase()
+
+  expect(rule(join(folder, '2024'))).toBe(fixtureRule())
+  expect(rule(folder)).toBe(fixtureRule())
+})
+
+test('volumeCase leaves the rule unknown when Atlas cannot read the volume', () => {
+  const missing = join(directory('atlas-disk-case-'), 'missing')
+
+  expect(volumeCase('win32')(missing)).toBe('kept')
+  expect(volumeCase('linux')(missing)).toBe('sensitive')
+})
+
+test.skipIf(skipPermissions)(
+  'volumeCase leaves the rule unknown when it may not read the first probe',
+  () => {
+    const folder = directory('atlas-disk-case-')
+    writeFileSync(join(folder, 'atlas.json'), '{}')
+    chmodSync(folder, 0o444)
+
+    try {
+      expect(volumeCase('linux')(folder)).toBe('sensitive')
+      expect(volumeCase('win32')(folder)).toBe('kept')
     } finally {
       chmodSync(folder, 0o755)
     }

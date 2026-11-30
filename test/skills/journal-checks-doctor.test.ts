@@ -7,7 +7,11 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  folderDeleteCommand,
+  homesSupport,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -181,4 +185,56 @@ test('doctor stops on a second journal that holds a backup of the same copy', ()
   expect(doctor.stdout).not.toContain('to recover it.')
   expect(doctor.stdout).not.toContain('rm -r')
   expect(doctor.stdout).not.toContain('Remove-Item')
+})
+
+// An install stopped after it staged a file. The user set its journal aside,
+// installed the skill, and a removal then stopped after it moved the copy
+// into its staging folder. The user put the install journal back and gave
+// the removal journal the install journal's id and paths. Sync plans both
+// staging folders at one path, so it stops before it inspects either.
+test('doctor stops on a journal whose staging folder overlaps an earlier one', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  interrupt(
+    cwd,
+    'installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStagedFile: () => process.exit(75) })',
+  )
+
+  const install = onlyJournal(join(cwd, '.atlas/skill-transactions'))
+  const aside = join(cwd, 'journal-aside.json')
+  renameSync(install.path, aside)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+  ).toBe(0)
+
+  interruptRemoval(cwd, 'afterStaging')
+  renameSync(aside, install.path)
+
+  const removals = join(cwd, '.atlas/skill-removals')
+  const removal = onlyJournal(removals)
+  const { staging, backup } = install.journal
+  renameSync(removal.path, join(removals, install.name))
+
+  writeFileSync(
+    join(removals, install.name),
+    JSON.stringify({ ...removal.journal, staging, backup }),
+  )
+
+  const message = 'Multiple planned destinations overlap'
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  expect(sync.stderr).toContain(message)
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
+    `Recorded skill removal stops atlas sync. ${message}`,
+  )
+
+  expect(doctor.stdout).not.toContain('drops the record')
+  expect(doctor.stdout).not.toContain(folderDeleteCommand(join(cwd, staging)))
 })

@@ -1,6 +1,6 @@
 import { join, basename } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
-import { type PathValue } from '../files/index.ts'
+import { type PathValue, DestinationPlan } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type Readers } from './readers.ts'
@@ -19,6 +19,7 @@ import {
   BrokenRoute,
   openJournal,
   checkBeforeRecovery,
+  stageRoute,
   journalRecovery,
   checkBackups,
 } from './recovery/index.ts'
@@ -108,10 +109,13 @@ export function scanSkillJournals(options: {
   const { root, scope, label, readers, loading } = options
   const scanned = transactionRecords(root).map((entry) => scan(entry))
 
-  // Sync inspects every journal that passes the checks before recovery, in
-  // record order, also one that it then drops, and stops on the first
-  // inspection that fails. It also stops on the second journal that holds a
-  // backup of the same copy. Doctor reports every such stop.
+  // Sync plans the staging folder of every journal that passes the checks
+  // before recovery, in record order, and stops on one that overlaps an
+  // earlier one. It then inspects the journal, also one that it then drops,
+  // and stops on the first inspection that fails. It also stops on the
+  // second journal that holds a backup of the same copy. Doctor reports every
+  // such stop.
+  const destinations = new DestinationPlan(root)
   const prior: Recovery[] = []
 
   for (const each of scanned) {
@@ -121,6 +125,10 @@ export function scanSkillJournals(options: {
     if (found.action === 'recover' && found.stopped !== undefined) continue
 
     try {
+      const stage = stageRoute(opened.route, opened.staging)
+
+      destinations.add(stage.requested, stage.destination)
+
       const recovery = journalRecovery(root, scope, opened, {
         readers,
         loading,

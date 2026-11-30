@@ -11,9 +11,9 @@ export function recordId(folder: string): string {
   return name.slice(name.lastIndexOf('.') + 1).toLowerCase()
 }
 
-// A key for each path by the case rule of the folder that holds it. Two
-// paths that name one folder share that parent folder on the disk, so the
-// same rule applies to both. Doctor reads each folder's rule once.
+// A key for each path by the case rule of the folder that holds it. Doctor
+// passes the rule of that folder's volume, so paths on one volume share one
+// rule. Doctor asks for each folder's rule once.
 export function folderCaseKey(
   pathCase: (folder: string) => DiskCase,
 ): (path: string) => string {

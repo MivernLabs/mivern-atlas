@@ -6,7 +6,7 @@ import {
   type DiskCase,
   tryPhysicalPath,
   stat,
-  diskCase,
+  volumeCase,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import {
@@ -62,13 +62,13 @@ export function leftoverStaging(options: {
   // spelling Atlas gave, and doctor scans the spelling Atlas uses for host
   // folders. So doctor compares these paths by the case rule of the disk
   // that holds the folder they name. A host folder can lie on another
-  // volume than the scope folder, so doctor reads the rule of each folder
+  // volume than the scope folder, so doctor reads the rule of each volume
   // that holds such a path, and only when a journal gives it paths to
   // compare.
   const key =
     journals.size === 0
       ? (path: string) => path
-      : folderCaseKey(options.pathCase ?? ((folder) => diskCase(folder)))
+      : folderCaseKey(options.pathCase ?? volumeCase())
 
   // The journal that decides the advice for each staging path, by its key.
   // Two journals can name one staging folder, in one spelling or two.
@@ -127,9 +127,7 @@ export function leftoverStaging(options: {
       unviewed.push([recorded, journal])
   }
 
-  const targets = new Set(
-    [...linkTargets(root.resolved, journals.keys())].map(key),
-  )
+  const targets = linkTargets(root.resolved, journals.keys())
 
   // Sync drops such a journal and gives its own advice for whatever sits at
   // the staging path, such as the command that deletes only a link there, so
@@ -137,7 +135,7 @@ export function leftoverStaging(options: {
   // staging path leads to, or into, gets no delete command, as a scanned one.
   for (const [recorded, journal] of unviewed) {
     const target = realFolder(recorded)
-      ? linkTarget(targets, key(tryPhysicalPath(recorded) ?? recorded))
+      ? linkTarget(targets, tryPhysicalPath(recorded) ?? recorded, key)
       : undefined
 
     const { found, advice = [] } = droppedStaging(root, scope, {
@@ -186,7 +184,7 @@ export function leftoverStaging(options: {
     const owner = recordedJournals.get(key(recorded))
     const staging = owner?.recorded ?? folder
     const journal = owner?.journal
-    const target = linkTarget(targets, key(folder))
+    const target = linkTarget(targets, folder, key)
 
     // Sync drops such a journal with the advice of droppedStaging for the
     // staging path it recorded, which names a previous folder that holds the

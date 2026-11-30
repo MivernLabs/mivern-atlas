@@ -22,7 +22,12 @@ export {
 export { lineBreakReason, shellWord } from './shell-word.ts'
 export { fileIdentity } from './file-identity.ts'
 export { folderCase } from './case-probe.ts'
-export { type DiskCase, diskCase, casePathKey } from './disk-case.ts'
+export {
+  type DiskCase,
+  diskCase,
+  volumeCase,
+  casePathKey,
+} from './disk-case.ts'
 export { WindowsFileIdError } from './windows-file-id.ts'
 export {
   type WindowsVolumeCalls,
