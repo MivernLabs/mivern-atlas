@@ -23,9 +23,14 @@ export async function selectPinnedPack(
   context: ProjectContext,
   manifest: Manifest,
   name: string,
-  options: { lock?: Lockfile; folder?: string; offline?: boolean } = {},
+  options: {
+    lock?: Lockfile
+    folder?: string
+    offline?: boolean
+    beforeRemote?: () => void
+  } = {},
 ): Promise<Selection> {
-  const { lock, folder, offline } = options
+  const { lock, folder, offline, beforeRemote } = options
 
   const pin = (
     folder === undefined ? manifest.packs : manifest.scopes?.[folder]?.packs
@@ -46,7 +51,13 @@ export async function selectPinnedPack(
     manifest.sources,
     name,
     pin,
-    { locked, cache: context.cache, offline, onProgress: context.onProgress },
+    {
+      locked,
+      cache: context.cache,
+      offline,
+      onProgress: context.onProgress,
+      beforeRemote,
+    },
   )
 
   if (
@@ -71,6 +82,7 @@ export async function resolvePacks(
     offline?: boolean
     folder?: string
     overrides?: ReadonlyMap<string, Selection>
+    beforeRemote?: () => void
   },
 ): Promise<Record<string, Selection>> {
   const { folder, overrides } = options
@@ -98,14 +110,16 @@ export async function resolveSelections(
   options: {
     offline?: boolean
     overrides?: ReadonlyMap<string, Selection>
+    beforeRemote?: () => void
     folder?: string
   } = {},
 ): Promise<PackGroups<Selection>> {
-  const { offline, overrides, folder } = options
+  const { offline, overrides, folder, beforeRemote } = options
 
   const packs = await resolvePacks(context, manifest, {
     lock,
     offline,
+    beforeRemote,
     overrides: folder === undefined ? overrides : undefined,
   })
 

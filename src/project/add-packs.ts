@@ -115,24 +115,37 @@ export function addPacks(
 
     const root = sourceRoot(context, manifest)
 
+    let guidanceChecked = false
+
+    const beforeRemote = () => {
+      if (guidanceChecked) return
+
+      checkGuidanceEdits(context, manifest, folder)
+      guidanceChecked = true
+    }
+
     const prepared = parsed.map(
       ({ name, version, existing, existingVersion }) => ({
         name,
         pack:
           existing !== undefined &&
           (version === undefined || version === existingVersion)
-            ? () => selectPinnedPack(context, manifest, name, { lock, folder })
+            ? () =>
+                selectPinnedPack(context, manifest, name, {
+                  lock,
+                  folder,
+                  beforeRemote,
+                })
             : preparePack(root, manifest.sources, name, undefined, {
                 version,
                 knownPacks,
                 onProgress: context.onProgress,
+                beforeRemote,
               }),
       }),
     )
 
     const warnings = packSourceWarnings(context, manifest, directPacks)
-
-    checkGuidanceEdits(context, manifest, folder)
 
     const selections = new Map<string, Selection>()
 
@@ -150,6 +163,7 @@ export function addPacks(
 
     const resolved = await resolveSelections(context, next, lock, {
       overrides: selections,
+      beforeRemote,
       folder,
     })
 

@@ -131,6 +131,21 @@ test('named sources follow the single add warning rule in a batch', () => {
   expect(result.stderr).not.toContain('selected from both')
 })
 
+test('preserves a re-add when local rules already render the edited section', () => {
+  const cwd = fixture()
+  expect(run(cwd, 'init').code).toBe(0)
+  const guidance = join(cwd, 'AGENTS.md')
+  const original = readFileSync(guidance, 'utf8').split('\n')[0]!
+  writeFileSync(join(cwd, '.atlas', 'rules', 'extra.md'), 'Edited.\n')
+
+  expect(run(cwd, 'sync').code).toBe(0)
+  const rendered = readFileSync(guidance, 'utf8')
+  writeFileSync(guidance, original + rendered.slice(rendered.indexOf('\n')))
+
+  expect(run(cwd, 'add', 'core').code).toBe(0)
+  expect(readFileSync(guidance, 'utf8')).toBe(rendered)
+})
+
 test('checks every request before fetching and writes nothing if a later fetch fails', () => {
   const cwd = fixture()
   const mock = fixture()
