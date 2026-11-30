@@ -7,7 +7,6 @@ import {
   disabledComment,
   packToggles,
   type KeyedSection,
-  type UnresolvedSection,
 } from './disabled-sections.ts'
 
 function codeSpan(path: string) {
@@ -40,7 +39,6 @@ export type RenderedPack = {
   version: string
   text: string
   sections: RenderedSection[]
-  unresolved: UnresolvedSection[]
 }
 
 type RenderedItem = { kind: 'rule'; name: string; text: string } | RenderedPack
@@ -124,7 +122,6 @@ function renderPack(
     intro,
     sections,
     disabled,
-    unresolved,
   } = packToggles(pack.markdown, entries)
 
   const marker = `<!-- pack: ${name}@${pack.version} -->`
@@ -136,7 +133,6 @@ function renderPack(
       version: pack.version,
       text: `${marker}\n\n${markdown}`,
       sections: sections.map((section) => ({ ...section, enabled: true })),
-      unresolved,
     }
 
   const kept = sections.flatMap((section, index) =>
@@ -171,6 +167,5 @@ function renderPack(
         ? `${marker}\n${comment}`
         : `${marker}\n${comment}\n\n${body}`,
     sections: rendered,
-    unresolved,
   }
 }
