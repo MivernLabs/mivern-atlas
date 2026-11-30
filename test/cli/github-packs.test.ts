@@ -58,6 +58,7 @@ function githubCatalog(
       appendFileSync(${JSON.stringify(log)}, url.origin + pathname + url.search + '\\n')
       if (process.env.ATLAS_TEST_OFFLINE) throw new Error('Unexpected fetch')
       if (pathname === base + '/git/trees/' + ref && url.search === '?recursive=1') {
+        if (process.env.ATLAS_TEST_TREE_STATUS === 'truncated') return Response.json({ truncated: true, tree: [] })
         const status = Number(process.env.ATLAS_TEST_TREE_STATUS)
         if (status) return new Response(null, { status, headers: { 'x-ratelimit-remaining': status === 429 ? '0' : '10' } })
         return Response.json({
@@ -102,7 +103,11 @@ function githubCatalog(
     manifest,
     requests: () =>
       existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [],
-    invoke: (args: string[], status?: number, commit?: string) => {
+    invoke: (
+      args: string[],
+      status?: number | 'truncated',
+      commit?: string,
+    ) => {
       const result = Bun.spawnSync(
         [process.execPath, '--preload', preload, cli, ...args],
         {
@@ -187,6 +192,8 @@ test.each([1, 5, 20])(
 
     const cache = join(cwd, '.atlas', 'cache')
 
+    expect(readFileSync(join(cache, '.gitignore'), 'utf8')).toBe('*\n')
+
     const snapshot = readdirSync(cache).find((name) =>
       name.startsWith('catalog-'),
     )!
@@ -237,7 +244,12 @@ test('warns about malformed and unreadable GitHub packs and keeps listing the ca
   const result = invoke(['packs', '--json'])
   expect(result.code).toBe(0)
   expect(result.stderr).toContain('Skipped pack team/broken.')
-  expect(result.stderr).toContain('Skipped pack team/missing.')
+
+  expect(result.stderr).toContain(
+    'Skipped pack team/missing. The GitHub archive is missing missing/rules.md.',
+  )
+
+  expect(result.stderr).toContain('Expected JSON.')
 
   expect(
     JSON.parse(result.stdout).filter(({ name }: { name: string }) =>
@@ -268,6 +280,16 @@ test.each([
   expect(result.code).toBe(1)
   expect(result.stdout).toBe('')
   expect(result.stderr).toContain(message)
+  expect(existsSync(join(cwd, '.atlas', 'cache'))).toBe(false)
+})
+
+test('fails a truncated tree without caching a partial catalog', () => {
+  const { cwd, invoke, requests } = githubCatalog({})
+  const result = invoke(['packs', '--json'], 'truncated')
+  expect(result.code).toBe(1)
+  expect(result.stdout).toBe('')
+  expect(result.stderr).toContain('GitHub truncated the repository tree.')
+  expect(requests()).toHaveLength(1)
   expect(existsSync(join(cwd, '.atlas', 'cache'))).toBe(false)
 })
 

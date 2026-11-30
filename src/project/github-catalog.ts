@@ -15,6 +15,7 @@ import {
   isSourceAlias,
   latestPackVersion,
 } from '../manifest/index.ts'
+import { errorMessage } from '../errors/index.ts'
 import { record } from '../json/index.ts'
 import { destination, type ProjectContext } from './context.ts'
 
@@ -24,12 +25,14 @@ type CatalogEntry = {
   description: string | null
 }
 
+type SkippedPack = { name: string; reason: string }
+
 type GithubCatalog = {
   packs: CatalogEntry[]
-  skipped: string[]
+  skipped: SkippedPack[]
 }
 
-export function githubCatalogIdentity(source: GithubSource): string {
+function githubCatalogIdentity(source: GithubSource): string {
   return JSON.stringify([1, githubPackLocation(source), source.ref])
 }
 
@@ -51,9 +54,7 @@ export function cachedGithubCatalog(
     !Array.isArray(value.packs) ||
     !Array.isArray(value.skipped) ||
     !(value.packs as unknown[]).every(isCatalogEntry) ||
-    !(value.skipped as unknown[]).every(
-      (name) => typeof name === 'string' && isSourceAlias(name),
-    )
+    !(value.skipped as unknown[]).every(isSkippedPack)
   )
     throw new Error(
       'The cached GitHub catalog has an invalid format. Move it aside, then rerun atlas packs.',
@@ -61,8 +62,17 @@ export function cachedGithubCatalog(
 
   return {
     packs: value.packs as CatalogEntry[],
-    skipped: value.skipped as string[],
+    skipped: value.skipped as SkippedPack[],
   }
+}
+
+function isSkippedPack(value: unknown): value is SkippedPack {
+  return (
+    record(value) &&
+    typeof value.name === 'string' &&
+    isSourceAlias(value.name) &&
+    typeof value.reason === 'string'
+  )
 }
 
 function isCatalogEntry(value: unknown): value is CatalogEntry {
@@ -159,9 +169,9 @@ async function readGithubCatalog(
 
       const pack = materializeDescriptor(descriptor, (path) => rules.get(path)!)
       catalog.packs.push({ name, version, description: packDescription(pack) })
-    } catch {
+    } catch (error) {
       checkGithubInterrupt()
-      catalog.skipped.push(name)
+      catalog.skipped.push({ name, reason: errorMessage(error) })
     }
   }
 

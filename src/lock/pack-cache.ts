@@ -53,6 +53,26 @@ function cacheDirectory(directory: string) {
   return stats
 }
 
+export function ensureIgnoredPackCache(directory: string): void {
+  if (!cacheDirectory(directory)) {
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
+    cacheDirectory(directory)
+  }
+
+  const path = join(directory, '.gitignore')
+
+  try {
+    writeFileSync(path, '*\n', { flag: 'wx' })
+  } catch (error) {
+    if (errorCode(error) !== 'EEXIST') throw error
+
+    if (!entry(path)?.isFile())
+      throw new Error(
+        `The Atlas cache ignore file at ${portablePath(path)} must be a regular file.`,
+      )
+  }
+}
+
 type CacheOptions = { limit?: number; identify?: Identify }
 
 /** Returns verified Markdown for the pin, or undefined when it is not cached. Throws on corrupt, edited or unsafe entries. */
@@ -181,13 +201,15 @@ export function writeCachedCatalog(
       `Refusing to cache a catalog larger than ${maxCacheBytes} bytes.`,
     )
 
+  ensureIgnoredPackCache(directory)
+
   publishCacheFile(directory, catalogPath(directory, identity), data, () =>
     readCachedCatalog(directory, identity),
   )
 }
 
 function catalogPath(directory: string, identity: string): string {
-  return join(directory, `catalog-${guidanceDigest(identity)}.json`)
+  return join(directory, `catalog-${guidanceDigest(identity)}.cache`)
 }
 
 function publishCacheFile(

@@ -117,7 +117,7 @@ export function getJson(
       const bytes = await readLimited(response, context, maxResponseBytes)
 
       try {
-        return JSON.parse(bytes.toString('utf8')) as unknown
+        return JSON.parse(new TextDecoder().decode(bytes)) as unknown
       } catch {
         throw new TransportError(
           `Could not ${context}. GitHub returned a response that is not valid JSON.`,

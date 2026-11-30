@@ -6,6 +6,7 @@ export {
 } from './lockfile.ts'
 export { guidanceDigest } from './cache-file.ts'
 export {
+  ensureIgnoredPackCache,
   readCachedPack,
   planCachedPackRemoval,
   writeCachedPack,

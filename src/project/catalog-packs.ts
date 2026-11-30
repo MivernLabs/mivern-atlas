@@ -4,7 +4,7 @@ import {
   packDescription,
   type Pack,
 } from '../catalog/index.ts'
-import { AtlasError } from '../errors/index.ts'
+import { AtlasError, errorMessage } from '../errors/index.ts'
 import { stat } from '../files/index.ts'
 import { type GithubSource } from '../github/index.ts'
 import { type Lockfile, readCachedPack } from '../lock/index.ts'
@@ -157,8 +157,8 @@ async function listSources(
           },
         )
 
-      const warn = (name: string) =>
-        warnings.push(skippedPack(`${alias}/${name}`))
+      const warn = (name: string, error: unknown) =>
+        warnings.push(skippedPack(`${alias}/${name}`, errorMessage(error)))
 
       for (const name of localPackFolders(directory, warn)) {
         const qualified = `${alias}/${name}`
@@ -172,14 +172,16 @@ async function listSources(
             const pack = await loadPack(context, manifest, qualified, version)
             packs.push(catalogEntry(pack))
           }
-        } catch {
-          warn(name)
+        } catch (error) {
+          warn(name, error)
         }
       }
 
       continue
     }
 
+    // Verify the existing lock cache before using the online listing or going
+    // to GitHub. Offline listing still draws only from that lock cache.
     const cached = cachedGithubPacks(context, lock, alias, source)
 
     if (offline) {
@@ -207,8 +209,8 @@ async function listSources(
     for (const pack of catalog.packs)
       packs.push({ ...pack, name: `${alias}/${pack.name}` })
 
-    for (const name of catalog.skipped)
-      warnings.push(skippedPack(`${alias}/${name}`))
+    for (const { name, reason } of catalog.skipped)
+      warnings.push(skippedPack(`${alias}/${name}`, reason))
   }
 
   return packs
@@ -222,12 +224,12 @@ function catalogEntry(pack: Pack): Omit<CatalogPack, 'selected'> {
   }
 }
 
-function skippedPack(name: string): OutputLine {
-  return toned('warning', [
-    'Skipped pack ',
-    mark('pack', name),
-    '. Atlas could not read its descriptor or rules.',
-  ])
+function skippedPack(name: string, reason: string): OutputLine {
+  const detail = Bun.stripANSI(reason)
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+    .trim()
+
+  return toned('warning', ['Skipped pack ', mark('pack', name), '. ', detail])
 }
 
 async function loadPack(

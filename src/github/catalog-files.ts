@@ -165,20 +165,18 @@ export async function githubCatalogFiles(
         const entry = files.get(path)
         const file = contents.get(path)
 
-        if (
-          !entry ||
-          !file ||
-          entry.size !== file.size ||
-          file.size > maxFileBytes
-        )
+        if (!entry || !file)
+          throw new Error(`The GitHub archive is missing ${path}.`)
+
+        if (file.size > maxFileBytes)
           throw new Error(
-            'The archive is missing a readable copy of a pack file.',
+            `${path} exceeds the ${maxFileBytes / 1024 / 1024} MiB pack file limit.`,
           )
 
         const bytes = await file.bytes()
 
-        if (gitBlobId(bytes) !== entry.sha)
-          throw new Error('A pack file does not match its Git object ID.')
+        if (bytes.length !== entry.size || gitBlobId(bytes) !== entry.sha)
+          throw new Error(`${path} does not match its Git object ID.`)
 
         return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
       }

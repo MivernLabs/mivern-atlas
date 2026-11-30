@@ -20,7 +20,7 @@ export function latestPackVersion(
 
 export function localPackFolders(
   catalog: string,
-  onUnreadable?: (name: string) => void,
+  onUnreadable?: (name: string, error: unknown) => void,
 ): string[] {
   return readdirSync(catalog, { withFileTypes: true })
     .filter((entry) => {
@@ -33,7 +33,7 @@ export function localPackFolders(
       } catch (error) {
         if (onUnreadable === undefined) throw error
 
-        onUnreadable(entry.name)
+        onUnreadable(entry.name, error)
 
         return false
       }
