@@ -189,6 +189,10 @@ test('matches scope paths containing equals and normalizes backslash prefixes', 
     'apps/build=fast': 'Project scope',
   })
 
+  expect(candidates(cwd, ['rules', '--path=apps/build=f'])).toEqual({
+    'apps/build=fast': 'Project scope',
+  })
+
   expect(candidates(cwd, ['rules', '--path', 'apps\\mob'])).toEqual({
     'apps/mobile client': 'Project scope',
   })

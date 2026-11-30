@@ -44,10 +44,10 @@ atlas completion powershell | Out-String | Invoke-Expression
 If the profile is missing, create it first.
 
 ```powershell
-New-Item -Path $PROFILE -ItemType File -Force
+if (!(Test-Path -Path $PROFILE)) { New-Item -Path $PROFILE -ItemType File -Force }
 ```
 
-The default Restricted execution policy in Windows PowerShell 5.1 blocks profile scripts. See [PowerShell execution policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1).
+Windows PowerShell 5.1 defaults to Restricted on Windows client editions, which blocks profile scripts. Windows Server defaults to RemoteSigned. See [PowerShell execution policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1).
 
 ## Try it
 

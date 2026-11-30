@@ -122,6 +122,13 @@ test('shows the tested setup lines in help, the reference and the guide', () => 
     'utf8',
   )
 
+  expect(guide).toContain(
+    'if (!(Test-Path -Path $PROFILE)) { New-Item -Path $PROFILE -ItemType File -Force }',
+  )
+
+  expect(guide).toContain('Windows client editions')
+  expect(guide).toContain('Windows Server defaults to RemoteSigned.')
+
   for (const setup of Object.values(shellSetup)) {
     expect(help).toContain(setup)
     expect(reference).toContain(setup)
@@ -175,9 +182,15 @@ for (const { shell, executable, args, load, expected } of smoke) {
       expect(result.stdout).not.toContain('eval _describe')
     }
 
-    expect(result.stdout).toStartWith(
+    const header = result.stdout.split('\n')
+
+    if (shell === 'zsh') expect(header.shift()).toBe('#compdef atlas')
+
+    expect(header[0]).toBe(
       '# Adapted from Cobra shell completion templates (Apache-2.0).',
     )
+
+    expect(header[3]).toContain('THIRD-PARTY-NOTICES.txt')
   })
 
   test.skipIf(!binary || (process.platform === 'win32' && shell === 'bash'))(
@@ -217,3 +230,25 @@ for (const { shell, executable, args, load, expected } of smoke) {
     },
   )
 }
+
+const zsh = Bun.which('zsh')
+
+test.skipIf(!zsh)('registers the Zsh script when autoloaded from fpath', () => {
+  if (!zsh) throw new Error('Missing zsh')
+
+  const cwd = fixture()
+  writeFileSync(join(cwd, '_atlas'), run(cwd, 'completion', 'zsh').stdout)
+
+  const result = Bun.spawnSync(
+    [
+      zsh,
+      '-fc',
+      'fpath=("$HOME" $fpath); autoload -Uz compinit; compinit -D; print -r -- "$_comps[atlas]"',
+    ],
+    { cwd, env: childEnvironment({ HOME: cwd, ZDOTDIR: cwd }) },
+  )
+
+  expect(result.exitCode).toBe(0)
+  expect(result.stderr.toString()).toBe('')
+  expect(result.stdout.toString().trim()).toBe('_atlas')
+})

@@ -57,10 +57,17 @@ export function completionScript(shell: Shell): string {
       ),
   }
 
-  return `# Adapted from Cobra shell completion templates (Apache-2.0).
+  const notice = `# Adapted from Cobra shell completion templates (Apache-2.0).
 # Copyright 2013-2023 The Cobra Authors
 # Atlas modifies the templates distributed by @bomb.sh/tab.
-${adapt[shell](generated)}`
+# See THIRD-PARTY-NOTICES.txt for license notices.
+`
+
+  const adapted = adapt[shell](generated)
+
+  return shell === 'zsh'
+    ? replaceTemplate(adapted, '#compdef atlas\n', '#compdef atlas\n' + notice)
+    : notice + adapted
 }
 
 export function complete(args: string[]): void {
@@ -154,20 +161,27 @@ export function complete(args: string[]): void {
       ? completionPathPrefix(current)
       : current
 
-  // Tab splits any prefix at "=", even when it is a positional path.
-  const positionalEquals = prefix.includes('=') && !prefix.startsWith('-')
+  // Pass the first "=" as an option separator. Tab otherwise splits a
+  // path containing "=" again when it filters the response.
+  const separator = prefix.startsWith('--') ? prefix.indexOf('=') : -1
+  const valuePrefix = separator === -1 ? prefix : prefix.slice(separator + 1)
+
+  if (separator !== -1) words.push(prefix.slice(0, separator))
+
+  const literalEquals =
+    valuePrefix.includes('=') && !valuePrefix.startsWith('-')
 
   const result = captureTabOutput(() =>
-    root.parse([...words, positionalEquals ? '' : prefix]),
+    root.parse([...words, literalEquals ? '' : valuePrefix]),
   )
 
   const lines = result.trimEnd().split('\n')
 
   if (!name && prefix && !prefix.startsWith('-') && lines.length === 1) return
 
-  if (positionalEquals) {
+  if (literalEquals) {
     const directive = lines.pop()
-    const matches = lines.filter((line) => line.startsWith(prefix))
+    const matches = lines.filter((line) => line.startsWith(valuePrefix))
 
     process.stdout.write([...matches, directive].join('\n') + '\n')
 

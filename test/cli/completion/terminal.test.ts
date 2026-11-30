@@ -39,47 +39,76 @@ function project(cwd: string) {
 }
 
 const cases = [
-  ['atlas rules --path apps/mob', /apps\/mobile\\ client ?$/],
-  ['atlas rules --path apps/colon:t', /apps\/colon:test ?$/],
-  ['atlas scope remove apps/build=f', /apps\/build=fast ?$/],
-  ['atlas update --path "apps/mobile client" ra', / rails ?$/],
-  [String.raw`atlas rules --path 'apps\mob`, /apps\/mobile client'? ?$/],
-  ['atlas rules --path "apps/mob', /"apps\/mobile client"? ?$/],
-  ["atlas rules --path 'apps/mob", /'apps\/mobile client'? ?$/],
-  ['atlas add em', /empty\/$/],
+  [
+    'atlas rules --path apps/mob',
+    /^atlas rules --path apps\/mobile\\ client ?$/,
+  ],
+  [
+    'atlas rules --path apps/colon:t',
+    /^atlas rules --path apps\/colon:test ?$/,
+  ],
+  [
+    'atlas scope remove apps/build=f',
+    /^atlas scope remove apps\/build=fast ?$/,
+  ],
+  ['atlas scope remove apps/build=', /^atlas scope remove apps\/build=fast ?$/],
+  [
+    'atlas rules --path=apps/build=f',
+    /^atlas rules --path=apps\/build=fast ?$/,
+  ],
+  ['atlas rules --path=apps/build=', /^atlas rules --path=apps\/build=fast ?$/],
+  [
+    'atlas update --path "apps/mobile client" ra',
+    /^atlas update --path "apps\/mobile client" rails ?$/,
+  ],
+  [
+    String.raw`atlas rules --path 'apps\mob`,
+    /^atlas rules --path 'apps\/mobile client'? ?$/,
+  ],
+  [
+    'atlas rules --path "apps/mob',
+    /^atlas rules --path "apps\/mobile client"? ?$/,
+  ],
+  [
+    "atlas rules --path 'apps/mob",
+    /^atlas rules --path 'apps\/mobile client'? ?$/,
+  ],
+  ['atlas add em', /^atlas add empty\/$/],
 ] as const
 
 for (const shell of ['bash', 'zsh'] as const) {
   const executable = Bun.which(shell)
 
+  const version =
+    shell === 'bash' && executable && process.platform !== 'win32'
+      ? Bun.spawnSync([executable, '--version'])
+          .stdout.toString()
+          .match(/version (\d+\.\d+\.\d+)/)?.[1]
+      : undefined
+
+  const legacy = version?.startsWith('3.') ?? false
+  const label = version ? `bash ${version}` : shell
+
   test.skipIf(process.platform === 'win32' || !executable)(
-    `inserts scope paths and source prefixes on Tab in ${shell}`,
+    `inserts scope paths and source prefixes on Tab in ${label}`,
     async () => {
       if (!executable) throw new Error(`Missing ${shell}`)
 
       const cwd = fixture()
       project(cwd)
       const rc = join(cwd, shell === 'zsh' ? '.zshrc' : 'bashrc')
-      const version = Bun.spawnSync([executable, '--version']).stdout.toString()
-      const legacy = shell === 'bash' && /version 3\./.test(version)
+      const examples = legacy ? cases.slice(0, 7) : cases
 
-      const examples = legacy
-        ? ([
-            [cases[0][0], /apps\/mobile client$/],
-            cases[1],
-            cases[2],
-            cases[3],
-          ] as const)
-        : cases
-
-      const setup = legacy ? "PS1='ATLAS> '" : bootstrap[shell]
+      const setup = legacy
+        ? "PS1='ATLAS> '\nHISTCONTROL=\nHISTFILE=/dev/null\nHISTTIMEFORMAT=\nset -o history"
+        : bootstrap[shell]
 
       writeFileSync(
         rc,
         `atlas() {
     case "$1" in
         completion|__complete) "$ATLAS_BUN" "$ATLAS_CLI" "$@" ;;
-        *) printf 'BUFFER<%s>\\n' "$*" ;;
+        *) printf 'BUFFER<%s>\\n' "$(history 1 | sed -E 's/^ *[0-9]+[[:space:]]+//')" ;;
     esac
 }
 ${shellSetup[shell]}

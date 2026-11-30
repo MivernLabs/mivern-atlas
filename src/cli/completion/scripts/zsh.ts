@@ -27,6 +27,7 @@ export function zshScript(generated: string): string {
       'local lastParam lastChar flagPrefix requestComp out directive comp lastComp noSpace keepOrder',
       'local lastParam lastChar out directive comp lastComp keepOrder',
     ],
+    ["=~ '-.*='", "=~ '^--[^=]+='"],
     ['flagPrefix="-P ${BASH_REMATCH}"', 'flagPrefix=(-P "$BASH_REMATCH")'],
     ['noSpace="-S \'\'"', 'noSpace=(-S "")'],
     ['comp=${comp//:/\\:}', 'comp=${comp//:/\\\\:}'],
