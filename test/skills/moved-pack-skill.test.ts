@@ -119,61 +119,32 @@ homeTest(
 
 // The update replaces Atlas's files only with local proof. A copy of the
 // 1.0.0 folder that this machine's install record does not name, as a copy
-// or a restore from a backup leaves it, stays as it is.
+// or a restore from a backup leaves it, stays as it is. Sync still writes
+// the guidance of the new version, as #27 asks.
 homeTest(
-  'sync keeps a moved pack skill copy that Atlas did not create here',
+  'sync keeps a moved pack skill copy that Atlas did not create here and updates guidance',
   () => {
-    const { run, copy, guidance, pinElsewhere } = movedPack()
+    const { run, home, copy, guidance, pinElsewhere } = movedPack()
     pinElsewhere()
     const restored = join(fixture(), 'restored')
     cpSync(copy, restored, { recursive: true })
     rmSync(copy, { recursive: true })
     cpSync(restored, copy, { recursive: true })
+    const installs = join(home, '.atlas/skill-installs.json')
+    const records = readFileSync(installs)
 
     const result = run(['sync'])
     expect(result.code).toBe(1)
 
     expect(result.stderr).toMatch(
-      /Atlas did not record publishing or adopting .+council\. Move the existing skill aside before installing this version\./,
+      /Skill "council" did not sync\. Atlas did not record publishing or adopting .+council\. Move the existing skill aside before installing this version\.\n {2}Atlas changed no skill in this run\.\n/,
     )
 
     expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(
       skillText('1.0.0'),
     )
 
-    expect(readFileSync(guidance, 'utf8')).toContain('Council rules 1.0.0')
-  },
-)
-
-// Sync changes guidance and skills together. When a skill cannot sync, sync
-// writes no guidance file and exits with 1.
-homeTest(
-  'a skill that cannot sync stops the sync before it writes guidance',
-  () => {
-    const { run, home, guidance } = movedPack()
-    const selections = join(home, '.atlas/atlas.skills.json')
-
-    writeFileSync(
-      selections,
-      readFileSync(selections, 'utf8').replace(
-        'council@1.0.0',
-        'council@1.1.0',
-      ),
-    )
-
-    put(join(home, '.atlas/rules/personal.md'), '# A new personal rule\n')
-
-    const result = run(['sync'])
-    expect(result.code).toBe(1)
-
-    expect(result.stderr).toContain(
-      'Missing or stale lock for skill "council". Rerun atlas skill add with its pinned source.',
-    )
-
-    expect(result.stdout).toBe('')
-
-    expect(readFileSync(guidance, 'utf8')).not.toContain(
-      '# A new personal rule',
-    )
+    expect(readFileSync(installs)).toEqual(records)
+    expect(readFileSync(guidance, 'utf8')).toContain('Council rules 1.1.0')
   },
 )

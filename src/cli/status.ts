@@ -15,3 +15,9 @@ export function writeStatusLines(lines: readonly OutputLine[]): void {
     else writeStdoutLine(renderStatusLine(line, stdout))
   }
 }
+
+export function writeErrorLines(lines: readonly OutputLine[]): void {
+  const stderr = createStyle(process.stderr)
+
+  for (const line of lines) writeStderrLine(renderStatusLine(line, stderr))
+}

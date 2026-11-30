@@ -1,5 +1,10 @@
 import { mark, toned, type OutputLine } from '../output/index.ts'
-import { type ReadSkillPaths, prepareSkillSync } from '../skills/index.ts'
+import {
+  type ReadSkillPaths,
+  type SkillFailure,
+  prepareSkillSync,
+  SkillSyncFailure,
+} from '../skills/index.ts'
 import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
 import { type LockedPack } from '../lock/index.ts'
 import { type ProjectContext } from './context.ts'
@@ -26,6 +31,11 @@ import {
   type ProjectReport,
 } from './report.ts'
 import { writePlan } from './write-plan.ts'
+import {
+  type RemovedPack,
+  skippedSkillLines,
+  unfinishedSkillLines,
+} from './skill-failure.ts'
 
 export function syncProject(
   context: ProjectContext,
@@ -82,6 +92,7 @@ export async function reconcileProject(
     let guidance: readonly OutputLine[]
     let counts: ProjectCounts
     let applyGuidance: (() => void) | undefined
+    let removed: RemovedPack | undefined
 
     if (context.scope === 'user' && !stat(location.path) && !remove) {
       const report = noProfile()
@@ -128,6 +139,8 @@ export async function reconcileProject(
 
         if (locked && Object.hasOwn(locked, name)) retiredPack = locked[name]
 
+        removed = { name, folder, manifest: location.label }
+
         status = toned('success', [
           mark('verb', 'Removed'),
           ' ',
@@ -164,17 +177,56 @@ export async function reconcileProject(
       guidance = [status, ...fileResultLines(plan.files), ...plan.messages]
     }
 
-    const preparedSkills = skills.validate(destinations)
+    const planned = validateSkills(() => skills.validate(destinations))
+
+    if (planned.failures) {
+      if (!dryRun) applyGuidance?.()
+
+      return {
+        counts,
+        lines: guidance,
+        failure: skippedSkillLines(context, planned.failures, removed),
+      }
+    }
 
     if (dryRun)
-      return { counts, lines: [...guidance, ...skills.preview(preparedSkills)] }
+      return { counts, lines: [...guidance, ...skills.preview(planned.value)] }
 
     applyGuidance?.()
 
-    return { counts, lines: [...guidance, ...skills.apply(preparedSkills)] }
+    // Guidance is written. A skill step that fails leaves its journal, and
+    // the next sync finishes it.
+    try {
+      const hooks = { afterRemove: context.afterSkillRemove }
+
+      return {
+        counts,
+        lines: [...guidance, ...skills.apply(planned.value, hooks)],
+      }
+    } catch (error) {
+      return {
+        counts,
+        lines: guidance,
+        failure: unfinishedSkillLines(context, error, removed),
+      }
+    }
   }
 
   return dryRun
     ? operation(() => previewSkillPaths(context))
     : withWriteLock(context, () => skills.withWrite(operation))
+}
+
+// A skill that failed to load or plan leaves guidance to write. Any other
+// failure stops the whole command.
+function validateSkills<T>(
+  validate: () => T,
+): { value: T; failures?: undefined } | { failures: readonly SkillFailure[] } {
+  try {
+    return { value: validate() }
+  } catch (error) {
+    if (!(error instanceof SkillSyncFailure)) throw error
+
+    return { failures: error.failures }
+  }
 }

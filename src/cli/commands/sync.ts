@@ -1,4 +1,4 @@
-import { writeProjectReport } from '../operation-report.ts'
+import { writeProjectReport, writeReportFailure } from '../operation-report.ts'
 import { writeStatusLines } from '../status.ts'
 import { type RunWithProgress } from '../../output/index.ts'
 import { type Invocation } from '../arguments.ts'
@@ -14,6 +14,12 @@ export async function runSync(
     syncProject({ ...project, onProgress }, values.offline, values['dry-run']),
   )
 
-  if (values['dry-run']) writeStatusLines(report.lines)
-  else writeProjectReport(report, started)
+  if (!values['dry-run']) {
+    writeProjectReport(report, started)
+
+    return
+  }
+
+  writeStatusLines(report.lines)
+  writeReportFailure(report)
 }
