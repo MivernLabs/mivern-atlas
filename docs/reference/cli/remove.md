@@ -9,7 +9,7 @@ description: "Remove a pack selection and sync guidance."
 Usage  atlas remove <pack> [--scope <project|user>] [--home <dir>] [--path <scope>]
 ```
 
-Remove a guidance pack selection and sync. Pass the name alone or use `alias/name` for a sourced pack. Version-qualified names fail with exit code 1. Skills have separate selections.
+Remove a guidance pack selection and sync. Pass the name alone or use `alias/name` for a sourced pack. Version-qualified names fail with exit code 1. The same write deletes the pack's entry from `disabled` in that root, scope or profile. Skills have separate selections.
 
 - `--path <scope>` removes the selection at a specific project subdirectory. The default is the root selection. It cannot be combined with `--scope user`.
 - `--scope project|user` selects the current project by default or operates on the personal profile.

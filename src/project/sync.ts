@@ -105,17 +105,22 @@ export async function reconcileProject(
       if (remove) {
         const { name, folder } = remove
 
-        const packs =
-          folder === undefined
-            ? manifest.packs
-            : manifest.scopes?.[folder]?.packs
+        const group =
+          folder === undefined ? manifest : manifest.scopes?.[folder]
 
         const label = folder === undefined ? '' : ` from ${folder}`
 
-        if (!packs || !Object.hasOwn(packs, name))
+        if (!group || !Object.hasOwn(group.packs, name))
           throw new Error(`Pack "${name}" is not selected${label}.`)
 
-        delete packs[name]
+        delete group.packs[name]
+
+        // The same write drops the pack's disabled sections.
+        if (group.disabled && Object.hasOwn(group.disabled, name)) {
+          delete group.disabled[name]
+
+          if (Object.keys(group.disabled).length === 0) delete group.disabled
+        }
 
         const locked =
           folder === undefined ? lock?.packs : lock?.scopes?.[folder]?.packs
