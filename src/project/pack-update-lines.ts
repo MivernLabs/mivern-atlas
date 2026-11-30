@@ -19,14 +19,13 @@ export type PackUpdate = {
 export function previewPackUpdateLines(
   updates: readonly PackUpdate[],
 ): OutputLine[] {
-  return packUpdateLines(updates).map((parts, index) => {
-    const { after, disabled } = updates[index]!
+  return packUpdateLines(updates).flatMap((parts, index): OutputLine[] => {
+    const { after, disabled, folder } = updates[index]!
     const notes = disabledChangeNotes(after, disabled)
+    const scopeWidth = folder === undefined ? 0 : Bun.stringWidth(folder) + 1
+    const indent = ' '.repeat(4 + scopeWidth)
 
-    return [
-      ...parts,
-      ...notes.flatMap((note) => [' ', symbol('info'), ' ', ...note]),
-    ]
+    return [parts, ...notes.map((note) => [indent, { dimmed: note }])]
   })
 }
 

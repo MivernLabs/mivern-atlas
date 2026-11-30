@@ -6,7 +6,8 @@ type MarkedPart = {
 
 type SymbolPart = { readonly symbol: 'next' | 'info' | 'ok' | 'unchecked' }
 
-export type OutputPart = string | MarkedPart | SymbolPart
+export type OutputPart =
+  string | MarkedPart | SymbolPart | { readonly dimmed: readonly OutputPart[] }
 
 export function symbol(name: SymbolPart['symbol']): SymbolPart {
   return { symbol: name }

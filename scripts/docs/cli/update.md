@@ -4,7 +4,7 @@ Update selected pack pins to the latest available versions. With no pack names, 
 - `-i` or `--interactive` opens the update picker. Patch and minor updates start checked. Major updates start unchecked. Press Enter to apply the checked updates. Atlas lists the remaining updates under Held back.
 - `--dry-run` lists the checked pins and available updates without writing files.
 - `--json` requires `--dry-run`. Atlas prints an array on stdout with `name`, `scope`, `from`, `to` and `bump` for each checked pin. The scope is null for project root and personal pins. The bump is `major`, `minor` or `patch`, or null when the pin is current.
-- A preview reports disabled entries that do not resolve in the new version and numbered entries that match a new version with a different number of sections under that heading. A JSON row with affected entries includes `disabled` with `missing`, `ambiguous` and `shifted` arrays. Each entry has its stored `heading` and an `occurrence` of null or a 1-based index. Atlas warns on stderr after applying the update.
+- A preview reports disabled entries that do not resolve in the new version and numbered entries that match a new version with a different number of sections under that heading. In text, Atlas lists each note on its own line below the pack row. A JSON row with affected entries includes `disabled` with `missing`, `ambiguous` and `shifted` arrays. Each entry has its stored `heading` and an `occurrence` of null or a 1-based index. Atlas warns on stderr after applying the update.
 - `--scope project|user` selects the project by default or the personal profile.
 - `--home <dir>` overrides the home. It requires `--scope user`.
 

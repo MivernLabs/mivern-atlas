@@ -33,6 +33,12 @@ export function renderLine(
     .map((part) => {
       if (typeof part === 'string') return part
 
+      if ('dimmed' in part) {
+        const text = renderLine(part.dimmed, style, tone)
+
+        return style?.hint(text) ?? text
+      }
+
       if ('symbol' in part) {
         const symbol = terminalSymbols()[part.symbol]
 

@@ -68,6 +68,9 @@ test('previews renamed, removed, ambiguous and shifted root entries before writi
   expect(run('source', 'add', 'team', 'catalog').code).toBe(0)
   expect(run('add', pack + '@1.0.0', 'typescript').code).toBe(0)
 
+  const plain = run('update', pack, 'typescript', '--dry-run').stdout
+  const plainRows = plain.trimEnd().split('\n')
+
   for (const heading of [renamed, 'Legacy cleanup', 'Examples', 'Kept'])
     expect(run('rules', 'disable', pack, heading).code).toBe(0)
 
@@ -88,27 +91,18 @@ test('previews renamed, removed, ambiguous and shifted root entries before writi
 
   const preview = run('update', pack, 'typescript', '--dry-run')
   expect(preview).toMatchObject({ code: 0, stderr: '' })
-  expect(preview.stdout).toContain(`disabled "${renamed}" not in 1.1.0.`)
 
-  expect(preview.stdout).toContain(
-    `The closest heading in ${pack}@1.1.0 is "${replacement}".`,
-  )
-
-  expect(preview.stdout).toContain('disabled "Legacy cleanup" not in 1.1.0.')
-  expect(preview.stdout).toContain('disabled "Examples" matches 2 sections')
-
-  expect(preview.stdout).toContain(
-    'disabled "Review" (2) may refer to a different section',
-  )
-
-  expect(preview.stdout).toContain('disabled "Notes" (2) not in 1.1.0')
-  expect(preview.stdout).toContain('disabled "Retired" not in 1.1.0.')
-
-  expect(preview.stdout).toContain(
-    'disabled "Late" (2) now matches a section in 1.1.0.',
-  )
-
-  expect(preview.stdout).not.toContain('disabled "Kept"')
+  expect(preview.stdout.trimEnd().split('\n')).toEqual([
+    ...plainRows.slice(0, 2),
+    `    disabled "${renamed}" not in 1.1.0. The closest heading in ${pack}@1.1.0 is "${replacement}".`,
+    '    disabled "Legacy cleanup" not in 1.1.0.',
+    '    disabled "Examples" matches 2 sections in 1.1.0.',
+    '    disabled "Review" (2) may refer to a different section in 1.1.0. The number of sections with that heading changed from 2 to 3.',
+    '    disabled "Notes" (2) not in 1.1.0, which has 1 section with that heading.',
+    '    disabled "Retired" not in 1.1.0.',
+    '    disabled "Late" (2) now matches a section in 1.1.0. The number of sections with that heading changed from 0 to 2.',
+    ...plainRows.slice(2),
+  ])
 
   const structured = run('update', pack, 'typescript', '--dry-run', '--json')
   expect(structured).toMatchObject({ code: 0, stderr: '' })
