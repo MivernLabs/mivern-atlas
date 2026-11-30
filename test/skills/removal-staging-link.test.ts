@@ -46,7 +46,7 @@ for (const step of ['restored', 'moved aside'] as const)
     () => {
       const { cwd, base, aside, staging } = linkedRemoval()
 
-      const message = `Skill staging folder ${shownPath(staging)} of an interrupted removal leads through the link ${shownPath(base)}. Recovery reads that folder only through the path the removal recorded, so every rerun stops here while the link stays. Replace the link with the original folder, or move the link aside. Then run atlas sync.`
+      const message = `Skill staging folder ${shownPath(staging)} of an interrupted removal leads through the link ${shownPath(base)}. Atlas cannot follow that link. Recovery reads that folder only through the path the removal recorded, so every rerun stops here while the link stays. Replace the link with the original folder, or move the link aside. Then run atlas sync.`
 
       for (const attempt of [run(cwd, 'sync'), run(cwd, 'sync')]) {
         expect(attempt.code).toBe(1)

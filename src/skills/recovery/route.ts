@@ -88,7 +88,7 @@ export function brokenStaging(
 
   if (link === undefined) return undefined
 
-  return `Skill staging folder ${portablePath(staging)} of an interrupted removal leads through the link ${portablePath(link)}. Recovery reads that folder only through the path the removal recorded, so every rerun stops here while the link stays. Replace the link with the original folder, or move the link aside. ${syncStep(flags)}`
+  return `Skill staging folder ${portablePath(staging)} of an interrupted removal leads through the link ${portablePath(link)}. Atlas cannot follow that link. Recovery reads that folder only through the path the removal recorded, so every rerun stops here while the link stays. Replace the link with the original folder, or move the link aside. ${syncStep(flags)}`
 }
 
 // The message for a removal that puts back its copy. A route check that
@@ -198,7 +198,7 @@ function brokenRouteMessage(
       )
         return undefined
 
-      return `${copy} leads through the host skill folder ${portablePath(folder)}. That folder no longer leads to ${portablePath(target)}. ${unchangedPath(kind)} Move any folder at ${portablePath(folder)} aside and put a link to ${portablePath(target)} in its place. ${run}`
+      return `${copy} leads through the host skill folder ${portablePath(folder)}. That folder no longer leads to ${portablePath(target)}. ${unchangedPath(kind)} Move any folder at ${portablePath(folder)} aside. Put a link to ${portablePath(target)} in its place. ${run}`
     }
 
     if (!blamed(walk, link, folder)) return undefined

@@ -124,7 +124,7 @@ test.each(['folder', 'nothing'] as const)(
       writeFileSync(join(claude, 'notes.md'), 'Mine.\n')
     }
 
-    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the host skill folder ${shownPath(claude)}. That folder no longer leads to ${shownPath(agents)}. ${unnamedWhy} Move any folder at ${shownPath(claude)} aside and put a link to ${shownPath(agents)} in its place. Then run atlas sync --scope user --home ${shownPath(home)}.`
+    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the host skill folder ${shownPath(claude)}. That folder no longer leads to ${shownPath(agents)}. ${unnamedWhy} Move any folder at ${shownPath(claude)} aside. Put a link to ${shownPath(agents)} in its place. Then run atlas sync --scope user --home ${shownPath(home)}.`
 
     expectStops(cwd, scope, message)
 
