@@ -229,11 +229,13 @@ test('a dangling link at a recorded copy path lets guidance elsewhere be written
 // The copy path became a link to a guidance path that does not exist yet,
 // so writing the guidance would create the file the link leads to.
 test.each([
-  ['equals', '.claude/CLAUDE.md'],
-  ['contains', '.claude'],
+  ['add', 'equals', '.claude/CLAUDE.md'],
+  ['add', 'contains', '.claude'],
+  ['update', 'equals', '.claude/CLAUDE.md'],
+  ['update', 'contains', '.claude'],
 ])(
-  'guidance that %s the missing target of a link at a copy path is refused',
-  (_, target) => {
+  'atlas %s refuses guidance that %s the missing target of a link at a copy path',
+  (command, _, target) => {
     const { cwd, home, scope, copy } = profile()
     addSkill(cwd, scope)
     const manifest = join(home, '.atlas/atlas.json')
@@ -251,16 +253,32 @@ test.each([
     rmSync(copy, { recursive: true })
     symlinkSync(join(home, target), copy, target === '.claude' ? 'dir' : 'file')
 
-    refused(run(cwd, 'add', 'agent-workflow', ...scope))
+    const args = command === 'add' ? ['add', 'agent-workflow'] : ['update']
+    refused(run(cwd, ...args, ...scope))
     expect(existsSync(join(home, '.claude/CLAUDE.md'))).toBe(false)
   },
 )
 
-// The user replaced the copy path of an interrupted removal with a link to a
-// missing path. Sync finishes the removal and leaves the link, as before.
-test.each(['afterWrite', 'afterRemove'])(
-  'sync finishes a removal interrupted at %s behind a dangling link at the copy path',
-  (hook) => {
+// The user replaced the copy path of an interrupted removal with a link that
+// Atlas cannot follow: to a missing path, to itself, or through a file.
+// Sync finishes the removal and leaves the link, as before.
+const brokenLinks = {
+  'to a missing path': (home: string) => join(home, 'missing'),
+  'to itself': (_: string, copy: string) => copy,
+  'through a file': (home: string) => {
+    writeFileSync(join(home, 'afile'), 'A file.\n')
+
+    return join(home, 'afile/sub')
+  },
+}
+
+test.each(
+  ['afterWrite', 'afterRemove'].flatMap((hook) =>
+    Object.keys(brokenLinks).map((kind) => [hook, kind]),
+  ),
+)(
+  'sync finishes a removal interrupted at %s when the copy path is a link %s',
+  (hook, kind) => {
     const { cwd, home, scope, copy } = profile()
     writeFileSync(join(cwd, 'review-check/notes.md'), 'Notes.\n')
     addSkill(cwd, scope)
@@ -272,7 +290,8 @@ test.each(['afterWrite', 'afterRemove'])(
     )
 
     rmSync(copy, { recursive: true, force: true })
-    symlinkSync(join(home, 'missing'), copy, 'dir')
+    const target = brokenLinks[kind as keyof typeof brokenLinks](home, copy)
+    symlinkSync(target, copy, 'dir')
 
     const sync = run(cwd, 'sync', ...scope)
     expect(sync.code).toBe(0)

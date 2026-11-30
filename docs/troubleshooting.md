@@ -16,7 +16,7 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | `Select one skill with --name. Available:` | Pass `--name` with one of the listed skill folder names. |
 | `Atlas has a write lock.` | Wait for the other Atlas command to finish. If no Atlas command is running, remove the lock at the path shown, then rerun the command. |
 | `Destination <path> -> <path> overlaps skill path <path>.` | A guidance file leads into a skill copy, its staging folder or a path that an interrupted skill install or removal records. Replace the link at the guidance path with its own file, or point it outside skill folders, then rerun the command. |
-| `Atlas cannot resolve skill path <path>` | A recorded skill path passes through a folder Atlas may not search or a link that leads back to itself. Follow the step in the message, then rerun the command. |
+| `Atlas cannot resolve skill path <path>` | A recorded skill path passes through a folder Atlas may not search or through more than 40 links. Follow the step in the message, then rerun the command. |
 | `Missing .atlas directory.` | Run `atlas init` in the project root or `atlas init --scope user` for a personal profile. |
 | `Unknown pack source "<alias>".` | Check the alias in `atlas.json` or register it with `atlas source add <alias> <path-or-repo>`. |
 | `The GitHub API rate limit was reached.` | Wait for the limit to reset and rerun the command. For unauthenticated requests, set `GH_TOKEN` or `GITHUB_TOKEN` for a higher limit. |
