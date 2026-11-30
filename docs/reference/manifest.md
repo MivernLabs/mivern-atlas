@@ -9,6 +9,9 @@ Atlas reads `atlas.json` at the project root or `~/.atlas/atlas.json` for a pers
 {
   "schema": 2,
   "packs": { "core": "1.2.0" },
+  "disabled": {
+    "core": ["Spacing within functions", { "heading": "Examples", "occurrence": 2 }]
+  },
   "sources": { "team": "./team-packs" },
   "scopes": {
     "apps/web": { "packs": { "react": "1.0.0" } }
@@ -21,10 +24,21 @@ Atlas reads `atlas.json` at the project root or `~/.atlas/atlas.json` for a pers
 | `schema` | Required. Atlas writes `2` and accepts `1` for existing manifests. |
 | `packs` | Required object. Use `{}` for no root packs. Object order determines rendering order. |
 | `sources` | Optional object keyed by source alias. |
-| `scopes` | Optional project-only object keyed by normalized project-relative directory. Each entry contains only its own `packs` object. |
+| `disabled` | Optional object that turns off pack sections. See [disabled sections](#disabled-sections). |
+| `scopes` | Optional project-only object keyed by normalized project-relative directory. Each entry contains its own `packs` object and an optional `disabled` object. |
 | `hosts` | Optional array of [host IDs](https://docs.mivern.ai/atlas/reference/hosts) for personal profiles. Omit to detect hosts. An empty array selects none. |
 
 A pack name or source alias starts with a lowercase letter and contains lowercase letters, digits or hyphens. A bundled pack uses its name as the key and an exact version string as the value. A sourced pack uses `alias/name` as the key and an object with `version` and `sha256` as the value. The checksum is 64 lowercase hexadecimal characters. Atlas writes the checksum when you select a sourced pack.
+
+## Disabled sections
+
+The `disabled` object maps a pack name to the sections Atlas leaves out of the rendered guidance. It can appear at the root, in a scope entry and in a personal profile. Each name must be a pack that the same root, scope or profile selects.
+
+Name a section by its level-2 heading as the pack spells it. Atlas matches a heading after Unicode NFC normalization, whitespace collapsing and case folding. When a heading appears more than once in the pinned pack version, use an object with `heading` and a 1-based `occurrence`.
+
+Atlas writes `disabled` only when it lists a section, so a manifest without the field stays readable by earlier versions. The field requires version 0.3.1 of Atlas or later. Earlier versions stop with `Unsupported manifest field "disabled"`.
+
+The lock still records the checksum of the whole pack, so turning a section off or on does not change `atlas.lock.json`.
 
 ## Source values
 
