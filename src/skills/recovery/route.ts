@@ -250,10 +250,15 @@ function brokenRouteMessage(
     }
 
     // A link above the host skill folder, as ~/.claude linked to a folder
-    // whose skills link leads on, or a link above the target of that
-    // folder's link text, may be the one that changed. A step on the host
-    // skill folder link would then act through the changed link.
-    if (walk.found.length > 1 || lead === 'chained') return unnamed
+    // whose skills link leads on, or a link along that folder's link text,
+    // may be the one that changed. A step on the host skill folder link
+    // would then act through the changed link. When Atlas may not search
+    // the folder that the link leads to, that folder may be a plain folder
+    // now that was a link when the install started, as ~/current in a link
+    // to ~/current that led on to ~/original. So Atlas names no link when it
+    // may not search that folder.
+    if (walk.found.length > 1 || lead === 'elsewhere' || walk.stop?.denied)
+      return unnamed
 
     return `${copy} leads through the link ${portablePath(link)}. That link no longer leads to ${portablePath(target)}. ${why} Make the link lead to ${portablePath(target)} again. ${run}`
   } catch {
@@ -314,8 +319,8 @@ function respelledTarget(link: string, recorded: string): string | undefined {
 // another reason, right inside the link, comes from a link to a file or to
 // itself. Below a plain folder under the link it comes from that folder. A
 // host skill folder link to a folder that Atlas may not search stops the
-// walk at the copy's path, the last entry. No link can hide below that
-// link, so linkLead decides whether it changed.
+// walk at the copy's path, the last entry. linkLead then shows whether that
+// link leads elsewhere, and the message names no link.
 function blamed(walk: Walk, link: string, folder: string): boolean {
   const { stop } = walk
 

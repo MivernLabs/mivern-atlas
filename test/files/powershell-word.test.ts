@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { powerShellWord } from '../../src/files/index.ts'
+import { powerShellString, powerShellWord } from '../../src/files/index.ts'
+import { createProject, scopeFlags } from '../../src/project/index.ts'
 
 // PowerShell reads a word that starts with @ as splatting, $ as a variable,
 // ( and { as an expression and # as a comment. It reads a word that starts
@@ -64,5 +65,53 @@ test.skipIf(shell === null).each(readable.map((value) => [value]))(
     ])
 
     expect(result.stdout.toString().trimEnd()).toBe(value)
+  },
+)
+
+// PowerShell builds a native program's command line itself, so a word can
+// reach a program differently than it reaches a cmdlet. The running Bun
+// binary prints the arguments it receives.
+function nativeArguments(words: string): string[] {
+  const program = `${powerShellString(process.execPath)} -e ${powerShellString('console.log(JSON.stringify(process.argv.slice(1)))')}`
+
+  const result = Bun.spawnSync([
+    shell!,
+    '-NoProfile',
+    '-Command',
+    `& ${program} ${words}`,
+  ])
+
+  return JSON.parse(result.stdout.toString()) as string[]
+}
+
+test
+  .skipIf(shell === null)
+  .each([...special, ...plain].map((value) => [value]))(
+  'a native program reads powerShellWord(%p) back as the value',
+  (value) => {
+    expect(nativeArguments(powerShellWord(value))).toEqual([value])
+  },
+)
+
+// A home that starts with - follows --home= in the same word, and a space
+// makes PowerShell quote the value inside that word.
+test.skipIf(shell === null)(
+  'a native program reads a --home= step back as its options',
+  () => {
+    const home = '-my profile'
+
+    const flags = scopeFlags(
+      createProject(process.cwd(), 'user', home),
+      'win32',
+    )
+
+    expect(flags).toBe(" --scope user --home='-my profile'")
+
+    expect(nativeArguments(`sync${flags}`)).toEqual([
+      'sync',
+      '--scope',
+      'user',
+      `--home=${home}`,
+    ])
   },
 )

@@ -146,6 +146,72 @@ for (const locked of [false, true])
     },
   )
 
+// ~/.claude/skills links to ~/shared, and ~/shared led to ~/v1/skills. The
+// user then pointed ~/shared at ~/v2/skills. The entry that the text of
+// ~/.claude/skills names is the link that changed, so the message names no
+// link.
+test('sync names no host skill folder link whose text names a changed link', () => {
+  const { cwd, home, scope } = personalUpdate((home) => {
+    mkdirSync(join(home, 'v1/skills'), { recursive: true })
+    mkdirSync(join(home, '.claude'))
+    symlinkSync(join(home, 'v1/skills'), join(home, 'shared'), 'dir')
+    symlinkSync(join(home, 'shared'), join(home, '.claude/skills'), 'dir')
+  })
+
+  const shared = join(home, 'shared')
+  mkdirSync(join(home, 'v2/skills'), { recursive: true })
+  rmSync(shared)
+  symlinkSync(join(home, 'v2/skills'), shared, 'dir')
+  const message = unnamed(home, join(home, '.claude/skills/review-check'))
+  expectStops(cwd, scope, message)
+
+  expect(run(cwd, 'doctor', ...scope).stdout).toContain(
+    `Recorded skill install stops atlas sync. ${message}`,
+  )
+
+  rmSync(shared)
+  symlinkSync(join(home, 'v1/skills'), shared, 'dir')
+  expectRecovered(cwd, scope, home)
+})
+
+// ~/.claude/skills links to ~/current, and ~/current led to ~/original. The
+// user then replaced ~/current with a folder that Atlas may not search. The
+// text of ~/.claude/skills names a plain folder now, which was a link when
+// the install started, so the text cannot show which entry changed. The
+// message names no link. Linux realpath resolves the link, so doctor scans
+// ~/current and fails on it first, which is issue #54. Only macOS checks
+// doctor's line until that fix lands.
+test.skipIf(unreadable)(
+  'sync names no host skill folder link to a folder Atlas may not search',
+  () => {
+    const { cwd, home, scope } = personalUpdate((home) => {
+      mkdirSync(join(home, 'original'))
+      mkdirSync(join(home, '.claude'))
+      symlinkSync(join(home, 'original'), join(home, 'current'), 'dir')
+      symlinkSync(join(home, 'current'), join(home, '.claude/skills'), 'dir')
+    })
+
+    const current = join(home, 'current')
+    rmSync(current)
+    mkdirSync(current)
+    const message = unnamed(home, join(home, '.claude/skills/review-check'))
+
+    withoutAccess(current, () => {
+      expectStops(cwd, scope, message)
+
+      if (process.platform !== 'darwin') return
+
+      expect(run(cwd, 'doctor', ...scope).stdout).toContain(
+        `Recorded skill install stops atlas sync. ${message}`,
+      )
+    })
+
+    rmSync(current, { recursive: true })
+    symlinkSync(join(home, 'original'), current, 'dir')
+    expectRecovered(cwd, scope, home)
+  },
+)
+
 // Whether this disk finds a file under a name in another case.
 function caseInsensitiveDisk() {
   const folder = fixture()

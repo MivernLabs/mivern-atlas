@@ -11,36 +11,41 @@ import {
 // compared with the folder it led to when the install recorded the route.
 // "unproven" means the link may still lead there. "changed" means it leads
 // elsewhere and its own text reaches its target through no other link, so
-// the link itself changed. "chained" means it leads elsewhere, but a link
-// may lie among the folders above its text's target, as a .claude/skills
-// link to current/skills with current a link the user repointed. The
+// the link itself changed. "elsewhere" means it leads elsewhere, but another
+// entry may be the one that changed. A link may lie among the folders its
+// text passes through or at the entry its text names, as a .claude/skills
+// link to current/skills with current a link the user repointed. When Atlas
+// may not search the folder that the link leads to, the entry its text names
+// may be a plain folder now that was a link when the install started. The
 // journal records only the physical destination, so it cannot show which
-// of those links changed.
-export type LinkLead = 'unproven' | 'changed' | 'chained'
+// entry changed.
+export type LinkLead = 'unproven' | 'changed' | 'elsewhere'
 
+// A link that does not resolve for a reason other than access, as one to a
+// missing folder, to itself or through a file, leads nowhere.
 export function linkLead(link: string, folder: string): LinkLead {
-  if (mayLeadTo(link, folder)) return 'unproven'
+  try {
+    if (physicalPath(link) === folder) return 'unproven'
+  } catch (error) {
+    if (isAccessDenied(error)) return deniedLead(link, folder)
+  }
 
-  return plainTextParents(link) ? 'changed' : 'chained'
+  return plainTextParents(link) ? 'changed' : 'elsewhere'
 }
 
-// Whether a link may still lead to folder. On macOS, realpath fails on a
-// link to a folder that Atlas may not search, because it opens that folder,
-// so Atlas then reads the link's own text. A link that Atlas still cannot
-// resolve because it may not search a folder along it may lead there, so
-// Atlas cannot show that it changed. A link that does not resolve for
-// another reason, as one to a missing folder, to itself or through a file,
-// leads nowhere.
-function mayLeadTo(link: string, folder: string): boolean {
-  try {
-    return physicalPath(link) === folder
-  } catch (error) {
-    if (!isAccessDenied(error)) return false
+// Where a link leads that Atlas cannot resolve because it may not search a
+// folder along it. On macOS, realpath fails on a link to a folder that
+// Atlas may not search, because it opens that folder, so Atlas reads the
+// link's own text. Text that names another real folder shows that the link
+// leads elsewhere. That folder may have been a link when the install
+// started, so the text never shows that the link itself changed. Any other
+// link may still lead to folder.
+function deniedLead(link: string, folder: string): LinkLead {
+  const target = deniedTarget(link)
 
-    const target = deniedTarget(link)
-
-    return target === undefined || !differentEntries(target, folder)
-  }
+  return target !== undefined && differentEntries(target, folder)
+    ? 'elsewhere'
+    : 'unproven'
 }
 
 // Whether Atlas may not search a folder along the link, so it cannot show
@@ -78,14 +83,15 @@ function deniedTarget(link: string): string | undefined {
   }
 }
 
-// Whether Atlas can show that no folder above the target that the link's
-// text names is now a link. Atlas checks each folder the text passes
-// through, from the link's folder for relative text and from the root for
-// absolute text. Every folder before a .. segment is a plain folder, so
-// joining it moves to the same folder that the system reaches. A missing
-// entry or a file is not a link, and nothing below it can be one. An entry
-// that Atlas cannot read may be a link, and so may text that Atlas cannot
-// place, as a Windows path relative to a drive.
+// Whether Atlas can show that no folder the link's text passes through, and
+// not the entry it names, is now a link. Atlas checks each entry from the
+// link's folder for relative text and from the root for absolute text.
+// Every folder before a .. segment is a plain folder, so joining it moves to
+// the same folder that the system reaches. A missing entry or a file is not
+// a link, and nothing below it can be one. Text that reaches the link itself
+// leads nowhere past it, so no other link lies below. An entry that Atlas
+// cannot read may be a link, and so may text that Atlas cannot place, as a
+// Windows path relative to a drive.
 function plainTextParents(link: string): boolean {
   try {
     const text = localSpelling(readlinkSync(link))
@@ -97,8 +103,11 @@ function plainTextParents(link: string): boolean {
     const parts = text.slice(root.length).split(separators)
     let current = root === '' ? dirname(link) : root
 
-    for (const part of parts.filter((part) => part !== '').slice(0, -1)) {
+    for (const part of parts.filter((part) => part !== '')) {
       current = join(current, part)
+
+      if (current === link) return true
+
       const entry = stat(current)
 
       if (entry?.isSymbolicLink()) return false

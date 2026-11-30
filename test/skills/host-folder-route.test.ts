@@ -23,11 +23,8 @@ const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
 
 // Root reads every folder, so the access case needs an ordinary user.
 // Windows link text can carry a \\?\ prefix, so Atlas reads no link text
-// there and names no such link.
+// there and cannot show where such a link leads.
 const unreadable = process.getuid?.() === 0 || process.platform === 'win32'
-
-const why =
-  'Recovery moves files only through the path the install recorded, so every rerun stops here while the link stays.'
 
 const unnamedWhy =
   'Recovery moves files only through the path the install recorded, so every rerun stops here until that path is back as it was.'
@@ -96,11 +93,13 @@ function expectRecovered(cwd: string, scope: string[], home: string) {
 // The user pointed ~/.claude/skills at ~/locked, which Atlas may not search.
 // The walk along the host path stops at the copy's path inside that folder,
 // and macOS realpath fails on the link too. The link's own text names
-// ~/locked, a real folder, which shows that the link changed. Linux realpath
-// resolves the link, so doctor scans ~/locked and fails on it first, which
-// is issue #54. Only macOS checks doctor's line until that fix lands.
+// ~/locked, another real folder, so the link leads elsewhere. ~/locked may
+// have been a link when the install started, so the message names no link.
+// Linux realpath resolves the link, so doctor scans ~/locked and fails on it
+// first, which is issue #54. Only macOS checks doctor's line until that fix
+// lands.
 test.skipIf(unreadable)(
-  'sync names a host skill folder link to a folder Atlas may not search',
+  'sync names no host skill folder link to another folder Atlas may not search',
   () => {
     const home = homeFixture()
     const { cwd, scope, claude, agents } = linkedUpdate(home)
@@ -109,7 +108,7 @@ test.skipIf(unreadable)(
     renameSync(claude, join(home, 'link-aside'))
     symlinkSync(locked, claude, 'dir')
 
-    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user --home ${shellArgument(home)}.`
+    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install no longer leads to the folder that the install recorded. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user --home ${shellArgument(home)}.`
 
     withoutAccess(locked, () =>
       expectStops(cwd, scope, message, process.platform === 'darwin'),
