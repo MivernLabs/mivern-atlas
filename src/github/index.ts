@@ -1,5 +1,6 @@
 export { type GithubSource } from './source.ts'
 export {
+  GithubFileMissing,
   readGithubFile,
   readGithubText,
   listGithubEntries,

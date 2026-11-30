@@ -254,7 +254,6 @@ for (const cancel of ['\x1b', '\x03']) {
 for (const [label, flags, options] of [
   ['CI', [], { env: { CI: 'true' } }],
   ['a dumb terminal', [], { env: { TERM: 'dumb' } }],
-  ['--json', ['--json'], {}],
   ['--no-input', ['--no-input'], {}],
   ['stdin from /dev/null', [], { stdinPipe: true }],
 ] as const) {

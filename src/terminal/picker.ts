@@ -25,19 +25,87 @@ export function pickerGroup(title: string): Separator {
   }
 }
 
-function pickerTheme(
-  action: PickerConfig<unknown>['action'],
-  output: PromptContext['output'],
-): CheckboxConfig<unknown>['theme'] {
-  const stream = output ?? process.stderr
-
-  const style = createStyle({
-    isTTY: 'isTTY' in stream && stream.isTTY === true,
-  })
-
+function pickerChrome<Value>(
+  config: PickerConfig<Value>,
+  style: ReturnType<typeof createStyle>,
+) {
   const unicode = isUnicodeSupported()
-  const symbols = terminalSymbols(unicode)
-  const columns = pickerColumns() - 1
+  const width = pickerColumns() - 1
+
+  const titleWidth = width - 2
+
+  const titleWords = config.message
+    .split(/\s+/)
+    .map((word) => fitPickerText(word, titleWidth))
+
+  const message = wrapPickerWords(titleWords, { width: titleWidth })
+
+  const help = wrapPickerWords(
+    [
+      [unicode ? '↑↓' : 'up/dn', 'move'],
+      ['space', 'toggle'],
+      ['a', 'all'],
+      ['i', 'invert'],
+      ['enter', config.action],
+      ['esc/ctrl+c', 'cancel'],
+    ].map(([key, hint]) => `${key} ${style.hint(hint!)}`),
+    { width, separator: style.hint(` ${terminalSymbols(unicode).info} `) },
+  )
+
+  const disabledError = 'This pack is already selected.'
+
+  function description(text: string): string {
+    const lines = text.split('\n').flatMap((line) => {
+      const indent = line.match(/^ */)?.[0] ?? ''
+
+      const words = line
+        .trim()
+        .split(/\s+/)
+        .map((word) => fitPickerText(word, width - indent.length))
+
+      return wrapPickerWords(words, { width, indent }).split('\n')
+    })
+
+    if (config.action === 'add' && lines.length > 4) {
+      const ellipsis = unicode ? '…' : '...'
+
+      const last = Bun.sliceAnsi(
+        lines[3]!,
+        0,
+        width - Bun.stringWidth(ellipsis),
+      )
+
+      return [...lines.slice(0, 3), last.trimEnd() + ellipsis].join('\n')
+    }
+
+    return lines.join('\n')
+  }
+
+  const height = (text: string) => text.split('\n').length
+  let detailRows = 0
+  let errorRows = 0
+
+  for (const choice of config.choices) {
+    if (!choice || typeof choice !== 'object' || !('value' in choice)) continue
+
+    if (choice.disabled)
+      errorRows = height(wrapPickerWords(disabledError.split(' '), { width }))
+    else if (choice.description)
+      detailRows = Math.max(detailRows, height(description(choice.description)))
+  }
+
+  // Inquirer inserts a blank line before the detail or key help.
+  const chromeRows = height(message) + height(help) + detailRows + errorRows + 1
+  const pageSize = Math.max(7, (process.stderr.rows || 24) - chromeRows)
+
+  return { message, help, description, disabledError, pageSize }
+}
+
+function pickerTheme(
+  chrome: ReturnType<typeof pickerChrome>,
+  style: ReturnType<typeof createStyle>,
+): CheckboxConfig<unknown>['theme'] {
+  const symbols = terminalSymbols()
 
   return {
     prefix: { idle: style.accent('?'), done: style.success(symbols.ok) },
@@ -54,36 +122,15 @@ function pickerTheme(
       message: style.bold,
       highlight: style.accent,
       disabled: style.hint,
-      description: (text: string) =>
-        style.hint(
-          text
-            .split('\n')
-            .map((line) => {
-              const indent = line.match(/^ */)?.[0] ?? ''
-
-              return wrapPickerWords(line.trim().split(/\s+/), {
-                width: columns,
-                indent,
-              })
-            })
-            .join('\n'),
-        ),
+      description: (text: string) => style.hint(chrome.description(text)),
       answer: () => '',
-      error: style.error,
-      keysHelpTip: () =>
-        wrapPickerWords(
-          [
-            [unicode ? '↑↓' : 'up/down', 'move'],
-            ['space', 'toggle'],
-            ['a', 'all'],
-            ['i', 'invert'],
-            ['enter', action],
-            ['esc/ctrl+c', 'cancel'],
-          ].map(([key, hint]) => `${key} ${style.hint(hint!)}`),
-          { width: columns, separator: style.hint(` ${symbols.info} `) },
+      error: (text: string) =>
+        style.error(
+          wrapPickerWords(text.split(' '), { width: pickerColumns() - 1 }),
         ),
+      keysHelpTip: () => chrome.help,
     },
-    i18n: { disabledError: 'This pack is already selected.' },
+    i18n: { disabledError: chrome.disabledError },
   }
 }
 
@@ -123,6 +170,12 @@ export async function pick<Value>(
     return []
 
   const { output = process.stderr, signal } = context
+
+  const style = createStyle({
+    isTTY: 'isTTY' in output && output.isTTY === true,
+  })
+
+  const chrome = pickerChrome({ ...config, action }, style)
   const input: NodeJS.ReadableStream = context.input ?? process.stdin
   const escape = new AbortController()
   const cancelled = new PickerCancelled()
@@ -135,13 +188,10 @@ export async function pick<Value>(
   const answer = checkboxPrompt<Value>(
     {
       ...config,
-      message: wrapPickerWords(config.message.split(/\s+/), {
-        width: pickerColumns() - 3,
-      }),
+      message: chrome.message,
       loop: false,
-      // Leave room for the title, detail and key help on a 24-row terminal.
-      pageSize: Math.max(7, (process.stderr.rows || 24) - 10),
-      theme: pickerTheme(action, output),
+      pageSize: chrome.pageSize,
+      theme: pickerTheme(chrome, style),
     },
     {
       input,

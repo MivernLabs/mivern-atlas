@@ -32,6 +32,7 @@ export function packUpdateLines(updates: readonly PackUpdate[]): OutputLine[] {
 
 export function packVersionRows(updates: readonly PackUpdate[]): {
   parts: readonly OutputPart[]
+  version: readonly OutputPart[]
   update: PackUpdate
   gap: string
 }[] {
@@ -71,26 +72,29 @@ export function packVersionRows(updates: readonly PackUpdate[]): {
 
     const bump = versionBump(before.version, after.version)
 
-    if (bump === null) return { parts: [...row, after.version], update, gap }
+    if (bump === null)
+      return {
+        parts: [...row, after.version],
+        version: [after.version],
+        update,
+        gap,
+      }
 
     const next = after.version.split('.')
     const changed = bump === 'major' ? 0 : bump === 'minor' ? 1 : 2
     const prefix = next.slice(0, changed).join('.')
     const suffix = next.slice(changed).join('.')
 
-    return {
-      parts: [
-        ...row,
-        before.version,
-        ' ',
-        symbol('next'),
-        ' ',
-        prefix ? `${prefix}.` : '',
-        bump === 'patch' ? suffix : mark(bump, suffix),
-      ],
-      update,
-      gap,
-    }
+    const version = [
+      before.version,
+      ' ',
+      symbol('next'),
+      ' ',
+      prefix ? `${prefix}.` : '',
+      bump === 'patch' ? suffix : mark(bump, suffix),
+    ]
+
+    return { parts: [...row, ...version], version, update, gap }
   })
 }
 

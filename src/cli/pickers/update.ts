@@ -167,7 +167,7 @@ export function updatePicker(
 
     for (const [index, value] of group) {
       const { before, after, source } = value
-      const { parts, gap } = rows[index]!
+      const { parts, version, gap } = rows[index]!
       const bump = versionBump(before.version, after.version)!
       const versionRow = renderLine(parts, style).trimStart()
       const label = versionRow + gap + bump
@@ -179,7 +179,9 @@ export function updatePicker(
       choices.push({
         value,
         name: pickerRow(label, detail, {
-          compact: versionRow.replace(/ {2,}/g, ' '),
+          name: style.pack(before.name),
+          version: renderLine(version, style),
+          bump,
         }),
         checked: bump !== 'major',
         description: updateDetail(before, after, source),

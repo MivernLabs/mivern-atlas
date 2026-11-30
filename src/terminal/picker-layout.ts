@@ -18,11 +18,40 @@ export function fitPickerText(text: string, width: number): string {
 export function pickerRow(
   label: string,
   detail: string,
-  { suffix = '', compact = label }: { suffix?: string; compact?: string } = {},
+  {
+    suffix = '',
+    name,
+    version,
+    bump,
+  }: {
+    suffix?: string
+    name: string
+    version: string
+    bump?: string
+  },
 ): string {
   const prefix = 3 + Bun.stringWidth(terminalSymbols().unchecked)
   const width = pickerColumns() - prefix - Bun.stringWidth(suffix)
-  const main = Bun.stringWidth(label) <= width ? label : compact
+  let main = label
+
+  if (Bun.stringWidth(main) > width) {
+    const nameWidth = width - Bun.stringWidth(version) - 1
+    const bumpWidth = bump === undefined ? 0 : Bun.stringWidth(bump) + 1
+    const originalNameWidth = Bun.stringWidth(name)
+
+    const withBump =
+      bump !== undefined &&
+      (originalNameWidth + bumpWidth <= nameWidth ||
+        (originalNameWidth > nameWidth && nameWidth - bumpWidth >= 4))
+
+    const compactName = fitPickerText(
+      name,
+      nameWidth - (withBump ? bumpWidth : 0),
+    )
+
+    main = `${compactName} ${version}${withBump ? ` ${bump}` : ''}`.trimStart()
+  }
+
   const remaining = width - Bun.stringWidth(main)
 
   if (remaining <= 0) return fitPickerText(main, width)

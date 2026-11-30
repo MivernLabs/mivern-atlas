@@ -28,7 +28,18 @@ export async function choosePacksToAdd(
   progress: RunWithProgress,
   signal: AbortSignal,
 ): Promise<string[] | undefined> {
-  if (!canPrompt({ json: values.json, noInput: values['no-input'] }))
+  if (values.json)
+    return usageError('atlas add cannot be combined with --json.', command, {
+      next: [
+        [
+          'Run ',
+          mark('command', 'atlas packs --json'),
+          ' to list packs as JSON.',
+        ],
+      ],
+    })
+
+  if (!canPrompt({ noInput: values['no-input'] }))
     return usageError(
       'atlas add without pack names needs an interactive terminal.',
       command,
@@ -131,7 +142,8 @@ export function addPicker(
 
       const row = pickerRow(label, detail, {
         suffix: selected ? ' (selected)' : '',
-        compact: `${style.pack(name)} ${version}`,
+        name: style.pack(name),
+        version,
       })
 
       choices.push({

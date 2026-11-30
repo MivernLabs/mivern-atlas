@@ -21,6 +21,7 @@ export { packRequest, isSourceAlias } from './pack-name.ts'
 export {
   type Selection,
   selectPack,
+  PackVersionMissing,
   preparePack,
   readGithubPackDescriptor,
 } from './select.ts'

@@ -1,8 +1,8 @@
 import { AtlasError } from '../errors/index.ts'
-import { checkGithubInterrupt } from '../github/index.ts'
 import { type Lockfile } from '../lock/index.ts'
 import {
   selectPack,
+  PackVersionMissing,
   type Manifest,
   type PackGroups,
   type Selection,
@@ -48,7 +48,15 @@ export async function revalidateUpdates(
         onProgress: context.onProgress,
       })
     } catch (cause) {
-      checkGithubInterrupt()
+      const missing =
+        cause instanceof PackVersionMissing ||
+        (cause instanceof AtlasError &&
+          ['unknown-local-pack', 'github-directory-missing'].includes(
+            cause.code,
+          ))
+
+      if (!missing) throw cause
+
       changed.cause = cause
       throw changed
     }

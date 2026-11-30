@@ -100,22 +100,28 @@ for (const change of ['removed', 'edited', 'superseded'] as const) {
   )
 }
 
-ptyTest(
-  'checks manifest bytes again after resolving the chosen packs',
-  async () => {
-    const project = pickerFixture()
-    const { cwd, home } = project
-    const path = join(cwd, 'atlas.json')
-    const manifest = JSON.parse(readFileSync(path, 'utf8'))
-    const preload = join(home, 'github-race.ts')
+for (const networkFailure of [false, true]) {
+  ptyTest(
+    networkFailure
+      ? 'preserves a GitHub fetch error during revalidation'
+      : 'checks manifest bytes again after resolving the chosen packs',
+    async () => {
+      const project = pickerFixture()
+      const { cwd, home } = project
+      const path = join(cwd, 'atlas.json')
+      const manifest = JSON.parse(readFileSync(path, 'utf8'))
+      const preload = join(home, 'github-race.ts')
 
-    manifest.sources = { team: { repo: 'acme/guidance', ref: 'a'.repeat(40) } }
-    writeFileSync(path, JSON.stringify(manifest) + '\n')
+      manifest.sources = {
+        team: { repo: 'acme/guidance', ref: 'a'.repeat(40) },
+      }
 
-    // Change only formatting once revalidation starts under the write lock.
-    writeFileSync(
-      preload,
-      `
+      writeFileSync(path, JSON.stringify(manifest) + '\n')
+
+      // Change only formatting once revalidation starts under the write lock.
+      writeFileSync(
+        preload,
+        `
     import { createHash } from 'node:crypto'
     import { appendFileSync, existsSync } from 'node:fs'
     import { join } from 'node:path'
@@ -123,7 +129,7 @@ ptyTest(
       const path = new URL(input).pathname.split('/contents/')[1]
       if (path === 'review') {
         if (existsSync(join(process.cwd(), '.atlas', '.write-lock'))) {
-          appendFileSync(join(process.cwd(), 'atlas.json'), '\\n')
+          ${networkFailure ? 'return new Response(null, { status: 503 })' : "appendFileSync(join(process.cwd(), 'atlas.json'), '\\n')"}
         }
         return Response.json(['1.0.0', '1.1.0'].map((version) => ({
           type: 'file', name: version + '.json', path: 'review/' + version + '.json'
@@ -140,31 +146,43 @@ ptyTest(
         content: bytes.toString('base64'), sha })
     }
   `,
-    )
+      )
 
-    const env = { GH_TOKEN: 'fixture-token' }
+      const env = { GH_TOKEN: 'fixture-token' }
 
-    const setup = await runPickerPty(project, ['add', 'team/review@1.0.0'], {
-      env,
-      preload,
-    })
+      const setup = await runPickerPty(project, ['add', 'team/review@1.0.0'], {
+        env,
+        preload,
+      })
 
-    expect(setup.code).toBe(0)
-    const before = snapshotPicks(cwd)
+      expect(setup.code).toBe(0)
+      const before = snapshotPicks(cwd)
 
-    const result = await runPickerPty(project, ['update', '-i'], {
-      env,
-      preload,
-      onFrame: sendAfterPrompt('\r'),
-    })
+      const result = await runPickerPty(project, ['update', '-i'], {
+        env,
+        preload,
+        onFrame: sendAfterPrompt('\r'),
+      })
 
-    expect(result.code).toBe(1)
-    expect(result.stdout).toBe('')
+      expect(result.code).toBe(1)
+      expect(result.stdout).toBe('')
 
-    expect(Bun.stripANSI(result.stderr)).toContain(
-      'atlas.json changed while the picker was open. Run atlas update -i again.',
-    )
+      const stderr = Bun.stripANSI(result.stderr)
 
-    expect(snapshotPicks(cwd)).toEqual([before[0] + '\n', ...before.slice(1)])
-  },
-)
+      if (networkFailure) {
+        expect(stderr).toContain('HTTP 503')
+        expect(stderr).not.toContain('changed while the picker was open')
+        expect(snapshotPicks(cwd)).toEqual(before)
+      } else {
+        expect(stderr).toContain(
+          'atlas.json changed while the picker was open. Run atlas update -i again.',
+        )
+
+        expect(snapshotPicks(cwd)).toEqual([
+          before[0] + '\n',
+          ...before.slice(1),
+        ])
+      }
+    },
+  )
+}
