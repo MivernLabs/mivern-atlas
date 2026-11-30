@@ -6,7 +6,7 @@ import {
   terminalSymbols,
   writeStderrLine,
 } from '../terminal/index.ts'
-import { writeStatusLines } from './status.ts'
+import { writeErrorLines, writeStatusLines } from './status.ts'
 
 export function writeProjectReport(
   report: ProjectReport,
@@ -22,7 +22,20 @@ export function writeProjectReport(
 
   writeStatusLines(report.lines)
 
+  if (writeReportFailure(report)) return
+
   const elapsed = (performance.now() - started) / 1000
 
   writeStderrLine(`${mark} done in ${elapsed.toFixed(elapsed < 1 ? 2 : 1)} s`)
+}
+
+// A run that wrote guidance while a skill failed prints the failure on
+// stderr and exits with 1.
+export function writeReportFailure(report: ProjectReport): boolean {
+  if (report.failure === undefined) return false
+
+  writeErrorLines(report.failure)
+  process.exitCode = 1
+
+  return true
 }

@@ -23,4 +23,6 @@ atlas remove core
 
 Atlas exits with 0 on success, 1 for a missing selection, a version-qualified name or a sync failure, and 2 for rejected command syntax or flags.
 
+When a skill fails to sync, Atlas still saves `atlas.json` without the pack and writes the guidance. It changes no skill, prints the next step and exits with 1. Fix the skill, then run `atlas sync` to finish. `atlas remove` then reports that the pack is not selected.
+
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for parser errors and output formats.

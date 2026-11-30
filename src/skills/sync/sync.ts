@@ -1,6 +1,7 @@
 import { toned, type OnProgress, type OutputLine } from '../../output/index.ts'
-import { DestinationPlan, stat } from '../../files/index.ts'
+import { DestinationPlan, stat, UnsafeDestination } from '../../files/index.ts'
 import { detectHosts } from '../../hosts/index.ts'
+import { checkGithubInterrupt } from '../../github/index.ts'
 import {
   SkillState,
   lockedPin,
@@ -27,6 +28,7 @@ import { movedPackSources } from '../moved-sources.ts'
 import { type ReadSkillPaths } from '../protected-paths.ts'
 import { applySkillSync } from './apply.ts'
 import { loadLockedSkill } from './locked-skill.ts'
+import { type SkillFailure, SkillSyncFailure } from './failure.ts'
 
 export async function prepareSkillSync(
   root: string,
@@ -70,7 +72,25 @@ export async function prepareSkillSync(
     moved: ReadonlyMap<string, string>
   }[] = []
 
+  const failures: SkillFailure[] = []
+
+  // A skill that fails to load is collected, so sync can still write
+  // guidance. Ctrl+C still ends the command.
   for (const [name, selection] of Object.entries(state.selections)) {
+    try {
+      const install = await loadSelection(name, selection)
+
+      if (install) installs.push(install)
+    } catch (error) {
+      checkGithubInterrupt()
+      failures.push({ name, error })
+    }
+  }
+
+  async function loadSelection(
+    name: string,
+    selection: (typeof state.selections)[string],
+  ) {
     const pin = lockedPin(state, name, selection)
 
     const { hosts, machineHosts, skip } = syncHosts({
@@ -89,7 +109,7 @@ export async function prepareSkillSync(
         ),
       })
 
-      continue
+      return undefined
     }
 
     const { skill, sha256, text, sourceRoot } = await loadLockedSkill({
@@ -104,7 +124,7 @@ export async function prepareSkillSync(
       onProgress,
     })
 
-    installs.push({
+    return {
       name,
       skill,
       sha256,
@@ -120,7 +140,7 @@ export async function prepareSkillSync(
         records: installRecords(state, name),
         home: user ? scope : undefined,
       }),
-    })
+    }
   }
 
   function validate(destinations = new DestinationPlan(scope)) {
@@ -129,6 +149,8 @@ export async function prepareSkillSync(
         'Skill selections changed during sync. Rerun the command.',
       )
     }
+
+    if (failures.length > 0) throw new SkillSyncFailure(failures)
 
     // Recovery and retirement keep a copy that is or holds the source of a
     // skill sync installs or of another selected skill.
@@ -165,24 +187,26 @@ export async function prepareSkillSync(
 
     const copies = installs.map((item) => ({
       ...item,
-      plan: planInstall({
-        root: scope,
-        scope: scopeType,
-        selected: item.hosts,
-        name: item.name,
-        skill: item.skill,
-        sha256: item.sha256,
-        previous: item.pin,
-        installs: installRecords(state, item.name),
-        recoveries,
-        destinations,
-        machineHosts: item.machineHosts,
-        legacySource: raw.pins[item.name]?.source,
-        catalogRoot: item.catalogRoot,
-        moved: item.moved,
-        adoptRecorded: true,
-        sources: loading,
-      }),
+      plan: planSkill(item.name, () =>
+        planInstall({
+          root: scope,
+          scope: scopeType,
+          selected: item.hosts,
+          name: item.name,
+          skill: item.skill,
+          sha256: item.sha256,
+          previous: item.pin,
+          installs: installRecords(state, item.name),
+          recoveries,
+          destinations,
+          machineHosts: item.machineHosts,
+          legacySource: raw.pins[item.name]?.source,
+          catalogRoot: item.catalogRoot,
+          moved: item.moved,
+          adoptRecorded: true,
+          sources: loading,
+        }),
+      ),
     }))
 
     const retiredPublications = recoveries.flatMap((entry) => {
@@ -250,5 +274,17 @@ export async function prepareSkillSync(
         skipped,
       })
     },
+  }
+}
+
+// A skill plan that fails ends skill planning. An unsafe destination still
+// stops the whole command, because guidance may lead into that path.
+function planSkill<T>(name: string, plan: () => T): T {
+  try {
+    return plan()
+  } catch (error) {
+    if (error instanceof UnsafeDestination) throw error
+
+    throw new SkillSyncFailure([{ name, error }])
   }
 }

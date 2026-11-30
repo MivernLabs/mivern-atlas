@@ -5,6 +5,9 @@ export type ProjectCounts = { readonly packs: number; readonly hosts: number }
 export type ProjectReport = {
   readonly counts: ProjectCounts
   readonly lines: readonly OutputLine[]
+  // Error lines for a skill failure after which Atlas still wrote guidance.
+  // The command exits with 1 when they are present.
+  readonly failure?: readonly OutputLine[]
 }
 
 export type FileResult = { readonly path: string; readonly changed: boolean }

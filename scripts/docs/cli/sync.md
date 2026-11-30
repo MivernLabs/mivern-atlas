@@ -9,9 +9,11 @@ Reconcile generated guidance, locks and installed skills against saved selection
 atlas sync --offline --dry-run
 ```
 
-Atlas aligns the guidance paths and their `updated` or `unchanged` status on stdout. It prints its operation header, elapsed time and warnings on stderr. Dry runs omit the header and timing.
+Atlas aligns the guidance paths and their `updated` or `unchanged` status on stdout. It prints its operation header, elapsed time and warnings on stderr. Dry runs omit the header and timing. A sync that wrote guidance while a skill failed prints the failure on stderr in place of the elapsed time.
 
 Atlas exits with 0 for successful sync or preview, 1 for invalid state or failed reconciliation, and 2 for rejected command syntax or flags. A project with GitHub sources needs a warm cache for this example.
+
+When a skill cannot load or cannot plan its install, sync still writes the guidance and changes no skill. It prints `Skill "<name>" did not sync.` with the reason on stderr for each skill that failed to load, or for the first skill whose plan failed, and exits with 1. A dry run prints the same lines, writes nothing and exits with 1. Fix the skill and run `atlas sync` again. Guidance that sync already wrote then shows as up to date. These failures still stop sync before it writes anything: an unreadable skill state, skill selections that changed during sync, an interrupted skill record that recovery refuses, a recorded skill path that Atlas cannot resolve, and a guidance or skill path that leads into a skill copy. When a skill step fails after Atlas wrote the guidance, sync says so and exits with 1, and the next `atlas sync` finishes the skill work.
 
 When a `disabled` entry matches no section in the pinned version or names a repeated heading without an occurrence, sync ignores the entry. Every matching section stays in the guidance. Sync prints a warning on stderr with an `atlas rules enable` command to clear the entry, and exits with 0. If removal would change how the kept sections render or an unclosed Markdown block prevents Atlas from checking them, sync renders the whole pack and prints a warning that names the pack.
 

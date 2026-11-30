@@ -14,6 +14,8 @@ export type ProjectContext = {
   readonly onProgress?: OnProgress | undefined
   readonly homeOverride: string | undefined
   readonly beforeGuidanceRename: ((path: string) => void) | undefined
+  // Lets tests interrupt sync's retirement of a skill copy.
+  readonly afterSkillRemove?: ((file: string) => void) | undefined
 }
 
 export function createProject(
