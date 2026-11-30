@@ -44,7 +44,7 @@ export class CachedPackMissing extends Error {
   }
 }
 
-export async function readGithubPackDescriptor(
+async function readGithubPackDescriptor(
   source: GithubSource,
   name: string,
   version: string,

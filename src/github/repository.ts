@@ -17,7 +17,7 @@ import {
   unsafeSegment,
 } from './source.ts'
 
-const maxFileBytes = 1024 * 1024
+export const maxFileBytes = 1024 * 1024
 
 const maxDirectoryEntries = 1000
 
@@ -26,6 +26,13 @@ function describe(segments: string[]) {
 }
 
 export class GithubFileMissing extends Error {}
+
+export function gitBlobId(bytes: Uint8Array): string {
+  return createHash('sha1')
+    .update(`blob ${bytes.length}\0`)
+    .update(bytes)
+    .digest('hex')
+}
 
 /** Reads a UTF-8 file at `path`, relative to the source path, from an exact commit. Symbolic links are refused. */
 export async function readGithubFile(
@@ -96,12 +103,7 @@ export async function readGithubFile(
 
   const bytes = Buffer.from(encoded, 'base64')
 
-  const blob = createHash('sha1')
-    .update(`blob ${bytes.length}\0`)
-    .update(bytes)
-    .digest('hex')
-
-  if (bytes.length !== value.size || blob !== value.sha) {
+  if (bytes.length !== value.size || gitBlobId(bytes) !== value.sha) {
     throw new Error(
       `Could not ${context}. The content does not match its Git object ID. Try again.`,
     )

@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib'
 import { GithubRateLimitError } from './rate-limit.ts'
 import { checkGithubInterrupt, githubSignal } from './cancellation.ts'
 import { type Target, type Token } from './source.ts'
@@ -8,9 +9,13 @@ export type GithubProgress = (repository: string) => void
 
 const api = 'https://api.github.com'
 
+const codeload = 'https://codeload.github.com'
+
 const timeoutSeconds = 20
 
 const maxResponseBytes = 4 * 1024 * 1024
+
+const maxArchiveBytes = 64 * 1024 * 1024
 
 const maxRedirects = 3
 
@@ -24,8 +29,12 @@ function statusError(
   response: Response,
   context: string,
   token: Token | undefined,
+  archiveDownload: boolean,
 ) {
   const { status, headers } = response
+
+  if (archiveDownload && (status === 401 || status === 403))
+    return `Could not ${context}. GitHub denied the archive download (HTTP ${status}). Rerun your command.`
 
   if (status === 401) {
     return token
@@ -64,17 +73,17 @@ function statusError(
 /** An actionable failure raised inside the request loop, distinct from fetch and stream errors. */
 class TransportError extends Error {}
 
-async function readLimited(response: Response, context: string) {
+async function readLimited(response: Response, context: string, limit: number) {
   const tooLarge = new TransportError(
-    `Could not ${context}. The GitHub response exceeds ${maxResponseBytes / 1024 / 1024} MiB.`,
+    `Could not ${context}. The GitHub response exceeds ${limit / 1024 / 1024} MiB.`,
   )
 
-  if (Number(response.headers.get('content-length')) > maxResponseBytes) {
+  if (Number(response.headers.get('content-length')) > limit) {
     await response.body?.cancel()
     throw tooLarge
   }
 
-  if (!response.body) return ''
+  if (!response.body) return Buffer.alloc(0)
 
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
@@ -87,7 +96,7 @@ async function readLimited(response: Response, context: string) {
 
     size += value.byteLength
 
-    if (size > maxResponseBytes) {
+    if (size > limit) {
       await reader.cancel()
       throw tooLarge
     }
@@ -95,22 +104,73 @@ async function readLimited(response: Response, context: string) {
     chunks.push(value)
   }
 
-  return new TextDecoder().decode(Buffer.concat(chunks))
+  return Buffer.concat(chunks)
 }
 
 /** Requests a GitHub API route. Returns undefined for HTTP 404 and throws actionable errors otherwise. */
-export async function getJson(
+export function getJson(
   fetcher: Fetch,
   target: Target,
   route: string,
   context: string,
   onProgress?: GithubProgress,
 ): Promise<unknown> {
+  return request(fetcher, target, route, context, {
+    onProgress,
+    read: async (response) => {
+      const bytes = await readLimited(response, context, maxResponseBytes)
+
+      try {
+        return JSON.parse(new TextDecoder().decode(bytes)) as unknown
+      } catch {
+        throw new TransportError(
+          `Could not ${context}. GitHub returned a response that is not valid JSON.`,
+        )
+      }
+    },
+  })
+}
+
+export function getArchive(
+  fetcher: Fetch,
+  target: Target,
+  route: string,
+  context: string,
+  onProgress?: GithubProgress,
+): Promise<Buffer | undefined> {
+  return request(fetcher, target, route, context, {
+    onProgress,
+    archive: true,
+    read: async (response) => {
+      const compressed = await readLimited(response, context, maxArchiveBytes)
+
+      try {
+        return gunzipSync(compressed, { maxOutputLength: maxArchiveBytes })
+      } catch {
+        throw new TransportError(
+          `Could not ${context}. The GitHub archive is invalid or expands beyond ${maxArchiveBytes / 1024 / 1024} MiB.`,
+        )
+      }
+    },
+  })
+}
+
+async function request<T>(
+  fetcher: Fetch,
+  target: Target,
+  route: string,
+  context: string,
+  options: {
+    onProgress: GithubProgress | undefined
+    archive?: boolean
+    read: (response: Response) => Promise<T>
+  },
+): Promise<T | undefined> {
   const signal = githubSignal(AbortSignal.timeout(timeoutSeconds * 1000))
   let url = new URL(`${target.route}${route}`, api)
 
   checkGithubInterrupt()
-  onProgress?.(`github.com/${target.label}`)
+  options.onProgress?.(`github.com/${target.label}`)
 
   try {
     for (let hop = 0; ; hop++) {
@@ -122,7 +182,7 @@ export async function getJson(
         'X-GitHub-Api-Version': '2022-11-28',
       })
 
-      // The token is only ever attached to the fixed GitHub API origin; redirects elsewhere are refused below.
+      // The archive redirect is signed by GitHub. Never send the API token to codeload.
       if (target.token && url.origin === api)
         headers.set('Authorization', `Bearer ${target.token.value}`)
 
@@ -142,7 +202,18 @@ export async function getJson(
           next = undefined
         }
 
-        if (!next || next.origin !== api || hop >= maxRedirects) {
+        const download =
+          options.archive &&
+          url.origin === api &&
+          next?.origin === codeload &&
+          !next.username &&
+          !next.password
+
+        if (
+          !next ||
+          (next.origin !== url.origin && !download) ||
+          hop >= maxRedirects
+        ) {
           throw new TransportError(
             `Could not ${context}. GitHub sent an unexpected redirect, so Atlas stopped the request.`,
           )
@@ -160,22 +231,23 @@ export async function getJson(
 
       if (!response.ok) {
         await response.body?.cancel()
-        const failure = statusError(response, context, target.token)
+
+        const failure = statusError(
+          response,
+          context,
+          url.origin === api ? target.token : undefined,
+          url.origin === codeload,
+        )
+
         throw typeof failure === 'string'
           ? new TransportError(failure)
           : failure
       }
 
-      const text = await readLimited(response, context)
+      const result = await options.read(response)
       checkGithubInterrupt()
 
-      try {
-        return JSON.parse(text)
-      } catch {
-        throw new TransportError(
-          `Could not ${context}. GitHub returned a response that is not valid JSON.`,
-        )
-      }
+      return result
     }
   } catch (error) {
     checkGithubInterrupt()
@@ -193,7 +265,7 @@ export async function getJson(
     }
 
     throw new Error(
-      `Could not ${context}. Cannot reach api.github.com. Check your network connection and proxy settings.`,
+      `Could not ${context}. Cannot reach ${url.hostname}. Check your network connection and proxy settings.`,
     )
   }
 }

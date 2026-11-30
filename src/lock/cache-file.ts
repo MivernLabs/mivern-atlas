@@ -48,6 +48,12 @@ export function entry(path: string): Stats | undefined {
   }
 }
 
+type CacheReadOptions = {
+  limit: number
+  identify: Identify
+  kind?: 'pack' | 'catalog'
+}
+
 // A cache file whose bytes matched its digest, with the identity of the
 // entry that Atlas read them from.
 export type VerifiedFile = { readonly text: string; readonly identity: string }
@@ -56,8 +62,24 @@ export type VerifiedFile = { readonly text: string; readonly identity: string }
 export function readVerified(
   path: string,
   digest: string,
-  { limit, identify }: { limit: number; identify: Identify },
+  options: CacheReadOptions,
 ): VerifiedFile | undefined {
+  return readCacheFile(path, options, (text, unexpected, identity) => {
+    if (guidanceDigest(text) !== digest) {
+      throw new Error(
+        `${unexpected}: its contents do not match sha256 ${digest}. Keep it if it holds edits, move it aside, then rerun your command to fetch the pack again.`,
+      )
+    }
+
+    return { text: text.replaceAll('\r\n', '\n').trim(), identity }
+  })
+}
+
+export function readCacheFile<T>(
+  path: string,
+  { limit, identify, kind = 'pack' }: CacheReadOptions,
+  decode: (text: string, subject: string, identity: string) => T,
+): T | undefined {
   const stats = entry(path)
 
   if (!stats) return undefined
@@ -69,7 +91,7 @@ export function readVerified(
 
   if (!stats.isFile())
     throw new Error(
-      `${unexpected}: it is a symbolic link or not a regular file. Move it aside, then rerun your command to fetch the pack again.`,
+      `${unexpected}: it is a symbolic link or not a regular file. Move it aside, then rerun your command to fetch the ${kind} again.`,
     )
 
   // The inode check ties the descriptor to the entry that lstat found. On
@@ -139,17 +161,11 @@ export function readVerified(
       )
     } catch {
       throw new Error(
-        `${unexpected}: it is not valid UTF-8. Move it aside, then rerun your command to fetch the pack again.`,
+        `${unexpected}: it is not valid UTF-8. Move it aside, then rerun your command to fetch the ${kind} again.`,
       )
     }
 
-    if (guidanceDigest(text) !== digest) {
-      throw new Error(
-        `${unexpected}: its contents do not match sha256 ${digest}. Keep it if it holds edits, move it aside, then rerun your command to fetch the pack again.`,
-      )
-    }
-
-    return { text: text.replaceAll('\r\n', '\n').trim(), identity: before }
+    return decode(text, unexpected, before)
   } finally {
     closeSync(fd)
   }

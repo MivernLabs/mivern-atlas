@@ -44,6 +44,11 @@ export function setup() {
       const { pathname } = new URL(input)
       const path = pathname.split('/contents/')[1]
 
+      if (pathname.includes('/git/trees/')) {
+        await setTimeout(300, undefined, { signal })
+        return Response.json({ truncated: false, tree: [] })
+      }
+
       if (pathname.endsWith('/contents')) {
         await setTimeout(300, undefined, { signal })
         return Response.json([{ type: 'dir', name: 'review', path: 'review' }])

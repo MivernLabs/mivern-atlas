@@ -1,15 +1,14 @@
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { mkdirSync, writeFileSync } from 'node:fs'
 import {
   type planStateIgnore,
   type StagedFile,
   readBytes,
   stageFile,
-  stat,
 } from '../../files/index.ts'
 import { type Selection } from '../../manifest/index.ts'
 import {
+  ensureIgnoredPackCache,
   type planCachedPackRemoval,
   writeCachedPack,
 } from '../../lock/index.ts'
@@ -162,9 +161,7 @@ export function publishWrites(
       const ignore = join(context.cache, '.gitignore')
 
       try {
-        mkdirSync(context.cache, { recursive: true, mode: 0o700 })
-
-        if (!stat(ignore)) writeFileSync(ignore, '*\n', { flag: 'wx' })
+        ensureIgnoredPackCache(context.cache)
 
         for (const selection of sourced)
           writeCachedPack(

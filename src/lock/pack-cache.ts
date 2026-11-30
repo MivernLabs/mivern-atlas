@@ -18,6 +18,7 @@ import {
   errorCode,
   guidanceDigest,
   entry,
+  readCacheFile,
   readVerified,
 } from './cache-file.ts'
 
@@ -50,6 +51,26 @@ function cacheDirectory(directory: string) {
   }
 
   return stats
+}
+
+export function ensureIgnoredPackCache(directory: string): void {
+  if (!cacheDirectory(directory)) {
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
+    cacheDirectory(directory)
+  }
+
+  const path = join(directory, '.gitignore')
+
+  try {
+    writeFileSync(path, '*\n', { flag: 'wx' })
+  } catch (error) {
+    if (errorCode(error) !== 'EEXIST') throw error
+
+    if (!entry(path)?.isFile())
+      throw new Error(
+        `The Atlas cache ignore file at ${portablePath(path)} must be a regular file.`,
+      )
+  }
 }
 
 type CacheOptions = { limit?: number; identify?: Identify }
@@ -132,18 +153,88 @@ export function writeCachedPack(
       `Refusing to cache pack content larger than ${limit} bytes.`,
     )
 
+  const target = cachePath(directory, digest)
+
+  publishCacheFile(
+    directory,
+    target,
+    data,
+    () => readVerified(target, digest, { limit, identify: fileIdentity })?.text,
+  )
+}
+
+export function readCachedCatalog<T>(
+  directory: string,
+  identity: string,
+  parse: (catalog: string) => T,
+): T | undefined {
+  if (!cacheDirectory(directory)) return undefined
+
+  const path = catalogPath(directory, identity)
+
+  return readCacheFile(
+    path,
+    { limit: maxCacheBytes, identify: fileIdentity, kind: 'catalog' },
+    (text, subject) => {
+      const digest = text.slice(0, 64)
+      const body = text.slice(65)
+
+      if (
+        text[64] !== '\n' ||
+        digest !== guidanceDigest(`${identity}\n${body}`)
+      )
+        throw new Error(
+          `${subject}. Move it aside, then rerun your command to fetch the catalog again.`,
+        )
+
+      try {
+        return parse(body)
+      } catch (error) {
+        throw new Error(
+          `The cached catalog at ${portablePath(path)} has an invalid format. Move it aside, then rerun your command.`,
+          { cause: error },
+        )
+      }
+    },
+  )
+}
+
+export function writeCachedCatalog(
+  directory: string,
+  identity: string,
+  catalog: string,
+): void {
+  const digest = guidanceDigest(`${identity}\n${catalog}`)
+  const data = Buffer.from(`${digest}\n${catalog}\n`)
+
+  if (data.length > maxCacheBytes)
+    throw new Error(
+      `Refusing to cache a catalog larger than ${maxCacheBytes} bytes.`,
+    )
+
+  ensureIgnoredPackCache(directory)
+
+  publishCacheFile(directory, catalogPath(directory, identity), data, () =>
+    readCachedCatalog(directory, identity, (body) => body),
+  )
+}
+
+function catalogPath(directory: string, identity: string): string {
+  return join(directory, `catalog-${guidanceDigest(identity)}.cache`)
+}
+
+function publishCacheFile(
+  directory: string,
+  target: string,
+  data: Buffer,
+  readExisting: () => string | undefined,
+): void {
   if (!cacheDirectory(directory)) {
-    mkdirSync(directory, { recursive: true })
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
     cacheDirectory(directory)
   }
 
-  const target = cachePath(directory, digest)
-
-  if (
-    readVerified(target, digest, { limit, identify: fileIdentity }) !==
-    undefined
-  )
-    return
+  if (readExisting() !== undefined) return
 
   const temporary = join(
     directory,
@@ -172,11 +263,7 @@ export function writeCachedPack(
     } catch (error) {
       if (errorCode(error) === 'EEXIST') {
         // Another command published first. Accept it only if it verifies; otherwise this throws and preserves it.
-        if (
-          readVerified(target, digest, { limit, identify: fileIdentity }) !==
-          undefined
-        )
-          return
+        if (readExisting() !== undefined) return
 
         throw error
       }
@@ -190,11 +277,7 @@ export function writeCachedPack(
 
       // Filesystems without hard links: rename is still atomic; the content is digest-verified and re-checked here.
       if (entry(target)) {
-        if (
-          readVerified(target, digest, { limit, identify: fileIdentity }) !==
-          undefined
-        )
-          return
+        if (readExisting() !== undefined) return
       } else {
         renameSync(temporary, target)
       }

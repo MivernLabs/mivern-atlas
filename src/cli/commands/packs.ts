@@ -12,9 +12,11 @@ export async function runPacks(
 ): Promise<void> {
   const offline = values.offline === true
 
-  const { packs, hasGithubSource } = await progress((onProgress) =>
+  const { packs, hasGithubSource, warnings } = await progress((onProgress) =>
     listPacks({ ...project, onProgress }, { folder: values.path, offline }),
   )
+
+  writeStatusLines(warnings)
 
   if (offline && hasGithubSource)
     writeStatusLines([

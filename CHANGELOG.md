@@ -23,6 +23,8 @@
 - Keep opening HTML comments in the rules on generated pack pages.
 - Take the expected release checksums from the `draft-manifest` workflow artifact during manual recovery, never from the editable draft release. `scripts/release/fetch-draft-manifest.sh` checks that the artifact comes from the tag run of `release.yml` at the tagged commit. It requires the exact asset set, stops when the artifact has expired or is missing, and rejects a draft whose own checksum file differs from the artifact. The npm bootstrap steps use the same script with `--tarballs`.
 - Narrow the window between the last asset check and the GitHub Release publish request. `finish-release.sh` lists the assets again right before the request and stops if any asset changed. It publishes by release id with the tag name in the same request, and checks that GitHub reports the release as published under that tag. After the publish, it checks the published assets again and fails if an asset differs. It warns when the published release is not immutable. GitHub offers no conditional publish, so a window of one API round trip remains.
+- Fetch pinned GitHub pack catalogs in a fixed number of requests and cache each listing by commit. GitHub listings now require a complete recursive tree and a repository archive of at most 64 MiB before and after decompression.
+- Warn on stderr when `atlas packs` skips an unreadable pack. Keep listing the rest of the catalog.
 
 ## [0.3.0]
 

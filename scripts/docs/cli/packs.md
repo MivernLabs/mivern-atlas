@@ -6,7 +6,7 @@ List the latest versions of bundled packs and packs from configured local and Gi
 - `--json` prints an array sorted by pack name. Each entry contains `name`, `version`, `description` (a string or null) and `selected` (a boolean).
 - `--offline` reads bundled and local packs as usual. For GitHub sources, Atlas lists only locked pins for the current commit that it can verify in the cache. Atlas uses the cached instructions for their descriptions. Atlas prints the offline notice on stderr when you have a GitHub source.
 
-You can list bundled packs before running `atlas init`. Listing packs does not change any files.
+You can list bundled packs before running `atlas init`. Atlas caches each online GitHub catalog listing by commit. A cold listing needs the complete recursive repository tree and an archive that stays within 64 MiB before and after decompression. Atlas skips individual packs with missing files or invalid descriptors and prints the warnings on stderr.
 
 ```sh
 atlas packs
