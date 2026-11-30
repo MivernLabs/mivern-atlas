@@ -116,6 +116,26 @@ export function parseDescriptor(raw: string, label: string): PackDescriptor {
   }
 }
 
+export function packDescriptor(
+  raw: string,
+  label: string,
+  expectedName: string,
+  expectedVersion: string,
+) {
+  const descriptor = parseDescriptor(raw, label)
+
+  if (
+    descriptor.name !== expectedName ||
+    descriptor.version !== expectedVersion
+  ) {
+    throw new Error(
+      `Descriptor ${label} does not identify ${expectedName}@${expectedVersion}.`,
+    )
+  }
+
+  return descriptor
+}
+
 export function materializeDescriptor(
   descriptor: PackDescriptor,
   readText: (path: string) => string,

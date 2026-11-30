@@ -10,6 +10,7 @@ import {
 } from './targets'
 
 const packageName = '@mivernlabs/atlas'
+const notices = 'THIRD-PARTY-NOTICES.txt'
 const homepage = 'https://github.com/MivernLabs/mivern-atlas'
 
 const metadata = {
@@ -38,7 +39,7 @@ export function generatePackages(
       os: [npmOs(target)],
       cpu: [target.cpu],
       libc: target.libc ? [target.libc] : undefined,
-      files: [binary, 'LICENSE'],
+      files: [binary, 'LICENSE', notices],
     })
   }
 
@@ -55,7 +56,7 @@ export function generatePackages(
     name: packageName,
     bin: { atlas: launcher, 'mivern-atlas': launcher },
     engines: { node: '>=22' },
-    files: [...launcherFiles, 'README.md', 'LICENSE'],
+    files: [...launcherFiles, 'README.md', 'LICENSE', notices],
     optionalDependencies: Object.fromEntries(
       targets.map((target) => [
         `${packageName}-${targetName(target)}`,
@@ -72,6 +73,11 @@ function writeManifest(
   copyFileSync(
     join(import.meta.dir, '../../LICENSE'),
     join(directory, 'LICENSE'),
+  )
+
+  copyFileSync(
+    join(import.meta.dir, '../..', notices),
+    join(directory, notices),
   )
 
   writeFileSync(

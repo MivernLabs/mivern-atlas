@@ -4,13 +4,18 @@ import { type GithubSource } from '../github/index.ts'
 import { identifier, versionPattern } from './pack-name.ts'
 import { sourceStat } from './sources.ts'
 
+export function packFileVersions(files: readonly string[]): string[] {
+  const versions = files
+    .map((file) => file.replace(/\.(?:json|md)$/, ''))
+    .filter((version) => versionPattern.test(version))
+
+  return [...new Set(versions)].sort((a, b) => Bun.semver.order(b, a))
+}
+
 export function latestPackVersion(
   files: readonly string[],
 ): string | undefined {
-  return files
-    .map((file) => file.replace(/\.(?:json|md)$/, ''))
-    .filter((version) => versionPattern.test(version))
-    .sort((a, b) => Bun.semver.order(b, a))[0]
+  return packFileVersions(files)[0]
 }
 
 export function localPackFolders(catalog: string): string[] {

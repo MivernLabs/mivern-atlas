@@ -16,6 +16,8 @@
 
 Run `bun run release:check` to compile your host binary, smoke-test it, and install and check both npm launcher names in a temporary prefix.
 
+Run `bun scripts/release/notices.ts` when a runtime dependency changes. The check command verifies the generated notices against the lockfile and installed license texts. For a Bun upgrade, add the corresponding upstream notices in `scripts/release/licenses/`. The release ships the notices as a separate asset and includes them in each npm package and binary archive.
+
 ## Sign and notarize the macOS binaries
 
 On tag pushes only, `release.yml` calls the reusable workflow `.github/workflows/sign-macos.yml` as the `sign-macos` job. The job runs once for `darwin-arm64` and once for `darwin-x64`. Each run uses the runner that `scripts/release/targets.ts` names for that target. Today, the job uses `blacksmith-6vcpu-macos-15` for `darwin-arm64` and `macos-15-intel` for `darwin-x64`. It downloads the unsigned binary from the `binary-<target>` artifact. It then restores the executable bit, because artifacts do not keep it. `scripts/release/sign-macos.sh` creates a temporary keychain, the decoded certificate and the decoded notary key in one folder. The script imports the certificate, signs the binary and has Apple notarize it. When the script exits, it deletes the keychain and that folder. Neither the certificate nor the notary key is on disk when the next step runs the signed binary. A final step always runs and removes anything a failed run left behind.

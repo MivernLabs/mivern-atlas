@@ -4,9 +4,11 @@
 set -euo pipefail
 
 npm pack --pack-destination dist/release ./dist/npm/*
-cp LICENSE dist/release/
+cp LICENSE THIRD-PARTY-NOTICES.txt dist/release/
+
+(cd dist/release && sha256sum --check SHA256SUMS)
+bash scripts/release/archive-binaries.sh dist/release
 
 cd dist/release
-sha256sum --check SHA256SUMS
 printf '%s\n' "$GITHUB_SHA" > BUILD_COMMIT
-sha256sum -- BUILD_COMMIT LICENSE SHA256SUMS atlas-* *.tgz > RELEASE_ASSET_SHA256SUMS
+sha256sum -- BUILD_COMMIT LICENSE THIRD-PARTY-NOTICES.txt SHA256SUMS atlas-* *.tgz > RELEASE_ASSET_SHA256SUMS

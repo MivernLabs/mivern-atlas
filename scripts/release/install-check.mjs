@@ -128,7 +128,7 @@ async function checkInstalled(packages, target, version) {
       '@mivernlabs/atlas/node_modules',
     )
 
-    const platformInstalled = [launcherPackages, globalPackages].some(
+    const platformInstalled = [launcherPackages, globalPackages].find(
       (directory) => existsSync(join(directory, manifest.name, 'package.json')),
     )
 
@@ -136,6 +136,16 @@ async function checkInstalled(packages, target, version) {
       throw new Error(
         `npm did not install the optional platform package ${manifest.name}@${version} from the local registry.`,
       )
+
+    const notices = 'THIRD-PARTY-NOTICES.txt'
+    const sourceNotices = readFileSync(join(platform, notices))
+
+    for (const directory of [
+      join(platformInstalled, manifest.name),
+      join(globalPackages, '@mivernlabs/atlas'),
+    ]) {
+      assert.deepEqual(readFileSync(join(directory, notices)), sourceNotices)
+    }
 
     for (const name of ['atlas', 'mivern-atlas']) {
       const executable = windows ? `${name}.cmd` : join('bin', name)

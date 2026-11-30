@@ -1,5 +1,6 @@
 export {
   bundledPackNames,
+  bundledPackVersions,
   resolvePack,
   bundledSkills,
   latestBundledPacks,
@@ -9,6 +10,7 @@ export {
   type PackDescriptor,
   isResourcePath,
   parseDescriptor,
+  packDescriptor,
   materializeDescriptor,
 } from './descriptor.ts'
 export { packDescription, packIntroduction } from './description.ts'

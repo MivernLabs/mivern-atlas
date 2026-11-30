@@ -60,3 +60,10 @@ export function resolvePack(name: string, version?: string): Pack {
 export function latestBundledPacks(): Pack[] {
   return packNames.map((name) => resolvePack(name))
 }
+
+export function bundledPackVersions(name: string): string[] {
+  return packs
+    .filter((candidate) => candidate.name === name)
+    .map(({ version }) => version)
+    .sort((a, b) => Bun.semver.order(b, a))
+}

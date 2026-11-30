@@ -1,3 +1,5 @@
+import { shellSetup } from './completion/shells.ts'
+
 type HelpRow = readonly [label: string, description: string]
 
 const scopeOption = [
@@ -253,13 +255,35 @@ export const commands = [
     ],
     examples: ['atlas hosts', 'atlas hosts --json'],
   },
+  {
+    name: 'completion',
+    description: 'Print a shell completion script',
+    forms: [{ label: 'completion <shell>' }],
+    notes: [
+      'Use bash, zsh, fish or powershell for <shell>. Atlas does not edit startup files.',
+      'Add the line for your shell to its startup file. Open a new shell to load it.',
+      [
+        `Bash (~/.bashrc)                   ${shellSetup.bash}`,
+        `Zsh (~/.zshrc)                     ${shellSetup.zsh}`,
+        `Fish (~/.config/fish/config.fish)  ${shellSetup.fish}`,
+        `PowerShell ($PROFILE)              ${shellSetup.powershell}`,
+      ].join('\n'),
+    ],
+    examples: ['atlas completion zsh'],
+  },
 ] as const satisfies readonly CommandDefinition[]
 
 export type Command = (typeof commands)[number]
 
+export function commandProfileOptions(command?: Command): readonly HelpRow[] {
+  return command?.name === 'scope' || command?.name === 'completion'
+    ? []
+    : profileOptions
+}
+
 export function commandUsage(command: Command): string {
   const forms: readonly CommandForm[] = command.forms
-  const profile = command.name === 'scope' ? [] : profileOptions
+  const profile = commandProfileOptions(command)
 
   return forms
     .map(({ label, options = [] }) =>

@@ -1,7 +1,12 @@
 import { suggest } from '../errors/index.ts'
 import { mark } from '../output/index.ts'
 import { type ParsedArguments } from './arguments.ts'
-import { commands, profileOptions, type Command } from './command-table.ts'
+import {
+  commands,
+  commandProfileOptions,
+  profileOptions,
+  type Command,
+} from './command-table.ts'
 import { usageError } from './usage.ts'
 
 export const parseOptions = {
@@ -81,8 +86,8 @@ function allowedOptions(
   if (command) {
     for (const name of formOptions(command, subcommand)) allowed.add(name)
 
-    if (command.name !== 'scope')
-      for (const [label] of profileOptions) allowed.add(optionName(label))
+    for (const [label] of commandProfileOptions(command))
+      allowed.add(optionName(label))
   }
 
   return allowed

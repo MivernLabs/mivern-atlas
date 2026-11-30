@@ -13,6 +13,7 @@
     "skill",
     "packs",
     "rules",
-    "hosts"
+    "hosts",
+    "completion"
   ]
 }

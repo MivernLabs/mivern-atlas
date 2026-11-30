@@ -1,5 +1,6 @@
 import { withProgress, type RunWithProgress } from '../output/index.ts'
 import { type ProjectContext } from '../project/index.ts'
+import { runCompletion } from './completion/index.ts'
 import { type Invocation } from './arguments.ts'
 import {
   runInit,
@@ -29,6 +30,7 @@ const handlers = {
   sync: runSync,
   update: runUpdate,
   doctor: runDoctor,
+  completion: runCompletion,
 }
 
 export function runCommand(
