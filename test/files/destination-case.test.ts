@@ -81,6 +81,23 @@ test.skipIf(!caseInsensitiveDisk())(
   },
 )
 
+// APFS reads a name in NFC and in NFD as one entry, while NTFS and ext4 keep
+// them apart. Atlas asks the disk when the folder exists.
+test('names in NFC and NFD overlap only where the disk reads them as one', () => {
+  const root = workspace()
+
+  try {
+    mkdirSync(join(root, 'caf\u00e9/review-check'), { recursive: true })
+    const oneEntry = existsSync(join(root, 'cafe\u0301'))
+    const check = refusal(root, 'cafe\u0301', 'caf\u00e9')
+
+    if (oneEntry) expect(check).toThrow(UnsafeDestination)
+    else expect(check).not.toThrow()
+  } finally {
+    removeFixtures()
+  }
+})
+
 // A case-sensitive APFS volume holds Copies and copies as two folders.
 test.skipIf(process.platform !== 'darwin')(
   'paths that differ only in case do not overlap on a case-sensitive APFS volume',

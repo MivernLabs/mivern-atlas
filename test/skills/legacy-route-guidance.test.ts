@@ -10,7 +10,12 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
+import {
+  homesSupport,
+  shownPath,
+  skillsSupport,
+  withoutAccess,
+} from '../support/index.ts'
 
 const { test, directory } = homesSupport
 const { fixture, homeFixture, localSkill, run } = skillsSupport
@@ -241,3 +246,26 @@ test('two legacy routes that now reach one copy keep one route', () => {
 
   expect(bytes(join(home, 'old-skills/review-check'))).toEqual(outside)
 })
+
+// skill remove reads the ownership file of the copy that a kept legacy route
+// names. When the system refuses that read, remove stops with the path and
+// the step, and keeps the copy.
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'skill remove names a legacy copy it may not read and keeps it',
+  () => {
+    const { cwd, scope, copy } = movedLegacyRoute()
+    const before = bytes(copy)
+
+    withoutAccess(copy, () => {
+      const removed = run(cwd, 'skill', 'remove', 'review-check', ...scope)
+      expect(removed.code).toBe(1)
+      expect(removed.stderr).not.toContain('Report this error')
+
+      expect(removed.stderr).toContain(
+        `Give your user read access to ${shownPath(copy)}, then rerun.`,
+      )
+    })
+
+    expect(bytes(copy)).toEqual(before)
+  },
+)

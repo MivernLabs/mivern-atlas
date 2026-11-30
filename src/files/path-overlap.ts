@@ -40,10 +40,8 @@ export function overlapCheck(): Overlaps {
       if (name === other) continue
       if (!folding || caseKey(name) !== caseKey(other)) return false
 
-      // Windows reads a drive letter or a share name in any case, and APFS
-      // and HFS+ read a name in any Unicode form, even where they keep case.
-      if (index === 0 || name.normalize('NFD') === other.normalize('NFD'))
-        continue
+      // Windows reads a drive letter or a share name in any case.
+      if (index === 0) continue
 
       if (!oneEntry(join(...outer.slice(0, index)), name, other)) return false
     }
@@ -85,6 +83,11 @@ function foldsCase(
   const direct = sameEntry(folder, first, second)
 
   if (direct !== undefined) return direct
+
+  // APFS and HFS+ read a name in any Unicode form, even where they keep case,
+  // while NTFS keeps NFC and NFD apart. With neither name on disk, the ASCII
+  // probe cannot tell, so two forms of one name count as one path.
+  if (first.normalize('NFD') === second.normalize('NFD')) return true
 
   const existing = existingFolder(folder)
 
