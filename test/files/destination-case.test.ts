@@ -2,11 +2,13 @@ import { execFileSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'bun:test'
 import { DestinationPlan, UnsafeDestination } from '../../src/files/index.ts'
@@ -99,7 +101,8 @@ test.skipIf(caseInsensitiveDisk())(
         const root = workspace()
         layout(root, folders)
 
-        if (folders.length === 0) expect(refusal(root)).toThrow()
+        if (folders.length === 0)
+          expect(refusal(root)).toThrow(UnsafeDestination)
         else expect(refusal(root)).not.toThrow()
       }
     } finally {
@@ -108,42 +111,56 @@ test.skipIf(caseInsensitiveDisk())(
   },
 )
 
-// An ext4 folder with the casefold attribute folds case on Linux. The test
-// runs where the file system lets chattr set it on an empty folder.
-function casefoldFolder(): string | undefined {
-  if (process.platform !== 'linux') return undefined
+// An ext4 folder with the casefold attribute folds case on Linux. Atlas
+// probes at load whether chattr can set it on an empty folder, and removes
+// the probe right away. The skipped test names the reason, so a CI log shows
+// why no real disk ran.
+function casefoldSupport(): string | undefined {
+  if (process.platform !== 'linux') return 'Linux only'
 
-  const folder = join(workspace(), 'casefold')
-  mkdirSync(folder)
+  const probe = mkdtempSync(join(tmpdir(), 'atlas-casefold-'))
 
   try {
-    execFileSync('chattr', ['+F', folder], { stdio: 'pipe' })
-
-    return folder
-  } catch {
-    removeFixtures()
+    execFileSync('chattr', ['+F', probe], { stdio: 'pipe' })
 
     return undefined
+  } catch (error) {
+    const stderr = (error as { stderr?: Buffer }).stderr?.toString().trim()
+
+    return `chattr +F failed: ${stderr || errorText(error)}`
+  } finally {
+    rmSync(probe, { recursive: true, force: true })
   }
 }
 
-const casefold = casefoldFolder()
+function errorText(error: unknown) {
+  return error instanceof Error ? error.message : String(error)
+}
 
-test.skipIf(casefold === undefined)(
-  'paths that differ only in case overlap in a Linux casefold folder',
-  () => {
+const casefoldSkip = casefoldSupport()
+
+const casefoldName =
+  'paths that differ only in case overlap in a Linux casefold folder'
+
+if (casefoldSkip !== undefined)
+  test.skip(`${casefoldName} (skipped: ${casefoldSkip})`, () => {})
+else
+  test(casefoldName, () => {
+    const casefold = mkdtempSync(join(tmpdir(), 'atlas-casefold-'))
+
     try {
+      execFileSync('chattr', ['+F', casefold], { stdio: 'pipe' })
+
       for (const [name, folders] of Object.entries(layouts)) {
-        const root = join(casefold!, name)
+        const root = join(casefold, name)
         mkdirSync(root)
         layout(root, folders)
         expect(refusal(root)).toThrow(UnsafeDestination)
       }
     } finally {
-      removeFixtures()
+      rmSync(casefold, { recursive: true, force: true })
     }
-  },
-)
+  })
 
 // Every system asks the disk when two names differ only in case, and only
 // then.
