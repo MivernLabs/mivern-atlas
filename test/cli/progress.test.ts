@@ -254,6 +254,7 @@ ptyTest(
       ['update', '--dry-run'],
       ['doctor', '--json'],
       ['packs', '--json'],
+      ['rules', '--json'],
       ['sync', '--offline'],
       ['packs', '--offline'],
       ['sync'],
