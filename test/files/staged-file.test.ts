@@ -106,3 +106,78 @@ test('a second write replaces the staged content and leaves no file behind', () 
   expect(fs.readFileSync(path, 'utf8')).toBe('# Second\n')
   expect(fs.readdirSync(cwd)).toEqual(['AGENTS.md'])
 })
+
+const failing = (code: string) => () => {
+  throw Object.assign(new Error(`${code}: injected`), { code })
+}
+
+test('a write that fails leaves no staged file behind', () => {
+  const { cwd, path, before } = guide()
+  const staged = stageFile(path, 'replace', before)
+
+  const write = spyOn(fs, 'writeFileSync').mockImplementationOnce(
+    failing('ENOSPC'),
+  )
+
+  try {
+    expect(() => staged.write('# New\n')).toThrow('ENOSPC: injected')
+  } finally {
+    write.mockRestore()
+  }
+
+  staged.write('# New\n')
+  staged.publish()
+  staged.discard()
+
+  expect(fs.readFileSync(path, 'utf8')).toBe('# New\n')
+  expect(fs.readdirSync(cwd)).toEqual(['AGENTS.md'])
+})
+
+test('a second link that Atlas cannot remove is named with its folder', () => {
+  const { cwd, path, before } = guide()
+  const staged = stageFile(path, 'replace', before)
+  staged.write('# New\n')
+  const rename = spyOn(fs, 'renameSync').mockImplementation(failing('EBUSY'))
+  const unlink = spyOn(fs, 'unlinkSync').mockImplementation(failing('EBUSY'))
+  let message = ''
+
+  try {
+    staged.publish()
+  } catch (error) {
+    message = (error as Error).message
+  } finally {
+    rename.mockRestore()
+    unlink.mockRestore()
+  }
+
+  const [folder] = fs
+    .readdirSync(cwd)
+    .filter((entry) => entry.startsWith('.atlas-write-'))
+
+  expect(message).toContain(
+    `Atlas left ${join(cwd, folder!).replaceAll('\\', '/')}, which holds a second link to`,
+  )
+
+  staged.discard()
+  expect(fs.existsSync(join(cwd, folder!, 'original'))).toBe(true)
+  fs.rmSync(join(cwd, folder!), { recursive: true, force: true })
+})
+
+test('a restore that cannot set the mode says the bytes are back', () => {
+  const { path, before } = guide()
+  const staged = stageFile(path, 'replace', before, failing('ENOTSUP'))
+  staged.write('# New\n')
+  staged.publish()
+  const chmod = spyOn(fs, 'chmodSync').mockImplementation(failing('EPERM'))
+
+  try {
+    expect(() => staged.restore()).toThrow(
+      /^Atlas put back .*, but not its mode\. EPERM: injected\.$/,
+    )
+  } finally {
+    chmod.mockRestore()
+  }
+
+  staged.discard()
+  expect(fs.readFileSync(path)).toEqual(before)
+})

@@ -81,8 +81,8 @@ export function stageFile(
   let temporaryIdentity: string | undefined
   let next: string | undefined
   let nextIdentity: string | undefined
-  // Files that a later write replaced, which discard removes.
-  const replaced: [string, string | undefined][] = []
+  // Every staged content file with its identity, which discard removes.
+  const created: [string, string | undefined][] = []
   let copyIdentity: string | undefined
   let originalIdentity: string | undefined
   let value: string | Uint8Array | undefined
@@ -93,8 +93,12 @@ export function stageFile(
     temporaryIdentity = fileIdentity(temporary)
 
     if (change === 'replace' && previous !== undefined) {
-      // Owner write access lets Windows delete the copy, which it refuses
-      // for a read-only file.
+      // Owner write access lets discard delete the copy on Windows, which
+      // may refuse to delete a read-only file. Restore sets the
+      // destination's mode after it renames the copy back. A staged new
+      // file takes the destination's mode instead, because Atlas never
+      // reopens it, so on Windows a read-only guide can leave it behind
+      // (#85).
       const handle = openSync(copy, 'wx', mode | 0o200)
 
       try {
@@ -126,23 +130,23 @@ export function stageFile(
 
     const file = join(
       temporary,
-      next === undefined ? 'new' : `new-${replaced.length + 2}`,
+      created.length === 0 ? 'new' : `new-${created.length + 1}`,
     )
 
     const handle = openSync(file, 'wx', mode)
-    let identity: string | undefined
+    // Discard removes the file even when the write fails.
+    const entry: [string, string | undefined] = [file, undefined]
+    created.push(entry)
 
     try {
-      identity = fileIdentity(file)
+      entry[1] = fileIdentity(file)
       writeFileSync(handle, bytes)
     } finally {
       closeSync(handle)
     }
 
-    if (next !== undefined) replaced.push([next, nextIdentity])
-
     next = file
-    nextIdentity = identity
+    nextIdentity = entry[1]
     value = bytes
   }
 
@@ -175,7 +179,7 @@ export function stageFile(
       state = 'kept'
 
       throw new Error(
-        `${errorText(error)} Atlas left a second link to ${portablePath(destination)} at ${portablePath(original)}. Delete that file once no program holds ${portablePath(destination)}.`,
+        `${errorText(error)} Atlas left ${portablePath(temporary)}, which holds a second link to ${portablePath(destination)}. Delete that folder once no program holds ${portablePath(destination)}.`,
         { cause: new AggregateError([error, failure]) },
       )
     }
@@ -241,6 +245,8 @@ export function stageFile(
   function restore(): boolean {
     if (state !== 'published') return false
 
+    let fromCopy = false
+
     try {
       if (change === 'remove') {
         if (lstatSync(destination, { throwIfNoEntry: false }))
@@ -268,8 +274,7 @@ export function stageFile(
         if (source === undefined) unlinkSync(destination)
         else renameSync(source, destination)
 
-        // The copy got owner write access so that Windows can delete it.
-        if (source === copy) chmodSync(destination, mode & 0o7777)
+        fromCopy = source === copy
       }
     } catch (error) {
       state = 'kept'
@@ -285,6 +290,19 @@ export function stageFile(
 
     state = 'restored'
 
+    // The copy has owner write access, so the destination gets its mode
+    // back. Its bytes are already in place when that fails.
+    if (fromCopy) {
+      try {
+        chmodSync(destination, mode & 0o7777)
+      } catch (error) {
+        throw new Error(
+          `Atlas put back ${portablePath(destination)}, but not its mode. ${errorText(error)}`,
+          { cause: error },
+        )
+      }
+    }
+
     return true
   }
 
@@ -297,8 +315,7 @@ export function stageFile(
       return
 
     const entries: [string | undefined, string | undefined][] = [
-      [next, nextIdentity],
-      ...replaced,
+      ...created,
       [copy, copyIdentity],
       [original, originalIdentity],
     ]
