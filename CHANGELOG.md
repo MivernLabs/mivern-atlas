@@ -2,9 +2,11 @@
 
 ## [Unreleased]
 
+- Include third-party notices in npm packages and binary archives.
+
 - Document how to set up and use shell completion in Bash, Zsh, Fish and PowerShell.
 
-- Complete pack names, versions, source aliases, scope paths and host IDs from local data. A tab press takes no lock and writes no files.
+- Complete pack names, versions, source aliases, scope paths and host IDs from local data. The Atlas callback takes no lock and writes no files. The shell can append debug output when you set `BASH_COMP_DEBUG_FILE`.
 
 - Print completion scripts for Bash, Zsh, Fish and PowerShell with `atlas completion <shell>`. Complete command names, subcommands and options from the CLI command table.
 
