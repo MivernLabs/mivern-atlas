@@ -195,6 +195,19 @@ mock.module('node:fs', () => ({
       throw refused('EPERM', 'open', path)
     }
 
+    // built-folder-kept fails the owner file of the first folder with EIO
+    // after something else put a file in it, so the folder stays.
+    if (
+      mode === 'built-folder-kept' &&
+      basename(path) === 'owner.json' &&
+      dirname(path) !== lock &&
+      lockFolder(dirname(path))
+    ) {
+      writeFileSync(join(dirname(path), 'other'), '')
+
+      throw refused('EIO', 'open', path)
+    }
+
     // A kill right after the claim file is created and before it is
     // written. The command writes its lock's owner file first and its
     // claim next, as a claim file or as the owner file of a folder.

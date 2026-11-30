@@ -40,27 +40,26 @@ export function buildLock(folder: string): string {
 
       return built
     } catch (error) {
-      if (removedByOther(built)) continue
+      if (removeBuilt(built) === 'gone') continue
 
       throw error
     }
   }
 }
 
-// Removes a folder whose owner file this process could not create. Returns
-// true when another command's cleanup removed the folder first. The create
-// fails with ENOENT, or EINVAL on macOS, once the folder is gone. Windows
-// deletes a folder in two steps: it marks the folder for deletion, which
-// makes the create fail with EPERM, and removes the name a moment later. So
-// on Windows the folder can still show after the failed create and be gone
-// by this rmdir.
-function removedByOther(built: string): boolean {
+// Removes a folder whose owner file this process could not create. 'gone'
+// means another command's cleanup removed the folder first. The create fails
+// with ENOENT, or EINVAL on macOS, once the folder is gone. On Windows the CI
+// failure in issue #107 shows that the folder can still show after the failed
+// create and be gone by this rmdir. Windows deletes a folder in two steps, so
+// the create likely failed while another command's deletion was pending.
+function removeBuilt(built: string): 'removed' | 'gone' {
   try {
     rmdirSync(built)
 
-    return false
+    return 'removed'
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'gone'
 
     throw error
   }
@@ -119,10 +118,11 @@ export function removeOwned(folder: string): void {
 // Removes the temporary and replaced lock folders that crashed commands
 // left, including the folders that claims take shape in. A folder goes only
 // when it is empty, or when it holds only owner and claim files that no
-// running command holds. The command holds the lock while it does this, and
-// a command that is still building or taking a lock is running, so its
-// folder stays. A folder whose entries Atlas cannot read stays too, so a
-// live owner file is never deleted, and the command goes on.
+// running command holds. The command holds the lock while it does this. A
+// folder that another command just built and has not yet given its owner
+// file is empty, so it goes too, and buildLock then builds another. A folder
+// whose entries Atlas cannot read stays, so a live owner file is never
+// deleted, and the command goes on.
 export function removeLeftovers(folder: string): void {
   for (const name of readdirSync(folder)) {
     if (!asideName.test(name)) continue
