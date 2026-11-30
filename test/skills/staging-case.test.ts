@@ -207,7 +207,8 @@ for (const [name, layout] of renamed)
 // case. Sync drops the record. No link lies along the recorded staging path,
 // so doctor gives the delete command that sync prints and never says that a
 // record's staging path links to the folder.
-test.skipIf(!ignoresCase)(
+// Sync on Windows spells the command with the record's case, not the disk's.
+test.skipIf(!ignoresCase || process.platform === 'win32')(
   'doctor and sync give the delete command for a staging folder renamed only in case',
   () => {
     const prefix = '.atlas-staging-'

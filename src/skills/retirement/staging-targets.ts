@@ -19,6 +19,9 @@ export function linkTargets(
 
   for (const staging of stagings) {
     try {
+      // A link above a missing staging entry resolves to a path that holds
+      // nothing, so it names no folder.
+      if (stat(staging) === undefined) continue
       if (!linkAlong(scope, staging)) continue
 
       const target = tryPhysicalPath(staging)

@@ -40,6 +40,8 @@ function copiedOverStaged() {
   const cwd = fixture()
   const source = localSkill(cwd)
   writeFileSync(join(source, 'notes.md'), 'Notes.\n')
+  mkdirSync(join(source, 'refs'))
+  writeFileSync(join(source, 'refs/guide.md'), 'Guide.\n')
   expect(run(cwd, 'init').code).toBe(0)
 
   expect(
@@ -115,26 +117,21 @@ test('doctor keeps the restore command for a copied staging folder that holds a 
   expect(doctor).not.toContain(folderDeleteCommand(held))
 })
 
-// The first update's recorded staging path links to the previous folder of
-// the copied staging folder, or to a folder inside it. Moving previous back
+// The user moved the first update's staging folder aside and linked its
+// recorded path to the previous folder of the copied staging folder, or to
+// the refs folder that the recorded copy holds there. Moving previous back
 // would move that folder too, so doctor gives no restore command either.
-const inPrevious: [string, (previous: string, linked: string) => string][] = [
+const inPrevious: [string, (previous: string) => string][] = [
   ['to its previous folder', (previous) => previous],
-  [
-    'into its previous folder',
-    (previous, linked) => join(previous, basename(linked)),
-  ],
+  ['into its previous folder', (previous) => join(previous, 'refs')],
 ]
 
 for (const [name, place] of inPrevious)
   test(`doctor gives only the holding line for a copied staging folder whose staging link leads ${name}`, () => {
     const { cwd, staging, previous, linked, copy } = copiedOverStaged()
-    const held = place(previous, linked)
-
-    if (held === previous)
-      renameSync(linked, join(directory('atlas-moved-'), 'staging'))
-    else renameSync(linked, held)
-
+    const held = place(previous)
+    expect(existsSync(held)).toBe(true)
+    renameSync(linked, join(directory('atlas-moved-'), 'staging'))
     symlinkSync(held, linked, 'dir')
 
     const doctor = run(cwd, 'doctor').stdout
