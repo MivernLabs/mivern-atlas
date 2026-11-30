@@ -6,7 +6,7 @@ import {
   readCachedPack,
   writeCachedPack,
 } from '../../src/lock/index.ts'
-import { WindowsFileIdError } from '../../src/files/index.ts'
+import { WindowsFileIdError, fileIdentity } from '../../src/files/index.ts'
 import { lockSupport } from '../support/index.ts'
 
 const { removeFixtures, failure, workspace, pinFor } = lockSupport
@@ -68,6 +68,34 @@ describe('pack cache identity', () => {
     // Windows starts the reason with a capital letter as its own sentence.
     expect(failure(() => remove!())).toMatch(/the drive gives no file ID/i)
     expect(existsSync(path)).toBe(true)
+  })
+
+  // Issue #52. The plan once verified the content and read the identity in a
+  // second step, so a file that replaced the verified one with the same
+  // content in between had its identity recorded, and the removal deleted it.
+  test('the plan keeps a cache file replaced with the same content during planning', () => {
+    const { directory, pin, path } = cached()
+    const replacement = join(directory, 'replacement')
+    let calls = 0
+
+    const identify = (entry: string) => {
+      if (calls++ === 0) {
+        writeFileSync(replacement, markdown)
+        renameSync(replacement, path)
+      }
+
+      return fileIdentity(entry)
+    }
+
+    const original = fileIdentity(path)
+
+    const message = failure(() =>
+      planCachedPackRemoval(directory, pin, { identify })?.(),
+    )
+
+    expect(message).toContain('changed')
+    expect(existsSync(path)).toBe(true)
+    expect(fileIdentity(path)).not.toBe(original)
   })
 
   test('the removal deletes an unchanged cache file', () => {
