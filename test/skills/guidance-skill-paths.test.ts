@@ -473,6 +473,7 @@ test.each([
   [['source', 'add', 'team', './catalog']],
   [['update', 'agent-workflow']],
   [['update', '--dry-run']],
+  [['rules', 'disable', 'agent-workflow', 'Verification']],
   [['sync', '--dry-run']],
 ])('atlas %p refuses guidance linked into a skill copy', (command) => {
   const { cwd, home, scope, copy } = profile()
