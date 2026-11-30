@@ -280,7 +280,7 @@ test('skill sources an earlier version recorded through the home link read back 
       json(join(state, 'atlas.skills.lock.json')).skills['local-review'].source,
     ).toBe(source)
   }
-}, 20_000)
+})
 
 test('a catalog skill installs from a pack whose guidance resource is missing', () => {
   const project = directory('atlas-project-')
