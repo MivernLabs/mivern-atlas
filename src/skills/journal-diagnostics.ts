@@ -3,8 +3,8 @@ import { type Diagnostic } from '../project/index.ts'
 import { type PathValue, DestinationPlan } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { syncEffect } from './sync-advice.ts'
-import { type SkillScope } from './state/index.ts'
 import { type Readers } from './readers.ts'
+import { type CommandScope } from './command-scope.ts'
 import { type SkillRoute, decodeRoute, checkSkillRoute } from './routes.ts'
 import {
   type JournalKind,
@@ -51,7 +51,7 @@ function stopOf({ found, unreadable }: Scanned): JournalStop | undefined {
 
 export function scanSkillJournals(options: {
   root: PathValue
-  scope: SkillScope
+  command: CommandScope
   label: (file: string) => string
   // The folders and source folders that recovery of a removal keeps, as
   // sync passes them to planRecovery.
@@ -79,7 +79,8 @@ export function scanSkillJournals(options: {
   syncStops: boolean
   diagnostics: Diagnostic[]
 } {
-  const { root, scope, label, readers, loading } = options
+  const { root, command, label, readers, loading } = options
+  const { scope } = command
   const scanned = transactionRecords(root).map((entry) => scan(entry))
 
   // Sync plans the staging folder of every journal that passes the checks
@@ -104,7 +105,7 @@ export function scanSkillJournals(options: {
       // because recovery checks its identity and links itself.
       destinations.addRecordedStaging(stage.requested, stage.destination)
 
-      const recovery = journalRecovery(root, scope, opened, {
+      const recovery = journalRecovery(root, command, opened, {
         readers,
         loading,
       })
@@ -261,7 +262,7 @@ export function scanSkillJournals(options: {
     try {
       opened = openJournal(root, scope, entry, transaction)
 
-      return { ...checkBeforeRecovery(root, scope, opened), opened }
+      return { ...checkBeforeRecovery(root, command, opened), opened }
     } catch (error) {
       return { copied: false, stopped: stopFor(error, opened?.route), opened }
     }

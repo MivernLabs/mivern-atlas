@@ -180,7 +180,14 @@ homeTest(
     const linked = join(home, '.agents/skills')
     for (const dir of [former, next, join(home, '.agents')]) mkdirSync(dir)
     symlinkSync(former, linked)
-    const old = { scope: 'user' as const, hosts: ['opencode' as const], home }
+
+    const old = {
+      scope: 'user' as const,
+      flags: ` --scope user --home ${home}`,
+      hosts: ['opencode' as const],
+      home,
+    }
+
     const widened = { ...old, hosts: ['claude' as const] }
     await installSkillLines(cwd, './review-check', old)
 

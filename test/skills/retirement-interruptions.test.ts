@@ -44,7 +44,7 @@ function interruptRetirement(cwd: string, count: number) {
       process.execPath,
       '-e',
       `import { prepareSkillSync } from ${JSON.stringify(skillsModule)};
-const sync = await prepareSkillSync(process.cwd(), "project");
+const sync = await prepareSkillSync(process.cwd(), { scope: "project", flags: "" });
 let n = 0;
 await sync.withWrite(async () => sync.apply(sync.validate(), { afterRemove: () => { if (++n === ${count}) process.exit(75) } }));`,
     ],
@@ -66,7 +66,7 @@ function journalRetirement(cwd: string) {
       `import { prepareSkillSync } from ${JSON.stringify(skillsModule)};
 import { journalRemoval } from ${JSON.stringify(removalModule)};
 import { pathValue } from ${JSON.stringify(filesModule)};
-const sync = await prepareSkillSync(process.cwd(), "project");
+const sync = await prepareSkillSync(process.cwd(), { scope: "project", flags: "" });
 await sync.withWrite(async () => {
   const { plan } = sync.validate().copies[0];
   const copy = plan.obsolete[0];

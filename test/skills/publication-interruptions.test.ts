@@ -83,7 +83,7 @@ test('an install that stops before staging keeps a folder that replaced its stag
     installSkillLines(
       cwd,
       './review-check',
-      { scope: 'project', hosts: ['codex'] },
+      { scope: 'project', flags: '', hosts: ['codex'] },
       undefined,
       {
         afterStaging() {

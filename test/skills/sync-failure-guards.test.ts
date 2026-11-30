@@ -15,7 +15,7 @@ test('an unsafe skill destination is not a skill failure', async () => {
   const cwd = fixture()
   localSkill(cwd)
   success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
-  const prepared = await prepareSkillSync(cwd, 'project')
+  const prepared = await prepareSkillSync(cwd, { scope: 'project', flags: '' })
   const copy = join(cwd, '.agents/skills/review-check')
   const destinations = new DestinationPlan(cwd)
   destinations.add(copy, copy)
@@ -39,6 +39,8 @@ test('an interrupt during skill loading ends sync', async () => {
   controller.abort()
 
   await expect(
-    withGithubSignal(controller.signal, () => prepareSkillSync(cwd, 'project')),
+    withGithubSignal(controller.signal, () =>
+      prepareSkillSync(cwd, { scope: 'project', flags: '' }),
+    ),
   ).rejects.toBe(controller.signal.reason)
 })

@@ -16,6 +16,8 @@ import { remainingHosts, removalContext } from './candidates.ts'
 
 export type RemoveOptions = {
   scope: SkillScope
+  // The project context's flags for this scope, which printed steps repeat.
+  flags: string | undefined
   home?: string
   hosts?: SkillHost[]
   dryRun?: boolean

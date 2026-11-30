@@ -146,7 +146,12 @@ test.each([false, true])(
     const base = join(cwd, '.claude/skills')
     mkdirSync(base, { recursive: true })
     const authored = localSkill(base)
-    const options = { scope: 'project' as const, hosts: ['claude' as const] }
+
+    const options = {
+      scope: 'project' as const,
+      flags: '',
+      hosts: ['claude' as const],
+    }
 
     if (interrupted) {
       await expect(

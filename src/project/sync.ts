@@ -7,7 +7,7 @@ import {
 } from '../skills/index.ts'
 import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
 import { type LockedPack } from '../lock/index.ts'
-import { type ProjectContext } from './context.ts'
+import { type ProjectContext, scopeFlags } from './context.ts'
 import {
   validateState,
   hasDirectory,
@@ -80,7 +80,7 @@ export async function reconcileProject(
 
   const skills = await prepareSkillSync(
     context.cwd,
-    context.scope,
+    { scope: context.scope, flags: scopeFlags(context) },
     context.homeOverride,
     offline,
     context.onProgress,

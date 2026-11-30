@@ -18,6 +18,7 @@ import {
   label,
   initCommand,
   destination,
+  scopeFlags,
 } from './context.ts'
 
 export function lockError(context: ProjectContext): AtlasError {
@@ -46,7 +47,7 @@ export function withUpgradeLock<T>(
 
     return withSkillWriteLock(
       context.cwd,
-      context.scope,
+      { scope: context.scope, flags: scopeFlags(context) },
       context.homeOverride,
       action,
     )
@@ -56,7 +57,11 @@ export function withUpgradeLock<T>(
 // A dry run or preview plans guidance without the skill lock, so it reads the
 // skill paths directly.
 export function previewSkillPaths(context: ProjectContext) {
-  return readScopeSkillPaths(context.cwd, context.scope, context.homeOverride)
+  return readScopeSkillPaths(
+    context.cwd,
+    { scope: context.scope, flags: scopeFlags(context) },
+    context.homeOverride,
+  )
 }
 
 export async function withWriteLock<T>(

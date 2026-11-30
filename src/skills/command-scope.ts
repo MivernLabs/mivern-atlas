@@ -1,0 +1,21 @@
+import { type SkillScope } from './state/index.ts'
+
+// The scope a command runs in, and the flags that name that scope in a
+// command Atlas prints, such as " --scope user --home /work/home". The
+// project context builds the flags. They are undefined when the home that
+// --home named ends with a line break, which no word on one line can name.
+export type CommandScope = {
+  readonly scope: SkillScope
+  readonly flags: string | undefined
+}
+
+// A command that reruns Atlas in the scope of the command that prints it. A
+// step pasted without --home would act on the default home.
+export function scopedCommand(
+  command: string,
+  flags: string | undefined,
+): string {
+  return flags === undefined
+    ? `${command} with the same scope and home options`
+    : `${command}${flags}`
+}

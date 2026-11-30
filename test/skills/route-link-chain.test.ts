@@ -53,7 +53,7 @@ function chainedUpdate(skills: (home: string, mine: string) => void) {
 function expectUnblamed(cwd: string, home: string, scope: string[]) {
   const claude = join(home, '.claude')
 
-  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${why} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user.`
+  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${why} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user --home ${shownPath(home)}.`
 
   for (const attempt of [
     run(cwd, 'sync', ...scope),

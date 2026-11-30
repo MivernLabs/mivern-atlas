@@ -17,7 +17,7 @@ import {
 } from '../../files/index.ts'
 import { type Journal, checkJournal, removeJournal } from '../transactions.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
-import { type SkillScope } from '../state/index.ts'
+import { type CommandScope } from '../command-scope.ts'
 import { remainingTree, removeTree } from '../transaction-tree.ts'
 import { moveInPlace } from '../install/index.ts'
 import { type Readers } from '../readers.ts'
@@ -140,10 +140,12 @@ export function recoveryMessage(entry: Recovery, dryRun: boolean): OutputLine {
 // staging folder changed while the command ran.
 export function cleanTransaction(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   entry: Recovery,
   afterRemove?: (file: string) => void,
 ): Recovery | undefined {
+  const { scope } = command
+
   if (entry.transaction.removal) {
     applyRemoval(root, scope, entry, {
       readers: entry.readers ?? (() => new Set()),
@@ -180,7 +182,7 @@ export function cleanTransaction(
   // The plan only dropped this journal and skipped the checks of the paths
   // that recovery moves files through, so cleanup makes them now.
   if (planned && !onlyDropped(transaction, verified.copied === true)) {
-    checkRecoveryRoute(root, scope, verified)
+    checkRecoveryRoute(root, command, verified)
     writePath(root, staging, false)
   }
 
@@ -263,9 +265,11 @@ export function cleanTransaction(
 
 export function recoverSkills(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   recoveries: Recovery[],
 ): OutputLine[] {
+  const { scope } = command
+
   return recoveries.map((entry) => {
     // applyRemoval checks a removal's route itself before it moves a copy.
     if (
@@ -276,7 +280,7 @@ export function recoverSkills(
 
     // The message describes the staging folder as recovery found it.
     const message = recoveryMessage(entry, false)
-    const verified = cleanTransaction(root, scope, entry)
+    const verified = cleanTransaction(root, command, entry)
 
     // When cleanup's inspection found that the staging folder changed since
     // planning, the message says what cleanup did instead, without the

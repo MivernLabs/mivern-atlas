@@ -1,4 +1,4 @@
-import { type ProjectContext, destination } from '../context.ts'
+import { type ProjectContext, destination, scopeFlags } from '../context.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type RegisteredHost } from '../../hosts/index.ts'
 import { atomicNoReplaceAvailable, stat } from '../../files/index.ts'
@@ -22,7 +22,7 @@ export function checkSkills(
       diagnostics.push(
         ...skillDiagnostics(
           context.root,
-          context.scope,
+          { scope: context.scope, flags: scopeFlags(context) },
           selected,
           context.homeOverride,
         ),

@@ -6,6 +6,7 @@ import {
 } from '../../files/index.ts'
 import { detectHosts, allHosts } from '../../hosts/index.ts'
 import { loadSkill, type Options } from '../load.ts'
+import { type CommandScope, scopedCommand } from '../command-scope.ts'
 import {
   type SkillState,
   migrateSkillState,
@@ -29,7 +30,7 @@ import { planInstall, reserveRecoveryTargets } from './plan.ts'
 export async function prepareInstall(
   root: string,
   request: string,
-  options: Options,
+  options: Options & CommandScope,
   scope: PathValue,
   ledger: SkillState,
 ) {
@@ -49,7 +50,7 @@ export async function prepareInstall(
 
   if (hosts.length === 0)
     throw new Error(
-      'No user hosts detected. Run atlas hosts --scope user or select a host with --host.',
+      `No user hosts detected. Run ${scopedCommand('atlas hosts', options.flags)} or select a host with --host.`,
     )
 
   const catalog =
@@ -158,7 +159,7 @@ export async function prepareInstall(
 
     const recoveries = planRecovery(
       scope,
-      options.scope,
+      options,
       destinations,
       selectedReaders({
         root: scope,

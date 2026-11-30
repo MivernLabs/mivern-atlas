@@ -1,5 +1,5 @@
 import { resolve, join, relative, isAbsolute, sep } from 'node:path'
-import { type OnProgress } from '../output/index.ts'
+import { type OnProgress, type OutputPart, mark } from '../output/index.ts'
 import { type Scope, userHome } from '../hosts/index.ts'
 import { portablePath, shellWord, writePath } from '../files/index.ts'
 
@@ -69,6 +69,19 @@ export function scopeFlags(context: ProjectContext): string | undefined {
   const home = shellWord(portablePath(context.homeOverride))
 
   return home === undefined ? undefined : ` --scope user --home ${home}`
+}
+
+// The command of a step that reruns Atlas in this scope. When no word on one
+// line can name the home, the step names the options in words.
+export function scopedStep(
+  context: ProjectContext,
+  command: string,
+): OutputPart[] {
+  const flags = scopeFlags(context)
+
+  return flags === undefined
+    ? [mark('command', command), ' with the same scope and home options']
+    : [mark('command', `${command}${flags}`)]
 }
 
 export function destination(context: ProjectContext, path: string): string {

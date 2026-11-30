@@ -1,0 +1,66 @@
+import { join } from 'node:path'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { expect } from 'bun:test'
+import { homesSupport, shownPath, skillsSupport } from '../../support/index.ts'
+
+const { test } = homesSupport
+const { fixture, homeFixture, run } = skillsSupport
+
+// A personal profile at a home whose path a printed step must quote.
+function profile(name: string) {
+  const cwd = fixture()
+  const home = join(homeFixture(), name)
+  mkdirSync(home)
+  const scope = ['--scope', 'user', '--home', home]
+  expect(run(cwd, 'init', ...scope).code).toBe(0)
+
+  return { cwd, home, scope }
+}
+
+function selectHosts(home: string, hosts: string[]) {
+  const path = join(home, '.atlas/atlas.json')
+  const manifest = JSON.parse(readFileSync(path, 'utf8'))
+  writeFileSync(path, JSON.stringify({ ...manifest, hosts }))
+}
+
+// Each doctor step that reruns a command repeats --home, so a pasted step
+// acts on this profile and not on the default home.
+test('doctor repeats the home in the steps that rerun a personal command', () => {
+  const { cwd, home, scope } = profile('my home')
+  const flags = `--scope user --home '${shownPath(home)}'`
+  rmSync(join(home, '.atlas/atlas.lock.json'))
+  const missing = run(cwd, 'doctor', ...scope).stdout
+
+  expect(missing).toContain(`Run atlas sync ${flags}.`)
+
+  expect(missing).toContain(
+    `No user guidance hosts selected. Run atlas hosts ${flags} to inspect detection or set hosts in the manifest.`,
+  )
+
+  selectHosts(home, ['claude', 'codex'])
+  expect(run(cwd, 'sync', ...scope).code).toBe(0)
+  rmSync(join(home, '.claude/CLAUDE.md'))
+  writeFileSync(join(home, '.codex/config.toml'), '')
+  const stale = run(cwd, 'doctor', ...scope).stdout
+
+  expect(stale).toContain('Generated guidance is missing or stale.')
+  expect(stale).toContain(`Run atlas sync ${flags}.`)
+
+  expect(stale).toContain(
+    `Run atlas sync ${flags} to set project_doc_max_bytes = 65536.`,
+  )
+})
+
+// No word on one line names a home that ends with a line break, so the step
+// names the options in words.
+test.skipIf(process.platform === 'win32')(
+  'doctor names the options in words for a home that ends with a line break',
+  () => {
+    const { cwd, home, scope } = profile('home\n')
+    rmSync(join(home, '.atlas/atlas.lock.json'))
+
+    expect(run(cwd, 'doctor', ...scope).stdout).toContain(
+      'Run atlas sync with the same scope and home options.',
+    )
+  },
+)

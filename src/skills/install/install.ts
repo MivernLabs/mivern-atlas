@@ -11,8 +11,9 @@ import {
   heldLockError,
 } from '../../files/index.ts'
 import { type Options } from '../load.ts'
+import { type CommandScope } from '../command-scope.ts'
 import { scopeDirectory } from '../routes.ts'
-import { SkillState, type SkillScope } from '../state/index.ts'
+import { SkillState } from '../state/index.ts'
 import { type ReadSkillPaths } from '../protected-paths.ts'
 import { recoveryMessage, recoverSkills } from '../recovery/index.ts'
 import { obsoleteMessage, removeObsolete } from '../retirement/index.ts'
@@ -27,7 +28,7 @@ import {
 export async function installSkillLines(
   root: string,
   request: string,
-  options: Options,
+  options: Options & CommandScope,
   beforePublish?: BeforeSkillPublish,
   hooks?: PublicationHooks,
 ): Promise<OutputLine[]> {
@@ -55,7 +56,7 @@ export async function installSkillLines(
   // skill lock, the order every writer uses, so an upgrade cannot change a
   // source between this read and the publish.
   return withManifestLock(scope, options.scope === 'user', () =>
-    ledger.withWrite(async () => {
+    ledger.withWrite(options.flags, async () => {
       const { plan, home, name, sha256 } = await prepareInstall(
         root,
         request,
@@ -70,12 +71,13 @@ export async function installSkillLines(
       const ignore = planStateIgnore(scope.resolved, home !== undefined)
       const { pin, text } = ledger.encode(chosen, sha256, selection)
       ignore?.()
-      const recovered = recoverSkills(scope, options.scope, recoveries)
+      const recovered = recoverSkills(scope, options, recoveries)
       ledger.cache(pin, text)
 
       const completed = applyInstall({
         root: scope,
         scope: options.scope,
+        flags: options.flags,
         plan: install,
         name,
         skill: chosen,
@@ -148,11 +150,14 @@ export async function withManifestLock<T>(
 // Hold the skill write lock for a scope, as skill add and sync do.
 export function withSkillWriteLock<T>(
   root: string,
-  scope: SkillScope,
+  command: CommandScope,
   home: string | undefined,
   action: (skillPaths: ReadSkillPaths) => Promise<T>,
 ): Promise<T> {
+  const { scope, flags } = command
+
   return new SkillState(scopeDirectory(root, scope, home), scope).withWrite(
+    flags,
     action,
   )
 }

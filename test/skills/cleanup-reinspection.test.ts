@@ -82,9 +82,11 @@ function swappedStaging(moves: number) {
 
   const root = pathValue(cwd)
 
+  const project = { scope: 'project' as const, flags: '' }
+
   const [entry] = planRecovery(
     root,
-    'project',
+    project,
     new DestinationPlan(root),
     () => new Set(),
   )
@@ -93,7 +95,7 @@ function swappedStaging(moves: number) {
   renameSync(staging, theirs)
   renameSync(aside, staging)
 
-  const [message] = recoverSkills(root, 'project', [entry!])
+  const [message] = recoverSkills(root, project, [entry!])
   const records = join(cwd, '.atlas/skill-transactions')
 
   return { cwd, target, staging, records, message: renderLine(message!) }

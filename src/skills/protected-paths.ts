@@ -4,12 +4,12 @@ import { userHome } from '../hosts/index.ts'
 import {
   type InstallPath,
   type SkillPin,
-  type SkillScope,
   SkillState,
   migrateSkillState,
 } from './state/index.ts'
 import { type SkillRoute, decodeRoute, scopeDirectory } from './routes.ts'
 import { type CheckedJournal, readJournals } from './recovery/journals.ts'
+import { type CommandScope } from './command-scope.ts'
 import { stageRoute } from './recovery/checks.ts'
 import { fallbackForms, pathForms } from './path-forms.ts'
 import { marker } from './resources.ts'
@@ -87,10 +87,12 @@ export function recordedRouteForms(route: SkillRoute): string[] {
 
 // Reads the records and journals again, so the caller holds the skill lock
 // for the set to stay true until it writes. Dry runs call it without the lock.
+// command gives the scope and the flags that recovery's steps repeat.
 export function readProtectedSkillPaths(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
 ): ProtectedSkillPaths {
+  const { scope } = command
   const user = scope === 'user'
 
   const state = migrateSkillState(
@@ -102,7 +104,7 @@ export function readProtectedSkillPaths(
 
   // Journals come first, so a journal that recovery rejects stops the write
   // with recovery's message, which names the step that fixes its route.
-  for (const journal of readJournals(root, scope)) {
+  for (const journal of readJournals(root, command)) {
     const forms = droppedOnly(journal) ? fallbackForms : pathForms
     // Recovery also reaches the staging folder through the host's spelling,
     // which leads elsewhere once the user moves a linked host folder.
@@ -136,10 +138,13 @@ export function readProtectedSkillPaths(
 // The same set for a scope that a project command names by its folder.
 export function readScopeSkillPaths(
   root: string,
-  scope: SkillScope,
+  command: CommandScope,
   home: string | undefined,
 ): ProtectedSkillPaths {
-  return readProtectedSkillPaths(scopeDirectory(root, scope, home), scope)
+  return readProtectedSkillPaths(
+    scopeDirectory(root, command.scope, home),
+    command,
+  )
 }
 
 // Recovery only drops a journal that never recorded its staging folder or

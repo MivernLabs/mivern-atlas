@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs'
 import { escapeHidden } from '../../guidance/index.ts'
 import { guidanceLimits } from '../../hosts/index.ts'
 import { mark } from '../../output/index.ts'
-import { type ProjectContext, label } from '../context.ts'
+import { type ProjectContext, label, scopedStep } from '../context.ts'
 import { legacyGuidance } from '../legacy-guidance.ts'
 import { errorMessage } from '../../errors/index.ts'
 import {
@@ -69,14 +69,7 @@ export function checkTarget(
               'fail',
               target.file,
               'Generated guidance is missing or stale.',
-              [
-                'Run ',
-                mark(
-                  'command',
-                  `atlas sync${context.scope === 'user' ? ' --scope user' : ''}`,
-                ),
-                '.',
-              ],
+              ['Run ', ...scopedStep(context, 'atlas sync'), '.'],
             )
           : diagnostic(
               'ok',

@@ -56,6 +56,7 @@ export type PublicationHooks = {
 export function applyInstall(options: {
   root: PathValue
   scope: SkillScope
+  flags: string | undefined
   plan: InstallPlan
   name: string
   skill: Skill
@@ -63,8 +64,8 @@ export function applyInstall(options: {
   beforePublish?: BeforeSkillPublish
   hooks?: PublicationHooks
 }): Journal[] {
-  const { root, scope, plan, name, skill, sha256, beforePublish, hooks } =
-    options
+  const { root, scope, flags, plan, name, skill, sha256 } = options
+  const { beforePublish, hooks } = options
 
   const user = scope === 'user'
   const exchange = hooks?.exchange ?? exchangeDirectories
@@ -304,7 +305,7 @@ export function applyInstall(options: {
       if (transaction.identity)
         cleanTransaction(
           root,
-          scope,
+          { scope, flags },
           { record, transaction, route: item, staging },
           hooks?.afterRemove,
         )

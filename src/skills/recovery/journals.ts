@@ -10,6 +10,7 @@ import {
 } from '../transactions.ts'
 import { type SkillRoute, decodeRoute } from '../routes.ts'
 import { type SkillScope } from '../state/index.ts'
+import { type CommandScope } from '../command-scope.ts'
 import { checkBeforeRecovery } from './checks.ts'
 
 // A journal record whose name, folder, route and paths passed sync's
@@ -34,9 +35,10 @@ export type CheckedJournal = OpenedJournal & {
 // every other record, including one it cannot read.
 export function readJournals(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   options: { only?: string } = {},
 ): CheckedJournal[] {
+  const { scope } = command
   const { only } = options
   const journals: CheckedJournal[] = []
 
@@ -46,7 +48,7 @@ export function readJournals(
     if (only !== undefined && own === undefined) continue
 
     const journal = openJournal(root, scope, entry, own)
-    const { copied } = checkBeforeRecovery(root, scope, journal)
+    const { copied } = checkBeforeRecovery(root, command, journal)
 
     journals.push({ ...journal, copied })
   }

@@ -7,7 +7,6 @@ import {
   lockedPin,
   installRecords,
   migrateSkillState,
-  type SkillScope,
   type Skill,
   type SkillPin,
   type SkillHost,
@@ -15,6 +14,7 @@ import {
 import { scopeDirectory, type SkillRoute, decodeRoute } from '../routes.ts'
 import { personalManifest, locateSource, sourceFolder } from '../sources.ts'
 import { syncHosts } from '../sync-hosts.ts'
+import { type CommandScope } from '../command-scope.ts'
 import { selectedReaders } from '../readers.ts'
 import { recoveryMessage, planRecovery } from '../recovery/index.ts'
 import { planInstall, reserveRecoveryTargets } from '../install/index.ts'
@@ -32,11 +32,12 @@ import { type SkillFailure, SkillSyncFailure } from './failure.ts'
 
 export async function prepareSkillSync(
   root: string,
-  scopeType: SkillScope,
+  command: CommandScope,
   home?: string,
   offline = false,
   onProgress?: OnProgress,
 ) {
+  const { scope: scopeType, flags } = command
   const scope = scopeDirectory(root, scopeType, home)
   const ledger = new SkillState(scope, scopeType)
   const raw = ledger.read()
@@ -164,7 +165,7 @@ export async function prepareSkillSync(
 
     const recoveries = planRecovery(
       scope,
-      scopeType,
+      command,
       destinations,
       selectedReaders({
         root: scope,
@@ -256,7 +257,7 @@ export async function prepareSkillSync(
       ].filter(Boolean)
     },
     withWrite<T>(action: (skillPaths: ReadSkillPaths) => Promise<T>) {
-      return ledger.withWrite(action)
+      return ledger.withWrite(flags, action)
     },
     validate,
     // afterRemove lets tests interrupt the retirement of a copy.
@@ -267,6 +268,7 @@ export async function prepareSkillSync(
       return applySkillSync({
         scope,
         scopeType,
+        flags,
         ledger,
         raw,
         state,

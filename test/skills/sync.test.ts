@@ -160,7 +160,7 @@ test('revalidates a prepared skill plan against the ledger under the lock', asyn
     run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
   ).toBe(0)
 
-  const prepared = await prepareSkillSync(cwd, 'project')
+  const prepared = await prepareSkillSync(cwd, { scope: 'project', flags: '' })
   const installed = join(cwd, '.agents/skills/review-check')
   rmSync(installed, { recursive: true })
   const changed = '{"schema":1,"skills":{}}\n'

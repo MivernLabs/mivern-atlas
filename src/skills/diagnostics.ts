@@ -8,7 +8,6 @@ import {
 } from '../files/index.ts'
 import { legacyCodexSkillDirs, copilotHome } from '../hosts/index.ts'
 import {
-  type SkillScope,
   type SkillHost,
   SkillState,
   lockedPin,
@@ -28,13 +27,16 @@ import { selectedReaders } from './readers.ts'
 import { selectedSources } from './kept-copy.ts'
 import { selectionDiagnostics } from './selection-diagnostics.ts'
 import { recordedRouteDiagnostics } from './recorded-route-diagnostics.ts'
+import { type CommandScope, scopedCommand } from './command-scope.ts'
 
 export function skillDiagnostics(
   directory: string,
-  scope: SkillScope,
+  command: CommandScope,
   selected: SkillHost[],
   home?: string,
 ): Diagnostic[] {
+  const { scope, flags } = command
+
   const root = scopeDirectory(
     directory,
     scope,
@@ -78,7 +80,7 @@ export function skillDiagnostics(
 
   const scannedJournals = scanSkillJournals({
     root,
-    scope,
+    command,
     label,
     readers: selectedReaders({
       root,
@@ -152,7 +154,7 @@ export function skillDiagnostics(
       ok: true,
       level: 'warn',
       file: label(ledger.lock),
-      message: `Skill "${name}" has a lock entry but no selection. Run atlas skill remove ${name}${scope === 'user' ? ' --scope user' : ''} to clear it.`,
+      message: `Skill "${name}" has a lock entry but no selection. Run ${scopedCommand(`atlas skill remove ${name}`, flags)} to clear it.`,
     })
   }
 

@@ -1,0 +1,158 @@
+import { join } from 'node:path'
+import {
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { expect } from 'bun:test'
+import {
+  childEnvironment,
+  homesSupport,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
+
+const { test } = homesSupport
+
+const { cli, fixture, homeFixture, localSkill, run, interrupt, instructions } =
+  skillsSupport
+
+// A home whose path a printed step must quote.
+function spacedHome() {
+  const home = join(homeFixture(), 'my home')
+  mkdirSync(home)
+
+  return home
+}
+
+// The printed command that the pattern captures. A step names the home
+// that --home named, and pasting it without that home would act on the
+// default home.
+function printed(output: string, pattern: RegExp) {
+  const command = pattern.exec(output)?.[1]
+  expect(command).toBeDefined()
+
+  return command!
+}
+
+// Runs a printed Atlas command in a POSIX shell, as a user pastes it, with
+// atlas defined as this checkout's CLI.
+function paste(cwd: string, command: string) {
+  const atlas = `atlas() { ${JSON.stringify(process.execPath)} ${JSON.stringify(cli)} "$@"; }`
+
+  const result = Bun.spawnSync(['/bin/sh', '-c', `${atlas}; ${command}`], {
+    cwd,
+    env: childEnvironment({ PATH: '', CODEX_HOME: '', COPILOT_HOME: '' }),
+  })
+
+  expect(result.exitCode).toBe(0)
+}
+
+// A personal Claude update through a ~/.claude/skills link stopped after it
+// staged a file, and the user then pointed the link at another folder.
+// Sync stops, and its step, pasted once the link is back, recovers the
+// journal of that home.
+test.skipIf(process.platform === 'win32')(
+  'the step that a personal recovery stop prints reruns sync for its home',
+  () => {
+    const cwd = fixture()
+    const home = spacedHome()
+    const scope = ['--scope', 'user', '--home', home]
+    const source = localSkill(cwd)
+    const claude = join(home, '.claude/skills')
+    const agents = join(home, '.agents/skills')
+    expect(run(cwd, 'init', ...scope).code).toBe(0)
+    mkdirSync(agents, { recursive: true })
+    mkdirSync(join(home, '.claude'))
+    symlinkSync(agents, claude, 'dir')
+
+    expect(
+      run(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...scope)
+        .code,
+    ).toBe(0)
+
+    writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
+
+    interrupt(
+      cwd,
+      `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["claude"] }, undefined, { afterStagedFile: () => process.exit(75) })`,
+      home,
+    )
+
+    mkdirSync(join(home, 'other'))
+    renameSync(claude, join(home, 'link-aside'))
+    symlinkSync(join(home, 'other'), claude, 'dir')
+    const sync = run(cwd, 'sync', ...scope)
+    expect(sync.code).toBe(1)
+    const step = printed(sync.stderr, /Then run (atlas sync [^\n]*)\.\n/)
+    expect(step).toBe(`atlas sync --scope user --home '${shownPath(home)}'`)
+    // Doctor makes sync's checks on the record, so it prints the same step.
+    expect(run(cwd, 'doctor', ...scope).stdout).toContain(`Then run ${step}.`)
+
+    renameSync(claude, join(home, 'other-link'))
+    symlinkSync(agents, claude, 'dir')
+    paste(cwd, step)
+    expect(readdirSync(join(home, '.atlas/skill-transactions'))).toEqual([])
+  },
+)
+
+// A personal removal stopped between its selection and lock writes, so the
+// lock keeps an entry without a selection. Doctor's step clears it in that
+// home.
+test.skipIf(process.platform === 'win32')(
+  "doctor's step for a lock entry without a selection clears it in its home",
+  () => {
+    const cwd = fixture()
+    const home = spacedHome()
+    const scope = ['--scope', 'user', '--home', home]
+    localSkill(cwd)
+    expect(run(cwd, 'init', ...scope).code).toBe(0)
+
+    expect(
+      run(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...scope)
+        .code,
+    ).toBe(0)
+
+    interrupt(
+      cwd,
+      `removeSkill(process.cwd(), "review-check", { scope: "user", home: ${JSON.stringify(home)} }, { afterSelections: () => process.exit(75) })`,
+      home,
+    )
+
+    expect(run(cwd, 'sync', ...scope).code).toBe(0)
+    const doctor = run(cwd, 'doctor', ...scope).stdout
+
+    const step = printed(
+      doctor,
+      /lock entry but no selection\. Run (atlas skill remove [^\n]*) to clear it\./,
+    )
+
+    expect(step).toBe(
+      `atlas skill remove review-check --scope user --home '${shownPath(home)}'`,
+    )
+
+    paste(cwd, step)
+
+    expect(run(cwd, 'doctor', ...scope).stdout).not.toContain(
+      'lock entry but no selection',
+    )
+  },
+)
+
+// No host is detected for the profile, so skill add names the command that
+// lists hosts for that home.
+test('skill add names the home in its step when no user host is detected', () => {
+  const cwd = fixture()
+  const home = spacedHome()
+  const scope = ['--scope', 'user', '--home', home]
+  localSkill(cwd)
+  expect(run(cwd, 'init', ...scope).code).toBe(0)
+  const add = run(cwd, 'skill', 'add', './review-check', ...scope)
+  expect(add.code).toBe(1)
+
+  expect(add.stderr).toContain(
+    `No user hosts detected. Run atlas hosts --scope user --home '${shownPath(home)}' or select a host with --host.`,
+  )
+})
