@@ -38,6 +38,36 @@ export function withoutAccess<T>(path: string, body: () => T): T {
   }
 }
 
+// Runs `body` while the current user can read the folder at `path` but
+// cannot create entries in it, then restores access. POSIX clears the write
+// bits. On Windows the helper denies the user the rights to add files and
+// folders, which Windows reports as EPERM.
+export function withoutWriteAccess<T>(path: string, body: () => T): T {
+  const entry = statSync(path)
+
+  if (process.platform !== 'win32') {
+    chmodSync(path, entry.mode & 0o7555)
+
+    try {
+      return body()
+    } finally {
+      chmodSync(path, entry.mode & 0o7777)
+    }
+  }
+
+  const user = process.env.USERNAME
+
+  if (!user) throw new Error('USERNAME is not set, so access cannot be denied.')
+
+  icacls(path, '/deny', `${user}:(WD,AD)`)
+
+  try {
+    return body()
+  } finally {
+    icacls(path, '/remove:d', user)
+  }
+}
+
 function icacls(...args: string[]) {
   const result = Bun.spawnSync(['icacls', ...args])
 

@@ -141,7 +141,7 @@ test('project sync preserves an AGENTS.md edit injected immediately before renam
   )
 
   await expect(syncProject(project)).rejects.toThrow(
-    'AGENTS.md changed during sync. Rerun the command. Already written: none.',
+    'AGENTS.md changed during sync. Rerun the command.',
   )
 
   expect(readFileSync(target, 'utf8')).toBe('# Concurrent edit\n')
@@ -149,7 +149,7 @@ test('project sync preserves an AGENTS.md edit injected immediately before renam
 })
 
 homeTest.each(['.claude/CLAUDE.md', '.codex/config.toml'])(
-  'user sync stops at an edit to %s and reports earlier writes',
+  'user sync stops at an edit to %s and puts back earlier writes',
   async (changed) => {
     const cwd = fixture()
     const home = homeFixture()
@@ -162,25 +162,18 @@ homeTest.each(['.claude/CLAUDE.md', '.codex/config.toml'])(
       if (path === target) writeFileSync(target, '# Concurrent edit\n')
     })
 
-    const written = changed.endsWith('.toml')
-      ? '~/.codex/AGENTS.md, ~/.claude/CLAUDE.md'
-      : '~/.codex/AGENTS.md'
-
     await expect(syncProject(project)).rejects.toThrow(
-      `~/${changed} changed during sync. Rerun the command. Already written: ${written}.`,
+      `~/${changed} changed during sync. Rerun the command.`,
     )
 
     expect(readFileSync(target, 'utf8')).toBe('# Concurrent edit\n')
 
-    expect(readFileSync(join(home, '.codex/AGENTS.md'), 'utf8')).toBe(
-      userSection,
-    )
-
-    if (changed.endsWith('.toml'))
-      expect(readFileSync(join(home, '.claude/CLAUDE.md'), 'utf8')).toBe(
-        userSection,
-      )
-    else expect(existsSync(join(home, '.codex/config.toml'))).toBe(false)
+    for (const file of [
+      '.codex/AGENTS.md',
+      '.claude/CLAUDE.md',
+      '.codex/config.toml',
+    ].filter((file) => file !== changed))
+      expect(existsSync(join(home, file))).toBe(false)
 
     expect(existsSync(join(home, '.atlas/atlas.lock.json'))).toBe(false)
   },

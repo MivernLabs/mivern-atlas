@@ -1,11 +1,12 @@
 import { join } from 'node:path'
-import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import {
   type planStateIgnore,
+  type StagedChange,
+  type StagedFile,
   readBytes,
   fileIdentity,
-  createFile,
-  replaceFile,
+  stageFile,
   stat,
 } from '../files/index.ts'
 import { type Selection } from '../manifest/index.ts'
@@ -20,13 +21,22 @@ import { type ManifestLocation } from './manifest-file.ts'
 import { type LegacyGuidance } from './legacy-guidance.ts'
 import { validateState } from './write-lock.ts'
 import { type FileWrite } from './write-plan.ts'
-import { scopeDirectory, type ScopeReceipts } from './scopes/index.ts'
-import { hostDestination, claudeFiles } from './host-targets.ts'
+import { type ScopeReceipts } from './scopes/index.ts'
+import {
+  checkGuidance,
+  raceMessage,
+  refusedWrite,
+  rolledBack,
+} from './publish-failure.ts'
 
-function raceMessage(file: string, written: string[]) {
-  return `${file} changed during sync. Rerun the command. Already written: ${written.length ? written.join(', ') : 'none'}.`
-}
+// A staged file and the check that runs right before Atlas publishes it.
+type Step = { staged: StagedFile; beforePublish: () => void }
 
+// Publishes a plan as one unit. Atlas stages every file before it changes
+// any of them, so a folder that refuses writes changes nothing. When a later
+// step fails, Atlas puts back what the earlier steps replaced. A crash can
+// still leave some files published, and a rerun of sync then writes the
+// files that the manifest and lock name, as it did before staging.
 export function publishWrites(
   context: ProjectContext,
   options: {
@@ -69,160 +79,224 @@ export function publishWrites(
 
   validateState(context)
   stateIgnore?.()
-  const written: string[] = []
+  const staged: StagedFile[] = []
+  let failed = false
 
-  for (const {
-    path,
-    destination,
-    file,
-    current,
-    value,
-    boundary,
-    folder,
-    bridge,
-    removeIdentity,
-  } of writes) {
-    const checkCurrent = () => {
-      let unchanged = false
+  const stage = (
+    destination: string,
+    change: StagedChange,
+    previous: Uint8Array | undefined,
+  ) => {
+    try {
+      const file = stageFile(destination, change, previous)
+      staged.push(file)
 
-      try {
-        const directory =
-          folder === undefined ? undefined : scopeDirectory(context, folder)
-
-        let hasBridge = false
-
-        if (bridge && directory) {
-          hostDestination(context, join(directory, '.claude', 'CLAUDE.md'))
-          hasBridge = claudeFiles(context, directory).length > 0
-        }
-
-        if (
-          !hasBridge &&
-          hostDestination(context, path, boundary) === destination
-        ) {
-          const latest = readBytes(destination)
-
-          unchanged =
-            current === undefined
-              ? latest === undefined
-              : latest !== undefined && current.equals(latest)
-        }
-      } catch (error) {
-        throw new Error(raceMessage(file, written), { cause: error })
-      }
-
-      if (!unchanged) throw new Error(raceMessage(file, written))
+      return file
+    } catch (error) {
+      throw refusedWrite(context, destination, error) ?? error
     }
+  }
 
-    checkCurrent()
-    const prior = receipts[file]
+  try {
+    const nextReceipts: ScopeReceipts = { ...receipts }
+    let receiptsChanged = false
+    const guidance: (Step & { record?: () => void })[] = []
 
-    const identity =
-      folder === undefined ? undefined : fileIdentity(destination)
+    for (const write of writes) {
+      const { path, destination, file, current, value, folder, bridge } = write
+      const checkCurrent = () => checkGuidance(context, write)
 
-    if (removeIdentity !== undefined && removeIdentity !== identity)
-      throw new Error(raceMessage(file, written))
-
-    const recorded = prior && prior.identity === identity ? prior : undefined
-
-    const beforePublish = () => {
-      beforeRename?.(path)
-      validateState(context)
       checkCurrent()
+      const prior = receipts[file]
 
-      if (folder !== undefined && fileIdentity(destination) !== identity)
-        throw new Error(raceMessage(file, written))
-    }
+      const identity =
+        folder === undefined ? undefined : fileIdentity(destination)
 
-    if (value === undefined) {
-      beforePublish()
-      rmSync(destination)
-    } else if (bridge) {
-      beforePublish()
+      if (
+        write.removeIdentity !== undefined &&
+        write.removeIdentity !== identity
+      )
+        throw new Error(raceMessage(file))
 
-      if (!createFile(destination, value))
-        throw new Error(raceMessage(file, written))
-    } else {
-      replaceFile(destination, value, beforePublish)
+      const recorded = prior && prior.identity === identity ? prior : undefined
+
+      const change: StagedChange =
+        value === undefined ? 'remove' : bridge ? 'create' : 'replace'
+
+      const staged = stage(destination, change, current)
+
+      if (value !== undefined) staged.write(value)
+
+      const scoped =
+        folder !== undefined && folder !== removeFolder && value !== undefined
+
+      const insertion =
+        scoped && !bridge
+          ? sectionInsertion(current, Buffer.from(value), file, folder)
+          : undefined
+
+      const receipted =
+        scoped &&
+        (recorded !== undefined || insertion !== undefined || bridge === true)
+
+      if (receipted) receiptsChanged = true
+
+      guidance.push({
+        staged,
+        beforePublish: () => {
+          beforeRename?.(path)
+          validateState(context)
+          checkCurrent()
+
+          if (folder !== undefined && fileIdentity(destination) !== identity)
+            throw new Error(raceMessage(file))
+        },
+        record: receipted
+          ? () => {
+              const published = fileIdentity(destination)
+
+              if (published === undefined) throw new Error(raceMessage(file))
+
+              nextReceipts[file] = {
+                identity: published,
+                created: insertion
+                  ? current === undefined
+                  : (recorded?.created ?? current === undefined),
+                insertion: insertion ?? recorded?.insertion,
+              }
+            }
+          : undefined,
+      })
     }
 
     if (
-      folder !== undefined &&
-      folder !== removeFolder &&
-      value !== undefined
+      removeFolder !== undefined &&
+      ['AGENTS.md', 'CLAUDE.md'].some((file) =>
+        Object.hasOwn(receipts, `${removeFolder}/${file}`),
+      )
     ) {
-      const insertion = bridge
+      delete nextReceipts[`${removeFolder}/AGENTS.md`]
+      delete nextReceipts[`${removeFolder}/CLAUDE.md`]
+      receiptsChanged = true
+    }
+
+    const receiptsDestination =
+      receiptsChanged && receiptsPath !== undefined
+        ? projectDestination(context, receiptsPath)
+        : undefined
+
+    const receiptsFile =
+      receiptsDestination === undefined
         ? undefined
-        : sectionInsertion(current, Buffer.from(value), file, folder)
+        : stage(receiptsDestination, 'replace', readBytes(receiptsDestination))
 
-      if (recorded || insertion || bridge) {
-        receipts[file] = {
-          identity: fileIdentity(destination)!,
-          created: insertion
-            ? current === undefined
-            : (recorded?.created ?? current === undefined),
-          insertion: insertion ?? recorded?.insertion,
-        }
+    let legacyStep: Step | undefined
 
-        replaceFile(
-          projectDestination(context, receiptsPath!),
-          JSON.stringify(receipts, null, 2) + '\n',
-          () => validateState(context),
-        )
+    if (legacy) {
+      const { path, current } = legacy
+      const legacyDestination = projectDestination(context, path)
+
+      const checkLegacy = () => {
+        if (!readBytes(projectDestination(context, path))?.equals(current))
+          throw new Error(raceMessage(label(context, path)))
+      }
+
+      checkLegacy()
+
+      legacyStep = {
+        staged: stage(legacyDestination, 'remove', current),
+        beforePublish: checkLegacy,
       }
     }
 
-    written.push(file)
-  }
+    const stateFile = (path: string, value: string) => {
+      const file = stage(path, 'replace', readBytes(path))
+      file.write(value)
 
-  if (legacy) {
-    const { path, current } = legacy
-
-    if (!readBytes(projectDestination(context, path))?.equals(current)) {
-      throw new Error(raceMessage(label(context, path), written))
+      return file
     }
 
-    rmSync(path)
+    const manifestFile = manifestChanged
+      ? stateFile(manifestPath, serialized)
+      : undefined
+
+    const lockFile = lockChanged ? stateFile(lockPath, nextLock) : undefined
+
+    if (sourced.length > 0) {
+      mkdirSync(context.cache, { recursive: true, mode: 0o700 })
+      const ignore = join(context.cache, '.gitignore')
+
+      if (!stat(ignore)) writeFileSync(ignore, '*\n', { flag: 'wx' })
+
+      for (const selection of sourced)
+        writeCachedPack(context.cache, selection.lock, selection.pack.markdown)
+    }
+
+    validateState(context)
+
+    if (
+      projectDestination(context, location.path) !== manifestPath ||
+      projectDestination(context, context.lockfile) !== lockPath
+    ) {
+      throw new Error(
+        'Atlas state paths changed during sync. Rerun the command.',
+      )
+    }
+
+    const published: StagedFile[] = []
+    let publishing = ''
+
+    const publish = ({ staged, beforePublish }: Step) => {
+      publishing = staged.destination
+      published.push(staged)
+
+      if (!staged.publish(beforePublish))
+        throw new Error(raceMessage(label(context, staged.destination)))
+    }
+
+    const checkState = () => validateState(context)
+
+    try {
+      for (const step of guidance) {
+        publish(step)
+        step.record?.()
+      }
+
+      if (receiptsFile) {
+        receiptsFile.write(JSON.stringify(nextReceipts, null, 2) + '\n')
+        publish({ staged: receiptsFile, beforePublish: checkState })
+      }
+
+      if (legacyStep) publish(legacyStep)
+      if (manifestFile)
+        publish({ staged: manifestFile, beforePublish: checkState })
+      if (lockFile) publish({ staged: lockFile, beforePublish: checkState })
+    } catch (error) {
+      throw rolledBack(context, { error, publishing, published })
+    }
+
+    removeCached?.()
+  } catch (error) {
+    failed = true
+
+    throw error
+  } finally {
+    discard(staged, failed)
+  }
+}
+
+// Removes every temporary folder, also after a failure. A folder that Atlas
+// cannot clean up reports itself only when nothing else failed first.
+function discard(staged: StagedFile[], failed: boolean) {
+  let failure: unknown
+
+  for (const file of staged) {
+    try {
+      file.discard()
+    } catch (error) {
+      failure ??= error
+    }
   }
 
-  if (sourced.length > 0) {
-    mkdirSync(context.cache, { recursive: true, mode: 0o700 })
-    const ignore = join(context.cache, '.gitignore')
-
-    if (!stat(ignore)) writeFileSync(ignore, '*\n', { flag: 'wx' })
-
-    for (const selection of sourced)
-      writeCachedPack(context.cache, selection.lock, selection.pack.markdown)
-  }
-
-  validateState(context)
-
-  if (
-    projectDestination(context, location.path) !== manifestPath ||
-    projectDestination(context, context.lockfile) !== lockPath
-  ) {
-    throw new Error('Atlas state paths changed during sync. Rerun the command.')
-  }
-
-  removeCached?.()
-
-  if (manifestChanged)
-    replaceFile(manifestPath, serialized, () => validateState(context))
-  if (lockChanged) replaceFile(lockPath, nextLock, () => validateState(context))
-
-  if (
-    removeFolder !== undefined &&
-    ['AGENTS.md', 'CLAUDE.md'].some((file) =>
-      Object.hasOwn(receipts, `${removeFolder}/${file}`),
-    )
-  ) {
-    delete receipts[`${removeFolder}/AGENTS.md`]
-    delete receipts[`${removeFolder}/CLAUDE.md`]
-
-    replaceFile(
-      projectDestination(context, receiptsPath!),
-      JSON.stringify(receipts, null, 2) + '\n',
-      () => validateState(context),
-    )
-  }
+  if (failure !== undefined && !failed) throw failure
 }
