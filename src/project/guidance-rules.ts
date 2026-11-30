@@ -1,6 +1,6 @@
 import { guidanceLimits } from '../hosts/index.ts'
 import { AtlasError } from '../errors/index.ts'
-import { readBytes } from '../files/index.ts'
+import { atlasDirectory, readBytes } from '../files/index.ts'
 import { mark } from '../output/index.ts'
 import {
   guidancePlan,
@@ -59,6 +59,8 @@ export async function listRules(
   context: ProjectContext,
   folder?: string,
 ): Promise<GuidanceRules> {
+  atlasDirectory(context.root)
+
   const manifest = readManifest(context, manifestLocation(context))
   const folders = Object.keys(manifest.scopes ?? {})
 

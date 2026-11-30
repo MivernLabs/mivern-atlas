@@ -1,9 +1,16 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
+import { takeLock } from '../../../src/files/index.ts'
 import { guidanceDigest, writeCachedPack } from '../../../src/lock/index.ts'
 import { githubPackLocation } from '../../../src/manifest/index.ts'
-import { fixture, put, read, removeFixtures } from '../../support/scopes.ts'
+import {
+  fixture,
+  put,
+  read,
+  removeFixtures,
+  success,
+} from '../../support/scopes.ts'
 import { rules, view } from './support.ts'
 
 afterEach(removeFixtures)
@@ -183,4 +190,32 @@ test('reports usage errors and unknown scopes with the appropriate exit codes', 
   const missing = rules(cwd, ['--path', 'web'])
   expect(missing.code).toBe(1)
   expect(missing.stderr).toContain('Unknown scope "web".')
+})
+
+test('reads guidance while a writer holds the project lock', () => {
+  const cwd = fixture()
+  success(cwd, 'init')
+  const path = join(cwd, '.atlas', '.write-lock')
+  const lock = takeLock(path, () => new Error('Fixture lock already held.'))
+
+  try {
+    expect(view(cwd).file.path).toBe('AGENTS.md')
+    expect(existsSync(path)).toBe(true)
+  } finally {
+    lock.release()
+  }
+})
+
+test('refuses a linked Atlas state directory', () => {
+  const cwd = fixture()
+  const other = fixture()
+  const project = join(cwd, 'project')
+  put(cwd, 'project/atlas.json', JSON.stringify({ schema: 2, packs: {} }))
+  put(other, 'rules/private.md', 'External instructions.')
+  symlinkSync(other, join(project, '.atlas'), 'junction')
+
+  const result = rules(project, ['--json'])
+  expect(result.code).toBe(1)
+  expect(result.stdout).toBe('')
+  expect(result.stderr).toContain('must be a real directory (found a symlink)')
 })
