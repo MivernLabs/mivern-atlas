@@ -16,6 +16,8 @@ Check that Atlas prints `{{version}}`. npm installs the launcher and the matchin
 
 The package installs `atlas` and `mivern-atlas` for the same launcher. Use `mivern-atlas` if another `atlas` command is already on your PATH.
 
+The npm packages include `LICENSE` and `THIRD-PARTY-NOTICES.txt`.
+
 If you installed an earlier Atlas from GitHub Packages, your user-level `~/.npmrc` (on Windows, `%USERPROFILE%\.npmrc`) may still point `@mivernlabs` to `https://npm.pkg.github.com`. npm reads the whole `@mivernlabs` scope from one registry. Remove that line and its `//npm.pkg.github.com/:_authToken` line to switch to npmjs.com. Keep both lines to stay on GitHub Packages. GitHub Packages still receives every release.
 
 ## Install a standalone binary
@@ -28,6 +30,8 @@ Download the binary and `SHA256SUMS` from the [release for Atlas {{version}}](ht
 | Linux with glibc | `atlas-linux-arm64` | `atlas-linux-x64` |
 | Linux with musl, including Alpine | `atlas-linux-arm64-musl` | `atlas-linux-x64-musl` |
 | Windows | `atlas-windows-arm64.exe` | `atlas-windows-x64.exe` |
+
+The release also includes each binary as an archive with `.tar.gz` appended to its name, for example `atlas-darwin-arm64.tar.gz` or `atlas-windows-x64.exe.tar.gz`. Each archive contains the binary, `LICENSE`, and `THIRD-PARTY-NOTICES.txt`. `THIRD-PARTY-NOTICES.txt` holds the licenses of the third-party code that Atlas ships. `RELEASE_ASSET_SHA256SUMS` on the release page lists the SHA-256 of every release asset, including each archive.
 
 On macOS or Linux, verify the downloaded binary against its line in `SHA256SUMS` before you run it. On an Apple Silicon Mac, run this command from the download directory:
 
@@ -44,5 +48,17 @@ Release builds sign both macOS binaries with a Developer ID Application certific
 Apple cannot attach a notarization ticket to a single executable file. When you download a binary in a browser, Gatekeeper fetches the ticket online on the first run. You need a network connection for that first run. npm, `curl`, and `tar` do not mark the files they write as quarantined. Gatekeeper does not check an npm install or a command-line download.
 
 On Windows, keep Atlas projects on an NTFS or ReFS drive. Atlas reads each folder's Windows file ID to tell which folders it created, and Windows gives no file ID on an exFAT drive. Atlas commands that write stop there with exit code 1.
+
+## Set up shell completion
+
+`atlas completion <shell>` prints a completion script to stdout for `bash`, `zsh`, `fish`, or `powershell`. Atlas does not edit startup files. You add one line to your shell's startup file, then open a new shell.
+
+For Bash, add this line to `~/.bashrc`:
+
+```sh
+eval "$(atlas completion bash)"
+```
+
+See the [completion reference](https://docs.mivern.ai/atlas/reference/cli/completion) for `zsh`, `fish`, and `powershell`.
 
 Next, [set up your first project](https://docs.mivern.ai/atlas/getting-started/first-project).
