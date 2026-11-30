@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Point the "Replaced pack rules" comment in the project rules scaffold to `atlas rules disable` for a pack section that does not apply.
 - Mark a disabled section with `◯` in `atlas rules` and label its size as not counted. Totals and budgets count only the bytes Atlas renders. `atlas rules --json` sets `enabled` to `false` for those sections. A heading that a pack repeats now also has a 1-based `occurrence` in the JSON output.
 - Delete a pack's `disabled` entry when `atlas remove` removes the pack, also with `--path`. Atlas drops the `disabled` field when no entry remains.
 - Warn when a `disabled` entry no longer resolves in the pinned version. Sync prints the warning on stderr and exits with 0. Doctor adds one check for the root, each scope and the personal profile that disable sections. A stale or ambiguous entry is a warning that names the `atlas rules enable` command and a similar heading in the pinned version, if one exists.
