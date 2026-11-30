@@ -107,7 +107,7 @@ function localRoute(root: PathValue, path: string, destination = false) {
 // copy and points the host folder elsewhere, while the host route still leads
 // to the copy. The route then records the copy path as sync would plan it now,
 // in the host folder's resolved form, when that folder is a directory inside
-// the home and an entry stands at the copy path. So the guidance check and
+// the home and a folder stands at the copy path. So the guidance check and
 // sync still see the copy, and Atlas never writes or deletes through the old
 // destination. Any other state keeps the route skipped, as before, because
 // Atlas cannot show that the host route leads to a copy.
@@ -121,7 +121,7 @@ function movedDestination(root: PathValue, requested: string) {
 
     const copy = join(folder, basename(requested))
 
-    return stat(copy) ? localRoute(root, copy) : undefined
+    return stat(copy)?.isDirectory() ? localRoute(root, copy) : undefined
   } catch {
     return undefined
   }

@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -29,12 +30,21 @@ const layouts = {
   'the folder is empty': [],
 }
 
-function refusal(root: string) {
+function refusal(root: string, folder = 'copies', recorded = 'Copies') {
   const plan = new DestinationPlan(root)
-  const planned = join(root, 'copies/review-check/SKILL.md')
+  const planned = join(root, folder, 'review-check/SKILL.md')
   plan.add(planned, planned)
 
-  return () => plan.refuse([join(root, 'Copies/review-check')])
+  return () => plan.refuse([join(root, recorded, 'review-check')])
+}
+
+// Neither name exists, so only the folder's other entry tells how it reads
+// names.
+function unicodeRefusal(folder: string, recorded: string) {
+  const root = workspace()
+  layout(root, ['Other'])
+
+  return refusal(root, folder, recorded)
 }
 
 function layout(root: string, folders: string[]) {
@@ -46,7 +56,7 @@ function caseInsensitiveDisk() {
   const folder = workspace()
   writeFileSync(join(folder, 'probe'), '')
   const folds = existsSync(join(folder, 'PROBE'))
-  removeFixtures()
+  rmSync(folder, { recursive: true })
 
   return folds
 }
@@ -60,6 +70,11 @@ test.skipIf(!caseInsensitiveDisk())(
         layout(root, folders)
         expect(refusal(root)).toThrow(UnsafeDestination)
       }
+
+      // Case-insensitive APFS and exFAT read ẞ as ß.
+      expect(unicodeRefusal('Stra\u1e9ee', 'Stra\u00dfe')).toThrow(
+        UnsafeDestination,
+      )
     } finally {
       removeFixtures()
     }
@@ -105,6 +120,11 @@ test.skipIf(process.platform !== 'darwin')(
         if (folders.length === 0) expect(refusal(root)).toThrow()
         else expect(refusal(root)).not.toThrow()
       }
+
+      // APFS reads a name in NFC and in NFD as one, even where it keeps case.
+      const forms = join(volume, 'forms')
+      mkdirSync(join(forms, 'Other'), { recursive: true })
+      expect(refusal(forms, 'cafe\u0301', 'caf\u00e9')).toThrow()
 
       // The #94 report: a skill copy under ~/Copies and guidance linked into
       // the different folder ~/copies.

@@ -40,8 +40,10 @@ export function overlapCheck(): Overlaps {
       if (name === other) continue
       if (!folding || caseKey(name) !== caseKey(other)) return false
 
-      // Windows reads a drive letter or a share name in any case.
-      if (index === 0) continue
+      // Windows reads a drive letter or a share name in any case, and APFS
+      // and HFS+ read a name in any Unicode form, even where they keep case.
+      if (index === 0 || name.normalize('NFD') === other.normalize('NFD'))
+        continue
 
       if (!oneEntry(join(...outer.slice(0, index)), name, other)) return false
     }
@@ -59,10 +61,15 @@ function names(path: string): string[] {
   return [root, ...absolute.slice(root.length).split(sep).filter(Boolean)]
 }
 
-// A key that matches every pair a disk may fold, such as ß and SS, ſ and s,
-// or a name in NFC and NFD. The disk then decides.
+// A key that matches every pair a disk may fold, such as ß, ẞ and SS, ſ and
+// s, or a name in NFC and NFD. The disk then decides.
 function caseKey(name: string) {
-  return name.normalize('NFC').toUpperCase().toLowerCase()
+  return name
+    .normalize('NFC')
+    .toLowerCase()
+    .toUpperCase()
+    .toLowerCase()
+    .normalize('NFC')
 }
 
 // Whether a lookup in folder finds first and second as one entry. Atlas

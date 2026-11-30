@@ -179,6 +179,22 @@ test.each([
   expect(bytes(join(home, 'old-skills/review-check'))).toEqual(outside)
 })
 
+// An entry at the copy path that is not a folder shows no copy either.
+test.each([
+  ['a link to itself', (copy: string) => symlinkSync('review-check', copy)],
+  ['a file', (copy: string) => writeFileSync(copy, '')],
+])('a legacy route whose copy path is %s stays skipped', (_, replace) => {
+  const { cwd, scope, copy } = movedLegacyRoute()
+  rmSync(copy, { recursive: true })
+  replace(copy)
+
+  for (const args of [['sync'], ['skill', 'remove', 'review-check']]) {
+    const result = run(cwd, ...args, ...scope)
+    expect(result.stderr).not.toContain('Report this error')
+    expect(result.code).toBe(0)
+  }
+})
+
 // A copy folder that Atlas may not search shows no copy, so the route stays
 // skipped, as before.
 test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
