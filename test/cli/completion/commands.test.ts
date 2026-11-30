@@ -1,0 +1,160 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, expect, test } from 'bun:test'
+import { cliSupport, childEnvironment } from '../../support/index.ts'
+
+const { cli, fixture, removeFixtures } = cliSupport
+
+afterEach(removeFixtures)
+
+function run(cwd: string, ...args: string[]) {
+  const result = Bun.spawnSync([process.execPath, cli, ...args], {
+    cwd,
+    env: childEnvironment({ HOME: cwd, USERPROFILE: cwd, NO_COLOR: '1' }),
+  })
+
+  return {
+    code: result.exitCode,
+    stdout: result.stdout.toString(),
+    stderr: result.stderr.toString(),
+  }
+}
+
+test('completes commands, subcommands, options and shell names', () => {
+  const cwd = fixture()
+
+  for (const [args, values] of [
+    [['ru'], ['rules']],
+    [
+      ['scope', ''],
+      ['list', 'remove'],
+    ],
+    [
+      ['skill', 'add', '--ho'],
+      ['--home', '--host'],
+    ],
+    [['skill', 'remove', '--na'], []],
+    [['source', 'add', '--r'], ['--ref']],
+    [['update', '-i'], ['-i']],
+    [['--no-input', 'up'], ['update']],
+    [
+      ['completion', ''],
+      ['bash', 'zsh', 'fish', 'powershell'],
+    ],
+  ] as const) {
+    const result = run(cwd, 'complete', '--', ...args)
+
+    expect(result.code).toBe(0)
+    expect(result.stderr).toBe('')
+    expect(result.stdout.trimEnd().split('\n').at(-1)).toBe(':4')
+
+    expect(
+      result.stdout
+        .split('\n')
+        .slice(0, -2)
+        .map((line) => line.split('\t')[0]),
+    ).toEqual([...values])
+  }
+})
+
+test('keeps the callback out of help and unknown command suggestions', () => {
+  const cwd = fixture()
+  const list = run(cwd, '--help').stdout
+  const help = run(cwd, 'completion', '--help').stdout
+  const typo = run(cwd, 'complet')
+
+  expect(list).not.toMatch(/^  complete\b/m)
+  expect(help).not.toContain('atlas complete --')
+  expect(typo.code).toBe(2)
+  expect(typo.stderr).not.toMatch(/atlas complete\b/)
+
+  expect(run(cwd, 'complete', '--help')).toEqual({
+    code: 0,
+    stdout: '',
+    stderr: '',
+  })
+
+  expect(run(cwd, 'completion', 'tcsh')).toMatchObject({
+    code: 2,
+    stdout: '',
+    stderr: expect.stringContaining('Unknown shell "tcsh".'),
+  })
+
+  expect(run(cwd, 'completion').code).toBe(2)
+})
+
+const smoke = [
+  {
+    shell: 'bash',
+    executable: 'bash',
+    args: ['--noprofile', '--norc', '-c'],
+    load: 'atlas() { "$ATLAS_BUN" "$ATLAS_CLI" "$@"; }; source "$ATLAS_SCRIPT" && source "$ATLAS_SCRIPT" && COMP_WORDS=(atlas skil) && COMP_CWORD=1 && COMP_LINE="atlas skil" && COMP_POINT=10 && __atlas_complete && printf "%s\\n" "${COMPREPLY[@]}"',
+    expected: 'skill',
+  },
+  {
+    shell: 'zsh',
+    executable: 'zsh',
+    args: ['-f', '-c'],
+    load: 'autoload -Uz compinit && compinit -D && source "$ATLAS_SCRIPT" && print -r -- "$_comps[atlas]"',
+    expected: '_atlas',
+  },
+  {
+    shell: 'fish',
+    executable: 'fish',
+    args: ['--no-config', '-c'],
+    load: 'function atlas; "$ATLAS_BUN" "$ATLAS_CLI" $argv; end; source "$ATLAS_SCRIPT"; complete -C "atlas skil"',
+    expected: 'skill',
+  },
+  {
+    shell: 'powershell',
+    executable: 'pwsh',
+    args: ['-NoLogo', '-NoProfile', '-Command'],
+    load: 'function atlas { & $env:ATLAS_BUN $env:ATLAS_CLI @args }; . $env:ATLAS_SCRIPT; [System.Management.Automation.CommandCompletion]::CompleteInput("atlas skil", 10, $null).CompletionMatches.ListItemText',
+    expected: 'skill',
+  },
+] as const
+
+for (const { shell, executable, args, load, expected } of smoke) {
+  const binary = Bun.which(executable)
+
+  test(`generates the ${shell} completion script`, () => {
+    const result = run(fixture(), 'completion', shell)
+
+    expect(result.code).toBe(0)
+    expect(result.stderr).toBe('')
+    expect(result.stdout).toContain('atlas complete')
+  })
+
+  test.skipIf(!binary || (process.platform === 'win32' && shell === 'bash'))(
+    `loads ${shell} completion in ${executable}`,
+    () => {
+      if (!binary) throw new Error(`Missing ${executable}`)
+
+      const cwd = fixture()
+
+      const script = join(
+        cwd,
+        'completion' + (shell === 'powershell' ? '.ps1' : ''),
+      )
+
+      writeFileSync(script, run(cwd, 'completion', shell).stdout)
+
+      const result = Bun.spawnSync([binary, ...args, load], {
+        cwd,
+        env: childEnvironment({
+          HOME: cwd,
+          USERPROFILE: cwd,
+          ZDOTDIR: cwd,
+          XDG_CONFIG_HOME: cwd,
+          ATLAS_SCRIPT: script,
+          ATLAS_BUN: process.execPath,
+          ATLAS_CLI: cli,
+        }),
+      })
+
+      expect(result.stderr.toString()).toBe('')
+      expect(result.exitCode).toBe(0)
+      expect(result.stdout.toString()).toContain(expected)
+    },
+  )
+}

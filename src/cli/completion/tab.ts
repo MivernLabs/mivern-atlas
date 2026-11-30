@@ -1,0 +1,158 @@
+import { Option, RootCommand, script } from '@bomb.sh/tab'
+import {
+  commands,
+  commandProfileOptions,
+  commonOptions,
+} from '../command-table.ts'
+import { parseOptions } from '../options.ts'
+import { shellSetup, type Shell } from './shells.ts'
+
+export const completionCallback = 'complete'
+
+function captureTabOutput(run: () => void): string {
+  const lines: string[] = []
+  const log = console.log
+
+  console.log = (line: string) => lines.push(line)
+
+  try {
+    run()
+  } finally {
+    console.log = log
+  }
+
+  return lines.length === 0 ? '' : lines.join('\n') + '\n'
+}
+
+export function completionScript(shell: Shell): string {
+  const generated = captureTabOutput(() => script(shell, 'atlas', 'atlas'))
+
+  return shell === 'bash' ? bashScript(generated) : generated
+}
+
+export function complete(args: string[]): void {
+  const root = new RootCommand()
+  root.optionLookupMode = 'parent-first'
+
+  for (const [label, description] of commonOptions) {
+    addOption(root, label, description)
+  }
+
+  for (const command of commands) {
+    const parent = root.command(command.name, command.description)
+
+    for (const [label, description] of commandProfileOptions(command)) {
+      addOption(parent, label, description)
+    }
+
+    for (const form of command.forms) {
+      const subcommand = form.label.split(' ')[1]
+
+      const child =
+        subcommand && /^[a-z-]+$/.test(subcommand)
+          ? root.command(
+              `${command.name} ${subcommand}`,
+              'description' in form ? form.description : command.description,
+            )
+          : parent
+
+      if ('options' in form) {
+        for (const [label, description] of form.options) {
+          addOption(child, label, description)
+        }
+      }
+
+      if (command.name === 'completion') {
+        child.argument('shell', (offer) => {
+          for (const shell of Object.keys(shellSetup)) offer(shell, '')
+        })
+      }
+    }
+  }
+
+  const current = args.pop() ?? ''
+
+  // Tab scans options and their values as separate words before the cursor.
+  const words = args.flatMap((word) =>
+    word.startsWith('--') && word.includes('=')
+      ? [word.slice(0, word.indexOf('=')), word.slice(word.indexOf('=') + 1)]
+      : [word],
+  )
+
+  const result = captureTabOutput(() => root.parse([...words, current]))
+
+  process.stdout.write(result)
+}
+
+function addOption(
+  command: Option['command'],
+  label: string,
+  description: string,
+): void {
+  const flags = label.split(' <', 1)[0]!
+  const [short, long = short] = flags.split(', ')
+  const name = long!.slice(2)
+  const alias = short === long ? undefined : short?.slice(1)
+  const option = parseOptions[name as keyof typeof parseOptions]
+
+  command.options.set(
+    name,
+    new Option(
+      command,
+      name,
+      description,
+      undefined,
+      alias,
+      option.type === 'boolean',
+    ),
+  )
+}
+
+function bashScript(generated: string): string {
+  // The pinned template needs bash-completion and evaluates flattened words.
+  // Bash provides the tokens itself. Join fragments that Readline splits on
+  // @ or =, then return just the part Readline will replace.
+  const declaration = generated.indexOf('__atlas_complete() {')
+  const start = generated.indexOf('    local cur prev words cword')
+  const end = generated.indexOf('\n}', start)
+
+  if (declaration === -1 || start === -1 || end === -1)
+    throw new Error('Unexpected Bash completion template.')
+
+  return generated.slice(declaration, start).concat(
+    `    local i word out value suffix="" line="\${COMP_LINE:0:COMP_POINT}"
+    local -a words
+    words=()
+    COMPREPLY=()
+    for ((i=1; i<=COMP_CWORD; i++)); do
+        word="\${COMP_WORDS[i]}"
+        line="\${line#*"$word"}"
+        case "$word" in
+            @|=)
+                if (( \${#words[@]} > 0 )); then
+                    words[$((\${#words[@]}-1))]+="$word"
+                    if [[ -n "$line" && "$line" != [[:space:]]* ]]; then
+                        ((i++))
+                        words[$((\${#words[@]}-1))]+="\${COMP_WORDS[i]}"
+                    fi
+                    if (( i == COMP_CWORD )); then
+                        suffix="\${words[\${#words[@]}-1]}"
+                        suffix="\${suffix%"$word"*}$word"
+                    fi
+                    continue
+                fi
+                ;;
+        esac
+        words+=("$word")
+    done
+    out=$(atlas complete -- "\${words[@]}" 2>/dev/null)
+    while IFS=$'\\t' read -r value _; do
+        [[ -n "$value" && "$value" != :* ]] || continue
+        COMPREPLY+=("\${value#"$suffix"}")
+    done <<< "$out"
+    if [[ "\${COMPREPLY[0]}" == */ ]] && type compopt >/dev/null 2>&1; then
+        compopt -o nospace
+    fi`,
+    generated.slice(end).replace('complete -F', 'complete -o filenames -F'),
+  )
+}

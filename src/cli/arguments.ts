@@ -101,7 +101,7 @@ export function validateArguments(
       ? 4
       : command.name === 'skill'
         ? 3
-        : command.name === 'remove'
+        : command.name === 'remove' || command.name === 'completion'
           ? 2
           : 1
 

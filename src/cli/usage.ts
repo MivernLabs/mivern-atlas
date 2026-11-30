@@ -10,6 +10,7 @@ import { mark } from '../output/index.ts'
 import {
   commands,
   commonOptions,
+  commandProfileOptions,
   profileOptions,
   type Command,
 } from './command-table.ts'
@@ -53,10 +54,7 @@ function commandHelp(command: Command, style: Style): string {
     parts.push(`${style.bold(heading)}\n${optionRows(form.options, style)}`)
   }
 
-  const globals =
-    command.name === 'scope'
-      ? commonOptions
-      : [...profileOptions, ...commonOptions]
+  const globals = [...commandProfileOptions(command), ...commonOptions]
 
   parts.push(`${style.bold('Global options')}\n${optionRows(globals, style)}`)
 
