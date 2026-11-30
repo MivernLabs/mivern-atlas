@@ -78,7 +78,7 @@ test('help lines align and each command has contextual examples in both color mo
   expect(Bun.stripANSI(colored)).toBe(plain)
   const list = plain.split('Commands\n')[1]?.split('\n\n')[0]
   const rows = list?.split('\n') ?? []
-  expect(rows).toHaveLength(13)
+  expect(rows).toHaveLength(14)
 
   expect(
     rows.map(
@@ -86,7 +86,7 @@ test('help lines align and each command has contextual examples in both color mo
         row.trimStart().search(/ {2,}/) +
         (row.trimStart().match(/ {2,}/)?.[0].length ?? 0),
     ),
-  ).toEqual(Array(13).fill('source add <alias> <path-or-repo>'.length + 2))
+  ).toEqual(Array(14).fill('source add <alias> <path-or-repo>'.length + 2))
 
   expect(plain).toContain('  scope list')
   expect(plain).toContain('  scope remove <path>')
@@ -104,6 +104,7 @@ test('help lines align and each command has contextual examples in both color mo
     'skill',
     'hosts',
     'packs',
+    'rules',
   ]) {
     const contextual = help(false, command)
     expect(contextual).toContain(`Usage  atlas ${command}`)

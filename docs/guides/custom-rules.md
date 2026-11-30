@@ -30,3 +30,9 @@ atlas doctor --scope user
 ```
 
 Keep authored rules in Git with the appropriate [manifest and lock](https://docs.mivern.ai/atlas/concepts/configuration). If someone edited generated text directly, see [recovery](https://docs.mivern.ai/atlas/guides/recovery).
+
+## See what Atlas renders
+
+Run `atlas rules` from the project root to see which authored rule files and packs go into `AGENTS.md`. The header shows the file size and guidance budgets.
+
+Use `atlas rules --path apps/web` to inspect a configured scope. The Codex budget sums the active instruction files from the root to that directory. Use `atlas rules --scope user` to inspect your personal profile. Plain output shows the first three sections per pack. Add `--json` to see every section. The [CLI reference](https://docs.mivern.ai/atlas/reference/cli/rules) explains what each byte count includes.

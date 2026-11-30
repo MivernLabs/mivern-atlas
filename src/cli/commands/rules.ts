@@ -1,0 +1,191 @@
+import {
+  mark,
+  renderLine,
+  symbol,
+  toned,
+  type OutputPart,
+} from '../../output/index.ts'
+import {
+  listRules,
+  type GuidanceRules,
+  type ProjectContext,
+} from '../../project/index.ts'
+import { createStyle, writeStdoutLine } from '../../terminal/index.ts'
+import { type Invocation } from '../arguments.ts'
+import { writeStatusLines } from '../status.ts'
+
+const hostNames = { codex: 'Codex', antigravity: 'Antigravity' } as const
+const visibleSections = 3
+
+export async function runRules(
+  { values }: Invocation,
+  project: ProjectContext,
+): Promise<void> {
+  const rules = await listRules(project, values.path)
+
+  if (values.json) writeStdoutLine(JSON.stringify(rules, null, 2))
+  else printRules(rules)
+}
+
+function printRules({ file, budgets, items }: GuidanceRules): void {
+  const style = createStyle(process.stdout)
+
+  writeStatusLines([
+    [
+      file.path === null
+        ? 'Personal guidance'
+        : mark('path', visible(file.path)),
+      ' ',
+      symbol('info'),
+      ' ',
+      mark('hint', byteCount(file.bytes)),
+    ],
+    ...budgets.flatMap(({ host, limit, bytes, files }): OutputPart[][] => {
+      const destination =
+        files.length > 1
+          ? ' chain'
+          : files[0] && files[0].path !== file.path
+            ? ` (${visible(files[0].path)})`
+            : ''
+
+      const summary = [
+        '  ',
+        hostNames[host],
+        destination,
+        ' ',
+        symbol('info'),
+        ' ',
+        mark(
+          'hint',
+          `${number(bytes)} of ${byteCount(limit)}${host === 'codex' ? ' (default)' : ''}`,
+        ),
+      ]
+
+      if (files.length < 2) return [summary]
+
+      const chain = files.flatMap(({ path }, index) => [
+        index === 0 ? '    ' : ' + ',
+        mark('path', visible(path)),
+      ])
+
+      return [summary, chain]
+    }),
+  ])
+
+  if (items.length === 0)
+    writeStdoutLine('\n  No authored rules or selected packs.')
+  else {
+    writeStdoutLine('')
+    const rows: { parts: OutputPart[]; bytes?: string }[] = []
+    const rule = items[0]?.kind === 'rule' ? items[0] : undefined
+
+    if (rule) {
+      rows.push({
+        parts: [
+          '  Rules ',
+          symbol('info'),
+          ' ',
+          mark('path', visible(rule.name.slice(0, rule.name.lastIndexOf('/')))),
+        ],
+      })
+    }
+
+    for (const item of items) {
+      if (item.kind === 'rule') {
+        rows.push({
+          parts: [
+            '    ',
+            mark(
+              'path',
+              visible(item.name.slice(item.name.lastIndexOf('/') + 1)),
+            ),
+          ],
+          bytes: byteCount(item.bytes),
+        })
+
+        continue
+      }
+
+      rows.push({
+        parts: ['  ', mark('pack', item.name), ' ', item.version],
+        bytes: byteCount(item.bytes),
+      })
+
+      for (const { heading, bytes, enabled } of item.sections.slice(
+        0,
+        visibleSections,
+      )) {
+        rows.push({
+          parts: [
+            '    ',
+            symbol(enabled ? 'ok' : 'unchecked'),
+            ' ',
+            visible(heading),
+          ],
+          bytes: number(bytes),
+        })
+      }
+
+      const hidden = item.sections.length - visibleSections
+
+      if (hidden > 0)
+        rows.push({ parts: ['    ', mark('hint', `... ${hidden} more`)] })
+    }
+
+    const width = Math.max(
+      ...rows
+        .filter(({ bytes }) => bytes !== undefined)
+        .map(({ parts }) => Bun.stringWidth(renderLine(parts))),
+    )
+
+    for (const { parts, bytes } of rows) {
+      const line = renderLine(parts, style)
+
+      const gap =
+        bytes === undefined ? '' : ' '.repeat(width - Bun.stringWidth(line) + 2)
+
+      writeStdoutLine(
+        line + gap + (bytes === undefined ? '' : style.hint(bytes)),
+      )
+    }
+  }
+
+  writeStatusLines(
+    budgets
+      .filter(({ bytes, limit }) => bytes > limit)
+      .flatMap(({ host, limit, files }) => {
+        const limitText = `${number(limit)}-byte limit.`
+
+        if (host === 'codex') {
+          return [
+            toned('warning', [
+              mark(
+                'verb',
+                `Codex truncates guidance at its default ${limitText}`,
+              ),
+            ]),
+          ]
+        }
+
+        return files.map(({ path }) =>
+          toned('warning', [
+            mark('verb', 'Antigravity truncates '),
+            mark('path', visible(path)),
+            mark('verb', ` at its ${limitText}`),
+          ]),
+        )
+      }),
+  )
+}
+
+function visible(text: string): string {
+  return Bun.stripANSI(text).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ')
+}
+
+function number(bytes: number): string {
+  return bytes.toLocaleString('en-US')
+}
+
+function byteCount(bytes: number): string {
+  return `${number(bytes)} bytes`
+}

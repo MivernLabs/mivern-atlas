@@ -58,6 +58,12 @@ function packDescriptor(
 
 export class PackVersionMissing extends Error {}
 
+export class CachedPackMissing extends Error {
+  constructor(readonly pack: string) {
+    super(`No verified cached copy of "${pack}". Run atlas sync online first.`)
+  }
+}
+
 export async function readGithubPackDescriptor(
   source: GithubSource,
   name: string,
@@ -277,10 +283,7 @@ export function preparePack(
   if (cached !== undefined && requested !== undefined)
     return finish({ name, version: requested, markdown: cached })
 
-  if (options.offline)
-    throw new Error(
-      `No verified cached copy of "${name}". Run atlas sync online first.`,
-    )
+  if (options.offline) throw new CachedPackMissing(name)
 
   return async () => {
     const { onProgress, checking } = options

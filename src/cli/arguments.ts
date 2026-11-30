@@ -1,7 +1,8 @@
 import { parseArgs } from 'node:util'
-import { suggest } from '../errors/index.ts'
+import { errorMessage, suggest } from '../errors/index.ts'
 import { mark } from '../output/index.ts'
 import { portablePath } from '../files/index.ts'
+import { validateScopePath } from '../manifest/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { commands, commandUsage, type Command } from './command-table.ts'
 import { printHelp, usageError } from './usage.ts'
@@ -145,6 +146,17 @@ export function validateArguments(
       '--path is only supported for project pack selections.',
       command,
     )
+  }
+
+  if (command.name === 'rules' && values.path !== undefined) {
+    if (scope === 'user')
+      return usageError('--path requires project scope.', command)
+
+    try {
+      validateScopePath(portablePath(values.path))
+    } catch (error) {
+      return usageError(errorMessage(error), command)
+    }
   }
 
   if (

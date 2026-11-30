@@ -36,7 +36,11 @@ export function renderLine(
       if ('symbol' in part) {
         const symbol = terminalSymbols()[part.symbol]
 
-        return style?.hint(symbol) ?? symbol
+        return (
+          (part.symbol === 'ok'
+            ? style?.success(symbol)
+            : style?.hint(symbol)) ?? symbol
+        )
       }
 
       if (part.kind === 'verb')

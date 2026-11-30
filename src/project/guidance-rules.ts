@@ -1,0 +1,226 @@
+import { guidanceLimits } from '../hosts/index.ts'
+import { AtlasError } from '../errors/index.ts'
+import { readBytes } from '../files/index.ts'
+import { mark } from '../output/index.ts'
+import {
+  guidancePlan,
+  packSections,
+  renderGuidanceContent,
+  type GuidanceTarget,
+} from '../guidance/index.ts'
+import { CachedPackMissing } from '../manifest/index.ts'
+import { type ProjectContext, scopeFlags } from './context.ts'
+import { manifestLocation, readManifest } from './manifest-file.ts'
+import { readLock } from './lockfile.ts'
+import { resolvePacks } from './selection.ts'
+import {
+  scopeTarget,
+  unknownScopeError,
+  validateScopeSpelling,
+} from './scopes/index.ts'
+import { hostDestination, targetHosts, targets } from './host-targets.ts'
+import { legacyGuidance } from './legacy-guidance.ts'
+import {
+  codexGuidanceChain,
+  type GuidanceFileSize,
+  totalGuidanceBytes,
+} from './guidance-budgets.ts'
+
+type RuleItem = { kind: 'rule'; name: string; version: null; bytes: number }
+
+type PackItem = {
+  kind: 'pack'
+  name: string
+  version: string
+  bytes: number
+  overheadBytes: number
+  sections: { heading: string; bytes: number; enabled: boolean }[]
+}
+
+export type GuidanceBudget = {
+  host: keyof typeof guidanceLimits
+  limit: number
+  bytes: number
+  files: GuidanceFileSize[]
+}
+
+export type GuidanceRules = {
+  file: {
+    path: string | null
+    bytes: number
+    managedBytes: number
+    overheadBytes: number
+  }
+  budgets: GuidanceBudget[]
+  items: (RuleItem | PackItem)[]
+}
+
+export async function listRules(
+  context: ProjectContext,
+  folder?: string,
+): Promise<GuidanceRules> {
+  const manifest = readManifest(context, manifestLocation(context))
+  const folders = Object.keys(manifest.scopes ?? {})
+
+  if (folder !== undefined) {
+    validateScopeSpelling(folder, folders)
+
+    if (!folders.includes(folder)) throw unknownScopeError(folder, folders)
+  }
+
+  const lock = readLock(context)
+
+  const scoped =
+    folder === undefined ? undefined : scopeTarget(context, folder, undefined)
+
+  const packs = await resolvePacks(context, manifest, {
+    lock,
+    folder,
+    offline: true,
+  }).catch((error: unknown): never => {
+    if (!(error instanceof CachedPackMissing)) throw error
+
+    const flags = scopeFlags(context)
+
+    const next =
+      flags === undefined
+        ? [
+            'Run ',
+            mark('command', 'atlas sync'),
+            ' online with the same scope and home options.',
+          ]
+        : ['Run ', mark('command', `atlas sync${flags}`), ' online first.']
+
+    throw new AtlasError(
+      'rules-uncached-pack',
+      `Atlas has no verified cached copy of "${error.pack}".`,
+      {
+        next: [next],
+      },
+    )
+  })
+
+  const content = renderGuidanceContent(context.root, packs, context.scope, {
+    folder,
+    folders: folder === undefined ? folders : undefined,
+    nestedScopes: folders,
+  })
+
+  const hosts = targetHosts(context, manifest)
+
+  const files = scoped
+    ? [{ ...scoped, section: content.section }]
+    : targets(context, hosts, content.section).filter(
+        ({ section }) => section === content.section,
+      )
+
+  const migrating =
+    context.scope === 'project' &&
+    folder === undefined &&
+    Boolean(legacyGuidance(context))
+
+  const primary = files[0]
+  const planned = primary && projectFileSize(context, primary, migrating)
+  const newline = planned?.newline ?? '\n'
+
+  const length = (value: string) =>
+    Buffer.byteLength(value.replaceAll('\n', newline))
+
+  const managedBytes = length(content.section)
+
+  const items = content.items.map((item): RuleItem | PackItem => {
+    const bytes = length('\n\n' + item.text)
+
+    if (item.kind === 'rule')
+      return { kind: 'rule', name: item.name, version: null, bytes }
+
+    const sections = packSections(item.markdown).flatMap(({ title, text }) =>
+      title
+        ? [
+            {
+              heading: title.replace(/^##\s+/, '').replace(/\s+#+$/, ''),
+              bytes: length(text),
+              enabled: true,
+            },
+          ]
+        : [],
+    )
+
+    return {
+      kind: 'pack',
+      name: item.name,
+      version: item.version,
+      bytes,
+      overheadBytes: bytes - totalGuidanceBytes(sections),
+      sections,
+    }
+  })
+
+  const file = {
+    path: primary?.file ?? null,
+    bytes: planned?.bytes ?? managedBytes,
+    managedBytes,
+    overheadBytes: managedBytes - totalGuidanceBytes(items),
+  }
+
+  const budgets: GuidanceBudget[] = []
+
+  if (context.scope === 'project' && primary && planned) {
+    const size = { path: primary.file, bytes: planned.bytes }
+
+    budgets.push(
+      budget('codex', codexGuidanceChain(context, folder, size)),
+      budget('antigravity', [size]),
+    )
+  }
+
+  if (context.scope === 'user') {
+    for (const host of ['codex', 'antigravity'] as const) {
+      const selected = hosts.find(({ id }) => id === host)
+
+      if (!selected) continue
+
+      const [target] = targets(context, [selected], content.section)
+
+      if (target) {
+        const size =
+          target.path === primary?.path && planned
+            ? planned
+            : projectFileSize(context, target)
+
+        budgets.push(budget(host, [{ path: target.file, bytes: size.bytes }]))
+      }
+    }
+  }
+
+  return { file, budgets, items }
+}
+
+function projectFileSize(
+  context: ProjectContext,
+  target: GuidanceTarget,
+  migrating = false,
+): { bytes: number; newline: string } {
+  const file = readBytes(hostDestination(context, target.path, target.boundary))
+
+  const { value, newline } = guidancePlan(
+    target,
+    file,
+    context.scope,
+    migrating,
+  )
+
+  return { bytes: (value ?? file)?.length ?? 0, newline }
+}
+
+function budget(
+  host: GuidanceBudget['host'],
+  files: GuidanceFileSize[],
+): GuidanceBudget {
+  return {
+    host,
+    limit: guidanceLimits[host],
+    bytes: totalGuidanceBytes(files),
+    files,
+  }
+}

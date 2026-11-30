@@ -4,7 +4,7 @@ type MarkedPart = {
   readonly text: string
 }
 
-type SymbolPart = { readonly symbol: 'next' | 'info' }
+type SymbolPart = { readonly symbol: 'next' | 'info' | 'ok' | 'unchecked' }
 
 export type OutputPart = string | MarkedPart | SymbolPart
 

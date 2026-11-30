@@ -39,6 +39,7 @@ Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles
 - [atlas source](https://docs.mivern.ai/atlas/reference/cli/source). Register a local or GitHub catalog.
 - [atlas skill](https://docs.mivern.ai/atlas/reference/cli/skill). Install or remove a skill.
 - [atlas packs](https://docs.mivern.ai/atlas/reference/cli/packs). List available packs and mark selected ones.
+- [atlas rules](https://docs.mivern.ai/atlas/reference/cli/rules). Show rendered rules, packs and guidance budgets.
 - [atlas hosts](https://docs.mivern.ai/atlas/reference/cli/hosts). List host detection, instruction paths and skill directories.
 
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for scripting details.
