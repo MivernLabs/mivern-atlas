@@ -99,7 +99,8 @@ export function readScopeSkillPaths(
 // Recovery only drops a journal that never recorded its staging folder or
 // whose staging folder came with a copy, and sync then runs normally even
 // when it cannot read that folder. Such a path keeps its recorded form and
-// the form of the deepest folder above it that resolves. A guidance path
+// the forms of the deepest folder above it that resolves, including the
+// path that a broken link there leads to. A guidance path
 // that leads through the folder Atlas cannot resolve fails its own write
 // check. A folder reached only through that folder stays unprotected, and it
 // is the user's, because recovery never touches it. Unlike onlyDropped,

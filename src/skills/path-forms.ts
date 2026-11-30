@@ -143,32 +143,93 @@ function brokenLink(path: string): string | undefined {
   return undefined
 }
 
-// Where a link leads. A ".." in the target climbs the folder a link above it
-// leads to, as the system reads it, so the longest part of the target that
-// exists resolves through the system before the rest joins it.
+// Where a link leads. A ".." in the target climbs the folder that a link
+// before it leads to, as POSIX reads it. So the longest part of the target
+// that exists resolves through the system before the rest joins it. A broken
+// link in that part that a ".." follows gives way to its own target.
 function linkTarget(folder: string, link: string): string {
+  let parts = targetParts(folder, link)
+
+  for (let hops = 0; hops < maxLinks; hops++) {
+    const found = existingPart(parts)
+
+    if (found === undefined) return resolve(parts.join(sep))
+
+    const rest = parts.slice(found.count)
+
+    if (found.real !== undefined) return join(found.real, ...rest)
+
+    const parent = realPath(parts.slice(0, found.count - 1))
+    const name = parts[found.count - 1]!
+
+    // Without a ".." after it, the caller follows the broken link itself.
+    if (!rest.includes('..')) return join(parent, name, ...rest)
+
+    parts = [...targetParts(parent, join(parent, name)), ...rest]
+  }
+
+  throw Object.assign(new Error(`Too many links at ${link}`), {
+    code: 'ELOOP',
+  })
+}
+
+function targetParts(folder: string, link: string): string[] {
   const windows = process.platform === 'win32'
   const text = readlinkSync(link)
-  const target = windows ? text.replace(/^\\(?:\\\?|\?\?)\\/, '') : text
+  const target = windows ? windowsTarget(text) : text
   const raw = isAbsolute(target) ? target : `${folder}${sep}${target}`
-  const parts = raw.split(windows ? /[\\/]/ : '/')
 
+  return raw.split(windows ? /[\\/]/ : '/')
+}
+
+// A junction or a link can report its target with a \??\ or \\?\ prefix.
+function windowsTarget(text: string): string {
+  if (/^\\(?:\\\?|\?\?)\\UNC\\/i.test(text)) return `\\\\${text.slice(8)}`
+
+  return text.replace(/^\\(?:\\\?|\?\?)\\/, '')
+}
+
+// The longest part of the target that exists, with its resolved form, or
+// without one when that part ends in a broken link.
+function existingPart(
+  parts: string[],
+): { count: number; real?: string } | undefined {
   for (let count = parts.length; count > 1; count--) {
-    const prefix = parts.slice(0, count).join(sep)
+    const prefix = parts.slice(0, count)
+    let entry
 
     try {
-      if (!lstatSync(prefix, { throwIfNoEntry: false })) continue
+      entry = lstatSync(prefix.join(sep), { throwIfNoEntry: false })
+    } catch (error) {
+      if (brokenCodes.has(errorCode(error) ?? '')) continue
 
-      // The native call reads ".." as the system does. The JavaScript one
-      // collapses it as text first.
-      return join(realpathSync.native(prefix), ...parts.slice(count))
-    } catch {
-      // The existing part is itself broken, so the caller follows it.
-      break
+      throw error
+    }
+
+    if (!entry) continue
+
+    try {
+      return { count, real: realPath(prefix) }
+    } catch (error) {
+      if (brokenCodes.has(errorCode(error) ?? '') && entry.isSymbolicLink())
+        return { count }
+
+      throw error
     }
   }
 
-  return resolve(raw)
+  return undefined
+}
+
+// The native call reads ".." as POSIX does, while the JavaScript one
+// collapses it as text first. Windows reads ".." as text, and its native
+// call can spell short names differently from the rest of Atlas.
+function realPath(parts: string[]): string {
+  const path = parts.join(sep)
+
+  return process.platform !== 'win32' && parts.includes('..')
+    ? realpathSync.native(path)
+    : realpathSync(path)
 }
 
 // The path below the deepest folder above it that resolves.

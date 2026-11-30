@@ -91,18 +91,69 @@ test.skipIf(process.platform === 'win32')(
   },
 )
 
-test('a chain of more than 40 links stops with a message', () => {
-  const root = home()
+// A chain of links that ends at a missing path. The copy path is the first.
+function chain(root: string, links: number) {
   const copy = join(root, 'skills/review-check')
-  symlinkSync(join(root, 'hop0'), copy, 'dir')
+  const hop = (index: number) => join(root, `hop${index}`)
+  symlinkSync(hop(1), copy, 'dir')
 
-  for (let hop = 0; hop < 41; hop++)
-    symlinkSync(join(root, `hop${hop + 1}`), join(root, `hop${hop}`), 'dir')
+  for (let index = 1; index < links; index++)
+    symlinkSync(hop(index + 1), hop(index), 'dir')
+
+  return copy
+}
+
+test('a chain of 40 links keeps the last target', () => {
+  const root = home()
+
+  expect(pathForms(chain(root, 40))).toContain(join(root, 'hop40'))
+})
+
+test('a chain of 41 links stops with a message', () => {
+  const root = home()
+  const copy = chain(root, 41)
 
   expect(() => pathForms(copy)).toThrow(
     `Atlas cannot resolve skill path ${shownPath(copy)} (ELOOP). It leads through more than 40 links. Shorten the chain of links, then rerun.`,
   )
 })
+
+test('a loop through two links keeps both links', () => {
+  const root = home()
+  const copy = join(root, 'skills/review-check')
+  const other = join(root, 'other')
+  symlinkSync(other, copy, 'dir')
+  symlinkSync(copy, other, 'dir')
+
+  expect(pathForms(copy)).toEqual([copy, other])
+})
+
+// The target climbs out of a link that leads to a missing folder.
+test.skipIf(process.platform === 'win32')(
+  'a ".." after a broken link in a target climbs the folder it leads to',
+  () => {
+    const root = home()
+    symlinkSync(join(root, 'far/deep'), join(root, 'dang'), 'dir')
+    const copy = join(root, 'skills/review-check')
+    symlinkSync(`${root}/dang/../.claude`, copy, 'dir')
+
+    const forms = pathForms(copy)
+    expect(forms).toContain(join(root, 'far/.claude'))
+    expect(forms).not.toContain(join(root, '.claude'))
+  },
+)
+
+// Windows reports a junction's target with a \??\ prefix.
+test.skipIf(process.platform !== 'win32')(
+  'a junction to a missing folder keeps its target',
+  () => {
+    const root = home()
+    const copy = join(root, 'skills/review-check')
+    symlinkSync(join(root, 'missing'), copy, 'junction')
+
+    expect(pathForms(copy)).toContain(join(root, 'missing'))
+  },
+)
 
 // Mode bits do not deny access on Windows or to root.
 const modesIgnored = process.platform === 'win32' || process.getuid?.() === 0
