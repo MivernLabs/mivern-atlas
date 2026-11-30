@@ -2,8 +2,7 @@
 
 ## [Unreleased]
 
-- Preview disabled sections that go missing, become ambiguous or may point at a different occurrence when a pack updates. The dry-run JSON includes those entries under `disabled`. After writing, Atlas warns about stale entries and changed occurrence counts.
-
+- Preview disabled entries that do not resolve in the new version or whose heading count changes. The dry-run JSON includes those entries under `disabled`. After writing, Atlas warns about stale entries and changed occurrence counts.
 - Add `atlas rules disable` and `atlas rules enable` for root, per-path and personal guidance. Both commands sync guidance after a change. Use `--occurrence` for repeated headings and `--json` for the result. Sync and doctor now give an `atlas rules enable` command to clear a stale entry. For an ambiguous entry, they also suggest using `--occurrence` to disable a specific section after clearing it.
 - Match section headings with Unicode default case folding. Collapse Unicode whitespace, including nonbreaking spaces, and remove U+FEFF. Explain when an unclosed Markdown block prevents a pack from filtering, and escape hidden characters in scope warning paths.
 - Always show disabled section names in the rules view. Its collapsed count covers enabled sections.

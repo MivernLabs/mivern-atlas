@@ -10,8 +10,7 @@ import { toggleWarning } from './fix.ts'
 import {
   closestHeadingNote,
   disabledHeadingLabel,
-  entryHeading,
-  similarHeading,
+  similarDisabledHeading,
 } from './stale.ts'
 
 type ShiftedSection = {
@@ -19,9 +18,10 @@ type ShiftedSection = {
   entry: DisabledSection
   before: number
   after: number
+  previouslyResolved: boolean
 }
 
-type DisabledChange =
+export type DisabledChange =
   (UnresolvedSection & { similar: string | undefined }) | ShiftedSection
 
 type Entry = { heading: string; occurrence: number | null }
@@ -48,12 +48,11 @@ export function disabledChanges(
     const stale = unresolved.get(entry)
 
     if (stale !== undefined) {
-      const similar =
-        stale.reason === 'missing'
-          ? similarHeading(entryHeading(stale), headings)
-          : undefined
+      changes.push({
+        ...stale,
+        similar: similarDisabledHeading(stale, headings),
+      })
 
-      changes.push({ ...stale, similar })
       continue
     }
 
@@ -68,6 +67,7 @@ export function disabledChanges(
         entry,
         before: oldCount,
         after: newCount,
+        previouslyResolved: previous.positions[index] !== undefined,
       })
   }
 
@@ -122,7 +122,7 @@ export function disabledChangeNotes(
         return [`${label} matches ${change.count} sections in ${version}.`]
       case 'shifted':
         return [
-          `${label} may refer to a different section in ${version}.`,
+          `${label} ${shiftedEffect(change)} ${version}.`,
           copiesChanged(change),
         ]
     }
@@ -142,7 +142,7 @@ export function shiftedWarnings(
             context,
             { pack: after.name, folder, entry: change.entry },
             [
-              `Disabled section ${disabledHeadingLabel(change.entry)} may refer to a different section in `,
+              `Disabled section ${disabledHeadingLabel(change.entry)} ${shiftedEffect(change)} `,
               mark('pack', `${after.name}@${after.version}`),
               '.',
               copiesChanged(change),
@@ -151,6 +151,12 @@ export function shiftedWarnings(
         ]
       : [],
   )
+}
+
+function shiftedEffect({ previouslyResolved }: ShiftedSection): string {
+  return previouslyResolved
+    ? 'may refer to a different section in'
+    : 'now matches a section in'
 }
 
 function copiesChanged({ before, after }: ShiftedSection): string {

@@ -14,7 +14,7 @@ export { addSource } from './sources.ts'
 export { pinnedHosts, requirePackManifest } from './manifest-file.ts'
 export { doctorProject, type Diagnostic } from './doctor/index.ts'
 export {
-  packUpdateLines,
+  previewPackUpdateLines,
   packVersionRows,
   packSectionChanges,
   packChangeSummary,

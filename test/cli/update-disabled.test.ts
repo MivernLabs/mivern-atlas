@@ -60,6 +60,8 @@ test('previews renamed, removed, ambiguous and shifted root entries before writi
       'Review',
       'Notes',
       'Kept',
+      'Late',
+      'Late',
     ],
   )
 
@@ -76,6 +78,11 @@ test('previews renamed, removed, ambiguous and shifted root entries before writi
   expect(run('rules', 'disable', pack, 'Notes', '--occurrence', '2').code).toBe(
     0,
   )
+
+  const manifestPath = join(cwd, 'atlas.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  manifest.disabled[pack].push('Retired', { heading: 'Late', occurrence: 2 })
+  writeFileSync(manifestPath, JSON.stringify(manifest))
 
   const before = snapshotPicks(cwd)
 
@@ -95,6 +102,12 @@ test('previews renamed, removed, ambiguous and shifted root entries before writi
   )
 
   expect(preview.stdout).toContain('disabled "Notes" (2) not in 1.1.0')
+  expect(preview.stdout).toContain('disabled "Retired" not in 1.1.0.')
+
+  expect(preview.stdout).toContain(
+    'disabled "Late" (2) now matches a section in 1.1.0.',
+  )
+
   expect(preview.stdout).not.toContain('disabled "Kept"')
 
   const structured = run('update', pack, 'typescript', '--dry-run', '--json')
@@ -112,9 +125,13 @@ test('previews renamed, removed, ambiguous and shifted root entries before writi
           { heading: renamed, occurrence: null },
           { heading: 'Legacy cleanup', occurrence: null },
           { heading: 'Notes', occurrence: 2 },
+          { heading: 'Retired', occurrence: null },
         ],
         ambiguous: [{ heading: 'Examples', occurrence: null }],
-        shifted: [{ heading: 'Review', occurrence: 2 }],
+        shifted: [
+          { heading: 'Review', occurrence: 2 },
+          { heading: 'Late', occurrence: 2 },
+        ],
       },
     },
     {
@@ -139,6 +156,12 @@ test('previews renamed, removed, ambiguous and shifted root entries before writi
   expect(warnings).toContain(sync)
   expect(warnings).toContain('changed from 2 to 3')
   expect(warnings).toContain(`atlas rules enable ${pack} --occurrence 2 Review`)
+
+  expect(warnings).toContain(
+    'Disabled section "Late" (2) now matches a section',
+  )
+
+  expect(warnings).toContain(`atlas rules enable ${pack} --occurrence 2 Late`)
   expect(run('update', '--dry-run', '--json').stdout).not.toContain('disabled')
   const guidance = readFileSync(join(cwd, 'AGENTS.md'), 'utf8')
   expect(guidance).toContain('## ' + replacement)

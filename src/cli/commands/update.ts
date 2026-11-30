@@ -9,7 +9,7 @@ import {
   type ProjectContext,
   updatePacks,
   previewPackUpdates,
-  packUpdateLines,
+  previewPackUpdateLines,
   disabledChangesJson,
   versionBump,
 } from '../../project/index.ts'
@@ -65,7 +65,7 @@ export async function runUpdate(
 
       writeStatusLines([
         toned('info', summary),
-        ...packUpdateLines(updates, { showDisabled: true }),
+        ...previewPackUpdateLines(updates),
       ])
     }
 

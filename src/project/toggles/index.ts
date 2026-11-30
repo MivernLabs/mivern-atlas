@@ -13,6 +13,7 @@ export {
 export { orderedDisabled } from './order.ts'
 export { prepareInteractiveRules, type RuleChoice } from './picker.ts'
 export {
+  type DisabledChange,
   disabledChanges,
   disabledChangesJson,
   disabledChangeNotes,

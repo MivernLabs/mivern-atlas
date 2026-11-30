@@ -30,10 +30,7 @@ export function staleSections({
       pack: name,
       version: packs[name]!.pack.version,
       folder,
-      similar:
-        stale.reason === 'missing'
-          ? similarHeading(entryHeading(stale), headings)
-          : undefined,
+      similar: similarDisabledHeading(stale, headings),
     }))
   })
 }
@@ -83,8 +80,15 @@ export function closestHeadingNote(
     : [' The closest heading in ', pin, ` is ${quoteHeading(similar)}.`]
 }
 
-export function entryHeading({ entry }: UnresolvedSection): string {
-  return typeof entry === 'string' ? entry : entry.heading
+export function similarDisabledHeading(
+  { entry, reason }: UnresolvedSection,
+  headings: readonly string[],
+): string | undefined {
+  if (reason !== 'missing') return undefined
+
+  const heading = typeof entry === 'string' ? entry : entry.heading
+
+  return similarHeading(heading, headings)
 }
 
 // The closest heading that differs by at most a third of its length, or that
