@@ -122,6 +122,13 @@ export async function complete(args: string[]): Promise<void> {
 
       if ('options' in form) {
         for (const [label, description] of form.options) {
+          if (
+            command.name === 'rules' &&
+            positionals[1] !== undefined &&
+            label === '-i, --interactive'
+          )
+            continue
+
           addOption(child, label, description, candidates)
         }
       }

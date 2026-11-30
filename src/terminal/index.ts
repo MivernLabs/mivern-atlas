@@ -15,3 +15,4 @@ export {
   type PickerConfig,
 } from './picker.ts'
 export { pickerRow } from './picker-layout.ts'
+export { pickGrouped } from './grouped-picker.ts'

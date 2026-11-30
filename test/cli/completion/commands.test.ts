@@ -37,6 +37,8 @@ test('completes commands, subcommands, options and shell names', () => {
     [['skill', 'remove', '--na'], []],
     [['source', 'add', '--r'], ['--ref']],
     [['update', '-i'], ['-i']],
+    [['rules', '-i'], ['-i']],
+    [['rules', 'disable', '-i'], []],
     [['--no-input', 'up'], ['update']],
     [
       ['completion', ''],

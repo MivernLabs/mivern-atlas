@@ -83,9 +83,10 @@ export function manifestForWrite(
   ).manifest
 }
 
-export function snapshotUpdateManifest(
+export function snapshotPickerManifest(
   context: ProjectContext,
   location: ManifestLocation,
+  command: 'atlas update -i' | 'atlas rules -i',
 ): { snapshot: string | undefined; assertManifestUnchanged: () => void } {
   const initial = readBytes(destination(context, location.path))
 
@@ -108,7 +109,7 @@ export function snapshotUpdateManifest(
       ) {
         throw new AtlasError(
           'picker-manifest-changed',
-          'atlas.json changed while the picker was open. Run atlas update -i again.',
+          `atlas.json changed while the picker was open. Run ${command} again.`,
         )
       }
     },

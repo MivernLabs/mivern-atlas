@@ -4,7 +4,7 @@ import { type ProjectContext } from './context.ts'
 import { withUpgradeLock, requireAtlasState } from './write-lock.ts'
 import {
   manifestLocation,
-  snapshotUpdateManifest,
+  snapshotPickerManifest,
   manifestForWrite,
 } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
@@ -86,9 +86,10 @@ export async function prepareInteractiveUpdate(
 
   const location = manifestLocation(context)
 
-  const { snapshot, assertManifestUnchanged } = snapshotUpdateManifest(
+  const { snapshot, assertManifestUnchanged } = snapshotPickerManifest(
     context,
     location,
+    'atlas update -i',
   )
 
   const state = readUpdateState(context, location, snapshot)

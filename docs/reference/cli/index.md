@@ -23,9 +23,9 @@ When a command fails, read the error and any next steps on stderr. See the [trou
 
 ## Interactive pickers
 
-Run `atlas update -i` to choose which pins to update. Run `atlas add` without pack names to browse the catalog. Pickers need a terminal. `--no-input`, `--json`, `CI=true` and `TERM=dumb` turn them off.
+Run `atlas update -i` to choose which pins to update. Run `atlas add` without pack names to browse the catalog. Run `atlas rules -i` to choose enabled pack sections. Pickers need a terminal. `--no-input`, `--json`, `CI=true` and `TERM=dumb` turn them off.
 
-Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles all available choices and `i` inverts the selection. Press Enter to apply the selection. Esc or Ctrl+C in the picker cancels without writing. After you press Enter, Atlas finishes the write. Atlas exits with code 130 when you cancel.
+Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles all available choices in add and update, or those in the current pack in the rules picker. The `i` key inverts the selection. Press Enter to apply the selection. Esc or Ctrl+C in the picker cancels without writing. After you press Enter, Atlas finishes the write. Atlas exits with code 130 when you cancel.
 
 ## Commands
 
