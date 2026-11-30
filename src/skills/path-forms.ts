@@ -146,9 +146,11 @@ function brokenLink(path: string): string | undefined {
 // Where a link leads. A ".." in the target climbs the folder that a link
 // before it leads to, as POSIX reads it. So the longest part of the target
 // that exists resolves through the system before the rest joins it. A broken
-// link in that part that a ".." follows gives way to its own target.
+// link in that part that a ".." follows gives way to its own target. A loop
+// there reaches nothing, so its spelled path stands.
 function linkTarget(folder: string, link: string): string {
   let parts = targetParts(folder, link)
+  const swapped = new Set<string>()
 
   for (let hops = 0; hops < maxLinks; hops++) {
     const found = existingPart(parts)
@@ -162,10 +164,14 @@ function linkTarget(folder: string, link: string): string {
     const parent = realPath(parts.slice(0, found.count - 1))
     const name = parts[found.count - 1]!
 
-    // Without a ".." after it, the caller follows the broken link itself.
-    if (!rest.includes('..')) return join(parent, name, ...rest)
+    const broken = join(parent, name)
 
-    parts = [...targetParts(parent, join(parent, name)), ...rest]
+    // Without a ".." after it, the caller follows the broken link itself.
+    if (!rest.includes('..') || swapped.has(broken))
+      return join(broken, ...rest)
+
+    swapped.add(broken)
+    parts = [...targetParts(parent, broken), ...rest]
   }
 
   throw Object.assign(new Error(`Too many links at ${link}`), {
@@ -183,7 +189,7 @@ function targetParts(folder: string, link: string): string[] {
 }
 
 // A junction or a link can report its target with a \??\ or \\?\ prefix.
-function windowsTarget(text: string): string {
+export function windowsTarget(text: string): string {
   if (/^\\(?:\\\?|\?\?)\\UNC\\/i.test(text)) return `\\\\${text.slice(8)}`
 
   return text.replace(/^\\(?:\\\?|\?\?)\\/, '')
@@ -194,7 +200,10 @@ function windowsTarget(text: string): string {
 function existingPart(
   parts: string[],
 ): { count: number; real?: string } | undefined {
-  for (let count = parts.length; count > 1; count--) {
+  // A UNC path names no folder above its \\server\share root.
+  const unc = parts[0] === '' && parts[1] === '' && process.platform === 'win32'
+
+  for (let count = parts.length; count > (unc ? 3 : 1); count--) {
     const prefix = parts.slice(0, count)
     let entry
 
@@ -225,7 +234,8 @@ function existingPart(
 // collapses it as text first. Windows reads ".." as text, and its native
 // call can spell short names differently from the rest of Atlas.
 function realPath(parts: string[]): string {
-  const path = parts.join(sep)
+  // A lone first part names the root, such as "" for "/" or "C:" for "C:\".
+  const path = parts.length === 1 ? `${parts[0]}${sep}` : parts.join(sep)
 
   return process.platform !== 'win32' && parts.includes('..')
     ? realpathSync.native(path)

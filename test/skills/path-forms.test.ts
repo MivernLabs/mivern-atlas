@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, shownPath } from '../support/index.ts'
-import { pathForms } from '../../src/skills/path-forms.ts'
+import { pathForms, windowsTarget } from '../../src/skills/path-forms.ts'
 
 const { test, directory } = homesSupport
 
@@ -142,6 +142,48 @@ test.skipIf(process.platform === 'win32')(
     expect(forms).not.toContain(join(root, '.claude'))
   },
 )
+
+// A host folder above the recorded path is a link whose target climbs out
+// of a link that leads to a missing folder.
+test.skipIf(process.platform === 'win32')(
+  'a ".." after a broken link above the path climbs the folder it leads to',
+  () => {
+    const root = home()
+    mkdirSync(join(root, 'far'))
+    symlinkSync(join(root, 'far/deep'), join(root, 'dang'), 'dir')
+    symlinkSync(`${root}/dang/../agents`, join(root, 'hostlink'), 'dir')
+    const copy = join(root, 'hostlink/skills/review-check')
+
+    expect(pathForms(copy)).toContain(
+      join(root, 'far/agents/skills/review-check'),
+    )
+  },
+)
+
+// The system reaches nothing through a loop, so the path keeps its spelling
+// and the write goes on.
+test.skipIf(process.platform === 'win32')(
+  'a loop before ".." in a target keeps the spelled path',
+  () => {
+    const root = home()
+    symlinkSync(join(root, 'loopB'), join(root, 'loopA'), 'dir')
+    symlinkSync(join(root, 'loopA'), join(root, 'loopB'), 'dir')
+    const copy = join(root, 'skills/review-check')
+    symlinkSync(`${root}/loopA/../x`, copy, 'dir')
+
+    expect(pathForms(copy)).toContain(join(root, 'x'))
+  },
+)
+
+test.each([
+  ['\\??\\C:\\x\\y', 'C:\\x\\y'],
+  ['\\\\?\\C:\\x', 'C:\\x'],
+  ['\\??\\UNC\\srv\\share\\x', '\\\\srv\\share\\x'],
+  ['\\\\?\\UNC\\srv\\share', '\\\\srv\\share'],
+  ['C:\\plain', 'C:\\plain'],
+])('a Windows link target %p reads as %p', (text, target) => {
+  expect(windowsTarget(text)).toBe(target)
+})
 
 // Windows reports a junction's target with a \??\ prefix.
 test.skipIf(process.platform !== 'win32')(
