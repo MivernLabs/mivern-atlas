@@ -259,7 +259,7 @@ function retargeted(copy: string, link: string, target: string) {
 // The message for a link above the host skill folder. It names no link,
 // because the journal cannot show which link along the path changed.
 function unproven(copy: string) {
-  return `Skill destination "${shownPath(copy)}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started.`
+  return `Skill destination "${shownPath(copy)}" of an interrupted install no longer leads to the folder that the install recorded. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started.`
 }
 
 // The user linked ~/.claude to ~/my-claude before the install and pointed

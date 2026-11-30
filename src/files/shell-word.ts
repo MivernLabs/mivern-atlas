@@ -55,13 +55,17 @@ export function powerShellString(value: string): string {
 }
 
 // A word that PowerShell passes to a program as written, or the value in a
-// single-quoted string. PowerShell 7.4 expands ~ only at the start of a
-// word, so a short folder name such as RUNNER~1 needs no quotes.
+// single-quoted string. PowerShell reads a word that starts with @, $, (,
+// {, #, a quote or ~ as syntax, and one that starts like a number, such as
+// 1kb, as a number, so the bare word starts with a letter, _, ., /, \ or -
+// and no digit follows a leading . or -. PowerShell 7.4 expands ~ only at
+// the start of a word, so a short folder name such as RUNNER~1 needs no
+// quotes.
 export function powerShellWord(value: string): string {
-  return /^[\w./@:=+\\-][\w./@:=+\\~-]*$/.test(value)
-    ? value
-    : powerShellString(value)
+  return bareWord.test(value) ? value : powerShellString(value)
 }
+
+const bareWord = /^(?![.-]\d)[a-zA-Z_./\\-][\w./@:=+\\~-]*$/
 
 // A path quoted for the shell that the user pastes a command into on this
 // platform: PowerShell on Windows and any POSIX shell elsewhere. It is

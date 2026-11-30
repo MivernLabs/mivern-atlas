@@ -22,7 +22,7 @@ export function powerShellQuoted(path: string): string {
 export function powerShellWord(path: string): string {
   const shown = shownPath(path)
 
-  return /^[\w./@:=+\\-][\w./@:=+\\~-]*$/.test(shown)
+  return /^(?![.-]\d)[a-zA-Z_./\\-][\w./@:=+\\~-]*$/.test(shown)
     ? shown
     : powerShellQuoted(path)
 }

@@ -103,6 +103,9 @@ test('a step on Windows quotes the home for PowerShell', () => {
 
   expect(flags('-profile', 'win32')).toBe(' --scope user --home=-profile')
 
+  // PowerShell reads a leading @ as splatting and drops the word.
+  expect(flags('@profile', 'win32')).toBe(" --scope user --home '@profile'")
+
   expect(flags("/work/it's", 'linux')).toBe(
     " --scope user --home '/work/it'\\''s'",
   )
