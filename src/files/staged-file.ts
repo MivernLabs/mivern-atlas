@@ -1,150 +1,276 @@
 import {
   closeSync,
-  fsyncSync,
+  ftruncateSync,
   linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readFileSync,
   renameSync,
   rmdirSync,
-  rmSync,
   unlinkSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
+import { createAt } from './create-at.ts'
 
 // How a staged file reaches its destination. replace renames the new file
 // over whatever is there, create links it to a free path and never replaces
-// an entry, and remove deletes the destination.
+// an entry, and remove moves the destination into the temporary folder.
 export type StagedChange = 'replace' | 'create' | 'remove'
 
 export type StagedFile = {
   readonly destination: string
-  // Writes the bytes that publish puts at the destination. A caller may
-  // stage the file first and write it later, once its content is known.
+  // The identity the destination gets from publish when it renames or links
+  // the staged file, which keeps the staged file's identity.
+  readonly identity: string | undefined
+  // The identity of the entry that publish left at the destination.
+  readonly published: string | undefined
+  // Writes the bytes that publish puts at the destination, replacing any
+  // bytes an earlier call wrote.
   write(value: string | Uint8Array): void
   // Returns false when create finds an entry at the destination.
   publish(beforePublish?: () => void): boolean
   // Puts back what publish replaced or removed, and removes what it created.
-  restore(): void
-  // Removes the temporary folder and what is left in it.
+  // Returns whether it changed the destination.
+  restore(): boolean
+  // Removes the temporary folder and what is left in it, unless a failed
+  // restore left the earlier content there.
   discard(): void
 }
+
+// Codes for a disk or system that cannot hard-link a file.
+const linkUnsupported = new Set([
+  'EPERM',
+  'ENOTSUP',
+  'EOPNOTSUPP',
+  'EXDEV',
+  'EMLINK',
+  'ENOSYS',
+])
 
 // Stages a change to one file in a temporary folder beside it, so a caller
 // can stage every file of a publication before it changes any of them. A
 // folder that refuses writes then stops the publication before its first
-// rename. When the destination exists, the folder also holds a copy of
-// previous, the bytes it holds now, which restore renames back. That copy is
-// a new file, so a restored file gets a new identity.
+// rename.
+//
+// For replace, previous holds the destination's bytes, and the folder keeps
+// a copy of them. Right before the rename, publish also links the original
+// file into the folder, and restore renames it back, so the destination
+// keeps its identity, mode and bytes. The copy serves where the disk cannot
+// link. A crash between the link and the rename leaves the destination with
+// a second link in the temporary folder.
 export function stageFile(
   destination: string,
   change: StagedChange,
   previous: Uint8Array | undefined,
   link = linkSync,
 ): StagedFile {
-  const folder = dirname(destination)
-  mkdirSync(folder, { recursive: true })
-  const temporary = mkdtempSync(join(folder, '.atlas-write-'))
-  const temporaryIdentity = fileIdentity(temporary)
-  const next = join(temporary, 'new')
-  const kept = join(temporary, 'previous')
   const mode = lstatSync(destination, { throwIfNoEntry: false })?.mode ?? 0o666
+  mkdirSync(dirname(destination), { recursive: true })
+  const temporary = mkdtempSync(join(dirname(destination), '.atlas-write-'))
+  const next = join(temporary, 'new')
+  const copy = join(temporary, 'previous')
+  const original = join(temporary, 'original')
+  let temporaryIdentity: string | undefined
   let nextHandle: number | undefined
   let nextIdentity: string | undefined
-  let keptIdentity: string | undefined
+  let copyIdentity: string | undefined
+  let originalIdentity: string | undefined
   let value: string | Uint8Array | undefined
   let published: string | undefined
-  let isPublished = false
+  let state: 'staged' | 'published' | 'restored' | 'kept' = 'staged'
 
   try {
+    temporaryIdentity = fileIdentity(temporary)
+
     if (change !== 'remove') {
       nextHandle = openSync(next, 'wx', mode)
       nextIdentity = fileIdentity(next)
     }
 
-    if (previous !== undefined) {
-      const handle = openSync(kept, 'wx', mode)
+    if (change === 'replace' && previous !== undefined) {
+      // Owner write access lets Windows delete the copy, which it refuses
+      // for a read-only file.
+      const handle = openSync(copy, 'wx', mode | 0o200)
 
       try {
-        keptIdentity = fileIdentity(kept)
+        copyIdentity = fileIdentity(copy)
         writeFileSync(handle, previous)
       } finally {
         closeSync(handle)
       }
     }
   } catch (error) {
-    discard()
+    try {
+      discard()
+    } catch {
+      // The setup failure explains the stop. A cleanup failure would hide it.
+    }
 
     throw error
+  }
+
+  function closeNext() {
+    if (nextHandle === undefined) return
+
+    closeSync(nextHandle)
+    nextHandle = undefined
   }
 
   function write(bytes: string | Uint8Array) {
     if (nextHandle === undefined)
       throw new Error(`No new file is staged for ${portablePath(destination)}.`)
 
-    const handle = nextHandle
-    nextHandle = undefined
+    const buffer = typeof bytes === 'string' ? Buffer.from(bytes) : bytes
+    ftruncateSync(nextHandle, 0)
+    let offset = 0
+
+    while (offset < buffer.length)
+      offset += writeSync(
+        nextHandle,
+        buffer,
+        offset,
+        buffer.length - offset,
+        offset,
+      )
+
     value = bytes
+  }
+
+  // Links the destination into the temporary folder and returns its
+  // identity, or undefined when the disk cannot link it.
+  function keepOriginal(): string | undefined {
+    const identity = fileIdentity(destination)
 
     try {
-      writeFileSync(handle, bytes)
-    } finally {
-      closeSync(handle)
+      link(destination, original)
+    } catch (error) {
+      if (linkUnsupported.has((error as NodeJS.ErrnoException).code ?? ''))
+        return undefined
+
+      throw error
     }
+
+    return identity
   }
 
   function publish(beforePublish?: () => void): boolean {
     if (change === 'remove') {
       beforePublish?.()
-      rmSync(destination)
-    } else {
-      if (value === undefined)
-        throw new Error(
-          `No content is staged for ${portablePath(destination)}.`,
-        )
+      originalIdentity = fileIdentity(destination)
+      renameSync(destination, original)
+      state = 'published'
 
-      beforePublish?.()
-
-      if (change === 'replace') renameSync(next, destination)
-      else if (!createAt(destination, next, value, link)) return false
+      return true
     }
 
-    isPublished = true
-    published = fileIdentity(destination)
+    if (value === undefined)
+      throw new Error(`No content is staged for ${portablePath(destination)}.`)
+
+    closeNext()
+    beforePublish?.()
+
+    if (change === 'replace') {
+      if (previous !== undefined) originalIdentity = keepOriginal()
+
+      renameSync(next, destination)
+      state = 'published'
+      published = nextIdentity
+
+      return true
+    }
+
+    const created = createAt(destination, next, value, link)
+
+    if (created === 'exists') return false
+
+    state = 'published'
+
+    if (created === 'written') {
+      published = fileIdentity(destination)
+
+      return true
+    }
+
+    published = nextIdentity
+    // The bridge keeps one link, so a crash leaves no second one behind.
+    unlinkSync(next)
 
     return true
   }
 
-  function restore() {
-    if (!isPublished) return
+  // Where restore found the earlier content, for a message that names it.
+  function saved() {
+    if (change === 'remove' || originalIdentity !== undefined) return original
+    if (previous !== undefined) return copy
+  }
 
-    // Restore never replaces an entry that publish did not leave there.
-    if (fileIdentity(destination) !== published)
+  function restore(): boolean {
+    if (state !== 'published') return false
+
+    try {
+      if (change === 'remove') {
+        if (lstatSync(destination, { throwIfNoEntry: false }))
+          throw new Error(`An entry appeared at ${portablePath(destination)}.`)
+
+        renameSync(original, destination)
+      } else {
+        // Restore never replaces an entry or bytes that publish did not
+        // leave there, such as an edit saved in place.
+        const latest = fileIdentity(destination)
+        const written = value === undefined ? undefined : Buffer.from(value)
+
+        if (
+          latest === undefined ||
+          latest !== published ||
+          written === undefined ||
+          !readFileSync(destination).equals(written)
+        )
+          throw new Error(
+            `${portablePath(destination)} changed after Atlas wrote it.`,
+          )
+
+        const source = saved()
+
+        if (source === undefined) unlinkSync(destination)
+        else renameSync(source, destination)
+      }
+    } catch (error) {
+      state = 'kept'
+      const kept = saved()
+
       throw new Error(
-        `${portablePath(destination)} changed after Atlas wrote it.`,
+        kept === undefined
+          ? `${errorText(error)} Atlas left it in place.`
+          : `${errorText(error)} Its earlier content is in ${portablePath(kept)}.`,
+        { cause: error },
       )
+    }
 
-    if (previous === undefined) unlinkSync(destination)
-    else renameSync(kept, destination)
+    state = 'restored'
 
-    isPublished = false
+    return true
   }
 
   function discard() {
-    if (nextHandle !== undefined) {
-      closeSync(nextHandle)
-      nextHandle = undefined
-    }
+    closeNext()
 
-    if (fileIdentity(temporary) !== temporaryIdentity) return
+    if (state === 'kept') return
+    if (
+      temporaryIdentity === undefined ||
+      fileIdentity(temporary) !== temporaryIdentity
+    )
+      return
 
     for (const [path, identity] of [
       [next, nextIdentity],
-      [kept, keptIdentity],
+      [copy, copyIdentity],
+      [original, originalIdentity],
     ] as const) {
       const latest = fileIdentity(path)
 
@@ -168,45 +294,23 @@ export function stageFile(
     }
   }
 
-  return { destination, write, publish, restore, discard }
+  return {
+    destination,
+    get identity() {
+      return nextIdentity
+    },
+    get published() {
+      return published
+    },
+    write,
+    publish,
+    restore,
+    discard,
+  }
 }
 
-// Publishes file at path without replacing an entry there. A hard link
-// shows the file at path with all its bytes at once.
-function createAt(
-  path: string,
-  file: string,
-  value: string | Uint8Array,
-  link: typeof linkSync,
-): boolean {
-  try {
-    link(file, path)
+function errorText(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
 
-    return true
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException
-
-    if (code === 'EEXIST') return false
-    if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EXDEV') throw error
-  }
-
-  // A rename would overwrite a concurrent winner. Reserve the final name exclusively.
-  let handle: number
-
-  try {
-    handle = openSync(path, 'wx')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false
-
-    throw error
-  }
-
-  try {
-    writeFileSync(handle, value)
-    fsyncSync(handle)
-
-    return true
-  } finally {
-    closeSync(handle)
-  }
+  return /[.!?]$/.test(text) ? text : `${text}.`
 }

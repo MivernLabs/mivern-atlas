@@ -9,6 +9,7 @@ import {
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { createProject, syncProject } from '../../../src/project/index.ts'
+import { terminalSymbols } from '../../../src/terminal/index.ts'
 import {
   deniedError,
   guidanceSupport,
@@ -48,6 +49,7 @@ test.skipIf(root)(
     const web = join(cwd, 'web')
     mkdirSync(web)
     const before = tree(cwd)
+    const agents = statSync(join(cwd, 'AGENTS.md'))
 
     const added = withoutWriteAccess(web, () =>
       run('add', 'react', '--path', 'web'),
@@ -56,11 +58,17 @@ test.skipIf(root)(
     expect(added.code).toBe(1)
 
     expect(added.stderr).toContain(
-      `Atlas cannot write to web.\n  The system refused the write with ${deniedError.code}. Atlas changed no guidance, manifest or lock file.\n  → Give your user write access to web, then rerun the command.`,
+      `Atlas cannot write to web.\n  The system refused the write with ${deniedError.code}.\n  ${terminalSymbols().next} Give your user write access to web, then rerun the command.`,
     )
 
     expect(added.stderr).not.toContain('Report this error')
     expect(tree(cwd)).toEqual(before)
+
+    // A rename changes the change time, so this shows that Atlas never
+    // published root AGENTS.md and put it back. Windows keeps no such time.
+    if (process.platform !== 'win32')
+      expect(statSync(join(cwd, 'AGENTS.md')).ctimeMs).toBe(agents.ctimeMs)
+
     expect(run('add', 'react', '--path', 'web').code).toBe(0)
     expect(existsSync(join(web, 'AGENTS.md'))).toBe(true)
   },
@@ -76,7 +84,7 @@ homeTest.each([
     'a refused write',
     () =>
       Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }),
-    'Atlas put back the files it had already changed.',
+    'The system refused the change with EACCES. Atlas put back the files it had already changed.',
   ],
 ] as const)(
   'a failure at the second of three guides puts back the first after %s',

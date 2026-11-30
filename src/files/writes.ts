@@ -9,7 +9,7 @@ import {
   physicalPath,
   type PathValue,
 } from './paths.ts'
-import { stageFile } from './staged-file.ts'
+import { type StagedFile, stageFile } from './staged-file.ts'
 
 export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false })
@@ -113,12 +113,10 @@ export function replaceFile(
 ): void {
   const staged = stageFile(path, 'replace', undefined)
 
-  try {
+  publishStaged(staged, () => {
     staged.write(value)
     staged.publish(beforeRename)
-  } finally {
-    staged.discard()
-  }
+  })
 }
 
 export function createFile(
@@ -128,11 +126,31 @@ export function createFile(
 ): boolean {
   const staged = stageFile(path, 'create', undefined, link)
 
-  try {
+  return publishStaged(staged, () => {
     staged.write(value)
 
     return staged.publish()
-  } finally {
-    staged.discard()
+  })
+}
+
+// Runs publish and removes the staged folder after it. A cleanup failure
+// reports itself only when publish succeeded, so it never hides the cause.
+function publishStaged<T>(staged: StagedFile, publish: () => T): T {
+  let result: T
+
+  try {
+    result = publish()
+  } catch (error) {
+    try {
+      staged.discard()
+    } catch {
+      // The publish failure explains the stop.
+    }
+
+    throw error
   }
+
+  staged.discard()
+
+  return result
 }
