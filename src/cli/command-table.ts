@@ -304,7 +304,11 @@ export function commandProfileOptions(command?: Command): readonly HelpRow[] {
     : profileOptions
 }
 
-export function commandUsage(command: Command, label?: string): string {
+export function commandUsage(
+  command: Command,
+  label?: string,
+  interactive = label === undefined,
+): string {
   const forms: readonly CommandForm[] = command.forms
   const profile = commandProfileOptions(command)
 
@@ -315,7 +319,10 @@ export function commandUsage(command: Command, label?: string): string {
         formLabel,
         ...[...profile, ...options]
           .filter(
-            ([option]) => label !== 'rules' || option !== '-i, --interactive',
+            ([option]) =>
+              interactive ||
+              label !== 'rules' ||
+              option !== '-i, --interactive',
           )
           .map(([option]) => `[${option.replace(', ', '|')}]`),
       ].join(' '),

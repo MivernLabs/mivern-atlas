@@ -55,14 +55,11 @@ export async function runInteractiveRules(
     title: `${visible(pack)} ${version}`,
     choices: sections.map((value) => {
       const { heading, occurrence, checked, locked } = value
-      const label = visible(heading).trim() || '(empty heading)'
+      const name = visible(heading).trim() || '(empty heading)'
+      const occurrenceLabel = occurrence === undefined ? '' : ` (${occurrence})`
+      const suffix = occurrenceLabel + (locked ? ' (locked)' : '')
 
-      const numbered =
-        occurrence === undefined ? label : `${label} (${occurrence})`
-
-      const name = locked ? `${numbered} (clear stale entry first)` : numbered
-
-      return { name, value, checked, locked }
+      return { name, suffix, value, checked, locked }
     }),
   }))
 
@@ -71,10 +68,25 @@ export async function runInteractiveRules(
       title,
       groups,
       summary(checked, style) {
-        const { bytes, limit, label } = session.measure(checked)
-        const text = `${number(bytes)} of ${number(limit)} bytes (${label})`
+        const { file, budgets } = session.measure(checked)
 
-        return bytes > limit ? style.warning(text) : style.hint(text)
+        if (budgets.length === 0)
+          return style.hint(`${number(file.bytes)} bytes`)
+
+        return budgets
+          .map(({ host, bytes, limit, files }) => {
+            const label =
+              host === 'antigravity'
+                ? 'Antigravity'
+                : files.length > 1
+                  ? 'Codex chain, default'
+                  : 'Codex default'
+
+            const text = `${number(bytes)} of ${number(limit)} bytes (${label})`
+
+            return bytes > limit ? style.warning(text) : style.hint(text)
+          })
+          .join('\n')
       },
     },
     { signal },

@@ -151,6 +151,13 @@ function loadCheckbox(): {
   default: typeof checkbox
   Separator: typeof Separator
 } {
+  return loadPickerLibrary(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- Load before restoring the environment.
+    return require('@inquirer/checkbox') as ReturnType<typeof loadCheckbox>
+  })
+}
+
+export function loadPickerLibrary<Library>(load: () => Library): Library {
   const { NO_COLOR, NODE_DISABLE_COLORS, FORCE_COLOR } = process.env
 
   const suppressForce =
@@ -162,12 +169,7 @@ function loadCheckbox(): {
     // Inquirer's color probe can trigger Bun's "NO_COLOR is ignored" warning
     // when NO_COLOR and FORCE_COLOR are both set.
 
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- Load before restoring the environment.
-    const library = require('@inquirer/checkbox') as ReturnType<
-      typeof loadCheckbox
-    >
-
-    return library
+    return load()
   } finally {
     if (suppressForce) process.env.FORCE_COLOR = FORCE_COLOR
   }

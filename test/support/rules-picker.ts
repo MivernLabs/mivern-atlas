@@ -4,7 +4,7 @@ import { expect } from 'bun:test'
 import { guidanceDigest } from '../../src/lock/index.ts'
 import { pickerFixture } from './cli-picker.ts'
 
-export function rulesPickerFixture() {
+export function rulesPickerFixture(heading = 'Example') {
   const project = pickerFixture()
   const { cwd, home, run } = project
 
@@ -12,7 +12,7 @@ export function rulesPickerFixture() {
     [
       [
         'notes',
-        '# Notes\n\n## Example\nRésumé.\n\n## Example\nSecond example.\n',
+        `# Notes\n\n## ${heading}\nRésumé.\n\n## ${heading}\nSecond example.\n`,
       ],
       ['review', '# Review\n\n## Checklist\nReview it.\n'],
     ].map(([name, content]) => {
@@ -31,7 +31,7 @@ export function rulesPickerFixture() {
   )
 
   const disabled = {
-    ['team/notes']: ['Gone', { heading: 'Example', occurrence: 2 }],
+    ['team/notes']: ['Gone', { heading, occurrence: 2 }],
   }
 
   const sources = { team: './catalog' }

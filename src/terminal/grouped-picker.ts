@@ -1,24 +1,18 @@
-// eslint-disable-next-line import-x/no-extraneous-dependencies -- The pinned checkbox package already installs this prompt runtime.
-import {
-  createPrompt,
-  isDownKey,
-  isEnterKey,
-  isNumberKey,
-  isSpaceKey,
-  isUpKey,
-  useKeypress,
-  useMemo,
-  usePagination,
-  useState,
-} from '@inquirer/core'
+import type * as Inquirer from '@inquirer/core'
 import { fitPickerText, wrapPickerWords } from './picker-layout.ts'
-import { pickerHeader, runPicker, type PromptContext } from './picker.ts'
+import {
+  loadPickerLibrary,
+  pickerHeader,
+  runPicker,
+  type PromptContext,
+} from './picker.ts'
 import { type Style } from './style.ts'
 import { terminalSymbols } from './symbols.ts'
 
 type Choice<Value> = {
   readonly value: Value
   readonly name: string
+  readonly suffix?: string | undefined
   readonly checked: boolean
   readonly locked: boolean
 }
@@ -38,10 +32,15 @@ export function pickGrouped<Value>(
   config: Config<Value>,
   context: PromptContext = {},
 ): Promise<ReadonlySet<Value>> {
-  const groupedPrompt = createPrompt<
+  const inquirer = loadPickerLibrary(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- Load before restoring the environment.
+    return require('@inquirer/core') as typeof Inquirer
+  })
+
+  const groupedPrompt = inquirer.createPrompt<
     ReadonlySet<Value>,
     Config<Value> & { style: Style }
-  >(GroupedPrompt)
+  >((config, done) => GroupedPrompt(config, done, inquirer))
 
   return runPicker(
     (promptContext, style) =>
@@ -68,7 +67,20 @@ function groupRows<Value>(groups: readonly Group<Value>[]) {
 function GroupedPrompt<Value>(
   { title, groups, summary, style }: Config<Value> & { style: Style },
   done: (checked: ReadonlySet<Value>) => void,
+  inquirer: typeof Inquirer,
 ): string {
+  const {
+    isDownKey,
+    isEnterKey,
+    isNumberKey,
+    isSpaceKey,
+    isUpKey,
+    useKeypress,
+    useMemo,
+    usePagination,
+    useState,
+  } = inquirer
+
   const rows = useMemo(() => groupRows(groups), [groups])
 
   const positions = useMemo(
@@ -102,7 +114,10 @@ function GroupedPrompt<Value>(
     [checked, style, summary],
   )
 
-  const footer = wrapPickerWords(total.split(' '), { width })
+  const footer = total
+    .split('\n')
+    .map((line) => wrapPickerWords(line.split(' '), { width }))
+    .join('\n')
 
   function toggle(choices: readonly Choice<Value>[], enabled?: boolean): void {
     const next = new Set(checked)
@@ -167,12 +182,10 @@ function GroupedPrompt<Value>(
 
       const prefix = `${cursor} ${checkbox} `
 
-      const name = fitPickerText(
-        item.choice.name,
-        width - Bun.stringWidth(prefix),
-      )
-
-      const line = prefix + name
+      const suffix = item.choice.suffix ?? ''
+      const available = width - Bun.stringWidth(prefix + suffix)
+      const name = fitPickerText(item.choice.name, available)
+      const line = prefix + name + suffix
 
       if (item.choice.locked) return style.hint(line)
 

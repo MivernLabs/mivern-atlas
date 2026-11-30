@@ -1,10 +1,13 @@
 import { AtlasError } from '../../errors/index.ts'
 import { packToggles, sectionKey } from '../../guidance/index.ts'
-import { guidanceLimits } from '../../hosts/index.ts'
 import { type DisabledSection, type Selection } from '../../manifest/index.ts'
 import { renderLine, type OutputLine } from '../../output/index.ts'
 import { type ProjectContext } from '../context.ts'
-import { describeRules, resolveRulePacks } from '../guidance-rules.ts'
+import {
+  describeRules,
+  resolveRulePacks,
+  type GuidanceRules,
+} from '../guidance-rules.ts'
 import { manifestLocation, snapshotPickerManifest } from '../manifest-file.ts'
 import { validateProjectScope } from '../scopes/index.ts'
 import { requireAtlasState, withUpgradeLock } from '../write-lock.ts'
@@ -35,11 +38,9 @@ export type RuleChoiceGroup = {
 type InteractiveRules = {
   readonly groups: readonly RuleChoiceGroup[]
   readonly warnings: readonly OutputLine[]
-  measure: (checked: ReadonlySet<RuleChoice>) => {
-    bytes: number
-    limit: number
-    label: string
-  }
+  measure: (
+    checked: ReadonlySet<RuleChoice>,
+  ) => Pick<GuidanceRules, 'file' | 'budgets'>
   apply: (checked: ReadonlySet<RuleChoice>) => Promise<{
     changed: number
     warnings: OutputLine[]
@@ -81,7 +82,7 @@ export async function prepareInteractiveRules(
   assertManifestUnchanged()
 
   const group = { folder, packs, toggles }
-  const warnings = toggleWarnings(context, [], staleSections(group))
+  const warnings = toggleWarnings(context, [group], staleSections(group))
   const announced = new Set(warnings.map((line) => renderLine(line)))
   const groups = ruleChoices(group)
 
@@ -125,30 +126,7 @@ export async function prepareInteractiveRules(
     groups,
     warnings,
     measure(checked) {
-      const { file, budgets } = describeRules(
-        context,
-        selection(checked).next,
-        packs,
-        scoped,
-      )
-
-      const budget = budgets[0]
-
-      if (budget?.host === 'antigravity')
-        return {
-          bytes: budget.bytes,
-          limit: budget.limit,
-          label: 'Antigravity',
-        }
-
-      return {
-        bytes: budget?.bytes ?? file.bytes,
-        limit: budget?.limit ?? guidanceLimits.codex,
-        label:
-          budget && budget.files.length > 1
-            ? 'Codex chain, default'
-            : 'Codex default',
-      }
+      return describeRules(context, selection(checked).next, packs, scoped)
     },
     async apply(checked) {
       const { changed, next } = selection(checked)

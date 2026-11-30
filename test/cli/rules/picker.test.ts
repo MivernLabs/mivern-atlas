@@ -44,10 +44,9 @@ async function open(
   const groups = session.groups.map(({ pack, sections }) => ({
     title: pack,
     choices: sections.map((value) => ({
-      name:
-        value.occurrence === undefined
-          ? value.heading
-          : `${value.heading} (${value.occurrence})`,
+      name: value.heading,
+      suffix:
+        value.occurrence === undefined ? undefined : ` (${value.occurrence})`,
       value,
       checked: value.checked,
       locked: value.locked,
@@ -58,9 +57,13 @@ async function open(
     title: 'Choose enabled sections',
     groups,
     summary(checked) {
-      const { bytes, limit } = session.measure(checked)
+      const { file, budgets } = session.measure(checked)
 
-      return `${bytes} of ${limit} bytes`
+      return budgets.length
+        ? budgets
+            .map(({ bytes, limit }) => `${bytes} of ${limit} bytes`)
+            .join('\n')
+        : `${file.bytes} bytes`
     },
   })
 
@@ -203,6 +206,10 @@ ptyTest(
 
     expect(root.code).toBe(0)
 
+    expect(Bun.stripANSI(root.stderr)).toContain(
+      'of 24,000 bytes (Antigravity)',
+    )
+
     expect(Bun.stripANSI(root.stdout)).toContain(
       'Updated 1 section and synced guidance.',
     )
@@ -235,6 +242,9 @@ ptyTest(
       'Choose enabled sections in the personal profile',
     )
 
+    expect(Bun.stripANSI(personal.stderr)).toMatch(/\n[\d,]+ bytes\n/)
+    expect(Bun.stripANSI(personal.stderr)).not.toContain('of 32,768 bytes')
+
     expect(Bun.stripANSI(personal.stdout)).toContain(
       'Updated 2 sections and synced guidance.',
     )
@@ -262,3 +272,22 @@ for (const [key, code, output] of [
     },
   )
 }
+
+ptyTest(
+  'keeps occurrence numbers visible when it clips long headings',
+  async () => {
+    const project = setup('Repeat this heading across more than forty columns')
+
+    const result = await runPickerPty(project, args, {
+      columns: 40,
+      rows: 24,
+      onFrame: sendAfterPrompt('\r'),
+    })
+
+    expect(result.code).toBe(0)
+    const screen = Bun.stripANSI(result.stderr)
+
+    expect(screen).toMatch(/◉ Repeat this heading[^\n]* \(1\)/)
+    expect(screen).toMatch(/◯ Repeat this heading[^\n]* \(2\)/)
+  },
+)

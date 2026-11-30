@@ -34,7 +34,7 @@ Project budgets use the 32,768-byte Codex default and the 24,000-byte Antigravit
 
 Run `atlas rules -i` to choose which pack sections appear in guidance. Use `--path <scope>` for a configured project scope or `--scope user` for your personal profile. A checked section is enabled. Atlas numbers repeated headings in the order they appear in the pack.
 
-Move with the arrow keys or `j` and `k`. Press Space to toggle a section. Press `a` to check all available sections in the pack under the cursor, or clear them if they are all checked. Press `i` to invert the available choices. The byte total updates as you toggle. It shows the Codex default budget for projects, including the active ancestor files for a scope. For a personal profile, it shows the Antigravity limit when selected and the Codex default as a reference otherwise.
+Move with the arrow keys or `j` and `k`. Press Space to toggle a section. Press `a` to check all available sections in the pack under the cursor, or clear them if they are all checked. Press `i` to invert the available choices. The byte total updates as you toggle. It shows the Codex and Antigravity budgets for projects, including the active ancestor files in the Codex budget for a scope. For a personal profile, it shows the Antigravity budget when selected. Otherwise it shows the projected file size.
 
 Press Enter to write the selection and sync guidance. Atlas writes nothing when the selection is unchanged. Esc or Ctrl+C cancels without writing and exits with code 130. The picker needs an interactive terminal. Use `atlas rules disable` and `atlas rules enable` in scripts.
 
