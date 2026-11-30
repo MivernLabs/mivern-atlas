@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Show rendered rules, packs and guidance budgets with `atlas rules`. Use `--path <scope>` for a configured project scope. Use `--scope user` for your personal profile. Add `--json` to see every pack section.
 - Open a catalog picker when you run `atlas add` without pack names in a terminal. It shows each pack's latest version and description. Press Enter to add the newly checked packs in one operation.
 - Choose which pack pins to update with `atlas update -i`. Patch and minor updates start checked. Major updates start unchecked. Esc or Ctrl+C in the picker cancels without writing. After you press Enter, Atlas finishes the write.
 - Use the Atlas terminal palette and symbols for interactive pickers.

@@ -228,6 +228,24 @@ export const commands = [
     ],
   },
   {
+    name: 'rules',
+    description: 'Show rendered rules, packs and guidance budgets',
+    forms: [
+      {
+        label: 'rules',
+        options: [
+          ['--path <scope>', 'Show rules for a configured project scope'],
+          ['--json', 'Print rules and budgets as JSON'],
+        ],
+      },
+    ],
+    examples: [
+      'atlas rules',
+      'atlas rules --path apps/web',
+      'atlas rules --scope user --json',
+    ],
+  },
+  {
     name: 'hosts',
     description: 'List host detection, instruction paths and skill directories',
     forms: [

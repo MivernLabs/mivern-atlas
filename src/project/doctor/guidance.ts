@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { realpathSync } from 'node:fs'
+import { guidanceLimits } from '../../hosts/index.ts'
 import { mark } from '../../output/index.ts'
 import { type ProjectContext, label } from '../context.ts'
 import { legacyGuidance } from '../legacy-guidance.ts'
@@ -30,20 +31,20 @@ export function checkTarget(
     if (context.scope === 'project') {
       const bytes = current?.length ?? 0
 
-      if (bytes > 24000)
+      if (bytes > guidanceLimits.antigravity)
         diagnostics.push(
           diagnostic(
             'warn',
             target.file,
-            `${bytes} bytes exceeds Antigravity's 24,000-byte per-file limit. Antigravity truncates the file.`,
+            `${bytes} bytes exceeds Antigravity's ${guidanceLimits.antigravity.toLocaleString('en-US')}-byte per-file limit. Antigravity truncates the file.`,
           ),
         )
-      if (bytes > 32768)
+      if (bytes > guidanceLimits.codex)
         diagnostics.push(
           diagnostic(
             'warn',
             target.file,
-            `${bytes} bytes exceeds Codex's 32,768-byte default project_doc_max_bytes budget, which also counts nested AGENTS.md files on the current path.`,
+            `${bytes} bytes exceeds Codex's ${guidanceLimits.codex.toLocaleString('en-US')}-byte default project_doc_max_bytes budget, which also counts nested AGENTS.md files on the current path.`,
           ),
         )
 

@@ -1,3 +1,5 @@
+import { guidanceLimits } from './guidance-limits.ts'
+
 // Keep the complete host registry together so the host IDs derive from one table.
 const checked = '2026-11-25'
 
@@ -30,8 +32,7 @@ export const hosts = [
     projectSkillDirs: ['.agents/skills'],
     userInstruction: '.codex/AGENTS.md',
     userSkillDirs: ['.agents/skills'],
-    notes:
-      'CODEX_HOME can override the instruction path. Legacy user skills can appear alongside shared skills. Project instructions share a 32,768-byte default budget along the current path.',
+    notes: `CODEX_HOME can override the instruction path. Legacy user skills can appear alongside shared skills. Project instructions share a ${guidanceLimits.codex.toLocaleString('en-US')}-byte default budget along the current path.`,
   },
   {
     id: 'claude',
@@ -89,8 +90,7 @@ export const hosts = [
         '.gemini/antigravity-cli/skills',
       ],
     },
-    notes:
-      'Truncates instruction files over 24,000 bytes and combines AGENTS.md with GEMINI.md.',
+    notes: `Truncates instruction files over ${guidanceLimits.antigravity.toLocaleString('en-US')} bytes and combines AGENTS.md with GEMINI.md.`,
   },
   {
     id: 'gemini',

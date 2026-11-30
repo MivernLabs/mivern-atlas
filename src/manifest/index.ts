@@ -22,6 +22,7 @@ export {
   type Selection,
   selectPack,
   PackVersionMissing,
+  CachedPackMissing,
   preparePack,
   readGithubPackDescriptor,
 } from './select.ts'

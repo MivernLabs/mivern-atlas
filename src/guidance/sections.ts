@@ -146,11 +146,20 @@ export function bomLength(bytes: Buffer): number {
 }
 
 export function planGuidance(
-  { file, section: expected, whole, folder }: GuidanceTarget,
+  target: GuidanceTarget,
   bytes: Buffer | undefined,
   scope: Scope,
   migrating = false,
 ) {
+  return guidancePlan(target, bytes, scope, migrating).value
+}
+
+export function guidancePlan(
+  { file, section: expected, whole, folder }: GuidanceTarget,
+  bytes: Buffer | undefined,
+  scope: Scope,
+  migrating = false,
+): { newline: string; value: Buffer | undefined } {
   const current = bytes ?? Buffer.alloc(0)
   const offset = bomLength(current)
 
@@ -193,9 +202,16 @@ export function planGuidance(
       !removeRouter &&
       current.subarray(location.start, location.finish).equals(rendered)
     )
-      return undefined
+      return { newline, value: undefined }
 
-    return Buffer.concat([prefix, rendered, current.subarray(location.finish)])
+    return {
+      newline,
+      value: Buffer.concat([
+        prefix,
+        rendered,
+        current.subarray(location.finish),
+      ]),
+    }
   }
 
   const gap =
@@ -206,12 +222,15 @@ export function planGuidance(
         ? newline
         : newline + newline
 
-  return Buffer.concat([
-    prefix,
-    Buffer.from(gap),
-    rendered,
-    Buffer.from(newline),
-  ])
+  return {
+    newline,
+    value: Buffer.concat([
+      prefix,
+      Buffer.from(gap),
+      rendered,
+      Buffer.from(newline),
+    ]),
+  }
 }
 
 export type SectionInsertion = { prefix: string; gap: string; newline: string }

@@ -14,3 +14,4 @@ export {
   legacyCodexSkillDirs,
 } from './targets.ts'
 export { detectHosts, listHosts } from './detect.ts'
+export { guidanceLimits } from './guidance-limits.ts'

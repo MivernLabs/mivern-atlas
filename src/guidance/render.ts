@@ -16,17 +16,38 @@ function codeSpan(path: string) {
   return `${fence}${content}${fence}`
 }
 
+type RenderOptions = {
+  scaffold?: { name: string; value: string }
+  folders?: string[]
+  folder?: string
+  nestedScopes?: string[]
+}
+
+type RenderedItem =
+  | { kind: 'rule'; name: string; text: string }
+  | {
+      kind: 'pack'
+      name: string
+      version: string
+      text: string
+      markdown: string
+    }
+
 export function renderGuidance(
   root: string,
   resolved: Record<string, Selection>,
   scope: Scope,
-  options: {
-    scaffold?: { name: string; value: string }
-    folders?: string[]
-    folder?: string
-    nestedScopes?: string[]
-  } = {},
+  options?: RenderOptions,
 ): string {
+  return renderGuidanceContent(root, resolved, scope, options).section
+}
+
+export function renderGuidanceContent(
+  root: string,
+  resolved: Record<string, Selection>,
+  scope: Scope,
+  options: RenderOptions = {},
+): { section: string; items: RenderedItem[] } {
   const { scaffold, folders, folder } = options
   const label = rulesLabel(scope, folder)
 
@@ -35,10 +56,23 @@ export function renderGuidance(
       ? readRules(join(root, '.atlas', 'rules'), label, scaffold)
       : scopeRules(root, folder, options.nestedScopes)
 
-  const packs = Object.entries(resolved).map(
-    ([name, { pack }]) =>
-      `<!-- pack: ${name}@${pack.version} -->\n\n${normalize(pack.markdown).trim()}`,
-  )
+  const items: RenderedItem[] = rules.map(({ file, text }) => ({
+    kind: 'rule',
+    name: file,
+    text: `<!-- rules: ${file} -->\n\n${normalize(text).trim()}`,
+  }))
+
+  for (const [name, { pack }] of Object.entries(resolved)) {
+    const markdown = normalize(pack.markdown).trim()
+
+    items.push({
+      kind: 'pack',
+      name,
+      version: pack.version,
+      text: `<!-- pack: ${name}@${pack.version} -->\n\n${markdown}`,
+      markdown,
+    })
+  }
 
   const source = scope === 'user' ? '~/.atlas/atlas.json' : 'atlas.json'
   const command = scope === 'user' ? 'atlas sync --scope user' : 'atlas sync'
@@ -64,15 +98,12 @@ export function renderGuidance(
       ].join('\n')
     : undefined
 
-  return section(
+  const body =
     [
       preamble,
       ...(index === undefined ? [] : [index]),
-      ...rules.map(
-        ({ file, text }) =>
-          `<!-- rules: ${file} -->\n\n${normalize(text).trim()}`,
-      ),
-      ...packs,
-    ].join('\n\n') + '\n',
-  )
+      ...items.map(({ text }) => text),
+    ].join('\n\n') + '\n'
+
+  return { section: section(body), items }
 }
