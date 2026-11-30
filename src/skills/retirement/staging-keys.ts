@@ -11,17 +11,22 @@ export function recordId(folder: string): string {
   return name.slice(name.lastIndexOf('.') + 1).toLowerCase()
 }
 
-// A key for each path that folds each name along it by the case rule of the
-// folder that holds that name. NTFS and Linux casefold set the rule for each
-// folder, so a folder's rule says nothing about the names in the folders
-// below it. The key of a path starts with the key of the folder that holds
-// it, so a key also tells whether one path lies inside another. A
-// filesystem root such as C:\ folds by its own rule. Doctor asks for each
-// folder's rule once.
+// A key for each path that folds each name below the scope folder by the
+// case rule of the folder that holds that name. NTFS and Linux casefold set
+// the rule for each folder, so a folder's rule says nothing about the names
+// in the folders below it. The key of a path starts with the key of the
+// folder that holds it, so a key also tells whether one path lies inside
+// another. The scope folder and the folders above it stay exact, and so
+// does a path outside the scope folder. Reading the rule of such a folder
+// lists it and looks up a name in it, which on Linux can mount another
+// user's autofs home or hang on an unresponsive network mount. Doctor asks
+// for each folder's rule once.
 export function folderCaseKey(
+  scope: string,
   pathCase: (folder: string) => DiskCase,
 ): (path: string) => string {
   const rules = new Map<string, DiskCase>()
+  const inner = scope.endsWith(sep) ? scope : scope + sep
 
   const fold = (folder: string, name: string) => {
     const rule = rules.get(folder) ?? pathCase(folder)
@@ -32,10 +37,9 @@ export function folderCaseKey(
   }
 
   const key = (path: string): string => {
+    if (!path.startsWith(inner)) return path
+
     const folder = dirname(path)
-
-    if (folder === path) return fold(path, path)
-
     const outer = key(folder)
     const name = fold(folder, basename(path))
 

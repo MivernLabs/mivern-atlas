@@ -38,8 +38,8 @@ import { folderCaseKey, recordId } from './staging-keys.ts'
 // Staging folders in the host skill folders and the folders above them. A
 // staging folder that a journal names gets the advice of what sync does
 // with that journal: it recovers it, stops on it, or drops it. unreadable
-// holds the records that Atlas cannot read, by id. stopped holds the copy
-// paths of journals that stop sync. pathCase gives how a folder treats
+// holds the records that Atlas cannot read, by id. syncStops tells whether
+// any record in the scope stops sync. pathCase gives how a folder treats
 // letter case. Tests pass it.
 export function leftoverStaging(options: {
   root: PathValue
@@ -48,26 +48,26 @@ export function leftoverStaging(options: {
   folders: HostFolders
   journals: ReadonlyMap<string, JournalStaging>
   unreadable: ReadonlyMap<string, UnreadableRecord>
-  stopped: ReadonlySet<string>
+  syncStops: boolean
   label: (file: string) => string
   pathCase?: (folder: string) => DiskCase
 }): Diagnostic[] {
-  const { root, scope, bases, folders, journals, unreadable, stopped, label } =
-    options
+  const { root, scope, bases, folders, journals, unreadable, label } = options
 
   const diagnostics: Diagnostic[] = []
 
   // Journals record physical staging paths. On a disk that ignores case,
   // macOS spells such a path as the disk does and Windows keeps the
   // spelling Atlas gave, and doctor scans the spelling Atlas uses for host
-  // folders. So doctor compares each name along these paths by the case
-  // rule of the folder that holds that name. NTFS and Linux casefold set
-  // that rule for each folder, so doctor reads the rule of each folder along
-  // such a path, and only when a journal gives it paths to compare.
+  // folders. So doctor compares each name below the scope folder by the
+  // case rule of the folder that holds that name. NTFS and Linux casefold
+  // set that rule for each folder, so doctor reads the rule of each folder
+  // along such a path below the scope folder, and only when a journal gives
+  // it paths to compare.
   const key =
     journals.size === 0
       ? (path: string) => path
-      : folderCaseKey(options.pathCase ?? diskCase)
+      : folderCaseKey(root.resolved, options.pathCase ?? diskCase)
 
   // The journal that decides the advice for each staging path, by its key.
   // Two journals can name one staging folder, in one spelling or two.
@@ -244,12 +244,13 @@ export function leftoverStaging(options: {
         mark('command', 'atlas sync'),
         ` cannot recover yet. ${journal.stopped.message}`,
       ]
-    } else if (stopped.has(journal.destination)) {
-      // Sync stops on the other journal before it recovers any journal.
+    } else if (options.syncStops) {
+      // Sync plans every record before it recovers any, so a record that
+      // stops it, for any skill copy, stops it before this one.
       message = [
         `Skill staging directory belongs to a recorded ${journal.kind}. `,
         mark('command', 'atlas sync'),
-        ' stops on another record for the same skill copy before it recovers this one.',
+        ' stops on another record before it recovers this one.',
       ]
     } else {
       message = [

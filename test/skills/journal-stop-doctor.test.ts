@@ -144,3 +144,57 @@ test.each(['afterStaging', 'afterJournal'])(
     expect(doctor).not.toContain('recorded install')
   },
 )
+
+// Installs of alpha and beta both stopped after they staged a file. The
+// user then moved alpha's staging folder and linked its old path to it.
+// Sync plans every record before it recovers any, so alpha's record stops
+// it before it recovers beta's.
+test("doctor tells no one to run sync for a record that another skill's record stops", () => {
+  const cwd = fixture()
+  expect(run(cwd, 'init').code).toBe(0)
+  const journals = join(cwd, '.atlas/skill-transactions')
+
+  const install = (name: string) => {
+    mkdirSync(join(cwd, name))
+
+    writeFileSync(
+      join(cwd, name, 'SKILL.md'),
+      instructions.replace('name: review-check', `name: ${name}`),
+    )
+
+    interrupt(
+      cwd,
+      `installSkillLines(process.cwd(), "./${name}", { scope: "project", hosts: ["codex"] }, undefined, { afterStagedFile: () => process.exit(75) })`,
+    )
+
+    const [record] = readdirSync(journals)
+    expect(record).toBeDefined()
+    const path = join(journals, record!)
+    const { staging } = JSON.parse(readFileSync(path, 'utf8'))
+
+    return { path, staging: join(cwd, staging) }
+  }
+
+  const alpha = install('alpha')
+  const aside = join(cwd, 'alpha-journal.json')
+  renameSync(alpha.path, aside)
+  const beta = install('beta')
+  renameSync(aside, alpha.path)
+  const moved = join(cwd, 'moved-staging')
+  renameSync(alpha.staging, moved)
+  symlinkSync(moved, alpha.staging, 'dir')
+
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  expect(readdirSync(beta.staging).length).toBeGreaterThan(0)
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+  expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
+
+  expect(doctor.stdout).toContain(
+    'Skill staging directory belongs to a recorded install. atlas sync stops on another record before it recovers this one.',
+  )
+
+  expect(doctor.stdout).not.toContain('to recover it.')
+})

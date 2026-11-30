@@ -104,6 +104,9 @@ export function scanSkillJournals(options: {
   // recovers, installs or retires a copy there, so doctor tells the user to
   // run sync for none of them, and the journal's line reports the stop.
   stoppedCopies: Set<string>
+  // Whether any record stops sync. Sync plans every record before it
+  // recovers any, so it then recovers none.
+  syncStops: boolean
   diagnostics: Diagnostic[]
 } {
   const { root, scope, label, readers, loading } = options
@@ -214,6 +217,7 @@ export function scanSkillJournals(options: {
     pending,
     stoppedRoutes,
     stoppedCopies,
+    syncStops: scanned.some((each) => stopOf(each) !== undefined),
     diagnostics,
   }
 

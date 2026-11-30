@@ -116,7 +116,7 @@ test('doctor withholds the delete command when case rules differ between the two
     folders: hostFolders(root, 'project'),
     journals: new Map([[join(base, stage), journal]]),
     unreadable: new Map(),
-    stopped: new Set(),
+    syncStops: false,
     label: (file) => file,
     pathCase: (folder) => (folder === dirname(target) ? 'sensitive' : 'kept'),
   })
@@ -205,7 +205,7 @@ test.skipIf(!ignoresCase() || skipPermissions)(
           [join(base, stage), journal('.agents/skills')],
         ]),
         unreadable: new Map(),
-        stopped: new Set(),
+        syncStops: false,
         label: (file) => file,
       }).map(({ message }) => messageText(message))
 

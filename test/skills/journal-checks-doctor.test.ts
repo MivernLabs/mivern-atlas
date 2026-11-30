@@ -179,7 +179,7 @@ test('doctor stops on a second journal that holds a backup of the same copy', ()
   // Sync stops before it recovers the first journal too, so doctor does not
   // tell the user to run sync for its staging folder.
   expect(doctor.stdout).toContain(
-    'stops on another record for the same skill copy before it recovers this one.',
+    'atlas sync stops on another record before it recovers this one.',
   )
 
   expect(doctor.stdout).not.toContain('to recover it.')

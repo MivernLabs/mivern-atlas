@@ -18,15 +18,26 @@ const skipAttributes = process.platform !== 'darwin' || process.getuid?.() === 0
 
 const unreadable = 'Atlas cannot list or search this folder.'
 
-// Adds folders named note-<n> to folder until the disk lists one of them
+// The most note folders leadingNotes adds. APFS lists a folder by a hash of
+// each name, and the home fixture here needs 226 notes on APFS.
+const noteLimit = 2000
+
+// Adds folders named !note-<n> to folder until the disk lists one of them
 // first, and returns their paths. Doctor must judge no folder by the first
-// entry that the disk lists.
+// entry that the disk lists. A disk that lists by name, such as HFS+ or
+// NTFS, lists !note-0 before the fixture's folders, whose names start with
+// a dot or a letter, because ! sorts before both. The test fails when no
+// note comes first within noteLimit.
 function leadingNotes(folder: string): string[] {
-  for (let n = 0; !readdirSync(folder)[0]?.startsWith('note-'); n++)
-    mkdirSync(join(folder, `note-${n}`))
+  for (let n = 0; !readdirSync(folder)[0]?.startsWith('!note-'); n++) {
+    if (n === noteLimit)
+      throw new Error(`No note came first in ${folder} after ${n} notes.`)
+
+    mkdirSync(join(folder, `!note-${n}`))
+  }
 
   return readdirSync(folder)
-    .filter((name) => name.startsWith('note-'))
+    .filter((name) => name.startsWith('!note-'))
     .map((name) => join(folder, name))
 }
 

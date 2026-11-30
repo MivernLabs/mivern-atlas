@@ -1,5 +1,11 @@
-import { join, resolve, sep } from 'node:path'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
+import {
+  existsSync,
+  mkdirSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { expect } from 'bun:test'
 import { type DiskCase, diskCase, pathValue } from '../../src/files/index.ts'
 import {
@@ -29,7 +35,7 @@ function rules(byFolder: Record<string, DiskCase>) {
 // A home that reads case holds Stage and stage, and each holds a skills
 // folder that ignores case. The two staging folders are two folders.
 test('a staging key keeps names apart in a folder that reads case', () => {
-  const key = folderCaseKey(rules({ [home]: 'sensitive' }))
+  const key = folderCaseKey(home, rules({ [home]: 'sensitive' }))
 
   expect(key(join(home, 'Stage/skills', stage))).not.toBe(
     key(join(home, 'stage/skills', stage)),
@@ -45,6 +51,7 @@ test('a staging key keeps names apart in a folder that reads case', () => {
 // .agents/skills, so both paths name one staging folder.
 test('a staging key folds names in folders that ignore case', () => {
   const key = folderCaseKey(
+    project,
     rules({
       [join(project, '.Agents/Skills')]: 'sensitive',
       [join(project, '.agents/skills')]: 'sensitive',
@@ -65,6 +72,32 @@ test('a staging key folds names in folders that ignore case', () => {
   expect(key(join(project, '.Agents/Skills', stage, 'previous'))).toBe(
     key(folder) + sep + 'previous',
   )
+})
+
+// Folding a name reads the case rule of the folder that holds it, which
+// lists that folder. A path at or above the scope folder, or outside it,
+// stays exact, so doctor reads the rule of no folder above the scope folder.
+test('a staging key reads no case rule at or above the scope folder', () => {
+  const asked: string[] = []
+
+  const key = folderCaseKey(project, (folder) => {
+    asked.push(folder)
+
+    return 'kept'
+  })
+
+  const outside = resolve('/elsewhere/Skills', stage)
+
+  expect(key(join(project, '.Agents/Skills', stage))).toBe(
+    key(join(project, '.agents/skills', stage)),
+  )
+
+  expect(key(project)).toBe(project)
+  expect(key(dirname(project))).toBe(dirname(project))
+  expect(key(outside)).toBe(outside)
+  expect(key(outside)).not.toBe(key(outside.toLowerCase()))
+  expect(asked.length).toBeGreaterThan(0)
+  expect(asked.filter((folder) => !folder.startsWith(project))).toEqual([])
 })
 
 // A diagnostic message as the text that doctor prints.
@@ -128,7 +161,7 @@ test.skipIf(ignoresCase())(
         ],
       ]),
       unreadable: new Map(),
-      stopped: new Set(),
+      syncStops: false,
       label: (file) => file,
       pathCase: rules({ [root.resolved]: 'sensitive' }),
     }).map(({ message }) => messageText(message))
@@ -171,7 +204,7 @@ test.skipIf(resolvesCase())(
         ],
       ]),
       unreadable: new Map(),
-      stopped: new Set(),
+      syncStops: false,
       label: (file) => file,
       pathCase: rules({
         [join(root.resolved, '.Agents/Skills')]: 'sensitive',
@@ -183,5 +216,47 @@ test.skipIf(resolvesCase())(
     expect(lines[0]).toContain('to recover it.')
     expect(lines[0]).not.toContain('rm -r')
     expect(lines[0]).not.toContain('Remove-Item')
+  },
+)
+
+// A journal's staging path is a link to a folder outside the project, so
+// doctor compares that folder with the scanned ones. Doctor reads the case
+// rule of the project folder and folders inside it, and of no other folder.
+test.skipIf(process.platform === 'win32')(
+  'doctor reads no case rule above the scope folder',
+  () => {
+    const root = pathValue(directory('atlas-staging-folder-keys-'))
+    const outside = realpathSync(directory('atlas-staging-folder-keys-'))
+    const base = join(root.resolved, '.agents/skills')
+    mkdirSync(join(base, `${stage}-other`), { recursive: true })
+    symlinkSync(outside, join(base, stage), 'dir')
+    const asked: string[] = []
+
+    leftoverStaging({
+      root,
+      scope: 'project',
+      bases: [join(root.written, '.agents/skills')],
+      folders: hostFolders(root, 'project'),
+      journals: new Map([
+        [join(base, stage), recorded(root.resolved, '.agents/skills')],
+      ]),
+      unreadable: new Map(),
+      syncStops: false,
+      label: (file) => file,
+      pathCase: (folder) => {
+        asked.push(folder)
+
+        return 'kept'
+      },
+    })
+
+    expect(asked.length).toBeGreaterThan(0)
+
+    const outer = asked.filter(
+      (folder) =>
+        folder !== root.resolved && !folder.startsWith(root.resolved + sep),
+    )
+
+    expect(outer).toEqual([])
   },
 )

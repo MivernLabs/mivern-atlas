@@ -138,7 +138,7 @@ export function skillDiagnostics(
       folders,
       journals,
       unreadable,
-      stopped: stoppedCopies,
+      syncStops: scannedJournals.syncStops,
       label,
     }),
   )
