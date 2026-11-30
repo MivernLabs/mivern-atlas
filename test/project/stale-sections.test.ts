@@ -33,7 +33,7 @@ const stale = () =>
   project(
     {
       core: ['Spacing within funcs', 'Tests'],
-      'team/review': ['Examples'],
+      'team/review': ['Examples', { heading: 'Examples', occurrence: 3 }],
     },
     { react: ['Removed heading'] },
   )
@@ -46,15 +46,19 @@ test('sync warns on stderr about entries the pinned version cannot resolve', () 
   expect(synced.stdout).not.toContain('Disabled section')
 
   expect(synced.stderr).toContain(
-    'Disabled section "Spacing within funcs" is not in core@1.2.0. New in 1.2.0: "Spacing within functions". Run atlas doctor for the fix.',
+    'Disabled section "Spacing within funcs" is not in core@1.2.0. New in 1.2.0: "Spacing within functions". Run atlas doctor to see how to remove the entry.',
   )
 
   expect(synced.stderr).toContain(
-    'Disabled section "Examples" matches more than one section in team/review@1.0.0, so Atlas renders them. Run atlas doctor for the fix.',
+    'Disabled section "Examples" matches more than one section in team/review@1.0.0, so Atlas renders them. Run atlas doctor to see how to remove the entry.',
   )
 
   expect(synced.stderr).toContain(
-    'apps/web: Disabled section "Removed heading" is not in react@1.0.0. Run atlas doctor for the fix.',
+    'apps/web: Disabled section "Removed heading" is not in react@1.0.0. Run atlas doctor to see how to remove the entry.',
+  )
+
+  expect(synced.stderr).toContain(
+    'Disabled section "Examples" (3) is not in team/review@1.0.0. Run atlas doctor',
   )
 
   expect(synced.stderr).not.toContain('"Tests"')
@@ -89,6 +93,11 @@ test('doctor warns per stale entry and names the command that removes it', () =>
       file: 'atlas.json',
       problem:
         'Disabled section "Examples" matches more than one section in team/review@1.0.0, so Atlas renders them.',
+      action: remove('atlas rules enable team/review Examples'),
+    },
+    {
+      file: 'atlas.json',
+      problem: 'Disabled section "Examples" (3) is not in team/review@1.0.0.',
       action: remove('atlas rules enable team/review Examples'),
     },
     {
@@ -162,7 +171,7 @@ test('doctor names the personal profile flags in the fix command', () => {
   expect(synced.code).toBe(0)
 
   expect(synced.stderr).toContain(
-    'Disabled section "Gone" is not in core@1.2.0.',
+    `Disabled section "Gone" is not in core@1.2.0. Run atlas doctor --scope user --home ${home} to see how to remove the entry.`,
   )
 
   expect(run(home, 'doctor', ...scope).stdout).toContain(

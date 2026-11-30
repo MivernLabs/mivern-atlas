@@ -102,7 +102,7 @@ export function writePlan(
 
   const messages = [
     ...unsupported(context, hosts),
-    ...staleSectionWarnings(staleManifestSections(manifest, resolved)),
+    ...staleSectionWarnings(context, staleManifestSections(manifest, resolved)),
   ]
 
   const writes: FileWrite[] = []

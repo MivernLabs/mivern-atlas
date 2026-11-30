@@ -36,7 +36,7 @@ The `disabled` object maps a pack name to the sections Atlas leaves out of the r
 
 Name a section by its level-2 heading as the pack spells it. Atlas matches a heading after Unicode NFC normalization, whitespace collapsing and case folding. When a heading appears more than once in the pinned pack version, use an object with `heading` and a 1-based `occurrence`.
 
-Atlas writes `disabled` only when it lists a section, so a manifest without the field stays readable by earlier versions. The field requires version 0.3.1 of Atlas or later. Earlier versions stop with `Unsupported manifest field "disabled"`.
+Atlas writes `disabled` only when it lists at least one section, so earlier versions of Atlas can read a manifest without the field. The field requires version 0.3.1 of Atlas or later. Earlier versions reject a root or profile `disabled` with `Unsupported manifest field "disabled"`. They reject a scope's `disabled` because they allow only `packs` in a scope entry.
 
 The lock still records the checksum of the whole pack, so turning a section off or on does not change `atlas.lock.json`.
 

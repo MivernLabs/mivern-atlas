@@ -74,7 +74,13 @@ export function staleManifestSections(
 }
 
 export function staleSectionProblem(stale: StaleSection): OutputPart[] {
-  const heading = JSON.stringify(entryHeading(stale))
+  const { entry } = stale
+
+  const heading =
+    typeof entry === 'string'
+      ? JSON.stringify(entry)
+      : `${JSON.stringify(entry.heading)} (${entry.occurrence})`
+
   const pin = mark('pack', `${stale.pack}@${stale.version}`)
 
   if (stale.reason === 'ambiguous')
@@ -116,15 +122,23 @@ export function staleSectionAction(
 }
 
 export function staleSectionWarnings(
+  context: ProjectContext,
   stale: readonly StaleSection[],
 ): OutputLine[] {
+  const flags = scopeFlags(context)
+  const doctor = flags === undefined ? undefined : `atlas doctor${flags}`
+
   return stale.map((entry) =>
     toned('warning', [
       ...(entry.folder === undefined ? [] : [mark('path', entry.folder), ': ']),
       ...staleSectionProblem(entry),
-      ' Run ',
-      mark('command', 'atlas doctor'),
-      ' for the fix.',
+      ...(doctor === undefined
+        ? []
+        : [
+            ' Run ',
+            mark('command', doctor),
+            ' to see how to remove the entry.',
+          ]),
     ]),
   )
 }
