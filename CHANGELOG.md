@@ -20,8 +20,6 @@
 - A sync that stops because a guidance file changed while it ran no longer lists the files it had already written, because it now puts them back.
 - Apply the same duplicate source warning rule to single and batch adds.
 - Check for edits to managed guidance before fetching packs during `atlas add`.
-- Check the reserved Cline guidance file before fetching packs during `atlas add`.
-- Skip malformed local pack descriptors in shell completion and keep suggesting valid packs.
 - Keep opening HTML comments in the rules on generated pack pages.
 - Take the expected release checksums from the `draft-manifest` workflow artifact during manual recovery, never from the editable draft release. `scripts/release/fetch-draft-manifest.sh` checks that the artifact comes from the tag run of `release.yml` at the tagged commit. It requires the exact asset set, stops when the artifact has expired or is missing, and rejects a draft whose own checksum file differs from the artifact. The npm bootstrap steps use the same script with `--tarballs`.
 - Narrow the window between the last asset check and the GitHub Release publish request. `finish-release.sh` lists the assets again right before the request and stops if any asset changed. It publishes by release id with the tag name in the same request, and checks that GitHub reports the release as published under that tag. After the publish, it checks the published assets again and fails if an asset differs. It warns when the published release is not immutable. GitHub offers no conditional publish, so a window of one API round trip remains.
@@ -30,6 +28,8 @@
 - Keep an Atlas error from a write that `atlas init` began, such as a scope folder that refuses writes, with its headline and next step on their own lines. Init adds that it did not finish initialization. Before, init printed the whole message on one line after "Could not finish initialization."
 - Remove a file that Atlas created with an exclusive open and could not finish, such as a scope's `CLAUDE.md` on a disk without hard links when the write fails with `ENOSPC`. Atlas removes the file only while it is still the one Atlas opened, and names it when it cannot remove it. Before, the empty or partial file stayed, and a later sync took it for an existing Claude file.
 - Replace a read-only guidance file on Windows and keep its read-only attribute, as Atlas already does on macOS and Linux. Before, Windows refused the rename with `EPERM`.
+- Check the reserved Cline guidance file before fetching packs during `atlas add`.
+- Skip malformed local pack descriptors in shell completion and keep suggesting valid packs.
 
 ## [0.3.0]
 
