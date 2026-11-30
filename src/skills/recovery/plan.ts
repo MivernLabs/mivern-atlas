@@ -1,4 +1,4 @@
-import { join, dirname, basename } from 'node:path'
+import { join, basename } from 'node:path'
 import {
   portablePath,
   type PathValue,
@@ -11,21 +11,14 @@ import {
   readTransaction,
   transactionPaths,
 } from '../transactions.ts'
-import { type SkillRoute, decodeRoute, skillDestination } from '../routes.ts'
+import { decodeRoute } from '../routes.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type Readers } from '../readers.ts'
 import { droppedStaging } from '../dropped-staging.ts'
-import { removalStep, copiedStaging } from '../removal/index.ts'
+import { removalStep } from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
-import { type Recovery, onlyDropped } from './recovery.ts'
-import { checkRecoveryRoute } from './route.ts'
-
-export function stageRoute(route: SkillRoute, stage: string): SkillRoute {
-  return {
-    requested: join(dirname(route.requested), basename(stage)),
-    destination: stage,
-  }
-}
+import { type Recovery } from './recovery.ts'
+import { stageRoute, checkBeforeRecovery } from './checks.ts'
 
 // readers gives the folders the hosts still selected for each skill read,
 // so recovery keeps those copies. loading holds the source folders of the
@@ -75,28 +68,9 @@ export function planRecovery(
       )
     }
 
+    checkBeforeRecovery(root, scope, { route, transaction, staging })
+
     const stage = stageRoute(route, staging)
-
-    // A removal deletes only entries whose identity it recorded, and it
-    // moves a copy only after it checks the copy's path again. The user can
-    // link the copy's path or its host folder between commands, so recovery
-    // does not stop on such a link before it decides what to do. An install
-    // journal without a staging identity and no adoption, or one whose
-    // staging folder came with a copy, is only dropped and touches nothing
-    // through its route, so the route checks do not stop it either.
-    const dropped = onlyDropped(
-      transaction,
-      copiedStaging({ transaction, staging }),
-    )
-
-    if (!transaction.removal && !dropped) {
-      checkRecoveryRoute(root, scope, { route, transaction, staging })
-
-      skillDestination(root, scope, stage, [
-        'staged/SKILL.md',
-        'previous/SKILL.md',
-      ])
-    }
 
     destinations.add(stage.requested, stage.destination)
 

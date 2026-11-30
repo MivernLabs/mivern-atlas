@@ -1,0 +1,146 @@
+import { join } from 'node:path'
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { expect } from 'bun:test'
+import { homesSupport, skillsSupport } from '../support/index.ts'
+
+const { test } = homesSupport
+
+const { fixture, localSkill, run, interrupt, interruptRemoval, instructions } =
+  skillsSupport
+
+function stagingIn(base: string) {
+  const [stage] = readdirSync(base).filter((name) =>
+    name.startsWith('.atlas-staging-'),
+  )
+
+  expect(stage).toBeDefined()
+
+  return join(base, stage!)
+}
+
+// A project Codex update that stopped after it staged a file.
+function projectUpdate() {
+  const cwd = fixture()
+  const source = localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+  ).toBe(0)
+
+  writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
+
+  interrupt(
+    cwd,
+    'installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStagedFile: () => process.exit(75) })',
+  )
+
+  return cwd
+}
+
+// The user moved the staging folder and linked its old path to it, then
+// moved the installed copy aside and put a regular file at its path. The
+// journal stops sync for its staging link. The file at the copy path is a
+// separate failure, which sync still reports once the staging folder is
+// back, so doctor keeps the copy's line.
+test('doctor reports a copy path failure that the journal stop does not cover', () => {
+  const cwd = projectUpdate()
+  const base = join(cwd, '.agents/skills')
+  const staging = stagingIn(base)
+  const moved = join(cwd, '.claude/skills', 'moved-staging')
+  mkdirSync(join(cwd, '.claude/skills'), { recursive: true })
+  renameSync(staging, moved)
+  symlinkSync(moved, staging, 'dir')
+  const copy = join(base, 'review-check')
+  renameSync(copy, join(cwd, 'copy-aside'))
+  writeFileSync(copy, 'Not a folder.\n')
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
+  expect(doctor.stdout).toMatch(/✗ \.agents\/skills\/review-check\/SKILL\.md/)
+  expect(doctor.code).toBe(1)
+
+  rmSync(staging)
+  renameSync(moved, staging)
+  expect(run(cwd, 'sync').code).toBe(1)
+})
+
+// The user replaced the host skill folder with a regular file. Atlas cannot
+// read the staging path, no link explains why, and access would not help,
+// so sync keeps the original error instead of the access step. Windows
+// reports a path below a file as missing, not as ENOTDIR, so no read error
+// occurs there.
+test.skipIf(process.platform === 'win32')(
+  'sync keeps the original error for a staging path below a file',
+  () => {
+    const cwd = projectUpdate()
+    const base = join(cwd, '.agents/skills')
+    const moved = join(cwd, 'moved-skills')
+    renameSync(base, moved)
+    writeFileSync(base, 'Not a folder.\n')
+
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(1)
+    expect(sync.stderr).toContain('ENOTDIR')
+    expect(sync.stderr).not.toContain('Give Atlas access')
+
+    rmSync(base)
+    renameSync(moved, base)
+    const recovered = run(cwd, 'sync')
+    expect(recovered.stderr).toBe('')
+    expect(recovered.code).toBe(0)
+  },
+)
+
+// A removal stopped at hook, and the user then edited the journal's
+// requested path to one outside every host folder. Sync decodes the route
+// before it drops or recovers any journal, so it stops.
+function editedRemoval(hook: string) {
+  const cwd = fixture()
+  localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+  ).toBe(0)
+
+  interruptRemoval(cwd, hook)
+  const journals = join(cwd, '.atlas/skill-removals')
+  const [record] = readdirSync(journals)
+  expect(record).toBeDefined()
+  const path = join(journals, record!)
+  const journal = JSON.parse(readFileSync(path, 'utf8'))
+  journal.route.requested = 'elsewhere/review-check'
+  writeFileSync(path, JSON.stringify(journal))
+
+  return cwd
+}
+
+test.each(['afterStaging', 'afterJournal'])(
+  'doctor reports the stop of a removal journal with an invalid route at %s',
+  (hook) => {
+    const cwd = editedRemoval(hook)
+
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(1)
+    expect(sync.stderr).toContain('Invalid recorded path')
+
+    const doctor = run(cwd, 'doctor').stdout
+    expect(doctor).toContain('Recorded skill removal stops atlas sync.')
+
+    expect(doctor).toContain(
+      'Skill staging directory belongs to a recorded removal that atlas sync cannot recover yet.',
+    )
+
+    expect(doctor).not.toContain('drops the record')
+    expect(doctor).not.toContain('recorded install')
+  },
+)

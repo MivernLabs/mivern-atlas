@@ -1,6 +1,7 @@
 export {
   type PathValue,
   isUnresolvable,
+  isAccessDenied,
   inside,
   physicalPath,
   tryPhysicalPath,

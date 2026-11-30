@@ -99,6 +99,14 @@ export function skillDiagnostics(
 
   diagnostics.push(...leftoverStaging(root, scope, bases, journals, label))
 
+  // The routes whose failed check stops sync on a journal. The journal's
+  // line already reports that failure.
+  const stoppedRoutes = [...journals.values()].flatMap((journal) =>
+    journal.action === 'recover' && journal.stopped?.route !== undefined
+      ? [journal.stopped.route]
+      : [],
+  )
+
   const raw = ledger.read()
   const profile = scope === 'user' ? personalManifest(root) : undefined
 
@@ -241,6 +249,11 @@ export function skillDiagnostics(
           route,
           label: label(file),
           installed,
+          reported: stoppedRoutes.some(
+            ({ requested, destination }) =>
+              requested === route.requested &&
+              destination === route.destination,
+          ),
           retirement,
         }),
         ...(edited

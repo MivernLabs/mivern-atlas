@@ -3,15 +3,14 @@ import { type Diagnostic } from '../project/index.ts'
 import { type PathValue } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
-import { decodeRoute } from './routes.ts'
+import { type SkillRoute, decodeRoute, checkSkillRoute } from './routes.ts'
 import {
   type JournalKind,
   type SkillTransaction,
   transactionRecords,
   readTransaction,
 } from './transactions.ts'
-import { copiedStaging } from './removal/index.ts'
-import { checkRecoveryRoute } from './recovery/index.ts'
+import { BrokenRoute, checkBeforeRecovery } from './recovery/index.ts'
 
 // What sync does with the staging folder that a journal names. recover
 // finishes or undoes the journal, and stopped holds the message that stops
@@ -23,10 +22,15 @@ export type JournalStaging = {
   transaction: SkillTransaction
   destination: string
 } & (
-  | { action: 'recover'; stopped?: string }
+  | { action: 'recover'; stopped?: JournalStop }
   | { action: 'copied' }
   | { action: 'unstarted' }
 )
+
+// The message that stops sync on a journal. route is the journal's route
+// when the failure of that route's check stops sync, so the journal's line
+// already reports that failure.
+export type JournalStop = { message: string; route?: SkillRoute }
 
 export function scanSkillJournals(
   root: PathValue,
@@ -51,15 +55,18 @@ export function scanSkillJournals(
       const destination = join(root.resolved, transaction.route.destination)
       const journal = { kind, transaction, destination }
 
-      found = copiedStaging({ transaction, staging })
-        ? { ...journal, action: 'copied' }
-        : transaction.identity === undefined && !transaction.adoption
-          ? { ...journal, action: 'unstarted' }
-          : {
-              ...journal,
-              action: 'recover',
-              stopped: stopped(transaction, staging),
-            }
+      const checked = beforeRecovery(transaction, staging)
+
+      // Sync drops a journal only after these checks pass, so a failed
+      // check stops it for any journal.
+      found =
+        checked.stopped !== undefined
+          ? { ...journal, action: 'recover', stopped: checked.stopped }
+          : checked.copied
+            ? { ...journal, action: 'copied' }
+            : transaction.identity === undefined && !transaction.adoption
+              ? { ...journal, action: 'unstarted' }
+              : { ...journal, action: 'recover' }
 
       journals.set(staging, found)
 
@@ -68,9 +75,14 @@ export function scanSkillJournals(
       // The journal's own warning covers a record Atlas cannot read.
     }
 
+    // A journal whose checks stop sync fails doctor, as sync fails. Doctor
+    // gives the route that such a check covers no line of its own, so this
+    // line alone reports the failure.
+    const stops = found?.action === 'recover' && found.stopped !== undefined
+
     diagnostics.push({
-      ok: true,
-      level: 'warn',
+      ok: !stops,
+      level: stops ? 'fail' : 'warn',
       file: label(record),
       message:
         found?.action === 'copied'
@@ -78,35 +90,47 @@ export function scanSkillJournals(
           : found?.action === 'unstarted'
             ? `Recorded skill ${kind} stopped before it recorded its staging folder's identity. atlas sync drops the record and leaves the skill copy as it is.`
             : found?.stopped !== undefined
-              ? `Recorded skill ${kind} stops atlas sync. ${found.stopped}`
+              ? `Recorded skill ${kind} stops atlas sync. ${found.stopped.message}`
               : 'Recorded skill transaction needs manual review if sync cannot recover it.',
     })
   }
 
-  // Sync checks the route of an install journal it recovers before it
-  // reads the staging folder, and stops when the check fails, as when the
-  // route leads through a link. A removal checks its route only before it
-  // moves a copy.
-  function stopped(
-    transaction: ReturnType<typeof readTransaction>,
+  // Sync makes these checks on every journal before it plans recovery, and
+  // stops when one fails, as when an install's route leads through a link.
+  function beforeRecovery(
+    transaction: SkillTransaction,
     staging: string,
-  ): string | undefined {
-    if (transaction.removal) return undefined
+  ): { copied: boolean; stopped?: JournalStop } {
+    let route: SkillRoute | undefined
 
     try {
-      const route = decodeRoute(
-        root,
-        scope,
-        transaction.name,
-        transaction.route,
-      )
+      route = decodeRoute(root, scope, transaction.name, transaction.route)
 
-      checkRecoveryRoute(root, scope, { route, transaction, staging })
+      return checkBeforeRecovery(root, scope, { route, transaction, staging })
+    } catch (error) {
+      const message = errorMessage(error)
+
+      const fromRoute =
+        route !== undefined &&
+        (error instanceof BrokenRoute || message === routeFailure(route))
+
+      return {
+        copied: false,
+        stopped: fromRoute ? { message, route } : { message },
+      }
+    }
+  }
+
+  // The message of a failed route check. A route check that fails without a
+  // link to name stops the journal with this message.
+  function routeFailure(route: SkillRoute): string | undefined {
+    try {
+      checkSkillRoute(root, scope, route)
+
+      return undefined
     } catch (error) {
       return errorMessage(error)
     }
-
-    return undefined
   }
 
   return { journals, pending }

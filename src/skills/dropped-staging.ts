@@ -19,9 +19,11 @@ export function droppedStaging(
     transaction: SkillTransaction
     staging: string
     destination: string
+    // The advice in place of the delete command, for a folder that stays.
+    deletion?: OutputPart[] | undefined
   },
 ): { found: ReturnType<typeof unprovenStaging>; advice?: OutputPart[] } {
-  const { transaction, staging, destination } = journal
+  const { transaction, staging, destination, deletion } = journal
   const found = unprovenStaging(staging)
 
   if (found === 'absent' || found === 'empty') return { found }
@@ -36,6 +38,7 @@ export function droppedStaging(
       // staging folder.
       restorable: transaction.identity !== undefined,
       tree: transaction.previous,
+      deletion,
     })
 
   return { found, advice }

@@ -121,9 +121,11 @@ export function keptStagingAdvice(
     restorable: boolean
     // The copy's entries as the journal recorded them before it moved it.
     tree: Tree | undefined
+    // The advice in place of the delete command, for a folder that stays.
+    deletion?: OutputPart[] | undefined
   },
 ): OutputPart[] {
-  const { staging, destination, removal, restorable, tree } = journal
+  const { staging, destination, removal, restorable, tree, deletion } = journal
   const previous = join(staging, 'previous')
 
   const content =
@@ -131,7 +133,7 @@ export function keptStagingAdvice(
       ? treeContent(previous, tree)
       : 'none'
 
-  if (content === 'none') return deleteAdvice(root, scope, staging)
+  if (content === 'none') return deletion ?? deleteAdvice(root, scope, staging)
 
   const copy = mark('path', portablePath(destination))
 
@@ -141,6 +143,8 @@ export function keptStagingAdvice(
     folder: 'the staging folder',
   }
 
+  const remove = deletion ?? deleteAdvice(root, scope, staging, subject)
+
   // Part of a copy is no copy to put back, so Atlas prints no command that
   // moves it.
   if (content === 'part')
@@ -148,7 +152,7 @@ export function keptStagingAdvice(
       '\nIts "previous" folder may hold part of the skill copy that was at ',
       copy,
       ', so Atlas prints no command that moves it back.',
-      ...deleteAdvice(root, scope, staging, subject),
+      ...remove,
     ]
 
   // The same sync can install the skill at destination after it prints
@@ -175,7 +179,7 @@ export function keptStagingAdvice(
     copy,
     ` before the interrupted ${removal ? 'removal' : 'install'}.`,
     ...restore,
-    ...deleteAdvice(root, scope, staging, subject),
+    ...remove,
   ]
 }
 

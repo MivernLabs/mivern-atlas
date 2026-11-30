@@ -19,6 +19,12 @@ import {
   unprovenStagingAdvice,
 } from '../removal/index.ts'
 import { hostFolder } from './leftovers.ts'
+import {
+  linkTarget,
+  linkTargets,
+  targetAdvice,
+  targetDeletion,
+} from './staging-targets.ts'
 
 // Staging folders in the host skill folders and the folders above them. A
 // staging folder that a journal names gets the advice of what sync does
@@ -112,16 +118,29 @@ export function leftoverStaging(
     } else if (journal.action !== 'recover') unviewed.push([recorded, journal])
   }
 
+  const targets = linkTargets(root.resolved, journals.keys())
+
   // Sync drops such a journal and gives its own advice for whatever sits at
   // the staging path, such as the command that deletes only a link there, so
-  // doctor gives the same advice.
+  // doctor gives the same advice. A folder there that another journal's
+  // staging path leads to, or into, gets no delete command, as a scanned one.
   for (const [recorded, journal] of unviewed) {
+    const target = realFolder(recorded)
+      ? linkTarget(targets, tryPhysicalPath(recorded) ?? recorded)
+      : undefined
+
     const { found, advice = [] } = droppedStaging(root, scope, {
       ...journal,
       staging: recorded,
+      deletion: targetDeletion(target),
     })
 
     if (found === 'absent') continue
+
+    // A path that leads through a link or that Atlas cannot read keeps
+    // sync's advice, which names that reason, even when that path itself
+    // counts among the folders that staging paths lead to.
+    const shown = found === 'other' ? (targetAdvice(target) ?? advice) : advice
 
     diagnostics.push({
       ok: true,
@@ -133,7 +152,7 @@ export function leftoverStaging(
         ' drops the record and ',
         ...(found === 'empty'
           ? ['removes this empty folder.']
-          : ['leaves this folder.', ...advice]),
+          : ['leaves this folder.', ...shown]),
       ],
     })
   }
@@ -151,13 +170,21 @@ export function leftoverStaging(
     const { requested, recorded, linked } = view
     const staging = journals.has(recorded) ? recorded : folder
     const journal = journals.get(staging)
+    const target = linkTarget(targets, folder)
 
     // Sync drops such a journal with the advice of droppedStaging for the
     // staging path it recorded, which names a previous folder that holds the
-    // copy, so doctor gives that advice too.
+    // copy, so doctor gives that advice too. Moving that previous folder out
+    // leaves another journal's staging folder elsewhere in this folder in
+    // place, so a folder that holds one keeps that advice and loses only its
+    // delete command.
     const kept =
       journal !== undefined && journal.action !== 'recover' && !linked
-        ? droppedStaging(root, scope, { ...journal, staging })
+        ? droppedStaging(root, scope, {
+            ...journal,
+            staging,
+            deletion: targetDeletion(target),
+          })
         : undefined
 
     const unproven = linked
@@ -166,7 +193,9 @@ export function leftoverStaging(
 
     const advice = linked
       ? linkedStagingAdvice
-      : (kept?.advice ??
+      : (targetAdvice(target) ??
+        kept?.advice ??
+        targetDeletion(target) ??
         unprovenStagingAdvice(folder) ??
         deleteAdvice(root, scope, folder))
 
@@ -192,9 +221,9 @@ export function leftoverStaging(
             ? [droppedReason(journal), ...dropped]
             : journal.stopped !== undefined
               ? [
-                  'Skill staging directory belongs to a recorded install that ',
+                  `Skill staging directory belongs to a recorded ${journal.kind} that `,
                   mark('command', 'atlas sync'),
-                  ` cannot recover yet. ${journal.stopped}`,
+                  ` cannot recover yet. ${journal.stopped.message}`,
                 ]
               : [
                   'Skill staging directory belongs to a recorded transaction. Run ',

@@ -14,7 +14,9 @@ import {
 // What doctor says about a route the lock records for a skill. Sync installs
 // a route its hosts still use, so a missing or edited copy there stops it.
 // Sync retires any other route, so doctor says what the retirement does
-// with one whose path changed.
+// with one whose path changed. reported means that a journal's line already
+// reports the failed check of this route, which stops sync before it
+// installs or retires anything, so that failure gets no line of its own.
 export function routeDiagnostics(options: {
   root: PathValue
   scope: SkillScope
@@ -22,16 +24,11 @@ export function routeDiagnostics(options: {
   route: SkillRoute
   label: string
   installed: boolean
+  reported: boolean
   retirement: RetirementCheck
 }): Diagnostic[] {
-  const { root, scope, name, route, label, installed, retirement } = options
-
-  const changed = installed
-    ? undefined
-    : changedRouteMessage({ root, scope, name, route, retirement })
-
-  if (changed !== undefined)
-    return [{ ok: true, level: 'warn', file: label, message: changed }]
+  const { root, scope, name, route, label, installed, reported, retirement } =
+    options
 
   const fail = (message: OutputLine): Diagnostic[] => [
     { ok: false, level: 'fail', file: label, message },
@@ -39,7 +36,20 @@ export function routeDiagnostics(options: {
 
   try {
     checkSkillRoute(root, scope, route)
+  } catch (error) {
+    if (reported) return []
 
+    const changed = installed
+      ? undefined
+      : changedRouteMessage({ root, scope, name, route, retirement })
+
+    if (changed !== undefined)
+      return [{ ok: true, level: 'warn', file: label, message: changed }]
+
+    return fail(errorMessage(error))
+  }
+
+  try {
     if (!stat(join(route.destination, 'SKILL.md'))?.isFile())
       return fail([
         'Skill "',
