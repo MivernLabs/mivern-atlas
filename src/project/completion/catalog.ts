@@ -95,22 +95,27 @@ export function localPackMetadata(
 
   if (!files.includes(`${version}.${descriptor ? 'json' : 'md'}`))
     return undefined
-  if (!sourceStat(file)?.isFile()) throw new Error('Expected a pack file.')
 
-  const raw = readFileSync(file, 'utf8')
+  try {
+    if (!sourceStat(file)?.isFile()) return undefined
 
-  if (!descriptor) {
-    return {
-      description: packDescription({ name, version, markdown: raw }),
-      skills: false,
+    const raw = readFileSync(file, 'utf8')
+
+    if (!descriptor) {
+      return {
+        description: packDescription({ name, version, markdown: raw }),
+        skills: false,
+      }
     }
-  }
 
-  const parsed = packDescriptor(raw, file, name, version)
+    const parsed = packDescriptor(raw, file, name, version)
 
-  return {
-    description: parsed.description ?? null,
-    skills: parsed.resources.some(({ kind }) => kind === 'skill'),
+    return {
+      description: parsed.description ?? null,
+      skills: parsed.resources.some(({ kind }) => kind === 'skill'),
+    }
+  } catch {
+    return undefined
   }
 }
 

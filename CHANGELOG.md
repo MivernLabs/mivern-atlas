@@ -28,6 +28,8 @@
 - Keep an Atlas error from a write that `atlas init` began, such as a scope folder that refuses writes, with its headline and next step on their own lines. Init adds that it did not finish initialization. Before, init printed the whole message on one line after "Could not finish initialization."
 - Remove a file that Atlas created with an exclusive open and could not finish, such as a scope's `CLAUDE.md` on a disk without hard links when the write fails with `ENOSPC`. Atlas removes the file only while it is still the one Atlas opened, and names it when it cannot remove it. Before, the empty or partial file stayed, and a later sync took it for an existing Claude file.
 - Replace a read-only guidance file on Windows and keep its read-only attribute, as Atlas already does on macOS and Linux. Before, Windows refused the rename with `EPERM`.
+- Check the reserved Cline guidance file before fetching packs during `atlas add`.
+- Skip malformed local pack descriptors in shell completion and keep suggesting valid packs.
 
 ## [0.3.0]
 

@@ -1,4 +1,10 @@
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { hosts } from '../../../src/hosts/index.ts'
@@ -252,8 +258,21 @@ test('stays silent on missing or unreadable inputs and invalid JSON', () => {
 
   writeFileSync(join(configured, 'atlas.lock.json'), '{bad')
   expect(run(configured, ['add', 'remote/'])).toEqual(empty)
-  writeFileSync(join(configured, 'catalog', 'review', '2.0.0.json'), '{bad')
-  expect(run(configured, ['add', 'team/'])).toEqual(empty)
+})
+
+test('skips malformed local descriptors and completes other packs and versions', () => {
+  const cwd = completionProject()
+
+  writeFileSync(join(cwd, 'catalog', 'review', '2.0.0.json'), '{bad')
+
+  expect(candidates(cwd, ['add', 'team/'])).toEqual({
+    'team/': 'Catalog source',
+    'team/plain': 'Local plain description.',
+  })
+
+  expect(candidates(cwd, ['add', 'team/review@'])).toEqual({
+    'team/review@1.0.0': 'Legacy',
+  })
 })
 
 test('makes zero fetches and completes while a write lock is held without changing any files', () => {
@@ -268,6 +287,11 @@ test('makes zero fetches and completes while a write lock is held without changi
       'process.on("exit", () => { if (fetches !== 0) process.exitCode = 99 })',
     ].join('\n'),
   )
+
+  const catalog = join(cwd, 'catalog')
+  const broken = join(catalog, 'broken')
+  mkdirSync(broken)
+  symlinkSync(join(catalog, 'review'), join(broken, '1.0.0.json'), 'junction')
 
   const lock = takeLock(
     join(cwd, '.atlas', '.write-lock'),
@@ -292,6 +316,12 @@ test('makes zero fetches and completes while a write lock is held without changi
     expect(candidates(cwd, ['add', 'remote/'], { preload })).toMatchObject({
       'remote/cached': 'Cached description.',
       'remote/lock-only': '',
+    })
+
+    expect(candidates(cwd, ['add', 'team/'], { preload })).toEqual({
+      'team/': 'Catalog source',
+      'team/plain': 'Local plain description.',
+      'team/review': 'Local review description.',
     })
 
     expect(snapshot()).toEqual(before)
