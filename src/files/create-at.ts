@@ -45,13 +45,24 @@ export function createAt(
   let identity: string | undefined
 
   try {
+    identity = fileIdentity(path)
+    writeFileSync(handle, value)
+    fsyncSync(handle)
+  } catch (error) {
+    // The write failure explains the stop, so a close failure stays quiet.
     try {
-      identity = fileIdentity(path)
-      writeFileSync(handle, value)
-      fsyncSync(handle)
-    } finally {
       closeSync(handle)
+    } catch {
+      // Removal below still runs.
     }
+
+    removeUnfinished(path, identity, error)
+
+    throw error
+  }
+
+  try {
+    closeSync(handle)
   } catch (error) {
     removeUnfinished(path, identity, error)
 

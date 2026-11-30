@@ -48,6 +48,19 @@ const fallbackFailures = [
     },
   ],
   [
+    'a partial write',
+    () => {
+      const write = fs.writeFileSync
+
+      return spyOn(fs, 'writeFileSync')
+        .mockImplementationOnce(write)
+        .mockImplementationOnce((file, data) => {
+          write(file, String(data).slice(0, 3))
+          failing('ENOSPC')()
+        })
+    },
+  ],
+  [
     'its fsync',
     () => spyOn(fs, 'fsyncSync').mockImplementation(failing('ENOSPC')),
   ],
@@ -71,6 +84,31 @@ test.each(fallbackFailures)(
     expect(readdirSync(cwd)).toEqual([])
   },
 )
+
+test('a fallback create reports its write failure over a close failure', () => {
+  const cwd = fixture()
+  const path = join(cwd, 'CLAUDE.md')
+  const fsync = spyOn(fs, 'fsyncSync').mockImplementation(failing('ENOSPC'))
+  const close = fs.closeSync
+
+  // Only the close of the fallback's file fails, after its fsync failed.
+  const closing = spyOn(fs, 'closeSync').mockImplementation((handle) => {
+    close(handle)
+
+    if (fsync.mock.calls.length > 0) failing('EIO')()
+  })
+
+  try {
+    expect(() => createFile(path, '@AGENTS.md\n', unlinkable)).toThrow(
+      /^ENOSPC: injected$/,
+    )
+  } finally {
+    fsync.mockRestore()
+    closing.mockRestore()
+  }
+
+  expect(readdirSync(cwd)).toEqual([])
+})
 
 test('a fallback create keeps a file that replaced its own', () => {
   const cwd = fixture()

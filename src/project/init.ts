@@ -162,6 +162,12 @@ function unfinished(error: unknown): Error {
     )
 
   const kept = new AtlasError(error.code, error.what, {
+    // A diagnostic message of its own stays. One that repeats the CLI text
+    // takes the new text.
+    diagnosticMessage:
+      error.diagnosticMessage === error.message
+        ? undefined
+        : error.diagnosticMessage,
     why: [error.why, 'Atlas did not finish initialization.']
       .filter(Boolean)
       .join(' '),

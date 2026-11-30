@@ -7,7 +7,7 @@ const { fixture, runner } = guidanceSupport
 const { test } = homesSupport
 
 // POSIX replaces a read-only file in a writable folder, and the new file
-// takes its mode. Windows refuses to replace or delete a file with the
+// takes its mode. A rename on Windows cannot replace a file with the
 // read-only attribute, so Atlas clears it around the rename (#85).
 test('add replaces a read-only root guide and keeps it read-only', () => {
   const cwd = fixture()

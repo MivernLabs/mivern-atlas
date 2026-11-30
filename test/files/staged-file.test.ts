@@ -12,8 +12,8 @@ const failing = (code: string) => () => {
 }
 
 // A read-only guide shows that publish and restore keep the mode. Windows
-// keeps only the read-only attribute, and it refuses to replace or delete a
-// read-only file unless Atlas clears the attribute first (#85).
+// keeps only the read-only attribute, and a rename cannot replace a file
+// that has it unless Atlas clears it first (#85).
 function guide() {
   const cwd = fixture()
   const path = join(cwd, 'AGENTS.md')
@@ -146,6 +146,98 @@ test('a staged file of a read-only guide leaves with its folder after a failed r
   expect(readOnly(path)).toBe(true)
   expect(fs.readdirSync(cwd)).toEqual(['AGENTS.md'])
 })
+
+test('another link to a read-only guide keeps its bytes and attribute', () => {
+  const { cwd, path, before } = guide()
+  const other = join(cwd, 'other.md')
+  fs.linkSync(path, other)
+  const staged = stageFile(path, 'replace', before)
+  staged.write('# New\n')
+  staged.publish()
+  staged.discard()
+
+  expect(fs.readFileSync(path, 'utf8')).toBe('# New\n')
+  expect(readOnly(path)).toBe(true)
+  expect(fs.readFileSync(other)).toEqual(before)
+  expect(readOnly(other)).toBe(true)
+  expect(fs.readdirSync(cwd).sort()).toEqual(['AGENTS.md', 'other.md'])
+})
+
+test('a restore whose rename fails keeps the new guide read-only', () => {
+  const { cwd, path, before } = guide()
+  const staged = stageFile(path, 'replace', before)
+  staged.write('# New\n')
+  staged.publish()
+  const rename = spyOn(fs, 'renameSync').mockImplementation(failing('EBUSY'))
+
+  try {
+    expect(() => staged.restore()).toThrow(
+      /^EBUSY: injected\. Its earlier content is in .*\/original\.$/,
+    )
+  } finally {
+    rename.mockRestore()
+  }
+
+  expect(fs.readFileSync(path, 'utf8')).toBe('# New\n')
+  expect(readOnly(path)).toBe(true)
+
+  for (const entry of fs.readdirSync(cwd))
+    if (entry.startsWith('.atlas-write-'))
+      fs.rmSync(join(cwd, entry), { recursive: true, force: true })
+})
+
+// POSIX replaces a read-only file without changing its mode.
+test.skipIf(process.platform !== 'win32')(
+  'a read-only attribute that Atlas cannot clear stops the publish with its error',
+  () => {
+    const { cwd, path, before } = guide()
+    const staged = stageFile(path, 'replace', before)
+    staged.write('# New\n')
+    const chmod = spyOn(fs, 'chmodSync').mockImplementation(failing('EPERM'))
+
+    try {
+      expect(() => staged.publish()).toThrow(/^EPERM: injected$/)
+    } finally {
+      chmod.mockRestore()
+    }
+
+    staged.discard()
+
+    expect(fs.readFileSync(path)).toEqual(before)
+    expect(readOnly(path)).toBe(true)
+    expect(fs.readdirSync(cwd)).toEqual(['AGENTS.md'])
+  },
+)
+
+test.skipIf(process.platform !== 'win32')(
+  'a read-only attribute that Atlas cannot set again after a failed rename is named',
+  () => {
+    const { path, before } = guide()
+    const staged = stageFile(path, 'replace', before)
+    staged.write('# New\n')
+    const clear = fs.chmodSync
+    const rename = spyOn(fs, 'renameSync').mockImplementation(failing('EBUSY'))
+
+    const chmod = spyOn(fs, 'chmodSync').mockImplementation((file, mode) => {
+      if (mode !== 0o666) failing('EPERM')()
+
+      clear(file, mode)
+    })
+
+    try {
+      expect(() => staged.publish()).toThrow(
+        /^EBUSY: injected\. .*AGENTS\.md is no longer read-only\. Set the attribute again if you need it\.$/,
+      )
+    } finally {
+      rename.mockRestore()
+      chmod.mockRestore()
+    }
+
+    staged.discard()
+
+    expect(fs.readFileSync(path)).toEqual(before)
+  },
+)
 
 test('a write that fails leaves no staged file behind', () => {
   const { cwd, path, before } = guide()
