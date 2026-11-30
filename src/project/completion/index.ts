@@ -1,16 +1,18 @@
 import { join } from 'node:path'
-import { type Lockfile } from '../../lock/index.ts'
 import { bundledPackNames } from '../../catalog/index.ts'
+import { samePlace, stat } from '../../files/index.ts'
+import { type Lockfile } from '../../lock/index.ts'
 import {
   localPackFiles,
   type Manifest,
   type Pin,
 } from '../../manifest/index.ts'
-import { type ProjectContext } from '../context.ts'
+import { createProject, destination, type ProjectContext } from '../context.ts'
 import { readLock } from '../lockfile.ts'
 import { manifestLocation, readManifest } from '../manifest-file.ts'
 import { guidanceRoute, sourceDirectory } from '../sources.ts'
 import {
+  bundledCandidates,
   bundledDescription,
   catalogCandidates,
   localPackMetadata,
@@ -105,12 +107,54 @@ function selections(
   return [...selected.values()]
 }
 
+// Personal skill installs made from a project use the project's named
+// sources. Bundled skill pins still come from the personal profile.
+function personalSkillCandidates(
+  context: ProjectContext,
+  prefix: string,
+): Candidate[] {
+  const profileLocation = manifestLocation(context)
+
+  const profile = stat(destination(context, profileLocation.path))
+    ? readManifest(context, profileLocation)
+    : undefined
+
+  const candidates = profile
+    ? bundledCandidates(profile, bundledPackNames, prefix, true)
+    : bundledCandidates(
+        { schema: 2, packs: {} },
+        bundledPackNames,
+        prefix,
+        true,
+      )
+
+  const project = createProject(context.cwd)
+  const fromHome = samePlace(context.cwd, context.root)
+  const sources = fromHome ? context : project
+  const location = fromHome ? profileLocation : manifestLocation(project)
+
+  const manifest = fromHome
+    ? profile
+    : stat(destination(project, location.path))
+      ? readManifest(project, location)
+      : undefined
+
+  if (manifest) {
+    candidates.push(...catalogCandidates(sources, manifest, [], prefix, true))
+  }
+
+  return candidates
+}
+
 export function projectCandidates(
   context: ProjectContext,
   mode: ProjectCompletion,
   prefix: string,
   path?: string,
 ): Candidate[] {
+  if (mode === 'skill add' && context.scope === 'user')
+    return personalSkillCandidates(context, prefix)
+
   const manifest = readManifest(context, manifestLocation(context))
 
   switch (mode) {

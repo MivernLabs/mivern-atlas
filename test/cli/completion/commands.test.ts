@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { shellSetup } from '../../../src/cli/completion/shells.ts'
 import { cliSupport, childEnvironment } from '../../support/index.ts'
@@ -108,29 +109,29 @@ const smoke = [
     shell: 'bash',
     executable: 'bash',
     args: ['--noprofile', '--norc', '-c'],
-    load: `atlas() { "$ATLAS_BUN" "$ATLAS_CLI" "$@"; }; ${shellSetup.bash} && COMP_WORDS=(atlas skil) && COMP_CWORD=1 && COMP_LINE="atlas skil" && COMP_POINT=10 && __atlas_complete && printf "%s\\n" "\${COMPREPLY[@]}"`,
-    expected: 'skill',
+    load: `atlas() { "$ATLAS_BUN" "$ATLAS_CLI" "$@"; }; ${shellSetup.bash} && COMP_WORDS=(atlas skil) && COMP_CWORD=1 && COMP_LINE="atlas skil" && COMP_POINT=10 && __atlas_complete && printf "%s\\n" "\${COMPREPLY[@]}" && COMP_WORDS=(atlas update --path '"apps/mobile client"' ra) && COMP_CWORD=4 && COMP_LINE='atlas update --path "apps/mobile client" ra' && COMP_POINT=\${#COMP_LINE} && __atlas_complete && printf "%s\\n" "\${COMPREPLY[@]}" && COMP_WORDS=(atlas add core@1.2) && COMP_CWORD=2 && COMP_LINE='atlas add core@1.2' && COMP_POINT=\${#COMP_LINE} && __atlas_complete atlas @1.2 add && printf "%s\\n" "\${COMPREPLY[@]}"`,
+    expected: ['skill', 'rails', '@1.2.0'],
   },
   {
     shell: 'zsh',
     executable: 'zsh',
     args: ['-f', '-c'],
     load: `atlas() { "$ATLAS_BUN" "$ATLAS_CLI" "$@"; }; ${shellSetup.zsh} && print -r -- "$_comps[atlas]"`,
-    expected: '_atlas',
+    expected: ['_atlas'],
   },
   {
     shell: 'fish',
     executable: 'fish',
     args: ['--no-config', '-c'],
     load: `function atlas; "$ATLAS_BUN" "$ATLAS_CLI" $argv; end; ${shellSetup.fish}; complete -C "atlas skil"`,
-    expected: 'skill',
+    expected: ['skill'],
   },
   {
     shell: 'powershell',
     executable: 'pwsh',
     args: ['-NoLogo', '-NoProfile', '-Command'],
-    load: `function atlas { & $env:ATLAS_BUN $env:ATLAS_CLI @args }; ${shellSetup.powershell}; [System.Management.Automation.CommandCompletion]::CompleteInput("atlas skil", 10, $null).CompletionMatches.ListItemText`,
-    expected: 'skill',
+    load: `function atlas { & $env:ATLAS_BUN $env:ATLAS_CLI @args }; ${shellSetup.powershell}; [System.Management.Automation.CommandCompletion]::CompleteInput("atlas skil", 10, $null).CompletionMatches.ListItemText; $line = 'atlas update --path "apps/mobile client" ra'; [System.Management.Automation.CommandCompletion]::CompleteInput($line, $line.Length, $null).CompletionMatches.ListItemText`,
+    expected: ['skill', 'rails'],
   },
 ] as const
 
@@ -152,6 +153,15 @@ for (const { shell, executable, args, load, expected } of smoke) {
 
       const cwd = fixture()
 
+      writeFileSync(
+        join(cwd, 'atlas.json'),
+        JSON.stringify({
+          schema: 2,
+          packs: {},
+          scopes: { 'apps/mobile client': { packs: { rails: '1.1.0' } } },
+        }),
+      )
+
       const result = Bun.spawnSync([binary, ...args, load], {
         cwd,
         env: childEnvironment({
@@ -166,7 +176,10 @@ for (const { shell, executable, args, load, expected } of smoke) {
 
       expect(result.stderr.toString()).toBe('')
       expect(result.exitCode).toBe(0)
-      expect(result.stdout.toString()).toContain(expected)
+
+      expect(result.stdout.toString().trim().split(/\r?\n/)).toEqual([
+        ...expected,
+      ])
     },
   )
 }

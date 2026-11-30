@@ -189,6 +189,17 @@ test('completes only pack versions with known skill resources', () => {
   })
 })
 
+test('completes project-sourced skills for a personal install from the project', () => {
+  const cwd = completionProject()
+  const home = fixture()
+
+  expect(
+    candidates(cwd, ['skill', 'add', '--scope=user', 'team/'], { home }),
+  ).toEqual({
+    'team/review': 'Local review description.',
+  })
+})
+
 test('stays silent on missing or unreadable inputs and invalid JSON', () => {
   const cwd = fixture()
   const empty = { code: 0, stdout: '', stderr: '' }

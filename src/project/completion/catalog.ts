@@ -43,7 +43,7 @@ export function bundledDescription(name: string, version?: string) {
   return packDescription(resolvePack(name, version))
 }
 
-function bundledCandidates(
+export function bundledCandidates(
   manifest: Manifest,
   names: readonly string[],
   prefix: string,

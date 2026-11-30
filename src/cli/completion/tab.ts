@@ -38,12 +38,7 @@ export function completionScript(shell: Shell): string {
   if (shell === 'bash') return bashScript(generated)
   if (shell === 'zsh') return zshScript(generated)
 
-  if (shell === 'powershell') {
-    return generated.replace(
-      '    # get directive from last line',
-      '    if (!$Out) { ""; return }\n\n    # get directive from last line',
-    )
-  }
+  if (shell === 'powershell') return powershellScript(generated)
 
   return generated
 }
@@ -188,7 +183,7 @@ function bashScript(generated: string): string {
     throw new Error('Unexpected Bash completion template.')
 
   return generated.slice(declaration, start).concat(
-    `    local i word out value suffix="" line="\${COMP_LINE:0:COMP_POINT}"
+    `    local i word out value suffix="" flag="" line="\${COMP_LINE:0:COMP_POINT}"
     local -a words
     words=()
     COMPREPLY=()
@@ -213,12 +208,24 @@ function bashScript(generated: string): string {
                 fi
                 ;;
         esac
+        case "$word" in
+            --*=\\"*\\"|--*=\\'*\\')
+                value="\${word#*=}"
+                word="\${word%%=*}=\${value:1:\${#value}-2}" ;;
+            \\"*\\"|\\'*\\') word="\${word:1:\${#word}-2}" ;;
+            *) word="\${word//\\\\ / }" ;;
+        esac
         words+=("$word")
     done
+    case "$2" in
+        @*) suffix="\${words[\${#words[@]}-1]%%@*}" ;;
+        --*=*) flag="\${2%%=*}=" ;;
+    esac
     out=$(atlas complete -- "\${words[@]}" 2>/dev/null)
-    while IFS=$'\\t' read -r value _; do
-        [[ -n "$value" && ! "$value" =~ ^:[0-9]+$ ]] || continue
-        printf -v value '%q' "\${value#"$suffix"}"
+    while IFS= read -r value; do
+        [[ "$value" == *$'\\t'* ]] || continue
+        value="\${value%%$'\\t'*}"
+        printf -v value '%q' "$flag\${value#"$suffix"}"
         COMPREPLY+=("$value")
     done <<< "$out"
     if [[ "$out" == *$'\\n:6' ]] && type compopt >/dev/null 2>&1; then
@@ -262,5 +269,40 @@ function zshScript(generated: string): string {
     .replace(
       'eval _describe $keepOrder "completions" completions -Q ${flagPrefix} ${noSpace}',
       '_describe $keepOrder "completions" completions "${flagPrefix[@]}" "${noSpace[@]}"',
+    )
+}
+
+function powershellScript(generated: string): string {
+  // A command's AST preserves the boundaries of quoted paths and their values.
+  const start = generated.indexOf(
+    '    # Prepare the command to request completions',
+  )
+
+  const end = generated.indexOf('    __atlas_debug "QuotedArgs:', start)
+
+  if (start === -1 || end === -1)
+    throw new Error('Unexpected PowerShell completion template.')
+
+  return (
+    generated.slice(0, start) +
+    `    $Arguments = @(foreach ($element in ($CommandAst.CommandElements | Select-Object -Skip 1)) {
+        $start = $element.Extent.StartOffset
+        if ($start -ge $CursorPosition) { break }
+        if ($element.Extent.EndOffset -gt $CursorPosition) {
+            $element.Extent.Text.Substring(0, $CursorPosition - $start).TrimStart("'", '"')
+        } elseif ($element -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+            $element.Value
+        } else {
+            $element.Extent.Text
+        }
+    })
+    $QuotedArgs = ($Arguments | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ' '
+` +
+    generated.slice(end)
+  )
+    .replace('$Arguments.Split(" ")[-1]', '$Arguments[-1]')
+    .replace(
+      '    # get directive from last line',
+      '    if (!$Out) { ""; return }\n\n    # get directive from last line',
     )
 }
