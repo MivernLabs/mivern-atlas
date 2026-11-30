@@ -123,7 +123,8 @@ test('names the real profile manifest under --home', () => {
 
   const cwd = fixture()
   const scope = ['--scope', 'user', '--home', home]
-  const fix = `Remove the entry from disabled["core"] in ${home}/.atlas/atlas.json.`
+  // Atlas prints paths with forward slashes on every platform.
+  const fix = `Remove the entry from disabled["core"] in ${home.replaceAll('\\', '/')}/.atlas/atlas.json.`
   const synced = run(cwd, 'sync', ...scope)
 
   expect(synced.code).toBe(0)
@@ -150,7 +151,12 @@ test('names the profile manifest with ~ under the default home', () => {
     [process.execPath, cli, 'sync', '--scope', 'user'],
     {
       cwd: fixture(),
-      env: childEnvironment({ HOME: home, CODEX_HOME: '', COPILOT_HOME: '' }),
+      env: childEnvironment({
+        HOME: home,
+        USERPROFILE: home,
+        CODEX_HOME: '',
+        COPILOT_HOME: '',
+      }),
     },
   )
 
