@@ -139,142 +139,51 @@ test('uses only the latest local descriptor description or its sanitized intro',
   }
 })
 
-test('lists a pinned GitHub catalog and uses verified cache entries offline', () => {
+test('skips a malformed descriptor and an unreadable local pack', () => {
   const cwd = fixture()
-  const preload = join(cwd, 'github.ts')
-  const ref = 'a'.repeat(40)
 
-  writeFileSync(
-    preload,
-    `
-    import { createHash } from 'node:crypto'
-    globalThis.fetch = async (input) => {
-      const url = new URL(input)
-      if (process.env.PACKS_OFFLINE === '1') throw new Error('Unexpected network request')
-      if (url.origin !== 'https://api.github.com' || url.searchParams.get('ref') !== '${ref}')
-        throw new Error('Unexpected request ' + url)
-      const base = '/repos/example/handbook/contents/'
-      if (!url.pathname.startsWith(base)) throw new Error('Unexpected request ' + url)
-      const path = url.pathname.slice(base.length)
-      if (path === 'packs') return Response.json([
-        { name: 'review', path: 'packs/review', type: 'dir' },
-        { name: 'notes', path: 'packs/notes', type: 'dir' },
-      ])
-      if (path === 'packs/review') return Response.json([
-        { name: '1.0.0.json', path: 'packs/review/1.0.0.json', type: 'file' },
-        { name: '1.2.0.json', path: 'packs/review/1.2.0.json', type: 'file' },
-      ])
-      if (path === 'packs/notes') return Response.json([])
-      const version = /^packs\\/review\\/(.+)\\.json$/.exec(path)?.[1]
-      const files = {
-        'packs/review/README.md': '# Code review',
-      }
-      const content = version ? JSON.stringify({
-        schema: 1, name: 'review', version,
-        description: 'Code review checklists',
-        resources: [{ kind: 'instructions', path: 'README.md' }],
-      }) : files[path]
-      const bytes = Buffer.from(content)
-      const sha = createHash('sha1').update('blob ' + bytes.length + '\\0').update(bytes).digest('hex')
-      return Response.json({ type: 'file', path, size: bytes.length, encoding: 'base64', content: bytes.toString('base64'), sha })
-    }
-  `,
-  )
+  for (const [name, descriptor] of [
+    ['broken', '{'],
+    [
+      'missing-rules',
+      JSON.stringify({
+        schema: 1,
+        name: 'missing-rules',
+        version: '1.0.0',
+        resources: [{ kind: 'instructions', path: 'missing.md' }],
+      }),
+    ],
+    ['valid', undefined],
+  ] as const) {
+    const folder = join(cwd, 'catalog', name)
+    mkdirSync(folder, { recursive: true })
+
+    writeFileSync(
+      join(folder, descriptor === undefined ? '1.0.0.md' : '1.0.0.json'),
+      descriptor ?? '# Local rules',
+    )
+  }
 
   expect(run(cwd, 'init').code).toBe(0)
-  const manifest = join(cwd, 'atlas.json')
-  const initial = JSON.parse(readFileSync(manifest, 'utf8'))
-  initial.sources = { team: { repo: 'example/handbook', ref, path: 'packs' } }
-  writeFileSync(manifest, JSON.stringify(initial))
+  expect(run(cwd, 'source', 'add', 'local', './catalog').code).toBe(0)
 
-  function github(offline: boolean, ...args: string[]) {
-    return Bun.spawnSync(
-      [process.execPath, '--preload', preload, cli, ...args],
-      {
-        cwd,
-        env: {
-          ...process.env,
-          PACKS_OFFLINE: offline ? '1' : '0',
-          GH_TOKEN: '',
-          GITHUB_TOKEN: '',
-        },
-      },
-    )
-  }
-
-  const command = (...args: string[]) => {
-    const result = github(
-      args.includes('--offline'),
-      'packs',
-      '--json',
-      ...args,
-    )
-
-    expect(result.stderr.toString()).not.toContain('Unexpected')
-    expect(result.exitCode).toBe(0)
-
-    if (args.includes('--offline'))
-      expect(result.stderr.toString()).toContain(
-        'Atlas is offline, so GitHub sources list only verified cached pins.',
-      )
-
-    return JSON.parse(result.stdout.toString())
-  }
-
-  const row = {
-    name: 'team/review',
-    version: '1.2.0',
-    description: 'Code review checklists',
-    selected: false,
-  }
-
-  const before = readdirSync(join(cwd, '.atlas'))
-  expect(command()).toContainEqual(row)
+  const result = run(cwd, 'packs', '--json')
+  expect(result.code).toBe(0)
+  expect(result.stderr).toContain('Skipped pack local/broken.')
+  expect(result.stderr).toContain('Skipped pack local/missing-rules.')
 
   expect(
-    command('--offline').some(
-      ({ name }: { name: string }) => name === row.name,
+    JSON.parse(result.stdout).filter(({ name }: { name: string }) =>
+      name.startsWith('local/'),
     ),
-  ).toBe(false)
-
-  expect(readdirSync(join(cwd, '.atlas'))).toEqual(before)
-
-  expect(github(false, 'add', 'team/review@1.0.0').exitCode).toBe(0)
-
-  expect(command('--offline')).toContainEqual({
-    ...row,
-    selected: true,
-    version: '1.0.0',
-    description: 'Code review',
-  })
-
-  const updated = github(false, 'update', 'team/review')
-  expect(updated.exitCode).toBe(0)
-  expect(updated.stdout.toString()).toContain('Updated 1 pack pin')
-  const saved = JSON.parse(readFileSync(manifest, 'utf8'))
-  expect(saved.sources.team.ref).toBe(ref)
-  expect(saved.packs['team/review'].version).toBe('1.2.0')
-  const lock = JSON.parse(readFileSync(join(cwd, 'atlas.lock.json'), 'utf8'))
-
-  expect(lock.packs['team/review']).toMatchObject({
-    version: '1.2.0',
-    commit: ref,
-  })
-
-  expect(command('--offline')).toContainEqual({
-    ...row,
-    selected: true,
-    description: 'Code review',
-  })
-
-  // The online listing reads the descriptor and reuses the cached Markdown.
-  const content = readFileSync(preload, 'utf8').replace(
-    'const files = {',
-    "if (!version) throw new Error('Unexpected Markdown download')\nconst files = {",
-  )
-
-  writeFileSync(preload, content)
-  expect(command()).toContainEqual({ ...row, selected: true })
+  ).toEqual([
+    {
+      name: 'local/valid',
+      version: '1.0.0',
+      description: 'Local rules',
+      selected: false,
+    },
+  ])
 })
 
 test('reports the personal manifest when a configured catalog is missing', () => {

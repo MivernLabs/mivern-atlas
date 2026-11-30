@@ -9,4 +9,6 @@ export {
   readCachedPack,
   planCachedPackRemoval,
   writeCachedPack,
+  readCachedCatalog,
+  writeCachedCatalog,
 } from './pack-cache.ts'

@@ -61,9 +61,11 @@ export async function choosePacksToAdd(
 
   const folder = values.path
 
-  const { packs, sources } = await progress((onProgress) =>
+  const { packs, sources, warnings } = await progress((onProgress) =>
     listPacks({ ...project, onProgress }, { folder, offline: false }),
   )
+
+  writeStatusLines(warnings)
 
   if (packs.every(({ selected }) => selected)) {
     writeStatusLines([

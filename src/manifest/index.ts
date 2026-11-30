@@ -25,7 +25,6 @@ export {
   PackVersionMissing,
   CachedPackMissing,
   preparePack,
-  readGithubPackDescriptor,
 } from './select.ts'
 export { manifestRoutes, generatedAlias, planUpgrade } from './upgrade.ts'
 export { validateScopePath, reservedScopeFolders } from './scope-path.ts'

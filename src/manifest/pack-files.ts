@@ -18,15 +18,26 @@ export function latestPackVersion(
   return packFileVersions(files)[0]
 }
 
-export function localPackFolders(catalog: string): string[] {
+export function localPackFolders(
+  catalog: string,
+  onUnreadable?: (name: string) => void,
+): string[] {
   return readdirSync(catalog, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        identifier.test(entry.name) &&
-        (entry.isDirectory() ||
-          (entry.isSymbolicLink() &&
-            sourceStat(join(catalog, entry.name))?.isDirectory())),
-    )
+    .filter((entry) => {
+      if (!identifier.test(entry.name)) return false
+      if (entry.isDirectory()) return true
+      if (!entry.isSymbolicLink()) return false
+
+      try {
+        return sourceStat(join(catalog, entry.name))?.isDirectory() === true
+      } catch (error) {
+        if (onUnreadable === undefined) throw error
+
+        onUnreadable(entry.name)
+
+        return false
+      }
+    })
     .map(({ name }) => name)
 }
 
