@@ -63,7 +63,8 @@ export function initCommand(context: ProjectContext): string {
 // shell of this platform, or undefined when the home that --home named ends
 // with a line break, which no word on one line can name. The option parser
 // reads a value that starts with "-" as an option, so such a home follows
-// --home= in the same word.
+// --home= in the same word. An empty home is --home= alone, because
+// PowerShell's legacy argument mode drops an empty quoted argument.
 export function scopeFlags(
   context: ProjectContext,
   platform: NodeJS.Platform = process.platform,
@@ -72,6 +73,9 @@ export function scopeFlags(
   if (context.homeOverride === undefined) return ' --scope user'
 
   const value = portablePath(context.homeOverride)
+
+  if (value === '') return ' --scope user --home='
+
   const home = commandWord(value, platform)
 
   if (home === undefined) return undefined

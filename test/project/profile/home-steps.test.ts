@@ -109,4 +109,9 @@ test('a step on Windows quotes the home for PowerShell', () => {
   expect(flags("/work/it's", 'linux')).toBe(
     " --scope user --home '/work/it'\\''s'",
   )
+
+  // PowerShell's legacy argument mode drops an empty quoted argument, so an
+  // empty home follows --home= in the same word on every platform.
+  expect(flags('', 'win32')).toBe(' --scope user --home=')
+  expect(flags('', 'linux')).toBe(' --scope user --home=')
 })
