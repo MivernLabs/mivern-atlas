@@ -4,6 +4,7 @@ import {
   type Markers,
   topLevelBlocks,
 } from './bun-blocks.ts'
+import { candidatesInGaps, type Gap } from './candidate-gaps.ts'
 import { atxHeading, headingText } from './heading-text.ts'
 
 // A section without a heading holds the text before the first level-2 heading.
@@ -128,27 +129,10 @@ function classify(
 ): number[] {
   const { open, close } = parse.markers
   const token = new RegExp(`${open}(\\d+)${close}`, 'u')
-  const result: number[] = []
+  const atxLines: number[] = []
+  const gaps: (Gap & { count: number })[] = []
   let pending = 0
   let after = -1
-
-  let candidate = 0
-
-  // Candidates and headings both run in source order, so one pointer walks
-  // the candidates once.
-  const settle = (before: number) => {
-    const first = candidate
-
-    while (candidate < setext.length && setext[candidate]! < before)
-      candidate += 1
-
-    const between = setext
-      .slice(first, candidate)
-      .filter((line) => line > after)
-
-    result.push(...setextUnderlines(parse, between, pending, after + 1))
-    pending = 0
-  }
 
   for (const children of headings) {
     const match = token.exec(children)
@@ -161,15 +145,27 @@ function classify(
 
     const line = Number(match[1])
 
-    if (pending > 0) settle(line)
+    if (pending > 0) gaps.push({ after, before: line, count: pending })
 
-    result.push(line)
+    atxLines.push(line)
     after = line
+    pending = 0
   }
 
-  if (pending > 0) settle(parse.contents.length)
+  if (pending > 0)
+    gaps.push({ after, before: parse.contents.length, count: pending })
 
-  return result
+  const setextLines = candidatesInGaps(setext, gaps).flatMap(
+    (candidates, index) =>
+      setextUnderlines(
+        parse,
+        candidates,
+        gaps[index]!.count,
+        gaps[index]!.after + 1,
+      ),
+  )
+
+  return [...atxLines, ...setextLines].sort((a, b) => a - b)
 }
 
 // The underlines among candidates when count of them are setext headings.
