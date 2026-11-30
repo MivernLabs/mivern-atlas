@@ -1,8 +1,16 @@
 import { join } from 'node:path'
-import { type Selection } from '../manifest/index.ts'
+import { type DisabledSections, type Selection } from '../manifest/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { rulesLabel, readRules, scopeRules } from './rules.ts'
 import { normalize, section } from './sections.ts'
+import { packSections } from './pack-sections.ts'
+import {
+  disabledComment,
+  keyedSections,
+  resolveDisabledSections,
+  type KeyedSection,
+  type UnresolvedSection,
+} from './disabled-sections.ts'
 
 function codeSpan(path: string) {
   const longestRun = Math.max(
@@ -21,17 +29,23 @@ type RenderOptions = {
   folders?: string[]
   folder?: string
   nestedScopes?: string[]
+  disabled?: DisabledSections
 }
 
-type RenderedItem =
-  | { kind: 'rule'; name: string; text: string }
-  | {
-      kind: 'pack'
-      name: string
-      version: string
-      text: string
-      markdown: string
-    }
+// A titled section as it renders: an enabled section holds its rendered
+// bytes and a disabled one the bytes it would add.
+export type RenderedSection = KeyedSection & { readonly enabled: boolean }
+
+export type RenderedPack = {
+  kind: 'pack'
+  name: string
+  version: string
+  text: string
+  sections: RenderedSection[]
+  unresolved: UnresolvedSection[]
+}
+
+type RenderedItem = { kind: 'rule'; name: string; text: string } | RenderedPack
 
 export function renderGuidance(
   root: string,
@@ -63,15 +77,7 @@ export function renderGuidanceContent(
   }))
 
   for (const [name, { pack }] of Object.entries(resolved)) {
-    const markdown = normalize(pack.markdown).trim()
-
-    items.push({
-      kind: 'pack',
-      name,
-      version: pack.version,
-      text: `<!-- pack: ${name}@${pack.version} -->\n\n${markdown}`,
-      markdown,
-    })
+    items.push(renderPack(name, pack, options.disabled?.[name] ?? []))
   }
 
   const source = scope === 'user' ? '~/.atlas/atlas.json' : 'atlas.json'
@@ -106,4 +112,62 @@ export function renderGuidanceContent(
     ].join('\n\n') + '\n'
 
   return { section: section(body), items }
+}
+
+// Disabling filters the rendered text only. The lock still hashes the whole
+// pack, so a toggle leaves the lock and the cache as they are.
+function renderPack(
+  name: string,
+  pack: Selection['pack'],
+  entries: NonNullable<DisabledSections[string]>,
+): RenderedPack {
+  const markdown = normalize(pack.markdown).trim()
+  const { intro, sections } = keyedSections(packSections(markdown))
+  const { disabled, unresolved } = resolveDisabledSections(sections, entries)
+  const marker = `<!-- pack: ${name}@${pack.version} -->`
+
+  if (disabled.size === 0)
+    return {
+      kind: 'pack',
+      name,
+      version: pack.version,
+      text: `${marker}\n\n${markdown}`,
+      sections: sections.map((section) => ({ ...section, enabled: true })),
+      unresolved,
+    }
+
+  const kept = sections.flatMap((section, index) =>
+    disabled.has(index) ? [] : [index],
+  )
+
+  const last = kept.at(-1)
+
+  // The last kept section ends the pack, so it loses the blank lines that
+  // led to a disabled section after it.
+  const rendered = sections.map((section, index) => ({
+    ...section,
+    text: index === last ? section.text.trimEnd() : section.text,
+    enabled: !disabled.has(index),
+  }))
+
+  const body = [
+    last === undefined ? intro.trimEnd() : intro,
+    ...rendered.filter(({ enabled }) => enabled).map(({ text }) => text),
+  ].join('')
+
+  const comment = disabledComment(
+    sections.filter((_, index) => disabled.has(index)),
+  )
+
+  return {
+    kind: 'pack',
+    name,
+    version: pack.version,
+    text:
+      body === ''
+        ? `${marker}\n${comment}`
+        : `${marker}\n${comment}\n\n${body}`,
+    sections: rendered,
+    unresolved,
+  }
 }

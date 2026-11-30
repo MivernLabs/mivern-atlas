@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Leave the pack sections that `disabled` lists out of the rendered guidance. Atlas writes a `<!-- disabled: "Heading" -->` line after the pack marker. The lock still hashes the whole pack, so existing locks and caches stay valid. An entry that names no section in the pinned version, or a repeated heading without an occurrence, leaves the section in the guidance.
 - Read and keep a `disabled` field in `atlas.json`. It maps a pack name to the section headings to leave out of the rendered guidance, at the root, in a scope entry or in a personal profile. Atlas refuses an entry for a pack that the root or scope does not select. Add, update, `update -i` and scope remove keep the field. Atlas writes it only when it lists a section, so a manifest without toggles stays readable by Atlas 0.3.0 and earlier. A manifest with the field needs this release or later.
 - Find pack sections as Bun's CommonMark parser does. A comment or code fence opened in a list item no longer hides a later heading. Atlas skips headings inside `<script>`, `<pre>`, `<div>`, `<details>` and other HTML blocks. A paragraph underlined with `---` starts a section. A heading inside a list or block quote stays in its section. Headings resolve backslash escapes, so `## \#` shows `#`.
 - Label update summaries with the same heading `atlas rules` shows. A bare `##` shows as "(empty heading)" and `## A ##` as "A". A heading that changes only in case or spacing counts as changed, not removed and added.

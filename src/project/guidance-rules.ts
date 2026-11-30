@@ -4,7 +4,6 @@ import { readBytes } from '../files/index.ts'
 import { mark } from '../output/index.ts'
 import {
   guidancePlan,
-  packSections,
   renderGuidanceContent,
   type GuidanceTarget,
 } from '../guidance/index.ts'
@@ -140,11 +139,11 @@ export async function listRules(
     if (item.kind === 'rule')
       return { kind: 'rule', name: item.name, version: null, bytes }
 
-    const sections = packSections(item.markdown).flatMap(({ heading, text }) =>
-      heading === undefined
-        ? []
-        : [{ heading, bytes: length(text), enabled: true }],
-    )
+    const sections = item.sections.map(({ heading, text }) => ({
+      heading,
+      bytes: length(text),
+      enabled: true,
+    }))
 
     return {
       kind: 'pack',

@@ -91,6 +91,7 @@ export function writePlan(
   const section = renderGuidance(context.root, resolved.packs, context.scope, {
     scaffold,
     folders,
+    disabled: manifest.disabled,
   })
 
   const hosts = targetHosts(context, manifest)
@@ -111,7 +112,15 @@ export function writePlan(
   const receipts = readScopeReceipts(receiptsPath)
 
   const scopedTargets = folders.map((folder) =>
-    scopeTarget(context, folder, resolved.scopes![folder]!.packs, knownScopes),
+    scopeTarget(
+      context,
+      folder,
+      {
+        packs: resolved.scopes![folder]!.packs,
+        disabled: manifest.scopes?.[folder]?.disabled,
+      },
+      knownScopes,
+    ),
   )
 
   planGuidanceWrites(context, {

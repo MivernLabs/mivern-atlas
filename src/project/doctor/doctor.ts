@@ -213,7 +213,12 @@ export async function doctorProject(
       }
 
       try {
-        diagnostics.push(...checkScope(context, folder, packs, folders))
+        diagnostics.push(
+          ...checkScope(context, folder, packs, {
+            nestedScopes: folders,
+            disabled: manifest.scopes?.[folder]?.disabled,
+          }),
+        )
       } catch (error) {
         diagnostics.push(diagnostic('fail', folder, doctorMessage(error)))
       }
@@ -268,6 +273,7 @@ export async function doctorProject(
 
     const section = renderGuidance(context.root, packs, context.scope, {
       folders,
+      disabled: manifest.disabled,
     })
 
     if (context.scope === 'project') {

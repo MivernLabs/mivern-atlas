@@ -16,7 +16,11 @@ import {
   lineBreakReason,
   shellWord,
 } from '../../files/index.ts'
-import { type Selection, validateScopePath } from '../../manifest/index.ts'
+import {
+  type PackGroup,
+  type Selection,
+  validateScopePath,
+} from '../../manifest/index.ts'
 import { type ProjectContext, destination, label } from '../context.ts'
 import {
   readManifest,
@@ -89,7 +93,7 @@ export function scopeDirectory(
 export function scopeTarget(
   context: ProjectContext,
   folder: string,
-  packs: Record<string, Selection> | undefined,
+  group: PackGroup<Selection> | undefined,
   nestedScopes?: string[],
 ): GuidanceTarget {
   const directory = scopeDirectory(context, folder)
@@ -99,8 +103,12 @@ export function scopeTarget(
     path,
     file: label(context, path),
     folder,
-    section: packs
-      ? renderGuidance(context.root, packs, 'project', { folder, nestedScopes })
+    section: group
+      ? renderGuidance(context.root, group.packs, 'project', {
+          folder,
+          nestedScopes,
+          disabled: group.disabled,
+        })
       : '',
   }
 }
