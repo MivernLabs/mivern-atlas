@@ -76,7 +76,13 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
     writeStdoutLine('\n  No authored rules or selected packs.')
   else {
     writeStdoutLine('')
-    const rows: { parts: OutputPart[]; bytes?: string; unit?: true }[] = []
+
+    const rows: {
+      parts: OutputPart[]
+      bytes?: string
+      unit?: 'bytes' | 'not counted'
+    }[] = []
+
     const rule = items[0]?.kind === 'rule' ? items[0] : undefined
 
     if (rule) {
@@ -101,7 +107,7 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
             ),
           ],
           bytes: number(item.bytes),
-          unit: true,
+          unit: 'bytes',
         })
 
         continue
@@ -110,28 +116,40 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
       rows.push({
         parts: ['  ', mark('pack', item.name), ' ', item.version],
         bytes: number(item.bytes),
-        unit: true,
+        unit: 'bytes',
       })
 
       for (const { heading, bytes, enabled } of item.sections.slice(
         0,
         visibleSections,
       )) {
+        const label = visible(heading).trim() || '(empty heading)'
+
         rows.push({
           parts: [
             '    ',
             symbol(enabled ? 'ok' : 'unchecked'),
             ' ',
-            visible(heading).trim() || '(empty heading)',
+            enabled ? label : mark('hint', label),
           ],
           bytes: number(bytes),
+          ...(enabled ? {} : { unit: 'not counted' as const }),
         })
       }
 
-      const hidden = item.sections.length - visibleSections
+      const hidden = item.sections.slice(visibleSections)
+      const off = hidden.filter(({ enabled }) => !enabled).length
 
-      if (hidden > 0)
-        rows.push({ parts: ['    ', mark('hint', `... ${hidden} more`)] })
+      if (hidden.length > 0)
+        rows.push({
+          parts: [
+            '    ',
+            mark(
+              'hint',
+              `... ${hidden.length} more${off > 0 ? `, ${off} disabled` : ''}`,
+            ),
+          ],
+        })
     }
 
     const sized = rows.filter(({ bytes }) => bytes !== undefined)
@@ -152,7 +170,7 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
       }
 
       const gap = labelWidth - Bun.stringWidth(line) + 2
-      const size = bytes.padStart(sizeWidth) + (unit ? ' bytes' : '')
+      const size = bytes.padStart(sizeWidth) + (unit ? ` ${unit}` : '')
 
       writeStdoutLine(line + ' '.repeat(gap) + style.hint(size))
     }

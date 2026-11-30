@@ -34,7 +34,12 @@ type PackItem = {
   version: string
   bytes: number
   overheadBytes: number
-  sections: { heading: string; bytes: number; enabled: boolean }[]
+  sections: {
+    heading: string
+    occurrence?: number
+    bytes: number
+    enabled: boolean
+  }[]
 }
 
 export type GuidanceBudget = {
@@ -109,6 +114,10 @@ export async function listRules(
     folder,
     folders: folder === undefined ? folders : undefined,
     nestedScopes: folders,
+    disabled:
+      folder === undefined
+        ? manifest.disabled
+        : manifest.scopes?.[folder]?.disabled,
   })
 
   const hosts = targetHosts(context, manifest)
@@ -139,18 +148,24 @@ export async function listRules(
     if (item.kind === 'rule')
       return { kind: 'rule', name: item.name, version: null, bytes }
 
-    const sections = item.sections.map(({ heading, text }) => ({
-      heading,
-      bytes: length(text),
-      enabled: true,
-    }))
+    // A disabled section shows the bytes it would add. Totals and budgets
+    // count only rendered bytes.
+    const sections = item.sections.map(
+      ({ heading, occurrence, text, enabled }) => ({
+        heading,
+        ...(occurrence === undefined ? {} : { occurrence }),
+        bytes: length(text),
+        enabled,
+      }),
+    )
 
     return {
       kind: 'pack',
       name: item.name,
       version: item.version,
       bytes,
-      overheadBytes: bytes - totalGuidanceBytes(sections),
+      overheadBytes:
+        bytes - totalGuidanceBytes(sections.filter(({ enabled }) => enabled)),
       sections,
     }
   })
