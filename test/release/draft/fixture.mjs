@@ -59,37 +59,48 @@ export function fixture(t) {
   return root
 }
 
-export function seedReleases(root, pages) {
-  writeFileSync(join(root, 'releases.json'), JSON.stringify({ pages }))
+// With immutable set, the fake GitHub makes the release immutable on publish.
+// gh.mjs documents the other options.
+export function seedReleases(root, pages, options = {}) {
+  writeFileSync(
+    join(root, 'releases.json'),
+    JSON.stringify({ pages, immutable: false, ...options }),
+  )
 }
 
 export function releases(root) {
   return JSON.parse(readFileSync(join(root, 'releases.json'), 'utf8')).pages
 }
 
-// Runs a release script. A failing run must exit 1 with the expected message
-// and leave the draft's assets as they were.
-export function runScript(root, script, expectedError) {
+// Runs a release script, given as a name or as [name, ...args]. A failing run
+// must exit 1 with the expected message and leave the draft's assets as they
+// were. Returns what the script wrote to $GITHUB_OUTPUT, stdout and stderr.
+export function runScript(root, command, expectedError) {
+  const [script, ...args] = [command].flat()
   const assetsFile = join(root, 'assets.json')
   const before = existsSync(assetsFile) ? readFileSync(assetsFile) : undefined
   const output = join(root, 'github-output')
   writeFileSync(output, '')
 
-  const result = spawnSync('bash', [new URL(script, scripts).pathname], {
-    cwd: root,
-    env: {
-      ...process.env,
-      PATH: join(root, 'mock') + ':' + process.env.PATH,
-      ATLAS_TEST_NODE: process.execPath,
-      GH_REPO: 'example/atlas',
-      GITHUB_SHA: commit,
-      GITHUB_RUN_ID: '42',
-      GITHUB_OUTPUT: output,
-      TAG: release.tag_name,
+  const result = spawnSync(
+    'bash',
+    [new URL(script, scripts).pathname, ...args],
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        PATH: join(root, 'mock') + ':' + process.env.PATH,
+        ATLAS_TEST_NODE: process.execPath,
+        GH_REPO: 'example/atlas',
+        GITHUB_SHA: commit,
+        GITHUB_RUN_ID: '42',
+        GITHUB_OUTPUT: output,
+        TAG: release.tag_name,
+      },
+      encoding: 'utf8',
+      timeout: 30_000,
     },
-    encoding: 'utf8',
-    timeout: 30_000,
-  })
+  )
 
   assert.ifError(result.error)
 
@@ -97,13 +108,15 @@ export function runScript(root, script, expectedError) {
     assert.equal(result.status, 1, result.stderr + result.stdout)
     assert.match(result.stderr, expectedError)
     assert.deepEqual(readFileSync(assetsFile), before)
-
-    return readFileSync(output, 'utf8')
+  } else {
+    assert.equal(result.status, 0, result.stderr + result.stdout)
   }
 
-  assert.equal(result.status, 0, result.stderr + result.stdout)
-
-  return readFileSync(output, 'utf8')
+  return {
+    output: readFileSync(output, 'utf8'),
+    stdout: result.stdout,
+    stderr: result.stderr,
+  }
 }
 
 export function prepare(root, payload, folder = 'dist/release') {

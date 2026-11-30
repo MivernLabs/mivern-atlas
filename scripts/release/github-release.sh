@@ -4,7 +4,7 @@
 find_release() {
   local releases
   releases=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" |
-    jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag) | {id, draft, upload_url}]') || return 1
+    jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag) | {id, draft, immutable, upload_url}]') || return 1
 
   if [[ $(jq length <<< "$releases") -gt 1 ]]; then
     echo "Multiple releases exist for $TAG. See Manual recovery in contributing/releasing.md." >&2

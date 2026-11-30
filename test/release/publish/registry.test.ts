@@ -206,7 +206,7 @@ registryTest(
       expect(missing.success).toBe(false)
 
       expect(missing.stderr).toContain(
-        `Could not read ${fixture.manifestPath}. Download RELEASE_ASSET_SHA256SUMS from the draft release first.`,
+        `Could not read ${fixture.manifestPath}. Take RELEASE_ASSET_SHA256SUMS from the draft-manifest artifact of the release run with scripts/release/fetch-draft-manifest.sh first.`,
       )
 
       const withoutFlag = await runPublish(fixture, {
@@ -218,7 +218,7 @@ registryTest(
       expect(withoutFlag.success).toBe(false)
 
       expect(withoutFlag.stderr).toContain(
-        "Pass the draft release's RELEASE_ASSET_SHA256SUMS with --manifest.",
+        'Pass the RELEASE_ASSET_SHA256SUMS from the draft-manifest artifact with --manifest.',
       )
 
       expect(registry.requests).toEqual([])

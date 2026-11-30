@@ -216,6 +216,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
       # draft.sh checked these sums against the draft release. Both publish jobs check every tarball against them.
+      # finish-release.sh and fetch-draft-manifest.sh take the draft's checksums from here, never from the draft.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: draft-manifest

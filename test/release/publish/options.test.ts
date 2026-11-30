@@ -15,7 +15,7 @@ describe('publish options', () => {
     )
 
     expect(() => publishOptions(['--registry', 'https://x.test'])).toThrow(
-      "Pass the draft release's RELEASE_ASSET_SHA256SUMS with --manifest.",
+      'Pass the RELEASE_ASSET_SHA256SUMS from the draft-manifest artifact with --manifest.',
     )
 
     expect(() => publishOptions(['--registry', 'npmjs', ...manifest])).toThrow(
@@ -111,6 +111,12 @@ describe('publish options', () => {
     expect(steps).toContain(
       `npmjs has no package named ${launcher}, ${darwinArm64}.`,
     )
+
+    expect(steps).toContain(
+      'bash scripts/release/fetch-draft-manifest.sh <run-id> --tarballs dist/tarballs',
+    )
+
+    expect(steps).not.toContain('from the draft release')
 
     expect(steps).toContain(
       '--registry https://registry.npmjs.org --manifest dist/RELEASE_ASSET_SHA256SUMS --create',

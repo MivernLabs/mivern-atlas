@@ -35,7 +35,7 @@ export function publishOptions(args: readonly string[]): PublishOptions {
 
   if (values.manifest === undefined)
     throw new Error(
-      `Pass the draft release's RELEASE_ASSET_SHA256SUMS with --manifest. ${usage}`,
+      `Pass the RELEASE_ASSET_SHA256SUMS from the draft-manifest artifact with --manifest. ${usage}`,
     )
 
   const registry = registryUrl(values.registry)
@@ -79,7 +79,7 @@ export function bootstrapSteps(missing: readonly string[]): string {
     `npmjs has no package named ${missing.join(', ')}. Trusted publishing cannot create a package, so nothing was published.`,
     'Create the missing packages once from your own machine, then rerun the failed jobs.',
     '1. In a checkout of the tag, download the draft-tarballs artifact of this run into an empty dist/tarballs folder.',
-    '2. Download RELEASE_ASSET_SHA256SUMS from the draft release into dist.',
+    '2. Run TAG=<tag> GH_REPO=<owner>/<repo> GITHUB_SHA=<commit> bash scripts/release/fetch-draft-manifest.sh <run-id> --tarballs dist/tarballs with the id of this run. It checks the tarballs against the draft-manifest artifact of this run, never against the draft, and writes dist/RELEASE_ASSET_SHA256SUMS.',
     '3. Run npm login, then bun scripts/release/publish.ts --registry https://registry.npmjs.org --manifest dist/RELEASE_ASSET_SHA256SUMS --create.',
     'See "Create the npmjs packages" in contributing/releasing.md.',
   ].join('\n')

@@ -36,7 +36,7 @@ function readManifest(path: string): ReadonlyMap<string, string> {
     text = readFileSync(path, 'utf8')
   } catch (error) {
     throw new Error(
-      `Could not read ${path}. Download RELEASE_ASSET_SHA256SUMS from the draft release first.`,
+      `Could not read ${path}. Take RELEASE_ASSET_SHA256SUMS from the draft-manifest artifact of the release run with scripts/release/fetch-draft-manifest.sh first.`,
       { cause: error },
     )
   }
