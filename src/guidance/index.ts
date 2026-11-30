@@ -24,4 +24,4 @@ export {
   packToggles,
 } from './disabled-sections.ts'
 export { codexConfig } from './codex.ts'
-export { type PackSection, packSections, sectionKey } from './pack-sections.ts'
+export { type PackSection, packSections, sectionKey } from './pack-sections/index.ts'

@@ -1,5 +1,5 @@
 import { type DisabledSection } from '../manifest/index.ts'
-import { type PackSection, packSections, sectionKey } from './pack-sections.ts'
+import { type PackSection, packSections, sectionKey } from './pack-sections/index.ts'
 import { normalize } from './sections.ts'
 
 // A titled pack section with its place among sections of the same heading.

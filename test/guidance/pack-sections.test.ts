@@ -88,14 +88,26 @@ test('keeps CRLF bytes in each section', () => {
   ])
 })
 
-test('matches headings after NFC, collapsed whitespace and case folding', () => {
-  expect(sectionKey('  Spacing \t within  FUNCTIONS ')).toBe(
-    sectionKey('spacing within functions'),
-  )
+test.each([
+  ['NFD and NFC', 'Cafe\u0301', 'Café'],
+  [
+    'spacing and case',
+    '  Spacing \t within  FUNCTIONS ',
+    'spacing within functions',
+  ],
+  ['sharp s', 'Straße', 'STRASSE'],
+  ['final sigma', 'ΟΔΟΣ', 'οδος'],
+  ['final and medial sigma', 'οδός', 'οδόσ'],
+])('matches headings that differ only by %s', (_case, a, b) => {
+  expect(sectionKey(a)).toBe(sectionKey(b))
+})
 
-  expect(sectionKey('Cafe\u0301')).toBe(sectionKey('Café'))
-  expect(sectionKey('Straße')).toBe(sectionKey('STRASSE'))
-  expect(sectionKey('Examples')).not.toBe(sectionKey('Example'))
+test.each([
+  ['dotless i and I', 'Fıle', 'File'],
+  ['dotted I and i', 'İd', 'id'],
+  ['a plural', 'Examples', 'Example'],
+])('keeps apart headings that differ by %s', (_case, a, b) => {
+  expect(sectionKey(a)).not.toBe(sectionKey(b))
 })
 
 test.each([
@@ -114,4 +126,84 @@ test('ignores NUL in raw HTML', () => {
   const markdown = '<div>\0' + '0\0</div>\n\n## X\n'
 
   expect(headings(markdown)).toEqual(['X'])
+})
+
+function expectExactSplit(markdown: string) {
+  const sections = packSections(markdown)
+
+  expect(sections.map(({ text }) => text).join('')).toBe(markdown)
+  expect(sections.slice(1).every(({ text }) => text !== '')).toBe(true)
+
+  return sections
+}
+
+test.each([
+  ['two', 'a&#10;&#10;b\n---\n\nBody\n'],
+  ['five', 'a&#10;&#10;&#10;&#10;&#10;b\n---\n\nBody\n'],
+])(
+  'finds a setext start from source lines with %s character references',
+  (_case, markdown) => {
+    expect(expectExactSplit(markdown)).toEqual([
+      { heading: markdown.split('\n')[0], text: markdown },
+    ])
+  },
+)
+
+test('keeps a setext heading with hex references in its own section', () => {
+  const markdown = '## First\n\nKeep me.\n\na&#x0a;&#x0a;b\n---\n\nBody\n'
+
+  expect(expectExactSplit(markdown)).toEqual([
+    { heading: 'First', text: '## First\n\nKeep me.\n\n' },
+    { heading: 'a&#x0a;&#x0a;b', text: 'a&#x0a;&#x0a;b\n---\n\nBody\n' },
+  ])
+})
+
+test('starts a setext heading after a closed block on the line before', () => {
+  const markdown = '<!-- note -->\nTitle\n---\n\n```\ncode\n```\nOther\n---\n'
+
+  expect(renderedHeadings(markdown)).toEqual(['Title', 'Other'])
+
+  expect(expectExactSplit(markdown)).toEqual([
+    { heading: undefined, text: '<!-- note -->\n' },
+    { heading: 'Title', text: 'Title\n---\n\n```\ncode\n```\n' },
+    { heading: 'Other', text: 'Other\n---\n' },
+  ])
+})
+
+test('reads bare carriage returns as line endings, as Bun does', () => {
+  const markdown = '# Sample\r\r## Checks\r\rRequired rule.\r'
+
+  expect(renderedHeadings(markdown)).toEqual(['Checks'])
+
+  expect(expectExactSplit(markdown)).toEqual([
+    { heading: undefined, text: '# Sample\r\r' },
+    { heading: 'Checks', text: '## Checks\r\rRequired rule.\r' },
+  ])
+})
+
+test('tells setext headings from thematic breaks between ATX headings', () => {
+  const markdown =
+    '## A\n\nText\n\n---\n\nTitle\n---\n\n- item\n  ---\n\n## B\n'
+
+  // Bun also renders the list item's setext heading, inside the list.
+  expect(renderedHeadings(markdown)).toEqual(['A', 'Title', 'item', 'B'])
+  expect(headings(markdown)).toEqual(['A', 'Title', 'B'])
+  expectExactSplit(markdown)
+})
+
+test('splits a large pack in linear time', () => {
+  const body = 'Some rule text for this section. '.repeat(12)
+
+  const markdown = Array.from(
+    { length: 800 },
+    (_, index) => `## Heading ${index}\n\n${body}\n`,
+  ).join('\n')
+
+  const started = performance.now()
+  const sections = expectExactSplit(markdown)
+
+  expect(sections.length).toBe(800)
+
+  // The prefix parse this replaced took several seconds at this size.
+  expect(performance.now() - started).toBeLessThan(500)
 })
