@@ -6,7 +6,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { version } from '../../package.json'
+// The docs describe the latest published release, not the version on main.
+// The docs pull request for a release updates release.json after npm has it.
+import { version } from './release.json'
 import { commandPages } from './commands.ts'
 import { packPages } from './packs.ts'
 import { checkPages } from './check-pages.ts'

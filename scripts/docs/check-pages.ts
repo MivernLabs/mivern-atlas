@@ -1,12 +1,34 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { version } from '../../package.json'
+import { version } from './release.json'
 import { site } from './markdown.ts'
 
 const docsLink = /https?:\/\/docs\.mivern\.ai\b[^\s)"'`<>]*/gi
 
-const atlasVersion =
-  /(?:\bAtlas\s+(?:(?:version|release)\s+)?`?v?|@mivernlabs\/atlas@|MivernLabs\/mivern-atlas\/releases\/tag\/v|MivernLabs\/mivern-atlas\s+--ref\s+["\x27]?v)(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)/gi
+// Install commands and release links must name the release the docs
+// describe. Prose may name that release or an earlier one, as in "Atlas 0.2.0
+// does not read them".
+const installVersion =
+  /(?:@mivernlabs\/atlas@|MivernLabs\/mivern-atlas\/releases\/tag\/v|MivernLabs\/mivern-atlas\s+--ref\s+["\x27]?v)(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)/gi
+
+const proseVersion =
+  /\bAtlas\s+(?:(?:version|release)\s+)?`?v?(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)/gi
+
+function released(found: string): boolean {
+  if (found === version) return true
+
+  const parts = (value: string) =>
+    /^\d+\.\d+\.\d+$/.test(value) ? value.split('.').map(Number) : undefined
+
+  const a = parts(found)
+  const b = parts(version)
+
+  if (!a || !b) return false
+
+  const difference = a.map((part, index) => part - b[index]!).find(Boolean)
+
+  return (difference ?? 0) < 0
+}
 
 function markdownFiles(root: string): string[] {
   return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
@@ -54,10 +76,18 @@ export function checkPages(root: string): void {
       }
     }
 
-    for (const [label, found] of content.matchAll(atlasVersion)) {
+    for (const [label, found] of content.matchAll(installVersion)) {
       if (found !== version) {
         errors.push(
-          `${path}: "${label}" disagrees with Atlas ${version} in package.json.`,
+          `${path}: "${label}" disagrees with Atlas ${version} in scripts/docs/release.json.`,
+        )
+      }
+    }
+
+    for (const [label, found] of content.matchAll(proseVersion)) {
+      if (!released(found!)) {
+        errors.push(
+          `${path}: "${label}" names a release after Atlas ${version} in scripts/docs/release.json.`,
         )
       }
     }
