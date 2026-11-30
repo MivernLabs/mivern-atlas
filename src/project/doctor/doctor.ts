@@ -38,6 +38,7 @@ import {
 import { resolvePacks } from '../selection.ts'
 import { lockSelections } from '../write-plan.ts'
 import { renderGuidance } from '../../guidance/index.ts'
+import { type ToggleGroup, toggleGroup } from '../toggles/index.ts'
 import { checkPackOverlap, checkScope, checkRemovedScopes } from './scopes.ts'
 import { checkSkills } from './skills.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
@@ -198,8 +199,11 @@ export async function doctorProject(
       if (note) diagnostics.push(diagnostic('warn', location.label, note))
     }
 
+    const groups: ToggleGroup[] = []
+
     for (const folder of folders) {
       let packs: Record<string, Selection> | undefined
+      let group: ToggleGroup | undefined
 
       try {
         packs = await resolvePacks(context, manifest, {
@@ -209,6 +213,9 @@ export async function doctorProject(
         })
 
         scoped[folder] = { packs }
+
+        group = toggleGroup(packs, manifest.scopes?.[folder]?.disabled, folder)
+        groups.push(group)
       } catch (error) {
         diagnostics.push(diagnostic('fail', folder, doctorMessage(error)))
       }
@@ -217,7 +224,7 @@ export async function doctorProject(
         diagnostics.push(
           ...checkScope(context, folder, packs, {
             nestedScopes: folders,
-            disabled: manifest.scopes?.[folder]?.disabled,
+            toggles: group?.toggles,
           }),
         )
       } catch (error) {
@@ -230,13 +237,10 @@ export async function doctorProject(
 
     const packs = await resolvePacks(context, manifest, { lock, offline: true })
 
+    const root = toggleGroup(packs, manifest.disabled)
+
     diagnostics.push(
-      ...checkDisabledSections(
-        context,
-        manifest,
-        { packs, scopes: scoped },
-        location.label,
-      ),
+      ...checkDisabledSections(context, location.label, [root, ...groups]),
     )
 
     if (Object.keys(scoped).length === folders.length) {
@@ -283,7 +287,7 @@ export async function doctorProject(
 
     const section = renderGuidance(context.root, packs, context.scope, {
       folders,
-      disabled: manifest.disabled,
+      toggles: root.toggles,
     })
 
     if (context.scope === 'project') {

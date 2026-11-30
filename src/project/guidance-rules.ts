@@ -5,6 +5,8 @@ import { mark } from '../output/index.ts'
 import {
   guidancePlan,
   renderGuidanceContent,
+  filteredPack,
+  packToggles,
   type GuidanceTarget,
 } from '../guidance/index.ts'
 import { CachedPackMissing } from '../manifest/index.ts'
@@ -110,14 +112,24 @@ export async function listRules(
     )
   })
 
+  const disabled =
+    folder === undefined
+      ? manifest.disabled
+      : manifest.scopes?.[folder]?.disabled
+
+  // The view lists every section, so it parses each pack once.
+  const toggles = Object.fromEntries(
+    Object.entries(packs).map(([name, { pack }]) => [
+      name,
+      packToggles(pack.markdown, disabled?.[name] ?? []),
+    ]),
+  )
+
   const content = renderGuidanceContent(context.root, packs, context.scope, {
     folder,
     folders: folder === undefined ? folders : undefined,
     nestedScopes: folders,
-    disabled:
-      folder === undefined
-        ? manifest.disabled
-        : manifest.scopes?.[folder]?.disabled,
+    toggles,
   })
 
   const hosts = targetHosts(context, manifest)
@@ -150,7 +162,7 @@ export async function listRules(
 
     // A disabled section shows the bytes it would add. Totals and budgets
     // count only rendered bytes.
-    const sections = item.sections.map(
+    const sections = filteredPack(toggles[item.name]!).sections.map(
       ({ heading, occurrence, text, enabled }) => ({
         heading,
         ...(occurrence === undefined ? {} : { occurrence }),

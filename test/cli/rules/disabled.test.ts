@@ -100,3 +100,37 @@ test('counts disabled sections among the hidden ones', () => {
 
   expect(rules(cwd, []).stdout).toContain('... 1 more, 1 disabled\n')
 })
+
+test('marks disabled sections in a scope view', () => {
+  const cwd = fixture()
+  put(cwd, 'apps/web/placeholder', '')
+
+  put(
+    cwd,
+    'atlas.json',
+    JSON.stringify({
+      schema: 2,
+      packs: {},
+      scopes: {
+        'apps/web': {
+          packs: { react: '1.0.0' },
+          disabled: { react: ['Remote data'] },
+        },
+      },
+    }),
+  )
+
+  expect(run(cwd, 'sync').code).toBe(0)
+
+  const [pack] = view(cwd, '--path', 'apps/web').items
+
+  if (pack?.kind !== 'pack') throw new Error('Expected the pack.')
+
+  expect(
+    pack.sections.map(({ heading, enabled }) => [heading, enabled]),
+  ).toEqual([
+    ['Remote data', false],
+    ['Components and hooks', true],
+    ['Safety and browser review', true],
+  ])
+})

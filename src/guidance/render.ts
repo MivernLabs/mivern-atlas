@@ -1,13 +1,10 @@
 import { join } from 'node:path'
-import { type DisabledSections, type Selection } from '../manifest/index.ts'
+import { type Selection } from '../manifest/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { rulesLabel, readRules, scopeRules } from './rules.ts'
 import { normalize, section } from './sections.ts'
-import {
-  disabledComment,
-  packToggles,
-  type KeyedSection,
-} from './disabled-sections.ts'
+import { type PackToggles } from './pack-toggles.ts'
+import { disabledComment, filteredPack } from './filtered-pack.ts'
 
 function codeSpan(path: string) {
   const longestRun = Math.max(
@@ -26,22 +23,12 @@ type RenderOptions = {
   folders?: string[]
   folder?: string
   nestedScopes?: string[]
-  disabled?: DisabledSections
+  toggles?: Readonly<Record<string, PackToggles>>
 }
 
-// A titled section as it renders: an enabled section holds its rendered
-// bytes and a disabled one the bytes it would add.
-export type RenderedSection = KeyedSection & { readonly enabled: boolean }
-
-export type RenderedPack = {
-  kind: 'pack'
-  name: string
-  version: string
-  text: string
-  sections: RenderedSection[]
-}
-
-type RenderedItem = { kind: 'rule'; name: string; text: string } | RenderedPack
+type RenderedItem =
+  | { kind: 'rule'; name: string; text: string }
+  | { kind: 'pack'; name: string; version: string; text: string }
 
 export function renderGuidance(
   root: string,
@@ -73,7 +60,7 @@ export function renderGuidanceContent(
   }))
 
   for (const [name, { pack }] of Object.entries(resolved)) {
-    items.push(renderPack(name, pack, options.disabled?.[name] ?? []))
+    items.push(renderPack(name, pack, options.toggles?.[name]))
   }
 
   const source = scope === 'user' ? '~/.atlas/atlas.json' : 'atlas.json'
@@ -111,61 +98,33 @@ export function renderGuidanceContent(
 }
 
 // Disabling filters the rendered text only. The lock still hashes the whole
-// pack, so a toggle leaves the lock and the cache as they are.
+// pack, so a toggle leaves the lock and the cache as they are. A pack without
+// disabled sections renders without a section parse.
 function renderPack(
   name: string,
   pack: Selection['pack'],
-  entries: NonNullable<DisabledSections[string]>,
-): RenderedPack {
-  const {
-    text: markdown,
-    intro,
-    sections,
-    disabled,
-  } = packToggles(pack.markdown, entries)
-
+  toggles: PackToggles | undefined,
+): RenderedItem {
   const marker = `<!-- pack: ${name}@${pack.version} -->`
+  const item = { kind: 'pack', name, version: pack.version } as const
 
-  if (disabled.size === 0)
-    return {
-      kind: 'pack',
-      name,
-      version: pack.version,
-      text: `${marker}\n\n${markdown}`,
-      sections: sections.map((section) => ({ ...section, enabled: true })),
-    }
+  if (toggles === undefined || toggles.disabled.size === 0)
+    return { ...item, text: `${marker}\n\n${normalize(pack.markdown).trim()}` }
 
-  const kept = sections.flatMap((section, index) =>
-    disabled.has(index) ? [] : [index],
-  )
-
-  const last = kept.at(-1)
-
-  // The last kept section ends the pack, so it loses the blank lines that
-  // led to a disabled section after it.
-  const rendered = sections.map((section, index) => ({
-    ...section,
-    text: index === last ? section.text.trimEnd() : section.text,
-    enabled: !disabled.has(index),
-  }))
+  const { intro, sections } = filteredPack(toggles)
 
   const body = [
-    last === undefined ? intro.trimEnd() : intro,
-    ...rendered.filter(({ enabled }) => enabled).map(({ text }) => text),
+    intro,
+    ...sections.filter(({ enabled }) => enabled).map(({ text }) => text),
   ].join('')
 
-  const comment = disabledComment(
-    sections.filter((_, index) => disabled.has(index)),
-  )
+  const comment = disabledComment(sections.filter(({ enabled }) => !enabled))
 
   return {
-    kind: 'pack',
-    name,
-    version: pack.version,
+    ...item,
     text:
       body === ''
         ? `${marker}\n${comment}`
         : `${marker}\n${comment}\n\n${body}`,
-    sections: rendered,
   }
 }

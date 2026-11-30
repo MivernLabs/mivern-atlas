@@ -47,9 +47,12 @@ function parseSections(value: unknown, label: string): DisabledSection[] {
     throw new Error(`Expected ${label} to be a list of section headings.`)
 
   const seen = new Set<string>()
+  const forms = new Map<string, 'plain' | 'occurrence'>()
 
   return value.map((entry: unknown) => {
     const section = parseSection(entry, label)
+    const heading = typeof section === 'string' ? section : section.heading
+    const form = typeof section === 'string' ? 'plain' : 'occurrence'
 
     const key =
       typeof section === 'string'
@@ -61,7 +64,15 @@ function parseSections(value: unknown, label: string): DisabledSection[] {
         `${label} lists ${describe(section)} more than once. Keep one entry.`,
       )
 
+    // A plain heading names a unique heading and an occurrence a repeated
+    // one, so one list cannot need both for the same heading.
+    if ((forms.get(sectionKey(heading)) ?? form) !== form)
+      throw new Error(
+        `${label} names ${JSON.stringify(heading)} both with and without an occurrence. Keep one form.`,
+      )
+
     seen.add(key)
+    forms.set(sectionKey(heading), form)
 
     return section
   })

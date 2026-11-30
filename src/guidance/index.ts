@@ -12,16 +12,19 @@ export {
   removeScopedSection,
 } from './sections.ts'
 export { scopeClaudeBridge, hasLegacyLink, hasClaudeImport } from './claude.ts'
-export {
-  renderGuidance,
-  renderGuidanceContent,
-  type RenderedPack,
-  type RenderedSection,
-} from './render.ts'
+export { renderGuidance, renderGuidanceContent } from './render.ts'
 export {
   type KeyedSection,
+  type PackToggles,
   type UnresolvedSection,
   packToggles,
-} from './disabled-sections.ts'
+  quoteHeading,
+  selectionToggles,
+} from './pack-toggles.ts'
+export { type RenderedSection, filteredPack } from './filtered-pack.ts'
 export { codexConfig } from './codex.ts'
-export { type PackSection, packSections, sectionKey } from './pack-sections/index.ts'
+export {
+  type PackSection,
+  packSections,
+  sectionKey,
+} from './pack-sections/index.ts'

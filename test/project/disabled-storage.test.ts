@@ -7,8 +7,9 @@ import { fixture, put, read, removeFixtures, run } from '../support/scopes.ts'
 
 afterEach(removeFixtures)
 
+// In the order of core's sections, as Atlas writes the list.
 const disabled = {
-  core: ['Tests', { heading: 'Data and security', occurrence: 1 }],
+  core: [{ heading: 'Data and security', occurrence: 1 }, 'Tests'],
 }
 
 const scoped = { react: ['Remote data'] }
@@ -80,4 +81,42 @@ test('writes atlas.json without a disabled field when no section is disabled', (
   expect(read(cwd, 'atlas.json')).toBe(
     JSON.stringify({ schema: 2, packs: { core: '1.0.0' } }, null, 2) + '\n',
   )
+})
+
+test('writes disabled lists in document order with unresolved entries last', () => {
+  const cwd = fixture()
+
+  put(
+    cwd,
+    'atlas.json',
+    JSON.stringify({
+      schema: 2,
+      packs: { core: '1.2.0' },
+      disabled: {
+        core: ['Tests', 'Gone', 'Scope and compatibility', 'Also gone'],
+      },
+    }),
+  )
+
+  expect(run(cwd, 'add', 'typescript').code).toBe(0)
+
+  expect(manifest(cwd).disabled).toEqual({
+    core: ['Scope and compatibility', 'Tests', 'Gone', 'Also gone'],
+  })
+
+  expect(read(cwd, 'AGENTS.md')).toContain(
+    '<!-- disabled: "Scope and compatibility", "Tests" -->',
+  )
+})
+
+test('batch add and init on an existing manifest keep disabled sections', () => {
+  const cwd = project()
+
+  expect(run(cwd, 'add', 'typescript', 'zod').code).toBe(0)
+  expect(manifest(cwd).disabled).toEqual(disabled)
+  expect(manifest(cwd).scopes!['apps/web']!.disabled).toEqual(scoped)
+
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(manifest(cwd).disabled).toEqual(disabled)
+  expect(read(cwd, 'AGENTS.md')).toContain('<!-- disabled: ')
 })

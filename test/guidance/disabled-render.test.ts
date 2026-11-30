@@ -170,3 +170,16 @@ test('filters a personal profile', () => {
   expect(text).not.toContain('## Spacing within functions')
   expect(run(home, 'doctor', '--scope', 'user', '--home', home).code).toBe(0)
 })
+
+test('keeps CRLF line endings in a file with disabled sections', () => {
+  const cwd = project(['Checks'])
+  const crlf = read(cwd, 'AGENTS.md').replaceAll('\n', '\r\n')
+  put(cwd, 'AGENTS.md', crlf)
+
+  const synced = run(cwd, 'sync')
+
+  expect(synced.code).toBe(0)
+  expect(synced.stdout).toContain('Guidance is up to date.')
+  expect(read(cwd, 'AGENTS.md')).toBe(crlf)
+  expect(run(cwd, 'doctor').code).toBe(0)
+})

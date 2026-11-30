@@ -120,3 +120,15 @@ test('refuses other fields in a scope entry', () => {
     'Expected atlas.json scopes["web"] to contain only a packs object and an optional disabled object.',
   )
 })
+
+test('refuses a heading listed both with and without an occurrence', () => {
+  expect(() =>
+    parse({
+      schema: 2,
+      packs: { core: '1.2.0' },
+      disabled: { core: ['Examples', { heading: 'examples', occurrence: 2 }] },
+    }),
+  ).toThrow(
+    'atlas.json disabled["core"] names "examples" both with and without an occurrence. Keep one form.',
+  )
+})

@@ -1,44 +1,25 @@
-import {
-  type Manifest,
-  type PackGroups,
-  type Selection,
-} from '../../manifest/index.ts'
 import { type ProjectContext } from '../context.ts'
 import {
-  staleSectionAction,
+  staleSectionFix,
   staleSectionProblem,
   staleSections,
-} from '../stale-sections.ts'
+  type ToggleGroup,
+} from '../toggles/index.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
 
-// One check for the root and each resolved scope that disables sections.
-// A stale entry warns: Atlas renders its section, so the guidance stays
-// complete.
+// One check for the root, each resolved scope and the profile that disable
+// sections. A stale entry warns: Atlas renders its sections, so the guidance
+// stays complete.
 export function checkDisabledSections(
   context: ProjectContext,
-  manifest: Manifest,
-  resolved: PackGroups<Selection>,
   label: string,
+  groups: readonly ToggleGroup[],
 ): Diagnostic[] {
-  const groups = [
-    {
-      file: label,
-      folder: undefined,
-      packs: resolved.packs,
-      disabled: manifest.disabled,
-    },
-    ...Object.entries(resolved.scopes ?? {}).map(([folder, { packs }]) => ({
-      file: folder,
-      folder,
-      packs,
-      disabled: manifest.scopes?.[folder]?.disabled,
-    })),
-  ]
+  return groups.flatMap((group) => {
+    if (Object.keys(group.toggles).length === 0) return []
 
-  return groups.flatMap(({ file, folder, packs, disabled }) => {
-    if (disabled === undefined) return []
-
-    const stale = staleSections(packs, disabled, folder)
+    const file = group.folder ?? label
+    const stale = staleSections(group)
 
     if (stale.length === 0)
       return [
@@ -54,7 +35,7 @@ export function checkDisabledSections(
         'warn',
         file,
         staleSectionProblem(entry),
-        staleSectionAction(context, entry),
+        staleSectionFix(context, entry),
       ),
     )
   })
