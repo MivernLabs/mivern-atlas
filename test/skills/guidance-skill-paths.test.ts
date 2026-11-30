@@ -15,6 +15,10 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
+import {
+  createProject,
+  prepareInteractiveRules,
+} from '../../src/project/index.ts'
 
 const { test } = homesSupport
 const { fixture, homeFixture, localSkill, run, interrupt } = skillsSupport
@@ -537,3 +541,26 @@ test.each([[['sync', '--dry-run']], [['update', '--dry-run']]])(
     expect(result.code).toBe(0)
   },
 )
+
+// atlas rules -i writes guidance through the same plan once the user picks a
+// change, so a section turned off there is refused too.
+test('atlas rules -i refuses guidance linked into a skill copy', async () => {
+  const { cwd, home, scope, copy } = profile()
+  addSkill(cwd, scope)
+  expect(run(cwd, 'add', 'agent-workflow', ...scope).code).toBe(0)
+  const manifest = readFileSync(join(home, '.atlas/atlas.json'), 'utf8')
+  linkClaude(home, join(copy, 'SKILL.md'))
+  const before = bytes(copy)
+
+  const session = await prepareInteractiveRules(
+    createProject(cwd, 'user', home),
+    undefined,
+  )
+
+  const choices = session.groups.flatMap(({ sections }) => sections)
+  const kept = new Set(choices.filter(({ checked }) => checked).slice(1))
+
+  await expect(session.apply(kept)).rejects.toThrow(overlap)
+  expect(bytes(copy)).toEqual(before)
+  expect(readFileSync(join(home, '.atlas/atlas.json'), 'utf8')).toBe(manifest)
+})
