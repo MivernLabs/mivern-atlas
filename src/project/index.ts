@@ -14,7 +14,7 @@ export { addSource } from './sources.ts'
 export { pinnedHosts, requirePackManifest } from './manifest-file.ts'
 export { doctorProject, type Diagnostic } from './doctor/index.ts'
 export {
-  packUpdateLines,
+  previewPackUpdateLines,
   packVersionRows,
   packSectionChanges,
   packChangeSummary,
@@ -30,6 +30,7 @@ export {
   type ProjectCompletion,
   type Candidate,
 } from './completion/index.ts'
+export { disabledChangesJson, disabledChangeNotes } from './toggles/index.ts'
 export { toggleRule } from './toggles/command.ts'
 export { ruleCandidates } from './completion/index.ts'
 export { prepareInteractiveRules, type RuleChoice } from './toggles/index.ts'

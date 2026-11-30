@@ -19,6 +19,7 @@ export {
   type PackToggles,
   type UnresolvedSection,
   packToggles,
+  resolvePackToggles,
   selectionToggles,
 } from './pack-toggles.ts'
 export { type RenderedSection, renderedSections } from './filtered-pack.ts'

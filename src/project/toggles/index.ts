@@ -12,3 +12,10 @@ export {
 } from './fix.ts'
 export { orderedDisabled } from './order.ts'
 export { prepareInteractiveRules, type RuleChoice } from './picker.ts'
+export {
+  type DisabledChange,
+  disabledChanges,
+  disabledChangesJson,
+  disabledChangeNotes,
+  shiftedWarnings,
+} from './update.ts'

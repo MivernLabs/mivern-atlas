@@ -11,6 +11,7 @@ import { type ProjectContext } from './context.ts'
 import { type ManifestLocation } from './manifest-file.ts'
 import { type PackUpdate } from './pack-update-lines.ts'
 import { lockedPackNames, resolveSelections } from './selection.ts'
+import { disabledChanges } from './toggles/index.ts'
 import { sourceRoot } from './sources.ts'
 import { updateTargets } from './update-targets.ts'
 
@@ -104,12 +105,19 @@ export async function planUpdates(
     )
 
     const same = selected.pack.version === next.pack.version
+    const after = same ? selected.pack : next.pack
+
+    const disabled =
+      folder === undefined
+        ? manifest.disabled
+        : manifest.scopes?.[folder]?.disabled
 
     planned.push({
       row: {
         before: selected.pack,
-        after: same ? selected.pack : next.pack,
+        after,
         folder,
+        disabled: disabledChanges(selected.pack, after, disabled?.[name]),
         source: next.lock.source,
       },
       next,

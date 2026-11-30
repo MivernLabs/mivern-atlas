@@ -9,7 +9,8 @@ import {
   type ProjectContext,
   updatePacks,
   previewPackUpdates,
-  packUpdateLines,
+  previewPackUpdateLines,
+  disabledChangesJson,
   versionBump,
 } from '../../project/index.ts'
 
@@ -40,12 +41,15 @@ export async function runUpdate(
     )
 
     if (values.json) {
-      const rows = updates.map(({ before, after, folder }) => ({
+      const rows = updates.map(({ before, after, folder, disabled }) => ({
         name: before.name,
         scope: folder ?? null,
         from: before.version,
         to: after.version,
         bump: versionBump(before.version, after.version),
+        ...(disabled === undefined
+          ? {}
+          : { disabled: disabledChangesJson(disabled) }),
       }))
 
       writeStdoutLine(JSON.stringify(rows, null, 2))
@@ -59,7 +63,10 @@ export async function runUpdate(
           ? `Would update ${count} pack ${count === 1 ? 'pin' : 'pins'}.`
           : 'Checked pack pins are current in the configured sources.'
 
-      writeStatusLines([toned('info', summary), ...packUpdateLines(updates)])
+      writeStatusLines([
+        toned('info', summary),
+        ...previewPackUpdateLines(updates),
+      ])
     }
 
     return

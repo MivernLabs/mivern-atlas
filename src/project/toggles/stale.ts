@@ -30,10 +30,7 @@ export function staleSections({
       pack: name,
       version: packs[name]!.pack.version,
       folder,
-      similar:
-        stale.reason === 'missing'
-          ? similarHeading(entryHeading(stale), headings)
-          : undefined,
+      similar: similarDisabledHeading(stale, headings),
     }))
   })
 }
@@ -42,10 +39,7 @@ export function staleSectionProblem(stale: StaleSection): OutputPart[] {
   const { entry } = stale
   const pin = mark('pack', `${stale.pack}@${stale.version}`)
 
-  const label =
-    typeof entry === 'string'
-      ? quoteHeading(entry)
-      : `${quoteHeading(entry.heading)} (${entry.occurrence})`
+  const label = disabledHeadingLabel(entry)
 
   if (stale.reason === 'ambiguous')
     return [
@@ -65,18 +59,36 @@ export function staleSectionProblem(stale: StaleSection): OutputPart[] {
     `Disabled section ${label} is not in `,
     pin,
     '.',
-    ...(stale.similar === undefined
-      ? []
-      : [
-          ' The closest heading in ',
-          pin,
-          ` is ${quoteHeading(stale.similar)}.`,
-        ]),
+    ...closestHeadingNote(pin, stale.similar),
   ]
 }
 
-export function entryHeading({ entry }: UnresolvedSection): string {
-  return typeof entry === 'string' ? entry : entry.heading
+export function disabledHeadingLabel(
+  entry: UnresolvedSection['entry'],
+): string {
+  return typeof entry === 'string'
+    ? quoteHeading(entry)
+    : `${quoteHeading(entry.heading)} (${entry.occurrence})`
+}
+
+export function closestHeadingNote(
+  pin: OutputPart,
+  similar: string | undefined,
+): OutputPart[] {
+  return similar === undefined
+    ? []
+    : [' The closest heading in ', pin, ` is ${quoteHeading(similar)}.`]
+}
+
+export function similarDisabledHeading(
+  { entry, reason }: UnresolvedSection,
+  headings: readonly string[],
+): string | undefined {
+  if (reason !== 'missing') return undefined
+
+  const heading = typeof entry === 'string' ? entry : entry.heading
+
+  return similarHeading(heading, headings)
 }
 
 // The closest heading that differs by at most a third of its length, or that
