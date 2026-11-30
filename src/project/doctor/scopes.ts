@@ -1,13 +1,13 @@
 import { join } from 'node:path'
+import { guidanceLimits } from '../../hosts/index.ts'
 import { mark } from '../../output/index.ts'
-import { type ProjectContext, label } from '../context.ts'
+import { type ProjectContext } from '../context.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type Selection, type Manifest } from '../../manifest/index.ts'
 import { type GuidanceTarget, renderGuidance } from '../../guidance/index.ts'
 import { scopeTarget, findScopedSections } from '../scopes/index.ts'
-import { activeCodexInstructions } from '../../hosts/index.ts'
-import { lineBreakReason, readBytes, shellWord } from '../../files/index.ts'
-import { hostDestination } from '../host-targets.ts'
+import { lineBreakReason, shellWord } from '../../files/index.ts'
+import { codexGuidanceChain, totalGuidanceBytes } from '../guidance-budgets.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkClaude } from './guidance.ts'
 
@@ -46,28 +46,15 @@ export function checkScope(
     checkClaude(context, join(context.root, folder)),
   )
 
-  // Codex reads at most one active file at each level of the chain.
-  const chain: string[] = []
-  let directory = context.root
-  let bytes = 0
+  const chain = codexGuidanceChain(context, folder)
+  const bytes = totalGuidanceBytes(chain)
 
-  for (const component of ['', ...folder.split('/')]) {
-    directory = join(directory, component)
-    const path = activeCodexInstructions(directory)
-    const entry = readBytes(hostDestination(context, path))
-
-    if (!entry?.length) continue
-
-    bytes += entry.length
-    chain.push(label(context, path))
-  }
-
-  if (bytes > 32768 && chain.length > 0) {
+  if (bytes > guidanceLimits.codex) {
     diagnostics.push(
       diagnostic(
         'warn',
         target.file,
-        `Codex guidance chain (${chain.join(' + ')}) is ${bytes} bytes and exceeds the 32,768-byte default budget.`,
+        `Codex guidance chain (${chain.map(({ path }) => path).join(' + ')}) is ${bytes} bytes and exceeds the ${guidanceLimits.codex.toLocaleString('en-US')}-byte default budget.`,
       ),
     )
   }

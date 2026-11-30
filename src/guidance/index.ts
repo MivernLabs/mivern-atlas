@@ -6,10 +6,12 @@ export {
   type GuidanceTarget,
   GuidanceEditError,
   planGuidance,
+  guidancePlan,
   type SectionInsertion,
   sectionInsertion,
   removeScopedSection,
 } from './sections.ts'
 export { scopeClaudeBridge, hasLegacyLink, hasClaudeImport } from './claude.ts'
-export { renderGuidance } from './render.ts'
+export { renderGuidance, renderGuidanceContent } from './render.ts'
 export { codexConfig } from './codex.ts'
+export { packSections } from './pack-sections.ts'

@@ -1,4 +1,5 @@
 import { type Pack } from '../catalog/index.ts'
+import { packSections } from '../guidance/index.ts'
 import {
   mark,
   symbol,
@@ -164,32 +165,16 @@ export function packSectionChanges(
 function sections(markdown: string): Map<string, string> {
   const result = new Map<string, string>()
   const occurrences = new Map<string, number>()
-  let fence: string | undefined
-  let key = ''
-  let body: string[] = []
 
-  for (const line of markdown.trim().split(/\r?\n/)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+  for (const { title, text } of packSections(markdown.trim())) {
+    const content = text.trim()
 
-    if (fence !== undefined) {
-      if (marker && marker[1]!.startsWith(fence) && !marker[2]!.trim())
-        fence = undefined
-    } else if (marker) {
-      fence = marker[1]
-    } else if (/^ {0,3}##\s+\S/.test(line)) {
-      if (body.length) result.set(key, body.join('\n').trim())
+    if (!content) continue
 
-      const title = line.trim()
-      const count = occurrences.get(title) ?? 0
-      occurrences.set(title, count + 1)
-      key = `${count}:${title}`
-      body = []
-    }
-
-    body.push(line)
+    const count = occurrences.get(title) ?? 0
+    occurrences.set(title, count + 1)
+    result.set(title ? `${count}:${title}` : '', content)
   }
-
-  if (body.some((line) => line.trim())) result.set(key, body.join('\n').trim())
 
   return result
 }
