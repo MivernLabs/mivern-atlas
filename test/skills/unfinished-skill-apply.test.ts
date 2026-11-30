@@ -11,14 +11,16 @@ const { test } = homesSupport
 const { fixture, localSkill, success, selectProjectHosts, instructions } =
   skillsSupport
 
-// A skill step that fails after Atlas wrote guidance leaves its journal. The
-// report says that guidance is written and gives the sync that finishes the
-// skill work, and that sync completes it.
-test('sync reports a failed skill step after it wrote guidance', async () => {
+// Installs a codex copy, selects claude instead and adds a project rule,
+// then runs sync with a skill step that fails during the codex retirement.
+async function failedRetirement() {
   const cwd = fixture()
   const source = localSkill(cwd)
-  for (const name of ['a.md', 'b.md', 'c.md'])
+
+  for (const name of ['a.md', 'b.md', 'c.md']) {
     writeFileSync(join(source, name), `${name}\n`)
+  }
+
   success(cwd, 'init')
   success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
   selectProjectHosts(cwd, ['claude'])
@@ -30,6 +32,15 @@ test('sync reports a failed skill step after it wrote guidance', async () => {
       throw new Error('The disk stopped the skill step.')
     },
   })
+
+  return { cwd, report }
+}
+
+// A skill step that fails after Atlas wrote guidance leaves its journal. The
+// report says that guidance is written and gives the sync that finishes the
+// skill work, and that sync completes it.
+test('sync reports a failed skill step after it wrote guidance', async () => {
+  const { cwd, report } = await failedRetirement()
 
   const { next } = terminalSymbols()
 
@@ -61,4 +72,35 @@ test('sync reports a failed skill step after it wrote guidance', async () => {
   expect(
     readFileSync(join(cwd, '.claude/skills/review-check/SKILL.md'), 'utf8'),
   ).toBe(instructions)
+})
+
+// A skill that fails to load ends skill planning only after recovery's
+// checks, so a journal that recovery refuses still stops the whole sync.
+test('a failed skill load does not skip the checks of an interrupted removal', async () => {
+  const { cwd } = await failedRetirement()
+  const skills = join(cwd, '.agents/skills')
+
+  const staging = readdirSync(skills).find((name) =>
+    name.startsWith('.atlas-staging-'),
+  )
+
+  writeFileSync(join(skills, staging!, 'stray.txt'), 'Stray.\n')
+
+  writeFileSync(
+    join(cwd, 'atlas.skills.lock.json'),
+    '{"schema":1,"skills":{}}\n',
+  )
+
+  writeFileSync(
+    join(cwd, '.atlas/rules/project.md'),
+    '# A later project rule\n',
+  )
+
+  await expect(syncProject(createProject(cwd))).rejects.toThrow(
+    'skill-removals',
+  )
+
+  expect(readFileSync(join(cwd, 'AGENTS.md'), 'utf8')).not.toContain(
+    '# A later project rule',
+  )
 })

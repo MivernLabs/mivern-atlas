@@ -150,8 +150,6 @@ export async function prepareSkillSync(
       )
     }
 
-    if (failures.length > 0) throw new SkillSyncFailure(failures)
-
     // Recovery and retirement keep a copy that is or holds the source of a
     // skill sync installs or of another selected skill.
     const loading = selectedSources(scope, user, state.pins, state.selections)
@@ -184,6 +182,10 @@ export async function prepareSkillSync(
           destinations.add(route.requested, route.destination)
       }
     }
+
+    // A failed load ends planning after recovery's checks, so a journal that
+    // recovery refuses still stops the whole command. Planning writes nothing.
+    if (failures.length > 0) throw new SkillSyncFailure(failures)
 
     const copies = installs.map((item) => ({
       ...item,

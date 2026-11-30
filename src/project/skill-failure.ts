@@ -5,7 +5,7 @@ import {
   type OutputLine,
   type OutputPart,
 } from '../output/index.ts'
-import { errorMessage } from '../errors/index.ts'
+import { AtlasError, errorMessage } from '../errors/index.ts'
 import { shellWord } from '../files/index.ts'
 import { type SkillFailure } from '../skills/index.ts'
 import { type ProjectContext, scopeFlags } from './context.ts'
@@ -16,24 +16,20 @@ export type RemovedPack = {
   readonly manifest: string
 }
 
-// The lines after a run that wrote guidance and changed no skill, because a
-// skill failed to load or plan.
+// The lines after a run that changed no skill because a skill failed to load
+// or plan. A real run wrote the guidance first.
 export function skippedSkillLines(
   context: ProjectContext,
   failures: readonly SkillFailure[],
   removed: RemovedPack | undefined,
 ): OutputLine[] {
-  const finish = removed === undefined ? '.' : ' to finish.'
-
   return [
-    ...failures.map(({ name, error }) =>
-      toned('error', [
-        mark('verb', `Skill "${name}" did not sync. ${errorMessage(error)}`),
-      ]),
+    ...failures.flatMap(({ name, error }) =>
+      errorLines(`Skill "${name}" did not sync. `, error),
     ),
     note('Atlas changed no skill in this run.'),
     ...removedLines(context, removed),
-    next(['Fix the skill, then run ', ...syncCommand(context), finish]),
+    next(['Fix the skill, then run ', ...syncCommand(context, removed)]),
   ]
 }
 
@@ -45,15 +41,24 @@ export function unfinishedSkillLines(
   removed: RemovedPack | undefined,
 ): OutputLine[] {
   return [
-    toned('error', [mark('verb', errorMessage(error))]),
+    ...errorLines('', error),
     ...(removed === undefined
       ? [note('Atlas wrote the guidance.')]
       : removedLines(context, removed)),
-    next([
-      'Run ',
-      ...syncCommand(context),
-      removed === undefined ? '.' : ' to finish.',
-    ]),
+    next(['Run ', ...syncCommand(context, removed)]),
+  ]
+}
+
+// An Atlas error keeps its own reason and next steps, such as the reset time
+// and token advice of a GitHub rate limit.
+function errorLines(prefix: string, error: unknown): OutputLine[] {
+  if (!(error instanceof AtlasError))
+    return [toned('error', [mark('verb', prefix + errorMessage(error))])]
+
+  return [
+    toned('error', [mark('verb', prefix + error.what)]),
+    ...(error.why === undefined ? [] : [note(error.why)]),
+    ...error.next.map((line) => next(typeof line === 'string' ? [line] : line)),
   ]
 }
 
@@ -63,22 +68,16 @@ function removedLines(
 ): OutputLine[] {
   if (removed === undefined) return []
 
-  const lines = [
-    note(
-      `Atlas saved ${removed.manifest} without ${removed.name} and wrote the guidance.`,
-    ),
-  ]
+  const saved = note(
+    `Atlas saved ${removed.manifest} without ${removed.name} and wrote the guidance.`,
+  )
 
-  const flags = scopeFlags(context)
-  const folder = removed.folder === undefined ? '' : shellWord(removed.folder)
+  const command = removeCommand(context, removed)
 
-  if (flags === undefined || folder === undefined) return lines
-
-  const path = folder === '' ? '' : ` --path ${folder}`
-  const command = `atlas remove ${removed.name}${path}${flags}`
+  if (command === undefined) return [saved]
 
   return [
-    ...lines,
+    saved,
     [
       '  ',
       {
@@ -91,12 +90,38 @@ function removedLines(
   ]
 }
 
-function syncCommand(context: ProjectContext): OutputPart[] {
+// Undefined when no command on one line can name the scope or the folder.
+function removeCommand(
+  context: ProjectContext,
+  removed: RemovedPack,
+): string | undefined {
   const flags = scopeFlags(context)
 
+  if (flags === undefined) return undefined
+  if (removed.folder === undefined)
+    return `atlas remove ${removed.name}${flags}`
+
+  const folder = shellWord(removed.folder)
+
+  if (folder === undefined) return undefined
+
+  return `atlas remove ${removed.name} --path ${folder}${flags}`
+}
+
+function syncCommand(
+  context: ProjectContext,
+  removed: RemovedPack | undefined,
+): OutputPart[] {
+  const flags = scopeFlags(context)
+  const finish = removed === undefined ? '.' : ' to finish.'
+
   return flags === undefined
-    ? [mark('command', 'atlas sync'), ' with the same scope and home options']
-    : [mark('command', `atlas sync${flags}`)]
+    ? [
+        mark('command', 'atlas sync'),
+        ' with the same scope and home options',
+        finish,
+      ]
+    : [mark('command', `atlas sync${flags}`), finish]
 }
 
 function note(text: string): OutputLine {

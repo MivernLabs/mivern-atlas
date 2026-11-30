@@ -85,13 +85,21 @@ function tree(root: string, paths: readonly string[]) {
     const name = relative(root, path).replaceAll('\\', '/')
     const entry = lstatSync(path)
 
-    if (entry.isSymbolicLink()) entries[name] = `link ${readlinkSync(path)}`
-    else if (entry.isFile())
-      entries[name] = readFileSync(path).toString('base64')
-    else {
-      entries[name] = 'folder'
-      for (const child of readdirSync(path)) visit(join(path, child))
+    if (entry.isSymbolicLink()) {
+      entries[name] = `link ${readlinkSync(path)}`
+
+      return
     }
+
+    if (entry.isFile()) {
+      entries[name] = readFileSync(path).toString('base64')
+
+      return
+    }
+
+    entries[name] = 'folder'
+
+    for (const child of readdirSync(path)) visit(join(path, child))
   }
 
   for (const path of paths) visit(join(root, path))
