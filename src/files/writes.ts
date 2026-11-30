@@ -1,18 +1,4 @@
-import {
-  closeSync,
-  fsyncSync,
-  linkSync,
-  openSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readlinkSync,
-  renameSync,
-  rmdirSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { linkSync, lstatSync, readFileSync, readlinkSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
   portablePath,
@@ -23,7 +9,7 @@ import {
   physicalPath,
   type PathValue,
 } from './paths.ts'
-import { fileIdentity } from './file-identity.ts'
+import { type StagedFile, stageFile } from './staged-file.ts'
 
 export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false })
@@ -125,9 +111,11 @@ export function replaceFile(
   value: string | Uint8Array,
   beforeRename?: () => void,
 ): void {
-  publishFile(path, value, (file) => {
-    beforeRename?.()
-    renameSync(file, path)
+  const staged = stageFile(path, 'replace', undefined)
+
+  publishStaged(staged, () => {
+    staged.write(value)
+    staged.publish(beforeRename)
   })
 }
 
@@ -136,86 +124,33 @@ export function createFile(
   value: string | Uint8Array,
   link = linkSync,
 ): boolean {
-  return publishFile(path, value, (file) => {
-    try {
-      link(file, path)
+  const staged = stageFile(path, 'create', undefined, link)
 
-      return true
-    } catch (error) {
-      const { code } = error as NodeJS.ErrnoException
+  return publishStaged(staged, () => {
+    staged.write(value)
 
-      if (code === 'EEXIST') return false
-      if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EXDEV')
-        throw error
-    }
-
-    // A rename would overwrite a concurrent winner. Reserve the final name exclusively.
-    let handle: number
-
-    try {
-      handle = openSync(path, 'wx')
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false
-
-      throw error
-    }
-
-    try {
-      writeFileSync(handle, value)
-      fsyncSync(handle)
-
-      return true
-    } finally {
-      closeSync(handle)
-    }
+    return staged.publish()
   })
 }
 
-function publishFile<T>(
-  path: string,
-  value: string | Uint8Array,
-  publish: (file: string) => T,
-) {
-  const directory = dirname(path)
-  mkdirSync(directory, { recursive: true })
-  const temporary = mkdtempSync(join(directory, '.atlas-write-'))
-  const temporaryIdentity = fileIdentity(temporary)
-  const file = join(temporary, 'new')
-  let identity: string | undefined
+// Runs publish and removes the staged folder after it. A cleanup failure
+// reports itself only when publish succeeded, so it never hides the cause.
+function publishStaged<T>(staged: StagedFile, publish: () => T): T {
+  let result: T
 
   try {
-    const mode = stat(path)?.mode ?? 0o666
-    const handle = openSync(file, 'wx', mode)
-
+    result = publish()
+  } catch (error) {
     try {
-      identity = fileIdentity(file)
-      writeFileSync(handle, value)
-    } finally {
-      closeSync(handle)
+      staged.discard()
+    } catch {
+      // The publish failure explains the stop.
     }
 
-    return publish(file)
-  } finally {
-    if (fileIdentity(temporary) === temporaryIdentity) {
-      const latest = fileIdentity(file)
-
-      if (latest !== undefined && latest === identity) unlinkSync(file)
-
-      try {
-        rmdirSync(temporary)
-      } catch (error) {
-        if (
-          !['ENOTEMPTY', 'EEXIST'].includes(
-            (error as NodeJS.ErrnoException).code ?? '',
-          )
-        )
-          throw error
-
-        throw new Error(
-          `Unexpected entries in temporary write directory ${portablePath(temporary)}. Inspect it for manual cleanup.`,
-          { cause: error },
-        )
-      }
-    }
+    throw error
   }
+
+  staged.discard()
+
+  return result
 }

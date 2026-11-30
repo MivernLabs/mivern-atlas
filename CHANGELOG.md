@@ -4,6 +4,10 @@
 
 - Take the identity of a cached pack file from the same read that checks its content. Before, the removal of a retired pack's cache file checked the content and then read the identity in a second step, so a file that replaced the checked one with the same content in between was the one Atlas deleted.
 - Report a disk read failure of a cached pack file, such as `EIO`, as that error, with its code and the file's path. Before, Atlas said that the file was not valid UTF-8 and told you to move it aside.
+- Stage every guidance, scope record, manifest and lock file before Atlas replaces any of them. When a later step fails, Atlas puts back the files it had already replaced, with their file identities, so the project keeps matching `atlas.json`, `atlas.lock.json` and `.atlas/scope-installs.json`. Before, `atlas add react --path web` in a `web` folder without write access changed root `AGENTS.md` and then stopped. On a disk without hard links, a file that Atlas puts back gets a new identity, so a scope's record that Atlas created it no longer matches. Atlas never puts a file back over an edit saved while the command ran. It names the folder that holds the earlier content instead.
+- Report a folder that refuses writes, such as one without write access or on a read-only volume, with a message that names the folder and the next step. Report a file that refuses a change, such as one another program holds open, with a message that names the file. Before, Atlas printed the raw `EACCES` or `EPERM` error as an unexpected error.
+- Remove a retired pack's cache file only after Atlas writes the lock, so a failed write keeps the file that the old lock pins.
+- A sync that stops because a guidance file changed while it ran no longer lists the files it had already written, because it now puts them back.
 
 ## [0.3.0]
 

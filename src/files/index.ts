@@ -31,6 +31,7 @@ export {
   replaceFile,
   createFile,
 } from './writes.ts'
+export { type StagedChange, type StagedFile, stageFile } from './staged-file.ts'
 export {
   atlasDirectory,
   validateAtlasState,

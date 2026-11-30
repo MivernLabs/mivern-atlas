@@ -44,7 +44,7 @@ import {
 } from './scopes/index.ts'
 import { planGuidanceWrites } from './plan-guidance-writes.ts'
 import { hasAbsoluteSources } from './sources.ts'
-import { publishWrites } from './publish.ts'
+import { publishWrites } from './publish/index.ts'
 
 export type FileWrite = {
   boundary?: string
