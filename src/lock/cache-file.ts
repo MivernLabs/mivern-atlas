@@ -48,12 +48,16 @@ export function entry(path: string): Stats | undefined {
   }
 }
 
+// A cache file whose bytes matched its digest, with the identity of the
+// entry that Atlas read them from.
+export type VerifiedFile = { readonly text: string; readonly identity: string }
+
 /** Reads and verifies one cache file. Returns undefined only when it is absent; anything unexpected throws and is left untouched. */
 export function readVerified(
   path: string,
   digest: string,
   { limit, identify }: { limit: number; identify: Identify },
-): string | undefined {
+): VerifiedFile | undefined {
   const stats = entry(path)
 
   if (!stats) return undefined
@@ -70,12 +74,14 @@ export function readVerified(
 
   // The inode check ties the descriptor to the entry that lstat found. On
   // ReFS that 64-bit index can match a different file, so Windows also needs
-  // the full file ID. Atlas reads it through a handle that it opens on the
-  // path, not through the descriptor, so it reads the ID before it opens the
-  // file and again after the descriptor checks. The same ID on both sides of
-  // the open shows that the descriptor holds that file. The digest check
-  // proves the content that Atlas read.
-  const before = windows ? cacheIdentity(path, identify) : undefined
+  // the full file ID. Atlas reads the identity through the path, not through
+  // the descriptor, so it reads it before it opens the file and again after
+  // the descriptor checks. The same identity on both sides of the open shows
+  // that the descriptor holds that file, unless the path changes several
+  // times while Atlas reads it, which the safety contract leaves out of
+  // scope. So the identity Atlas returns belongs to the bytes that the
+  // digest check proves.
+  const before = cacheIdentity(path, identify)
 
   let fd: number
 
@@ -101,10 +107,7 @@ export function readVerified(
     )
       throw changed()
 
-    if (
-      windows &&
-      (before === undefined || cacheIdentity(path, identify) !== before)
-    )
+    if (before === undefined || cacheIdentity(path, identify) !== before)
       throw changed()
 
     if (opened.size > limit)
@@ -112,11 +115,27 @@ export function readVerified(
         `${unexpected}: it is larger than ${limit} bytes. Move it aside and rerun your command.`,
       )
 
+    let bytes: Buffer
+
+    try {
+      bytes = readFileSync(fd)
+    } catch (error) {
+      // A read failure, such as EIO, keeps its code and names the file,
+      // because a read through a descriptor names no path.
+      throw Object.assign(
+        new Error(
+          `Atlas cannot read the cached file ${portablePath(path)}. ${errorMessage(error)}`,
+          { cause: error },
+        ),
+        { code: errorCode(error) },
+      )
+    }
+
     let text: string
 
     try {
       text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-        readFileSync(fd),
+        bytes,
       )
     } catch {
       throw new Error(
@@ -130,7 +149,7 @@ export function readVerified(
       )
     }
 
-    return text.replaceAll('\r\n', '\n').trim()
+    return { text: text.replaceAll('\r\n', '\n').trim(), identity: before }
   } finally {
     closeSync(fd)
   }
@@ -139,10 +158,7 @@ export function readVerified(
 // The identity of a cache file, or undefined when it is gone. Atlas cannot
 // show that a file stayed the same without its identity, so it stops when
 // Windows gives no file ID.
-export function cacheIdentity(
-  path: string,
-  identify: Identify,
-): string | undefined {
+function cacheIdentity(path: string, identify: Identify): string | undefined {
   if (!windows) return identify(path)
 
   try {

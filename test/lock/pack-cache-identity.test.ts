@@ -1,6 +1,7 @@
+import * as fs from 'node:fs'
 import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import {
   planCachedPackRemoval,
   readCachedPack,
@@ -70,6 +71,40 @@ describe('pack cache identity', () => {
     expect(existsSync(path)).toBe(true)
   })
 
+  // Issue #52. The plan once verified the content and read the identity in a
+  // second step, so a file that replaced the verified one with the same
+  // content in between had its identity recorded, and the removal deleted
+  // it. The swap here runs right after the plan's verified read closes its
+  // descriptor.
+  test('the removal keeps a cache file replaced with the same content right after the planned read', () => {
+    const { directory, pin, path } = cached()
+    const replacement = join(directory, 'replacement')
+    const close = fs.closeSync
+    let swapped = false
+
+    const spy = spyOn(fs, 'closeSync').mockImplementation((fd) => {
+      close(fd)
+
+      if (swapped) return
+
+      swapped = true
+      writeFileSync(replacement, markdown)
+      renameSync(replacement, path)
+    })
+
+    let remove: ReturnType<typeof planCachedPackRemoval>
+
+    try {
+      remove = planCachedPackRemoval(directory, pin)
+    } finally {
+      spy.mockRestore()
+    }
+
+    expect(swapped).toBe(true)
+    expect(failure(() => remove!())).toContain('changed during removal')
+    expect(existsSync(path)).toBe(true)
+  })
+
   test('the removal deletes an unchanged cache file', () => {
     const { directory, pin, path } = cached()
     planCachedPackRemoval(directory, pin)!()
@@ -111,66 +146,55 @@ describe('pack cache identity', () => {
   )
 
   // The descriptor check ties the open file to the entry that lstat found.
-  // A file ID that stays the same across the open cannot show that, because
-  // Atlas reads the ID through a handle that it opens on the path.
-  test.skipIf(!windows)(
-    'a read reports a cache file replaced with the same content after lstat',
-    () => {
-      const { directory, pin, path } = cached()
-      const replacement = join(directory, 'replacement')
-      let calls = 0
+  // An identity that stays the same across the open cannot show that,
+  // because Atlas reads the identity through the path.
+  test('a read reports a cache file replaced with the same content after lstat', () => {
+    const { directory, pin, path } = cached()
+    const replacement = join(directory, 'replacement')
+    let calls = 0
 
-      const identify = () => {
-        if (calls++ === 0) {
-          writeFileSync(replacement, markdown)
-          rmSync(path)
-          renameSync(replacement, path)
-        }
-
-        return 'same'
+    const identify = () => {
+      if (calls++ === 0) {
+        writeFileSync(replacement, markdown)
+        rmSync(path)
+        renameSync(replacement, path)
       }
 
-      expect(
-        failure(() => readCachedPack(directory, pin, { identify })),
-      ).toContain('it changed while being read')
-    },
-  )
+      return 'same'
+    }
 
-  // On Windows the read compares the file ID before it opens the file and
-  // after it reads it, because the 64-bit index that stat reports is not
-  // unique on ReFS.
-  test.skipIf(!windows)(
-    'a read reports a cache file whose Windows file ID changed while Atlas read it',
-    () => {
-      const { directory, pin } = cached()
-      let calls = 0
-      const identify = () => `id-${calls++}`
+    expect(
+      failure(() => readCachedPack(directory, pin, { identify })),
+    ).toContain('it changed while being read')
+  })
 
-      expect(
-        failure(() => readCachedPack(directory, pin, { identify })),
-      ).toContain('it changed while being read')
-    },
-  )
+  // The read compares the identity before it opens the file and after the
+  // descriptor checks, because the 64-bit index that stat reports on
+  // Windows is not unique on ReFS, and the removal needs that identity.
+  test('a read reports a cache file whose identity changed while Atlas read it', () => {
+    const { directory, pin } = cached()
+    let calls = 0
+    const identify = () => `id-${calls++}`
 
-  // The second file ID check runs before Atlas decodes the bytes. So a file
-  // that changed while Atlas read it reports the change, not a fault in
+    expect(
+      failure(() => readCachedPack(directory, pin, { identify })),
+    ).toContain('it changed while being read')
+  })
+
+  // The second identity check runs before Atlas decodes the bytes. So a
+  // file that changed while Atlas read it reports the change, not a fault in
   // bytes that Atlas cannot tie to the entry.
-  test.skipIf(!windows)(
-    'a read reports a changed Windows file ID before it decodes the bytes',
-    () => {
-      const { directory, pin, path } = cached()
-      writeFileSync(path, Buffer.from([0xff, 0xfe, 0xfd]))
-      let calls = 0
-      const identify = () => (calls++ === 0 ? 'a' : 'b')
+  test('a read reports a changed identity before it decodes the bytes', () => {
+    const { directory, pin, path } = cached()
+    writeFileSync(path, Buffer.from([0xff, 0xfe, 0xfd]))
+    let calls = 0
+    const identify = () => (calls++ === 0 ? 'a' : 'b')
 
-      const message = failure(() =>
-        readCachedPack(directory, pin, { identify }),
-      )
+    const message = failure(() => readCachedPack(directory, pin, { identify }))
 
-      expect(message).toContain('it changed while being read')
-      expect(message).not.toContain('it is not valid UTF-8')
-    },
-  )
+    expect(message).toContain('it changed while being read')
+    expect(message).not.toContain('it is not valid UTF-8')
+  })
 
   test('a read returns the verified content with the real identity', () => {
     const { directory, pin } = cached()

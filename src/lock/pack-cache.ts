@@ -19,7 +19,6 @@ import {
   guidanceDigest,
   entry,
   readVerified,
-  cacheIdentity,
 } from './cache-file.ts'
 
 const maxCacheBytes = 8 * 1024 * 1024
@@ -59,8 +58,16 @@ type CacheOptions = { limit?: number; identify?: Identify }
 export function readCachedPack(
   directory: string,
   pin: LockedPack,
-  { limit = maxCacheBytes, identify = fileIdentity }: CacheOptions = {},
+  options: CacheOptions = {},
 ): string | undefined {
+  return verifiedPack(directory, pin, options)?.text
+}
+
+function verifiedPack(
+  directory: string,
+  pin: LockedPack,
+  { limit = maxCacheBytes, identify = fileIdentity }: CacheOptions,
+) {
   const digest = validDigest(pin)
 
   if (!cacheDirectory(directory)) return undefined
@@ -68,23 +75,27 @@ export function readCachedPack(
   return readVerified(cachePath(directory, digest), digest, { limit, identify })
 }
 
+// Plans the removal of the pin's cache file. The plan and the removal take
+// the identity from the read that verified the content, so a file that
+// replaced the verified one, even with the same content, stays.
 export function planCachedPackRemoval(
   directory: string,
   pin: LockedPack,
   { identify = fileIdentity }: Pick<CacheOptions, 'identify'> = {},
 ) {
-  if (readCachedPack(directory, pin, { identify }) === undefined) return
+  const planned = verifiedPack(directory, pin, { identify })
+
+  if (planned === undefined) return
 
   const path = cachePath(directory, pin.sha256)
   const subject = `The cached pack at ${portablePath(path)}`
-  const original = cacheIdentity(path, identify)
 
   return () => {
-    if (readCachedPack(directory, pin, { identify }) === undefined) return
+    const current = verifiedPack(directory, pin, { identify })
 
-    const current = cacheIdentity(path, identify)
+    if (current === undefined) return
 
-    if (original === undefined || current !== original) {
+    if (current.identity !== planned.identity) {
       throw new Error(`${subject} changed during removal. Rerun the command.`)
     }
 
