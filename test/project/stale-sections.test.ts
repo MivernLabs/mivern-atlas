@@ -177,7 +177,7 @@ test('names the personal profile manifest under --home in the fix', () => {
 
   const scope = ['--scope', 'user', '--home', home]
   const synced = run(home, 'sync', ...scope)
-  const fix = `Remove the entry from disabled["core"] in ${home}/.atlas/atlas.json.`
+  const fix = `Remove the entry from disabled["core"] in ${home.replaceAll('\\', '/')}/.atlas/atlas.json.`
 
   expect(synced.code).toBe(0)
 
