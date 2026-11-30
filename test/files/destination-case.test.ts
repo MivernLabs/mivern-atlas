@@ -12,6 +12,8 @@ import { expect, test } from 'bun:test'
 import { DestinationPlan, UnsafeDestination } from '../../src/files/index.ts'
 import { homesSupport, lockSupport, skillsSupport } from '../support/index.ts'
 
+const marker = '.atlas-skill.json'
+
 const { workspace, removeFixtures } = lockSupport
 const { fixture, localSkill, run } = skillsSupport
 
@@ -35,7 +37,12 @@ function refusal(root: string, folder = 'copies', recorded = 'Copies') {
   const planned = join(root, folder, 'review-check/SKILL.md')
   plan.add(planned, planned)
 
-  return () => plan.refuse([join(root, recorded, 'review-check')])
+  return () =>
+    plan.refuse({
+      paths: [join(root, recorded, 'review-check')],
+      marker,
+      home: [],
+    })
 }
 
 // Neither name exists, so only the folder's other entry tells how it reads

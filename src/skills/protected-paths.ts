@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { type PathValue } from '../files/index.ts'
+import { type PathValue, tryPathValue } from '../files/index.ts'
+import { userHome } from '../hosts/index.ts'
 import {
   type InstallPath,
   type SkillScope,
@@ -10,6 +11,7 @@ import { decodeRoute, scopeDirectory } from './routes.ts'
 import { type CheckedJournal, readJournals } from './recovery/journals.ts'
 import { stageRoute } from './recovery/checks.ts'
 import { fallbackForms, pathForms } from './path-forms.ts'
+import { marker } from './resources.ts'
 
 // The skill paths of a scope that guidance must never reach: every recorded
 // copy path and every path an unfinished journal names, each as Atlas wrote
@@ -18,13 +20,28 @@ import { fallbackForms, pathForms } from './path-forms.ts'
 export class ProtectedSkillPaths {
   // A private field makes the type nominal.
   readonly #paths: readonly string[]
+  readonly #home: readonly string[]
 
-  constructor(paths: Iterable<string>) {
+  constructor(paths: Iterable<string>, home: readonly string[]) {
     this.#paths = [...new Set(paths)]
+    this.#home = home
   }
 
   get paths(): readonly string[] {
     return this.#paths
+  }
+
+  // The ownership file in every copy, which marks a copy that this scope
+  // never recorded, such as one that a project installed.
+  get marker(): string {
+    return marker
+  }
+
+  // The forms of the home, where the search for that file stops. A copy
+  // never holds the home, and a folder above it can be an automount point
+  // that a lookup would mount.
+  get home(): readonly string[] {
+    return this.#home
   }
 }
 
@@ -84,7 +101,13 @@ export function readProtectedSkillPaths(
     }
   }
 
-  return new ProtectedSkillPaths(paths)
+  // A project command takes no --home, so its home is the user's.
+  const home = user ? root : tryPathValue(userHome())
+
+  return new ProtectedSkillPaths(
+    paths,
+    home === undefined ? [] : [...new Set([home.written, home.resolved])],
+  )
 }
 
 // The same set for a scope that a project command names by its folder.
