@@ -163,7 +163,7 @@ export function removeScope(
 ): Promise<OutputLine[]> {
   validateProjectScope(context, folder)
 
-  return withUpgradeLock(context, async () => {
+  return withUpgradeLock(context, async (skillPaths) => {
     const location = manifestLocation(context)
     const { scopes = {}, ...manifest } = manifestForWrite(context, location)
 
@@ -187,6 +187,7 @@ export function removeScope(
     const plan = writePlan(context, location, next, resolved, {
       writeManifest: true,
       removeFolder: folder,
+      skillPaths: skillPaths(),
     })
 
     plan.apply(context.beforeGuidanceRename)

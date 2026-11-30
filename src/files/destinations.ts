@@ -126,6 +126,7 @@ function overlaps(first: string, second: string) {
 export class DestinationPlan {
   readonly #state: string[]
   readonly #paths: string[] = []
+  readonly #requested: string[] = []
 
   constructor(root: string | PathValue) {
     const roots =
@@ -169,6 +170,28 @@ export class DestinationPlan {
     }
 
     this.#paths.push(destination)
+    this.#requested.push(requested)
+  }
+
+  // Refuses any path planned so far that equals or nests with a protected
+  // path, in either direction. The plan keeps no protected path, so a later
+  // plan may still name its own copy. A project destination keeps the root's
+  // spelling, so its resolved form is compared too.
+  refuse(protectedPaths: readonly string[]) {
+    for (const [index, destination] of this.#paths.entries()) {
+      const requested = this.#requested[index]!
+      const planned = [requested, destination, tryPhysicalPath(destination)]
+
+      const reached = protectedPaths.find((path) =>
+        planned.some((form) => form !== undefined && overlaps(path, form)),
+      )
+
+      if (reached === undefined) continue
+
+      throw new UnsafeDestination(
+        `Destination ${portablePath(requested)} -> ${portablePath(destination)} overlaps skill path ${portablePath(reached)}. Give the host file its own path outside skill folders.`,
+      )
+    }
   }
 }
 

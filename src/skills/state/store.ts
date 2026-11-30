@@ -12,6 +12,10 @@ import {
 } from '../../files/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
 import {
+  type ReadSkillPaths,
+  readProtectedSkillPaths,
+} from '../protected-paths.ts'
+import {
   type SkillScope,
   type State,
   readMap,
@@ -129,7 +133,11 @@ export class SkillState {
     return join(this.#directory, '.skill-write-lock')
   }
 
-  async withWrite<T>(action: () => T | Promise<T>): Promise<T> {
+  // The action may read the skill paths that guidance must not reach. They
+  // stay true while the action holds the lock.
+  async withWrite<T>(
+    action: (skillPaths: ReadSkillPaths) => T | Promise<T>,
+  ): Promise<T> {
     this.#validatePaths()
     mkdirSync(this.#directory, { recursive: true, mode: 0o700 })
 
@@ -142,7 +150,9 @@ export class SkillState {
     )
 
     try {
-      return await action()
+      return await action(() =>
+        readProtectedSkillPaths(this.#root, this.#scope),
+      )
     } finally {
       if (lstatSync(this.#directory, { throwIfNoEntry: false })?.isDirectory())
         held.release()

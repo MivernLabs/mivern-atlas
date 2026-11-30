@@ -1,5 +1,5 @@
 import { mark, toned, type OutputLine } from '../output/index.ts'
-import { prepareSkillSync } from '../skills/index.ts'
+import { type ReadSkillPaths, prepareSkillSync } from '../skills/index.ts'
 import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
 import { type LockedPack } from '../lock/index.ts'
 import { type ProjectContext } from './context.ts'
@@ -8,6 +8,7 @@ import {
   hasDirectory,
   missingAtlasError,
   withWriteLock,
+  previewSkillPaths,
 } from './write-lock.ts'
 import {
   manifestLocation,
@@ -75,7 +76,7 @@ export async function reconcileProject(
     context.onProgress,
   )
 
-  const operation = async () => {
+  const operation = async (skillPaths: ReadSkillPaths) => {
     const destinations = new DestinationPlan(context.root)
     const location = manifestLocation(context)
     let guidance: readonly OutputLine[]
@@ -153,6 +154,7 @@ export async function reconcileProject(
         destinations,
         writeManifest: remove !== undefined,
         retiredPack,
+        skillPaths: skillPaths(),
       })
 
       if (!plan.changed) status = toned('info', 'Guidance is up to date.')
@@ -173,6 +175,6 @@ export async function reconcileProject(
   }
 
   return dryRun
-    ? operation()
+    ? operation(() => previewSkillPaths(context))
     : withWriteLock(context, () => skills.withWrite(operation))
 }

@@ -5,11 +5,17 @@ import { stat, createFile } from '../files/index.ts'
 import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
 import { personalRules, projectRules } from '../guidance/index.ts'
 import { AtlasError, errorMessage } from '../errors/index.ts'
+import { type ReadSkillPaths } from '../skills/index.ts'
 import { type ProjectReport } from './report.ts'
 import { type ProjectContext, destination } from './context.ts'
 import { manifestLocation, manifestForWrite } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
-import { hasDirectory, validateState, withUpgradeLock } from './write-lock.ts'
+import {
+  hasDirectory,
+  validateState,
+  withUpgradeLock,
+  previewSkillPaths,
+} from './write-lock.ts'
 import { resolveSelections } from './selection.ts'
 import { claudeFiles, hostDestination } from './host-targets.ts'
 import { writePlan } from './write-plan.ts'
@@ -25,7 +31,7 @@ export type Scaffold = { name: string; path: string; value: string }
 export async function initProject(
   context: ProjectContext,
 ): Promise<ProjectReport & { createdManifest: boolean }> {
-  const prepare = async () => {
+  const prepare = async (readSkillPaths: ReadSkillPaths) => {
     const location = manifestLocation(context)
     const hasManifest = stat(location.path) !== undefined
 
@@ -72,7 +78,10 @@ export async function initProject(
       }
     }
 
-    const options = { writeManifest: !hasManifest }
+    const options = {
+      writeManifest: !hasManifest,
+      skillPaths: readSkillPaths(),
+    }
 
     const plan = writePlan(context, location, manifest, resolved, {
       ...options,
@@ -83,15 +92,16 @@ export async function initProject(
     return { location, manifest, resolved, options, plan, scaffold, bridge }
   }
 
+  // This first plan only checks the setup before Atlas creates .atlas.
   if (!hasDirectory(context)) {
-    await prepare()
+    await prepare(() => previewSkillPaths(context))
     validateState(context)
     mkdirSync(context.directory, { recursive: true })
   }
 
-  return withUpgradeLock(context, async () => {
+  return withUpgradeLock(context, async (skillPaths) => {
     const { location, manifest, resolved, options, plan, scaffold, bridge } =
-      await prepare()
+      await prepare(skillPaths)
 
     if (!scaffold && !bridge) {
       plan.apply(context.beforeGuidanceRename)

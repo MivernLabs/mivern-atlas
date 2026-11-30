@@ -1,0 +1,152 @@
+import { dirname, join, relative } from 'node:path'
+import {
+  type PathValue,
+  physicalPath,
+  portablePath,
+  UnsafeDestination,
+} from '../files/index.ts'
+import {
+  type InstallPath,
+  type SkillScope,
+  SkillState,
+  migrateSkillState,
+} from './state/index.ts'
+import { decodeRoute, scopeDirectory } from './routes.ts'
+import { type CheckedJournal, readJournals } from './recovery/journals.ts'
+
+// The skill paths of a scope that guidance must never reach: every recorded
+// copy path and every path an unfinished journal names, each as Atlas wrote
+// it and as it resolves now. Only readProtectedSkillPaths builds one, so a
+// guidance writer cannot pass a list it made up.
+export class ProtectedSkillPaths {
+  // A private field makes the type nominal.
+  readonly #paths: readonly string[]
+
+  constructor(paths: Iterable<string>) {
+    this.#paths = [...new Set(paths)]
+  }
+
+  get paths(): readonly string[] {
+    return this.#paths
+  }
+}
+
+export type ReadSkillPaths = () => ProtectedSkillPaths
+
+// Reads the records and journals again, so the caller holds the skill lock
+// for the set to stay true until it writes. Dry runs call it without the lock.
+export function readProtectedSkillPaths(
+  root: PathValue,
+  scope: SkillScope,
+): ProtectedSkillPaths {
+  const user = scope === 'user'
+
+  const state = migrateSkillState(
+    new SkillState(root, scope).read(),
+    user ? root : undefined,
+  )
+
+  const { pins, installs = {}, lockRoutes = {} } = state
+  const paths: string[] = []
+
+  // Journals come first, so a journal that recovery rejects stops the write
+  // with recovery's message, which names the step that fixes its route.
+  for (const journal of readJournals(root, scope)) {
+    const forms = droppedOnly(journal) ? fallbackForms : pathForms
+
+    for (const path of [
+      journal.route.requested,
+      journal.route.destination,
+      journal.staging,
+      journal.backup,
+    ])
+      paths.push(...forms(path))
+  }
+
+  const names = new Set([
+    ...Object.keys(pins),
+    ...Object.keys(installs),
+    ...Object.keys(lockRoutes),
+  ])
+
+  for (const name of names) {
+    const routes: InstallPath[] = [
+      ...(Object.hasOwn(installs, name) ? installs[name]! : []),
+      ...(Object.hasOwn(lockRoutes, name) ? lockRoutes[name]! : []),
+      ...((Object.hasOwn(pins, name) ? pins[name]!.paths : undefined) ?? []),
+    ]
+
+    for (const recorded of routes) {
+      const route = decodeRoute(root, scope, name, recorded)
+      paths.push(...pathForms(route.requested), ...pathForms(route.destination))
+    }
+  }
+
+  return new ProtectedSkillPaths(paths)
+}
+
+// The same set for a scope that a project command names by its folder.
+export function readScopeSkillPaths(
+  root: string,
+  scope: SkillScope,
+  home: string | undefined,
+): ProtectedSkillPaths {
+  return readProtectedSkillPaths(scopeDirectory(root, scope, home), scope)
+}
+
+// A path as recorded and as it resolves through today's links. A path that
+// Atlas cannot resolve may lead into a copy, so it stops the write instead
+// of counting as no path.
+function pathForms(path: string): string[] {
+  let physical: string
+
+  try {
+    physical = physicalPath(path)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code
+
+    if (code === undefined) throw error
+
+    throw new UnsafeDestination(unresolvedMessage(path, code), { cause: error })
+  }
+
+  return physical === path ? [path] : [path, physical]
+}
+
+// Recovery only drops a journal that never recorded its staging folder or
+// whose staging folder came with a copy, and sync then runs normally even
+// when it cannot read that folder. Such a path keeps its recorded form and
+// the form of the deepest folder above it that resolves. A guidance path
+// that leads below the folder Atlas cannot resolve fails its own write check.
+function droppedOnly({ transaction, copied }: CheckedJournal) {
+  return (transaction.identity === undefined && !transaction.adoption) || copied
+}
+
+function fallbackForms(path: string): string[] {
+  let base = path
+
+  for (;;) {
+    try {
+      const physical = join(physicalPath(base), relative(base, path))
+
+      return physical === path ? [path] : [path, physical]
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === undefined) throw error
+      if (dirname(base) === base) return [path]
+
+      base = dirname(base)
+    }
+  }
+}
+
+function unresolvedMessage(path: string, code: string) {
+  const shown = portablePath(path)
+
+  if (code === 'EACCES' || code === 'EPERM')
+    return `Atlas cannot resolve skill path ${shown} (${code}). Give Atlas access to every folder along that path, then rerun.`
+
+  if (code === 'ENOENT' || code === 'ELOOP')
+    return `Atlas cannot resolve skill path ${shown} (${code}) because a link along it leads to a missing path or to itself. Fix or remove that link, then rerun.`
+
+  return `Atlas cannot resolve skill path ${shown} (${code}). Check each link and folder along that path, then rerun.`
+}

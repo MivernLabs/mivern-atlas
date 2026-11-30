@@ -1,24 +1,18 @@
-import { join, basename } from 'node:path'
+import { join } from 'node:path'
 import {
   portablePath,
   type PathValue,
   type DestinationPlan,
   stat,
 } from '../../files/index.ts'
-import {
-  transactionRecords,
-  transactionId,
-  readTransaction,
-  transactionPaths,
-} from '../transactions.ts'
-import { decodeRoute } from '../routes.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type Readers } from '../readers.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import { removalStep } from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
 import { type Recovery } from './recovery.ts'
-import { stageRoute, checkBeforeRecovery } from './checks.ts'
+import { stageRoute } from './checks.ts'
+import { readJournals } from './journals.ts'
 
 // readers gives the folders the hosts still selected for each skill read,
 // so recovery keeps those copies. loading holds the source folders of the
@@ -38,38 +32,11 @@ export function planRecovery(
   const user = scope === 'user'
   const recoveries: Recovery[] = []
 
-  for (const { record, kind } of transactionRecords(root)) {
-    const id = basename(record, '.json')
-    const own = only === undefined ? undefined : ownTransaction(record, only)
-
-    if (only !== undefined && own === undefined) continue
-
-    if (!transactionId.test(id))
-      throw new Error(
-        `Invalid skill transaction name ${portablePath(record)}. Inspect it before running Atlas.`,
-      )
-
-    const transaction = own ?? readTransaction(record)
-
-    if ((transaction.removal === true) !== (kind === 'removal'))
-      throw new Error(
-        `Skill transaction ${portablePath(record)} is in the wrong folder. Inspect it before running Atlas.`,
-      )
-
-    const route = decodeRoute(root, scope, transaction.name, transaction.route)
-    const { staging, backup } = transactionPaths(root, scope, route, id, kind)
-
-    if (
-      join(root.resolved, transaction.staging) !== staging ||
-      join(root.resolved, transaction.backup) !== backup
-    ) {
-      throw new Error(
-        `Unexpected paths in skill transaction ${portablePath(record)}. Inspect it before running Atlas.`,
-      )
-    }
-
-    checkBeforeRecovery(root, scope, { route, transaction, staging })
-
+  for (const { record, transaction, route, staging } of readJournals(
+    root,
+    scope,
+    { only },
+  )) {
     const stage = stageRoute(route, staging)
 
     destinations.add(stage.requested, stage.destination)
@@ -111,17 +78,6 @@ export function planRecovery(
   }
 
   return recoveries
-}
-
-// The record when it is a readable journal of the named skill.
-function ownTransaction(record: string, name: string) {
-  try {
-    const transaction = readTransaction(record)
-
-    return transaction.name === name ? transaction : undefined
-  } catch {
-    return undefined
-  }
 }
 
 // A removal that recovery ends by keeping a copy moved into staging puts it

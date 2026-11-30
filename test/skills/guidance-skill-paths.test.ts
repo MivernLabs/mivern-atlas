@@ -1,0 +1,353 @@
+import { join } from 'node:path'
+import { hostname } from 'node:os'
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { expect } from 'bun:test'
+import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
+
+const { test } = homesSupport
+const { fixture, homeFixture, localSkill, run, interrupt } = skillsSupport
+
+const overlap = 'overlaps skill path'
+
+function profile() {
+  const cwd = fixture()
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+  localSkill(cwd)
+  expect(run(cwd, 'init', ...scope).code).toBe(0)
+
+  return { cwd, home, scope, copy: join(home, '.agents/skills/review-check') }
+}
+
+function addSkill(cwd: string, scope: string[]) {
+  const added = run(
+    cwd,
+    'skill',
+    'add',
+    './review-check',
+    '--host',
+    'codex',
+    ...scope,
+  )
+
+  expect(added.stderr).toBe('')
+  expect(added.code).toBe(0)
+}
+
+// Links ~/.claude/CLAUDE.md, a guidance destination, to a file.
+function linkClaude(home: string, target: string) {
+  mkdirSync(join(home, '.claude'), { recursive: true })
+  symlinkSync(target, join(home, '.claude/CLAUDE.md'), 'file')
+}
+
+function bytes(folder: string) {
+  return Object.fromEntries(
+    readdirSync(folder, { recursive: true, encoding: 'utf8' })
+      .sort()
+      .map((name) => [name, readFileSync(join(folder, name), 'utf8')]),
+  )
+}
+
+function refused(result: ReturnType<typeof run>, text = overlap) {
+  expect(result.code).toBe(1)
+  expect(result.stderr).toContain(text)
+}
+
+function journals(root: string, folder: string) {
+  const path = join(root, '.atlas', folder)
+
+  return existsSync(path) ? readdirSync(path) : []
+}
+
+test('atlas add and update refuse guidance linked into a skill copy', () => {
+  const { cwd, home, scope, copy } = profile()
+  addSkill(cwd, scope)
+  linkClaude(home, join(copy, 'SKILL.md'))
+  const before = bytes(copy)
+
+  refused(run(cwd, 'add', 'agent-workflow', ...scope))
+  refused(run(cwd, 'update', ...scope))
+
+  expect(bytes(copy)).toEqual(before)
+
+  expect(readFileSync(join(home, '.atlas/atlas.json'), 'utf8')).not.toContain(
+    'agent-workflow',
+  )
+})
+
+// The removal saved the state without the copy and stopped before it moved
+// the copy. Only its journal names the copy.
+test('a pending removal journal protects the copy it holds', () => {
+  const { cwd, home, scope, copy } = profile()
+  addSkill(cwd, scope)
+
+  interrupt(
+    cwd,
+    `removeSkill(process.cwd(), "review-check", { scope: "user", home: ${JSON.stringify(home)} }, { afterWrite: () => process.exit(75) })`,
+    home,
+  )
+
+  expect(journals(home, 'skill-removals')).toHaveLength(1)
+
+  expect(
+    readFileSync(join(home, '.atlas/skill-installs.json'), 'utf8'),
+  ).not.toContain('review-check')
+
+  linkClaude(home, join(copy, 'SKILL.md'))
+  const before = bytes(copy)
+
+  refused(run(cwd, 'add', 'agent-workflow', ...scope))
+  expect(bytes(copy)).toEqual(before)
+})
+
+// The install published the copy and stopped before it saved the install
+// record, so only its journal names the copy.
+test('a pending install journal protects its published copy on every run', () => {
+  const { cwd, home, scope, copy } = profile()
+
+  interrupt(
+    cwd,
+    `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["codex"] }, undefined, { rename: (from, to) => { require("node:fs").renameSync(from, to); process.exit(75) } })`,
+    home,
+  )
+
+  expect(existsSync(join(copy, 'SKILL.md'))).toBe(true)
+  expect(existsSync(join(home, '.atlas/skill-installs.json'))).toBe(false)
+  const pending = journals(home, 'skill-transactions')
+  expect(pending).toHaveLength(1)
+  linkClaude(home, join(copy, 'SKILL.md'))
+  const before = bytes(copy)
+
+  for (const attempt of [
+    run(cwd, 'add', 'agent-workflow', ...scope),
+    run(cwd, 'add', 'agent-workflow', ...scope),
+  ])
+    refused(attempt)
+
+  expect(journals(home, 'skill-transactions')).toEqual(pending)
+  expect(bytes(copy)).toEqual(before)
+})
+
+// Removal deletes staged files in reverse order, so the interruption after
+// the first deletion keeps SKILL.md, which sorts before notes.md.
+test('guidance that leads into a removal staging folder is refused', () => {
+  const { cwd, home, scope } = profile()
+  writeFileSync(join(cwd, 'review-check/notes.md'), 'Notes.\n')
+  addSkill(cwd, scope)
+
+  interrupt(
+    cwd,
+    `removeSkill(process.cwd(), "review-check", { scope: "user", home: ${JSON.stringify(home)} }, { afterRemove: () => process.exit(75) })`,
+    home,
+  )
+
+  const base = join(home, '.agents/skills')
+
+  const [stage] = readdirSync(base).filter((name) =>
+    name.startsWith('.atlas-staging-'),
+  )
+
+  const staged = join(base, stage!, 'previous/SKILL.md')
+  expect(existsSync(staged)).toBe(true)
+  linkClaude(home, staged)
+  const before = readFileSync(staged, 'utf8')
+
+  refused(run(cwd, 'add', 'agent-workflow', ...scope))
+  refused(run(cwd, 'sync', ...scope))
+  expect(readFileSync(staged, 'utf8')).toBe(before)
+})
+
+// The user moved ~/.agents and linked it back, so the recorded copy path
+// now resolves to the moved folder.
+test('guidance that points at a moved host folder is refused', () => {
+  const { cwd, home, scope } = profile()
+  addSkill(cwd, scope)
+  const moved = join(home, 'moved-agents')
+  renameSync(join(home, '.agents'), moved)
+  symlinkSync(moved, join(home, '.agents'), 'dir')
+  const file = join(moved, 'skills/review-check/SKILL.md')
+  linkClaude(home, file)
+  const before = readFileSync(file, 'utf8')
+
+  refused(run(cwd, 'add', 'agent-workflow', ...scope))
+  expect(readFileSync(file, 'utf8')).toBe(before)
+})
+
+// ~/.agents/skills led to ~/old-skills when Atlas installed the copy, and the
+// user then pointed it at ~/new-skills, which holds a copy of the folder.
+test.each(['old-skills', 'new-skills'])(
+  'guidance into %s after the skills link moved is refused',
+  (target) => {
+    const { cwd, home, scope } = profile()
+    const link = join(home, '.agents/skills')
+    mkdirSync(join(home, '.agents'))
+    mkdirSync(join(home, 'old-skills'))
+    symlinkSync(join(home, 'old-skills'), link, 'dir')
+    addSkill(cwd, scope)
+
+    cpSync(join(home, 'old-skills'), join(home, 'new-skills'), {
+      recursive: true,
+    })
+
+    rmSync(link)
+    symlinkSync(join(home, 'new-skills'), link, 'dir')
+    const file = join(home, target, 'review-check/SKILL.md')
+    linkClaude(home, file)
+    const before = readFileSync(file, 'utf8')
+
+    refused(run(cwd, 'add', 'agent-workflow', ...scope))
+    expect(readFileSync(file, 'utf8')).toBe(before)
+  },
+)
+
+test('a dangling link at a recorded copy path stops the guidance write', () => {
+  const { cwd, home, scope, copy } = profile()
+  addSkill(cwd, scope)
+  rmSync(copy, { recursive: true })
+  symlinkSync(join(home, 'missing'), copy, 'dir')
+
+  refused(
+    run(cwd, 'add', 'agent-workflow', ...scope),
+    `Atlas cannot resolve skill path ${shownPath(copy)} (ENOENT)`,
+  )
+})
+
+// Mode bits do not deny access on Windows or to root.
+const modesIgnored = process.platform === 'win32' || process.getuid?.() === 0
+
+test.skipIf(modesIgnored)(
+  'a folder Atlas cannot search on a recorded route stops the guidance write',
+  () => {
+    const { cwd, home, scope, copy } = profile()
+    addSkill(cwd, scope)
+    const skills = join(home, '.agents/skills')
+    chmodSync(skills, 0)
+
+    try {
+      refused(
+        run(cwd, 'add', 'agent-workflow', ...scope),
+        `Atlas cannot resolve skill path ${shownPath(copy)} (EACCES). Give Atlas access to every folder along that path, then rerun.`,
+      )
+    } finally {
+      chmodSync(skills, 0o755)
+    }
+
+    expect(readFileSync(join(home, '.atlas/atlas.json'), 'utf8')).not.toContain(
+      'agent-workflow',
+    )
+  },
+)
+
+function interruptedProject() {
+  const cwd = fixture()
+  localSkill(cwd)
+  expect(run(cwd, 'init').code).toBe(0)
+
+  interrupt(
+    cwd,
+    'installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStagedFile: () => process.exit(75) })',
+  )
+
+  const [name] = journals(cwd, 'skill-transactions')
+
+  return { cwd, record: join(cwd, '.atlas/skill-transactions', name!) }
+}
+
+test.each([
+  [
+    'malformed',
+    ({ record }: { record: string }) => writeFileSync(record, '{}\n'),
+    'Cannot verify skill transaction record',
+  ],
+  [
+    'in the wrong folder',
+    ({ cwd, record }: { cwd: string; record: string }) => {
+      mkdirSync(join(cwd, '.atlas/skill-removals'), { recursive: true })
+      renameSync(record, record.replace('skill-transactions', 'skill-removals'))
+    },
+    'is in the wrong folder',
+  ],
+  [
+    'naming another staging folder',
+    ({ record }: { record: string }) => {
+      const journal = JSON.parse(readFileSync(record, 'utf8'))
+      journal.staging = journal.staging.replace(/\.[^.]+$/, '.other')
+      writeFileSync(record, JSON.stringify(journal))
+    },
+    'Unexpected paths in skill transaction',
+  ],
+])('a journal %s stops sync and atlas add', (_, damage, message) => {
+  const journal = interruptedProject()
+  damage(journal)
+
+  refused(run(journal.cwd, 'sync'), message)
+  refused(run(journal.cwd, 'add', 'agent-workflow'), message)
+
+  expect(readFileSync(join(journal.cwd, 'atlas.json'), 'utf8')).not.toContain(
+    'agent-workflow',
+  )
+})
+
+test('atlas add reports a skill write lock that another process holds', () => {
+  const cwd = fixture()
+  expect(run(cwd, 'init').code).toBe(0)
+  const lock = join(cwd, '.atlas/.skill-write-lock')
+  mkdirSync(lock)
+
+  writeFileSync(
+    join(lock, 'owner.json'),
+    JSON.stringify({
+      pid: process.pid,
+      host: hostname(),
+      started: new Date().toISOString(),
+    }),
+  )
+
+  refused(run(cwd, 'add', 'agent-workflow'), 'Atlas has a skill write lock.')
+
+  expect(readFileSync(join(cwd, 'atlas.json'), 'utf8')).not.toContain(
+    'agent-workflow',
+  )
+
+  expect(existsSync(join(cwd, '.atlas/.write-lock'))).toBe(false)
+  expect(existsSync(lock)).toBe(true)
+})
+
+// A removal that stopped before it recorded its staging folder leaves a
+// journal that recovery only drops. Its staging folder may hold anything,
+// so guidance that leads into it is still refused.
+test('guidance that leads into the staging folder of a dropped journal is refused', () => {
+  const { cwd, home, scope } = profile()
+  addSkill(cwd, scope)
+
+  interrupt(
+    cwd,
+    `removeSkill(process.cwd(), "review-check", { scope: "user", home: ${JSON.stringify(home)} }, { afterStaging: () => process.exit(75) })`,
+    home,
+  )
+
+  const base = join(home, '.agents/skills')
+
+  const [stage] = readdirSync(base).filter((name) =>
+    name.startsWith('.atlas-staging-'),
+  )
+
+  const notes = join(base, stage!, 'notes.md')
+  writeFileSync(notes, 'My notes.\n')
+  linkClaude(home, notes)
+
+  refused(run(cwd, 'add', 'agent-workflow', ...scope))
+  refused(run(cwd, 'sync', ...scope))
+  expect(readFileSync(notes, 'utf8')).toBe('My notes.\n')
+})

@@ -24,6 +24,7 @@ import {
   type Lockfile,
 } from '../lock/index.ts'
 import { renderGuidance } from '../guidance/index.ts'
+import { type ProtectedSkillPaths } from '../skills/index.ts'
 import { type FileResult } from './report.ts'
 import { type ProjectContext, destination, label } from './context.ts'
 import { type ManifestLocation } from './manifest-file.ts'
@@ -78,7 +79,10 @@ export function writePlan(
     destinations?: DestinationPlan
     removeFolder?: string
     retiredPack?: LockedPack
-  } = {},
+    // The skill paths no planned file may reach. Read them under the skill
+    // lock, or directly for a dry run.
+    skillPaths: ProtectedSkillPaths
+  },
 ) {
   const {
     writeManifest,
@@ -162,6 +166,8 @@ export function writePlan(
     dryRun,
     files: options.listFiles ? files : undefined,
   })
+
+  destinations.refuse(options.skillPaths.paths)
 
   const lockPath = destination(context, context.lockfile)
   const nextPins = lockSelections(resolved)
@@ -295,11 +301,9 @@ export function write(
   location: ManifestLocation,
   manifest: Manifest,
   resolved: PackGroups<Selection>,
-  writeManifest: boolean,
+  options: { writeManifest: boolean; skillPaths: ProtectedSkillPaths },
 ) {
-  const plan = writePlan(context, location, manifest, resolved, {
-    writeManifest,
-  })
+  const plan = writePlan(context, location, manifest, resolved, options)
 
   plan.apply(context.beforeGuidanceRename)
 
