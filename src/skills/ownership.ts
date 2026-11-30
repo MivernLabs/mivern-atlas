@@ -1,5 +1,7 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { readFileSync } from 'node:fs'
+import { AtlasError } from '../errors/index.ts'
+import { mark } from '../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -48,17 +50,50 @@ function writtenMarker(target: string, pin: Parameters<typeof markerText>[0]) {
   )
 }
 
+// Reads the ownership file in target. A read the system refuses stops the
+// command with the path that needs access, and the caller keeps the copy,
+// because Atlas cannot show that it owns it.
 export function ownershipAt(target: string, user: boolean) {
   const path = join(target, marker)
-  const info = stat(target)?.isDirectory() ? stat(path) : undefined
+  const folder = readable(dirname(target), () => stat(target))
+
+  const info = folder?.isDirectory()
+    ? readable(target, () => stat(path))
+    : undefined
 
   if (!info || !info.isFile() || (user && info.nlink > 1)) return undefined
 
-  return JSON.parse(readFileSync(path, 'utf8')) as {
+  return JSON.parse(readable(path, () => readFileSync(path, 'utf8'))) as {
     source?: string
     revision?: string
     sha256?: string
   } | null
+}
+
+// Windows reports a denied read as EPERM.
+const refusals = new Set(['EACCES', 'EPERM'])
+
+function readable<T>(path: string, read: () => T): T {
+  try {
+    return read()
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+
+    if (code === undefined || !refusals.has(code)) throw error
+
+    const shown = portablePath(path)
+
+    throw new AtlasError('read-refused', `Atlas cannot read ${shown}.`, {
+      why: `The system refused the read with ${code}.`,
+      next: [
+        [
+          'Give your user read access to ',
+          mark('path', shown),
+          ', then rerun.',
+        ],
+      ],
+    })
+  }
 }
 
 // Whether target holds an ownership file in the form Atlas writes, whatever
