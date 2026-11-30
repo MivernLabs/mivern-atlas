@@ -44,6 +44,10 @@ test.each([
     '## Keep\n- item\n## Skip\n  ## Later\nBody.\n',
   ],
   [
+    'a link whose first definition is in a dropped section',
+    '## Skip\nSee [docs].\n\n[docs]: https://old.example/ok\n\n## Usage\nRead [docs] first.\n\n[docs]: https://other.example/\n',
+  ],
+  [
     'a link definition in a dropped section',
     '## Keep\n\nSee [ref].\n\n## Skip\n\n[ref]: https://example.com\n',
   ],

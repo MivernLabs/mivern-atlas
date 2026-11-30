@@ -55,16 +55,31 @@ export function removeSections(pack: {
       text: disabled.has(index) ? section.text : texts[index + 1]!,
       enabled: !disabled.has(index),
     })),
-    safe: keepsRendering(pack.text, keptTexts),
+    safe: keepsRendering({
+      whole: pack.text,
+      parts: keptTexts,
+      dropped: sections
+        .filter((_, index) => disabled.has(index))
+        .map(({ text }) => text)
+        .join(''),
+    }),
   }
 }
 
 // The kept text renders as the kept parts render one after another, with a
 // separator that closes every block between them, so no part joins another.
-// It also renders the same without the rest of the pack, so no link
-// depended on a definition in a dropped section. Rendering the whole pack
-// after the kept text puts every definition in reach.
-function keepsRendering(whole: string, parts: readonly string[]): boolean {
+// It renders the same with every link definition of the pack in reach, so
+// no kept link loses a definition. It also renders the same after the
+// dropped sections, so no kept link took its target from a dropped
+// definition: the first definition of a label wins. A dropped section that
+// swallows the separator, such as an open fence, makes the check fail, and
+// the pack renders whole.
+function keepsRendering(pack: {
+  whole: string
+  parts: readonly string[]
+  dropped: string
+}): boolean {
+  const { whole, parts, dropped } = pack
   let label = 0
 
   while (whole.includes(`atlas-part-${label}`)) label += 1
@@ -73,15 +88,19 @@ function keepsRendering(whole: string, parts: readonly string[]): boolean {
   const separator = `\n\n${line}\n\n`
   const html = (text: string) => Bun.markdown.html(text)
   const body = parts.join('')
+  const own = html(body)
 
-  const [inContext] = html(body + separator + whole).split(`${line}\n`)
+  const [withDefinitions] = html(body + separator + whole).split(`${line}\n`)
   const separate = html(parts.join(separator) + separator + whole)
   const pieces = separate.split(`${line}\n`)
+  const afterDropped = html(dropped + separator + body).split(`${line}\n`)
 
   return (
     pieces.length === parts.length + 1 &&
-    inContext === html(body) &&
-    inContext === pieces.slice(0, -1).join('')
+    withDefinitions === own &&
+    withDefinitions === pieces.slice(0, -1).join('') &&
+    afterDropped.length === 2 &&
+    afterDropped[1] === own
   )
 }
 

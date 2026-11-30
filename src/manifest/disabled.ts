@@ -1,5 +1,5 @@
 import { record } from '../json/index.ts'
-import { sectionKey } from '../guidance/index.ts'
+import { quoteHeading, sectionKey } from '../guidance/index.ts'
 
 // A pack section that a scope turns off. A plain heading names a heading that
 // is unique in the pinned pack. A repeated heading needs its 1-based
@@ -24,7 +24,7 @@ export function parseDisabled(
   for (const name of Object.keys(value)) {
     if (!Object.hasOwn(packs, name))
       throw new Error(
-        `${label} disables sections of "${name}", which it does not select. Remove that entry from disabled or select the pack.`,
+        `${label} disables sections of ${quoteHeading(name)}, which it does not select. Remove that entry from disabled or select the pack.`,
       )
   }
 
@@ -33,7 +33,7 @@ export function parseDisabled(
 
     const sections = parseSections(
       value[name],
-      `${label} disabled[${JSON.stringify(name)}]`,
+      `${label} disabled[${quoteHeading(name)}]`,
     )
 
     return sections.length === 0 ? [] : [[name, sections] as const]
@@ -68,7 +68,7 @@ function parseSections(value: unknown, label: string): DisabledSection[] {
     // one, so one list cannot need both for the same heading.
     if ((forms.get(sectionKey(heading)) ?? form) !== form)
       throw new Error(
-        `${label} names ${JSON.stringify(heading)} both with and without an occurrence. Keep one form.`,
+        `${label} names ${quoteHeading(heading)} both with and without an occurrence. Keep one form.`,
       )
 
     seen.add(key)
@@ -97,6 +97,6 @@ function parseSection(entry: unknown, label: string): DisabledSection {
 
 function describe(section: DisabledSection): string {
   return typeof section === 'string'
-    ? JSON.stringify(section)
-    : `${JSON.stringify(section.heading)} occurrence ${section.occurrence}`
+    ? quoteHeading(section)
+    : `${quoteHeading(section.heading)} occurrence ${section.occurrence}`
 }

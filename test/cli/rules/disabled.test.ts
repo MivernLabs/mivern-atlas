@@ -134,3 +134,38 @@ test('marks disabled sections in a scope view', () => {
     ['Safety and browser review', true],
   ])
 })
+
+test('escapes hidden characters in section headings in the text view', () => {
+  const markdown =
+    '# Review\n\n## Safe\u202etxt.exe\n\nOne.\n\n## Zero\u200bwidth\n\nTwo.\n'
+
+  const cwd = fixture()
+  put(cwd, 'team/review/1.0.0.md', markdown)
+
+  put(
+    cwd,
+    'atlas.json',
+    JSON.stringify({
+      schema: 2,
+      sources: { team: './team' },
+      packs: {
+        'team/review': { version: '1.0.0', sha256: guidanceDigest(markdown) },
+      },
+    }),
+  )
+
+  const { stdout } = rules(cwd, [])
+
+  expect(stdout).toContain('Safe\\u202etxt.exe')
+  expect(stdout).toContain('Zero\\u200bwidth')
+  expect(stdout).not.toMatch(/[\u200b\u202e]/)
+
+  const [pack] = view(cwd).items
+
+  if (pack?.kind !== 'pack') throw new Error('Expected the pack.')
+
+  expect(pack.sections.map(({ heading }) => heading)).toEqual([
+    'Safe\u202etxt.exe',
+    'Zero\u200bwidth',
+  ])
+})

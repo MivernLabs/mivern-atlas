@@ -5,6 +5,7 @@ import {
   toned,
   type OutputPart,
 } from '../../output/index.ts'
+import { escapeHidden } from '../../guidance/index.ts'
 import {
   listRules,
   type GuidanceRules,
@@ -123,7 +124,7 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
         0,
         visibleSections,
       )) {
-        const label = visible(heading).trim() || '(empty heading)'
+        const label = escapeHidden(visible(heading).trim()) || '(empty heading)'
 
         rows.push({
           parts: [

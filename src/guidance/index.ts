@@ -21,7 +21,7 @@ export {
   selectionToggles,
 } from './pack-toggles.ts'
 export { type RenderedSection, renderedSections } from './filtered-pack.ts'
-export { quoteHeading } from './quote-heading.ts'
+export { escapeHidden, quoteHeading } from './quote-heading.ts'
 export { codexConfig } from './codex.ts'
 export {
   type PackSection,

@@ -132,3 +132,21 @@ test('refuses a heading listed both with and without an occurrence', () => {
     'atlas.json disabled["core"] names "examples" both with and without an occurrence. Keep one form.',
   )
 })
+
+test('quotes pack names and headings in errors with hidden characters escaped', () => {
+  expect(() =>
+    parse({ schema: 2, packs: {}, disabled: { 'co\u202ere': ['Tests'] } }),
+  ).toThrow(
+    'atlas.json disables sections of "co\\u202ere", which it does not select.',
+  )
+
+  expect(() =>
+    parse({
+      schema: 2,
+      packs: { core: '1.2.0' },
+      disabled: {
+        core: ['Ex\u200b', { heading: 'ex\u200b', occurrence: 2 }],
+      },
+    }),
+  ).toThrow('names "ex\\u200b" both with and without an occurrence.')
+})

@@ -77,6 +77,14 @@ test.each([
     '## Keep\n- item\n## Skip\n  ## Later\nBody.\n',
   ],
   [
+    'a link whose first definition is in a dropped section',
+    '## Skip\nSee [docs].\n\n[docs]: https://old.example/ok\n\n## Usage\nRead [docs] first.\n\n[docs]: https://other.example/\n',
+  ],
+  [
+    'a link after a dropped section with an open fence',
+    '## Keep\n\nRead [docs].\n\n[docs]: https://example.com\n\n## Skip\n\n```\nopen fence\n',
+  ],
+  [
     'a link definition in a dropped section',
     '## Keep\n\nSee [ref].\n\n## Skip\n\n[ref]: https://example.com\n',
   ],
@@ -119,5 +127,11 @@ test('quotes headings with hidden characters as escapes', () => {
 
   expect(comment).not.toMatch(
     /[\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/,
+  )
+})
+
+test('escapes soft hyphens, the Arabic letter mark and invisible operators', () => {
+  expect(quoteHeading('a\u00adb\u061cc\u2060d\u2064e')).toBe(
+    '"a\\u00adb\\u061cc\\u2060d\\u2064e"',
   )
 })
