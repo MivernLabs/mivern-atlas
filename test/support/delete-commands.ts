@@ -18,13 +18,22 @@ export function powerShellQuoted(path: string): string {
 }
 
 // A git argument in PowerShell, which needs quotes only for some characters.
+// PowerShell expands ~ only at the start of a word.
 export function powerShellWord(path: string): string {
   const shown = shownPath(path)
 
-  return /^[\w./@:=+\\-]+$/.test(shown) ? shown : powerShellQuoted(path)
+  return /^[\w./@:=+\\-][\w./@:=+\\~-]*$/.test(shown)
+    ? shown
+    : powerShellQuoted(path)
 }
 
 const windows = process.platform === 'win32'
+
+// A path in a command Atlas prints, such as the value of --home, quoted for
+// the shell of this platform.
+export function shellArgument(path: string): string {
+  return windows ? powerShellWord(path) : shellQuoted(path)
+}
 
 export function folderDeleteCommand(path: string): string {
   return windows

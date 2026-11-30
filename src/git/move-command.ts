@@ -2,10 +2,10 @@ import { basename, dirname, join } from 'node:path'
 import {
   inside,
   portablePath,
+  powerShellString,
   shellWord,
   tryPhysicalPath,
 } from '../files/index.ts'
-import { powerShellString } from './delete-command.ts'
 
 // The command a user runs to move the folder at from to the path to, or
 // undefined when a path ends with a line break, which no POSIX word on one

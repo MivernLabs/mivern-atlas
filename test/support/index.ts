@@ -27,6 +27,7 @@ export {
   linkDeleteCommand,
   powerShellQuoted,
   powerShellWord,
+  shellArgument,
   shellQuoted,
 } from './delete-commands.ts'
 export { expectKilled } from './killed.ts'

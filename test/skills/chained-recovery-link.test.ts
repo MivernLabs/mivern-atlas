@@ -7,7 +7,12 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
+import {
+  homesSupport,
+  shellArgument,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -52,7 +57,7 @@ test('sync names no link above a chained host skill folder link', () => {
   renameSync(claude, join(home, 'link-aside'))
   symlinkSync(join(home, 'other'), claude, 'dir')
 
-  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. Recovery moves files only through the path the install recorded, so every rerun stops here until that path is back as it was. Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user --home ${shownPath(home)}.`
+  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. Recovery moves files only through the path the install recorded, so every rerun stops here until that path is back as it was. Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user --home ${shellArgument(home)}.`
 
   for (const attempt of [
     run(cwd, 'sync', ...scope),

@@ -10,7 +10,7 @@ import { expect } from 'bun:test'
 import {
   childEnvironment,
   homesSupport,
-  shownPath,
+  shellArgument,
   skillsSupport,
 } from '../support/index.ts'
 
@@ -87,7 +87,7 @@ test.skipIf(process.platform === 'win32')(
     const sync = run(cwd, 'sync', ...scope)
     expect(sync.code).toBe(1)
     const step = printed(sync.stderr, /Then run (atlas sync [^\n]*)\.\n/)
-    expect(step).toBe(`atlas sync --scope user --home '${shownPath(home)}'`)
+    expect(step).toBe(`atlas sync --scope user --home ${shellArgument(home)}`)
     // Doctor makes sync's checks on the record, so it prints the same step.
     expect(run(cwd, 'doctor', ...scope).stdout).toContain(`Then run ${step}.`)
 
@@ -130,7 +130,7 @@ test.skipIf(process.platform === 'win32')(
     )
 
     expect(step).toBe(
-      `atlas skill remove review-check --scope user --home '${shownPath(home)}'`,
+      `atlas skill remove review-check --scope user --home ${shellArgument(home)}`,
     )
 
     paste(cwd, step)
@@ -153,6 +153,6 @@ test('skill add names the home in its step when no user host is detected', () =>
   expect(add.code).toBe(1)
 
   expect(add.stderr).toContain(
-    `No user hosts detected. Run atlas hosts --scope user --home '${shownPath(home)}' or select a host with --host.`,
+    `No user hosts detected. Run atlas hosts --scope user --home ${shellArgument(home)} or select a host with --host.`,
   )
 })

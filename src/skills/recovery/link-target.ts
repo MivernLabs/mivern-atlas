@@ -1,6 +1,11 @@
 import { readlinkSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { physicalPath, isAccessDenied, stat } from '../../files/index.ts'
+import {
+  physicalPath,
+  isAccessDenied,
+  stat,
+  fileIdentity,
+} from '../../files/index.ts'
 
 // Whether a link may still lead to folder. On macOS, realpath fails on a
 // link to a folder that Atlas may not search, because it opens that folder,
@@ -17,7 +22,7 @@ export function mayLeadTo(link: string, folder: string): boolean {
 
     const target = deniedTarget(link)
 
-    return target === undefined || target === folder
+    return target === undefined || !differentEntries(target, folder)
   }
 }
 
@@ -33,11 +38,11 @@ export function deniedLink(link: string): boolean {
   }
 }
 
-// The physical folder that a link's own text names, when only the folders
-// above that folder decide it, or undefined. A . or .. segment depends on
-// where the folders before it lead, a target that is itself a link leads
-// on, and Windows can spell link text with a \\?\ prefix, so none of them
-// name a folder that Atlas can compare.
+// The physical folder that a link's own text names, or undefined. Atlas
+// resolves the folders above the last name in the text. A . or .. segment
+// depends on where the folders before it lead, a target that is itself a
+// link leads on, and Windows can spell link text with a \\?\ prefix, so none
+// of them name a folder that Atlas can compare.
 function deniedTarget(link: string): string | undefined {
   if (process.platform === 'win32') return undefined
 
@@ -53,5 +58,22 @@ function deniedTarget(link: string): string | undefined {
     return stat(folder)?.isDirectory() ? folder : undefined
   } catch {
     return undefined
+  }
+}
+
+// Whether two paths name two different entries. A disk that folds case or
+// Unicode form spells one folder in several ways, so two spellings prove
+// nothing alone. When Atlas cannot read an identity, it cannot show that the
+// entries differ.
+function differentEntries(path: string, other: string): boolean {
+  if (path === other) return false
+
+  try {
+    const first = fileIdentity(path)
+    const second = fileIdentity(other)
+
+    return first !== undefined && second !== undefined && first !== second
+  } catch {
+    return false
   }
 }

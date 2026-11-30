@@ -47,3 +47,28 @@ function printfFormat(value: string): string {
 
   return escaped.startsWith('-') ? `\\055${escaped.slice(1)}` : escaped
 }
+
+// PowerShell reads ', ‘, ’, ‚ and ‛ as single quotes, so each one doubles
+// inside a single-quoted string, which expands nothing else.
+export function powerShellString(value: string): string {
+  return `'${value.replace(/['‘’‚‛]/g, '$&$&')}'`
+}
+
+// A word that PowerShell passes to a program as written, or the value in a
+// single-quoted string. PowerShell 7.4 expands ~ only at the start of a
+// word, so a short folder name such as RUNNER~1 needs no quotes.
+export function powerShellWord(value: string): string {
+  return /^[\w./@:=+\\-][\w./@:=+\\~-]*$/.test(value)
+    ? value
+    : powerShellString(value)
+}
+
+// A path quoted for the shell that the user pastes a command into on this
+// platform: PowerShell on Windows and any POSIX shell elsewhere. It is
+// undefined when no POSIX word on one line names the path.
+export function commandWord(
+  value: string,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  return platform === 'win32' ? powerShellWord(value) : shellWord(value)
+}

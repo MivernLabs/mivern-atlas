@@ -1,7 +1,12 @@
 import { join } from 'node:path'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, shownPath, skillsSupport } from '../../support/index.ts'
+import { createProject, scopeFlags } from '../../../src/project/index.ts'
+import {
+  homesSupport,
+  shellArgument,
+  skillsSupport,
+} from '../../support/index.ts'
 
 const { test } = homesSupport
 const { fixture, homeFixture, run } = skillsSupport
@@ -27,7 +32,7 @@ function selectHosts(home: string, hosts: string[]) {
 // acts on this profile and not on the default home.
 test('doctor repeats the home in the steps that rerun a personal command', () => {
   const { cwd, home, scope } = profile('my home')
-  const flags = `--scope user --home '${shownPath(home)}'`
+  const flags = `--scope user --home ${shellArgument(home)}`
   rmSync(join(home, '.atlas/atlas.lock.json'))
   const missing = run(cwd, 'doctor', ...scope).stdout
 
@@ -64,3 +69,41 @@ test.skipIf(process.platform === 'win32')(
     )
   },
 )
+
+// The option parser reads a value that starts with "-" as an option, so the
+// step names such a home after --home= in one word, and the pasted step runs.
+test('doctor names a home that starts with a dash after --home=', () => {
+  const cwd = fixture()
+  mkdirSync(join(cwd, '-profile'))
+  const scope = ['--scope', 'user', '--home=-profile']
+  expect(run(cwd, 'init', ...scope).code).toBe(0)
+  rmSync(join(cwd, '-profile/.atlas/atlas.lock.json'))
+  const doctor = run(cwd, 'doctor', ...scope).stdout
+
+  expect(doctor).toContain('Run atlas sync --scope user --home=-profile.')
+
+  const pasted = run(cwd, 'sync', '--scope', 'user', '--home=-profile')
+  expect(pasted.stderr).toBe('')
+  expect(pasted.code).toBe(0)
+})
+
+// Steps on Windows are PowerShell commands. An apostrophe doubles inside
+// single quotes, and a path that PowerShell reads as one word stays bare.
+test('a step on Windows quotes the home for PowerShell', () => {
+  const flags = (home: string, platform: NodeJS.Platform) =>
+    scopeFlags(createProject(fixture(), 'user', home), platform)
+
+  expect(flags("C:/Users/it's", 'win32')).toBe(
+    " --scope user --home 'C:/Users/it''s'",
+  )
+
+  expect(flags('C:/Users/RUNNER~1/home', 'win32')).toBe(
+    ' --scope user --home C:/Users/RUNNER~1/home',
+  )
+
+  expect(flags('-profile', 'win32')).toBe(' --scope user --home=-profile')
+
+  expect(flags("/work/it's", 'linux')).toBe(
+    " --scope user --home '/work/it'\\''s'",
+  )
+})

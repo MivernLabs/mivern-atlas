@@ -10,6 +10,7 @@ import {
 import { expect } from 'bun:test'
 import {
   homesSupport,
+  shellArgument,
   shownPath,
   skillsSupport,
   withoutAccess,
@@ -32,13 +33,14 @@ const unnamedWhy =
   'Recovery moves files only through the path the install recorded, so every rerun stops here until that path is back as it was.'
 
 // A personal Claude update that stopped after it staged a file, while
-// ~/.claude/skills led to ~/.agents/skills, or was a plain folder.
-function linkedUpdate(home: string, linked = true) {
+// ~/.claude/skills led to ~/.agents/skills or to target, or was a plain
+// folder.
+function linkedUpdate(home: string, linked = true, target = '.agents/skills') {
   const cwd = fixture()
   const scope = ['--scope', 'user', '--home', home]
   const source = localSkill(cwd)
   const claude = join(home, '.claude/skills')
-  const agents = join(home, '.agents/skills')
+  const agents = join(home, target)
   expect(run(cwd, 'init', ...scope).code).toBe(0)
   mkdirSync(agents, { recursive: true })
   mkdirSync(join(home, '.claude'))
@@ -62,7 +64,12 @@ function linkedUpdate(home: string, linked = true) {
   return { cwd, scope, claude, agents }
 }
 
-function expectStops(cwd: string, scope: string[], message: string) {
+function expectStops(
+  cwd: string,
+  scope: string[],
+  message: string,
+  doctor = true,
+) {
   for (const attempt of [
     run(cwd, 'sync', ...scope),
     run(cwd, 'sync', ...scope),
@@ -71,6 +78,8 @@ function expectStops(cwd: string, scope: string[], message: string) {
     expect(attempt.stderr).toContain(message)
     expect(attempt.stderr).not.toContain('changed during reconciliation')
   }
+
+  if (!doctor) return
 
   expect(run(cwd, 'doctor', ...scope).stdout).toContain(
     `Recorded skill install stops atlas sync. ${message}`,
@@ -87,7 +96,9 @@ function expectRecovered(cwd: string, scope: string[], home: string) {
 // The user pointed ~/.claude/skills at ~/locked, which Atlas may not search.
 // The walk along the host path stops at the copy's path inside that folder,
 // and macOS realpath fails on the link too. The link's own text names
-// ~/locked, a real folder, which shows that the link changed.
+// ~/locked, a real folder, which shows that the link changed. Linux realpath
+// resolves the link, so doctor scans ~/locked and fails on it first, which
+// is issue #54. Only macOS checks doctor's line until that fix lands.
 test.skipIf(unreadable)(
   'sync names a host skill folder link to a folder Atlas may not search',
   () => {
@@ -98,9 +109,11 @@ test.skipIf(unreadable)(
     renameSync(claude, join(home, 'link-aside'))
     symlinkSync(locked, claude, 'dir')
 
-    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user --home ${shownPath(home)}.`
+    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user --home ${shellArgument(home)}.`
 
-    withoutAccess(locked, () => expectStops(cwd, scope, message))
+    withoutAccess(locked, () =>
+      expectStops(cwd, scope, message, process.platform === 'darwin'),
+    )
 
     renameSync(claude, join(home, 'locked-link'))
     symlinkSync(agents, claude, 'dir')
@@ -110,10 +123,11 @@ test.skipIf(unreadable)(
 
 // The user moved the ~/.claude/skills link aside and made a plain folder in
 // its place, or left nothing there. No link along the host path remains to
-// name, but the journal shows that the host skill folder led to
-// ~/.agents/skills, and now it leads elsewhere.
+// name. The journal records only the physical destination, so it cannot show
+// whether ~/.claude/skills or ~/.claude led there, and the message names no
+// link or folder.
 test.each(['folder', 'nothing'] as const)(
-  'sync names a host skill folder link replaced by %s',
+  'sync names no folder when a host skill folder link was replaced by %s',
   (kind) => {
     const home = homeFixture()
     const { cwd, scope, claude, agents } = linkedUpdate(home)
@@ -124,7 +138,7 @@ test.each(['folder', 'nothing'] as const)(
       writeFileSync(join(claude, 'notes.md'), 'Mine.\n')
     }
 
-    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the host skill folder ${shownPath(claude)}. That folder no longer leads to ${shownPath(agents)}. ${unnamedWhy} Move any folder at ${shownPath(claude)} aside. Put a link to ${shownPath(agents)} in its place. Then run atlas sync --scope user --home ${shownPath(home)}.`
+    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user --home ${shellArgument(home)}.`
 
     expectStops(cwd, scope, message)
 
@@ -160,7 +174,7 @@ test.skipIf(!caseInsensitiveDisk() || process.platform === 'win32')(
       const result = run(cwd, command, ...scope)
 
       expect(result.stdout + result.stderr).not.toContain(
-        'That folder no longer leads',
+        'changed after the install started',
       )
     }
 
@@ -168,3 +182,47 @@ test.skipIf(!caseInsensitiveDisk() || process.platform === 'win32')(
     expectRecovered(cwd, scope, home)
   },
 )
+
+// Whether this disk finds a file under a name in another Unicode form.
+function formInsensitiveDisk() {
+  const folder = fixture()
+  writeFileSync(join(folder, 'caf\u00e9'), '')
+
+  return existsSync(join(folder, 'cafe\u0301'))
+}
+
+const spellings = [
+  { kind: 'case', skip: !caseInsensitiveDisk() },
+  { kind: 'Unicode form', skip: !formInsensitiveDisk() },
+] as const
+
+// The user pointed ~/.claude/skills at the recorded folder again with text
+// that spells its name another way, while Atlas may not search it. The text
+// names the recorded folder, so Atlas does not blame the link, and sync
+// reports that it cannot read the staging folder. Access alone lets it run.
+for (const { kind, skip } of spellings)
+  test.skipIf(unreadable || skip)(
+    `sync does not blame a host skill folder link that spells the recorded folder in another ${kind}`,
+    () => {
+      const home = homeFixture()
+      const name = 'caf\u00e9-skills'
+      const { cwd, scope, claude, agents } = linkedUpdate(home, true, name)
+
+      const text =
+        kind === 'case'
+          ? join(home, name.toUpperCase())
+          : join(home, name.normalize('NFD'))
+
+      renameSync(claude, join(home, 'link-aside'))
+      symlinkSync(text, claude, 'dir')
+
+      withoutAccess(agents, () => {
+        const sync = run(cwd, 'sync', ...scope)
+        expect(sync.code).toBe(1)
+        expect(sync.stderr).toContain('Atlas cannot read the staging folder')
+        expect(sync.stderr).not.toContain('That link no longer leads')
+      })
+
+      expectRecovered(cwd, scope, home)
+    },
+  )

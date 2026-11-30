@@ -7,7 +7,12 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
+import {
+  homesSupport,
+  shellArgument,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -215,7 +220,7 @@ test('sync names the link that breaks the route, not a valid personal link', () 
   expectStop(
     cwd,
     scope,
-    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(agents)}. ${why} Replace the link with the original folder. Then run atlas sync --scope user --home ${shownPath(home)}.`,
+    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(agents)}. ${why} Replace the link with the original folder. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
   )
 
   renameSync(agents, join(home, 'link-aside'))
@@ -234,7 +239,7 @@ test('sync says to point a personal link back at the recorded folder', () => {
   expectStop(
     cwd,
     scope,
-    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user --home ${shownPath(home)}.`,
+    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
   )
 
   renameSync(claude, join(home, 'other-link'))
@@ -244,7 +249,7 @@ test('sync says to point a personal link back at the recorded folder', () => {
 
 // The step that reruns sync for the personal profile at home.
 function userSync(home: string) {
-  return `Then run atlas sync --scope user --home ${shownPath(home)}.`
+  return `Then run atlas sync --scope user --home ${shellArgument(home)}.`
 }
 
 function retargeted(copy: string, link: string, target: string) {

@@ -1,7 +1,7 @@
 import { resolve, join, relative, isAbsolute, sep } from 'node:path'
 import { type OnProgress, type OutputPart, mark } from '../output/index.ts'
 import { type Scope, userHome } from '../hosts/index.ts'
-import { portablePath, shellWord, writePath } from '../files/index.ts'
+import { portablePath, commandWord, writePath } from '../files/index.ts'
 
 export type ProjectContext = {
   readonly cwd: string
@@ -59,16 +59,26 @@ export function initCommand(context: ProjectContext): string {
     : 'atlas init in the project root'
 }
 
-// The flags that name this scope in a command Atlas prints, or undefined
-// when the home that --home named ends with a line break, which no word on
-// one line can name.
-export function scopeFlags(context: ProjectContext): string | undefined {
+// The flags that name this scope in a command Atlas prints, quoted for the
+// shell of this platform, or undefined when the home that --home named ends
+// with a line break, which no word on one line can name. The option parser
+// reads a value that starts with "-" as an option, so such a home follows
+// --home= in the same word.
+export function scopeFlags(
+  context: ProjectContext,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
   if (context.scope !== 'user') return ''
   if (context.homeOverride === undefined) return ' --scope user'
 
-  const home = shellWord(portablePath(context.homeOverride))
+  const value = portablePath(context.homeOverride)
+  const home = commandWord(value, platform)
 
-  return home === undefined ? undefined : ` --scope user --home ${home}`
+  if (home === undefined) return undefined
+
+  const option = value.startsWith('-') ? `--home=${home}` : `--home ${home}`
+
+  return ` --scope user ${option}`
 }
 
 // The command of a step that reruns Atlas in this scope. When no word on one
