@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Document how to set up and use shell completion in Bash, Zsh, Fish and PowerShell.
+
 - Complete pack names, versions, source aliases, scope paths and host IDs from local data. A tab press takes no lock and writes no files.
 
 - Print completion scripts for Bash, Zsh, Fish and PowerShell with `atlas completion <shell>`. Complete command names, subcommands and options from the CLI command table.

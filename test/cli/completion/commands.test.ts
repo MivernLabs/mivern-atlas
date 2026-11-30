@@ -1,6 +1,6 @@
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { afterEach, expect, test } from 'bun:test'
+import { shellSetup } from '../../../src/cli/completion/shells.ts'
 import { cliSupport, childEnvironment } from '../../support/index.ts'
 
 const { cli, fixture, removeFixtures } = cliSupport
@@ -83,33 +83,53 @@ test('keeps the callback out of help and unknown command suggestions', () => {
   expect(run(cwd, 'completion').code).toBe(2)
 })
 
+test('shows the tested setup lines in help, the reference and the guide', () => {
+  const help = run(fixture(), 'completion', '--help').stdout
+
+  const reference = readFileSync(
+    new URL('../../../docs/reference/cli/completion.md', import.meta.url),
+    'utf8',
+  ).replaceAll('\\|', '|')
+
+  const guide = readFileSync(
+    new URL('../../../docs/guides/shell-completion.md', import.meta.url),
+    'utf8',
+  )
+
+  for (const setup of Object.values(shellSetup)) {
+    expect(help).toContain(setup)
+    expect(reference).toContain(setup)
+    expect(guide).toContain(setup)
+  }
+})
+
 const smoke = [
   {
     shell: 'bash',
     executable: 'bash',
     args: ['--noprofile', '--norc', '-c'],
-    load: 'atlas() { "$ATLAS_BUN" "$ATLAS_CLI" "$@"; }; source "$ATLAS_SCRIPT" && source "$ATLAS_SCRIPT" && COMP_WORDS=(atlas skil) && COMP_CWORD=1 && COMP_LINE="atlas skil" && COMP_POINT=10 && __atlas_complete && printf "%s\\n" "${COMPREPLY[@]}"',
+    load: `atlas() { "$ATLAS_BUN" "$ATLAS_CLI" "$@"; }; ${shellSetup.bash} && COMP_WORDS=(atlas skil) && COMP_CWORD=1 && COMP_LINE="atlas skil" && COMP_POINT=10 && __atlas_complete && printf "%s\\n" "\${COMPREPLY[@]}"`,
     expected: 'skill',
   },
   {
     shell: 'zsh',
     executable: 'zsh',
     args: ['-f', '-c'],
-    load: 'autoload -Uz compinit && compinit -D && source "$ATLAS_SCRIPT" && print -r -- "$_comps[atlas]"',
+    load: `atlas() { "$ATLAS_BUN" "$ATLAS_CLI" "$@"; }; ${shellSetup.zsh} && print -r -- "$_comps[atlas]"`,
     expected: '_atlas',
   },
   {
     shell: 'fish',
     executable: 'fish',
     args: ['--no-config', '-c'],
-    load: 'function atlas; "$ATLAS_BUN" "$ATLAS_CLI" $argv; end; source "$ATLAS_SCRIPT"; complete -C "atlas skil"',
+    load: `function atlas; "$ATLAS_BUN" "$ATLAS_CLI" $argv; end; ${shellSetup.fish}; complete -C "atlas skil"`,
     expected: 'skill',
   },
   {
     shell: 'powershell',
     executable: 'pwsh',
     args: ['-NoLogo', '-NoProfile', '-Command'],
-    load: 'function atlas { & $env:ATLAS_BUN $env:ATLAS_CLI @args }; . $env:ATLAS_SCRIPT; [System.Management.Automation.CommandCompletion]::CompleteInput("atlas skil", 10, $null).CompletionMatches.ListItemText',
+    load: `function atlas { & $env:ATLAS_BUN $env:ATLAS_CLI @args }; ${shellSetup.powershell}; [System.Management.Automation.CommandCompletion]::CompleteInput("atlas skil", 10, $null).CompletionMatches.ListItemText`,
     expected: 'skill',
   },
 ] as const
@@ -132,13 +152,6 @@ for (const { shell, executable, args, load, expected } of smoke) {
 
       const cwd = fixture()
 
-      const script = join(
-        cwd,
-        'completion' + (shell === 'powershell' ? '.ps1' : ''),
-      )
-
-      writeFileSync(script, run(cwd, 'completion', shell).stdout)
-
       const result = Bun.spawnSync([binary, ...args, load], {
         cwd,
         env: childEnvironment({
@@ -146,7 +159,6 @@ for (const { shell, executable, args, load, expected } of smoke) {
           USERPROFILE: cwd,
           ZDOTDIR: cwd,
           XDG_CONFIG_HOME: cwd,
-          ATLAS_SCRIPT: script,
           ATLAS_BUN: process.execPath,
           ATLAS_CLI: cli,
         }),

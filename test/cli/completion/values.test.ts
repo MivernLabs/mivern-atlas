@@ -3,8 +3,9 @@ import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { hosts } from '../../../src/hosts/index.ts'
 import { takeLock } from '../../../src/files/index.ts'
-import { guidanceDigest, writeCachedPack } from '../../../src/lock/index.ts'
 import { childEnvironment, cliSupport } from '../../support/index.ts'
+
+import { completionProject } from './project.ts'
 
 const { cli, fixture, removeFixtures } = cliSupport
 
@@ -63,89 +64,8 @@ function candidates(
   )
 }
 
-function project() {
-  const cwd = fixture()
-  const commit = 'a'.repeat(40)
-  const markdown = '# Remote cached pack\n\nCached description.\n'
-
-  const remote = {
-    version: '1.3.0',
-    source: 'github:acme/packs:',
-    commit,
-    sha256: guidanceDigest(markdown),
-  }
-
-  const cache = join(cwd, '.atlas', 'cache')
-
-  mkdirSync(join(cwd, '.atlas'))
-  writeCachedPack(cache, remote, markdown)
-
-  writeFileSync(
-    join(cwd, 'atlas.lock.json'),
-    JSON.stringify({
-      schema: 1,
-      packs: { 'remote/cached': remote },
-      scopes: {
-        'apps/web': {
-          packs: {
-            'remote/lock-only': {
-              ...remote,
-              version: '2.0.0',
-              sha256: 'b'.repeat(64),
-            },
-          },
-        },
-      },
-    }),
-  )
-
-  writeFileSync(
-    join(cwd, 'atlas.json'),
-    JSON.stringify({
-      schema: 2,
-      packs: {
-        core: '1.2.0',
-        'team/review': { version: '2.0.0', sha256: 'c'.repeat(64) },
-      },
-      scopes: {
-        'apps/web': { packs: { react: '1.0.0' } },
-        'apps/mobile client': { packs: {} },
-      },
-      sources: {
-        remote: { repo: 'acme/packs', ref: commit },
-        team: './catalog',
-      },
-    }),
-  )
-
-  for (const name of ['review', 'plain']) {
-    const folder = join(cwd, 'catalog', name)
-
-    mkdirSync(folder, { recursive: true })
-    writeFileSync(join(folder, '1.0.0.md'), '# Legacy\n')
-
-    writeFileSync(
-      join(folder, '2.0.0.json'),
-      JSON.stringify({
-        schema: 1,
-        name,
-        version: '2.0.0',
-        description: `Local ${name} description.`,
-        resources: [
-          {
-            kind: name === 'review' ? 'skill' : 'instructions',
-            path: 'pack.md',
-          },
-        ],
-      }),
-    )
-  }
-
-  return cwd
-}
-
 test('completes bundled, local and GitHub names, source prefixes and exact versions', () => {
-  const cwd = project()
+  const cwd = completionProject()
 
   expect(candidates(cwd, ['add', 'rea'])).toEqual({
     react: expect.stringContaining('React'),
@@ -185,7 +105,7 @@ test('completes bundled, local and GitHub names, source prefixes and exact versi
 })
 
 test('completes update and remove in the same scope each command reads', () => {
-  const cwd = project()
+  const cwd = completionProject()
   const home = fixture()
 
   mkdirSync(join(home, '.atlas'))
@@ -224,7 +144,7 @@ test('completes update and remove in the same scope each command reads', () => {
 })
 
 test('completes configured paths, host identifiers and profile scopes', () => {
-  const cwd = project()
+  const cwd = completionProject()
 
   const paths = {
     'apps/mobile client': 'Project scope',
@@ -251,7 +171,7 @@ test('completes configured paths, host identifiers and profile scopes', () => {
 })
 
 test('completes only pack versions with known skill resources', () => {
-  const cwd = project()
+  const cwd = completionProject()
 
   expect(candidates(cwd, ['skill', 'add', 'rea'])).toEqual({
     react: expect.any(String),
@@ -289,7 +209,7 @@ test('stays silent on missing or unreadable inputs and invalid JSON', () => {
 
   expect(run(invalid, ['add', 'team/'])).toEqual(empty)
 
-  const configured = project()
+  const configured = completionProject()
 
   writeFileSync(join(configured, 'atlas.lock.json'), '{bad')
   expect(run(configured, ['add', 'remote/'])).toEqual(empty)
@@ -298,7 +218,7 @@ test('stays silent on missing or unreadable inputs and invalid JSON', () => {
 })
 
 test('makes zero fetches and completes while a write lock is held without changing any files', () => {
-  const cwd = project()
+  const cwd = completionProject()
   const preload = join(cwd, 'fetch-preload.ts')
 
   writeFileSync(

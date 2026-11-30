@@ -260,12 +260,13 @@ export const commands = [
     description: 'Print a shell completion script',
     forms: [{ label: 'completion <shell>' }],
     notes: [
-      'Add the line for your shell to its startup file.',
+      'Use bash, zsh, fish or powershell for <shell>. Atlas does not edit startup files.',
+      'Add the line for your shell to its startup file. Open a new shell to load it.',
       [
-        `Bash (~/.bashrc)           ${shellSetup.bash}`,
-        `Zsh (~/.zshrc)             ${shellSetup.zsh}`,
-        `Fish (config.fish)         ${shellSetup.fish}`,
-        `PowerShell ($PROFILE)      ${shellSetup.powershell}`,
+        `Bash (~/.bashrc)                   ${shellSetup.bash}`,
+        `Zsh (~/.zshrc)                     ${shellSetup.zsh}`,
+        `Fish (~/.config/fish/config.fish)  ${shellSetup.fish}`,
+        `PowerShell ($PROFILE)              ${shellSetup.powershell}`,
       ].join('\n'),
     ],
     examples: ['atlas completion zsh'],

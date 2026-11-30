@@ -1,6 +1,6 @@
 export const shellSetup = {
-  bash: 'source <(atlas completion bash)',
-  zsh: 'autoload -Uz compinit && compinit -D && source <(atlas completion zsh)',
+  bash: 'eval "$(atlas completion bash)"',
+  zsh: 'autoload -Uz compinit && compinit && source <(atlas completion zsh)',
   fish: 'atlas completion fish | source',
   powershell: 'atlas completion powershell | Out-String | Invoke-Expression',
 } as const

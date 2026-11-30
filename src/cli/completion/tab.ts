@@ -35,7 +35,17 @@ function captureTabOutput(run: () => void): string {
 export function completionScript(shell: Shell): string {
   const generated = captureTabOutput(() => script(shell, 'atlas', 'atlas'))
 
-  return shell === 'bash' ? bashScript(generated) : generated
+  if (shell === 'bash') return bashScript(generated)
+  if (shell === 'zsh') return zshScript(generated)
+
+  if (shell === 'powershell') {
+    return generated.replace(
+      '    # get directive from last line',
+      '    if (!$Out) { ""; return }\n\n    # get directive from last line',
+    )
+  }
+
+  return generated
 }
 
 export function complete(args: string[]): void {
@@ -182,6 +192,7 @@ function bashScript(generated: string): string {
     local -a words
     words=()
     COMPREPLY=()
+    line="\${line#*"\${COMP_WORDS[0]}"}"
     for ((i=1; i<=COMP_CWORD; i++)); do
         word="\${COMP_WORDS[i]}"
         line="\${line#*"$word"}"
@@ -192,6 +203,7 @@ function bashScript(generated: string): string {
                     if [[ -n "$line" && "$line" != [[:space:]]* ]]; then
                         ((i++))
                         words[$((\${#words[@]}-1))]+="\${COMP_WORDS[i]}"
+                        line="\${line#*"\${COMP_WORDS[i]}"}"
                     fi
                     if (( i == COMP_CWORD )); then
                         suffix="\${words[\${#words[@]}-1]}"
@@ -205,12 +217,50 @@ function bashScript(generated: string): string {
     done
     out=$(atlas complete -- "\${words[@]}" 2>/dev/null)
     while IFS=$'\\t' read -r value _; do
-        [[ -n "$value" && "$value" != :* ]] || continue
-        COMPREPLY+=("\${value#"$suffix"}")
+        [[ -n "$value" && ! "$value" =~ ^:[0-9]+$ ]] || continue
+        printf -v value '%q' "\${value#"$suffix"}"
+        COMPREPLY+=("$value")
     done <<< "$out"
-    if [[ "\${COMPREPLY[0]}" == */ ]] && type compopt >/dev/null 2>&1; then
+    if [[ "$out" == *$'\\n:6' ]] && type compopt >/dev/null 2>&1; then
         compopt -o nospace
     fi`,
-    generated.slice(end).replace('complete -F', 'complete -o filenames -F'),
+    generated.slice(end),
   )
+}
+
+function zshScript(generated: string): string {
+  // Preserve quoted scope paths and hand arguments to Atlas as separate words.
+  const start = generated.indexOf(
+    '    # Prepare the command to obtain completions',
+  )
+
+  const end = generated.indexOf('    __atlas_debug "completion output:', start)
+
+  if (start === -1 || end === -1)
+    throw new Error('Unexpected Zsh completion template.')
+
+  return (
+    generated.slice(0, start) +
+    '    out=$(atlas complete -- "${(@Q)words[2,-1]}" 2>/dev/null)\n' +
+    '    [[ -n "$out" ]] || return 0\n' +
+    generated.slice(end)
+  )
+    .replace(
+      'words=( "${=words[1,CURRENT]}" )',
+      'words=( "${(@)words[1,CURRENT]}" )',
+    )
+    .replace('local -a completions', 'local -a completions flagPrefix noSpace')
+    .replace(
+      'local lastParam lastChar flagPrefix requestComp out directive comp lastComp noSpace keepOrder',
+      'local lastParam lastChar out directive comp lastComp keepOrder',
+    )
+    .replace(
+      'flagPrefix="-P ${BASH_REMATCH}"',
+      'flagPrefix=(-P "$BASH_REMATCH")',
+    )
+    .replace('noSpace="-S \'\'"', 'noSpace=(-S "")')
+    .replace(
+      'eval _describe $keepOrder "completions" completions -Q ${flagPrefix} ${noSpace}',
+      '_describe $keepOrder "completions" completions "${flagPrefix[@]}" "${noSpace[@]}"',
+    )
 }
