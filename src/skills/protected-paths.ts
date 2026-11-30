@@ -13,6 +13,7 @@ import {
 } from './state/index.ts'
 import { decodeRoute, scopeDirectory } from './routes.ts'
 import { type CheckedJournal, readJournals } from './recovery/journals.ts'
+import { stageRoute } from './recovery/checks.ts'
 
 // The skill paths of a scope that guidance must never reach: every recorded
 // copy path and every path an unfinished journal names, each as Atlas wrote
@@ -53,12 +54,17 @@ export function readProtectedSkillPaths(
   // with recovery's message, which names the step that fixes its route.
   for (const journal of readJournals(root, scope)) {
     const forms = droppedOnly(journal) ? fallbackForms : pathForms
+    // Recovery also reaches the staging folder through the host's spelling,
+    // which leads elsewhere once the user moves a linked host folder.
+    const hosted = stageRoute(journal.route, journal.staging).requested
 
     for (const path of [
       journal.route.requested,
       journal.route.destination,
       journal.staging,
       journal.backup,
+      hosted,
+      join(hosted, 'previous'),
     ])
       paths.push(...forms(path))
   }
@@ -117,7 +123,12 @@ function pathForms(path: string): string[] {
 // whose staging folder came with a copy, and sync then runs normally even
 // when it cannot read that folder. Such a path keeps its recorded form and
 // the form of the deepest folder above it that resolves. A guidance path
-// that leads below the folder Atlas cannot resolve fails its own write check.
+// that leads through the folder Atlas cannot resolve fails its own write
+// check. A folder reached only through that folder stays unprotected, and it
+// is the user's, because recovery never touches it. Unlike onlyDropped,
+// which decides whether recovery checks a route, this counts removal
+// journals too, because recovery also only drops a removal without a
+// staging identity or with a copied staging folder.
 function droppedOnly({ transaction, copied }: CheckedJournal) {
   return (transaction.identity === undefined && !transaction.adoption) || copied
 }
@@ -145,8 +156,11 @@ function unresolvedMessage(path: string, code: string) {
   if (code === 'EACCES' || code === 'EPERM')
     return `Atlas cannot resolve skill path ${shown} (${code}). Give Atlas access to every folder along that path, then rerun.`
 
-  if (code === 'ENOENT' || code === 'ELOOP')
-    return `Atlas cannot resolve skill path ${shown} (${code}) because a link along it leads to a missing path or to itself. Fix or remove that link, then rerun.`
+  if (code === 'ENOENT')
+    return `Atlas cannot resolve skill path ${shown} (ENOENT). A link along that path leads to a missing path. Fix or remove the link, then rerun.`
+
+  if (code === 'ELOOP')
+    return `Atlas cannot resolve skill path ${shown} (ELOOP). A link along that path leads back to itself. Fix or remove the link, then rerun.`
 
   return `Atlas cannot resolve skill path ${shown} (${code}). Check each link and folder along that path, then rerun.`
 }

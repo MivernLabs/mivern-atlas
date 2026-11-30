@@ -219,7 +219,7 @@ test('a dangling link at a recorded copy path stops the guidance write', () => {
 
   refused(
     run(cwd, 'add', 'agent-workflow', ...scope),
-    `Atlas cannot resolve skill path ${shownPath(copy)} (ENOENT)`,
+    `Atlas cannot resolve skill path ${shownPath(copy)} (ENOENT). A link along that path leads to a missing path. Fix or remove the link, then rerun.`,
   )
 })
 
@@ -351,3 +351,110 @@ test('guidance that leads into the staging folder of a dropped journal is refuse
   refused(run(cwd, 'sync', ...scope))
   expect(readFileSync(notes, 'utf8')).toBe('My notes.\n')
 })
+
+// ~/.agents/skills led to ~/old-skills when a removal moved the copy into its
+// staging folder. The user then moved that folder to ~/new-skills and
+// pointed the link there, so the staged copy now sits behind the host route.
+test('guidance into a staged copy behind a moved skills folder is refused', () => {
+  const { cwd, home, scope } = profile()
+  const link = join(home, '.agents/skills')
+  mkdirSync(join(home, '.agents'))
+  mkdirSync(join(home, 'old-skills'))
+  symlinkSync(join(home, 'old-skills'), link, 'dir')
+  writeFileSync(join(cwd, 'review-check/notes.md'), 'Notes.\n')
+  addSkill(cwd, scope)
+
+  interrupt(
+    cwd,
+    `removeSkill(process.cwd(), "review-check", { scope: "user", home: ${JSON.stringify(home)} }, { afterRemove: () => process.exit(75) })`,
+    home,
+  )
+
+  renameSync(join(home, 'old-skills'), join(home, 'new-skills'))
+  rmSync(link)
+  symlinkSync(join(home, 'new-skills'), link, 'dir')
+
+  const [stage] = readdirSync(join(home, 'new-skills')).filter((name) =>
+    name.startsWith('.atlas-staging-'),
+  )
+
+  const staged = join(home, 'new-skills', stage!, 'previous/SKILL.md')
+  expect(existsSync(staged)).toBe(true)
+  linkClaude(home, staged)
+  const before = readFileSync(staged, 'utf8')
+
+  refused(run(cwd, 'add', 'agent-workflow', ...scope))
+  expect(readFileSync(staged, 'utf8')).toBe(before)
+})
+
+// Each guidance writer and preview plans through writePlan, which refuses
+// the overlap before it writes anything.
+test.each([
+  [['init']],
+  [['remove', 'agent-workflow']],
+  [['source', 'add', 'team', './catalog']],
+  [['update', 'agent-workflow']],
+  [['update', '--dry-run']],
+  [['sync', '--dry-run']],
+])('atlas %p refuses guidance linked into a skill copy', (command) => {
+  const { cwd, home, scope, copy } = profile()
+  addSkill(cwd, scope)
+  mkdirSync(join(cwd, 'catalog'))
+  expect(run(cwd, 'add', 'agent-workflow', ...scope).code).toBe(0)
+  const manifest = readFileSync(join(home, '.atlas/atlas.json'), 'utf8')
+  linkClaude(home, join(copy, 'SKILL.md'))
+  const before = bytes(copy)
+
+  refused(run(cwd, ...command, ...scope))
+  expect(bytes(copy)).toEqual(before)
+  expect(readFileSync(join(home, '.atlas/atlas.json'), 'utf8')).toBe(manifest)
+})
+
+// A personal lock from before 0.2.0 lists the routes it installed, and this
+// machine has no install record for them.
+test('a route that only the skill lock names protects its copy', () => {
+  const { cwd, home, scope, copy } = profile()
+  addSkill(cwd, scope)
+  const lock = join(home, '.atlas/atlas.skills.lock.json')
+  const data = JSON.parse(readFileSync(lock, 'utf8'))
+
+  data.skills['review-check'].paths = [
+    {
+      requested: '.agents/skills/review-check',
+      destination: '.agents/skills/review-check',
+    },
+  ]
+
+  writeFileSync(lock, JSON.stringify(data))
+  rmSync(join(home, '.atlas/skill-installs.json'))
+  linkClaude(home, join(copy, 'SKILL.md'))
+  const before = bytes(copy)
+
+  refused(run(cwd, 'add', 'agent-workflow', ...scope))
+  expect(bytes(copy)).toEqual(before)
+})
+
+// A dry run reads the skill paths without the skill lock, so a running
+// skill command does not block it.
+test.each([[['sync', '--dry-run']], [['update', '--dry-run']]])(
+  'atlas %p runs while another process holds the skill write lock',
+  (command) => {
+    const cwd = fixture()
+    expect(run(cwd, 'init').code).toBe(0)
+    const lock = join(cwd, '.atlas/.skill-write-lock')
+    mkdirSync(lock)
+
+    writeFileSync(
+      join(lock, 'owner.json'),
+      JSON.stringify({
+        pid: process.pid,
+        host: hostname(),
+        started: new Date().toISOString(),
+      }),
+    )
+
+    const result = run(cwd, ...command)
+    expect(result.stderr).toBe('')
+    expect(result.code).toBe(0)
+  },
+)
