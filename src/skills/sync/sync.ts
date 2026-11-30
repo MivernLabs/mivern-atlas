@@ -24,6 +24,7 @@ import {
 } from '../retirement/index.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { movedPackSources } from '../moved-sources.ts'
+import { type ReadSkillPaths } from '../protected-paths.ts'
 import { applySkillSync } from './apply.ts'
 import { loadLockedSkill } from './locked-skill.ts'
 
@@ -228,7 +229,7 @@ export async function prepareSkillSync(
         ),
       ].filter(Boolean)
     },
-    withWrite<T>(action: () => Promise<T>) {
+    withWrite<T>(action: (skillPaths: ReadSkillPaths) => Promise<T>) {
       return ledger.withWrite(action)
     },
     validate,

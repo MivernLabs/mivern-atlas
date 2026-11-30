@@ -22,6 +22,7 @@ import {
   resolveSelections,
   selectPinnedPack,
 } from '../selection.ts'
+import { type ProtectedSkillPaths } from '../../skills/index.ts'
 import { withUpgradeLock } from '../write-lock.ts'
 import { writePlan } from '../write-plan.ts'
 import { editDisabled, type ToggleRequest } from './edit.ts'
@@ -49,7 +50,7 @@ export function toggleRule(
 
   if (folder !== undefined) validateProjectScope(context, folder)
 
-  return withUpgradeLock(context, async () => {
+  return withUpgradeLock(context, async (skillPaths) => {
     const state = ruleToggleState(context, folder)
     const { manifest, pins, disabled, scoped } = state
 
@@ -90,7 +91,11 @@ export function toggleRule(
       : manifest
 
     const write = changed
-      ? await planRuleToggle(context, state, next, { options, overrides })
+      ? await planRuleToggle(context, state, next, {
+          options,
+          overrides,
+          skillPaths: skillPaths(),
+        })
       : undefined
 
     const packs =
@@ -193,10 +198,13 @@ export async function planRuleToggle(
     options,
     overrides,
     verify,
+    skillPaths,
   }: {
     options: ReturnType<typeof ruleResolution>
     overrides?: ReadonlyMap<string, Selection>
     verify?: (packs: Record<string, Selection>) => void
+    // Read under the skill lock that the caller holds.
+    skillPaths: ProtectedSkillPaths
   },
 ) {
   const { folder, lock } = options
@@ -213,6 +221,7 @@ export async function planRuleToggle(
 
   const plan = writePlan(context, location, next, resolved, {
     writeManifest: true,
+    skillPaths,
   })
 
   return {

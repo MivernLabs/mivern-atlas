@@ -8,14 +8,17 @@ import {
   takeLock,
   heldLockError,
 } from '../files/index.ts'
-import { withSkillWriteLock } from '../skills/index.ts'
+import {
+  type ReadSkillPaths,
+  readScopeSkillPaths,
+  withSkillWriteLock,
+} from '../skills/index.ts'
 import {
   type ProjectContext,
   label,
   initCommand,
   destination,
 } from './context.ts'
-import { manifestLocation, rawManifest } from './manifest-file.ts'
 
 export function lockError(context: ProjectContext): AtlasError {
   return heldLockError(label(context, join(context.directory, '.write-lock')))
@@ -29,32 +32,31 @@ export function validateState(context: ProjectContext): void {
   validateAtlasState(context.root, context.scope === 'user')
 }
 
-// Any write that may upgrade atlas.json takes the manifest lock and then the
-// skill lock, the order skill add uses, so a skill cannot start using a source
-// between the upgrade's check and its write.
+// A guidance write takes the manifest lock and then the skill lock, the order
+// skill add uses. A skill cannot start using a source between an upgrade's
+// check and its write, and no skill command can record a copy that the
+// guidance write did not see.
 export function withUpgradeLock<T>(
   context: ProjectContext,
-  action: () => Promise<T>,
+  action: (skillPaths: ReadSkillPaths) => Promise<T>,
   beforeRead?: () => void,
 ): Promise<T> {
   return withWriteLock(context, () => {
     beforeRead?.()
 
-    const location = manifestLocation(context)
-
-    const upgrades =
-      stat(location.path) !== undefined &&
-      rawManifest(context, location).schema === 1
-
-    return upgrades
-      ? withSkillWriteLock(
-          context.cwd,
-          context.scope,
-          context.homeOverride,
-          action,
-        )
-      : action()
+    return withSkillWriteLock(
+      context.cwd,
+      context.scope,
+      context.homeOverride,
+      action,
+    )
   })
+}
+
+// A dry run or preview plans guidance without the skill lock, so it reads the
+// skill paths directly.
+export function previewSkillPaths(context: ProjectContext) {
+  return readScopeSkillPaths(context.cwd, context.scope, context.homeOverride)
 }
 
 export async function withWriteLock<T>(

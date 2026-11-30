@@ -135,9 +135,10 @@ export async function prepareInteractiveRules(
 
       return withUpgradeLock(
         context,
-        async () => {
+        async (skillPaths) => {
           const write = await planRuleToggle(context, state, next, {
             options: ruleResolution(context, state),
+            skillPaths: skillPaths(),
             verify(current) {
               assertManifestUnchanged()
               assertPacksUnchanged(packs, current)

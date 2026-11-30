@@ -37,7 +37,7 @@ export function addPacks(
 ): Promise<ProjectReport> {
   if (folder !== undefined) validateProjectScope(context, folder)
 
-  return withUpgradeLock(context, async () => {
+  return withUpgradeLock(context, async (skillPaths) => {
     const location = manifestLocation(context)
     let manifest = manifestForWrite(context, location)
     const scopes = manifest.scopes ?? {}
@@ -179,7 +179,11 @@ export function addPacks(
       folder,
     })
 
-    const { messages, counts } = write(context, location, next, resolved, true)
+    const { messages, counts } = write(context, location, next, resolved, {
+      writeManifest: true,
+      skillPaths: skillPaths(),
+    })
+
     const selected = [...selections.values()]
 
     const pins = selected.map(({ pack }) =>

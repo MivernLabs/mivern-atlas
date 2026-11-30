@@ -198,7 +198,7 @@ homeTest(
     symlinkSync(skill, join(home, '.claude/CLAUDE.md'))
     const result = run(cwd, 'sync', ...scope)
     expect(result.code).toBe(1)
-    expect(result.stderr).toContain('Multiple planned destinations')
+    expect(result.stderr).toContain('overlaps skill path')
     expect(readFileSync(skill, 'utf8')).toBe(instructions)
     expect(existsSync(join(home, '.atlas/atlas.lock.json'))).toBe(false)
   },

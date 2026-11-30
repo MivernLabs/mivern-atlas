@@ -5,3 +5,8 @@ export { prepareSkillSync } from './sync/index.ts'
 export { skillDiagnostics } from './diagnostics.ts'
 export { deleteAdvice } from './kept-copy.ts'
 export { type SkillHost, type SkillScope } from './state/index.ts'
+export {
+  type ProtectedSkillPaths,
+  type ReadSkillPaths,
+  readScopeSkillPaths,
+} from './protected-paths.ts'

@@ -13,6 +13,7 @@ import {
 import { type Options } from '../load.ts'
 import { scopeDirectory } from '../routes.ts'
 import { SkillState, type SkillScope } from '../state/index.ts'
+import { type ReadSkillPaths } from '../protected-paths.ts'
 import { recoveryMessage, recoverSkills } from '../recovery/index.ts'
 import { obsoleteMessage, removeObsolete } from '../retirement/index.ts'
 import { finishTransactions } from '../transactions.ts'
@@ -149,7 +150,7 @@ export function withSkillWriteLock<T>(
   root: string,
   scope: SkillScope,
   home: string | undefined,
-  action: () => Promise<T>,
+  action: (skillPaths: ReadSkillPaths) => Promise<T>,
 ): Promise<T> {
   return new SkillState(scopeDirectory(root, scope, home), scope).withWrite(
     action,

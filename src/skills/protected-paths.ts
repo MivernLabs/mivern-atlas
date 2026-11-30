@@ -1,0 +1,112 @@
+import { join } from 'node:path'
+import { type PathValue } from '../files/index.ts'
+import {
+  type InstallPath,
+  type SkillScope,
+  SkillState,
+  migrateSkillState,
+} from './state/index.ts'
+import { decodeRoute, scopeDirectory } from './routes.ts'
+import { type CheckedJournal, readJournals } from './recovery/journals.ts'
+import { stageRoute } from './recovery/checks.ts'
+import { fallbackForms, pathForms } from './path-forms.ts'
+
+// The skill paths of a scope that guidance must never reach: every recorded
+// copy path and every path an unfinished journal names, each as Atlas wrote
+// it and as it resolves now. Only readProtectedSkillPaths builds one, so a
+// guidance writer cannot pass a list it made up.
+export class ProtectedSkillPaths {
+  // A private field makes the type nominal.
+  readonly #paths: readonly string[]
+
+  constructor(paths: Iterable<string>) {
+    this.#paths = [...new Set(paths)]
+  }
+
+  get paths(): readonly string[] {
+    return this.#paths
+  }
+}
+
+export type ReadSkillPaths = () => ProtectedSkillPaths
+
+// Reads the records and journals again, so the caller holds the skill lock
+// for the set to stay true until it writes. Dry runs call it without the lock.
+export function readProtectedSkillPaths(
+  root: PathValue,
+  scope: SkillScope,
+): ProtectedSkillPaths {
+  const user = scope === 'user'
+
+  const state = migrateSkillState(
+    new SkillState(root, scope).read(),
+    user ? root : undefined,
+  )
+
+  const { pins, installs = {}, lockRoutes = {} } = state
+  const paths: string[] = []
+
+  // Journals come first, so a journal that recovery rejects stops the write
+  // with recovery's message, which names the step that fixes its route.
+  for (const journal of readJournals(root, scope)) {
+    const forms = droppedOnly(journal) ? fallbackForms : pathForms
+    // Recovery also reaches the staging folder through the host's spelling,
+    // which leads elsewhere once the user moves a linked host folder.
+    const hosted = stageRoute(journal.route, journal.staging).requested
+
+    for (const path of [
+      journal.route.requested,
+      journal.route.destination,
+      journal.staging,
+      journal.backup,
+      hosted,
+      join(hosted, 'previous'),
+    ])
+      paths.push(...forms(path))
+  }
+
+  const names = new Set([
+    ...Object.keys(pins),
+    ...Object.keys(installs),
+    ...Object.keys(lockRoutes),
+  ])
+
+  for (const name of names) {
+    const routes: InstallPath[] = [
+      ...(Object.hasOwn(installs, name) ? installs[name]! : []),
+      ...(Object.hasOwn(lockRoutes, name) ? lockRoutes[name]! : []),
+      ...((Object.hasOwn(pins, name) ? pins[name]!.paths : undefined) ?? []),
+    ]
+
+    for (const recorded of routes) {
+      const route = decodeRoute(root, scope, name, recorded)
+      paths.push(...pathForms(route.requested), ...pathForms(route.destination))
+    }
+  }
+
+  return new ProtectedSkillPaths(paths)
+}
+
+// The same set for a scope that a project command names by its folder.
+export function readScopeSkillPaths(
+  root: string,
+  scope: SkillScope,
+  home: string | undefined,
+): ProtectedSkillPaths {
+  return readProtectedSkillPaths(scopeDirectory(root, scope, home), scope)
+}
+
+// Recovery only drops a journal that never recorded its staging folder or
+// whose staging folder came with a copy, and sync then runs normally even
+// when it cannot read that folder. Such a path keeps its recorded form and
+// the forms of the deepest folder above it that resolves, including the
+// path that a broken link there leads to. A guidance path
+// that leads through the folder Atlas cannot resolve fails its own write
+// check. A folder reached only through that folder stays unprotected, and it
+// is the user's, because recovery never touches it. Unlike onlyDropped,
+// which decides whether recovery checks a route, this counts removal
+// journals too, because recovery also only drops a removal without a
+// staging identity or with a copied staging folder.
+function droppedOnly({ transaction, copied }: CheckedJournal) {
+  return (transaction.identity === undefined && !transaction.adoption) || copied
+}

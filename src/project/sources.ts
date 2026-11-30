@@ -99,7 +99,7 @@ export function addSource(
   ref?: string,
   path?: string,
 ): Promise<OutputLine[]> {
-  return withUpgradeLock(context, async () => {
+  return withUpgradeLock(context, async (skillPaths) => {
     if (!isSourceAlias(alias))
       throw new Error(
         'Source aliases use lowercase letters, digits and hyphens.',
@@ -200,7 +200,11 @@ export function addSource(
     }
 
     const resolved = await resolveSelections(context, next, readLock(context))
-    const { messages } = write(context, location, next, resolved, true)
+
+    const { messages } = write(context, location, next, resolved, {
+      writeManifest: true,
+      skillPaths: skillPaths(),
+    })
 
     const status = toned('success', [
       mark('verb', 'Added'),

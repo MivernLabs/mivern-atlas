@@ -1,7 +1,15 @@
 import { mark, toned, type OnProgress } from '../output/index.ts'
 import { type Selection, type Pin, type PackGroups } from '../manifest/index.ts'
+import {
+  type ProtectedSkillPaths,
+  type ReadSkillPaths,
+} from '../skills/index.ts'
 import { type ProjectContext } from './context.ts'
-import { withUpgradeLock, requireAtlasState } from './write-lock.ts'
+import {
+  withUpgradeLock,
+  requireAtlasState,
+  previewSkillPaths,
+} from './write-lock.ts'
 import {
   manifestLocation,
   snapshotPickerManifest,
@@ -38,7 +46,11 @@ export async function previewPackUpdates(
 ): Promise<PackUpdate[]> {
   validateUpdatePreview(context, folder)
 
-  const { updates } = await prepareUpdate(context, { names, folder })
+  const { updates } = await prepareUpdate(context, {
+    names,
+    folder,
+    skillPaths: () => previewSkillPaths(context),
+  })
 
   return updates
 }
@@ -49,10 +61,11 @@ export function updatePacks(
 ): Promise<ProjectReport> {
   if (folder !== undefined) validateProjectScope(context, folder)
 
-  return withUpgradeLock(context, async () => {
+  return withUpgradeLock(context, async (skillPaths) => {
     const { updates, changed, plan } = await prepareUpdate(context, {
       names,
       folder,
+      skillPaths,
     })
 
     plan.apply(context.beforeGuidanceRename)
@@ -117,7 +130,7 @@ export async function prepareInteractiveUpdate(
 
       return withUpgradeLock(
         context,
-        async () => {
+        async (skillPaths) => {
           if (selected.length === 0) return undefined
 
           const currentContext = { ...context, onProgress }
@@ -138,12 +151,11 @@ export async function prepareInteractiveUpdate(
 
           assertManifestUnchanged()
 
-          const { plan } = planUpdateWrites(
-            currentContext,
-            currentState,
-            pins,
-            confirmed,
-          )
+          const { plan } = planUpdateWrites(currentContext, currentState, {
+            resolved: pins,
+            planned: confirmed,
+            skillPaths: skillPaths(),
+          })
 
           plan.apply(context.beforeGuidanceRename)
 
@@ -185,14 +197,19 @@ function readUpdateState(
 
 async function prepareUpdate(
   context: ProjectContext,
-  options: { names: readonly string[]; folder: string | undefined },
+  options: {
+    names: readonly string[]
+    folder: string | undefined
+    skillPaths: ReadSkillPaths
+  },
 ): Promise<{
   updates: PackUpdate[]
   changed: number
   plan: ReturnType<typeof writePlan>
 }> {
+  const { skillPaths, ...filter } = options
   const state = readUpdateState(context)
-  const { resolved, planned } = await planUpdates(context, state, options)
+  const { resolved, planned } = await planUpdates(context, state, filter)
 
   const updates = planned.map(
     ({ row: { before, after, folder, disabled } }) => ({
@@ -203,7 +220,11 @@ async function prepareUpdate(
     }),
   )
 
-  const { changed, plan } = planUpdateWrites(context, state, resolved, planned)
+  const { changed, plan } = planUpdateWrites(context, state, {
+    resolved,
+    planned,
+    skillPaths: skillPaths(),
+  })
 
   return { updates, changed, plan }
 }
@@ -211,9 +232,13 @@ async function prepareUpdate(
 function planUpdateWrites(
   context: ProjectContext,
   { manifest, location }: UpdateState,
-  resolved: PackGroups<Selection>,
-  planned: readonly PlannedUpdate[],
+  options: {
+    resolved: PackGroups<Selection>
+    planned: readonly PlannedUpdate[]
+    skillPaths: ProtectedSkillPaths
+  },
 ): { changed: number; plan: ReturnType<typeof writePlan> } {
+  const { resolved, planned, skillPaths } = options
   let changed = 0
 
   for (const { row, next } of planned) {
@@ -245,6 +270,7 @@ function planUpdateWrites(
 
   const plan = writePlan(context, location, next, resolved, {
     writeManifest: changed > 0,
+    skillPaths,
   })
 
   return { changed, plan }
