@@ -124,7 +124,7 @@ const smoke = [
     executable: 'fish',
     args: ['--no-config', '-c'],
     load: `function atlas; "$ATLAS_BUN" "$ATLAS_CLI" $argv; end; ${shellSetup.fish}; complete -C "atlas skil"`,
-    expected: ['skill'],
+    expected: ['skill\tInstall or remove a skill'],
   },
   {
     shell: 'powershell',
