@@ -35,11 +35,14 @@ import {
   copyPin,
   leftoverStaging,
   leftoverCopies,
+  hostFolders,
   retirementCheck,
 } from './retirement/index.ts'
 import { marker } from './resources.ts'
 import { duplicateSkillDiagnostics } from './duplicates.ts'
 import { scanSkillJournals } from './journal-diagnostics.ts'
+import { selectedReaders } from './readers.ts'
+import { selectedSources } from './kept-copy.ts'
 import { routeDiagnostics } from './route-diagnostics.ts'
 
 export function skillDiagnostics(
@@ -80,12 +83,36 @@ export function skillDiagnostics(
     )
   }
 
-  const { journals, pending } = scanSkillJournals(
+  const raw = ledger.read()
+  const profile = scope === 'user' ? personalManifest(root) : undefined
+
+  const state = migrateSkillState(
+    raw,
+    scope === 'user' ? root : undefined,
+    profile !== undefined,
+  )
+
+  const scannedJournals = scanSkillJournals({
     root,
     scope,
     label,
-    diagnostics,
-  )
+    readers: selectedReaders({
+      root,
+      scope,
+      state,
+      active: scope === 'user' ? selected : undefined,
+      profile: profile !== undefined,
+    }),
+    loading: selectedSources(
+      root,
+      scope === 'user',
+      state.pins,
+      state.selections,
+    ),
+  })
+
+  const { journals, pending, stoppedRoutes, stoppedCopies } = scannedJournals
+  diagnostics.push(...scannedJournals.diagnostics)
 
   const bases = [
     ...requestedBases(root, scope),
@@ -97,23 +124,12 @@ export function skillDiagnostics(
       : []),
   ]
 
-  diagnostics.push(...leftoverStaging(root, scope, bases, journals, label))
+  // Both scans read the host skill folders through one reader, so doctor
+  // names a folder it cannot read once.
+  const folders = hostFolders(root, scope)
 
-  // The routes whose failed check stops sync on a journal. The journal's
-  // line already reports that failure.
-  const stoppedRoutes = [...journals.values()].flatMap((journal) =>
-    journal.action === 'recover' && journal.stopped?.route !== undefined
-      ? [journal.stopped.route]
-      : [],
-  )
-
-  const raw = ledger.read()
-  const profile = scope === 'user' ? personalManifest(root) : undefined
-
-  const state = migrateSkillState(
-    raw,
-    scope === 'user' ? root : undefined,
-    profile !== undefined,
+  diagnostics.push(
+    ...leftoverStaging({ root, scope, bases, folders, journals, label }),
   )
 
   if (raw.foreignRoutes)
@@ -254,6 +270,7 @@ export function skillDiagnostics(
               requested === route.requested &&
               destination === route.destination,
           ),
+          stopped: stoppedCopies.has(route.destination),
           retirement,
         }),
         ...(edited
@@ -271,7 +288,18 @@ export function skillDiagnostics(
   }
 
   diagnostics.push(
-    ...leftoverCopies(root, scope, bases, state, pending, label, retirement),
+    ...leftoverCopies({
+      root,
+      scope,
+      bases,
+      folders,
+      state,
+      pending,
+      stopped: stoppedCopies,
+      label,
+      retirement,
+    }),
+    ...folders.unreadable(label),
   )
 
   return [

@@ -1,9 +1,8 @@
 import { join } from 'node:path'
 import { lstatSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { diskCase } from '../../../src/project/scopes/output.ts'
-import { folderCase } from '../../../src/files/index.ts'
-import { homesSupport } from '../../support/index.ts'
+import { diskCase, folderCase } from '../../src/files/index.ts'
+import { homesSupport } from '../support/index.ts'
 
 const { test, directory } = homesSupport
 

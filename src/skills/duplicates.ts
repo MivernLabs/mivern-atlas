@@ -38,9 +38,9 @@ export function duplicateSkillDiagnostics(
   const label = (file: string) =>
     displayPath(root, file, scope === 'user' ? '~/' : '')
 
-  // A host folder that Atlas cannot resolve or list, such as a link to a
-  // folder it may not search, holds no skills doctor can compare. A file
-  // inside a folder it can list still reports its own error.
+  // A host folder that Atlas cannot resolve, list or search, such as a link
+  // to a folder it may not search, holds no skills doctor can compare. A
+  // file inside a folder it can search still reports its own error.
   function names(path: string): { name: string; file: string }[] {
     let physical
     let entries
@@ -56,6 +56,9 @@ export function duplicateSkillDiagnostics(
       entries = stat(physical)?.isDirectory()
         ? readdirSync(path, { withFileTypes: true })
         : []
+
+      // Looking up an entry needs search access to the folder.
+      if (entries[0] !== undefined) stat(join(path, entries[0].name))
     } catch (error) {
       if (isUnresolvable(error)) return []
 

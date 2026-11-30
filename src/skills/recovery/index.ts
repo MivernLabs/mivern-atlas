@@ -1,6 +1,7 @@
 export { inspectTransaction } from './inspect.ts'
-export { planRecovery } from './plan.ts'
+export { planRecovery, journalRecovery } from './plan.ts'
 export { stageRoute, checkBeforeRecovery } from './checks.ts'
+export { type OpenedJournal, openJournal, checkBackups } from './journal.ts'
 export {
   type Recovery,
   recoverSkills,

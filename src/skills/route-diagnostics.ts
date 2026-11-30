@@ -17,6 +17,11 @@ import {
 // with one whose path changed. reported means that a journal's line already
 // reports the failed check of this route, which stops sync before it
 // installs or retires anything, so that failure gets no line of its own.
+// stopped means that a journal that stops sync names this route's copy.
+// That journal may hold the copy, as an update does once it moved the copy
+// into its staging folder, and sync stops before it installs the copy again.
+// So a copy path that holds nothing gets no line that tells the user to run
+// sync, and the journal's line reports the stop.
 export function routeDiagnostics(options: {
   root: PathValue
   scope: SkillScope
@@ -25,10 +30,20 @@ export function routeDiagnostics(options: {
   label: string
   installed: boolean
   reported: boolean
+  stopped: boolean
   retirement: RetirementCheck
 }): Diagnostic[] {
-  const { root, scope, name, route, label, installed, reported, retirement } =
-    options
+  const {
+    root,
+    scope,
+    name,
+    route,
+    label,
+    installed,
+    reported,
+    stopped,
+    retirement,
+  } = options
 
   const fail = (message: OutputLine): Diagnostic[] => [
     { ok: false, level: 'fail', file: label, message },
@@ -50,6 +65,8 @@ export function routeDiagnostics(options: {
   }
 
   try {
+    if (stopped && stat(route.destination) === undefined) return []
+
     if (!stat(join(route.destination, 'SKILL.md'))?.isFile())
       return fail([
         'Skill "',

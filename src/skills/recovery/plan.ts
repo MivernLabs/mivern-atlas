@@ -1,18 +1,18 @@
 import { join } from 'node:path'
 import {
-  portablePath,
   type PathValue,
   type DestinationPlan,
   stat,
 } from '../../files/index.ts'
+import { transactionRecords, readTransaction } from '../transactions.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type Readers } from '../readers.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import { removalStep } from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
 import { type Recovery } from './recovery.ts'
-import { stageRoute } from './checks.ts'
-import { readJournals } from './journals.ts'
+import { stageRoute, checkBeforeRecovery } from './checks.ts'
+import { type OpenedJournal, openJournal, checkBackups } from './journal.ts'
 
 // readers gives the folders the hosts still selected for each skill read,
 // so recovery keeps those copies. loading holds the source folders of the
@@ -29,55 +29,75 @@ export function planRecovery(
   options: { only?: string; loading?: ReadonlySet<string> } = {},
 ): Recovery[] {
   const { only, loading = new Set<string>() } = options
-  const user = scope === 'user'
   const recoveries: Recovery[] = []
 
-  for (const { record, transaction, route, staging } of readJournals(
-    root,
-    scope,
-    { only },
-  )) {
-    const stage = stageRoute(route, staging)
+  for (const entry of transactionRecords(root)) {
+    const own =
+      only === undefined ? undefined : ownTransaction(entry.record, only)
+
+    if (only !== undefined && own === undefined) continue
+
+    const journal = openJournal(root, scope, entry, own)
+
+    checkBeforeRecovery(root, scope, journal)
+
+    const stage = stageRoute(journal.route, journal.staging)
 
     destinations.addRecordedStaging(stage.requested, stage.destination)
 
-    const entry = { record, transaction, route, staging }
-    const found = inspectTransaction(entry, user)
+    const recovery = journalRecovery(root, scope, journal, { readers, loading })
 
-    // A journal saved before Atlas recorded its staging folder, or one that
-    // came with a copied project or profile, is only dropped, and the
-    // advice covers whatever sits at its staging path.
-    const { advice } =
-      transaction.identity === undefined || found.copied
-        ? droppedStaging(root, scope, {
-            transaction,
-            staging,
-            destination: route.destination,
-          })
-        : {}
-
-    const inspected = { ...found, advice }
-
-    const recovery = transaction.removal
-      ? removalRecovery(root, scope, { ...inspected, loading }, readers)
-      : inspected
-
-    if (
-      recovery.backup &&
-      recoveries.some(
-        (prior) =>
-          prior.backup && prior.route.destination === route.destination,
-      )
-    ) {
-      throw new Error(
-        `Multiple interrupted backups exist for ${portablePath(route.destination)}. Restore the intended copy before running Atlas.`,
-      )
-    }
-
+    checkBackups(recoveries, recovery)
     recoveries.push(recovery)
   }
 
   return recoveries
+}
+
+// What recovery must still do for a journal that passed the checks before
+// recovery. Throws for anything unexpected, as inspection does.
+export function journalRecovery(
+  root: PathValue,
+  scope: SkillScope,
+  journal: OpenedJournal,
+  options: { readers: Readers; loading: ReadonlySet<string> },
+): Recovery {
+  const { transaction, route, staging } = journal
+  const found = inspectTransaction(journal, scope === 'user')
+
+  // A journal saved before Atlas recorded its staging folder, or one that
+  // came with a copied project or profile, is only dropped, and the
+  // advice covers whatever sits at its staging path.
+  const { advice } =
+    transaction.identity === undefined || found.copied
+      ? droppedStaging(root, scope, {
+          transaction,
+          staging,
+          destination: route.destination,
+        })
+      : {}
+
+  const inspected = { ...found, advice }
+
+  return transaction.removal
+    ? removalRecovery(
+        root,
+        scope,
+        { ...inspected, loading: options.loading },
+        options.readers,
+      )
+    : inspected
+}
+
+// The record when it is a readable journal of the named skill.
+function ownTransaction(record: string, name: string) {
+  try {
+    const transaction = readTransaction(record)
+
+    return transaction.name === name ? transaction : undefined
+  } catch {
+    return undefined
+  }
 }
 
 // A removal that recovery ends by keeping a copy moved into staging puts it

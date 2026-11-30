@@ -1,12 +1,14 @@
 import { join, dirname, relative } from 'node:path'
-import { readdirSync } from 'node:fs'
 import { mark } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
 import {
   type PathValue,
+  type DiskCase,
   leadsThroughLink,
   tryPhysicalPath,
   stat,
+  diskCase,
+  casePathKey,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { stagingPrefix, legacyStagingPrefix } from '../transactions.ts'
@@ -18,7 +20,7 @@ import {
   unprovenStaging,
   unprovenStagingAdvice,
 } from '../removal/index.ts'
-import { hostFolder } from './leftovers.ts'
+import { type HostFolders } from './host-folders.ts'
 import {
   linkTarget,
   linkTargets,
@@ -28,15 +30,33 @@ import {
 
 // Staging folders in the host skill folders and the folders above them. A
 // staging folder that a journal names gets the advice of what sync does
-// with that journal: it recovers it, stops on it, or drops it.
-export function leftoverStaging(
-  root: PathValue,
-  scope: SkillScope,
-  bases: string[],
-  journals: ReadonlyMap<string, JournalStaging>,
-  label: (file: string) => string,
-): Diagnostic[] {
+// with that journal: it recovers it, stops on it, or drops it. pathCase is
+// how the scope's disk treats letter case. Tests pass it.
+export function leftoverStaging(options: {
+  root: PathValue
+  scope: SkillScope
+  bases: string[]
+  folders: HostFolders
+  journals: ReadonlyMap<string, JournalStaging>
+  label: (file: string) => string
+  pathCase?: DiskCase
+}): Diagnostic[] {
+  const { root, scope, bases, folders, journals, label } = options
   const diagnostics: Diagnostic[] = []
+
+  // Journals record physical staging paths. On a disk that ignores case,
+  // macOS spells such a path as the disk does and Windows keeps the
+  // spelling Atlas gave, and doctor scans the spelling Atlas uses for host
+  // folders. So doctor compares every path here by the disk's case rule.
+  const key = casePathKey(options.pathCase ?? diskCase(root.resolved))
+
+  // Each journal by the key of the staging path it recorded.
+  const recordedJournals = new Map(
+    [...journals].map(([recorded, journal]) => [
+      key(recorded),
+      { recorded, journal },
+    ]),
+  )
 
   const locations = [
     ...bases.map((base) => ({ base, prefix: stagingPrefix })),
@@ -46,35 +66,38 @@ export function leftoverStaging(
     ]),
   ]
 
-  // Each staging-named folder, keyed by its physical path, with every host
-  // folder spelling that reaches it. Journals name staging folders by the
+  // Each staging-named folder, keyed by the case key of its physical path,
+  // with that path and every host folder spelling that reaches it. Journals name staging folders by the
   // path they recorded, under the resolved root, and a linked host folder
   // can reach the same folder as another host folder. So doctor checks every
   // spelling before it calls a folder unrecorded.
   const views = new Map<
     string,
-    { requested: string; recorded: string; linked: boolean }[]
+    {
+      folder: string
+      found: { requested: string; recorded: string; linked: boolean }[]
+    }
   >()
 
   const scanned = new Set<string>()
 
   for (const { base: requested, prefix } of locations) {
-    const key = JSON.stringify([requested, prefix])
+    const location = JSON.stringify([requested, prefix])
 
-    if (scanned.has(key)) continue
+    if (scanned.has(location)) continue
 
-    scanned.add(key)
-    const base = hostFolder(root, scope, requested)
+    scanned.add(location)
+    const read = folders.read(requested)
 
-    if (base === undefined) continue
+    if (read === undefined) continue
 
     const recordedBase = join(root.resolved, relative(root.written, requested))
     const linked = leadsThroughLink(recordedBase)
 
-    for (const entry of readdirSync(base, { withFileTypes: true })) {
+    for (const entry of read.entries) {
       if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue
 
-      const folder = join(base, entry.name)
+      const folder = join(read.base, entry.name)
 
       const view = {
         requested: join(requested, entry.name),
@@ -82,16 +105,20 @@ export function leftoverStaging(
         linked,
       }
 
-      const known = views.get(folder)
+      const known = views.get(key(folder))
 
-      if (!known) views.set(folder, [view])
-      else if (!known.some(({ requested }) => requested === view.requested))
-        known.push(view)
+      if (!known) views.set(key(folder), { folder, found: [view] })
+      else if (
+        !known.found.some(({ requested }) => requested === view.requested)
+      )
+        known.found.push(view)
     }
   }
 
   const viewed = new Set(
-    [...views.values()].flatMap((found) => found.map((view) => view.recorded)),
+    [...views.values()].flatMap(({ found }) =>
+      found.map((view) => key(view.recorded)),
+    ),
   )
 
   // A journal can name a staging folder under a host folder that doctor
@@ -103,10 +130,10 @@ export function leftoverStaging(
   const unviewed: [string, JournalStaging][] = []
 
   for (const [recorded, journal] of journals) {
-    if (viewed.has(recorded)) continue
+    if (viewed.has(key(recorded))) continue
 
     const found = realFolder(recorded)
-      ? views.get(tryPhysicalPath(recorded) ?? recorded)
+      ? views.get(key(tryPhysicalPath(recorded) ?? recorded))?.found
       : undefined
 
     if (found) {
@@ -118,7 +145,9 @@ export function leftoverStaging(
     } else if (journal.action !== 'recover') unviewed.push([recorded, journal])
   }
 
-  const targets = linkTargets(root.resolved, journals.keys())
+  const targets = new Set(
+    [...linkTargets(root.resolved, journals.keys())].map(key),
+  )
 
   // Sync drops such a journal and gives its own advice for whatever sits at
   // the staging path, such as the command that deletes only a link there, so
@@ -126,7 +155,7 @@ export function leftoverStaging(
   // staging path leads to, or into, gets no delete command, as a scanned one.
   for (const [recorded, journal] of unviewed) {
     const target = realFolder(recorded)
-      ? linkTarget(targets, tryPhysicalPath(recorded) ?? recorded)
+      ? linkTarget(targets, key(tryPhysicalPath(recorded) ?? recorded))
       : undefined
 
     const { found, advice = [] } = droppedStaging(root, scope, {
@@ -157,20 +186,21 @@ export function leftoverStaging(
     })
   }
 
-  for (const [folder, found] of views) {
+  for (const { folder, found } of views.values()) {
     // The spelling a journal recorded decides, and a folder that only a
     // linked host folder reaches counts as reached through a link, which
     // may lead to a folder of the user's, so it gets no delete command, as
     // in sync.
     const view =
-      found.find(({ recorded }) => journals.has(recorded)) ??
+      found.find(({ recorded }) => recordedJournals.has(key(recorded))) ??
       found.find(({ linked }) => !linked) ??
       found[0]!
 
     const { requested, recorded, linked } = view
-    const staging = journals.has(recorded) ? recorded : folder
-    const journal = journals.get(staging)
-    const target = linkTarget(targets, folder)
+    const owner = recordedJournals.get(key(recorded))
+    const staging = owner?.recorded ?? folder
+    const journal = owner?.journal
+    const target = linkTarget(targets, key(folder))
 
     // Sync drops such a journal with the advice of droppedStaging for the
     // staging path it recorded, which names a previous folder that holds the

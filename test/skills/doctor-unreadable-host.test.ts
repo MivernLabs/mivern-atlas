@@ -1,0 +1,126 @@
+import { join } from 'node:path'
+import {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { expect } from 'bun:test'
+import {
+  deniedError,
+  homesSupport,
+  skillsSupport,
+  withoutAccess,
+} from '../support/index.ts'
+
+const { test } = homesSupport
+
+const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
+  skillsSupport
+
+// Root reads every folder, and Windows ignores mode bits.
+const skipPermissions = process.getuid?.() === 0 || process.platform === 'win32'
+
+const unreadable =
+  'Atlas cannot list or search this folder. Doctor skipped it while scanning for staging folders, leftover skill copies, and duplicate skills.'
+
+// Doctor finishes its checks, names the folder it cannot read once and
+// shows no raw permission error.
+function expectSkipped(output: { stdout: string; stderr: string }) {
+  expect(output.stderr).toBe('')
+  expect(output.stdout).not.toContain(deniedError.code)
+  expect(output.stdout).toContain('atlas.json')
+  expect(output.stdout.split(unreadable)).toHaveLength(2)
+}
+
+// A personal profile whose ~/.agents/skills leads to ~/held, a folder that
+// holds a skill folder.
+function linkedProfile() {
+  const cwd = fixture()
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+  mkdirSync(join(home, '.atlas'))
+
+  writeFileSync(
+    join(home, '.atlas/atlas.json'),
+    JSON.stringify({ schema: 1, hosts: ['codex'], packs: {} }),
+  )
+
+  const held = join(home, 'held')
+  mkdirSync(join(held, 'review-check'), { recursive: true })
+  writeFileSync(join(held, 'review-check/SKILL.md'), instructions)
+  mkdirSync(join(home, '.agents'), { recursive: true })
+  symlinkSync(held, join(home, '.agents/skills'), 'dir')
+
+  return { cwd, scope, held }
+}
+
+test.skipIf(skipPermissions)(
+  'doctor skips a linked personal host folder it may list but not search',
+  () => {
+    const { cwd, scope, held } = linkedProfile()
+    chmodSync(held, 0o444)
+
+    try {
+      expectSkipped(run(cwd, 'doctor', ...scope))
+    } finally {
+      chmodSync(held, 0o755)
+    }
+  },
+)
+
+test.skipIf(skipPermissions)(
+  'doctor skips a linked personal host folder it may not list',
+  () => {
+    const { cwd, scope, held } = linkedProfile()
+
+    withoutAccess(held, () => {
+      const doctor = run(cwd, 'doctor', ...scope)
+      expect(doctor.stderr).toBe('')
+      expect(doctor.stdout).not.toContain(deniedError.code)
+      expect(doctor.stdout).toContain('atlas.json')
+    })
+  },
+)
+
+// A first install stopped before it recorded its staging folder's
+// identity, and the user then made the host skill folder unreadable. Sync
+// drops the record with the advice for a staging path it cannot read, and
+// doctor gives that advice too.
+test.skipIf(skipPermissions)(
+  'doctor skips a project host folder it may not list',
+  () => {
+    const cwd = fixture()
+    localSkill(cwd)
+    expect(run(cwd, 'init').code).toBe(0)
+
+    interrupt(
+      cwd,
+      'installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStaging: () => process.exit(75) })',
+    )
+
+    const base = join(cwd, '.agents/skills')
+
+    const [stage] = readdirSync(base).filter((name) =>
+      name.startsWith('.atlas-staging-'),
+    )
+
+    expect(stage).toBeDefined()
+
+    withoutAccess(base, () => {
+      const doctor = run(cwd, 'doctor')
+      expectSkipped(doctor)
+
+      expect(doctor.stdout).toContain(
+        "Recorded skill install stopped before it recorded its staging folder's identity.",
+      )
+
+      expect(doctor.stdout).toContain(`.agents/skills/${stage!}`)
+
+      const sync = run(cwd, 'sync')
+      expect(sync.code).toBe(0)
+      expect(sync.stderr).not.toContain(deniedError.code)
+    })
+  },
+)
