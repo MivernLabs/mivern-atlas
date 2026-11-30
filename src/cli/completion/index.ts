@@ -5,7 +5,7 @@ import { isShell } from './shells.ts'
 
 export { completionCallback }
 
-export function completeFromShell(args: string[]): void {
+export async function completeFromShell(args: string[]): Promise<void> {
   const newWord = args[0] === '--new-word'
   const separator = newWord ? 1 : 0
 
@@ -16,7 +16,7 @@ export function completeFromShell(args: string[]): void {
   if (newWord) words.push('')
 
   try {
-    complete(words)
+    await complete(words)
   } catch {
     // The shell treats a failed lookup as an empty set of candidates.
   }

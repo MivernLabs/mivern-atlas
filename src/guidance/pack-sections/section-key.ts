@@ -1,42 +1,28 @@
-// Full case folding pairs that lowercase alone misses, from Unicode
-// CaseFolding.txt status F and C entries.
-const foldings: Record<string, string> = {
-  ß: 'ss',
-  ς: 'σ',
-  ſ: 's',
-  µ: 'μ',
-  ϐ: 'β',
-  ϑ: 'θ',
-  ϕ: 'φ',
-  ϖ: 'π',
-  ϰ: 'κ',
-  ϱ: 'ρ',
-  ϵ: 'ε',
-  '\u0345': 'ι',
-  '\u1fbe': 'ι',
-  ﬀ: 'ff',
-  ﬁ: 'fi',
-  ﬂ: 'fl',
-  ﬃ: 'ffi',
-  ﬄ: 'ffl',
-  ﬅ: 'st',
-  ﬆ: 'st',
-}
+import { caseFolding } from './case-folding.ts'
 
-const folded = new RegExp(`[${Object.keys(foldings).join('')}]`, 'gu')
+const codePoint = (hex: string) => String.fromCodePoint(parseInt(hex, 16))
 
-// Two headings name the same section when they match after canonical
-// decomposition, collapsed whitespace and case folding. Lowercasing never
-// merges letters that Unicode case folding keeps apart, such as dotless ı
-// and I. Atlas adds the folding pairs above. Any other difference between
-// lowercase and case folding keeps two headings apart, so a missed match
-// warns instead of hiding a section.
+const foldings = new Map(
+  caseFolding
+    .trim()
+    .split(/\s+/)
+    .map((entry) => {
+      const [source, target] = entry.split(':')
+
+      return [codePoint(source!), target!.split('+').map(codePoint).join('')]
+    }),
+)
+
+const folded = new RegExp(`[${[...foldings.keys()].join('')}]`, 'gu')
+
+// Apply Unicode default caseless matching after collapsing White_Space.
+// U+FEFF is a format character, so remove it before collapsing whitespace.
 export function sectionKey(heading: string): string {
   return heading
-    .normalize('NFD')
-    .replace(/\s+/gu, ' ')
+    .replaceAll('\ufeff', '')
+    .replace(/\p{White_Space}+/gu, ' ')
     .trim()
-    .toLowerCase()
-    .replace(folded, (char) => foldings[char]!)
+    .normalize('NFD')
+    .replace(folded, (char) => foldings.get(char)!)
     .normalize('NFD')
 }

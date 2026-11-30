@@ -7,6 +7,8 @@ description: "Show rendered rules, packs and guidance budgets."
 
 ```text
 Usage  atlas rules [--scope <project|user>] [--home <dir>] [--path <scope>] [--json]
+       atlas rules disable <pack> <heading> [--scope <project|user>] [--home <dir>] [--occurrence <N>] [--path <scope>] [--json]
+       atlas rules enable <pack> <heading> [--scope <project|user>] [--home <dir>] [--occurrence <N>] [--path <scope>] [--json]
 ```
 
 Run from the project root to see what Atlas would render into `AGENTS.md`. Atlas lists authored rules in filename order, then packs in manifest order. It reads bundled packs, local sources and verified cached GitHub pins. If a GitHub pin is missing from the cache, run `atlas sync` online first. For a personal profile, run `atlas sync --scope user`. The rules view makes no network requests and writes no files. The command exits with code 1 if you edited the managed section in the file named in the header or in the Antigravity destination in your personal profile. It reports the edit with the same recovery steps as sync.
@@ -14,7 +16,7 @@ Run from the project root to see what Atlas would render into `AGENTS.md`. Atlas
 - `--path <scope>` shows the guidance for a configured project scope. The Codex budget includes the active instructions at each level from the root to the scope. A nonempty `AGENTS.override.md` overrides `AGENTS.md` in its directory.
 - `--scope user` shows your personal rules and packs. The header shows the first guidance destination in host order. A budget line names its destination when that path differs from the header. If no selected host has a guidance destination, Atlas measures the managed section with LF line endings.
 - `--home <dir>` overrides the home directory. It requires `--scope user`.
-- `--json` includes every pack section. Plain output shows the first three sections per pack. It marks a disabled section with `◯` and labels its size as not counted.
+- `--json` includes every pack section. Plain output shows the first three enabled sections and every disabled section per pack. It marks a disabled section with `◯` and labels its size as not counted.
 
 ## What each size counts
 
@@ -27,5 +29,15 @@ Project budgets use the 32,768-byte Codex default and the 24,000-byte Antigravit
 - `file` has `path`, `bytes`, `managedBytes` and `overheadBytes`. In a project, `path` starts from the project root. In a personal profile, it starts with `~/` inside the home and is absolute outside it. Atlas sets it to `null` when it has no destination. Add `overheadBytes` to the item sizes to get `managedBytes`.
 - Each entry in `budgets` has `host` (`codex` or `antigravity`), `limit`, `bytes` and `files`. Each entry in `files` has `path` and `bytes`. Guidance exceeds its budget when `bytes` is greater than `limit`.
 - Each entry in `items` has `kind` (`rule` or `pack`), `name`, `version` and `bytes`. For an authored rule, `name` is its source path and `version` is `null`. A pack also has `overheadBytes` and `sections`. Each section has `heading`, `bytes` and `enabled`. Atlas sets `enabled` to `false` for a section that `disabled` in `atlas.json` turns off. A section whose heading appears more than once in the pack also has a 1-based `occurrence`. Add the sizes of the enabled sections and the pack overhead to get the pack size.
+
+## Disable or enable a section
+
+Run `atlas rules disable core "Spacing within functions"` to leave one section out of guidance. Run `atlas rules enable core "Spacing within functions"` to restore it. Both commands write the selection to `atlas.json` and sync guidance. A repeated request succeeds without writing. To remove an entry for a heading that has disappeared from the pinned pack, pass its stored heading and occurrence to `atlas rules enable`.
+
+- `--occurrence <N>` selects a repeated heading by its 1-based position in the pack.
+- `--path <scope>` selects a configured project scope. Use `--scope user` for your profile and `--home <dir>` to select a different home.
+- `--json` prints `pack`, `version`, `heading`, `occurrence` (a number or `null`), `enabled`, `changed`, `bytes` and `file` with `path` and `bytes`. An orphaned entry has zero section bytes. Warnings go to stderr.
+
+Use `--` before a heading that starts with a dash. Use the heading from `atlas rules --json` if plain output omits it. Shell completion offers selected packs and reads their headings from local data. For enable, it offers the stored disabled headings, including stale entries.
 
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for parser errors and output formats.

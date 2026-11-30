@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
+import { shellWord } from '../../src/files/index.ts'
 import { guidanceDigest } from '../../src/lock/index.ts'
 import { fixture, put, removeFixtures, run } from '../support/scopes.ts'
 
@@ -38,35 +39,30 @@ const stale = () =>
     { react: [{ heading: 'Remote data', occurrence: 2 }, 'Removed heading'] },
   )
 
-const fromRoot = (pack: string) =>
-  `Remove the entry from disabled["${pack}"] in atlas.json.`
-
-const fromScope = (pack: string) =>
-  `Remove the entry from scopes["apps/web"].disabled["${pack}"] in atlas.json.`
-
 const expected = [
   {
     file: 'atlas.json',
     problem:
       'Disabled section "Spacing within funcs" is not in core@1.2.0. The closest heading in core@1.2.0 is "Spacing within functions".',
-    action: fromRoot('core'),
+    action: `atlas rules enable core 'Spacing within funcs'`,
   },
   {
     file: 'atlas.json',
     problem:
-      'Disabled section "Examples" matches 2 sections in team/review@1.0.0, so Atlas renders both.',
-    action: fromRoot('team/review'),
+      'Disabled section "Examples" matches 2 sections in team/review@1.0.0, so Atlas renders both. To disable a specific section, clear the entry and run atlas rules disable with --occurrence.',
+    action: 'atlas rules enable team/review Examples',
   },
   {
     file: 'apps/web',
     problem:
       'Disabled section "Remote data" (2) is not in react@1.0.0, which has 1 section with that heading.',
-    action: fromScope('react'),
+    action:
+      "atlas rules enable react --occurrence 2 --path=apps/web 'Remote data'",
   },
   {
     file: 'apps/web',
     problem: 'Disabled section "Removed heading" is not in react@1.0.0.',
-    action: fromScope('react'),
+    action: "atlas rules enable react --path=apps/web 'Removed heading'",
   },
 ]
 
@@ -84,10 +80,9 @@ test('sync warns on stderr about entries the pinned version cannot resolve', () 
   }
 
   expect(synced.stderr).not.toContain('"Tests"')
-  expect(synced.stderr).not.toContain('atlas rules')
 })
 
-test('doctor warns per stale entry and names the list that holds it', () => {
+test('doctor warns per stale entry and prints the command that clears it', () => {
   const cwd = stale()
   expect(run(cwd, 'sync').code).toBe(0)
 
@@ -113,7 +108,9 @@ test('doctor warns per stale entry and names the list that holds it', () => {
     })),
   )
 
-  expect(run(cwd, 'doctor').stdout).toContain(`→ ${fromRoot('core')}`)
+  expect(run(cwd, 'doctor').stdout).toContain(
+    `→ atlas rules enable core 'Spacing within funcs'`,
+  )
 })
 
 test('doctor passes one check per scope whose entries resolve', () => {
@@ -161,7 +158,7 @@ test('doctor passes one check per scope whose entries resolve', () => {
   ])
 })
 
-test('names the personal profile manifest under --home in the fix', () => {
+test('keeps --home in the personal fix command', () => {
   const home = fixture()
 
   put(
@@ -177,7 +174,7 @@ test('names the personal profile manifest under --home in the fix', () => {
 
   const scope = ['--scope', 'user', '--home', home]
   const synced = run(home, 'sync', ...scope)
-  const fix = `Remove the entry from disabled["core"] in ${home.replaceAll('\\', '/')}/.atlas/atlas.json.`
+  const fix = `atlas rules enable core --scope user --home=${shellWord(home.replaceAll('\\', '/'))} Gone`
 
   expect(synced.code).toBe(0)
 

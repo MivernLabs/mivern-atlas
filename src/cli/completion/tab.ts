@@ -70,7 +70,7 @@ export function completionScript(shell: Shell): string {
     : notice + adapted
 }
 
-export function complete(args: string[]): void {
+export async function complete(args: string[]): Promise<void> {
   const current = args.pop() ?? ''
 
   const { positionals } = parseArgs({
@@ -94,7 +94,7 @@ export function complete(args: string[]): void {
     if (literals.length && !literals.includes(subcommand)) return
   }
 
-  const candidates = valueCandidates(args, current)
+  const candidates = await valueCandidates(args, current)
   const root = new RootCommand()
   root.optionLookupMode = 'parent-first'
 
@@ -137,6 +137,11 @@ export function complete(args: string[]): void {
         positional === 'paths'
       ) {
         child.argument('value', offerValues(candidates, positional), variadic)
+      }
+
+      if (positional === 'rules disable' || positional === 'rules enable') {
+        child.argument('pack', offerValues(candidates, 'rule'))
+        child.argument('heading', offerValues(candidates, 'rule'))
       }
 
       if (command.name === 'completion') {

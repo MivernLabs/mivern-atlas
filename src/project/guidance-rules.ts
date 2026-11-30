@@ -9,7 +9,11 @@ import {
   packToggles,
   type GuidanceTarget,
 } from '../guidance/index.ts'
-import { CachedPackMissing } from '../manifest/index.ts'
+import {
+  CachedPackMissing,
+  type Manifest,
+  type Selection,
+} from '../manifest/index.ts'
 import { type ProjectContext, scopeFlags } from './context.ts'
 import { manifestLocation, readManifest } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
@@ -111,6 +115,18 @@ export async function listRules(
       },
     )
   })
+
+  return describeRules(context, manifest, packs, scoped)
+}
+
+export function describeRules(
+  context: ProjectContext,
+  manifest: Manifest,
+  packs: Record<string, Selection>,
+  scoped?: GuidanceTarget,
+): GuidanceRules {
+  const folders = Object.keys(manifest.scopes ?? {})
+  const folder = scoped?.folder
 
   const disabled =
     folder === undefined

@@ -104,7 +104,10 @@ function resolveEntries(
 
   for (const [index, { heading }] of sections.entries()) {
     const key = sectionKey(heading)
-    byKey.set(key, [...(byKey.get(key) ?? []), index])
+    const matches = byKey.get(key)
+
+    if (matches === undefined) byKey.set(key, [index])
+    else matches.push(index)
   }
 
   const disabled = new Set<number>()

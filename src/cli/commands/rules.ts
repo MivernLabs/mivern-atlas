@@ -14,14 +14,19 @@ import {
 import { createStyle, writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { writeStatusLines } from '../status.ts'
+import { runRuleToggle } from './rule-toggle.ts'
 
 const hostNames = { codex: 'Codex', antigravity: 'Antigravity' } as const
 const visibleSections = 3
 
 export async function runRules(
-  { values }: Invocation,
+  invocation: Invocation,
   project: ProjectContext,
 ): Promise<void> {
+  if (invocation.positionals.length > 1)
+    return runRuleToggle(invocation, project)
+
+  const { values } = invocation
   const rules = await listRules(project, values.path)
 
   if (values.json) writeStdoutLine(JSON.stringify(rules, null, 2))
@@ -120,10 +125,18 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
         unit: 'bytes',
       })
 
-      for (const { heading, bytes, enabled } of item.sections.slice(
-        0,
-        visibleSections,
-      )) {
+      let shownEnabled = 0
+      let hiddenEnabled = 0
+
+      for (const { heading, bytes, enabled } of item.sections) {
+        if (enabled && shownEnabled >= visibleSections) {
+          hiddenEnabled += 1
+
+          continue
+        }
+
+        if (enabled) shownEnabled += 1
+
         const label = escapeHidden(visible(heading).trim()) || '(empty heading)'
 
         rows.push({
@@ -138,28 +151,23 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
         })
       }
 
-      const hidden = item.sections.slice(visibleSections)
-      const off = hidden.filter(({ enabled }) => !enabled).length
-
-      if (hidden.length > 0)
+      if (hiddenEnabled > 0)
         rows.push({
-          parts: [
-            '    ',
-            mark(
-              'hint',
-              `... ${hidden.length} more${off > 0 ? `, ${off} disabled` : ''}`,
-            ),
-          ],
+          parts: ['    ', mark('hint', `... ${hiddenEnabled} more`)],
         })
     }
 
     const sized = rows.filter(({ bytes }) => bytes !== undefined)
 
-    const labelWidth = Math.max(
-      ...sized.map(({ parts }) => Bun.stringWidth(renderLine(parts))),
+    const labelWidth = sized.reduce(
+      (width, { parts }) => Math.max(width, Bun.stringWidth(renderLine(parts))),
+      0,
     )
 
-    const sizeWidth = Math.max(...sized.map(({ bytes }) => bytes?.length ?? 0))
+    const sizeWidth = sized.reduce(
+      (width, { bytes }) => Math.max(width, bytes?.length ?? 0),
+      0,
+    )
 
     for (const { parts, bytes, unit } of rows) {
       const line = renderLine(parts, style)

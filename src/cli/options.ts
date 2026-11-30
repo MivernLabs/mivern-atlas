@@ -25,6 +25,7 @@ export const parseOptions = {
   interactive: { type: 'boolean', short: 'i' },
   name: { type: 'string' },
   home: { type: 'string' },
+  occurrence: { type: 'string' },
 } as const
 
 const globals = ['help', 'version', 'color', 'no-color', 'no-input']
@@ -48,15 +49,18 @@ function formOptions(command: Command, subcommand?: string): string[] {
 }
 
 function supportedForms(name: string): string[] {
-  return commands.flatMap((command) =>
-    command.forms.flatMap((form) => {
-      const takesOption =
+  return commands.flatMap((command) => {
+    const matching = command.forms.filter(
+      (form) =>
         'options' in form &&
-        form.options.some(([label]) => optionName(label) === name)
+        form.options.some(([label]) => optionName(label) === name),
+    )
 
-      return takesOption ? [`atlas ${form.label.split(/ [<[]/, 1)[0]}`] : []
-    }),
-  )
+    if (matching.some(({ label }) => label === command.name))
+      return [`atlas ${command.name}`]
+
+    return matching.map(({ label }) => `atlas ${label.split(/ [<[]/, 1)[0]}`)
+  })
 }
 
 // Every command but scope takes --scope and --home, so listing them says less

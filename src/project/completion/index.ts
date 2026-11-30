@@ -177,3 +177,5 @@ export function projectCandidates(
       return selections(context, manifest, mode, prefix, path)
   }
 }
+
+export { ruleCandidates } from './rules.ts'

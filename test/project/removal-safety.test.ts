@@ -1,4 +1,5 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
+import { shellWord } from '../../src/files/index.ts'
 import { guidanceDigest } from '../../src/lock/index.ts'
 import { createProject, syncProject } from '../../src/project/index.ts'
 import { childEnvironment } from '../support/child-environment.ts'
@@ -107,7 +108,7 @@ test('sync never parses the sections of a pack without disabled entries', async 
   expect(read(cwd, 'AGENTS.md')).toContain(marker)
 })
 
-test('names the real profile manifest under --home', () => {
+test('prints --home in the profile fix command', () => {
   const home = fixture()
 
   put(
@@ -123,8 +124,7 @@ test('names the real profile manifest under --home', () => {
 
   const cwd = fixture()
   const scope = ['--scope', 'user', '--home', home]
-  // Atlas prints paths with forward slashes on every platform.
-  const fix = `Remove the entry from disabled["core"] in ${home.replaceAll('\\', '/')}/.atlas/atlas.json.`
+  const fix = `atlas rules enable core --scope user --home=${shellWord(home.replaceAll('\\', '/'))} Gone`
   const synced = run(cwd, 'sync', ...scope)
 
   expect(synced.code).toBe(0)
@@ -133,7 +133,7 @@ test('names the real profile manifest under --home', () => {
   expect(run(cwd, 'doctor', ...scope).stdout).toContain(`→ ${fix}`)
 })
 
-test('names the profile manifest with ~ under the default home', () => {
+test('omits --home for the default profile fix command', () => {
   const home = fixture()
 
   put(
@@ -163,6 +163,25 @@ test('names the profile manifest with ~ under the default home', () => {
   expect(synced.exitCode).toBe(0)
 
   expect(synced.stderr.toString()).toContain(
-    'Remove the entry from disabled["core"] in ~/.atlas/atlas.json.',
+    'atlas rules enable core --scope user Gone',
   )
 })
+
+test.each(['```ts\nunfinished', '<!-- unfinished'])(
+  'explains why an unclosed Markdown block prevents safe removal: %s',
+  (block) => {
+    for (const section of ['Keep', 'Skip']) {
+      const markdown = `## Skip\n\nOther.\n\n## Keep\n\n${block}\n`
+      const cwd = project(markdown, [section])
+      const whole = project(markdown)
+      const sync = run(cwd, 'sync')
+      const doctor = run(cwd, 'doctor')
+
+      expect(run(whole, 'sync').code).toBe(0)
+      expect(sync.code).toBe(0)
+      expect(sync.stderr).toContain('because an unclosed Markdown block')
+      expect(doctor.stdout).toContain('because an unclosed Markdown block')
+      expect(read(cwd, 'AGENTS.md')).toBe(read(whole, 'AGENTS.md'))
+    }
+  },
+)
