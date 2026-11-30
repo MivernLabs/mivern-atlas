@@ -77,8 +77,10 @@ export function readVerified(
   // the full file ID. Atlas reads the identity through the path, not through
   // the descriptor, so it reads it before it opens the file and again after
   // the descriptor checks. The same identity on both sides of the open shows
-  // that the descriptor holds that file, so the identity Atlas returns
-  // belongs to the bytes that the digest check proves.
+  // that the descriptor holds that file, unless the path changes several
+  // times while Atlas reads it, which the safety contract leaves out of
+  // scope. So the identity Atlas returns belongs to the bytes that the
+  // digest check proves.
   const before = cacheIdentity(path, identify)
 
   let fd: number
@@ -113,8 +115,22 @@ export function readVerified(
         `${unexpected}: it is larger than ${limit} bytes. Move it aside and rerun your command.`,
       )
 
-    // A read failure, such as EIO, reaches the caller as itself.
-    const bytes = readFileSync(fd)
+    let bytes: Buffer
+
+    try {
+      bytes = readFileSync(fd)
+    } catch (error) {
+      // A read failure, such as EIO, keeps its code and names the file,
+      // because a read through a descriptor names no path.
+      throw Object.assign(
+        new Error(
+          `Atlas cannot read the cached file ${portablePath(path)}. ${errorMessage(error)}`,
+          { cause: error },
+        ),
+        { code: errorCode(error) },
+      )
+    }
+
     let text: string
 
     try {
@@ -142,10 +158,7 @@ export function readVerified(
 // The identity of a cache file, or undefined when it is gone. Atlas cannot
 // show that a file stayed the same without its identity, so it stops when
 // Windows gives no file ID.
-export function cacheIdentity(
-  path: string,
-  identify: Identify,
-): string | undefined {
+function cacheIdentity(path: string, identify: Identify): string | undefined {
   if (!windows) return identify(path)
 
   try {

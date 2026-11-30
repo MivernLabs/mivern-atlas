@@ -1,6 +1,7 @@
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, spyOn, test } from 'bun:test'
+import { portablePath } from '../../src/files/index.ts'
 import { readCachedPack, writeCachedPack } from '../../src/lock/index.ts'
 import { lockSupport } from '../support/index.ts'
 
@@ -21,15 +22,23 @@ test('a read failure of a cache file reports the read error', () => {
     throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' })
   })
 
-  let message: string
+  let error: unknown
 
   try {
-    message = failure(() => readCachedPack(directory, pin))
+    readCachedPack(directory, pin)
+  } catch (caught) {
+    error = caught
   } finally {
     read.mockRestore()
   }
 
-  expect(message).toBe('EIO: i/o error, read')
+  const path = join(directory, `${pin.sha256}.md`)
+
+  expect((error as NodeJS.ErrnoException).code).toBe('EIO')
+
+  expect((error as Error).message).toBe(
+    `Atlas cannot read the cached file ${portablePath(path)}. EIO: i/o error, read`,
+  )
 })
 
 test('a cache file that is not UTF-8 still reports invalid UTF-8', () => {

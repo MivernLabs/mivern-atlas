@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - Take the identity of a cached pack file from the same read that checks its content. Before, the removal of a retired pack's cache file checked the content and then read the identity in a second step, so a file that replaced the checked one with the same content in between was the one Atlas deleted.
-- Report a disk read failure of a cached pack file, such as `EIO`, as that error. Before, Atlas said that the file was not valid UTF-8 and told you to move it aside.
+- Report a disk read failure of a cached pack file, such as `EIO`, as that error, with its code and the file's path. Before, Atlas said that the file was not valid UTF-8 and told you to move it aside.
 
 ## [0.3.0]
 
