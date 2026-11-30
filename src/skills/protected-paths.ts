@@ -1,4 +1,13 @@
-import { dirname, join, relative } from 'node:path'
+import { lstatSync, readlinkSync, realpathSync } from 'node:fs'
+import {
+  basename,
+  dirname,
+  join,
+  parse,
+  relative,
+  resolve,
+  sep,
+} from 'node:path'
 import {
   type PathValue,
   physicalPath,
@@ -101,13 +110,12 @@ export function readScopeSkillPaths(
 }
 
 // A path as recorded and as it resolves through today's links. A path that
-// Atlas cannot resolve may lead into a copy, so it stops the write instead
-// of counting as no path.
+// Atlas cannot resolve for another reason, such as a folder it may not
+// search, may lead into a copy, so it stops the write instead of counting
+// as no path.
 function pathForms(path: string): string[] {
-  let physical: string
-
   try {
-    physical = physicalPath(path)
+    return resolvedForms(path)
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code
 
@@ -115,8 +123,68 @@ function pathForms(path: string): string[] {
 
     throw new UnsafeDestination(unresolvedMessage(path, code), { cause: error })
   }
+}
+
+// A link that leads to a missing path does not stop the write, so recovery
+// can still finish a removal whose copy path the user replaced with such a
+// link. The forms then hold the link and the path it leads to, each with the
+// rest of the path below it, so guidance that would create that path is
+// refused. Any other error, and a chain of more than 40 links, propagates.
+function resolvedForms(path: string, hops = 0): string[] {
+  let physical: string
+
+  try {
+    physical = physicalPath(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error
+
+    const link = danglingLink(path)
+
+    if (link === undefined) throw error
+
+    if (hops >= maxLinkHops)
+      throw Object.assign(new Error(`Too many links at ${path}`), {
+        code: 'ELOOP',
+      })
+
+    const rest = relative(link, path)
+    const folder = physicalPath(dirname(link))
+    const target = join(resolve(folder, readlinkSync(link)), rest)
+
+    return [
+      path,
+      join(folder, basename(link), rest),
+      ...resolvedForms(target, hops + 1),
+    ]
+  }
 
   return physical === path ? [path] : [path, physical]
+}
+
+const maxLinkHops = 40
+
+// The first link along the path whose target is missing.
+function danglingLink(path: string): string | undefined {
+  const { root } = parse(path)
+  let current = root
+
+  for (const part of relative(root, path).split(sep)) {
+    current = join(current, part)
+    const entry = lstatSync(current, { throwIfNoEntry: false })
+
+    if (!entry) return undefined
+    if (!entry.isSymbolicLink()) continue
+
+    try {
+      realpathSync(current)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return current
+
+      throw error
+    }
+  }
+
+  return undefined
 }
 
 // Recovery only drops a journal that never recorded its staging folder or
@@ -138,9 +206,9 @@ function fallbackForms(path: string): string[] {
 
   for (;;) {
     try {
-      const physical = join(physicalPath(base), relative(base, path))
+      const below = relative(base, path)
 
-      return physical === path ? [path] : [path, physical]
+      return [path, ...resolvedForms(base).map((form) => join(form, below))]
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code === undefined) throw error
       if (dirname(base) === base) return [path]
@@ -155,9 +223,6 @@ function unresolvedMessage(path: string, code: string) {
 
   if (code === 'EACCES' || code === 'EPERM')
     return `Atlas cannot resolve skill path ${shown} (${code}). Give Atlas access to every folder along that path, then rerun.`
-
-  if (code === 'ENOENT')
-    return `Atlas cannot resolve skill path ${shown} (ENOENT). A link along that path leads to a missing path. Fix or remove the link, then rerun.`
 
   if (code === 'ELOOP')
     return `Atlas cannot resolve skill path ${shown} (ELOOP). A link along that path leads back to itself. Fix or remove the link, then rerun.`

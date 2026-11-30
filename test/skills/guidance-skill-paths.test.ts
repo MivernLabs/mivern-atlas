@@ -4,6 +4,7 @@ import {
   chmodSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -211,17 +212,75 @@ test.each(['old-skills', 'new-skills'])(
   },
 )
 
-test('a dangling link at a recorded copy path stops the guidance write', () => {
+// A link that leads to a missing path does not stop the write. The set
+// holds the link and the path it leads to instead.
+test('a dangling link at a recorded copy path lets guidance elsewhere be written', () => {
   const { cwd, home, scope, copy } = profile()
   addSkill(cwd, scope)
   rmSync(copy, { recursive: true })
   symlinkSync(join(home, 'missing'), copy, 'dir')
 
-  refused(
-    run(cwd, 'add', 'agent-workflow', ...scope),
-    `Atlas cannot resolve skill path ${shownPath(copy)} (ENOENT). A link along that path leads to a missing path. Fix or remove the link, then rerun.`,
-  )
+  const added = run(cwd, 'add', 'agent-workflow', ...scope)
+  expect(added.stderr).toBe('')
+  expect(added.code).toBe(0)
+  expect(lstatSync(copy).isSymbolicLink()).toBe(true)
 })
+
+// The copy path became a link to a guidance path that does not exist yet,
+// so writing the guidance would create the file the link leads to.
+test.each([
+  ['equals', '.claude/CLAUDE.md'],
+  ['contains', '.claude'],
+])(
+  'guidance that %s the missing target of a link at a copy path is refused',
+  (_, target) => {
+    const { cwd, home, scope, copy } = profile()
+    addSkill(cwd, scope)
+    const manifest = join(home, '.atlas/atlas.json')
+
+    writeFileSync(
+      manifest,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(manifest, 'utf8')),
+        hosts: ['claude', 'codex'],
+      }),
+    )
+
+    if (target === '.claude/CLAUDE.md') mkdirSync(join(home, '.claude'))
+
+    rmSync(copy, { recursive: true })
+    symlinkSync(join(home, target), copy, target === '.claude' ? 'dir' : 'file')
+
+    refused(run(cwd, 'add', 'agent-workflow', ...scope))
+    expect(existsSync(join(home, '.claude/CLAUDE.md'))).toBe(false)
+  },
+)
+
+// The user replaced the copy path of an interrupted removal with a link to a
+// missing path. Sync finishes the removal and leaves the link, as before.
+test.each(['afterWrite', 'afterRemove'])(
+  'sync finishes a removal interrupted at %s behind a dangling link at the copy path',
+  (hook) => {
+    const { cwd, home, scope, copy } = profile()
+    writeFileSync(join(cwd, 'review-check/notes.md'), 'Notes.\n')
+    addSkill(cwd, scope)
+
+    interrupt(
+      cwd,
+      `removeSkill(process.cwd(), "review-check", { scope: "user", home: ${JSON.stringify(home)} }, { ${hook}: () => process.exit(75) })`,
+      home,
+    )
+
+    rmSync(copy, { recursive: true, force: true })
+    symlinkSync(join(home, 'missing'), copy, 'dir')
+
+    const sync = run(cwd, 'sync', ...scope)
+    expect(sync.code).toBe(0)
+    expect(journals(home, 'skill-removals')).toEqual([])
+    expect(lstatSync(copy).isSymbolicLink()).toBe(true)
+    expect(run(cwd, 'add', 'agent-workflow', ...scope).code).toBe(0)
+  },
+)
 
 // Mode bits do not deny access on Windows or to root.
 const modesIgnored = process.platform === 'win32' || process.getuid?.() === 0
