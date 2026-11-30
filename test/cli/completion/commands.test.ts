@@ -43,7 +43,7 @@ test('completes commands, subcommands, options and shell names', () => {
       ['bash', 'zsh', 'fish', 'powershell'],
     ],
   ] as const) {
-    const result = run(cwd, 'complete', '--', ...args)
+    const result = run(cwd, '__complete', '--', ...args)
 
     expect(result.code).toBe(0)
     expect(result.stderr).toBe('')
@@ -64,12 +64,37 @@ test('keeps the callback out of help and unknown command suggestions', () => {
   const help = run(cwd, 'completion', '--help').stdout
   const typo = run(cwd, 'complet')
 
-  expect(list).not.toMatch(/^  complete\b/m)
-  expect(help).not.toContain('atlas complete --')
-  expect(typo.code).toBe(2)
-  expect(typo.stderr).not.toMatch(/atlas complete\b/)
+  expect(list).not.toContain('__complete')
+  expect(help).not.toContain('__complete')
 
-  expect(run(cwd, 'complete', '--help')).toEqual({
+  for (const args of [[], ['zsh'], ['--help']]) {
+    const former = run(cwd, 'complete', ...args)
+
+    expect(former.code).toBe(2)
+    expect(former.stderr).toContain('Did you mean completion?')
+  }
+
+  expect(run(cwd, '__complete', '--', 'unknown-command', '--h')).toEqual({
+    code: 0,
+    stdout: '',
+    stderr: '',
+  })
+
+  for (const args of [
+    ['unknown-command'],
+    ['skill', 'unknown-subcommand', '--h'],
+  ]) {
+    expect(run(cwd, '__complete', '--', ...args)).toEqual({
+      code: 0,
+      stdout: '',
+      stderr: '',
+    })
+  }
+
+  expect(typo.code).toBe(2)
+  expect(typo.stderr).not.toContain('__complete')
+
+  expect(run(cwd, '__complete', '--help')).toEqual({
     code: 0,
     stdout: '',
     stderr: '',
@@ -143,7 +168,16 @@ for (const { shell, executable, args, load, expected } of smoke) {
 
     expect(result.code).toBe(0)
     expect(result.stderr).toBe('')
-    expect(result.stdout).toContain('atlas complete')
+    expect(result.stdout).toContain('__complete')
+
+    if (shell === 'zsh') {
+      expect(result.stdout).toContain('if _describe ')
+      expect(result.stdout).not.toContain('eval _describe')
+    }
+
+    expect(result.stdout).toStartWith(
+      '# Adapted from Cobra shell completion templates (Apache-2.0).',
+    )
   })
 
   test.skipIf(!binary || (process.platform === 'win32' && shell === 'bash'))(

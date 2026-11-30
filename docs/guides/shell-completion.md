@@ -13,15 +13,17 @@ Add this line to `~/.bashrc`. If you use a login shell, make sure `~/.bash_profi
 eval "$(atlas completion bash)"
 ```
 
+Bash 3.2 cannot complete a word while its opening quote is still unmatched. Type the prefix without quotes and let completion add any escapes. Bash 3.2 also adds a space after a lone source alias such as `team/`. Delete that space before typing the pack name.
+
 ## Zsh
 
-Add this line to `~/.zshrc`.
+Add this line to `~/.zshrc`. Use `$ZDOTDIR/.zshrc` if you set `ZDOTDIR`.
 
 ```zsh
 autoload -Uz compinit && compinit && source <(atlas completion zsh)
 ```
 
-If `~/.zshrc` already runs `compinit`, add only `source <(atlas completion zsh)` after it.
+If your startup file already runs `compinit`, add only `source <(atlas completion zsh)` after it.
 
 ## Fish
 
@@ -33,11 +35,19 @@ atlas completion fish | source
 
 ## PowerShell
 
-Add this line to `$PROFILE`. Create the file if it does not exist.
+Add this line to `$PROFILE`.
 
 ```powershell
 atlas completion powershell | Out-String | Invoke-Expression
 ```
+
+If the profile is missing, create it first.
+
+```powershell
+New-Item -Path $PROFILE -ItemType File -Force
+```
+
+The default Restricted execution policy in Windows PowerShell 5.1 blocks profile scripts. See [PowerShell execution policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1).
 
 ## Try it
 

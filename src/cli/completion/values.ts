@@ -9,6 +9,12 @@ import {
 } from '../../project/index.ts'
 import { parseOptions } from '../options.ts'
 
+export function completionPathPrefix(prefix: string): string {
+  return process.platform === 'win32'
+    ? portablePath(prefix)
+    : prefix.replaceAll('\\', '/')
+}
+
 export function valueCandidates(words: string[], current: string) {
   const { values, positionals } = parseArgs({
     args: words,
@@ -46,7 +52,7 @@ export function valueCandidates(words: string[], current: string) {
 
     const prefix =
       kind === 'paths'
-        ? portablePath(
+        ? completionPathPrefix(
             current.startsWith('--path=') ? current.slice(7) : current,
           )
         : current

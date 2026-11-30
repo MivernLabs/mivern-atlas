@@ -1,3 +1,4 @@
+import { parseArgs } from 'node:util'
 import {
   Option,
   RootCommand,
@@ -5,17 +6,25 @@ import {
   script,
   type Complete,
 } from '@bomb.sh/tab'
-import { portablePath } from '../../files/index.ts'
 import {
   commands,
   commandProfileOptions,
   commonOptions,
 } from '../command-table.ts'
 import { parseOptions } from '../options.ts'
-import { valueCandidates, type ValueCandidates } from './values.ts'
+import {
+  completionPathPrefix,
+  valueCandidates,
+  type ValueCandidates,
+} from './values.ts'
 import { shellSetup, type Shell } from './shells.ts'
 
-export const completionCallback = 'complete'
+import { bashScript } from './scripts/bash.ts'
+import { zshScript } from './scripts/zsh.ts'
+import { powershellScript } from './scripts/powershell.ts'
+import { completionCallback, replaceTemplate } from './scripts/template.ts'
+
+export { completionCallback }
 
 function captureTabOutput(run: () => void): string {
   const lines: string[] = []
@@ -35,16 +44,49 @@ function captureTabOutput(run: () => void): string {
 export function completionScript(shell: Shell): string {
   const generated = captureTabOutput(() => script(shell, 'atlas', 'atlas'))
 
-  if (shell === 'bash') return bashScript(generated)
-  if (shell === 'zsh') return zshScript(generated)
+  const adapt = {
+    bash: bashScript,
+    zsh: zshScript,
+    powershell: powershellScript,
+    fish: (template: string) =>
+      replaceTemplate(
+        template,
+        'atlas complete --',
+        `atlas ${completionCallback} --`,
+        2,
+      ),
+  }
 
-  if (shell === 'powershell') return powershellScript(generated)
-
-  return generated
+  return `# Adapted from Cobra shell completion templates (Apache-2.0).
+# Copyright 2013-2023 The Cobra Authors
+# Atlas modifies the templates distributed by @bomb.sh/tab.
+${adapt[shell](generated)}`
 }
 
 export function complete(args: string[]): void {
   const current = args.pop() ?? ''
+
+  const { positionals } = parseArgs({
+    args,
+    options: parseOptions,
+    allowPositionals: true,
+    strict: false,
+  })
+
+  const [name, subcommand] = positionals
+
+  const command = commands.find((item) => item.name === name)
+
+  if (name !== undefined && !command) return
+
+  if (command && subcommand !== undefined) {
+    const literals = command.forms
+      .map(({ label }) => label.split(' ')[1])
+      .filter((word) => word && /^[a-z-]+$/.test(word))
+
+    if (literals.length && !literals.includes(subcommand)) return
+  }
+
   const candidates = valueCandidates(args, current)
   const root = new RootCommand()
   root.optionLookupMode = 'parent-first'
@@ -108,12 +150,29 @@ export function complete(args: string[]): void {
   const prefix =
     current.startsWith('--path=') ||
     args.at(-1) === '--path' ||
-    (words.includes('scope') && words.includes('remove'))
-      ? portablePath(current)
+    (name === 'scope' && subcommand === 'remove')
+      ? completionPathPrefix(current)
       : current
 
-  const result = captureTabOutput(() => root.parse([...words, prefix]))
+  // Tab splits any prefix at "=", even when it is a positional path.
+  const positionalEquals = prefix.includes('=') && !prefix.startsWith('-')
+
+  const result = captureTabOutput(() =>
+    root.parse([...words, positionalEquals ? '' : prefix]),
+  )
+
   const lines = result.trimEnd().split('\n')
+
+  if (!name && prefix && !prefix.startsWith('-') && lines.length === 1) return
+
+  if (positionalEquals) {
+    const directive = lines.pop()
+    const matches = lines.filter((line) => line.startsWith(prefix))
+
+    process.stdout.write([...matches, directive].join('\n') + '\n')
+
+    return
+  }
 
   if (lines.length === 2 && lines[0]?.split('\t')[0]?.endsWith('/')) {
     const { ShellCompDirectiveNoFileComp, ShellCompDirectiveNoSpace } =
@@ -169,140 +228,4 @@ function addOption(
       option.type === 'boolean',
     ),
   )
-}
-
-function bashScript(generated: string): string {
-  // The pinned template needs bash-completion and evaluates flattened words.
-  // Bash provides the tokens itself. Join fragments that Readline splits on
-  // @ or =, then return just the part Readline will replace.
-  const declaration = generated.indexOf('__atlas_complete() {')
-  const start = generated.indexOf('    local cur prev words cword')
-  const end = generated.indexOf('\n}', start)
-
-  if (declaration === -1 || start === -1 || end === -1)
-    throw new Error('Unexpected Bash completion template.')
-
-  return generated.slice(declaration, start).concat(
-    `    local i word out value suffix="" flag="" line="\${COMP_LINE:0:COMP_POINT}"
-    local -a words
-    words=()
-    COMPREPLY=()
-    line="\${line#*"\${COMP_WORDS[0]}"}"
-    for ((i=1; i<=COMP_CWORD; i++)); do
-        word="\${COMP_WORDS[i]}"
-        line="\${line#*"$word"}"
-        case "$word" in
-            @|=)
-                if (( \${#words[@]} > 0 )); then
-                    words[$((\${#words[@]}-1))]+="$word"
-                    if [[ -n "$line" && "$line" != [[:space:]]* ]]; then
-                        ((i++))
-                        words[$((\${#words[@]}-1))]+="\${COMP_WORDS[i]}"
-                        line="\${line#*"\${COMP_WORDS[i]}"}"
-                    fi
-                    if (( i == COMP_CWORD )); then
-                        suffix="\${words[\${#words[@]}-1]}"
-                        suffix="\${suffix%"$word"*}$word"
-                    fi
-                    continue
-                fi
-                ;;
-        esac
-        case "$word" in
-            --*=\\"*\\"|--*=\\'*\\')
-                value="\${word#*=}"
-                word="\${word%%=*}=\${value:1:\${#value}-2}" ;;
-            \\"*\\"|\\'*\\') word="\${word:1:\${#word}-2}" ;;
-            *) word="\${word//\\\\ / }" ;;
-        esac
-        words+=("$word")
-    done
-    case "$2" in
-        @*) suffix="\${words[\${#words[@]}-1]%%@*}" ;;
-        --*=*) flag="\${2%%=*}=" ;;
-    esac
-    out=$(atlas complete -- "\${words[@]}" 2>/dev/null)
-    while IFS= read -r value; do
-        [[ "$value" == *$'\\t'* ]] || continue
-        value="\${value%%$'\\t'*}"
-        printf -v value '%q' "$flag\${value#"$suffix"}"
-        COMPREPLY+=("$value")
-    done <<< "$out"
-    if [[ "$out" == *$'\\n:6' ]] && type compopt >/dev/null 2>&1; then
-        compopt -o nospace
-    fi`,
-    generated.slice(end),
-  )
-}
-
-function zshScript(generated: string): string {
-  // Preserve quoted scope paths and hand arguments to Atlas as separate words.
-  const start = generated.indexOf(
-    '    # Prepare the command to obtain completions',
-  )
-
-  const end = generated.indexOf('    __atlas_debug "completion output:', start)
-
-  if (start === -1 || end === -1)
-    throw new Error('Unexpected Zsh completion template.')
-
-  return (
-    generated.slice(0, start) +
-    '    out=$(atlas complete -- "${(@Q)words[2,-1]}" 2>/dev/null)\n' +
-    '    [[ -n "$out" ]] || return 0\n' +
-    generated.slice(end)
-  )
-    .replace(
-      'words=( "${=words[1,CURRENT]}" )',
-      'words=( "${(@)words[1,CURRENT]}" )',
-    )
-    .replace('local -a completions', 'local -a completions flagPrefix noSpace')
-    .replace(
-      'local lastParam lastChar flagPrefix requestComp out directive comp lastComp noSpace keepOrder',
-      'local lastParam lastChar out directive comp lastComp keepOrder',
-    )
-    .replace(
-      'flagPrefix="-P ${BASH_REMATCH}"',
-      'flagPrefix=(-P "$BASH_REMATCH")',
-    )
-    .replace('noSpace="-S \'\'"', 'noSpace=(-S "")')
-    .replace(
-      'eval _describe $keepOrder "completions" completions -Q ${flagPrefix} ${noSpace}',
-      '_describe $keepOrder "completions" completions "${flagPrefix[@]}" "${noSpace[@]}"',
-    )
-}
-
-function powershellScript(generated: string): string {
-  // A command's AST preserves the boundaries of quoted paths and their values.
-  const start = generated.indexOf(
-    '    # Prepare the command to request completions',
-  )
-
-  const end = generated.indexOf('    __atlas_debug "QuotedArgs:', start)
-
-  if (start === -1 || end === -1)
-    throw new Error('Unexpected PowerShell completion template.')
-
-  return (
-    generated.slice(0, start) +
-    `    $Arguments = @(foreach ($element in ($CommandAst.CommandElements | Select-Object -Skip 1)) {
-        $start = $element.Extent.StartOffset
-        if ($start -ge $CursorPosition) { break }
-        if ($element.Extent.EndOffset -gt $CursorPosition) {
-            $element.Extent.Text.Substring(0, $CursorPosition - $start).TrimStart("'", '"')
-        } elseif ($element -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
-            $element.Value
-        } else {
-            $element.Extent.Text
-        }
-    })
-    $QuotedArgs = ($Arguments | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ' '
-` +
-    generated.slice(end)
-  )
-    .replace('$Arguments.Split(" ")[-1]', '$Arguments[-1]')
-    .replace(
-      '    # get directive from last line',
-      '    if (!$Out) { ""; return }\n\n    # get directive from last line',
-    )
 }

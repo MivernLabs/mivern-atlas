@@ -6,10 +6,17 @@ import { isShell } from './shells.ts'
 export { completionCallback }
 
 export function completeFromShell(args: string[]): void {
-  if (args[0] !== '--') return
+  const newWord = args[0] === '--new-word'
+  const separator = newWord ? 1 : 0
+
+  if (args[separator] !== '--') return
+
+  const words = args.slice(separator + 1)
+
+  if (newWord) words.push('')
 
   try {
-    complete(args.slice(1))
+    complete(words)
   } catch {
     // The shell treats a failed lookup as an empty set of candidates.
   }

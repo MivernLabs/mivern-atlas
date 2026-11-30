@@ -23,7 +23,7 @@ function run(
       process.execPath,
       ...(preload ? ['--preload', preload] : []),
       cli,
-      'complete',
+      '__complete',
       '--',
       ...args,
     ],
@@ -167,6 +167,30 @@ test('completes configured paths, host identifiers and profile scopes', () => {
 
   expect(candidates(cwd, ['skill', 'remove', '--host=cod'])).toEqual({
     codex: 'Codex',
+  })
+})
+
+test('matches scope paths containing equals and normalizes backslash prefixes', () => {
+  const cwd = fixture()
+
+  writeFileSync(
+    join(cwd, 'atlas.json'),
+    JSON.stringify({
+      schema: 2,
+      packs: {},
+      scopes: {
+        'apps/build=fast': { packs: {} },
+        'apps/mobile client': { packs: {} },
+      },
+    }),
+  )
+
+  expect(candidates(cwd, ['scope', 'remove', 'apps/build=f'])).toEqual({
+    'apps/build=fast': 'Project scope',
+  })
+
+  expect(candidates(cwd, ['rules', '--path', 'apps\\mob'])).toEqual({
+    'apps/mobile client': 'Project scope',
   })
 })
 

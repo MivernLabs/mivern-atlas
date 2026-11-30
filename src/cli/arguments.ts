@@ -79,10 +79,13 @@ export function validateArguments(
   // is reported first. --version still prints the version after any command.
   if (name !== undefined && !command && !values.version) {
     return usageError(`Unknown command "${name}".`, undefined, {
-      suggestions: suggest(
-        name,
-        commands.map(({ name }) => name),
-      ),
+      suggestions:
+        name === 'complete'
+          ? ['completion']
+          : suggest(
+              name,
+              commands.map(({ name }) => name),
+            ),
     })
   }
 
