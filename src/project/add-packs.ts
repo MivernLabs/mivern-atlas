@@ -17,6 +17,7 @@ import {
   resolveSelections,
 } from './selection.ts'
 import { write } from './write-plan.ts'
+import { checkGuidanceEdits } from './plan-guidance-writes.ts'
 import { type ProjectReport } from './report.ts'
 import { packSkillHints } from './pack-skill-hints.ts'
 import { directPackRequest, packSourceWarnings } from './direct-pack-request.ts'
@@ -55,7 +56,7 @@ export function addPacks(
     const nextPacks = { ...packs }
     const pending = new Set<string>()
     const parsed = []
-    let hasDescriptor = false
+    const directPacks = new Set<string>()
 
     for (const request of requests) {
       const direct = request.endsWith('.json')
@@ -64,8 +65,7 @@ export function addPacks(
 
       if (direct) {
         manifest = direct.manifest
-
-        hasDescriptor = true
+        directPacks.add(direct.name)
       }
 
       const { name, version } = direct ?? packRequest(request)
@@ -130,11 +130,9 @@ export function addPacks(
       }),
     )
 
-    const warnings = packSourceWarnings(context, manifest, {
-      pending,
-      folder,
-      direct: hasDescriptor,
-    })
+    const warnings = packSourceWarnings(context, manifest, directPacks)
+
+    checkGuidanceEdits(context, manifest, folder)
 
     const selections = new Map<string, Selection>()
 

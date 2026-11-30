@@ -82,7 +82,7 @@ test('names the manifest when a batch includes a personal pin', () => {
 test.each([
   ['team/custom', './packs/custom/1.0.0.json'],
   ['./packs/custom/1.0.0.json', 'team/custom'],
-])('warns when %s and %s select the same pack', (first, second) => {
+])('selects %s and %s without a generated duplicate', (first, second) => {
   const cwd = fixture()
   const folder = join(cwd, 'packs', 'custom')
   mkdirSync(folder, { recursive: true })
@@ -104,13 +104,7 @@ test.each([
   const result = run(cwd, 'add', first, second)
   expect(result.code).toBe(0)
 
-  expect(result.stderr).toMatch(
-    /Pack custom is now selected from both team and local-[a-f0-9]+, which name the same folder/,
-  )
-
-  expect(result.stderr).toContain(
-    'Run atlas remove team/custom to keep only the new source.',
-  )
+  expect(result.stderr).not.toContain('selected from both')
 
   const manifest = JSON.parse(readFileSync(join(cwd, 'atlas.json'), 'utf8'))
 
@@ -119,6 +113,22 @@ test.each([
     expect.stringMatching(/^local-[a-f0-9]+\/custom$/),
     'team/custom',
   ])
+})
+
+test('named sources follow the single add warning rule in a batch', () => {
+  const cwd = fixture()
+  const folder = join(cwd, 'packs', 'custom')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, '1.0.0.md'), '# Custom rules')
+
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'team', './packs').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'other', './packs').code).toBe(0)
+  expect(run(cwd, 'add', 'team/custom').code).toBe(0)
+
+  const result = run(cwd, 'add', 'other/custom', 'react')
+  expect(result.code).toBe(0)
+  expect(result.stderr).not.toContain('selected from both')
 })
 
 test('checks every request before fetching and writes nothing if a later fetch fails', () => {
@@ -190,6 +200,27 @@ test('checks every request before fetching and writes nothing if a later fetch f
     expect(existsSync(requests)).toBe(false)
     expect(snapshot(cwd)).toEqual(before)
   }
+
+  const guidance = join(cwd, 'AGENTS.md')
+  const original = readFileSync(guidance, 'utf8')
+
+  writeFileSync(
+    guidance,
+    original.replace('<!-- atlas:end -->', 'Edited.\n<!-- atlas:end -->'),
+  )
+
+  const edited = snapshot(cwd)
+
+  const blocked = add('team/good@1.0.0')
+  expect(blocked.exitCode).toBe(1)
+
+  expect(blocked.stderr.toString()).toContain(
+    'The Atlas section in AGENTS.md was edited.',
+  )
+
+  expect(existsSync(requests)).toBe(false)
+  expect(snapshot(cwd)).toEqual(edited)
+  writeFileSync(guidance, original)
 
   const failed = add('team/good@1.0.0', 'team/bad@1.0.0')
   expect(failed.exitCode).toBe(1)

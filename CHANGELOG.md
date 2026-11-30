@@ -8,6 +8,9 @@
 - Report a folder that refuses writes, such as one without write access or on a read-only volume, with a message that names the folder and the next step. Report a file that refuses a change, such as one another program holds open, with a message that names the file. Before, Atlas printed the raw `EACCES` or `EPERM` error as an unexpected error.
 - Remove a retired pack's cache file only after Atlas writes the lock, so a failed write keeps the file that the old lock pins.
 - A sync that stops because a guidance file changed while it ran no longer lists the files it had already written, because it now puts them back.
+- Apply the same duplicate source warning rule to single and batch adds.
+- Check for edits to managed guidance before fetching packs during `atlas add`.
+- Keep opening HTML comments in the rules on generated pack pages.
 
 ## [0.3.0]
 

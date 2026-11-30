@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { type Manifest } from '../manifest/index.ts'
 import { mark, type OutputLine } from '../output/index.ts'
 import {
   type DestinationPlan,
@@ -6,14 +7,44 @@ import {
   readBytes,
 } from '../files/index.ts'
 import {
+  assertGuidanceUnedited,
   type GuidanceTarget,
   planGuidance,
   scopeClaudeBridge,
 } from '../guidance/index.ts'
 import { type ProjectContext, label } from './context.ts'
-import { hostDestination, claudeFiles } from './host-targets.ts'
+import {
+  hostDestination,
+  claudeFiles,
+  targets,
+  targetHosts,
+} from './host-targets.ts'
+import { legacyGuidance } from './legacy-guidance.ts'
+import { scopeTarget } from './scopes/index.ts'
 import { type FileResult } from './report.ts'
 import { type FileWrite } from './write-plan.ts'
+
+export function checkGuidanceEdits(
+  context: ProjectContext,
+  manifest: Manifest,
+  folder: string | undefined,
+): void {
+  legacyGuidance(context)
+
+  const folders = new Set(Object.keys(manifest.scopes ?? {}))
+
+  if (folder !== undefined) folders.add(folder)
+
+  const guidance = [
+    ...targets(context, targetHosts(context, manifest), ''),
+    ...Array.from(folders, (scope) => scopeTarget(context, scope, undefined)),
+  ]
+
+  for (const target of guidance) {
+    const path = hostDestination(context, target.path, target.boundary)
+    assertGuidanceUnedited(target, readBytes(path), context.scope)
+  }
+}
 
 export function planGuidanceWrites(
   context: ProjectContext,

@@ -141,6 +141,18 @@ export type GuidanceTarget = {
   folder?: string
 }
 
+export function assertGuidanceUnedited(
+  target: GuidanceTarget,
+  current: Buffer | undefined,
+  scope: Scope,
+): void {
+  if (current !== undefined)
+    readSection(current, target.file, scope, {
+      folder: target.folder,
+      rendered: begin.exec(target.section.split('\n', 1)[0]!)?.[1],
+    })
+}
+
 export function bomLength(bytes: Buffer): number {
   return bytes.subarray(0, bom.length).equals(bom) ? bom.length : 0
 }

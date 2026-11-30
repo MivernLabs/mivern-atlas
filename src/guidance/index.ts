@@ -2,6 +2,7 @@ export { personalRules, projectRules, scopeRules } from './rules.ts'
 export {
   sha256,
   assertLegacyGuidance,
+  assertGuidanceUnedited,
   geminiImport,
   type GuidanceTarget,
   GuidanceEditError,

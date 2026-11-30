@@ -11,17 +11,14 @@ export function packIntroduction(markdown: string): {
   paragraph: string
   rules: string
 } {
-  const text = markdown
-    .replace(/\r\n?/g, '\n')
-    .trim()
-    .replace(leadingComments, '')
+  const text = markdown.replace(/\r\n?/g, '\n').trim()
+  const beforeTitle = leadingComments.exec(text)?.[0] ?? ''
+  const titled = text.slice(beforeTitle.length)
+  const heading = /^# +([^\n]+)(?:\n|$)/.exec(titled)
 
-  const heading = /^# +([^\n]+)(?:\n|$)/.exec(text)
-
-  const body = text
-    .slice(heading?.[0].length ?? 0)
-    .trimStart()
-    .replace(leadingComments, '')
+  const afterTitle = titled.slice(heading?.[0].length ?? 0).trimStart()
+  const beforeIntro = leadingComments.exec(afterTitle)?.[0] ?? ''
+  const body = afterTitle.slice(beforeIntro.length)
 
   const lines = body.split('\n')
   const end = lines.findIndex((line) => !line.trim() || blockStart.test(line))
@@ -34,7 +31,12 @@ export function packIntroduction(markdown: string): {
     title,
     description: description || null,
     paragraph,
-    rules: body.slice(paragraph.length).trimStart(),
+    rules: [
+      (beforeTitle + beforeIntro).trimEnd(),
+      body.slice(paragraph.length).trimStart(),
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
   }
 }
 
