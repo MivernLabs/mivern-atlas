@@ -12,8 +12,7 @@ export function recordId(folder: string): string {
 }
 
 // A key for each path by the case rule of the folder that holds it. Doctor
-// passes the rule of that folder's volume, so paths on one volume share one
-// rule. Doctor asks for each folder's rule once.
+// asks for each folder's rule once.
 export function folderCaseKey(
   pathCase: (folder: string) => DiskCase,
 ): (path: string) => string {

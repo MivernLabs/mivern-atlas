@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   readdirSync,
   renameSync,
@@ -218,5 +219,27 @@ test.skipIf(!ignoresCase)(
     const sync = run(cwd, 'sync', ...scope)
     expect(sync.code).toBe(0)
     expect(existsSync(join(base, stage!))).toBe(false)
+  },
+)
+
+// On a disk that reads case, the user renamed the staging folder in case,
+// and two hard links to one file, named in both cases, sit beside it. They
+// share one identity, but the listing holds both names, so doctor knows the
+// folder reads case. Sync finds no folder at the recorded path, so doctor
+// calls the renamed folder unrecorded, as main does.
+test.skipIf(ignoresCase)(
+  'doctor calls a staging folder renamed in case unrecorded beside hard links named in both cases',
+  () => {
+    const { cwd, base, stage } = interruptedUpdate('afterStagedFile')
+    renameSync(join(base, stage), join(base, upperCased(stage)))
+    writeFileSync(join(base, '.atlas-staging-a0'), '')
+    linkSync(join(base, '.atlas-staging-a0'), join(base, '.ATLAS-STAGING-A0'))
+
+    const lines = stagingLines(run(cwd, 'doctor').stdout).filter(
+      (line) => line.includes('! ') && line.includes(upperCased(stage)),
+    )
+
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('left from an interrupted run')
   },
 )

@@ -3,12 +3,14 @@ import {
   chmodSync,
   lstatSync,
   existsSync,
+  linkSync,
   mkdirSync,
+  readdirSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { diskCase, folderCase, volumeCase } from '../../src/files/index.ts'
+import { diskCase, folderCase } from '../../src/files/index.ts'
 import { homesSupport } from '../support/index.ts'
 
 const { test, directory } = homesSupport
@@ -125,36 +127,73 @@ function fixtureRule() {
   return diskCase(folder)
 }
 
-// A folder that holds only 2024 gives no probe. On a disk that ignores case,
-// it must still get that disk's rule, as every other folder there does.
-test('volumeCase gives a folder without lettered entries the rule of its volume', () => {
+// NTFS and Linux casefold set the rule for each folder, so a folder that
+// holds only 2024 says nothing, and the folder above it says nothing about
+// it either.
+test('diskCase gives a folder without lettered entries the unknown rule', () => {
   const folder = join(directory('atlas-disk-case-'), 'Backup')
   mkdirSync(join(folder, '2024'), { recursive: true })
-  const rule = volumeCase()
 
-  expect(rule(join(folder, '2024'))).toBe(fixtureRule())
-  expect(rule(folder)).toBe(fixtureRule())
+  expect(diskCase(folder, 'linux')).toBe('sensitive')
+  expect(diskCase(folder, 'darwin')).toBe('sensitive')
+  expect(diskCase(folder, 'win32')).toBe('kept')
 })
 
-test('volumeCase leaves the rule unknown when Atlas cannot read the volume', () => {
-  const missing = join(directory('atlas-disk-case-'), 'missing')
+// The listing of a real folder, with each entry marked as a link or not.
+function listing(folder: string) {
+  return readdirSync(folder, { withFileTypes: true }).map((entry) => ({
+    name: entry.name,
+    link: entry.isSymbolicLink(),
+  }))
+}
 
-  expect(volumeCase('win32')(missing)).toBe('kept')
-  expect(volumeCase('linux')(missing)).toBe('sensitive')
+// An interrupted install's staging folder, renamed in case, next to a file.
+function stagingFolder() {
+  const folder = directory('atlas-disk-case-')
+  writeFileSync(join(folder, '.atlas-staging-a0'), '')
+  mkdirSync(join(folder, '.atlas-staging-Review-Check.a0'))
+
+  return folder
+}
+
+// Only a disk that reads case can list two names that differ only in case.
+// Two hard links with such names share one identity, so their identities
+// must not decide the rule. The listing stands for that disk here.
+test('diskCase reads case in a folder that lists a name in both cases', () => {
+  const folder = stagingFolder()
+
+  const list = () => [
+    { name: '.ATLAS-STAGING-A0', link: false },
+    ...listing(folder),
+  ]
+
+  expect(diskCase(folder, 'darwin', list)).toBe('sensitive')
+  expect(diskCase(folder, 'win32', list)).toBe('sensitive')
 })
 
-test.skipIf(skipPermissions)(
-  'volumeCase leaves the rule unknown when it may not read the first probe',
+// The same check on a real disk that reads case.
+const readsCase = fixtureRule() === 'sensitive'
+
+test.skipIf(!readsCase)(
+  'diskCase reads case in a folder that holds hard links named in both cases',
   () => {
-    const folder = directory('atlas-disk-case-')
-    writeFileSync(join(folder, 'atlas.json'), '{}')
-    chmodSync(folder, 0o444)
+    const folder = stagingFolder()
 
-    try {
-      expect(volumeCase('linux')(folder)).toBe('sensitive')
-      expect(volumeCase('win32')(folder)).toBe('kept')
-    } finally {
-      chmodSync(folder, 0o755)
-    }
+    linkSync(
+      join(folder, '.atlas-staging-a0'),
+      join(folder, '.ATLAS-STAGING-A0'),
+    )
+
+    expect(diskCase(folder, 'darwin')).toBe('sensitive')
   },
 )
+
+// The dotless i swaps to I, which swaps to i, and a disk that ignores case
+// can hold both ı and I. So the pair says nothing, and the probe I decides.
+test('diskCase ignores a pair of names that do not swap back', () => {
+  const folder = directory('atlas-disk-case-')
+  writeFileSync(join(folder, 'I'), '')
+  const list = () => [{ name: '\u0131', link: false }, ...listing(folder)]
+
+  expect(diskCase(folder, process.platform, list)).toBe(diskCase(folder))
+})

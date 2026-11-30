@@ -1,5 +1,7 @@
 import { dirname, join } from 'node:path'
 import {
+  chmodSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -138,3 +140,84 @@ function messageText(message: Diagnostic['message']): string {
     )
     .join('')
 }
+
+// Whether the disk that holds the test folders finds a file under a name in
+// another case.
+function ignoresCase() {
+  const folder = directory('atlas-staging-targets-')
+  writeFileSync(join(folder, 'probe'), '')
+
+  return existsSync(join(folder, 'PROBE'))
+}
+
+// Root reads every folder, and Windows ignores mode bits.
+const skipPermissions = process.getuid?.() === 0 || process.platform === 'win32'
+
+// A journal names a staging path in a folder whose entries Atlas may not
+// read, so that folder's rule stays unknown. Another journal's staging path
+// links to a folder that the disk spells .claude/Skills and doctor scans as
+// .claude/skills. Each folder has its own rule, so the unknown rule of the
+// first folder does not stop doctor from matching the link's target.
+test.skipIf(!ignoresCase() || skipPermissions)(
+  'doctor reads the case rule of each folder that holds a staging path',
+  () => {
+    const root = pathValue(directory('atlas-staging-targets-'))
+    const locked = join(root.resolved, 'locked')
+    mkdirSync(locked)
+    writeFileSync(join(locked, 'Notes.md'), 'Notes.\n')
+    const base = join(root.resolved, '.agents/skills')
+    mkdirSync(base, { recursive: true })
+    const id = '0a1b2c3d-0000-4000-8000-000000000002'
+    const stage = `.atlas-staging-review-check.${id}`
+    const target = join(root.resolved, '.claude/Skills', stage)
+    mkdirSync(target, { recursive: true })
+    symlinkSync(target, join(base, stage), 'dir')
+
+    const journal = (folder: string): JournalStaging => ({
+      kind: 'install',
+      action: 'recover',
+      destination: join(root.resolved, folder, 'review-check'),
+      transaction: {
+        name: 'review-check',
+        route: {
+          requested: `${folder}/review-check`,
+          destination: `${folder}/review-check`,
+        },
+        staging: `${folder}/${stage}`,
+        backup: `${folder}/${stage}/previous`,
+        identity: 'recorded',
+      },
+    })
+
+    chmodSync(locked, 0o444)
+
+    try {
+      const lines = leftoverStaging({
+        root,
+        scope: 'project',
+        bases: [
+          join(root.written, '.agents/skills'),
+          join(root.written, '.claude/skills'),
+        ],
+        folders: hostFolders(root, 'project'),
+        journals: new Map([
+          [join(locked, stage), journal('locked')],
+          [join(base, stage), journal('.agents/skills')],
+        ]),
+        unreadable: new Map(),
+        stopped: new Set(),
+        label: (file) => file,
+      }).map(({ message }) => messageText(message))
+
+      expect(lines).toHaveLength(1)
+
+      expect(lines[0]).toContain(
+        "A record's staging path links to this folder.",
+      )
+
+      expect(lines[0]).not.toContain('rm -r')
+    } finally {
+      chmodSync(locked, 0o755)
+    }
+  },
+)

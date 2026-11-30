@@ -6,7 +6,7 @@ import {
   type DiskCase,
   tryPhysicalPath,
   stat,
-  volumeCase,
+  diskCase,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import {
@@ -39,8 +39,8 @@ import { folderCaseKey, recordId } from './staging-keys.ts'
 // staging folder that a journal names gets the advice of what sync does
 // with that journal: it recovers it, stops on it, or drops it. unreadable
 // holds the records that Atlas cannot read, by id. stopped holds the copy
-// paths of journals that stop sync. pathCase gives how the disk that holds a
-// folder treats letter case. Tests pass it.
+// paths of journals that stop sync. pathCase gives how a folder treats
+// letter case. Tests pass it.
 export function leftoverStaging(options: {
   root: PathValue
   scope: SkillScope
@@ -60,15 +60,14 @@ export function leftoverStaging(options: {
   // Journals record physical staging paths. On a disk that ignores case,
   // macOS spells such a path as the disk does and Windows keeps the
   // spelling Atlas gave, and doctor scans the spelling Atlas uses for host
-  // folders. So doctor compares these paths by the case rule of the disk
-  // that holds the folder they name. A host folder can lie on another
-  // volume than the scope folder, so doctor reads the rule of each volume
-  // that holds such a path, and only when a journal gives it paths to
-  // compare.
+  // folders. So doctor compares these paths by the case rule of the folder
+  // that holds each one. NTFS and Linux casefold set that rule for each
+  // folder, so doctor reads the rule of each folder that holds such a path,
+  // and only when a journal gives it paths to compare.
   const key =
     journals.size === 0
       ? (path: string) => path
-      : folderCaseKey(options.pathCase ?? volumeCase())
+      : folderCaseKey(options.pathCase ?? diskCase)
 
   // The journal that decides the advice for each staging path, by its key.
   // Two journals can name one staging folder, in one spelling or two.
