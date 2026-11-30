@@ -1,0 +1,143 @@
+import { execFileSync } from 'node:child_process'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from 'bun:test'
+import { DestinationPlan, UnsafeDestination } from '../../src/files/index.ts'
+import { homesSupport, lockSupport, skillsSupport } from '../support/index.ts'
+
+const { workspace, removeFixtures } = lockSupport
+const { fixture, localSkill, run } = skillsSupport
+
+// Each layout plans copies/review-check/SKILL.md while Copies/review-check is
+// protected. The two spellings name one folder only where the disk folds case.
+const layouts = {
+  // Copies/review-check exists, so Atlas compares both spellings directly.
+  'the protected folder exists': ['Copies/review-check'],
+  // Neither spelling exists, so Atlas probes another entry of the folder.
+  'only another entry exists': ['Other'],
+  // An empty folder shows nothing, so Atlas folds case.
+  'the folder is empty': [],
+}
+
+function refusal(root: string) {
+  const plan = new DestinationPlan(root)
+  const planned = join(root, 'copies/review-check/SKILL.md')
+  plan.add(planned, planned)
+
+  return () => plan.refuse([join(root, 'Copies/review-check')])
+}
+
+function layout(root: string, folders: string[]) {
+  for (const folder of folders)
+    mkdirSync(join(root, folder), { recursive: true })
+}
+
+function caseInsensitiveDisk(folder: string) {
+  writeFileSync(join(folder, 'probe'), '')
+  const folds = existsSync(join(folder, 'PROBE'))
+  rmSync(join(folder, 'probe'))
+
+  return folds
+}
+
+test.skipIf(!caseInsensitiveDisk(workspace()))(
+  'paths that differ only in case overlap on a disk that folds case',
+  () => {
+    try {
+      for (const folders of Object.values(layouts)) {
+        const root = workspace()
+        layout(root, folders)
+        expect(refusal(root)).toThrow(UnsafeDestination)
+      }
+    } finally {
+      removeFixtures()
+    }
+  },
+)
+
+// A case-sensitive APFS volume holds Copies and copies as two folders.
+test.skipIf(process.platform !== 'darwin')(
+  'paths that differ only in case do not overlap on a case-sensitive APFS volume',
+  () => {
+    const base = fixture()
+    const image = join(base, 'case.dmg')
+    const volume = join(base, 'volume')
+    mkdirSync(volume)
+
+    const hdiutil = (...args: string[]) =>
+      execFileSync('hdiutil', args, { stdio: 'pipe' })
+
+    hdiutil(
+      'create',
+      '-size',
+      '16m',
+      '-fs',
+      'Case-sensitive APFS',
+      '-volname',
+      'AtlasCase',
+      '-type',
+      'UDIF',
+      image,
+    )
+
+    hdiutil('attach', '-nobrowse', '-mountpoint', volume, image)
+
+    try {
+      for (const [name, folders] of Object.entries(layouts)) {
+        const root = join(volume, name)
+        mkdirSync(root)
+        layout(root, folders)
+
+        if (folders.length === 0) expect(refusal(root)).toThrow()
+        else expect(refusal(root)).not.toThrow()
+      }
+
+      // The #94 report: a skill copy under ~/Copies and guidance linked into
+      // the different folder ~/copies.
+      const home = join(volume, 'home')
+      const cwd = fixture()
+      const scope = ['--scope', 'user', '--home', home]
+      mkdirSync(join(home, 'Copies'), { recursive: true })
+      mkdirSync(join(home, '.agents'))
+      symlinkSync('../Copies', join(home, '.agents/skills'), 'dir')
+      localSkill(cwd)
+      expect(run(cwd, 'init', ...scope).code).toBe(0)
+
+      const added = run(
+        cwd,
+        'skill',
+        'add',
+        './review-check',
+        '--host',
+        'codex',
+        ...scope,
+      )
+
+      expect(added.stderr).toBe('')
+      const copy = join(home, 'Copies/review-check/SKILL.md')
+      const before = readFileSync(copy, 'utf8')
+      const other = join(home, 'copies/review-check/SKILL.md')
+      mkdirSync(join(home, 'copies/review-check'), { recursive: true })
+      writeFileSync(other, '')
+      mkdirSync(join(home, '.claude'))
+      symlinkSync(other, join(home, '.claude/CLAUDE.md'), 'file')
+
+      const result = run(cwd, 'add', 'agent-workflow', ...scope)
+      expect(result.stderr).toBe('')
+      expect(result.code).toBe(0)
+      expect(readFileSync(other, 'utf8')).not.toBe('')
+      expect(readFileSync(copy, 'utf8')).toBe(before)
+    } finally {
+      hdiutil('detach', volume, '-force')
+      homesSupport.removeFixtures()
+    }
+  },
+  60000,
+)

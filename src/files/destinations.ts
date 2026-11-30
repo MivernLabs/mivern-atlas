@@ -12,6 +12,7 @@ import {
   tryPhysicalPath,
   type PathValue,
 } from './paths.ts'
+import { overlaps } from './path-overlap.ts'
 
 const machineEntries = [
   'cache/',
@@ -109,19 +110,6 @@ const reservedFiles = [
   '.clinerules',
   '.github/copilot-instructions.md',
 ]
-
-function pathKey(path: string) {
-  return process.platform === 'darwin' || process.platform === 'win32'
-    ? path.toLowerCase()
-    : path
-}
-
-function overlaps(first: string, second: string) {
-  return (
-    inside(pathKey(first), pathKey(second)) ||
-    inside(pathKey(second), pathKey(first))
-  )
-}
 
 export class DestinationPlan {
   readonly #state: string[]
