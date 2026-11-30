@@ -3,6 +3,8 @@ import { type Selection } from '../manifest/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { rulesLabel, readRules, scopeRules } from './rules.ts'
 import { normalize, section } from './sections.ts'
+import { type PackToggles } from './pack-toggles.ts'
+import { disabledComment } from './filtered-pack.ts'
 
 function codeSpan(path: string) {
   const longestRun = Math.max(
@@ -21,17 +23,12 @@ type RenderOptions = {
   folders?: string[]
   folder?: string
   nestedScopes?: string[]
+  toggles?: Readonly<Record<string, PackToggles>>
 }
 
 type RenderedItem =
   | { kind: 'rule'; name: string; text: string }
-  | {
-      kind: 'pack'
-      name: string
-      version: string
-      text: string
-      markdown: string
-    }
+  | { kind: 'pack'; name: string; version: string; text: string }
 
 export function renderGuidance(
   root: string,
@@ -63,15 +60,7 @@ export function renderGuidanceContent(
   }))
 
   for (const [name, { pack }] of Object.entries(resolved)) {
-    const markdown = normalize(pack.markdown).trim()
-
-    items.push({
-      kind: 'pack',
-      name,
-      version: pack.version,
-      text: `<!-- pack: ${name}@${pack.version} -->\n\n${markdown}`,
-      markdown,
-    })
+    items.push(renderPack(name, pack, options.toggles?.[name]))
   }
 
   const source = scope === 'user' ? '~/.atlas/atlas.json' : 'atlas.json'
@@ -106,4 +95,39 @@ export function renderGuidanceContent(
     ].join('\n\n') + '\n'
 
   return { section: section(body), items }
+}
+
+// Disabling filters the rendered text only. The lock still hashes the whole
+// pack, so a toggle leaves the lock and the cache as they are. A pack without
+// disabled sections renders without a section parse. A pack whose kept text
+// would render differently renders whole, and sync warns.
+function renderPack(
+  name: string,
+  pack: Selection['pack'],
+  toggles: PackToggles | undefined,
+): RenderedItem {
+  const marker = `<!-- pack: ${name}@${pack.version} -->`
+  const item = { kind: 'pack', name, version: pack.version } as const
+
+  const removal = toggles?.removal
+
+  if (!removal?.safe)
+    return { ...item, text: `${marker}\n\n${normalize(pack.markdown).trim()}` }
+
+  const { intro, sections } = removal
+
+  const body = [
+    intro,
+    ...sections.filter(({ enabled }) => enabled).map(({ text }) => text),
+  ].join('')
+
+  const comment = disabledComment(sections.filter(({ enabled }) => !enabled))
+
+  return {
+    ...item,
+    text:
+      body === ''
+        ? `${marker}\n${comment}`
+        : `${marker}\n${comment}\n\n${body}`,
+  }
 }

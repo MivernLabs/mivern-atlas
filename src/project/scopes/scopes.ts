@@ -16,7 +16,7 @@ import {
   lineBreakReason,
   shellWord,
 } from '../../files/index.ts'
-import { type Selection, validateScopePath } from '../../manifest/index.ts'
+import { validateScopePath } from '../../manifest/index.ts'
 import { type ProjectContext, destination, label } from '../context.ts'
 import {
   readManifest,
@@ -28,6 +28,7 @@ import { readLock } from '../lockfile.ts'
 import { resolveSelections } from '../selection.ts'
 import { writePlan, type FileWrite } from '../write-plan.ts'
 import { hostDestination, claudeFiles } from '../host-targets.ts'
+import { type ToggleGroup } from '../toggles/index.ts'
 import { scopedSection, foreignSection } from './output.ts'
 import { type ScopeReceipts } from './receipts.ts'
 
@@ -89,7 +90,7 @@ export function scopeDirectory(
 export function scopeTarget(
   context: ProjectContext,
   folder: string,
-  packs: Record<string, Selection> | undefined,
+  group: ToggleGroup | undefined,
   nestedScopes?: string[],
 ): GuidanceTarget {
   const directory = scopeDirectory(context, folder)
@@ -99,8 +100,12 @@ export function scopeTarget(
     path,
     file: label(context, path),
     folder,
-    section: packs
-      ? renderGuidance(context.root, packs, 'project', { folder, nestedScopes })
+    section: group
+      ? renderGuidance(context.root, group.packs, 'project', {
+          folder,
+          nestedScopes,
+          toggles: group.toggles,
+        })
       : '',
   }
 }

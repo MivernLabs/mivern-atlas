@@ -14,5 +14,18 @@ export {
 } from './sections.ts'
 export { scopeClaudeBridge, hasLegacyLink, hasClaudeImport } from './claude.ts'
 export { renderGuidance, renderGuidanceContent } from './render.ts'
+export {
+  type KeyedSection,
+  type PackToggles,
+  type UnresolvedSection,
+  packToggles,
+  selectionToggles,
+} from './pack-toggles.ts'
+export { type RenderedSection, renderedSections } from './filtered-pack.ts'
+export { escapeHidden, quoteHeading } from './quote-heading.ts'
 export { codexConfig } from './codex.ts'
-export { packSections } from './pack-sections.ts'
+export {
+  type PackSection,
+  packSections,
+  sectionKey,
+} from './pack-sections/index.ts'

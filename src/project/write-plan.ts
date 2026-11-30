@@ -45,6 +45,12 @@ import {
 import { planGuidanceWrites } from './plan-guidance-writes.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { publishWrites } from './publish/index.ts'
+import {
+  orderedDisabled,
+  staleSections,
+  toggleWarnings,
+  toggleGroups,
+} from './toggles/index.ts'
 
 export type FileWrite = {
   boundary?: string
@@ -88,13 +94,25 @@ export function writePlan(
   const legacy = legacyGuidance(context)
   const folders = Object.keys(resolved.scopes ?? {})
 
+  const groups = toggleGroups(manifest, resolved)
+
   const section = renderGuidance(context.root, resolved.packs, context.scope, {
     scaffold,
     folders,
+    toggles: groups.root.toggles,
   })
 
   const hosts = targetHosts(context, manifest)
-  const messages = unsupported(context, hosts)
+
+  const messages = [
+    ...unsupported(context, hosts),
+    ...toggleWarnings(
+      context,
+      [groups.root, ...groups.scopes.values()],
+      [groups.root, ...groups.scopes.values()].flatMap(staleSections),
+    ),
+  ]
+
   const writes: FileWrite[] = []
   const files: FileResult[] = []
 
@@ -111,7 +129,7 @@ export function writePlan(
   const receipts = readScopeReceipts(receiptsPath)
 
   const scopedTargets = folders.map((folder) =>
-    scopeTarget(context, folder, resolved.scopes![folder]!.packs, knownScopes),
+    scopeTarget(context, folder, groups.scopes.get(folder), knownScopes),
   )
 
   planGuidanceWrites(context, {
@@ -175,7 +193,9 @@ export function writePlan(
       `The manifest and guidance lock resolve to the same file at ${portablePath(manifestPath)}.`,
     )
 
-  const serialized = JSON.stringify(manifest, null, 2) + '\n'
+  const serialized =
+    JSON.stringify(orderedDisabled(manifest, groups), null, 2) + '\n'
+
   const currentManifest = readOptional(manifestPath)
 
   const onDisk =

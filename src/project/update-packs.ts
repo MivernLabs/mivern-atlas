@@ -214,7 +214,7 @@ function planUpdateWrites(
           scopes: Object.fromEntries(
             Object.entries(resolved.scopes ?? {}).map(([folder, { packs }]) => [
               folder,
-              { packs: packPins(packs) },
+              { ...manifest.scopes?.[folder], packs: packPins(packs) },
             ]),
           ),
         }),

@@ -163,7 +163,13 @@ export function addPacks(
     const next =
       folder === undefined
         ? { ...manifest, packs: nextPacks }
-        : { ...manifest, scopes: { ...scopes, [folder]: { packs: nextPacks } } }
+        : {
+            ...manifest,
+            scopes: {
+              ...scopes,
+              [folder]: { ...scopes[folder], packs: nextPacks },
+            },
+          }
 
     const warnings = packSourceWarnings(context, next, directPacks)
 

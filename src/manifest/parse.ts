@@ -14,10 +14,14 @@ import {
   isLocalSourcePath,
   isGithubSubdir,
 } from './sources.ts'
+import { type DisabledSections, parseDisabled } from './disabled.ts'
 
 export type Pin = string | { version: string; sha256: string }
 
-export type PackGroup<T> = { packs: Record<string, T> }
+export type PackGroup<T> = {
+  packs: Record<string, T>
+  disabled?: DisabledSections
+}
 
 export type PackGroups<T> = PackGroup<T> & {
   scopes?: Record<string, PackGroup<T>>
@@ -61,7 +65,10 @@ export function parseManifest(
   }
 
   const unsupported = Object.keys(value).find(
-    (key) => !['schema', 'packs', 'sources', 'hosts', 'scopes'].includes(key),
+    (key) =>
+      !['schema', 'packs', 'sources', 'hosts', 'disabled', 'scopes'].includes(
+        key,
+      ),
   )
 
   if (unsupported !== undefined) {
@@ -144,6 +151,11 @@ export function parseManifest(
   }
 
   const packs = parsePins(value.packs, label)
+
+  const disabled = Object.hasOwn(value, 'disabled')
+    ? parseDisabled(value.disabled, packs, label)
+    : undefined
+
   let scopes: Manifest['scopes']
 
   if (Object.hasOwn(value, 'scopes')) {
@@ -172,13 +184,29 @@ export function parseManifest(
 
         if (
           !record(scope) ||
-          Object.keys(scope).length !== 1 ||
-          !record(scope.packs)
+          !record(scope.packs) ||
+          !Object.keys(scope).every((key) =>
+            ['packs', 'disabled'].includes(key),
+          )
         ) {
-          throw new Error(`Expected ${where} to contain only a packs object.`)
+          throw new Error(
+            `Expected ${where} to contain only a packs object and an optional disabled object.`,
+          )
         }
 
-        return [path, { packs: parsePins(scope.packs, where) }]
+        const scopePacks = parsePins(scope.packs, where)
+
+        const scopeDisabled = Object.hasOwn(scope, 'disabled')
+          ? parseDisabled(scope.disabled, scopePacks, where)
+          : undefined
+
+        return [
+          path,
+          {
+            packs: scopePacks,
+            ...(scopeDisabled === undefined ? {} : { disabled: scopeDisabled }),
+          },
+        ]
       }),
     )
   }
@@ -188,6 +216,7 @@ export function parseManifest(
     ...(sources === undefined ? {} : { sources }),
     ...(hosts === undefined ? {} : { hosts }),
     packs,
+    ...(disabled === undefined ? {} : { disabled }),
     ...(scopes === undefined ? {} : { scopes }),
   }
 }

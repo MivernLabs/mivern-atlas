@@ -4,7 +4,11 @@ import { mark } from '../../output/index.ts'
 import { type ProjectContext } from '../context.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type Selection, type Manifest } from '../../manifest/index.ts'
-import { type GuidanceTarget, renderGuidance } from '../../guidance/index.ts'
+import {
+  type GuidanceTarget,
+  type PackToggles,
+  renderGuidance,
+} from '../../guidance/index.ts'
 import { scopeTarget, findScopedSections } from '../scopes/index.ts'
 import { lineBreakReason, shellWord } from '../../files/index.ts'
 import { codexGuidanceChain, totalGuidanceBytes } from '../guidance-budgets.ts'
@@ -15,7 +19,10 @@ export function checkScope(
   context: ProjectContext,
   folder: string,
   packs: Record<string, Selection> | undefined,
-  nestedScopes: string[],
+  options: {
+    nestedScopes: string[]
+    toggles: Record<string, PackToggles> | undefined
+  },
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   let target: GuidanceTarget
@@ -31,7 +38,7 @@ export function checkScope(
   try {
     target.section = renderGuidance(context.root, packs ?? {}, 'project', {
       folder,
-      nestedScopes,
+      ...options,
     })
 
     checkSection = packs !== undefined

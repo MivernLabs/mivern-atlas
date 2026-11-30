@@ -1,5 +1,5 @@
 import { type Pack } from '../catalog/index.ts'
-import { packSections } from '../guidance/index.ts'
+import { packSections, sectionKey } from '../guidance/index.ts'
 import {
   mark,
   symbol,
@@ -147,36 +147,48 @@ export function packSectionChanges(
   const removed: string[] = []
   const changed: string[] = []
 
-  const title = (key: string) =>
-    key.slice(key.indexOf(':') + 1).replace(/^##\s+/, '') || 'Introduction'
-
-  for (const [key, text] of newSections) {
-    if (!oldSections.has(key)) added.push(title(key))
-    else if (oldSections.get(key) !== text) changed.push(title(key))
+  for (const [key, { title, content }] of newSections) {
+    if (!oldSections.has(key)) added.push(title)
+    else if (oldSections.get(key)!.content !== content) changed.push(title)
   }
 
-  for (const key of oldSections.keys()) {
-    if (!newSections.has(key)) removed.push(title(key))
+  for (const [key, { title }] of oldSections) {
+    if (!newSections.has(key)) removed.push(title)
   }
 
   return { added, removed, changed }
 }
 
-function sections(markdown: string): Map<string, string> {
-  const result = new Map<string, string>()
+// Sections match across versions by heading key and occurrence, so a
+// heading that only changes case or spacing counts as changed.
+function sections(
+  markdown: string,
+): Map<string, { title: string; content: string }> {
+  const result = new Map<string, { title: string; content: string }>()
   const occurrences = new Map<string, number>()
 
-  for (const { title, text } of packSections(
+  for (const { heading, text } of packSections(
     markdown.trim().replaceAll('\r\n', '\n'),
   )) {
     const content = text.trim()
 
     if (!content) continue
 
-    const key = title ?? ''
-    const count = occurrences.get(key) ?? 0
-    occurrences.set(key, count + 1)
-    result.set(key ? `${count}:${key}` : '', content)
+    if (heading === undefined) {
+      result.set('', { title: 'Introduction', content })
+
+      continue
+    }
+
+    const key = sectionKey(heading)
+    const count = (occurrences.get(key) ?? 0) + 1
+
+    occurrences.set(key, count)
+
+    result.set(`${count}:${key}`, {
+      title: heading || '(empty heading)',
+      content,
+    })
   }
 
   return result

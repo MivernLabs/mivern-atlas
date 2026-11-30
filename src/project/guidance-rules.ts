@@ -4,8 +4,9 @@ import { readBytes } from '../files/index.ts'
 import { mark } from '../output/index.ts'
 import {
   guidancePlan,
-  packSections,
   renderGuidanceContent,
+  renderedSections,
+  packToggles,
   type GuidanceTarget,
 } from '../guidance/index.ts'
 import { CachedPackMissing } from '../manifest/index.ts'
@@ -35,7 +36,12 @@ type PackItem = {
   version: string
   bytes: number
   overheadBytes: number
-  sections: { heading: string; bytes: number; enabled: boolean }[]
+  sections: {
+    heading: string
+    occurrence?: number
+    bytes: number
+    enabled: boolean
+  }[]
 }
 
 export type GuidanceBudget = {
@@ -106,10 +112,24 @@ export async function listRules(
     )
   })
 
+  const disabled =
+    folder === undefined
+      ? manifest.disabled
+      : manifest.scopes?.[folder]?.disabled
+
+  // The view lists every section, so it parses each pack once.
+  const toggles = Object.fromEntries(
+    Object.entries(packs).map(([name, { pack }]) => [
+      name,
+      packToggles(pack.markdown, disabled?.[name] ?? []),
+    ]),
+  )
+
   const content = renderGuidanceContent(context.root, packs, context.scope, {
     folder,
     folders: folder === undefined ? folders : undefined,
     nestedScopes: folders,
+    toggles,
   })
 
   const hosts = targetHosts(context, manifest)
@@ -140,17 +160,15 @@ export async function listRules(
     if (item.kind === 'rule')
       return { kind: 'rule', name: item.name, version: null, bytes }
 
-    const sections = packSections(item.markdown).flatMap(
-      ({ title, heading, text }) =>
-        title !== undefined
-          ? [
-              {
-                heading,
-                bytes: length(text),
-                enabled: true,
-              },
-            ]
-          : [],
+    // A disabled section shows the bytes it would add. Totals and budgets
+    // count only rendered bytes.
+    const sections = renderedSections(toggles[item.name]!).sections.map(
+      ({ heading, occurrence, text, enabled }) => ({
+        heading,
+        ...(occurrence === undefined ? {} : { occurrence }),
+        bytes: length(text),
+        enabled,
+      }),
     )
 
     return {
@@ -158,7 +176,8 @@ export async function listRules(
       name: item.name,
       version: item.version,
       bytes,
-      overheadBytes: bytes - totalGuidanceBytes(sections),
+      overheadBytes:
+        bytes - totalGuidanceBytes(sections.filter(({ enabled }) => enabled)),
       sections,
     }
   })
@@ -181,7 +200,12 @@ export async function listRules(
     )
   }
 
-  const antigravity = hosts.find(({ id }) => id === 'antigravity')
+  // A project already has its Antigravity budget above. A personal profile
+  // has one only when it targets Antigravity.
+  const antigravity =
+    context.scope === 'user'
+      ? hosts.find(({ id }) => id === 'antigravity')
+      : undefined
 
   if (antigravity) {
     const [target] = targets(context, [antigravity], content.section)

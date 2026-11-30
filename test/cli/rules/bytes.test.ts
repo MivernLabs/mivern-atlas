@@ -108,6 +108,7 @@ test('counts the written UTF-8 and CRLF bytes in render order', () => {
     sections: [
       {
         heading: 'First',
+        occurrence: 1,
         bytes: Buffer.byteLength(
           '## First\r\nRead the diff.\r\n\r\n```md\r\n## Example\r\n```\r\n\r\n',
         ),
@@ -120,6 +121,7 @@ test('counts the written UTF-8 and CRLF bytes in render order', () => {
       },
       {
         heading: 'First',
+        occurrence: 2,
         bytes: Buffer.byteLength('## First\r\nRésumé\r\n\r\n'),
         enabled: true,
       },
