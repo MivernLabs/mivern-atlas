@@ -3,11 +3,9 @@ import { type DisabledSections, type Selection } from '../manifest/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { rulesLabel, readRules, scopeRules } from './rules.ts'
 import { normalize, section } from './sections.ts'
-import { packSections } from './pack-sections.ts'
 import {
   disabledComment,
-  keyedSections,
-  resolveDisabledSections,
+  packToggles,
   type KeyedSection,
   type UnresolvedSection,
 } from './disabled-sections.ts'
@@ -121,9 +119,14 @@ function renderPack(
   pack: Selection['pack'],
   entries: NonNullable<DisabledSections[string]>,
 ): RenderedPack {
-  const markdown = normalize(pack.markdown).trim()
-  const { intro, sections } = keyedSections(packSections(markdown))
-  const { disabled, unresolved } = resolveDisabledSections(sections, entries)
+  const {
+    text: markdown,
+    intro,
+    sections,
+    disabled,
+    unresolved,
+  } = packToggles(pack.markdown, entries)
+
   const marker = `<!-- pack: ${name}@${pack.version} -->`
 
   if (disabled.size === 0)

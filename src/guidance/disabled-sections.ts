@@ -1,5 +1,6 @@
 import { type DisabledSection } from '../manifest/index.ts'
-import { type PackSection, sectionKey } from './pack-sections.ts'
+import { type PackSection, packSections, sectionKey } from './pack-sections.ts'
+import { normalize } from './sections.ts'
 
 // A titled pack section with its place among sections of the same heading.
 // The occurrence is set only for a heading that the pack repeats.
@@ -16,7 +17,7 @@ export type UnresolvedSection = {
   readonly reason: 'missing' | 'ambiguous'
 }
 
-export function keyedSections(sections: readonly PackSection[]): {
+function keyedSections(sections: readonly PackSection[]): {
   intro: string
   sections: KeyedSection[]
 } {
@@ -52,8 +53,25 @@ export function keyedSections(sections: readonly PackSection[]): {
   return { intro, sections: keyed }
 }
 
+// A pack's sections as Atlas renders them, with the ones that entries turn
+// off by index.
+export function packToggles(
+  markdown: string,
+  entries: readonly DisabledSection[],
+) {
+  const text = normalize(markdown).trim()
+  const { intro, sections } = keyedSections(packSections(text))
+
+  return {
+    text,
+    intro,
+    sections,
+    ...resolveDisabledSections(sections, entries),
+  }
+}
+
 // The sections that entries turn off, by index into the keyed sections.
-export function resolveDisabledSections(
+function resolveDisabledSections(
   sections: readonly KeyedSection[],
   entries: readonly DisabledSection[],
 ): { disabled: Set<number>; unresolved: UnresolvedSection[] } {

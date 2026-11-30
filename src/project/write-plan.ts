@@ -45,6 +45,10 @@ import {
 import { planGuidanceWrites } from './plan-guidance-writes.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { publishWrites } from './publish/index.ts'
+import {
+  staleManifestSections,
+  staleSectionWarnings,
+} from './stale-sections.ts'
 
 export type FileWrite = {
   boundary?: string
@@ -95,7 +99,12 @@ export function writePlan(
   })
 
   const hosts = targetHosts(context, manifest)
-  const messages = unsupported(context, hosts)
+
+  const messages = [
+    ...unsupported(context, hosts),
+    ...staleSectionWarnings(staleManifestSections(manifest, resolved)),
+  ]
+
   const writes: FileWrite[] = []
   const files: FileResult[] = []
 

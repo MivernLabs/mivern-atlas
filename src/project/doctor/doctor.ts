@@ -43,6 +43,7 @@ import { checkSkills } from './skills.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkProjectFiles } from './guidance.ts'
 import { checkUserHosts } from './hosts.ts'
+import { checkDisabledSections } from './disabled.ts'
 
 export async function doctorProject(
   context: ProjectContext,
@@ -228,6 +229,15 @@ export async function doctorProject(
       diagnostics.push(...checkRemovedScopes(context, folders))
 
     const packs = await resolvePacks(context, manifest, { lock, offline: true })
+
+    diagnostics.push(
+      ...checkDisabledSections(
+        context,
+        manifest,
+        { packs, scopes: scoped },
+        location.label,
+      ),
+    )
 
     if (Object.keys(scoped).length === folders.length) {
       const available = 'All pinned packs are available.'
