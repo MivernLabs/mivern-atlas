@@ -1,5 +1,6 @@
-import { lstatSync, opendirSync, readdirSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { dirname, join, parse, resolve, sep } from 'node:path'
+import { folderCase, sameEntry } from './case-probe.ts'
 
 export type Overlaps = (first: string, second: string) => boolean
 
@@ -109,67 +110,11 @@ function foldsCase(
 
   if (known !== undefined) return known
 
-  const answer = folderFoldsCase(existing)
+  // A folder that Atlas cannot probe counts as one that folds case.
+  const answer = folderCase(existing)?.folds ?? true
   probes.set(existing, answer)
 
   return answer
-}
-
-// Every disk that folds case folds ASCII letters, while a disk can keep
-// other letters apart that JavaScript maps, such as ı and I or ß and SS. So
-// the probe swaps only ASCII letters, and a folder without such an entry
-// counts as one that folds case.
-function folderFoldsCase(folder: string): boolean {
-  let probe: string | undefined
-
-  try {
-    const entries = opendirSync(folder)
-
-    try {
-      for (let entry = entries.readSync(); entry; entry = entries.readSync()) {
-        if (!/[A-Za-z]/.test(entry.name)) continue
-
-        probe = entry.name
-        break
-      }
-    } finally {
-      entries.closeSync()
-    }
-  } catch {
-    return true
-  }
-
-  if (probe === undefined) return true
-
-  const swapped = probe.replace(/[A-Za-z]/g, (letter) =>
-    letter === letter.toLowerCase()
-      ? letter.toUpperCase()
-      : letter.toLowerCase(),
-  )
-
-  return sameEntry(folder, probe, swapped) ?? true
-}
-
-// True when both spellings lead to one entry, false when only one exists or
-// the folder lists both, and undefined when neither exists or Atlas cannot
-// read them. Some file systems make up an inode number for each lookup, so
-// two numbers prove two entries only when the folder lists both names.
-function sameEntry(folder: string, first: string, second: string) {
-  try {
-    const options = { bigint: true, throwIfNoEntry: false } as const
-    const one = lstatSync(join(folder, first), options)
-    const two = lstatSync(join(folder, second), options)
-
-    if (one === undefined && two === undefined) return undefined
-    if (one === undefined || two === undefined) return false
-    if (one.dev === two.dev && one.ino === two.ino) return true
-
-    const listed = readdirSync(folder)
-
-    return !(listed.includes(first) && listed.includes(second))
-  } catch {
-    return undefined
-  }
 }
 
 // The deepest folder at or above path. A path below a file or a missing

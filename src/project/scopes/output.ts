@@ -5,7 +5,7 @@ import {
   stat,
   isUnresolvable,
   tryPhysicalPath,
-  fileIdentity,
+  folderCase,
 } from '../../files/index.ts'
 import { type GitSearch, runGit } from '../../git/index.ts'
 import {
@@ -176,53 +176,26 @@ function diskSpelling(root: string, folder: string): string {
 // How the disk that holds folder treats case: "sensitive", or for a disk
 // that ignores case, whether resolving a path gives the disk's spelling
 // ("resolved", as on macOS) or keeps the one given ("kept", as on Windows).
-// Atlas looks up an entry of the folder under its name with the letters'
-// case swapped. A project root holds atlas.json, so an entry with a letter
-// exists even when the folder's own name has none, as in 2024. A link, even
-// a dangling one, names the same thing in both spellings, so it is no probe.
-// Without a probe or a resolved path, Windows counts as "kept", so doctor
-// reads the folder entries there. Tests pass the platform.
+// The shared probe looks up an entry of the folder with its ASCII letters in
+// the other case. A project root holds atlas.json, so such an entry exists
+// even when the folder's own name has none, as in 2024. Without an answer,
+// Windows counts as "kept", so doctor reads the folder entries there. Tests
+// pass the platform.
 export function diskCase(
   folder: string,
   platform: NodeJS.Platform = process.platform,
 ): 'sensitive' | 'resolved' | 'kept' {
-  const unknown = platform === 'win32' ? 'kept' : 'sensitive'
-  let entries: Dirent[]
+  const probe = folderCase(folder)
 
-  try {
-    entries = readdirSync(folder, { withFileTypes: true })
-  } catch {
-    return unknown
-  }
+  if (probe === undefined) return platform === 'win32' ? 'kept' : 'sensitive'
+  if (!probe.folds) return 'sensitive'
 
-  const probe = entries.find(
-    (entry) => !entry.isSymbolicLink() && swapCase(entry.name) !== entry.name,
-  )
+  const resolved = tryPhysicalPath(join(folder, probe.entry))
 
-  if (probe === undefined) return unknown
-
-  const entry = join(folder, probe.name)
-  const swapped = join(folder, swapCase(probe.name))
-  const identity = fileIdentity(entry)
-
-  if (identity === undefined) return unknown
-  if (fileIdentity(swapped) !== identity) return 'sensitive'
-
-  const resolved = tryPhysicalPath(entry)
-
-  return resolved !== undefined && tryPhysicalPath(swapped) === resolved
+  return resolved !== undefined &&
+    tryPhysicalPath(join(folder, probe.swapped)) === resolved
     ? 'resolved'
     : 'kept'
-}
-
-function swapCase(name: string): string {
-  return [...name]
-    .map((letter) =>
-      letter === letter.toLowerCase()
-        ? letter.toUpperCase()
-        : letter.toLowerCase(),
-    )
-    .join('')
 }
 
 // Without git, the walk visits each folder once. It skips folders it cannot
