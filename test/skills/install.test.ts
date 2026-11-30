@@ -260,4 +260,4 @@ test('enforces the 512-file and 16 MiB bundle limits and restores an at-limit ca
   expect(run(cwd, ...add).stderr).toContain(
     'Skill exceeds 512 files or 16 MiB.',
   )
-}, 20_000)
+})

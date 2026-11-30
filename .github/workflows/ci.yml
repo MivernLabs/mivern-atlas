@@ -47,7 +47,9 @@ jobs:
       - run: bun run check
       # Run the tests before the compiled smoke test, so a smoke failure
       # cannot hide test failures on the same runner.
-      - run: bun test
+      # Tests that start the CLI many times take 2 to 6 s on loaded Windows
+      # runners, so the default 5 s per-test limit fails them at random.
+      - run: bun test --timeout 20000
       - run: bun run release:check
       - run: bun run smoke
       - run: node --test test/release/launcher.node.mjs
