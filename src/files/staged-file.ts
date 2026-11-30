@@ -1,6 +1,7 @@
 import {
   chmodSync,
   closeSync,
+  fchmodSync,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -90,7 +91,8 @@ export function stageFile(
   previous: Uint8Array | undefined,
   link = linkSync,
 ): StagedFile {
-  const mode = lstatSync(destination, { throwIfNoEntry: false })?.mode ?? 0o666
+  const existingMode = lstatSync(destination, { throwIfNoEntry: false })?.mode
+  const mode = existingMode ?? 0o666
   const readOnly = windows && (mode & 0o200) === 0
   mkdirSync(dirname(destination), { recursive: true })
   const temporary = mkdtempSync(join(dirname(destination), '.atlas-write-'))
@@ -136,8 +138,7 @@ export function stageFile(
 
   // Each write creates a new staged file with an exclusive open and closes
   // it, so Atlas never reopens a staged file and no handle stays open while
-  // a later step moves a folder, which Windows refuses. The file takes the
-  // destination's mode when Atlas creates it.
+  // a later step moves a folder, which Windows refuses.
   function write(bytes: string | Uint8Array) {
     if (change === 'remove')
       throw new Error(`No new file is staged for ${portablePath(destination)}.`)
@@ -155,6 +156,11 @@ export function stageFile(
     try {
       entry[1] = fileIdentity(file)
       writeFileSync(handle, bytes)
+
+      // Creation applies the umask. Set the exact mode on POSIX replacements
+      // after writing, which can clear set-ID bits.
+      if (!windows && change === 'replace' && existingMode !== undefined)
+        fchmodSync(handle, existingMode & 0o7777)
     } finally {
       closeSync(handle)
     }
