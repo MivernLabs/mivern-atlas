@@ -155,22 +155,26 @@ export function writeCachedPack(
 
   const target = cachePath(directory, digest)
 
-  publishCacheFile(directory, target, data, () =>
-    readVerified(target, digest, { limit, identify: fileIdentity })?.text,
+  publishCacheFile(
+    directory,
+    target,
+    data,
+    () => readVerified(target, digest, { limit, identify: fileIdentity })?.text,
   )
 }
 
-export function readCachedCatalog(
+export function readCachedCatalog<T>(
   directory: string,
   identity: string,
-): string | undefined {
+  parse: (catalog: string) => T,
+): T | undefined {
   if (!cacheDirectory(directory)) return undefined
 
   const path = catalogPath(directory, identity)
 
   return readCacheFile(
     path,
-    { limit: maxCacheBytes, identify: fileIdentity },
+    { limit: maxCacheBytes, identify: fileIdentity, kind: 'catalog' },
     (text, subject) => {
       const digest = text.slice(0, 64)
       const body = text.slice(65)
@@ -183,7 +187,14 @@ export function readCachedCatalog(
           `${subject}. Move it aside, then rerun your command to fetch the catalog again.`,
         )
 
-      return body.trim()
+      try {
+        return parse(body)
+      } catch (error) {
+        throw new Error(
+          `The cached catalog at ${portablePath(path)} has an invalid format. Move it aside, then rerun your command.`,
+          { cause: error },
+        )
+      }
     },
   )
 }
@@ -204,7 +215,7 @@ export function writeCachedCatalog(
   ensureIgnoredPackCache(directory)
 
   publishCacheFile(directory, catalogPath(directory, identity), data, () =>
-    readCachedCatalog(directory, identity),
+    readCachedCatalog(directory, identity, (body) => body),
   )
 }
 

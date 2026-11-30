@@ -230,26 +230,21 @@ test('fetches again after the configured commit changes', () => {
 })
 
 test('warns about malformed and unreadable GitHub packs and keeps listing the catalog', () => {
-  const { invoke, requests } = githubCatalog(
-    {
-      'broken/1.0.0.json': 'not JSON',
-      'missing/1.0.0.json': descriptor('missing', '1.0.0'),
-      'missing/rules.md': '# Not present in the archive',
-      'valid/1.0.0.json': descriptor('valid', '1.0.0'),
-      'valid/rules.md': '# Valid rules',
-    },
-    ['missing/rules.md'],
-  )
+  const { invoke, requests } = githubCatalog({
+    'broken/1.0.0.json': 'not JSON',
+    'missing/1.0.0.json': descriptor('missing', '1.0.0'),
+    'valid/1.0.0.json': descriptor('valid', '1.0.0'),
+    'valid/rules.md': '# Valid rules',
+  })
 
   const result = invoke(['packs', '--json'])
   expect(result.code).toBe(0)
   expect(result.stderr).toContain('Skipped pack team/broken.')
+  expect(result.stderr).toContain('Expected JSON.')
 
   expect(result.stderr).toContain(
-    'Skipped pack team/missing. The GitHub archive is missing missing/rules.md.',
+    'Skipped pack team/missing. Cannot find missing/rules.md in the catalog.',
   )
-
-  expect(result.stderr).toContain('Expected JSON.')
 
   expect(
     JSON.parse(result.stdout).filter(({ name }: { name: string }) =>
@@ -266,6 +261,27 @@ test('warns about malformed and unreadable GitHub packs and keeps listing the ca
 
   expect(invoke(['packs', '--json'])).toEqual(result)
   expect(requests()).toHaveLength(3)
+})
+
+test('fails without caching when the GitHub archive omits a tree entry', () => {
+  const { cwd, invoke, requests } = githubCatalog(
+    {
+      'notes/1.0.0.json': descriptor('notes', '1.0.0'),
+      'notes/rules.md': '# Notes',
+    },
+    ['notes/rules.md'],
+  )
+
+  const result = invoke(['packs', '--json'])
+  expect(result.code).toBe(1)
+  expect(result.stdout).toBe('')
+
+  expect(result.stderr).toContain(
+    'The GitHub archive for example/handbook is missing notes/rules.md.',
+  )
+
+  expect(requests()).toHaveLength(3)
+  expect(existsSync(join(cwd, '.atlas', 'cache'))).toBe(false)
 })
 
 test.each([

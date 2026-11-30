@@ -6,7 +6,10 @@ export {
   listGithubEntries,
   listGithubDirectory,
 } from './repository.ts'
-export { githubCatalogFiles } from './catalog-files.ts'
+export {
+  githubCatalogFiles,
+  GithubCatalogArchiveMismatch,
+} from './catalog-files.ts'
 
 export { resolveGithubCommit } from './resolve-ref.ts'
 export { checkGithubInterrupt, withGithubSignal } from './cancellation.ts'

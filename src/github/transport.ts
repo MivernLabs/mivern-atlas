@@ -29,8 +29,12 @@ function statusError(
   response: Response,
   context: string,
   token: Token | undefined,
+  archiveDownload: boolean,
 ) {
   const { status, headers } = response
+
+  if (archiveDownload && (status === 401 || status === 403))
+    return `Could not ${context}. GitHub denied the archive download (HTTP ${status}). Rerun your command.`
 
   if (status === 401) {
     return token
@@ -227,7 +231,14 @@ async function request<T>(
 
       if (!response.ok) {
         await response.body?.cancel()
-        const failure = statusError(response, context, target.token)
+
+        const failure = statusError(
+          response,
+          context,
+          url.origin === api ? target.token : undefined,
+          url.origin === codeload,
+        )
+
         throw typeof failure === 'string'
           ? new TransportError(failure)
           : failure
@@ -254,7 +265,7 @@ async function request<T>(
     }
 
     throw new Error(
-      `Could not ${context}. Cannot reach api.github.com. Check your network connection and proxy settings.`,
+      `Could not ${context}. Cannot reach ${url.hostname}. Check your network connection and proxy settings.`,
     )
   }
 }

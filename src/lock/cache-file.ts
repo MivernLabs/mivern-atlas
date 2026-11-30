@@ -48,7 +48,11 @@ export function entry(path: string): Stats | undefined {
   }
 }
 
-type CacheReadOptions = { limit: number; identify: Identify }
+type CacheReadOptions = {
+  limit: number
+  identify: Identify
+  kind?: 'pack' | 'catalog'
+}
 
 // A cache file whose bytes matched its digest, with the identity of the
 // entry that Atlas read them from.
@@ -73,7 +77,7 @@ export function readVerified(
 
 export function readCacheFile<T>(
   path: string,
-  { limit, identify }: CacheReadOptions,
+  { limit, identify, kind = 'pack' }: CacheReadOptions,
   decode: (text: string, subject: string, identity: string) => T,
 ): T | undefined {
   const stats = entry(path)
@@ -87,7 +91,7 @@ export function readCacheFile<T>(
 
   if (!stats.isFile())
     throw new Error(
-      `${unexpected}: it is a symbolic link or not a regular file. Move it aside, then rerun your command to fetch the pack again.`,
+      `${unexpected}: it is a symbolic link or not a regular file. Move it aside, then rerun your command to fetch the ${kind} again.`,
     )
 
   // The inode check ties the descriptor to the entry that lstat found. On
@@ -157,7 +161,7 @@ export function readCacheFile<T>(
       )
     } catch {
       throw new Error(
-        `${unexpected}: it is not valid UTF-8. Move it aside, then rerun your command to fetch the pack again.`,
+        `${unexpected}: it is not valid UTF-8. Move it aside, then rerun your command to fetch the ${kind} again.`,
       )
     }
 

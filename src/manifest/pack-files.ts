@@ -23,6 +23,7 @@ export function localPackFolders(
   onUnreadable?: (name: string, error: unknown) => void,
 ): string[] {
   return readdirSync(catalog, { withFileTypes: true })
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .filter((entry) => {
       if (!identifier.test(entry.name)) return false
       if (entry.isDirectory()) return true

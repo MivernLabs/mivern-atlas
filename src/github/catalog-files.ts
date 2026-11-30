@@ -25,6 +25,8 @@ type CatalogFiles = {
   read: () => Promise<(path: string) => Promise<string>>
 }
 
+export class GithubCatalogArchiveMismatch extends Error {}
+
 export async function githubCatalogFiles(
   source: GithubSource,
   fetcher: Fetch = fetch,
@@ -165,18 +167,24 @@ export async function githubCatalogFiles(
         const entry = files.get(path)
         const file = contents.get(path)
 
-        if (!entry || !file)
-          throw new Error(`The GitHub archive is missing ${path}.`)
+        if (!entry) throw new Error(`Cannot find ${path} in the catalog.`)
 
-        if (file.size > maxFileBytes)
+        if (entry.size > maxFileBytes)
           throw new Error(
             `${path} exceeds the ${maxFileBytes / 1024 / 1024} MiB pack file limit.`,
+          )
+
+        if (!file)
+          throw new GithubCatalogArchiveMismatch(
+            `The GitHub archive for ${target.label} is missing ${path}. Rerun your command.`,
           )
 
         const bytes = await file.bytes()
 
         if (bytes.length !== entry.size || gitBlobId(bytes) !== entry.sha)
-          throw new Error(`${path} does not match its Git object ID.`)
+          throw new GithubCatalogArchiveMismatch(
+            `${path} in the GitHub archive for ${target.label} does not match its Git object ID. Rerun your command.`,
+          )
 
         return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
       }

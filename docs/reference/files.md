@@ -18,7 +18,7 @@ Atlas stores machine-local state in the project's `.atlas/` or the selected home
 
 | Under `.atlas/` | Purpose |
 | --- | --- |
-| `cache/` | Verified cached GitHub instruction content. |
+| `cache/` | Verified GitHub instruction content and cached catalog listings. |
 | `skill-cache/` | Cached skill bundles. |
 | `skill-installs.json` | Skill install receipts. |
 | `scope-installs.json` | Project scoped guidance creation records. |

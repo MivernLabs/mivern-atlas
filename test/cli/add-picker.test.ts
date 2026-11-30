@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { render } from '@inquirer/testing'
@@ -228,6 +228,7 @@ ptyTest(
     )
 
     expect(Bun.stripANSI(result.stdout)).toBe('· No packs added.\n')
+    expect(existsSync(join(project.cwd, '.atlas', 'cache'))).toBe(false)
     expect(snapshotPicks(project.cwd)).toEqual(before)
   },
 )

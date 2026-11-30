@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   latestBundledPacks,
   packDescription,
@@ -6,6 +6,7 @@ import {
 } from '../catalog/index.ts'
 import { AtlasError, errorMessage } from '../errors/index.ts'
 import { stat } from '../files/index.ts'
+import { record } from '../json/index.ts'
 import { type GithubSource } from '../github/index.ts'
 import { type Lockfile, readCachedPack } from '../lock/index.ts'
 import {
@@ -40,7 +41,15 @@ export type CatalogPack = {
 
 export async function listPacks(
   context: ProjectContext,
-  { folder, offline }: { folder: string | undefined; offline: boolean },
+  {
+    folder,
+    offline,
+    cache = 'read-write',
+  }: {
+    folder: string | undefined
+    offline: boolean
+    cache?: 'read-only' | 'read-write'
+  },
 ): Promise<{
   packs: CatalogPack[]
   hasGithubSource: boolean
@@ -99,6 +108,7 @@ export async function listPacks(
         offline,
         hasGithubSource,
         warnings,
+        cache,
       })
     : []
 
@@ -122,11 +132,13 @@ async function listSources(
     offline,
     hasGithubSource,
     warnings,
+    cache,
   }: {
     label: string
     offline: boolean
     hasGithubSource: boolean
     warnings: OutputLine[]
+    cache: 'read-only' | 'read-write'
   },
 ): Promise<Omit<CatalogPack, 'selected'>[]> {
   const packs: Omit<CatalogPack, 'selected'>[] = []
@@ -158,7 +170,7 @@ async function listSources(
         )
 
       const warn = (name: string, error: unknown) =>
-        warnings.push(skippedPack(`${alias}/${name}`, errorMessage(error)))
+        warnings.push(skippedPack(`${alias}/${name}`, localPackProblem(error)))
 
       for (const name of localPackFolders(directory, warn)) {
         const qualified = `${alias}/${name}`
@@ -204,7 +216,7 @@ async function listSources(
     const catalog =
       prepared ??
       cachedGithubCatalog(context, source) ??
-      (await fetchGithubCatalog(context, alias, source))
+      (await fetchGithubCatalog(context, alias, source, cache))
 
     for (const pack of catalog.packs)
       packs.push({ ...pack, name: `${alias}/${pack.name}` })
@@ -224,12 +236,29 @@ function catalogEntry(pack: Pack): Omit<CatalogPack, 'selected'> {
   }
 }
 
+function localPackProblem(error: unknown): string {
+  if (
+    record(error) &&
+    typeof error.path === 'string' &&
+    typeof error.code === 'string'
+  )
+    return `Cannot read "${basename(error.path)}".`
+
+  return errorMessage(error)
+}
+
 function skippedPack(name: string, reason: string): OutputLine {
   const detail = Bun.stripANSI(reason)
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
 
-  return toned('warning', ['Skipped pack ', mark('pack', name), '. ', detail])
+  return toned('warning', [
+    'Skipped pack ',
+    mark('pack', name),
+    '.',
+    ...(detail ? [' ', detail] : []),
+  ])
 }
 
 async function loadPack(

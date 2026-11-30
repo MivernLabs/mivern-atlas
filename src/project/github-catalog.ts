@@ -5,6 +5,7 @@ import {
 } from '../catalog/index.ts'
 import {
   GithubRateLimitError,
+  GithubCatalogArchiveMismatch,
   githubCatalogFiles,
   checkGithubInterrupt,
   type GithubSource,
@@ -40,14 +41,15 @@ export function cachedGithubCatalog(
   context: ProjectContext,
   source: GithubSource,
 ): GithubCatalog | undefined {
-  const cached = readCachedCatalog(
+  return readCachedCatalog(
     destination(context, context.cache),
     githubCatalogIdentity(source),
+    parseCatalog,
   )
+}
 
-  if (cached === undefined) return undefined
-
-  const value: unknown = JSON.parse(cached)
+function parseCatalog(text: string): GithubCatalog {
+  const value: unknown = JSON.parse(text)
 
   if (
     !record(value) ||
@@ -57,7 +59,7 @@ export function cachedGithubCatalog(
     !(value.skipped as unknown[]).every(isSkippedPack)
   )
     throw new Error(
-      'The cached GitHub catalog has an invalid format. Move it aside, then rerun atlas packs.',
+      'Expected a GitHub catalog with pack rows and skipped packs.',
     )
 
   return {
@@ -90,6 +92,7 @@ export async function fetchGithubCatalog(
   context: ProjectContext,
   alias: string,
   source: GithubSource,
+  cache: 'read-only' | 'read-write',
 ): Promise<GithubCatalog> {
   const listing = (repository: string) =>
     context.onProgress?.([`Listing packs from ${repository}`])
@@ -97,11 +100,12 @@ export async function fetchGithubCatalog(
   try {
     const catalog = await readGithubCatalog(source, listing)
 
-    writeCachedCatalog(
-      destination(context, context.cache),
-      githubCatalogIdentity(source),
-      JSON.stringify(catalog),
-    )
+    if (cache === 'read-write')
+      writeCachedCatalog(
+        destination(context, context.cache),
+        githubCatalogIdentity(source),
+        JSON.stringify(catalog),
+      )
 
     return catalog
   } catch (error) {
@@ -135,7 +139,8 @@ async function readGithubCatalog(
     folders.set(folder, versions)
   }
 
-  const versions = [...folders].flatMap(([name, paths]) => {
+  const versions = [...folders.keys()].sort().flatMap((name) => {
+    const paths = folders.get(name)!
     const version = latestPackVersion(paths)
 
     return version === undefined ? [] : [{ name, version }]
@@ -171,6 +176,9 @@ async function readGithubCatalog(
       catalog.packs.push({ name, version, description: packDescription(pack) })
     } catch (error) {
       checkGithubInterrupt()
+
+      if (error instanceof GithubCatalogArchiveMismatch) throw error
+
       catalog.skipped.push({ name, reason: errorMessage(error) })
     }
   }
