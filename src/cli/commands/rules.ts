@@ -122,7 +122,7 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
             '    ',
             symbol(enabled ? 'ok' : 'unchecked'),
             ' ',
-            visible(heading || '(empty heading)'),
+            visible(heading).trim() || '(empty heading)',
           ],
           bytes: number(bytes),
         })
