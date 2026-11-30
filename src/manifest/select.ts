@@ -2,8 +2,8 @@ import { realpathSync, readFileSync } from 'node:fs'
 import { join, relative, sep, isAbsolute, resolve } from 'node:path'
 import { quantity, type OnProgress } from '../output/index.ts'
 import {
-  parseDescriptor,
   type PackDescriptor,
+  packDescriptor,
   type Pack,
   resolvePack,
   materializeDescriptor,
@@ -35,26 +35,6 @@ import {
   latestPackVersion,
   localPackFiles,
 } from './pack-files.ts'
-
-function packDescriptor(
-  raw: string,
-  label: string,
-  expectedName: string,
-  expectedVersion: string,
-) {
-  const descriptor = parseDescriptor(raw, label)
-
-  if (
-    descriptor.name !== expectedName ||
-    descriptor.version !== expectedVersion
-  ) {
-    throw new Error(
-      `Descriptor ${label} does not identify ${expectedName}@${expectedVersion}.`,
-    )
-  }
-
-  return descriptor
-}
 
 export class PackVersionMissing extends Error {}
 

@@ -1,10 +1,18 @@
-import { Option, RootCommand, script } from '@bomb.sh/tab'
+import {
+  Option,
+  RootCommand,
+  ShellCompDirective,
+  script,
+  type Complete,
+} from '@bomb.sh/tab'
+import { portablePath } from '../../files/index.ts'
 import {
   commands,
   commandProfileOptions,
   commonOptions,
 } from '../command-table.ts'
 import { parseOptions } from '../options.ts'
+import { valueCandidates, type ValueCandidates } from './values.ts'
 import { shellSetup, type Shell } from './shells.ts'
 
 export const completionCallback = 'complete'
@@ -31,18 +39,20 @@ export function completionScript(shell: Shell): string {
 }
 
 export function complete(args: string[]): void {
+  const current = args.pop() ?? ''
+  const candidates = valueCandidates(args, current)
   const root = new RootCommand()
   root.optionLookupMode = 'parent-first'
 
   for (const [label, description] of commonOptions) {
-    addOption(root, label, description)
+    addOption(root, label, description, candidates)
   }
 
   for (const command of commands) {
     const parent = root.command(command.name, command.description)
 
     for (const [label, description] of commandProfileOptions(command)) {
-      addOption(parent, label, description)
+      addOption(parent, label, description, candidates)
     }
 
     for (const form of command.forms) {
@@ -58,8 +68,21 @@ export function complete(args: string[]): void {
 
       if ('options' in form) {
         for (const [label, description] of form.options) {
-          addOption(child, label, description)
+          addOption(child, label, description, candidates)
         }
+      }
+
+      const positional = child.value === 'scope remove' ? 'paths' : child.value
+      const variadic = form.label.endsWith('...]')
+
+      if (
+        positional === 'add' ||
+        positional === 'remove' ||
+        positional === 'update' ||
+        positional === 'skill add' ||
+        positional === 'paths'
+      ) {
+        child.argument('value', offerValues(candidates, positional), variadic)
       }
 
       if (command.name === 'completion') {
@@ -70,8 +93,6 @@ export function complete(args: string[]): void {
     }
   }
 
-  const current = args.pop() ?? ''
-
   // Tab scans options and their values as separate words before the cursor.
   const words = args.flatMap((word) =>
     word.startsWith('--') && word.includes('=')
@@ -79,21 +100,58 @@ export function complete(args: string[]): void {
       : [word],
   )
 
-  const result = captureTabOutput(() => root.parse([...words, current]))
+  const prefix =
+    current.startsWith('--path=') ||
+    args.at(-1) === '--path' ||
+    (words.includes('scope') && words.includes('remove'))
+      ? portablePath(current)
+      : current
+
+  const result = captureTabOutput(() => root.parse([...words, prefix]))
+  const lines = result.trimEnd().split('\n')
+
+  if (lines.length === 2 && lines[0]?.split('\t')[0]?.endsWith('/')) {
+    const { ShellCompDirectiveNoFileComp, ShellCompDirectiveNoSpace } =
+      ShellCompDirective
+
+    process.stdout.write(
+      `${lines[0]}\n:${ShellCompDirectiveNoFileComp | ShellCompDirectiveNoSpace}\n`,
+    )
+
+    return
+  }
 
   process.stdout.write(result)
+}
+
+function offerValues(
+  candidates: ValueCandidates,
+  kind: Parameters<ValueCandidates>[0],
+): (offer: Complete) => void {
+  return (offer) => {
+    for (const { value, description } of candidates(kind)) {
+      offer(value, [...(description ?? '')].slice(0, 120).join(''))
+    }
+  }
 }
 
 function addOption(
   command: Option['command'],
   label: string,
   description: string,
+  candidates: ValueCandidates,
 ): void {
   const flags = label.split(' <', 1)[0]!
   const [short, long = short] = flags.split(', ')
   const name = long!.slice(2)
   const alias = short === long ? undefined : short?.slice(1)
   const option = parseOptions[name as keyof typeof parseOptions]
+  const kind = name === 'path' && label.endsWith('<scope>') ? 'paths' : name
+
+  const handler =
+    kind === 'host' || kind === 'scope' || kind === 'paths'
+      ? offerValues(candidates, kind)
+      : undefined
 
   command.options.set(
     name,
@@ -101,7 +159,7 @@ function addOption(
       command,
       name,
       description,
-      undefined,
+      handler,
       alias,
       option.type === 'boolean',
     ),

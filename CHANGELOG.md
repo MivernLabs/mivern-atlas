@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Complete pack names, versions, source aliases, scope paths and host IDs from local data. A tab press takes no lock and writes no files.
+
 - Print completion scripts for Bash, Zsh, Fish and PowerShell with `atlas completion <shell>`. Complete command names, subcommands and options from the CLI command table.
 
 - Show rendered rules, packs and guidance budgets with `atlas rules`. Use `--path <scope>` for a configured project scope. Use `--scope user` for your personal profile. Add `--json` to see every pack section.

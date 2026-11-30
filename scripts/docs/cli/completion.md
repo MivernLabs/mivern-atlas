@@ -8,3 +8,5 @@ Print the completion script for one shell to stdout. Add the corresponding line 
 | PowerShell | `$PROFILE` | `atlas completion powershell \| Out-String \| Invoke-Expression` |
 
 Atlas does not edit startup files.
+
+In an Atlas project, completion uses bundled packs, configured local sources and GitHub pins in `atlas.lock.json`. Type a pack name followed by `@` to see available versions. Completion also suggests configured paths, host IDs and scope names where the command accepts them.

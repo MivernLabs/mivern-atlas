@@ -24,3 +24,9 @@ export {
 export { listPacks, type CatalogPack } from './catalog-packs.ts'
 export { requireAtlasState } from './write-lock.ts'
 export { listRules, type GuidanceRules } from './guidance-rules.ts'
+
+export {
+  projectCandidates,
+  type ProjectCompletion,
+  type Candidate,
+} from './completion/index.ts'

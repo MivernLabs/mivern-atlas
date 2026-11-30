@@ -31,6 +31,7 @@ export { validateScopePath, reservedScopeFolders } from './scope-path.ts'
 export {
   githubPackLocation,
   latestPackVersion,
+  packFileVersions,
   localPackFiles,
   localPackFolders,
 } from './pack-files.ts'
