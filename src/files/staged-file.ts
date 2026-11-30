@@ -1,7 +1,6 @@
 import {
   chmodSync,
   closeSync,
-  constants,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -77,11 +76,13 @@ export function stageFile(
   const mode = lstatSync(destination, { throwIfNoEntry: false })?.mode ?? 0o666
   mkdirSync(dirname(destination), { recursive: true })
   const temporary = mkdtempSync(join(dirname(destination), '.atlas-write-'))
-  const next = join(temporary, 'new')
   const copy = join(temporary, 'previous')
   const original = join(temporary, 'original')
   let temporaryIdentity: string | undefined
+  let next: string | undefined
   let nextIdentity: string | undefined
+  // Files that a later write replaced, which discard removes.
+  const replaced: [string, string | undefined][] = []
   let copyIdentity: string | undefined
   let originalIdentity: string | undefined
   let value: string | Uint8Array | undefined
@@ -90,13 +91,6 @@ export function stageFile(
 
   try {
     temporaryIdentity = fileIdentity(temporary)
-
-    if (change !== 'remove') {
-      // Owner write access lets each write reopen the file. Publish gives
-      // it the destination's mode.
-      closeSync(openSync(next, 'wx', mode | 0o200))
-      nextIdentity = fileIdentity(next)
-    }
 
     if (change === 'replace' && previous !== undefined) {
       // Owner write access lets Windows delete the copy, which it refuses
@@ -122,23 +116,33 @@ export function stageFile(
     throw error
   }
 
-  // Each write opens the staged file and closes it again, because Windows
-  // refuses to move a folder that holds an open file.
+  // Each write creates a new staged file with an exclusive open and closes
+  // it, so Atlas never reopens a staged file and no handle stays open while
+  // a later step moves a folder, which Windows refuses. The file takes the
+  // destination's mode when Atlas creates it.
   function write(bytes: string | Uint8Array) {
-    if (nextIdentity === undefined)
+    if (change === 'remove')
       throw new Error(`No new file is staged for ${portablePath(destination)}.`)
 
-    const handle = openSync(
-      next,
-      constants.O_WRONLY | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0),
+    const file = join(
+      temporary,
+      next === undefined ? 'new' : `new-${replaced.length + 2}`,
     )
 
+    const handle = openSync(file, 'wx', mode)
+    let identity: string | undefined
+
     try {
+      identity = fileIdentity(file)
       writeFileSync(handle, bytes)
     } finally {
       closeSync(handle)
     }
 
+    if (next !== undefined) replaced.push([next, nextIdentity])
+
+    next = file
+    nextIdentity = identity
     value = bytes
   }
 
@@ -187,10 +191,8 @@ export function stageFile(
       return true
     }
 
-    if (value === undefined)
+    if (value === undefined || next === undefined)
       throw new Error(`No content is staged for ${portablePath(destination)}.`)
-
-    if ((mode & 0o200) === 0) chmodSync(next, mode & 0o7777)
 
     beforePublish?.()
 
@@ -294,11 +296,16 @@ export function stageFile(
     )
       return
 
-    for (const [path, identity] of [
+    const entries: [string | undefined, string | undefined][] = [
       [next, nextIdentity],
+      ...replaced,
       [copy, copyIdentity],
       [original, originalIdentity],
-    ] as const) {
+    ]
+
+    for (const [path, identity] of entries) {
+      if (path === undefined) continue
+
       const latest = fileIdentity(path)
 
       if (latest !== undefined && latest === identity) unlinkSync(path)

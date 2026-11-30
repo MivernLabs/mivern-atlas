@@ -94,3 +94,15 @@ test('a removal that Atlas puts back keeps the identity', () => {
   expect(fileIdentity(path)).toBe(identity)
   expect(fs.readdirSync(cwd)).toEqual(['AGENTS.md'])
 })
+
+test('a second write replaces the staged content and leaves no file behind', () => {
+  const { cwd, path, before } = guide()
+  const staged = stageFile(path, 'replace', before)
+  staged.write('# First\n')
+  staged.write('# Second\n')
+  staged.publish()
+  staged.discard()
+
+  expect(fs.readFileSync(path, 'utf8')).toBe('# Second\n')
+  expect(fs.readdirSync(cwd)).toEqual(['AGENTS.md'])
+})

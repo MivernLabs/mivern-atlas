@@ -5,10 +5,10 @@ import { expect, test } from 'bun:test'
 import { guidanceSupport } from '../../support/index.ts'
 
 // The release smoke test runs init, add and sync in a project under the
-// system temp folder, spelled as TEMP spells it. On a Windows runner that
-// spelling holds a short name such as RUNNER~1. The other suites resolve
-// their fixtures with realpath, which expands short names, so they never
-// write through such a path.
+// system temp folder, as TEMP spells it, which holds a short name such as
+// RUNNER~1 on a Windows runner. CI runs that smoke test before bun test,
+// so a smoke failure skips the suite. This test runs the same commands
+// from source, so bun test fails where the compiled binary fails.
 test('init, add and sync write guidance under the temp folder as TEMP spells it', () => {
   const temporary = mkdtempSync(join(tmpdir(), 'atlas-temp-path-'))
   const home = join(temporary, 'home')
