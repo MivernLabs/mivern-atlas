@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { packSections, sectionKey } from '../../src/guidance/index.ts'
 
 function renderedHeadings(markdown: string): string[] {
@@ -191,19 +191,45 @@ test('tells setext headings from thematic breaks between ATX headings', () => {
   expectExactSplit(markdown)
 })
 
-test('splits a large pack in linear time', () => {
-  const body = 'Some rule text for this section. '.repeat(12)
+// Each shape repeats 2000 times. A parse that grows with the square of the
+// pack reads hundreds of times the pack's length.
+test.each([
+  ['ATX headings', '## Heading\n\nBody text.\n', 2],
+  ['one-line setext headings', 'a\n---\n', 2],
+  ['two-line setext headings', 'a\nb\n---\n', 6],
+  ['setext headings between thematic breaks', 'a\n---\n- b\n---\n', 6],
+  ['setext headings after ATX headings', '## H\n\na\n---\n', 2],
+])('parses %s in linear time', (_case, unit, factor) => {
+  const markdown = unit.repeat(2000)
+  const render = spyOn(Bun.markdown, 'render')
 
-  const markdown = Array.from(
-    { length: 800 },
-    (_, index) => `## Heading ${index}\n\n${body}\n`,
-  ).join('\n')
+  try {
+    const sections = expectExactSplit(markdown)
 
-  const started = performance.now()
+    expect(sections.length).toBeGreaterThanOrEqual(2000)
+
+    const parsed = render.mock.calls.reduce(
+      (sum, [text]) => sum + String(text).length,
+      0,
+    )
+
+    expect(parsed).toBeLessThanOrEqual(factor * markdown.length + 1000)
+  } finally {
+    render.mockRestore()
+  }
+})
+
+test.each([
+  ['a reference to a marker', '## A\n## B\n## Name &#57344;0&#57345;\n## C\n'],
+  ['a raw marker', '## A\uE000B\n## C\uE0010\uE001\n'],
+  ['a line separator', '## A\u2028B\n## C\u2029D\n'],
+])('keeps headings apart from markers with %s', (_case, markdown) => {
   const sections = expectExactSplit(markdown)
+  const lines = markdown.split('\n').filter(Boolean)
 
-  expect(sections.length).toBe(800)
+  expect(sections.map(({ text }) => text.replace(/\n$/, ''))).toEqual(lines)
 
-  // The prefix parse this replaced took several seconds at this size.
-  expect(performance.now() - started).toBeLessThan(500)
+  expect(sections.map(({ heading }) => heading)).toEqual(
+    lines.map((line) => line.slice(3)),
+  )
 })
