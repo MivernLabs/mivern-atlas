@@ -14,4 +14,4 @@ export {
 export { scopeClaudeBridge, hasLegacyLink, hasClaudeImport } from './claude.ts'
 export { renderGuidance, renderGuidanceContent } from './render.ts'
 export { codexConfig } from './codex.ts'
-export { packSections } from './pack-sections.ts'
+export { type PackSection, packSections, sectionKey } from './pack-sections.ts'

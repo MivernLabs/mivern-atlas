@@ -66,3 +66,26 @@ test('matches Bun Markdown ATX headings and keeps skipped blocks in their origin
 
   expect(rules(cwd, []).stdout).toContain('(empty heading)')
 })
+
+test('labels a heading that holds only ANSI escapes as an empty heading', () => {
+  const cwd = fixture()
+  const markdown = '# Review\n\n## \x1b[31m\x1b[0m\n\nBody.\n'
+  put(cwd, 'packs/review/1.0.0.md', markdown)
+
+  put(
+    cwd,
+    'atlas.json',
+    JSON.stringify({
+      schema: 2,
+      sources: { team: './packs' },
+      packs: {
+        'team/review': { version: '1.0.0', sha256: guidanceDigest(markdown) },
+      },
+    }),
+  )
+
+  const { stdout } = rules(cwd, [])
+
+  expect(stdout).toContain('(empty heading)')
+  expect(stdout).not.toContain('\x1b')
+})

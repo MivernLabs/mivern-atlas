@@ -140,17 +140,10 @@ export async function listRules(
     if (item.kind === 'rule')
       return { kind: 'rule', name: item.name, version: null, bytes }
 
-    const sections = packSections(item.markdown).flatMap(
-      ({ title, heading, text }) =>
-        title !== undefined
-          ? [
-              {
-                heading,
-                bytes: length(text),
-                enabled: true,
-              },
-            ]
-          : [],
+    const sections = packSections(item.markdown).flatMap(({ heading, text }) =>
+      heading === undefined
+        ? []
+        : [{ heading, bytes: length(text), enabled: true }],
     )
 
     return {
@@ -181,7 +174,12 @@ export async function listRules(
     )
   }
 
-  const antigravity = hosts.find(({ id }) => id === 'antigravity')
+  // A project already has its Antigravity budget above. A personal profile
+  // has one only when it targets Antigravity.
+  const antigravity =
+    context.scope === 'user'
+      ? hosts.find(({ id }) => id === 'antigravity')
+      : undefined
 
   if (antigravity) {
     const [target] = targets(context, [antigravity], content.section)
