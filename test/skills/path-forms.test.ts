@@ -1,9 +1,12 @@
+import { tmpdir } from 'node:os'
 import { join, parse } from 'node:path'
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   readlinkSync,
+  realpathSync,
+  rmdirSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -139,25 +142,44 @@ test('a loop through two links keeps both links', () => {
   expect(pathForms(copy)).toEqual([copy, other])
 })
 
-// The target climbs out of a link that leads to a missing folder.
-test.skipIf(process.platform === 'win32')(
-  'a ".." after a broken link in a target climbs the folder it leads to',
-  () => {
-    const root = home()
-    symlinkSync(join(root, 'far/deep'), join(root, 'dang'), 'dir')
-    const copy = join(root, 'skills/review-check')
-    symlinkSync(`${root}/dang/../.claude`, copy, 'dir')
+// POSIX climbs a ".." only through a folder that exists, so a ".." after a
+// missing part, a broken link or a loop names no single path. The set keeps
+// only the link, and the rest of the home stays writable.
+const climbs: [string, (root: string) => void, string][] = [
+  ['a missing folder', () => {}, 'gone/../.claude'],
+  [
+    'a broken link',
+    (root) => symlinkSync(join(root, 'far/deep'), join(root, 'dang'), 'dir'),
+    'dang/../.claude',
+  ],
+  [
+    'a loop',
+    (root) => {
+      symlinkSync(join(root, 'loopB'), join(root, 'loopA'), 'dir')
+      symlinkSync(join(root, 'loopA'), join(root, 'loopB'), 'dir')
+    },
+    'loopA/../x',
+  ],
+]
 
-    const forms = pathForms(copy)
-    expect(forms).toContain(join(root, 'far/.claude'))
-    expect(forms).not.toContain(join(root, '.claude'))
-  },
-)
+for (const [name, setup, target] of climbs)
+  test.skipIf(process.platform === 'win32')(
+    `a ".." after ${name} in a target keeps only the link`,
+    () => {
+      const root = home()
+      mkdirSync(join(root, 'far'))
+      setup(root)
+      const copy = join(root, 'skills/review-check')
+      symlinkSync(`${root}/${target}`, copy, 'dir')
+
+      expect(pathForms(copy)).toEqual([copy])
+    },
+  )
 
 // A host folder above the recorded path is a link whose target climbs out
 // of a link that leads to a missing folder.
 test.skipIf(process.platform === 'win32')(
-  'a ".." after a broken link above the path climbs the folder it leads to',
+  'a ".." after a broken link above the path keeps only the link',
   () => {
     const root = home()
     mkdirSync(join(root, 'far'))
@@ -165,24 +187,20 @@ test.skipIf(process.platform === 'win32')(
     symlinkSync(`${root}/dang/../agents`, join(root, 'hostlink'), 'dir')
     const copy = join(root, 'hostlink/skills/review-check')
 
-    expect(pathForms(copy)).toContain(
-      join(root, 'far/agents/skills/review-check'),
-    )
+    expect(pathForms(copy)).toEqual([copy])
   },
 )
 
-// The system reaches nothing through a loop, so the path keeps its spelling
-// and the write goes on.
+// A relative target that climbs out of a missing folder back to the home
+// must not protect the home itself.
 test.skipIf(process.platform === 'win32')(
-  'a loop before ".." in a target keeps the spelled path',
+  'a relative target through a missing folder does not protect its parent',
   () => {
     const root = home()
-    symlinkSync(join(root, 'loopB'), join(root, 'loopA'), 'dir')
-    symlinkSync(join(root, 'loopA'), join(root, 'loopB'), 'dir')
     const copy = join(root, 'skills/review-check')
-    symlinkSync(`${root}/loopA/../x`, copy, 'dir')
+    symlinkSync('../../gone/..', copy, 'dir')
 
-    expect(pathForms(copy)).toContain(join(root, 'x'))
+    expect(pathForms(copy)).toEqual([copy])
   },
 )
 
@@ -255,10 +273,24 @@ test.each(['D:x', 'D:'])(
 )
 
 // Windows reads a target rooted at "\" from the drive of the folder that
-// holds the link. Atlas runs from another drive when the runner has one,
-// and from another folder otherwise.
-test.skipIf(process.platform !== 'win32')(
-  'a rooted link target takes the drive of the folder that holds the link',
+// holds the link. The test runs Atlas from another drive, so it needs a
+// runner with two drives.
+const linkDrive = parse(tmpdir()).root.toUpperCase()
+
+const otherDrive =
+  process.platform === 'win32'
+    ? [...'CDEFGHIJKLMNOPQRSTUVWXYZ']
+        .map((letter) => `${letter}:\\`)
+        .find((path) => path !== linkDrive && existsSync(path))
+    : undefined
+
+const rootedName =
+  'a rooted link target takes the drive of the folder that holds the link'
+
+test.skipIf(otherDrive === undefined)(
+  process.platform === 'win32' && otherDrive === undefined
+    ? `${rootedName} (skipped: the runner has one drive)`
+    : rootedName,
   () => {
     const root = home()
     const copy = join(root, 'skills/review-check')
@@ -270,21 +302,18 @@ test.skipIf(process.platform !== 'win32')(
     expect(made.exitCode).toBe(0)
     expect(readlinkSync(copy)).toBe(rooted)
 
-    const other = ['C', 'D', 'E']
-      .map((letter) => `${letter}:\\`)
-      .find(
-        (path) =>
-          path.toUpperCase() !== drive.toUpperCase() && existsSync(path),
-      )
-
     const cwd = process.cwd()
-    process.chdir(other ?? join(root, 'skills'))
+    process.chdir(otherDrive!)
 
     try {
       const forms = pathForms(copy)
       expect(forms).toContain(missing)
+      expect(forms).not.toContain(join(otherDrive!, rooted))
 
-      if (other !== undefined) expect(forms).not.toContain(join(other, rooted))
+      // Windows itself follows the link to the folder on the link's drive.
+      mkdirSync(missing)
+      expect(realpathSync.native(copy)).toBe(realpathSync.native(missing))
+      rmdirSync(missing)
     } finally {
       process.chdir(cwd)
     }

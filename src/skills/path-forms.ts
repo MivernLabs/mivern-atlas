@@ -145,46 +145,28 @@ function brokenLink(path: string): string | undefined {
   return undefined
 }
 
-// Where a link leads. A ".." in the target climbs the folder that a link
-// before it leads to, as POSIX reads it. So the longest part of the target
-// that exists resolves through the system before the rest joins it. A broken
-// link in that part that a ".." follows gives way to its own target. A loop
-// there reaches nothing, so its spelled path stands.
+// Where a link leads. The longest part of the target that exists resolves
+// through the system before the rest joins it, so a ".." there climbs the
+// folder that a link before it leads to, as POSIX reads it. POSIX climbs only
+// through a folder that exists, so a ".." after a missing part or a broken
+// link names no single path, and the set keeps only the link, as it does for
+// a drive-relative Windows target. A broken link without a ".." after it is
+// followed by the caller.
 function linkTarget(folder: string, link: string): string | undefined {
-  let parts = targetParts(folder, link)
-  const swapped = new Set<string>()
+  const parts = targetParts(folder, link)
 
   if (parts === undefined) return undefined
 
-  for (let hops = 0; hops < maxLinks; hops++) {
-    const found = existingPart(parts)
+  const found = existingPart(parts)
+  const rest = found === undefined ? parts : parts.slice(found.count)
 
-    if (found === undefined) return resolve(parts.join(sep))
+  if (rest.includes('..')) return undefined
+  if (found === undefined) return resolve(parts.join(sep))
+  if (found.real !== undefined) return join(found.real, ...rest)
 
-    const rest = parts.slice(found.count)
+  const parent = realPath(parts.slice(0, found.count - 1))
 
-    if (found.real !== undefined) return join(found.real, ...rest)
-
-    const parent = realPath(parts.slice(0, found.count - 1))
-    const name = parts[found.count - 1]!
-
-    const broken = join(parent, name)
-
-    // Without a ".." after it, the caller follows the broken link itself.
-    if (!rest.includes('..') || swapped.has(broken))
-      return join(broken, ...rest)
-
-    swapped.add(broken)
-    const next = targetParts(parent, broken)
-
-    if (next === undefined) return join(broken, ...rest)
-
-    parts = [...next, ...rest]
-  }
-
-  throw Object.assign(new Error(`Too many links at ${link}`), {
-    code: 'ELOOP',
-  })
+  return join(parent, parts[found.count - 1]!, ...rest)
 }
 
 function targetParts(folder: string, link: string): string[] | undefined {

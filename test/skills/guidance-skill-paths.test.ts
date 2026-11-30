@@ -18,6 +18,7 @@ import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
 import {
   createProject,
   prepareInteractiveRules,
+  prepareInteractiveUpdate,
 } from '../../src/project/index.ts'
 
 const { test } = homesSupport
@@ -471,19 +472,27 @@ test('guidance into a staged copy behind a moved skills folder is refused', () =
 
 // Each guidance writer and preview plans through writePlan, which refuses
 // the overlap before it writes anything.
-test.each([
-  [['init']],
-  [['remove', 'agent-workflow']],
-  [['source', 'add', 'team', './catalog']],
-  [['update', 'agent-workflow']],
-  [['update', '--dry-run']],
-  [['rules', 'disable', 'agent-workflow', 'Verification']],
-  [['sync', '--dry-run']],
-])('atlas %p refuses guidance linked into a skill copy', (command) => {
+test.each<[string[], string[]]>([
+  [['init'], []],
+  [['remove', 'agent-workflow'], []],
+  [['source', 'add', 'team', './catalog'], []],
+  [['update', 'agent-workflow'], []],
+  [['update', '--dry-run'], []],
+  [['rules', 'disable', 'agent-workflow', 'Verification'], []],
+  [
+    ['rules', 'enable', 'agent-workflow', 'Verification'],
+    ['rules', 'disable', 'agent-workflow', 'Verification'],
+  ],
+  [['sync', '--dry-run'], []],
+])('atlas %p refuses guidance linked into a skill copy', (command, setup) => {
   const { cwd, home, scope, copy } = profile()
   addSkill(cwd, scope)
   mkdirSync(join(cwd, 'catalog'))
   expect(run(cwd, 'add', 'agent-workflow', ...scope).code).toBe(0)
+
+  // Enabling a section writes only after the section was disabled.
+  if (setup.length > 0) expect(run(cwd, ...setup, ...scope).code).toBe(0)
+
   const manifest = readFileSync(join(home, '.atlas/atlas.json'), 'utf8')
   linkClaude(home, join(copy, 'SKILL.md'))
   const before = bytes(copy)
@@ -564,3 +573,74 @@ test('atlas rules -i refuses guidance linked into a skill copy', async () => {
   expect(bytes(copy)).toEqual(before)
   expect(readFileSync(join(home, '.atlas/atlas.json'), 'utf8')).toBe(manifest)
 })
+
+// atlas update -i writes guidance through the same plan once the user picks
+// an update.
+test('atlas update -i refuses guidance linked into a skill copy', async () => {
+  const { cwd, home, scope, copy } = profile()
+  addSkill(cwd, scope)
+  expect(run(cwd, 'add', 'core@1.0.0', ...scope).code).toBe(0)
+  const manifest = readFileSync(join(home, '.atlas/atlas.json'), 'utf8')
+  linkClaude(home, join(copy, 'SKILL.md'))
+  const before = bytes(copy)
+
+  const session = await prepareInteractiveUpdate(
+    createProject(cwd, 'user', home),
+    {},
+  )
+
+  expect(session.updates.length).toBeGreaterThan(0)
+
+  await expect(
+    session.apply(new Set(session.updates), undefined),
+  ).rejects.toThrow(overlap)
+
+  expect(bytes(copy)).toEqual(before)
+  expect(readFileSync(join(home, '.atlas/atlas.json'), 'utf8')).toBe(manifest)
+})
+
+// atlas init creates personal.md and a Claude bridge only after its plan
+// passes, so a refused plan leaves no new file behind.
+test('atlas init refuses before it creates a missing personal.md', () => {
+  const { cwd, home, scope, copy } = profile()
+  addSkill(cwd, scope)
+  const rules = join(home, '.atlas/rules/personal.md')
+  rmSync(rules)
+  linkClaude(home, join(copy, 'SKILL.md'))
+  const before = bytes(copy)
+
+  refused(run(cwd, 'init', ...scope))
+  expect(existsSync(rules)).toBe(false)
+  expect(bytes(copy)).toEqual(before)
+})
+
+// A copy path that became a link through a missing folder back to the home
+// names no single path on POSIX, so guidance elsewhere in the home is still
+// written. Windows reads ".." as text, so there the link leads to the home.
+test.skipIf(process.platform === 'win32')(
+  'a copy link through a missing folder does not block guidance in the home',
+  () => {
+    const { cwd, home, scope, copy } = profile()
+    addSkill(cwd, scope)
+    const manifest = join(home, '.atlas/atlas.json')
+
+    writeFileSync(
+      manifest,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(manifest, 'utf8')),
+        hosts: ['claude', 'codex'],
+      }),
+    )
+
+    rmSync(copy, { recursive: true })
+    symlinkSync('../../gone/..', copy, 'dir')
+
+    const added = run(cwd, 'add', 'agent-workflow', ...scope)
+    expect(added.stderr).toBe('')
+    expect(added.code).toBe(0)
+
+    expect(readFileSync(join(home, '.claude/CLAUDE.md'), 'utf8')).toContain(
+      'agent-workflow',
+    )
+  },
+)
