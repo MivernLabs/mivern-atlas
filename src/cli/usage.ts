@@ -49,7 +49,9 @@ function commandHelp(command: Command, style: Style): string {
     if (!('options' in form)) continue
 
     const heading =
-      command.forms.length > 1 ? `Options for ${form.label}` : 'Options'
+      command.forms.length > 1 && form.label !== command.name
+        ? `Options for ${form.label}`
+        : 'Options'
 
     parts.push(`${style.bold(heading)}\n${optionRows(form.options, style)}`)
   }

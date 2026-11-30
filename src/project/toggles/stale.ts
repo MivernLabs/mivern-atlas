@@ -51,7 +51,7 @@ export function staleSectionProblem(stale: StaleSection): OutputPart[] {
     return [
       `Disabled section ${label} matches ${stale.count} sections in `,
       pin,
-      `, so Atlas renders ${stale.count === 2 ? 'both' : `all ${stale.count}`}.`,
+      `, so Atlas renders ${stale.count === 2 ? 'both' : `all ${stale.count}`}. To disable a specific section, clear the entry and run atlas rules disable with --occurrence.`,
     ]
 
   if (stale.reason === 'out-of-range')
@@ -82,7 +82,7 @@ export function entryHeading({ entry }: UnresolvedSection): string {
 // The closest heading that differs by at most a third of its length, or that
 // starts with the entry or the entry starts with. A renamed heading often
 // gains or loses words at the end.
-function similarHeading(
+export function similarHeading(
   heading: string,
   headings: readonly string[],
 ): string | undefined {

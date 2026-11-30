@@ -39,6 +39,12 @@ const host = [
 
 const dryRun = ['--dry-run', 'Preview changes without applying them'] as const
 
+const toggleOptions = [
+  ['--occurrence <N>', 'Choose the 1-based occurrence of a repeated heading'],
+  scopePath,
+  ['--json', 'Print the toggle result as JSON'],
+] as const
+
 type CommandForm = {
   readonly label: string
   readonly description?: string
@@ -240,11 +246,23 @@ export const commands = [
           ['--json', 'Print rules and budgets as JSON'],
         ],
       },
+      {
+        label: 'rules disable <pack> <heading>',
+        description: 'Disable a pack section and sync guidance',
+        options: toggleOptions,
+      },
+      {
+        label: 'rules enable <pack> <heading>',
+        description: 'Enable a pack section and sync guidance',
+        options: toggleOptions,
+      },
     ],
     examples: [
       'atlas rules',
       'atlas rules --path apps/web',
       'atlas rules --scope user --json',
+      'atlas rules disable core "Spacing within functions"',
+      'atlas rules enable core "Spacing within functions"',
     ],
   },
   {
@@ -281,11 +299,12 @@ export function commandProfileOptions(command?: Command): readonly HelpRow[] {
     : profileOptions
 }
 
-export function commandUsage(command: Command): string {
+export function commandUsage(command: Command, label?: string): string {
   const forms: readonly CommandForm[] = command.forms
   const profile = commandProfileOptions(command)
 
   return forms
+    .filter((form) => label === undefined || form.label === label)
     .map(({ label, options = [] }) =>
       [
         label,

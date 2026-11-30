@@ -34,11 +34,15 @@ export function checkDisabledSections(
       ]
 
     return [
-      ...unsafe.map((name) =>
+      ...unsafe.map(({ name, openBlock }) =>
         diagnostic(
           'warn',
           file,
-          unsafeRemovalProblem(name, group.packs[name]!.pack.version),
+          unsafeRemovalProblem(
+            name,
+            group.packs[name]!.pack.version,
+            openBlock,
+          ),
         ),
       ),
       ...stale.map((entry) =>

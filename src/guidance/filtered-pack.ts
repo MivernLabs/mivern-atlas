@@ -12,6 +12,7 @@ export type PackRemoval = {
   readonly intro: string
   readonly sections: readonly RenderedSection[]
   readonly safe: boolean
+  readonly openBlock: boolean
 }
 
 // Where Atlas drops sections, the text before them ends with a blank line,
@@ -48,6 +49,15 @@ export function removeSections(pack: {
     (_, index) => index === 0 || !disabled.has(index - 1),
   )
 
+  const safety = keepsRendering({
+    whole: pack.text,
+    parts: keptTexts,
+    dropped: sections
+      .filter((_, index) => disabled.has(index))
+      .map(({ text }) => text)
+      .join(''),
+  })
+
   return {
     intro: texts[0]!,
     sections: sections.map((section, index) => ({
@@ -55,14 +65,7 @@ export function removeSections(pack: {
       text: disabled.has(index) ? section.text : texts[index + 1]!,
       enabled: !disabled.has(index),
     })),
-    safe: keepsRendering({
-      whole: pack.text,
-      parts: keptTexts,
-      dropped: sections
-        .filter((_, index) => disabled.has(index))
-        .map(({ text }) => text)
-        .join(''),
-    }),
+    ...safety,
   }
 }
 
@@ -78,30 +81,36 @@ function keepsRendering(pack: {
   whole: string
   parts: readonly string[]
   dropped: string
-}): boolean {
+}): Pick<PackRemoval, 'safe' | 'openBlock'> {
   const { whole, parts, dropped } = pack
   let label = 0
 
   while (whole.includes(`atlas-part-${label}`)) label += 1
 
-  const line = `<!-- atlas-part-${label} -->`
-  const separator = `\n\n${line}\n\n`
+  // A heading swallowed by an open block does not produce its rendered tag.
+  const marker = `atlas-part-${label}`
+  const separator = `\n\n###### ${marker}\n\n`
+  const line = `<h6>${marker}</h6>\n`
   const html = (text: string) => Bun.markdown.html(text)
   const body = parts.join('')
   const own = html(body)
 
-  const [withDefinitions] = html(body + separator + whole).split(`${line}\n`)
+  const [withDefinitions] = html(body + separator + whole).split(line)
   const separate = html(parts.join(separator) + separator + whole)
-  const pieces = separate.split(`${line}\n`)
-  const afterDropped = html(dropped + separator + body).split(`${line}\n`)
+  const pieces = separate.split(line)
+  const afterDropped = html(dropped + separator + body).split(line)
 
-  return (
-    pieces.length === parts.length + 1 &&
-    withDefinitions === own &&
-    withDefinitions === pieces.slice(0, -1).join('') &&
-    afterDropped.length === 2 &&
-    afterDropped[1] === own
-  )
+  const openBlock = pieces.length < parts.length + 1 || afterDropped.length < 2
+
+  return {
+    openBlock,
+    safe:
+      pieces.length === parts.length + 1 &&
+      withDefinitions === own &&
+      withDefinitions === pieces.slice(0, -1).join('') &&
+      afterDropped.length === 2 &&
+      afterDropped[1] === own,
+  }
 }
 
 // The sections as the pack renders them: the kept and dropped sections when

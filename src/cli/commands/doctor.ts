@@ -1,3 +1,4 @@
+import { escapeHidden } from '../../guidance/index.ts'
 import {
   mark,
   quantity,
@@ -60,7 +61,7 @@ function printDiagnostics(
   const symbols = terminalSymbols()
 
   const fileWidth = diagnostics.reduce(
-    (width, { file }) => Math.max(width, Bun.stringWidth(file)),
+    (width, { file }) => Math.max(width, Bun.stringWidth(escapeHidden(file))),
     0,
   )
 
@@ -71,10 +72,11 @@ function printDiagnostics(
   )
 
   for (const { file, level, message, action } of diagnostics) {
-    const gap = ' '.repeat(fileWidth - Bun.stringWidth(file) + 2)
+    const visible = escapeHidden(file)
+    const gap = ' '.repeat(fileWidth - Bun.stringWidth(visible) + 2)
 
     const label = renderStatusLine(
-      toned(levelTone[level], [mark('path', file)]),
+      toned(levelTone[level], [mark('path', visible)]),
       style,
     )
 

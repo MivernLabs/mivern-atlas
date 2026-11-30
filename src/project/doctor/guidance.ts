@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { realpathSync } from 'node:fs'
+import { escapeHidden } from '../../guidance/index.ts'
 import { guidanceLimits } from '../../hosts/index.ts'
 import { mark } from '../../output/index.ts'
 import { type ProjectContext, label } from '../context.ts'
@@ -152,7 +153,10 @@ export function checkClaude(
       ? diagnostic('ok', label(context, bridge), [
           'Imports ',
           root ? 'root ' : '',
-          mark('path', root ? 'AGENTS.md' : label(context, agents)),
+          mark(
+            'path',
+            root ? 'AGENTS.md' : escapeHidden(label(context, agents)),
+          ),
           '.',
         ])
       : diagnostic(

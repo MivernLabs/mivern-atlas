@@ -20,7 +20,7 @@ export const projectRules = `# Project rules
 <!-- State who can approve changes and what Git operations agents may perform. -->
 
 ## Replaced pack rules
-<!-- Name each pack rule this project replaces and state the replacement. -->
+<!-- Name each pack rule this project replaces and state the replacement. Use atlas rules disable for a pack section that does not apply. -->
 `
 
 export function rulesLabel(scope: Scope, folder?: string): string {

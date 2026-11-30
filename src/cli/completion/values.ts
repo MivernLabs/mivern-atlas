@@ -4,6 +4,7 @@ import { hosts } from '../../hosts/index.ts'
 import {
   createProject,
   projectCandidates,
+  ruleCandidates,
   type Candidate,
   type ProjectCompletion,
 } from '../../project/index.ts'
@@ -15,12 +16,13 @@ export function completionPathPrefix(prefix: string): string {
     : prefix.replaceAll('\\', '/')
 }
 
-export function valueCandidates(words: string[], current: string) {
-  const { values, positionals } = parseArgs({
+export async function valueCandidates(words: string[], current: string) {
+  const { values, positionals, tokens } = parseArgs({
     args: words,
     options: parseOptions,
     allowPositionals: true,
     strict: false,
+    tokens: true,
   })
 
   const scope = values.scope ?? 'project'
@@ -30,7 +32,41 @@ export function valueCandidates(words: string[], current: string) {
 
   const home = typeof values.home === 'string' ? values.home : undefined
 
-  return (kind: ProjectCompletion | 'host' | 'scope'): Candidate[] => {
+  const [command, action, pack, heading] = positionals
+
+  const toggles =
+    command === 'rules' && (action === 'enable' || action === 'disable')
+
+  const validScope =
+    scope === 'project' || (scope === 'user' && path === undefined)
+
+  const last = tokens.at(-1)
+
+  const pendingValue =
+    last?.kind === 'option' &&
+    last.index === words.length - 1 &&
+    last.value === undefined &&
+    Object.hasOwn(parseOptions, last.name) &&
+    parseOptions[last.name as keyof typeof parseOptions].type === 'string'
+
+  const completingOption =
+    pendingValue ||
+    (current.startsWith('-') &&
+      !tokens.some(({ kind }) => kind === 'option-terminator'))
+
+  const rules =
+    toggles && validScope && heading === undefined && !completingOption
+      ? await ruleCandidates(createProject(process.cwd(), scope, home), {
+          path,
+          action,
+          pack,
+          prefix: current,
+        }).catch(() => [])
+      : []
+
+  return (kind: ProjectCompletion | 'host' | 'scope' | 'rule'): Candidate[] => {
+    if (kind === 'rule') return rules
+
     if (kind === 'host') {
       return [
         { value: 'all', description: 'All hosts' },
@@ -66,4 +102,4 @@ export function valueCandidates(words: string[], current: string) {
   }
 }
 
-export type ValueCandidates = ReturnType<typeof valueCandidates>
+export type ValueCandidates = Awaited<ReturnType<typeof valueCandidates>>

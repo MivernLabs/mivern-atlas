@@ -99,8 +99,11 @@ export function validateArguments(
     return
   }
 
+  const togglesRules =
+    command.name === 'rules' && (pack === 'enable' || pack === 'disable')
+
   const expectedArgs =
-    command.name === 'source'
+    command.name === 'source' || togglesRules
       ? 4
       : command.name === 'skill'
         ? 3
@@ -119,10 +122,27 @@ export function validateArguments(
         command.name !== 'update' &&
         positionals.length !== expectedArgs
   ) {
-    usageError(`Usage: atlas ${commandUsage(command)}.`, command)
+    const label =
+      command.name === 'rules'
+        ? togglesRules
+          ? `rules ${pack} <pack> <heading>`
+          : 'rules'
+        : undefined
+
+    usageError(`Usage: atlas ${commandUsage(command, label)}.`, command)
 
     return
   }
+
+  const occurrence = values.occurrence
+
+  if (
+    occurrence !== undefined &&
+    (!/^[0-9]+$/.test(occurrence) ||
+      !Number.isSafeInteger(Number(occurrence)) ||
+      Number(occurrence) < 1)
+  )
+    return usageError('--occurrence must be a positive integer.', command)
 
   const scope = values.scope ?? 'project'
 

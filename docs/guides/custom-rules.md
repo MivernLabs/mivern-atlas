@@ -35,4 +35,15 @@ Keep authored rules in Git with the appropriate [manifest and lock](https://docs
 
 Run `atlas rules` from the project root to see which authored rule files and packs go into `AGENTS.md`. The header shows the file size and guidance budgets.
 
-Use `atlas rules --path apps/web` to inspect a configured scope. The Codex budget sums the active instruction files from the root to that directory. Use `atlas rules --scope user` to inspect your personal profile. Plain output shows the first three sections per pack. Add `--json` to see every section. The [CLI reference](https://docs.mivern.ai/atlas/reference/cli/rules) explains what each byte count includes.
+Use `atlas rules --path apps/web` to inspect a configured scope. The Codex budget sums the active instruction files from the root to that directory. Use `atlas rules --scope user` to inspect your personal profile. Plain output shows the first three enabled sections and every disabled section per pack. Add `--json` to see every section. The [CLI reference](https://docs.mivern.ai/atlas/reference/cli/rules) explains what each byte count includes.
+
+## Leave out a pack section
+
+When a section does not apply, disable it and check the result.
+
+```sh
+atlas rules disable core "Spacing within functions"
+atlas rules
+```
+
+Atlas stores the change in `atlas.json` and syncs the guidance. Run `atlas rules enable core "Spacing within functions"` to restore the section. Use `--path apps/web` for a configured scope or `--scope user` for your personal profile. If the pack repeats a heading, use `--occurrence` to choose the one you want.

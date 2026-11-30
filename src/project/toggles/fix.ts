@@ -1,5 +1,5 @@
-import { portablePath } from '../../files/index.ts'
-import { quoteHeading } from '../../guidance/index.ts'
+import { portablePath, shellWord } from '../../files/index.ts'
+import { escapeHidden } from '../../guidance/index.ts'
 import {
   mark,
   toned,
@@ -11,42 +11,100 @@ import { manifestLocation } from '../manifest-file.ts'
 import { staleSectionProblem, type StaleSection } from './stale.ts'
 import { type ToggleGroup } from './groups.ts'
 
-// The step that drops a stale entry: remove it from the disabled list of its
-// root, scope or profile. A profile under --home names the real path, since
-// ~ would name the default home.
+export function enableCommand(
+  context: ProjectContext,
+  stale: Pick<StaleSection, 'pack' | 'folder' | 'entry'>,
+): string | undefined {
+  const { pack, folder, entry } = stale
+  const heading = typeof entry === 'string' ? entry : entry.heading
+  const occurrence = typeof entry === 'string' ? undefined : entry.occurrence
+  const home = context.homeOverride
+  const word = commandWord(heading)
+
+  if (word === undefined) return undefined
+
+  const pathWord = folder === undefined ? undefined : commandWord(folder)
+
+  const homeWord =
+    home === undefined ? undefined : commandWord(portablePath(home))
+
+  if (folder !== undefined && pathWord === undefined) return undefined
+  if (home !== undefined && homeWord === undefined) return undefined
+
+  return [
+    'atlas rules enable',
+    shellWord(pack),
+    occurrence === undefined ? undefined : `--occurrence ${occurrence}`,
+    pathWord === undefined ? undefined : `--path=${pathWord}`,
+    context.scope === 'user' ? '--scope user' : undefined,
+    homeWord === undefined ? undefined : `--home=${homeWord}`,
+    heading.startsWith('-') ? '--' : undefined,
+    word,
+  ]
+    .filter((part) => part !== undefined)
+    .join(' ')
+}
+
 export function staleSectionFix(
   context: ProjectContext,
   stale: StaleSection,
 ): OutputPart[] {
+  const command = enableCommand(context, stale)
+
+  if (command !== undefined) return [mark('command', command)]
+
   const location = manifestLocation(context)
-  const list = `disabled[${quoteHeading(stale.pack)}]`
 
-  const field =
-    stale.folder === undefined
-      ? list
-      : `scopes[${quoteHeading(stale.folder)}].${list}`
+  const path =
+    context.homeOverride === undefined
+      ? location.label
+      : portablePath(location.path)
 
-  const manifest =
-    context.scope === 'user' && context.homeOverride !== undefined
-      ? portablePath(location.path)
-      : location.label
+  return [
+    'Remove the unprintable entry from ',
+    mark('path', escapeHidden(path)),
+    '.',
+  ]
+}
 
-  return [`Remove the entry from ${field} in `, mark('path', manifest), '.']
+// Use POSIX printf for hidden characters so the command stays on one line.
+// Command substitution strips trailing newlines, so those entries need a manual edit.
+function commandWord(value: string): string | undefined {
+  if (value.includes('\0') || value.endsWith('\n')) return undefined
+
+  if (escapeHidden(value) === value)
+    return value === '' ? "''" : shellWord(value)
+
+  const bytes = [...Buffer.from(value)]
+    .map((byte) => `\\${byte.toString(8).padStart(3, '0')}`)
+    .join('')
+
+  return `"$(printf '${bytes}')"`
 }
 
 // A pack whose kept text would render differently without its disabled
 // sections. Atlas renders it whole.
-export function unsafeRemovalProblem(pack: string, version: string) {
+export function unsafeRemovalProblem(
+  pack: string,
+  version: string,
+  openBlock: boolean,
+): OutputPart[] {
   return [
     'Atlas could not remove the disabled sections of ',
     mark('pack', `${pack}@${version}`),
-    ' without changing the sections it keeps, so it renders the whole pack.',
+    openBlock
+      ? ' because an unclosed Markdown block, such as a code fence or HTML comment, prevents Atlas from checking the kept sections. Atlas renders the whole pack.'
+      : ' without changing the sections it keeps, so it renders the whole pack.',
   ]
 }
 
-export function unsafeRemovals(group: ToggleGroup): string[] {
+export function unsafeRemovals(
+  group: ToggleGroup,
+): { name: string; openBlock: boolean }[] {
   return Object.entries(group.toggles).flatMap(([name, { removal }]) =>
-    removal !== undefined && !removal.safe ? [name] : [],
+    removal !== undefined && !removal.safe
+      ? [{ name, openBlock: removal.openBlock }]
+      : [],
   )
 }
 
@@ -56,14 +114,18 @@ export function toggleWarnings(
   stale: readonly StaleSection[],
 ): OutputLine[] {
   const where = (folder: string | undefined) =>
-    folder === undefined ? [] : [mark('path', folder), ': ']
+    folder === undefined ? [] : [mark('path', escapeHidden(folder)), ': ']
 
   return [
     ...groups.flatMap((group) =>
-      unsafeRemovals(group).map((name) =>
+      unsafeRemovals(group).map(({ name, openBlock }) =>
         toned('warning', [
           ...where(group.folder),
-          ...unsafeRemovalProblem(name, group.packs[name]!.pack.version),
+          ...unsafeRemovalProblem(
+            name,
+            group.packs[name]!.pack.version,
+            openBlock,
+          ),
         ]),
       ),
     ),

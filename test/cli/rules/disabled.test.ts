@@ -28,9 +28,9 @@ const review = [
   '',
 ].join('\n')
 
-function project(disabled: unknown) {
+function project(disabled: unknown, markdown = review) {
   const cwd = fixture()
-  put(cwd, 'team/review/1.0.0.md', review)
+  put(cwd, 'team/review/1.0.0.md', markdown)
 
   put(
     cwd,
@@ -39,7 +39,7 @@ function project(disabled: unknown) {
       schema: 2,
       sources: { team: './team' },
       packs: {
-        'team/review': { version: '1.0.0', sha256: guidanceDigest(review) },
+        'team/review': { version: '1.0.0', sha256: guidanceDigest(markdown) },
       },
       disabled: { 'team/review': disabled },
     }),
@@ -92,13 +92,23 @@ test('marks disabled sections and counts only rendered bytes', () => {
   expect(stdout).toMatch(/◯ Checks +\d+ not counted\n/)
   expect(stdout).toMatch(/✓ Examples +\d+\n/)
   expect(stdout).toMatch(/◯ Examples +\d+ not counted\n/)
-  expect(stdout).toContain('... 1 more\n')
+  expect(stdout).toMatch(/✓ Notes +\d+\n/)
+  expect(stdout).not.toContain(' more')
 })
 
-test('counts disabled sections among the hidden ones', () => {
-  const cwd = project(['Notes'])
+test('shows disabled headings beyond the first three enabled sections', () => {
+  const markdown = review.replace(
+    '## Notes',
+    '## Appendix\n\nMore.\n\n## Notes',
+  )
 
-  expect(rules(cwd, []).stdout).toContain('... 1 more, 1 disabled\n')
+  const cwd = project(['Notes'], markdown)
+  const { stdout } = rules(cwd, [])
+
+  expect(stdout).toMatch(/◯ Notes +\d+ not counted\n/)
+  expect(stdout).not.toContain('Appendix')
+  expect(stdout).toContain('... 1 more\n')
+  expect(stdout).not.toContain('1 disabled')
 })
 
 test('marks disabled sections in a scope view', () => {

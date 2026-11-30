@@ -45,7 +45,7 @@ async function main(signal: AbortSignal): Promise<void> {
 }
 
 if (Bun.argv[2] === completionCallback) {
-  completeFromShell(Bun.argv.slice(3))
+  await completeFromShell(Bun.argv.slice(3))
 } else
   await withInterrupt(
     (signal) => withGithubSignal(signal, () => main(signal)),

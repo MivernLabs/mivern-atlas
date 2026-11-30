@@ -103,6 +103,8 @@ Source https://github.com/spf13/cobra/tree/v1.8.0
 Atlas modifies these templates, which @bomb.sh/tab distributes.\n\n${sourceNotice('cobra.txt')}`,
     `Bun ${bun} and its statically linked libraries
 Source https://github.com/oven-sh/bun/blob/bun-v${bun}/LICENSE.md\n\n${sourceNotice(`bun-${bun}.txt`)}`,
+    `Unicode 17.0.0 case folding data (Unicode-3.0)
+Source https://www.unicode.org/Public/17.0.0/ucd/CaseFolding.txt\n\n${sourceNotice('unicode.txt')}`,
     ...packageNotices(),
   ].join(
     '\n\n------------------------------------------------------------------------\n\n',
