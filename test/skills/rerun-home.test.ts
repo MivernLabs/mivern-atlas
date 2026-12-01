@@ -1,8 +1,10 @@
 import { join } from 'node:path'
 import {
+  existsSync,
   mkdirSync,
   readdirSync,
   renameSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -10,6 +12,7 @@ import { expect } from 'bun:test'
 import {
   childEnvironment,
   homesSupport,
+  keptRemovalSupport,
   shellArgument,
   skillsSupport,
 } from '../support/index.ts'
@@ -95,6 +98,36 @@ test.skipIf(process.platform === 'win32')(
     symlinkSync(agents, claude, 'dir')
     paste(cwd, step)
     expect(readdirSync(join(home, '.atlas/skill-transactions'))).toEqual([])
+  },
+)
+
+// A personal Claude removal moved a copy that is the skill's source folder
+// into staging, so recovery puts it back, and the user then replaced the
+// ~/.claude/skills link with a plain folder. Sync and doctor stop on the
+// removal's route, and the step, pasted once the link is back, puts the
+// copy back in that home.
+test.skipIf(process.platform === 'win32')(
+  'the step that a removal route stop prints reruns sync for its home',
+  () => {
+    const home = spacedHome()
+    const { cwd, scope, agents, claude } = keptRemovalSupport.personalCopy(home)
+    rmSync(claude)
+    mkdirSync(claude)
+
+    const sync = run(cwd, 'sync', ...scope)
+    expect(sync.code).toBe(1)
+    expect(sync.stderr).toContain('of an interrupted removal')
+    const step = printed(sync.stderr, /Then run (atlas sync [^\n]*)\.\n/)
+    expect(step).toBe(`atlas sync --scope user --home ${shellArgument(home)}`)
+
+    const doctor = run(cwd, 'doctor', ...scope).stdout
+    expect(doctor).toContain('Recorded skill removal stops atlas sync.')
+    expect(doctor).toContain(`Then run ${step}.`)
+
+    rmSync(claude, { recursive: true })
+    symlinkSync(agents, claude, 'dir')
+    paste(cwd, step)
+    expect(existsSync(join(agents, 'review-check/SKILL.md'))).toBe(true)
   },
 )
 

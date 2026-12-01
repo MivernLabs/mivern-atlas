@@ -4,6 +4,7 @@ import { expect } from 'bun:test'
 import {
   homesSupport,
   keptRemovalSupport,
+  shellArgument,
   shownPath,
   skillsSupport,
   withoutAccess,
@@ -30,7 +31,7 @@ test('a personal removal whose host folder link leads elsewhere says to point it
   expectStops(
     cwd,
     scope,
-    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted removal leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user.`,
+    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted removal leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
   )
 
   rmSync(claude)
@@ -41,14 +42,14 @@ test('a personal removal whose host folder link leads elsewhere says to point it
 // The user replaced the ~/.claude/skills link with a plain folder. No link
 // along the path explains the change, so Atlas names none.
 test('a personal removal whose host folder link became a folder asks for the path back', () => {
-  const { cwd, scope, agents, claude } = personalCopy()
+  const { cwd, home, scope, agents, claude } = personalCopy()
   rmSync(claude)
   mkdirSync(claude)
 
   expectStops(
     cwd,
     scope,
-    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted removal no longer leads to the folder the removal recorded. A link or folder along that path changed after the removal started. Recovery moves files only through the path the removal recorded, so every rerun stops here until that path is back as it was. Put each link and folder along that path back as it was when the removal started. Then run atlas sync --scope user.`,
+    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted removal no longer leads to the folder that the removal recorded. A link or folder along that path changed after the removal started. Recovery moves files only through the path the removal recorded, so every rerun stops here until that path is back as it was. Put each link and folder along that path back as it was when the removal started. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
   )
 
   rmSync(claude, { recursive: true })

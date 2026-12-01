@@ -91,9 +91,8 @@ export function projectCopy() {
 
 // A personal Claude removal kept for Antigravity, while ~/.claude/skills
 // links to ~/.agents/skills.
-export function personalCopy() {
+export function personalCopy(home: string = homeFixture()) {
   const cwd = fixture()
-  const home = homeFixture()
   const scope = ['--scope', 'user', '--home', home]
   const agents = join(home, '.agents/skills')
   const claude = join(home, '.claude/skills')
