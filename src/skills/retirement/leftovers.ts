@@ -21,6 +21,7 @@ import {
 } from '../kept-copy.ts'
 import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
+import { failedSkillNote } from '../failed-skill-note.ts'
 import { hasLocalEdits } from '../ownership.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
@@ -136,7 +137,13 @@ export function leftoverCopies(options: {
       ]
 
       const message = pending.has(copy)
-        ? [...unselected, ' Run ', sync, ' to finish its recorded removal.']
+        ? [
+            ...unselected,
+            ' Run ',
+            sync,
+            ' to finish its recorded removal.',
+            ...failedSkillNote(),
+          ]
         : retired === 'failed'
           ? [
               ...recorded,

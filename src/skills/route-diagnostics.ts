@@ -5,6 +5,7 @@ import { type PathValue, stat } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
+import { failedSkillNote } from './failed-skill-note.ts'
 import { hasLocalEdits, localEditsMessage } from './ownership.ts'
 import {
   type RetirementCheck,
@@ -74,6 +75,7 @@ export function routeDiagnostics(options: {
         '" is missing from its recorded install path. Run ',
         mark('command', 'atlas sync'),
         '.',
+        ...failedSkillNote(),
       ])
 
     if (installed && hasLocalEdits(route.destination, scope === 'user'))

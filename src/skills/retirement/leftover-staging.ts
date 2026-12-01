@@ -16,6 +16,7 @@ import {
 } from '../journal-diagnostics.ts'
 import { deleteAdvice } from '../kept-copy.ts'
 import { droppedStaging } from '../dropped-staging.ts'
+import { failedSkillNote } from '../failed-skill-note.ts'
 import {
   linkedStagingAdvice,
   unprovenStaging,
@@ -257,6 +258,7 @@ export function leftoverStaging(options: {
         'Skill staging directory belongs to a recorded transaction. Run ',
         mark('command', 'atlas sync'),
         ' to recover it.',
+        ...failedSkillNote(),
       ]
     }
 
