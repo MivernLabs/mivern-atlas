@@ -20,7 +20,9 @@ export class BrokenRoute extends Error {}
 // A link that the user put along that route after the interruption stays at
 // every rerun, so a rerun alone never helps. The message names the link that
 // breaks the recorded route and the step that lets recovery run. Recovery
-// never moves files through such a link.
+// never moves files through such a link. When Atlas names no link, a removal
+// still asks for the whole path back, while an install keeps the route
+// check's own error.
 export function checkRecoveryRoute(
   root: PathValue,
   scope: SkillScope,
@@ -33,7 +35,9 @@ export function checkRecoveryRoute(
   try {
     checkSkillRoute(root, scope, journal.route)
   } catch (error) {
-    const message = brokenRouteMessage(root, scope, journal)
+    const message =
+      brokenRouteMessage(root, scope, journal) ??
+      unnamedRemovalMessage(scope, journal)
 
     if (message === undefined) throw error
 
@@ -64,6 +68,28 @@ export function syncStep(scope: SkillScope): string {
   return `Then run atlas sync${scope === 'user' ? ' --scope user' : ''}.`
 }
 
+// The message for a removal that puts back its copy when Atlas cannot name
+// the link or folder that changed, such as a host folder link replaced with
+// a plain folder, or undefined for an install.
+function unnamedRemovalMessage(
+  scope: SkillScope,
+  { route, transaction }: Parameters<typeof checkRecoveryRoute>[2],
+): string | undefined {
+  if (!transaction.removal) return undefined
+
+  return `${journalCopy(route, 'removal')} no longer leads to the folder the removal recorded. ${changedAlongPath('removal', scope)}`
+}
+
+function journalCopy(route: SkillRoute, kind: string): string {
+  return `Skill destination "${portablePath(route.requested)}" of an interrupted ${kind}`
+}
+
+// The step for a path that changed where Atlas names no link or folder. No
+// link has to change when only a folder along the path changed.
+function changedAlongPath(kind: string, scope: SkillScope): string {
+  return `A link or folder along that path changed after the ${kind} started. Recovery moves files only through the path the ${kind} recorded, so every rerun stops here until that path is back as it was. Put each link and folder along that path back as it was when the ${kind} started. ${syncStep(scope)}`
+}
+
 function brokenRouteMessage(
   root: PathValue,
   scope: SkillScope,
@@ -71,12 +97,9 @@ function brokenRouteMessage(
 ): string | undefined {
   const { requested, destination } = route
   const kind = transaction.removal ? 'removal' : 'install'
-  const copy = `Skill destination "${portablePath(requested)}" of an interrupted ${kind}`
+  const copy = journalCopy(route, kind)
 
   const why = `Recovery moves files only through the path the ${kind} recorded, so every rerun stops here while the link stays.`
-
-  // No link has to change when only a folder along the path changed.
-  const unnamedWhy = `Recovery moves files only through the path the ${kind} recorded, so every rerun stops here until that path is back as it was.`
 
   const run = syncStep(scope)
 
@@ -113,7 +136,7 @@ function brokenRouteMessage(
     if (link !== dirname(requested)) {
       if (deniedLink(link)) return undefined
 
-      return `${copy} goes through a link. A link or folder along that path changed after the ${kind} started. ${unnamedWhy} Put each link and folder along that path back as it was when the ${kind} started. ${run}`
+      return `${copy} goes through a link. ${changedAlongPath(kind, scope)}`
     }
 
     const target = recordedTarget(destination, relative(link, requested))
