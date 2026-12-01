@@ -23,6 +23,7 @@ import {
 } from './state/index.ts'
 
 import { isLocalRequest } from './sources.ts'
+import { marker } from './resources.ts'
 
 export function hostUsesRoute(
   root: PathValue,
@@ -174,6 +175,12 @@ export function checkSkillRoute(
   throw new Error(
     `Skill destination "${portablePath(route.requested)}" changed during reconciliation. Rerun the command.`,
   )
+}
+
+// The skill copy paths sync checks at a destination: the skill's files in
+// their bundle order, followed by the ownership file.
+export function skillResources(files: readonly { path: string }[]): string[] {
+  return [...files.map((file) => file.path), marker]
 }
 
 export function skillDestination(

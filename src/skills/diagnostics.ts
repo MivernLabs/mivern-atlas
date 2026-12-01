@@ -11,6 +11,7 @@ import {
   type SkillScope,
   type SkillHost,
   SkillState,
+  lockedPin,
   migrateSkillState,
 } from './state/index.ts'
 import { scopeDirectory, requestedBases } from './routes.ts'
@@ -26,6 +27,7 @@ import { scanSkillJournals } from './journal-diagnostics.ts'
 import { selectedReaders } from './readers.ts'
 import { selectedSources } from './kept-copy.ts'
 import { selectionDiagnostics } from './selection-diagnostics.ts'
+import { recordedRouteDiagnostics } from './recorded-route-diagnostics.ts'
 
 export function skillDiagnostics(
   directory: string,
@@ -161,24 +163,54 @@ export function skillDiagnostics(
     profile: profile !== undefined,
   })
 
-  diagnostics.push(
-    ...selectionDiagnostics({
-      directory,
-      root,
-      scope,
-      selected,
-      profile: profile !== undefined,
-      state,
-      legacyPins: raw.pins,
-      lockLabel: label(ledger.lock),
-      label,
-      pending,
-      stoppedRoutes,
-      stoppedCopies,
-      syncStops,
-      retirement,
-    }),
-  )
+  const selectedCopies = selectionDiagnostics({
+    directory,
+    root,
+    scope,
+    selected,
+    profile: profile !== undefined,
+    state,
+    legacyPins: raw.pins,
+    lockLabel: label(ledger.lock),
+    label,
+    pending,
+    stoppedRoutes,
+    stoppedCopies,
+    syncStops,
+    retirement,
+  })
+
+  diagnostics.push(...selectedCopies.diagnostics)
+
+  const recordedRoutes = recordedRouteDiagnostics({
+    root,
+    scope,
+    state,
+    stoppedRoutes,
+    reportedCopies: selectedCopies.deniedCopies,
+    label,
+  })
+
+  diagnostics.push(...recordedRoutes.diagnostics)
+
+  const denied = new Set([
+    ...selectedCopies.deniedCopies,
+    ...recordedRoutes.failedCopies,
+  ])
+
+  const skillFiles = (name: string) => {
+    const selection = Object.hasOwn(state.selections, name)
+      ? state.selections[name]!
+      : undefined
+
+    if (!selection) return undefined
+
+    try {
+      return ledger.cached(lockedPin(state, name, selection))?.files
+    } catch {
+      return undefined
+    }
+  }
 
   diagnostics.push(
     ...leftoverCopies({
@@ -190,6 +222,9 @@ export function skillDiagnostics(
       pending,
       stopped: stoppedCopies,
       syncStops,
+      denied,
+      deniedIdentities: recordedRoutes.failedIdentities,
+      skillFiles,
       label,
       retirement,
     }),

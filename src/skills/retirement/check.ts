@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import {
   type PathValue,
   DestinationPlan,
@@ -22,7 +22,10 @@ import { movedPackSources } from '../moved-sources.ts'
 import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
 
 function physical(path: string): string {
-  return tryPhysicalPath(path) ?? path
+  return (
+    tryPhysicalPath(path) ??
+    join(tryPhysicalPath(dirname(path)) ?? dirname(path), basename(path))
+  )
 }
 
 // What sync's retirement does with a copy, from the same checks and records

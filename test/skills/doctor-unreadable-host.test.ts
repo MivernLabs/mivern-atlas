@@ -249,14 +249,27 @@ for (const [access, mode] of searchModes) {
       chmodSync(skills, mode)
 
       try {
+        const sync = run(cwd, 'sync', '--dry-run')
         const doctor = run(cwd, 'doctor')
-        expectSkipped(doctor)
+        expect(sync.code).toBe(1)
         expect(doctor.code).toBe(1)
+        expect(doctor.stderr).toBe('')
+        expect(doctor.stdout).not.toContain(deniedError.text)
+        expect(doctor.stdout).toContain('atlas.json')
+        expect(doctor.stdout.split(unreadable)).toHaveLength(2)
+
+        const message = sync.stderr
+          .trim()
+          .split('\n', 1)[0]!
+          .replace(/^\S+\s+/, '')
+
+        expect(message).toContain('Atlas cannot resolve skill path')
 
         expect(doctor.stdout).toMatch(
           /✗ \.agents\/skills\/review-check\/SKILL\.md/,
         )
 
+        expect(doctor.stdout).toContain(message)
         expect(run(cwd, 'sync').code).toBe(1)
       } finally {
         chmodSync(skills, 0o755)
