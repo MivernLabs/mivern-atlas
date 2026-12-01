@@ -22,7 +22,9 @@ import {
 // That journal may hold the copy, as an update does once it moved the copy
 // into its staging folder, and sync stops before it installs the copy again.
 // So a copy path that holds nothing gets no line that tells the user to run
-// sync, and the journal's line reports the stop.
+// sync, and the journal's line reports the stop. readable means that the
+// route and path checks passed, so doctor may read the copy's files. A copy
+// with local edits is readable.
 export function routeDiagnostics(options: {
   root: PathValue
   scope: SkillScope
@@ -33,7 +35,7 @@ export function routeDiagnostics(options: {
   reported: boolean
   stopped: boolean
   retirement: RetirementCheck
-}): Diagnostic[] {
+}): { lines: Diagnostic[]; readable: boolean } {
   const {
     root,
     scope,
@@ -53,23 +55,32 @@ export function routeDiagnostics(options: {
   try {
     checkSkillRoute(root, scope, route)
   } catch (error) {
-    if (reported) return []
+    if (reported) return { lines: [], readable: false }
 
     const changed = installed
       ? undefined
       : changedRouteMessage({ root, scope, name, route, retirement })
 
-    if (changed !== undefined)
-      return [{ ok: true, level: 'warn', file: label, message: changed }]
+    if (changed !== undefined) {
+      const line: Diagnostic = {
+        ok: true,
+        level: 'warn',
+        file: label,
+        message: changed,
+      }
 
-    return fail(errorMessage(error))
+      return { lines: [line], readable: false }
+    }
+
+    return { lines: fail(errorMessage(error)), readable: false }
   }
 
   try {
-    if (stopped && stat(route.destination) === undefined) return []
+    if (stopped && stat(route.destination) === undefined)
+      return { lines: [], readable: false }
 
-    if (!stat(join(route.destination, 'SKILL.md'))?.isFile())
-      return fail([
+    if (!stat(join(route.destination, 'SKILL.md'))?.isFile()) {
+      const missing = fail([
         'Skill "',
         mark('skill', name),
         '" is missing from its recorded install path. Run ',
@@ -78,11 +89,17 @@ export function routeDiagnostics(options: {
         ...failedSkillNote(),
       ])
 
-    if (installed && hasLocalEdits(route.destination, scope === 'user'))
-      return fail(localEditsMessage(route.destination))
+      return { lines: missing, readable: false }
+    }
 
-    return []
+    if (installed && hasLocalEdits(route.destination, scope === 'user'))
+      return {
+        lines: fail(localEditsMessage(route.destination)),
+        readable: true,
+      }
+
+    return { lines: [], readable: true }
   } catch (error) {
-    return fail(errorMessage(error))
+    return { lines: fail(errorMessage(error)), readable: false }
   }
 }

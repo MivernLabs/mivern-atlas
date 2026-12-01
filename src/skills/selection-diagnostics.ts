@@ -147,7 +147,7 @@ export function selectionDiagnostics(options: {
           requested === route.requested && destination === route.destination,
       )
 
-      const lines = routeDiagnostics({
+      const { lines, readable } = routeDiagnostics({
         root,
         scope,
         name,
@@ -164,8 +164,9 @@ export function selectionDiagnostics(options: {
       // A failed check of the copy's route or path, on the copy's line or on
       // a journal's, already says why Atlas cannot read the copy, as for a
       // host folder Atlas may not search. Doctor reads the copy's marker only
-      // after those checks pass.
-      if (reported || lines.some(({ ok }) => !ok)) continue
+      // after those checks pass. Local edits do not stop that read, because
+      // an edited marker can be their cause.
+      if (reported || !readable) continue
 
       const edited =
         installed &&
