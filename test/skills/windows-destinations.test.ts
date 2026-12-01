@@ -2,7 +2,11 @@ import { join, parse } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { skillsSupport } from '../support/index.ts'
-import { systemVolume, windowsTest } from '../support/windows-drives.ts'
+import {
+  systemVolume,
+  windowsOnly,
+  windowsTest,
+} from '../support/windows-drives.ts'
 
 const { fixture, homeFixture, run } = skillsSupport
 
@@ -81,5 +85,34 @@ windowsTest(
     expect(added.stderr).toContain('overlaps Atlas state')
     expect(added.code).toBe(1)
     expect(existsSync(join(state, 'CLAUDE.md'))).toBe(false)
+  },
+)
+
+// Claude's folder lets the user create files but not list them, so Atlas
+// cannot tell whether the new CLAUDE.md would be a mount point. With no skill
+// recorded, the write still stops and names the path.
+windowsTest(
+  'a host file in a folder Atlas cannot list stops the write without skills',
+  windowsOnly,
+  () => {
+    const { cwd, home, scope } = profile(['claude'])
+    const claude = join(home, '.claude')
+    mkdirSync(claude)
+    const user = process.env.USERNAME!
+    windows('icacls', claude, '/deny', `${user}:(RD)`)
+
+    try {
+      const added = run(cwd, 'add', 'agent-workflow', ...scope)
+
+      expect(added.stderr).toContain(
+        'CLAUDE.md on Windows (EPERM). Give Atlas access to every folder along that path, then rerun.',
+      )
+
+      expect(added.code).toBe(1)
+    } finally {
+      windows('icacls', claude, '/remove:d', user)
+    }
+
+    expect(existsSync(join(claude, 'CLAUDE.md'))).toBe(false)
   },
 )

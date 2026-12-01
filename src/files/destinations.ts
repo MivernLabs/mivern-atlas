@@ -118,9 +118,7 @@ export class DestinationPlan {
   readonly #paths: string[] = []
   readonly #requested: string[] = []
   readonly #overlaps = overlapCheck()
-  // The state folders and the state files outside them. A spelling of a
-  // folder covers the files inside it.
-  readonly #stateRoots: string[]
+  readonly #roots: string[]
 
   constructor(root: string | PathValue) {
     const roots =
@@ -128,21 +126,12 @@ export class DestinationPlan {
         ? [root]
         : [...new Set([root.written, root.resolved])]
 
-    this.#stateRoots = roots.flatMap((base) => [
-      join(base, '.atlas'),
-      ...stateFiles.map((name) => join(base, name)),
+    this.#roots = roots
+
+    const configured = roots.flatMap((base) => [
+      ...stateRoots(base),
+      ...stateFiles.map((name) => join(base, '.atlas', name)),
     ])
-
-    const configured = roots.flatMap((base) => {
-      const atlas = join(base, '.atlas')
-
-      return [
-        atlas,
-        ...[base, atlas].flatMap((folder) =>
-          stateFiles.map((name) => join(folder, name)),
-        ),
-      ]
-    })
 
     this.#state = configured.flatMap((path) => {
       const physical = tryPhysicalPath(path)
@@ -187,12 +176,7 @@ export class DestinationPlan {
     readonly marker: string
     readonly home: readonly string[]
   }) {
-    const spelled =
-      process.platform === 'win32'
-        ? this.#paths.map((path) => windowsSpelling(path))
-        : []
-
-    this.#refuseSpelledOverlaps(spelled)
+    const spelled = process.platform === 'win32' ? this.#windowsSpellings() : []
 
     for (const [index, destination] of this.#paths.entries()) {
       const requested = this.#requested[index]!
@@ -233,25 +217,36 @@ export class DestinationPlan {
     }
   }
 
-  // Other systems pass no spellings, so nothing is refused there.
-  #refuseSpelledOverlaps(spelled: readonly string[]) {
-    if (spelled.length === 0) return
+  // Spells each planned path in Windows's own spelling, and refuses one that
+  // reaches Atlas state or an earlier planned path in that spelling.
+  #windowsSpellings(): string[] {
+    const state = this.#roots
+      .flatMap(stateRoots)
+      .map((path) => windowsSpelling(path))
 
-    const state = this.#stateRoots.map((path) => windowsSpelling(path))
+    const spelled: string[] = []
 
-    for (const [index, path] of spelled.entries()) {
+    for (const [index, destination] of this.#paths.entries()) {
       const requested = this.#requested[index]!
-      const destination = this.#paths[index]!
+      const path = windowsSpelling(destination)
 
       if (state.some((root) => this.#overlaps(root, path)))
         throw stateOverlap(requested, destination)
 
-      const earlier = spelled.slice(0, index)
-
-      if (earlier.some((other) => this.#overlaps(other, path)))
+      if (spelled.some((other) => this.#overlaps(other, path)))
         throw repeatedDestination(destination)
+
+      spelled.push(path)
     }
+
+    return spelled
   }
+}
+
+// The state folder and the state files beside it. A spelling of the folder
+// covers the files inside it.
+function stateRoots(base: string): string[] {
+  return [join(base, '.atlas'), ...stateFiles.map((name) => join(base, name))]
 }
 
 function stateOverlap(requested: string, destination: string) {
