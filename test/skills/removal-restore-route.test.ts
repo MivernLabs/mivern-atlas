@@ -62,12 +62,23 @@ function keptCopyBehindLink() {
   return { cwd, agents, moved, copy }
 }
 
-test('a removal that puts back a copy whose route changed stops before sync writes', () => {
+test('a removal that puts back a copy whose route changed stops doctor and sync before it writes', () => {
   const { cwd, agents, moved, copy } = keptCopyBehindLink()
   const guidance = join(cwd, 'AGENTS.md')
   rmSync(guidance)
 
   const message = `Skill destination "${shownPath(copy)}" of an interrupted removal leads through the link ${shownPath(agents)}. Recovery moves files only through the path the removal recorded, so every rerun stops here while the link stays. Replace the link with the original folder. Then run atlas sync.`
+
+  // Doctor fails on the journal with sync's message, and the copy's route
+  // gets no line that says sync drops its record.
+  const doctor = run(cwd, 'doctor')
+
+  expect(doctor.stdout).toContain(
+    `Recorded skill removal stops atlas sync. ${message}`,
+  )
+
+  expect(doctor.stdout).not.toContain('drops the record')
+  expect(doctor.code).toBe(1)
 
   const preview = run(cwd, 'sync', '--dry-run')
   expect(preview.stderr).toContain(message)

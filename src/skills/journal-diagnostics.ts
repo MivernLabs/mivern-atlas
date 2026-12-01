@@ -142,10 +142,17 @@ export function scanSkillJournals(options: {
       checkBackups(prior, recovery)
       prior.push(recovery)
     } catch (error) {
+      // A removal that puts back its copy checks the copy's route here, so
+      // the journal's line also reports that route's failure.
+      const message = errorMessage(error)
+
       each.found = {
         ...found,
         action: 'recover',
-        stopped: { message: errorMessage(error) },
+        stopped:
+          error instanceof BrokenRoute
+            ? { message, route: opened.route }
+            : { message },
       }
     }
   }
