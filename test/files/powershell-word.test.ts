@@ -57,6 +57,7 @@ test.each(plain.map((value) => [value]))(
 test('commandWord gives no PowerShell word for a value with a control character', () => {
   expect(commandWord('/home/odd\n', 'win32')).toBeUndefined()
   expect(commandWord('a\rb', 'win32')).toBeUndefined()
+  expect(commandWord('a\x7fb', 'win32')).toBe("'a\x7fb'")
 })
 
 const shell = Bun.which('pwsh') ?? Bun.which('powershell')

@@ -2,8 +2,9 @@ import { type SkillScope } from './state/index.ts'
 
 // The scope a command runs in, and the flags that name that scope in a
 // command Atlas prints, such as " --scope user --home /work/home". The
-// project context builds the flags. They are undefined when the home that
-// --home named ends with a line break, which no word on one line can name.
+// project context builds the flags. They are undefined when no word on one
+// line can name the home that --home named, as one that ends with a line
+// break, or on Windows one that holds a character from 0x00 to 0x1F.
 export type CommandScope = {
   readonly scope: SkillScope
   readonly flags: string | undefined

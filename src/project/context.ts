@@ -66,7 +66,8 @@ export function initCommand(context: ProjectContext): string {
 
 // The flags that name this scope in a command Atlas prints, quoted for the
 // shell of this platform, or undefined when no word on one line can name
-// the home that --home named, as one that ends with a line break. The option parser
+// the home that --home named, as one that ends with a line break, or on
+// Windows one that holds a character from 0x00 to 0x1F. The option parser
 // reads a value that starts with "-" as an option, so such a home follows
 // --home= in the same word. An empty home is --home= alone, because
 // PowerShell's legacy argument mode drops an empty quoted argument.
