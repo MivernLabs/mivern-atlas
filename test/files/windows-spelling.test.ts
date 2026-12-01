@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 import {
+  driveExists,
+  driveRoot,
   mountPointTarget,
   volumeGuidTarget,
   type WindowsVolumeCalls,
@@ -166,4 +168,30 @@ test.each([
   ['\\??\\C:\\x', undefined],
 ])('the volume GUID target %p reads as %p', (text, parsed) => {
   expect(volumeGuidTarget(text)).toEqual(parsed)
+})
+
+// A drive letter that no longer exists reports no real path and no mount
+// point, so the path keeps its recorded spelling, as a broken link does.
+test('a path on a drive letter that no longer exists keeps its spelling', () => {
+  expect(windowsSpelling('D:\\codex\\skills\\x', calls({}))).toBe(
+    'D:\\codex\\skills\\x',
+  )
+})
+
+test.each([
+  ['D:\\', true],
+  ['D:', true],
+  ['D:\\x', false],
+  ['\\\\srv\\share\\', false],
+])('%p is a drive root: %p', (path, root) => {
+  expect(driveRoot(path)).toBe(root)
+})
+
+test.each([
+  ['C:\\', true],
+  ['D:\\', true],
+  ['e:\\', false],
+  ['A:\\', false],
+])('with the drives C and D, %p exists: %p', (root, exists) => {
+  expect(driveExists(0b1100, root)).toBe(exists)
 })

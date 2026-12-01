@@ -14,6 +14,7 @@ import {
   portablePath,
   UnsafeDestination,
   windowsSpelling,
+  WindowsPathError,
 } from '../files/index.ts'
 import {
   linkFolderOnDisk,
@@ -39,7 +40,8 @@ export function pathForms(path: string): string[] {
   } catch (error) {
     const code = errorCode(error)
 
-    if (code === undefined) throw error
+    // A Windows error already names the path and its own next step.
+    if (code === undefined || error instanceof WindowsPathError) throw error
 
     throw new UnsafeDestination(unresolvedMessage(path, code), { cause: error })
   }

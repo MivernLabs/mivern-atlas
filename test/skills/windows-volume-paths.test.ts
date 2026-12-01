@@ -92,10 +92,18 @@ function withMount(volume: string, body: (mount: string) => void) {
   const holder = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-mount-')))
   const mount = join(holder, 'm')
   mkdirSync(mount)
+  const mounted = Bun.spawnSync(['mountvol', mount, volume])
+
+  if (mounted.exitCode !== 0) {
+    rmdirSync(mount)
+    rmdirSync(holder)
+
+    throw new Error(
+      `mountvol could not mount ${volume}: ${mounted.stdout.toString()}${mounted.stderr.toString()}`,
+    )
+  }
 
   try {
-    const mounted = Bun.spawnSync(['mountvol', mount, volume])
-    expect(mounted.exitCode).toBe(0)
     body(mount)
   } finally {
     const removed = Bun.spawnSync(['mountvol', mount, '/D'])
@@ -159,6 +167,32 @@ windowsTest(
     } finally {
       Bun.spawnSync(['subst', drive, '/d'])
     }
+  },
+)
+
+// The copy became a link to a folder on a subst drive, and the subst then
+// went away. A drive letter that no longer exists is missing, as a broken
+// link is, so guidance goes on.
+windowsTest(
+  'a copy link to a drive letter that no longer exists does not stop guidance',
+  substSkip,
+  () => {
+    const home = homeFixture()
+    const { cwd, scope, copy } = profile(home)
+    const { drive } = substProbe() as { drive: string }
+    windows('subst', drive, homeFixture())
+
+    try {
+      rmSync(copy, { recursive: true })
+      windows('mklink', '/D', copy, `${drive}\\review-check`)
+    } finally {
+      Bun.spawnSync(['subst', drive, '/d'])
+    }
+
+    expect(existsSync(`${drive}\\`)).toBe(false)
+    const added = run(cwd, 'add', 'agent-workflow', ...scope)
+    expect(added.stderr).toBe('')
+    expect(added.code).toBe(0)
   },
 )
 

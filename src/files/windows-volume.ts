@@ -23,6 +23,16 @@ export type WindowsVolumeCalls = {
 
 const deniedCodes = new Set(['EACCES', 'EPERM', 'ERROR_ACCESS_DENIED'])
 
+function nextStep(code: string): string {
+  if (deniedCodes.has(code))
+    return 'Give Atlas access to every folder along that path, then rerun.'
+
+  if (code === 'ADAPTER_UNAVAILABLE')
+    return 'Atlas could not load the Windows file calls it needs. Rerun the command, and report the error if it repeats.'
+
+  return 'Check each link, junction and mount point along that path, then rerun.'
+}
+
 // A Windows path Atlas could not read. It stops the write and names the path,
 // so a failed call never counts as a path that needs no protection.
 export class WindowsPathError extends UnsafeDestination {
@@ -31,12 +41,8 @@ export class WindowsPathError extends UnsafeDestination {
     readonly code: string,
     options?: ErrorOptions,
   ) {
-    const step = deniedCodes.has(code)
-      ? 'Give Atlas access to every folder along that path, then rerun.'
-      : 'Check each link, junction and mount point along that path, then rerun.'
-
     super(
-      `Atlas cannot resolve ${portablePath(path)} on Windows (${code}). ${step}`,
+      `Atlas cannot resolve ${portablePath(path)} on Windows (${code}). ${nextStep(code)}`,
       options,
     )
   }
@@ -78,6 +84,7 @@ function bindKernel() {
       returns: 'i32',
     },
     GetFileAttributesW: { args: ['ptr'], returns: 'u32' },
+    GetLogicalDrives: { args: [], returns: 'u32' },
     GetVolumePathNameW: { args: ['ptr', 'ptr', 'u32'], returns: 'i32' },
     CloseHandle: { args: ['i64'], returns: 'i32' },
     GetLastError: { args: [], returns: 'u32' },
@@ -142,11 +149,26 @@ function bindCalls(): WindowsVolumeCalls {
     },
 
     mountPoint(path) {
-      if (!listed(path)) return undefined
+      // A drive letter that no longer exists, such as a removed subst or an
+      // unplugged drive, is missing, as a broken link is. A letter that
+      // exists but cannot be read, such as a disconnected mapped drive,
+      // stops the write.
+      if (driveRoot(path) && !driveExists(kernel.GetLogicalDrives(), path))
+        return undefined
 
       const attributes = kernel.GetFileAttributesW(namespaced(path))
 
-      if (attributes === invalidAttributes) throw failure(path)
+      // The attributes call resolves 8.3 names and case as Windows opens the
+      // entry. Only when it fails does the listing decide: an entry that is
+      // not listed is missing, and a listed one cannot be read.
+      if (attributes === invalidAttributes) {
+        const error = kernel.GetLastError()
+
+        if (!listed(path)) return undefined
+
+        throw new WindowsPathError(path, errorNames[error] ?? `ERROR_${error}`)
+      }
+
       if ((attributes & reparsePointAttribute) === 0) return undefined
 
       const handle = kernel.CreateFileW(
@@ -192,10 +214,22 @@ function bindCalls(): WindowsVolumeCalls {
   }
 }
 
-// Whether the folder that holds path lists an entry of that name. A broken
-// junction to a volume GUID path is missing to lstat but still listed. A
-// parent that is missing or loops lists nothing. Windows names match without
-// regard to case.
+// Whether path is the root of a drive letter, such as "D:\".
+export function driveRoot(path: string): boolean {
+  return /^[a-z]:[\\/]?$/i.test(path)
+}
+
+// Whether the mask that GetLogicalDrives returns holds the letter of a drive
+// root. Bit 0 stands for A.
+export function driveExists(mask: number, root: string): boolean {
+  const index = root.toUpperCase().charCodeAt(0) - 65
+
+  return ((mask >>> index) & 1) === 1
+}
+
+// Whether the folder that holds path lists an entry of that name, for an
+// entry whose attributes Windows would not give. A parent that is missing or
+// loops lists nothing. Windows names match without regard to case.
 function listed(path: string): boolean {
   const parent = win32.dirname(path)
 

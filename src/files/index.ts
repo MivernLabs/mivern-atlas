@@ -31,6 +31,8 @@ export {
   mountRoot,
   mountPointTarget,
   volumeGuidTarget,
+  driveRoot,
+  driveExists,
 } from './windows-volume.ts'
 export { windowsSpelling } from './windows-spelling.ts'
 export {
