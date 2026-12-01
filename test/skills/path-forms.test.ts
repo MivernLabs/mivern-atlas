@@ -13,11 +13,13 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, shownPath } from '../support/index.ts'
+import { pathForms } from '../../src/skills/path-forms.ts'
 import {
-  pathForms,
+  mountRoot,
   windowsLinkPath,
+  windowsRootedAlias,
   windowsTarget,
-} from '../../src/skills/path-forms.ts'
+} from '../../src/skills/windows-link-path.ts'
 
 const { test, directory } = homesSupport
 
@@ -329,6 +331,28 @@ test('a rooted Windows target on a subst drive takes the real volume root', () =
   )
 })
 
+// A rooted target also keeps the spelling on the link folder's own letter,
+// such as a mapped drive, which guidance destinations use.
+test.each([
+  ['Z:\\links', '\\Users\\u\\.claude', 'Z:\\Users\\u\\.claude'],
+  ['Z:\\links', 'x\\y', undefined],
+  ['Z:\\links', 'C:\\x', undefined],
+  ['Z:\\links', '\\??\\C:\\x', undefined],
+])('a Windows link in %p to %p has the alias %p', (folder, text, alias) => {
+  expect(windowsRootedAlias(folder, text)).toBe(alias)
+})
+
+// A mount counts only as a drive or UNC path.
+test.each([
+  ['C:\\', 'C:\\'],
+  ['D:\\mnt\\', 'D:\\mnt\\'],
+  ['\\\\srv\\share\\', '\\\\srv\\share\\'],
+  ['\\\\?\\Volume{12ab}\\', undefined],
+  ['Volume{12ab}\\', undefined],
+])('a mounted volume at %p has the root %p', (path, root) => {
+  expect(mountRoot(path)).toBe(root)
+})
+
 // A volume GUID target takes the root where that volume is mounted.
 test.each([
   ['\\??\\Volume{12ab-34cd}\\x\\y', 'D:\\x\\y'],
@@ -343,7 +367,8 @@ test.each([
 
 // The current folder on another drive differs between processes, a UNC
 // target without a share would read on the current drive, and no mounted
-// volume has the GUID of the last target.
+// volume has the GUID of a target. Atlas cannot map other device names to
+// a drive.
 test.each([
   'D:x',
   'D:',
@@ -351,6 +376,9 @@ test.each([
   '\\\\srv\\',
   '\\??\\UNC\\srv',
   '\\??\\Volume{0000-0000}\\x',
+  '\\??\\GLOBALROOT\\Device\\HarddiskVolume3\\x',
+  '\\??\\HarddiskVolume3\\x',
+  '\\??\\Volume{12ab}x',
 ])('a Windows link target %p names no single path', (text) => {
   expect(windowsLinkPath(text, linkFolder('C:\\a'))).toBeUndefined()
 })
@@ -358,7 +386,7 @@ test.each([
 // Windows reads a target rooted at "\" from the drive of the folder that
 // holds the link. The link stays on the system drive, and the test runs
 // Atlas from a drive that subst maps to a temporary folder, so the two
-// drives differ on a runner with one disk. A link on a subst drive is #112.
+// drives differ on a runner with one disk.
 // The drive letter that subst maps, found before the test registers so the
 // test can skip with a reason. A letter that looks free can belong to a
 // disconnected network drive, so each one is tried until a mapping works,
@@ -457,11 +485,16 @@ test.skipIf(substSkip !== undefined)(
       const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', link, rooted])
       expect(made.exitCode).toBe(0)
 
+      // The set also keeps the spelling on the subst letter.
       const forms = pathForms(link)
       expect(forms).toContain(missing)
-      expect(forms).not.toContain(`${drive}${rooted}`)
+      expect(forms).toContain(`${drive}${rooted}`)
 
+      // With the folder on the real volume and none under the subst folder,
+      // the link still leads to the real one.
       mkdirSync(missing)
+      expect(pathForms(link)).toContain(missing)
+
       mkdirSync(join(substFolder, rooted), { recursive: true })
       expect(realpathSync.native(link)).toBe(realpathSync.native(missing))
       rmdirSync(missing)
@@ -530,9 +563,12 @@ test.skipIf(systemVolume === undefined)(
     expect(madeUnknown.exitCode).toBe(0)
     expect(pathForms(unknown)).toEqual([unknown])
 
-    // Windows itself follows the link to the folder on that volume.
+    // Windows itself follows the link to the folder on that volume. The
+    // JavaScript realpath cannot follow a volume GUID link even then, so the
+    // set still reads its target.
     mkdirSync(missing)
     expect(realpathSync.native(copy)).toBe(realpathSync.native(missing))
+    expect(pathForms(copy)).toContain(missing)
     rmdirSync(missing)
   },
 )
