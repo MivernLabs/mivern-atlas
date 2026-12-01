@@ -2,7 +2,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, test } from 'bun:test'
-import { powerShellString, powerShellWord } from '../../src/files/index.ts'
+import {
+  commandWord,
+  powerShellString,
+  powerShellWord,
+} from '../../src/files/index.ts'
 import { createProject, scopeFlags } from '../../src/project/index.ts'
 
 // PowerShell reads a word that starts with @ as splatting, $ as a variable,
@@ -47,6 +51,13 @@ test.each(plain.map((value) => [value]))(
     expect(powerShellWord(value)).toBe(value)
   },
 )
+
+// A PowerShell string keeps a line break as itself, so a home with a
+// control character would split the printed step across two lines.
+test('commandWord gives no PowerShell word for a value with a control character', () => {
+  expect(commandWord('/home/odd\n', 'win32')).toBeUndefined()
+  expect(commandWord('a\rb', 'win32')).toBeUndefined()
+})
 
 const shell = Bun.which('pwsh') ?? Bun.which('powershell')
 

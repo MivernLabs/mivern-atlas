@@ -69,10 +69,17 @@ const bareWord = /^(?![.-]\d)[a-zA-Z_./\\-][\w./@:=+\\~-]*$/
 
 // A path quoted for the shell that the user pastes a command into on this
 // platform: PowerShell on Windows and any POSIX shell elsewhere. It is
-// undefined when no POSIX word on one line names the path.
+// undefined when no word on one line names the path. A PowerShell string
+// keeps a control character as itself, so a line break would split the
+// command across two lines. On Windows a value with a control character
+// gets no word. NTFS forbids control characters in names, so no real
+// Windows path loses its command.
 export function commandWord(
   value: string,
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
-  return platform === 'win32' ? powerShellWord(value) : shellWord(value)
+  if (platform !== 'win32') return shellWord(value)
+  if (/[\x00-\x1f\x7f]/.test(value)) return undefined
+
+  return powerShellWord(value)
 }
