@@ -8,13 +8,17 @@ import {
   relative,
   resolve,
   sep,
-  win32,
 } from 'node:path'
 import {
   physicalPath,
   portablePath,
   UnsafeDestination,
 } from '../files/index.ts'
+import {
+  linkFolderOnDisk,
+  windowsLinkPath,
+  windowsRootedAlias,
+} from './windows-link-path.ts'
 
 // The spellings of a protected skill path that guidance must not reach: the
 // path as recorded and as it resolves through today's links.
@@ -105,12 +109,24 @@ function brokenForms(
     })
 
   followed.add(link)
-  const target = linkTarget(folder, link)
+  const text = readlinkSync(link)
+  const target = linkTarget(folder, text)
+  const alias = windowsAlias(folder, text)
+
+  if (alias !== undefined) forms.push(join(alias, rest))
 
   // A target that names no single path keeps only the link, as a loop does.
   if (target === undefined) return forms
 
   return [...forms, ...resolvedForms(join(target, rest), followed)]
+}
+
+// On Windows, a target rooted at "\" also keeps the spelling on the link
+// folder's own drive letter, which guidance destinations use.
+function windowsAlias(folder: string, text: string) {
+  return process.platform === 'win32'
+    ? windowsRootedAlias(folder, text)
+    : undefined
 }
 
 // The first link along the path that Atlas cannot follow to an entry.
@@ -154,8 +170,8 @@ function brokenLink(path: string): string | undefined {
 // followed by the caller. A Windows target arrives with its ".." already
 // collapsed by windowsLinkPath, so the rule that keeps only the link acts
 // only on POSIX.
-function linkTarget(folder: string, link: string): string | undefined {
-  const parts = targetParts(folder, link)
+function linkTarget(folder: string, text: string): string | undefined {
+  const parts = targetParts(folder, text)
 
   if (parts === undefined) return undefined
 
@@ -171,45 +187,11 @@ function linkTarget(folder: string, link: string): string | undefined {
   return join(parent, parts[found.count - 1]!, ...rest)
 }
 
-function targetParts(folder: string, link: string): string[] | undefined {
-  const text = readlinkSync(link)
+function targetParts(folder: string, text: string): string[] | undefined {
+  if (process.platform !== 'win32')
+    return (isAbsolute(text) ? text : `${folder}/${text}`).split('/')
 
-  if (process.platform === 'win32')
-    return windowsLinkPath(folder, text)?.split(/[\\/]/)
-
-  return (isAbsolute(text) ? text : `${folder}/${text}`).split('/')
-}
-
-// The path a Windows link names, read from the folder that holds it. A target
-// rooted at "\" takes that folder's drive, as Windows reads it, never the
-// drive Atlas runs from. Windows reads ".." in a target as text, so the path
-// collapses it before any folder is looked up. A drive-relative target such
-// as "D:x" depends on the current folder on that drive of each process that
-// opens the link, so it names no single path. So does a UNC target without
-// a share, such as "\\srv", which Windows would otherwise read on the
-// current drive.
-export function windowsLinkPath(
-  folder: string,
-  text: string,
-): string | undefined {
-  const target = windowsTarget(text)
-
-  if (/^[a-z]:(?![\\/])/i.test(target)) return undefined
-  if (/^[\\/]{2}[^\\/]*[\\/]*$/.test(target)) return undefined
-
-  if (/^[\\/](?![\\/])/.test(target))
-    return win32.normalize(win32.parse(folder).root + target.slice(1))
-
-  if (win32.isAbsolute(target)) return win32.normalize(target)
-
-  return win32.normalize(win32.join(folder, target))
-}
-
-// A junction or a link can report its target with a \??\ or \\?\ prefix.
-export function windowsTarget(text: string): string {
-  if (/^\\(?:\\\?|\?\?)\\UNC\\/i.test(text)) return `\\\\${text.slice(8)}`
-
-  return text.replace(/^\\(?:\\\?|\?\?)\\/, '')
+  return windowsLinkPath(text, linkFolderOnDisk(folder))?.split(/[\\/]/)
 }
 
 // The longest part of the target that exists, with its resolved form, or
