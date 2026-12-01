@@ -118,12 +118,25 @@ export class DestinationPlan {
   readonly #paths: string[] = []
   readonly #requested: string[] = []
   readonly #overlaps = overlapCheck()
+  // On Windows, each planned destination and the Atlas state folders also in
+  // Windows's own spelling, which follows junctions to volume GUID paths and
+  // folder mounts that the JavaScript realpath does not.
+  readonly #spelled: string[] = []
+  readonly #stateRoots: string[]
+  #spelledState: string[] | undefined
 
   constructor(root: string | PathValue) {
     const roots =
       typeof root === 'string'
         ? [root]
         : [...new Set([root.written, root.resolved])]
+
+    // The state folders and the state files outside them. A spelling of a
+    // folder covers the files inside it.
+    this.#stateRoots = roots.flatMap((base) => [
+      join(base, '.atlas'),
+      ...stateFiles.map((name) => join(base, name)),
+    ])
 
     const configured = roots.flatMap((base) => {
       const atlas = join(base, '.atlas')
@@ -144,18 +157,29 @@ export class DestinationPlan {
   }
 
   add(requested: string, destination: string) {
-    if (
+    const spelled =
+      process.platform === 'win32' ? windowsSpelling(destination) : undefined
+
+    const reachesState =
       this.#state.some(
         (path) =>
           this.#overlaps(path, destination) || this.#overlaps(path, requested),
-      )
-    ) {
+      ) ||
+      (spelled !== undefined &&
+        this.#windowsState().some((path) => this.#overlaps(path, spelled)))
+
+    if (reachesState) {
       throw new UnsafeDestination(
         `Destination ${portablePath(requested)} -> ${portablePath(destination)} overlaps Atlas state. Give the host its own path.`,
       )
     }
 
-    if (this.#paths.some((path) => this.#overlaps(path, destination))) {
+    const repeats =
+      this.#paths.some((path) => this.#overlaps(path, destination)) ||
+      (spelled !== undefined &&
+        this.#spelled.some((path) => this.#overlaps(path, spelled)))
+
+    if (repeats) {
       throw new UnsafeDestination(
         `Multiple planned destinations overlap at ${portablePath(destination)}. Give each host destination its own path.`,
       )
@@ -163,6 +187,14 @@ export class DestinationPlan {
 
     this.#paths.push(destination)
     this.#requested.push(requested)
+
+    if (spelled !== undefined) this.#spelled.push(spelled)
+  }
+
+  #windowsState(): string[] {
+    this.#spelledState ??= this.#stateRoots.map((path) => windowsSpelling(path))
+
+    return this.#spelledState
   }
 
   // Refuses any path planned so far that equals or nests with a protected
@@ -179,12 +211,13 @@ export class DestinationPlan {
     for (const [index, destination] of this.#paths.entries()) {
       const requested = this.#requested[index]!
 
-      const planned = [requested, destination, tryPhysicalPath(destination)]
-
-      // Protected skill paths carry the same Windows spelling. Without any,
-      // nothing needs that spelling.
-      if (process.platform === 'win32' && skillPaths.paths.length > 0)
-        planned.push(windowsSpelling(destination))
+      // Protected skill paths carry the Windows spelling that add stored.
+      const planned = [
+        requested,
+        destination,
+        tryPhysicalPath(destination),
+        this.#spelled[index],
+      ]
 
       const reached = skillPaths.paths.find((path) =>
         planned.some(
