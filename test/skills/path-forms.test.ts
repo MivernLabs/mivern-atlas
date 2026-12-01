@@ -21,7 +21,7 @@ import {
   windowsLinkPath,
   windowsTarget,
 } from '../../src/skills/windows-link-path.ts'
-import { mountRoot } from '../../src/files/index.ts'
+import { mountRoot, windowsSpelling } from '../../src/files/index.ts'
 
 const { test, directory } = homesSupport
 const { substProbe, skipReason, systemVolume } = windowsDrivesSupport
@@ -40,6 +40,17 @@ function linkFolder(folder: string, volumes: Record<string, string> = {}) {
   }
 }
 
+// On Windows each form also appears in Windows's own spelling, after the
+// forms themselves.
+function expectForms(forms: string[], expected: string[]) {
+  const spelled =
+    process.platform === 'win32'
+      ? expected.map((form) => windowsSpelling(form))
+      : []
+
+  expect(forms).toEqual([...new Set([...expected, ...spelled])])
+}
+
 function home() {
   const root = directory('atlas-path-forms-')
   mkdirSync(join(root, 'skills'))
@@ -52,7 +63,7 @@ test('a dangling link at the path keeps the link and its missing target', () => 
   const copy = join(root, 'skills/review-check')
   symlinkSync(join(root, 'missing'), copy, 'dir')
 
-  expect(pathForms(copy)).toEqual([copy, join(root, 'missing')])
+  expectForms(pathForms(copy), [copy, join(root, 'missing')])
 })
 
 test('a dangling link above the path keeps the rest below its target', () => {
@@ -88,7 +99,7 @@ test('a link that leads back to itself keeps the link', () => {
   const copy = join(root, 'skills/review-check')
   symlinkSync(copy, copy, 'dir')
 
-  expect(pathForms(copy)).toEqual([copy])
+  expectForms(pathForms(copy), [copy])
 })
 
 test('a link through a file keeps the link and its target', () => {
@@ -97,7 +108,7 @@ test('a link through a file keeps the link and its target', () => {
   const copy = join(root, 'skills/review-check')
   symlinkSync(join(root, 'afile/sub'), copy, 'dir')
 
-  expect(pathForms(copy)).toEqual([copy, join(root, 'afile/sub')])
+  expectForms(pathForms(copy), [copy, join(root, 'afile/sub')])
 })
 
 test('a path below a file keeps its recorded form', () => {
@@ -105,7 +116,7 @@ test('a path below a file keeps its recorded form', () => {
   writeFileSync(join(root, 'skills/notes'), 'A file.\n')
   const path = join(root, 'skills/notes/previous')
 
-  expect(pathForms(path)).toEqual([path])
+  expectForms(pathForms(path), [path])
 })
 
 // POSIX reads ".." after a link from the folder the link leads to. Windows
@@ -159,7 +170,7 @@ test('a loop through two links keeps both links', () => {
   symlinkSync(other, copy, 'dir')
   symlinkSync(copy, other, 'dir')
 
-  expect(pathForms(copy)).toEqual([copy, other])
+  expectForms(pathForms(copy), [copy, other])
 })
 
 // POSIX climbs a ".." only through a folder that exists, so a ".." after a
@@ -192,7 +203,7 @@ for (const [name, setup, target] of climbs)
       const copy = join(root, 'skills/review-check')
       symlinkSync(`${root}/${target}`, copy, 'dir')
 
-      expect(pathForms(copy)).toEqual([copy])
+      expectForms(pathForms(copy), [copy])
     },
   )
 
@@ -207,7 +218,7 @@ test.skipIf(process.platform === 'win32')(
     symlinkSync(`${root}/dang/../agents`, join(root, 'hostlink'), 'dir')
     const copy = join(root, 'hostlink/skills/review-check')
 
-    expect(pathForms(copy)).toEqual([copy])
+    expectForms(pathForms(copy), [copy])
   },
 )
 
@@ -220,7 +231,7 @@ test.skipIf(process.platform === 'win32')(
     const copy = join(root, 'skills/review-check')
     symlinkSync('../../gone/..', copy, 'dir')
 
-    expect(pathForms(copy)).toEqual([copy])
+    expectForms(pathForms(copy), [copy])
   },
 )
 
@@ -522,7 +533,7 @@ test.skipIf(systemVolume === undefined)(
     ])
 
     expect(madeUnknown.exitCode).toBe(0)
-    expect(pathForms(unknown)).toEqual([unknown])
+    expectForms(pathForms(unknown), [unknown])
 
     // Windows itself follows the link to the folder on that volume. The
     // JavaScript realpath cannot follow a volume GUID link even then, so the
