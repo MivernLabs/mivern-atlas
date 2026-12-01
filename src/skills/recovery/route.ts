@@ -9,6 +9,7 @@ import {
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
+import { unresolvedMessage } from '../path-forms.ts'
 
 // The failure of a journal's route check, with the message that names the
 // link breaking the recorded route. Doctor reads it to tell that
@@ -22,7 +23,8 @@ export class BrokenRoute extends Error {}
 // breaks the recorded route and the step that lets recovery run. Recovery
 // never moves files through such a link. When Atlas names no link, a removal
 // still asks for the whole path back, while an install keeps the route
-// check's own error.
+// check's own error. A removal's route that Atlas cannot resolve gets the
+// message sync gives for that path instead.
 export function checkRecoveryRoute(
   root: PathValue,
   scope: SkillScope,
@@ -35,9 +37,9 @@ export function checkRecoveryRoute(
   try {
     checkSkillRoute(root, scope, journal.route)
   } catch (error) {
-    const message =
-      brokenRouteMessage(root, scope, journal) ??
-      unnamedRemovalMessage(scope, journal)
+    const message = journal.transaction.removal
+      ? removalRouteMessage(root, scope, journal, error)
+      : brokenRouteMessage(root, scope, journal)
 
     if (message === undefined) throw error
 
@@ -68,16 +70,37 @@ export function syncStep(scope: SkillScope): string {
   return `Then run atlas sync${scope === 'user' ? ' --scope user' : ''}.`
 }
 
-// The message for a removal that puts back its copy when Atlas cannot name
-// the link or folder that changed, such as a host folder link replaced with
-// a plain folder, or undefined for an install.
-function unnamedRemovalMessage(
+// The message for a removal that puts back its copy. A route check that
+// failed on a file system error, as on a folder Atlas may not search, never
+// resolved the route, which may still lead where it did. That failure keeps
+// the message sync gives for the path. Only a route that resolves elsewhere
+// gets a message about a changed path, and when Atlas cannot name the link
+// or folder that changed, as for a host folder link replaced with a plain
+// folder, it asks for the whole path back.
+function removalRouteMessage(
+  root: PathValue,
   scope: SkillScope,
-  { route, transaction }: Parameters<typeof checkRecoveryRoute>[2],
-): string | undefined {
-  if (!transaction.removal) return undefined
+  journal: Parameters<typeof checkRecoveryRoute>[2],
+  error: unknown,
+): string {
+  const { route } = journal
+  const code = failureCode(error)
 
-  return `${journalCopy(route, 'removal')} no longer leads to the folder the removal recorded. ${changedAlongPath('removal', scope)}`
+  if (code !== undefined) return unresolvedMessage(route.requested, code)
+
+  return (
+    brokenRouteMessage(root, scope, journal) ??
+    `${journalCopy(route, 'removal')} no longer leads to the folder the removal recorded. ${changedAlongPath('removal', scope)}`
+  )
+}
+
+// The code of the file system error behind a failed route check, if any.
+function failureCode(error: unknown): string | undefined {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    const { code } = cause as NodeJS.ErrnoException
+
+    if (typeof code === 'string') return code
+  }
 }
 
 function journalCopy(route: SkillRoute, kind: string): string {
