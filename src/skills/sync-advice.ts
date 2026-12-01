@@ -20,9 +20,8 @@ export function blockedRetirementAdvice(
   reason: string,
   syncStops: boolean,
 ): OutputPart[] {
-  if (syncStops) return recordStopNote()
-
   return [
+    ...afterRecordStop(syncStops),
     mark('command', 'atlas sync'),
     ` stops before it ${effect}. ${reason} Then run `,
     mark('command', 'atlas sync'),
@@ -32,14 +31,14 @@ export function blockedRetirementAdvice(
 }
 
 export function syncEffect(effect: string, syncStops: boolean): OutputPart[] {
-  const deferred = syncStops
-    ? [...recordStopNote(), ' After you fix that record, ']
-    : []
-
   return [
-    ...deferred,
+    ...afterRecordStop(syncStops),
     mark('command', 'atlas sync'),
     ` ${effect}`,
     ...failedSkillNote(),
   ]
+}
+
+function afterRecordStop(syncStops: boolean): OutputPart[] {
+  return syncStops ? [...recordStopNote(), ' After you fix that record, '] : []
 }
