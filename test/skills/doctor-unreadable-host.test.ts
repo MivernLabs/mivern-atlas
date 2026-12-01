@@ -222,3 +222,45 @@ test('doctor skips a file at a host skill folder path without a warning', () => 
   expect(doctor.stdout).not.toContain('Atlas cannot list or search')
   expect(doctor.code).toBe(0)
 })
+
+// A project installed a copy for Codex, and the user then took search access
+// to the host skill folder away, or all access. Sync stops on the copy's
+// path, so doctor fails the copy's line. It reads the copy's ownership file
+// only after the copy's checks pass, so it finishes its other checks and
+// shows no raw permission error.
+const searchModes = [
+  ['list but not search', 0o444],
+  ['neither list nor search', 0o000],
+] as const
+
+for (const [access, mode] of searchModes) {
+  test.skipIf(skipPermissions)(
+    `doctor fails the line of a recorded copy in a host folder it may ${access}`,
+    () => {
+      const cwd = fixture()
+      localSkill(cwd)
+      expect(run(cwd, 'init').code).toBe(0)
+
+      expect(
+        run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+      ).toBe(0)
+
+      const skills = join(cwd, '.agents/skills')
+      chmodSync(skills, mode)
+
+      try {
+        const doctor = run(cwd, 'doctor')
+        expectSkipped(doctor)
+        expect(doctor.code).toBe(1)
+
+        expect(doctor.stdout).toMatch(
+          /✗ \.agents\/skills\/review-check\/SKILL\.md/,
+        )
+
+        expect(run(cwd, 'sync').code).toBe(1)
+      } finally {
+        chmodSync(skills, 0o755)
+      }
+    },
+  )
+}
