@@ -2,12 +2,13 @@ import { lstatSync, opendirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 // How a folder looks names up, read from one of its entries: the entry,
-// its name with ASCII letters in the other case, and whether both spellings
-// find it.
+// its name with ASCII letters in the other case, whether both spellings find
+// it, and whether the entry is a link.
 export type FolderCase = {
   readonly entry: string
   readonly swapped: string
   readonly folds: boolean
+  readonly link: boolean
 }
 
 // Probes whether folder folds case, or returns undefined when Atlas cannot
@@ -15,19 +16,25 @@ export type FolderCase = {
 // letter, or the entry cannot be looked up. Every disk that folds case folds
 // ASCII letters, while a disk can keep other letters apart that JavaScript
 // maps, such as ı and I or ß and SS. So the probe swaps only ASCII letters.
-// It skips links, so a caller can resolve the entry it names.
+// It prefers an entry that is not a link, so a caller can resolve it, and
+// falls back to a link, which lstat reads as itself in both spellings.
 export function folderCase(folder: string): FolderCase | undefined {
   let entry: string | undefined
+  let link: string | undefined
 
   try {
     const entries = opendirSync(folder)
 
     try {
       for (let next = entries.readSync(); next; next = entries.readSync()) {
-        if (next.isSymbolicLink() || !/[A-Za-z]/.test(next.name)) continue
+        if (!/[A-Za-z]/.test(next.name)) continue
 
-        entry = next.name
-        break
+        if (!next.isSymbolicLink()) {
+          entry = next.name
+          break
+        }
+
+        link ??= next.name
       }
     } finally {
       entries.closeSync()
@@ -36,17 +43,21 @@ export function folderCase(folder: string): FolderCase | undefined {
     return undefined
   }
 
-  if (entry === undefined) return undefined
+  const probe = entry ?? link
 
-  const swapped = entry.replace(/[A-Za-z]/g, (letter) =>
+  if (probe === undefined) return undefined
+
+  const swapped = probe.replace(/[A-Za-z]/g, (letter) =>
     letter === letter.toLowerCase()
       ? letter.toUpperCase()
       : letter.toLowerCase(),
   )
 
-  const folds = sameEntry(folder, entry, swapped)
+  const folds = sameEntry(folder, probe, swapped)
 
-  return folds === undefined ? undefined : { entry, swapped, folds }
+  return folds === undefined
+    ? undefined
+    : { entry: probe, swapped, folds, link: entry === undefined }
 }
 
 // True when both spellings lead to one entry, false when only one exists or

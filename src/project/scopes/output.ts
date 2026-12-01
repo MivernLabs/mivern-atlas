@@ -179,6 +179,7 @@ function diskSpelling(root: string, folder: string): string {
 // The shared probe looks up an entry of the folder with its ASCII letters in
 // the other case. A project root holds atlas.json, so such an entry exists
 // even when the folder's own name has none, as in 2024. Without an answer,
+// or with only a link to probe,
 // Windows counts as "kept", so doctor reads the folder entries there. Tests
 // pass the platform.
 export function diskCase(
@@ -187,7 +188,9 @@ export function diskCase(
 ): 'sensitive' | 'resolved' | 'kept' {
   const probe = folderCase(folder)
 
-  if (probe === undefined) return platform === 'win32' ? 'kept' : 'sensitive'
+  // A link names no folder whose spelling a resolved path could show.
+  if (probe === undefined || probe.link)
+    return platform === 'win32' ? 'kept' : 'sensitive'
   if (!probe.folds) return 'sensitive'
 
   const resolved = tryPhysicalPath(join(folder, probe.entry))
