@@ -230,3 +230,43 @@ test.skipIf(skipAttributes)(
     })
   },
 )
+
+// When a recorded copy for a deselected host denies reading attributes on the
+// copy folder itself, sync fails on that copy's route check and doctor fails
+// with sync's exact message.
+test.skipIf(skipAttributes)(
+  'doctor matches sync when a deselected host copy denies reading folder attributes',
+  () => {
+    const cwd = fixture()
+    localSkill(cwd)
+    expect(run(cwd, 'init').code).toBe(0)
+
+    expect(
+      run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+    ).toBe(0)
+
+    const skillsPath = join(cwd, 'atlas.skills.json')
+    const skills = JSON.parse(readFileSync(skillsPath, 'utf8'))
+    skills.skills['review-check'].hosts = ['claude']
+    writeFileSync(skillsPath, JSON.stringify(skills, null, 2) + '\n')
+
+    const copy = join(cwd, '.agents/skills/review-check')
+
+    withoutAttributes([copy], () => {
+      const sync = run(cwd, 'sync', '--dry-run')
+      const doctor = run(cwd, 'doctor')
+      expect(sync.code).toBe(1)
+      expect(doctor.code).toBe(sync.code)
+      expect(doctor.stderr).toBe('')
+      expect(doctor.stdout).not.toContain(deniedError.text)
+
+      const message = sync.stderr
+        .trim()
+        .split('\n', 1)[0]!
+        .replace(/^\S+\s+/, '')
+
+      expect(message).toContain('Atlas cannot resolve skill path')
+      expect(doctor.stdout).toContain(message)
+    })
+  },
+)
