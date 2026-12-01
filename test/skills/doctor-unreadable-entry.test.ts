@@ -203,9 +203,7 @@ test.skipIf(skipAccess)(
       )
 
       if (process.platform === 'win32') {
-        expect(doctor.stdout).toMatch(
-          /Atlas cannot resolve skill path|changed during reconciliation/,
-        )
+        expect(doctor.stdout).toMatch(/Atlas cannot resolve /)
       } else {
         expect(doctor.stdout).toContain('Atlas cannot resolve skill path')
 

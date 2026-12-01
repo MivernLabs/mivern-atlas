@@ -6,9 +6,7 @@ import {
   fileIdentity,
   tryPhysicalPath,
   isAccessDenied,
-  windowsSpelling,
 } from '../../files/index.ts'
-import { errorMessage } from '../../errors/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
 import {
   type InstallPath,
@@ -23,7 +21,7 @@ import { readRefusedError } from '../ownership.ts'
 import { unresolvedMessage } from '../path-forms.ts'
 import { type RetirementCheck } from './check.ts'
 import { type HostFolders, isUnsearchableFolder } from './host-folders.ts'
-import { leftoverMessage } from './leftover-message.ts'
+import { leftoverMessage, syncTargetFailure } from './leftover-message.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
 // skill folders. Atlas deletes neither, so each finding gives the command
@@ -49,6 +47,7 @@ export function leftoverCopies(options: {
   syncStops: boolean
   denied: ReadonlySet<string>
   deniedIdentities?: ReadonlySet<string>
+  skillFiles?: (name: string) => readonly { path: string }[] | undefined
   label: (file: string) => string
   retirement: RetirementCheck
 }): Diagnostic[] {
@@ -63,6 +62,7 @@ export function leftoverCopies(options: {
     syncStops,
     denied,
     deniedIdentities,
+    skillFiles,
     label,
     retirement,
   } = options
@@ -162,7 +162,15 @@ export function leftoverCopies(options: {
                 ? join(requested, entry.name)
                 : join(requested, entry.name, marker),
             ),
-            message: syncTargetFailure(entry.name, copy, error),
+            message: syncTargetFailure({
+              root,
+              scope,
+              name: entry.name,
+              requested: join(requested, entry.name),
+              copy,
+              files: skillFiles?.(entry.name),
+              markerError: error,
+            }),
           })
         } else if (pending.has(copy) || recorded) {
           diagnostics.push({
@@ -246,30 +254,6 @@ function recordedCopy(
       return false
     }
   })
-}
-
-// Reproduces the failure sync reports for a selected copy without a recorded
-// route: Windows destination spelling first, then SKILL.md, then the marker.
-function syncTargetFailure(
-  name: string,
-  copy: string,
-  markerError: unknown,
-): string {
-  if (process.platform === 'win32') {
-    try {
-      windowsSpelling(copy)
-    } catch (error) {
-      return errorMessage(error)
-    }
-  }
-
-  try {
-    stat(join(copy, 'SKILL.md'))
-  } catch (error) {
-    return `Skill "${name}" did not sync. ${errorMessage(error)}`
-  }
-
-  return `Skill "${name}" did not sync. ${errorMessage(markerError)}`
 }
 
 function hasDeniedIdentity(

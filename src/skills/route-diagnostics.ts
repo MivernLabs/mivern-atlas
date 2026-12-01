@@ -13,6 +13,7 @@ import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { failedSkillNote, recordStopNote } from './sync-advice.ts'
 import { hasLocalEdits, localEditsMessage } from './ownership.ts'
 import { unresolvedMessage } from './path-forms.ts'
+import { recordedRouteForms } from './protected-paths.ts'
 import {
   type RetirementCheck,
   changedRouteMessage,
@@ -79,7 +80,27 @@ export function routeDiagnostics(options: {
         message: changed,
       }
 
-      return { lines: [line], readable: false, denied: true }
+      return { lines: [line], readable: false, denied: false }
+    }
+
+    const deniedCode = accessDeniedCause(error)
+
+    if (deniedCode !== undefined) {
+      try {
+        recordedRouteForms(route)
+      } catch (routeError) {
+        return {
+          lines: fail(errorMessage(routeError)),
+          readable: false,
+          denied: true,
+        }
+      }
+
+      return {
+        lines: fail(unresolvedMessage(route.destination, deniedCode)),
+        readable: false,
+        denied: true,
+      }
     }
 
     return { lines: fail(errorMessage(error)), readable: false, denied: true }
@@ -150,5 +171,15 @@ export function routeDiagnostics(options: {
       (error instanceof AtlasError && error.code === 'read-refused')
 
     return { lines: fail(errorMessage(error)), readable: false, denied }
+  }
+}
+
+function accessDeniedCause(error: unknown): string | undefined {
+  let current: unknown = error
+
+  for (let depth = 0; depth < 5 && current !== undefined; depth++) {
+    if (isAccessDenied(current)) return (current as NodeJS.ErrnoException).code
+
+    current = current instanceof Error ? current.cause : undefined
   }
 }

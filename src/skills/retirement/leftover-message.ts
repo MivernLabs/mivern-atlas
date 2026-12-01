@@ -1,6 +1,12 @@
 import { mark, type OutputPart } from '../../output/index.ts'
-import { type PathValue } from '../../files/index.ts'
+import {
+  type PathValue,
+  UnsafeDestination,
+  windowsSpelling,
+} from '../../files/index.ts'
+import { errorMessage } from '../../errors/index.ts'
 import { type SkillScope } from '../state/index.ts'
+import { skillDestination, skillResources } from '../routes.ts'
 import { deleteAdvice, unpinnedSourceReason } from '../kept-copy.ts'
 import {
   blockedRetirementAdvice,
@@ -116,4 +122,39 @@ function keptReason(
   return hasLocalEdits(copy, scope === 'user')
     ? 'it has local edits. Back it up before you delete it'
     : 'its ownership could not be verified'
+}
+
+// Reproduces the failure sync reports for a selected copy without a recorded
+// route: Windows destination spelling first, then the pinned skill's cached
+// files in bundle order, then the ownership file.
+export function syncTargetFailure(options: {
+  root: PathValue
+  scope: SkillScope
+  name: string
+  requested: string
+  copy: string
+  files: readonly { path: string }[] | undefined
+  markerError: unknown
+}): string {
+  const { root, scope, name, requested, copy, files, markerError } = options
+
+  if (process.platform === 'win32') {
+    try {
+      windowsSpelling(copy)
+    } catch (error) {
+      return errorMessage(error)
+    }
+  }
+
+  const resources = skillResources(files ?? [{ path: 'SKILL.md' }])
+
+  try {
+    skillDestination(root, scope, { requested, destination: copy }, resources)
+  } catch (error) {
+    return error instanceof UnsafeDestination
+      ? errorMessage(error)
+      : `Skill "${name}" did not sync. ${errorMessage(error)}`
+  }
+
+  return `Skill "${name}" did not sync. ${errorMessage(markerError)}`
 }

@@ -236,3 +236,124 @@ test.skipIf(skipAccess)(
     })
   },
 )
+
+// A changed-route warning for a deselected host must not suppress the
+// recorded-route pass when the replaced link leads into a locked folder.
+test.skipIf(skipAccess)(
+  'doctor matches sync when a deselected host copy is replaced with a link into a locked folder',
+  () => {
+    const cwd = fixture()
+    localSkill(cwd)
+    expect(run(cwd, 'init').code).toBe(0)
+
+    expect(
+      run(
+        cwd,
+        'skill',
+        'add',
+        './review-check',
+        '--host',
+        'codex',
+        '--host',
+        'claude',
+      ).code,
+    ).toBe(0)
+
+    const skillsPath = join(cwd, 'atlas.skills.json')
+    const skills = JSON.parse(readFileSync(skillsPath, 'utf8'))
+    skills.skills['review-check'].hosts = ['claude']
+    writeFileSync(skillsPath, JSON.stringify(skills, null, 2) + '\n')
+
+    const copy = join(cwd, '.agents/skills/review-check')
+    rmSync(copy, { recursive: true, force: true })
+
+    const locked = join(cwd, 'locked')
+    const inner = join(locked, 'inner')
+    mkdirSync(inner, { recursive: true })
+    symlinkSync(inner, copy, 'dir')
+
+    withoutAccess(locked, () => {
+      const sync = run(cwd, 'sync', '--dry-run')
+      const doctor = run(cwd, 'doctor')
+      expect(sync.code).toBe(1)
+      expect(doctor.code).toBe(sync.code)
+      expect(doctor.stderr).toBe('')
+
+      const message = syncMessage(sync)
+      expect(message).not.toBe('')
+      expect(doctor.stdout).toMatch(/✗ \.agents\/skills\/review-check\s/)
+      expect(doctor.stdout).toContain(message)
+    })
+  },
+)
+
+// A selected copy inside an unsearchable host skill folder fails its own
+// line with sync's message rather than a reconciliation-changed error.
+test.skipIf(skipAccess)(
+  'doctor matches sync for a selected copy inside an unsearchable host folder',
+  () => {
+    const cwd = addCodexSkill()
+
+    withoutAccess(join(cwd, '.agents/skills'), () => {
+      const sync = run(cwd, 'sync', '--dry-run')
+      const doctor = run(cwd, 'doctor')
+      expect(sync.code).toBe(1)
+      expect(doctor.code).toBe(sync.code)
+      expect(doctor.stderr).toBe('')
+
+      const message = syncMessage(sync)
+      expect(message).not.toBe('')
+
+      expect(doctor.stdout).toMatch(
+        /✗ \.agents\/skills\/review-check\/SKILL\.md/,
+      )
+
+      expect(doctor.stdout).toContain(message)
+    })
+  },
+)
+
+// A selected copy with no recorded route checks the pinned skill's cached
+// files in bundle order before the ownership file, so a file that sorts
+// before SKILL.md produces sync's exact message.
+test.skipIf(skipAccess)(
+  'doctor matches sync file order for an unsearchable selected copy with no recorded route',
+  () => {
+    const cwd = fixture()
+    const source = localSkill(cwd)
+    writeFileSync(join(source, 'README.md'), '# Review Check\n')
+    mkdirSync(join(source, 'agents'), { recursive: true })
+    writeFileSync(join(source, 'agents/a.md'), 'Agent notes.\n')
+
+    expect(run(cwd, 'init').code).toBe(0)
+
+    expect(
+      run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+    ).toBe(0)
+
+    rmSync(join(cwd, '.atlas/skill-installs.json'))
+
+    const lockPath = join(cwd, 'atlas.skills.lock.json')
+    const lock = JSON.parse(readFileSync(lockPath, 'utf8'))
+    delete lock.skills['review-check'].paths
+    writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n')
+
+    const copy = join(cwd, '.agents/skills/review-check')
+
+    withoutAccess(copy, () => {
+      const sync = run(cwd, 'sync', '--dry-run')
+      const doctor = run(cwd, 'doctor')
+      expect(sync.code).toBe(1)
+      expect(doctor.code).toBe(sync.code)
+      expect(doctor.stderr).toBe('')
+
+      const message = syncMessage(sync)
+      expect(message).not.toBe('')
+
+      if (process.platform !== 'win32') expect(message).toContain('README.md')
+
+      expect(doctor.stdout).toMatch(/✗ \.agents\/skills\/review-check\s/)
+      expect(doctor.stdout).toContain(message)
+    })
+  },
+)

@@ -11,6 +11,7 @@ import {
   type SkillScope,
   type SkillHost,
   SkillState,
+  lockedPin,
   migrateSkillState,
 } from './state/index.ts'
 import { scopeDirectory, requestedBases } from './routes.ts'
@@ -197,6 +198,20 @@ export function skillDiagnostics(
     ...recordedRoutes.failedCopies,
   ])
 
+  const skillFiles = (name: string) => {
+    const selection = Object.hasOwn(state.selections, name)
+      ? state.selections[name]!
+      : undefined
+
+    if (!selection) return undefined
+
+    try {
+      return ledger.cached(lockedPin(state, name, selection))?.files
+    } catch {
+      return undefined
+    }
+  }
+
   diagnostics.push(
     ...leftoverCopies({
       root,
@@ -209,6 +224,7 @@ export function skillDiagnostics(
       syncStops,
       denied,
       deniedIdentities: recordedRoutes.failedIdentities,
+      skillFiles,
       label,
       retirement,
     }),

@@ -12,6 +12,7 @@ import {
   type SkillRoute,
   decodeRoute,
   skillRoute,
+  skillResources,
   skillDestination,
 } from '../routes.ts'
 import {
@@ -33,7 +34,6 @@ import {
   type SkillPin,
 } from '../state/index.ts'
 import { type Recovery, stageRoute } from '../recovery/index.ts'
-import { marker } from '../resources.ts'
 import { transactionPaths } from '../transactions.ts'
 import { planTarget } from './target.ts'
 
@@ -105,7 +105,7 @@ export function planInstall(options: {
     })) ?? []
 
   const items: InstallItem[] = []
-  const resources = [...skill.files.map((file) => file.path), marker]
+  const resources = skillResources(skill.files)
 
   for (const dir of coverSkillDirs(selected, scope)) {
     const route = skillRoute(root, scope, join(root.written, dir, name))

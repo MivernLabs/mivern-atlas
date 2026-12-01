@@ -30,7 +30,7 @@ const unreadable =
 // shows no raw permission error.
 function expectSkipped(output: { stdout: string; stderr: string }) {
   expect(output.stderr).toBe('')
-  expect(output.stdout).not.toContain(deniedError.code)
+  expect(output.stdout).not.toContain(deniedError.text)
   expect(output.stdout).toContain('atlas.json')
   expect(output.stdout.split(unreadable)).toHaveLength(2)
 }
