@@ -130,7 +130,9 @@ export function scanSkillJournals(options: {
     try {
       const stage = stageRoute(opened.route, opened.staging)
 
-      destinations.add(stage.requested, stage.destination)
+      // Sync plans a recorded staging folder with the JavaScript checks only,
+      // because recovery checks its identity and links itself.
+      destinations.addRecordedStaging(stage.requested, stage.destination)
 
       const recovery = journalRecovery(root, scope, opened, {
         readers,
