@@ -34,6 +34,7 @@ function doctorLines(pathCase: 'sensitive' | 'kept') {
   const recorded = join(root.resolved, '.Agents/Skills', stage)
 
   const journal: JournalStaging = {
+    record: join(root.resolved, '.atlas/skill-transactions', `${id}.json`),
     kind: 'install',
     action: 'recover',
     destination: join(root.resolved, '.Agents/Skills/review-check'),
@@ -103,6 +104,7 @@ test('doctor keeps the stopping journal of two that spell one staging folder in 
   writeFileSync(join(folder, 'notes.md'), 'Notes.\n')
 
   const journal = (spelling: string) => ({
+    record: join(root.resolved, '.atlas/skill-transactions', `${id}.json`),
     kind: 'install' as const,
     destination: join(root.resolved, spelling, 'review-check'),
     transaction: {
@@ -171,6 +173,7 @@ test.skipIf(ignoresCase())(
     mkdirSync(join(base, renamed), { recursive: true })
 
     const journal: JournalStaging = {
+      record: join(root.resolved, '.atlas/skill-transactions', `${id}.json`),
       kind: 'install',
       action: 'recover',
       destination: join(base, 'review-check'),
@@ -200,6 +203,13 @@ test.skipIf(ignoresCase())(
 
     expect(lines).toHaveLength(1)
     expect(lines[0]).toContain('left from an interrupted run')
+
+    expect(lines[0]).toContain(
+      "This folder's name ends in the id of skill install record",
+    )
+
     expect(lines[0]).not.toContain('to recover it.')
+    expect(lines[0]).not.toContain('rm -r')
+    expect(lines[0]).not.toContain('Remove-Item')
   },
 )

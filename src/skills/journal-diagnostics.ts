@@ -31,6 +31,7 @@ import {
 // a copied project or profile, and the other stopped before it recorded its
 // staging folder. destination is the copy's recorded path.
 export type JournalStaging = {
+  record: string
   kind: JournalKind
   transaction: SkillTransaction
   destination: string
@@ -94,6 +95,8 @@ export function scanSkillJournals(options: {
   // Each staging folder a journal names, by the path it recorded, and for a
   // journal whose checks stop sync, also by the path Atlas derives for it.
   journals: Map<string, JournalStaging>
+  // Each readable record, by the id in its file name.
+  records: Map<string, JournalStaging>
   // The records that Atlas cannot read, by the id in their file names.
   unreadable: Map<string, UnreadableRecord>
   // Copies whose local journals defer marker inspection.
@@ -153,6 +156,7 @@ export function scanSkillJournals(options: {
   }
 
   const journals = new Map<string, JournalStaging>()
+  const records = new Map<string, JournalStaging>()
   const unreadable = new Map<string, UnreadableRecord>()
   const pending = new Set<string>()
   const stoppedRoutes: SkillRoute[] = []
@@ -162,6 +166,14 @@ export function scanSkillJournals(options: {
     const known = journals.get(staging)
 
     journals.set(staging, known ? decidingJournal(known, journal) : journal)
+  }
+
+  const nameRecord = (id: string, journal: JournalStaging) => {
+    if (!transactionId.test(id)) return
+
+    const known = records.get(id)
+
+    records.set(id, known ? decidingJournal(known, journal) : journal)
   }
 
   for (const each of scanned) {
@@ -175,6 +187,7 @@ export function scanSkillJournals(options: {
     }
 
     name(join(root.resolved, found.transaction.staging), found)
+    nameRecord(id.toLowerCase(), found)
 
     // A journal whose staging field no longer names the folder Atlas
     // derives for it stops sync, which leaves that folder in place.
@@ -230,6 +243,7 @@ export function scanSkillJournals(options: {
 
   return {
     journals,
+    records,
     unreadable,
     pending,
     stoppedRoutes,
@@ -254,6 +268,7 @@ export function scanSkillJournals(options: {
       return { ...entry, unreadable: checked.stopped }
 
     const staging = {
+      record,
       kind,
       transaction,
       destination: join(root.resolved, transaction.route.destination),

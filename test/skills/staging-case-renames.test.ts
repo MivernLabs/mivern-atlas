@@ -226,7 +226,7 @@ test.skipIf(!ignoresCase)(
 // and two hard links to one file, named in both cases, sit beside it. They
 // share one identity, but the listing holds both names, so doctor knows the
 // folder reads case. Sync finds no folder at the recorded path, so doctor
-// calls the renamed folder unrecorded, as main does.
+// does not say sync recovers it, and withholds the delete command by id.
 test.skipIf(ignoresCase)(
   'doctor calls a staging folder renamed in case unrecorded beside hard links named in both cases',
   () => {
@@ -235,11 +235,75 @@ test.skipIf(ignoresCase)(
     writeFileSync(join(base, '.atlas-staging-a0'), '')
     linkSync(join(base, '.atlas-staging-a0'), join(base, '.ATLAS-STAGING-A0'))
 
-    const lines = stagingLines(run(cwd, 'doctor').stdout).filter(
+    const doctor = run(cwd, 'doctor').stdout
+
+    const lines = stagingLines(doctor).filter(
       (line) => line.includes('! ') && line.includes(upperCased(stage)),
     )
 
     expect(lines).toHaveLength(1)
     expect(lines[0]).toContain('left from an interrupted run')
+
+    expect(doctor).toContain(
+      "This folder's name ends in the id of skill install record",
+    )
+
+    expect(doctor).not.toContain('rm -r')
+    expect(doctor).not.toContain('Remove-Item')
+  },
+)
+
+// On a disk that reads case, an update stopped after moving the old copy
+// into previous, and the staging folder was renamed only in letter case.
+// Sync stops on the record, and doctor prints no delete command for the
+// renamed folder because its name ends in that record's id.
+test.skipIf(ignoresCase)(
+  'doctor prints no delete command for a case-renamed staging folder holding previous on a case-sensitive disk',
+  () => {
+    const cwd = fixture()
+    const source = localSkill(cwd)
+    expect(run(cwd, 'init').code).toBe(0)
+
+    expect(
+      run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
+    ).toBe(0)
+
+    writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
+
+    interrupt(
+      cwd,
+      `installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, {
+        exchange: () => false,
+        rename(from, to) {
+          require("node:fs").renameSync(from, to);
+          if (require("node:path").basename(to) === "previous") process.exit(75);
+        },
+      })`,
+    )
+
+    const base = join(cwd, '.agents/skills')
+    const [stage] = readdirSync(base).filter((name) => name.startsWith(prefix))
+    expect(stage).toBeDefined()
+    const renamed = stage!.replace('review-check', 'Review-Check')
+    renameSync(join(base, stage!), join(base, renamed))
+    expect(existsSync(join(base, renamed, 'previous/SKILL.md'))).toBe(true)
+
+    const [record] = readdirSync(join(cwd, '.atlas/skill-transactions'))
+    expect(record).toBeDefined()
+
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(1)
+    expect(sync.stderr).toContain('Unexpected or modified content')
+
+    const doctor = run(cwd, 'doctor')
+    expect(doctor.code).toBe(1)
+    expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
+
+    expect(doctor.stdout).toContain(
+      `This folder's name ends in the id of skill install record .atlas/skill-transactions/${record!}. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
+    )
+
+    expect(doctor.stdout).not.toContain('rm -r')
+    expect(doctor.stdout).not.toContain('Remove-Item')
   },
 )

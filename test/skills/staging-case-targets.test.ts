@@ -94,6 +94,7 @@ test('doctor withholds the delete command when case rules differ between the two
   symlinkSync(target, join(base, stage), 'dir')
 
   const journal: JournalStaging = {
+    record: join(root.resolved, '.atlas/skill-transactions', `${id}.json`),
     kind: 'install',
     action: 'recover',
     destination: join(base, 'review-check'),
@@ -174,6 +175,7 @@ test.skipIf(!ignoresCase() || skipPermissions)(
     symlinkSync(target, join(base, stage), 'dir')
 
     const journal = (folder: string): JournalStaging => ({
+      record: join(root.resolved, '.atlas/skill-transactions', `${id}.json`),
       kind: 'install',
       action: 'recover',
       destination: join(root.resolved, folder, 'review-check'),

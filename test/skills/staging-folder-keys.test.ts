@@ -113,6 +113,7 @@ function messageText(message: Diagnostic['message']): string {
 // A journal that recorded its staging folder under base.
 function recorded(root: string, base: string): JournalStaging {
   return {
+    record: join(root, '.atlas/skill-transactions', `${id}.json`),
     kind: 'install',
     action: 'recover',
     destination: join(root, base, 'review-check'),
