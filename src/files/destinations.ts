@@ -118,6 +118,7 @@ export class DestinationPlan {
   readonly #paths: string[] = []
   readonly #requested: string[] = []
   readonly #overlaps = overlapCheck()
+  readonly #roots: string[]
 
   constructor(root: string | PathValue) {
     const roots =
@@ -125,16 +126,12 @@ export class DestinationPlan {
         ? [root]
         : [...new Set([root.written, root.resolved])]
 
-    const configured = roots.flatMap((base) => {
-      const atlas = join(base, '.atlas')
+    this.#roots = roots
 
-      return [
-        atlas,
-        ...[base, atlas].flatMap((folder) =>
-          stateFiles.map((name) => join(folder, name)),
-        ),
-      ]
-    })
+    const configured = roots.flatMap((base) => [
+      ...stateRoots(base),
+      ...stateFiles.map((name) => join(base, '.atlas', name)),
+    ])
 
     this.#state = configured.flatMap((path) => {
       const physical = tryPhysicalPath(path)
@@ -150,41 +147,47 @@ export class DestinationPlan {
           this.#overlaps(path, destination) || this.#overlaps(path, requested),
       )
     ) {
-      throw new UnsafeDestination(
-        `Destination ${portablePath(requested)} -> ${portablePath(destination)} overlaps Atlas state. Give the host its own path.`,
-      )
+      throw stateOverlap(requested, destination)
     }
 
-    if (this.#paths.some((path) => this.#overlaps(path, destination))) {
-      throw new UnsafeDestination(
-        `Multiple planned destinations overlap at ${portablePath(destination)}. Give each host destination its own path.`,
-      )
-    }
+    if (this.#paths.some((path) => this.#overlaps(path, destination)))
+      throw repeatedDestination(destination)
 
     this.#paths.push(destination)
     this.#requested.push(requested)
   }
 
-  // Refuses any path planned so far that equals or nests with a protected
-  // path, in either direction. The plan keeps no protected path, so a later
-  // plan may still name its own copy. A project destination keeps the root's
-  // spelling, so its resolved form is compared too. It then refuses a path
-  // that lands in a folder holding a skill ownership file, which also covers
-  // a copy that another scope installed and this scope never recorded.
+  // Refuses what add cannot see in a host file plan, so only guidance plans
+  // call it. On Windows it first compares each planned path with Atlas state
+  // and with the other planned paths in Windows's own spelling, which follows
+  // junctions to volume GUID paths and folder mounts that the JavaScript
+  // realpath does not. Skill plans skip that spelling, because a recorded
+  // staging path that a user relinked may lead into another planned folder,
+  // and recovery handles such links itself.
+  //
+  // It then refuses any path planned so far that equals or nests with a
+  // protected path, in either direction. The plan keeps no protected path, so
+  // a later plan may still name its own copy. A project destination keeps the
+  // root's spelling, so its resolved form is compared too. Last, it refuses a
+  // path that lands in a folder holding a skill ownership file, which also
+  // covers a copy that another scope installed and this scope never recorded.
   refuse(skillPaths: {
     readonly paths: readonly string[]
     readonly marker: string
     readonly home: readonly string[]
   }) {
+    const spelled = process.platform === 'win32' ? this.#windowsSpellings() : []
+
     for (const [index, destination] of this.#paths.entries()) {
       const requested = this.#requested[index]!
 
-      const planned = [requested, destination, tryPhysicalPath(destination)]
-
-      // Protected skill paths carry the same Windows spelling. Without any,
-      // nothing needs that spelling.
-      if (process.platform === 'win32' && skillPaths.paths.length > 0)
-        planned.push(windowsSpelling(destination))
+      // Protected skill paths carry the same Windows spelling.
+      const planned = [
+        requested,
+        destination,
+        tryPhysicalPath(destination),
+        spelled[index],
+      ]
 
       const reached = skillPaths.paths.find((path) =>
         planned.some(
@@ -213,6 +216,49 @@ export class DestinationPlan {
       )
     }
   }
+
+  // Spells each planned path in Windows's own spelling, and refuses one that
+  // reaches Atlas state or an earlier planned path in that spelling.
+  #windowsSpellings(): string[] {
+    const state = this.#roots
+      .flatMap(stateRoots)
+      .map((path) => windowsSpelling(path))
+
+    const spelled: string[] = []
+
+    for (const [index, destination] of this.#paths.entries()) {
+      const requested = this.#requested[index]!
+      const path = windowsSpelling(destination)
+
+      if (state.some((root) => this.#overlaps(root, path)))
+        throw stateOverlap(requested, destination)
+
+      if (spelled.some((other) => this.#overlaps(other, path)))
+        throw repeatedDestination(destination)
+
+      spelled.push(path)
+    }
+
+    return spelled
+  }
+}
+
+// The state folder and the state files beside it. A spelling of the folder
+// covers the files inside it.
+function stateRoots(base: string): string[] {
+  return [join(base, '.atlas'), ...stateFiles.map((name) => join(base, name))]
+}
+
+function stateOverlap(requested: string, destination: string) {
+  return new UnsafeDestination(
+    `Destination ${portablePath(requested)} -> ${portablePath(destination)} overlaps Atlas state. Give the host its own path.`,
+  )
+}
+
+function repeatedDestination(destination: string) {
+  return new UnsafeDestination(
+    `Multiple planned destinations overlap at ${portablePath(destination)}. Give each host destination its own path.`,
+  )
 }
 
 export function hostWritePath(
