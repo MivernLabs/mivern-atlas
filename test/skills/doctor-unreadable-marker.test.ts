@@ -122,12 +122,13 @@ test.skipIf(skipAttributes)(
 )
 
 // Removing a skill from selections while leaving its lock entry, its install
-// record, or both still causes sync's guidance check to resolve the copy path.
-// When the copy folder cannot be searched, doctor fails its line with sync's
-// message instead of skipping it with a warning. Runs on all three platforms.
+// record, or both makes sync's guidance check resolve the copy path. Doctor
+// runs the same route resolution, so its exit code matches sync on every
+// system. It fails with sync's message when resolution fails, and warns with
+// exit code 0 when resolution succeeds.
 for (const kept of ['lock', 'install', 'both'] as const) {
   test.skipIf(skipAccess)(
-    `doctor fails an unselected copy whose folder cannot be searched when ${kept} record remains`,
+    `doctor matches sync for an unselected unsearchable copy when ${kept} record remains`,
     () => {
       const cwd = fixture()
       localSkill(cwd)
@@ -152,29 +153,30 @@ for (const kept of ['lock', 'install', 'both'] as const) {
       const copy = join(cwd, '.agents/skills/review-check')
 
       withoutAccess(copy, () => {
-        // On macOS and Windows, resolving a recorded leaf folder without
-        // access fails sync's guidance check. On Linux, realpath needs search
-        // access only on the parent folder, so sync exits 0 there.
-        if (process.platform !== 'linux') {
-          const sync = run(cwd, 'sync', '--dry-run')
-          expect(sync.code).toBe(1)
-
-          if (process.platform === 'darwin')
-            expect(sync.stderr).toContain('Atlas cannot resolve skill path')
-        }
-
+        const sync = run(cwd, 'sync', '--dry-run')
         const doctor = run(cwd, 'doctor')
-        expect(doctor.code).toBe(1)
+        expect(doctor.code).toBe(sync.code)
         expect(doctor.stderr).toBe('')
         expect(doctor.stdout).not.toContain(deniedError.text)
-        expect(doctor.stdout).toMatch(/✗ \.agents\/skills\/review-check\s/)
-        expect(doctor.stdout).toContain('Atlas cannot resolve skill path')
-
-        expect(doctor.stdout).toContain(
-          'Give Atlas access to every folder along that path, then rerun.',
-        )
-
         expect(doctor.stdout).toContain('Skill copy "extra"')
+
+        if (sync.code === 1) {
+          const message = sync.stderr
+            .trim()
+            .split('\n', 1)[0]!
+            .replace(/^\S+\s+/, '')
+
+          expect(message).not.toBe('')
+          expect(doctor.stdout).toMatch(/✗ \.agents\/skills\/review-check\s/)
+          expect(doctor.stdout).toContain(message)
+        } else {
+          expect(sync.code).toBe(0)
+          expect(doctor.stdout).toContain('.agents/skills/review-check')
+
+          expect(doctor.stdout).toContain(
+            'Atlas cannot list or search this folder. Doctor skipped it while scanning for leftover skill copies and duplicate skills.',
+          )
+        }
       })
     },
   )

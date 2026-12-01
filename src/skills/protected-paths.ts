@@ -1,5 +1,10 @@
-import { join } from 'node:path'
-import { type PathValue, tryPathValue } from '../files/index.ts'
+import { basename, dirname, join } from 'node:path'
+import {
+  type PathValue,
+  tryPathValue,
+  tryPhysicalPath,
+} from '../files/index.ts'
+import { errorMessage } from '../errors/index.ts'
 import { userHome } from '../hosts/index.ts'
 import {
   type InstallPath,
@@ -8,7 +13,7 @@ import {
   SkillState,
   migrateSkillState,
 } from './state/index.ts'
-import { decodeRoute, scopeDirectory } from './routes.ts'
+import { type SkillRoute, decodeRoute, scopeDirectory } from './routes.ts'
 import { type CheckedJournal, readJournals } from './recovery/journals.ts'
 import { stageRoute } from './recovery/checks.ts'
 import { fallbackForms, pathForms } from './path-forms.ts'
@@ -79,6 +84,72 @@ export function recordedSkillEntries(state: {
   return entries
 }
 
+// Resolves both forms of a recorded skill route, as sync's guidance check
+// requires before it writes.
+export function recordedRouteForms(route: SkillRoute): string[] {
+  return [...pathForms(route.requested), ...pathForms(route.destination)]
+}
+
+// Every recorded skill route indexed by each path form it names, resolved
+// through its parent folder so an unsearchable copy folder still matches.
+export function recordedCopyRoutes(
+  root: PathValue,
+  scope: SkillScope,
+  state: {
+    pins: Record<string, SkillPin>
+    installs?: Record<string, InstallPath[]>
+    lockRoutes?: Record<string, InstallPath[]>
+  },
+): Map<string, SkillRoute[]> {
+  const routes = new Map<string, SkillRoute[]>()
+
+  const add = (key: string, route: SkillRoute) => {
+    const list = routes.get(key)
+
+    if (list) list.push(route)
+    else routes.set(key, [route])
+  }
+
+  for (const { name, record } of recordedSkillEntries(state)) {
+    try {
+      const route = decodeRoute(root, scope, name, record)
+
+      for (const path of [route.requested, route.destination]) {
+        add(path, route)
+        const parent = dirname(path)
+        add(join(tryPhysicalPath(parent) ?? parent, basename(path)), route)
+      }
+    } catch {
+      // Invalid routes are reported when checked directly.
+    }
+  }
+
+  return routes
+}
+
+// Runs sync's guidance route resolution on any recorded route matching the
+// copy folder and returns sync's message when resolution fails.
+export function recordedRouteFailure(
+  recordedRoutes: ReadonlyMap<string, SkillRoute[]>,
+  ...keys: string[]
+): string | undefined {
+  const checked = new Set<SkillRoute>()
+
+  for (const key of keys) {
+    for (const route of recordedRoutes.get(key) ?? []) {
+      if (checked.has(route)) continue
+
+      checked.add(route)
+
+      try {
+        recordedRouteForms(route)
+      } catch (error) {
+        return errorMessage(error)
+      }
+    }
+  }
+}
+
 // Reads the records and journals again, so the caller holds the skill lock
 // for the set to stay true until it writes. Dry runs call it without the lock.
 export function readProtectedSkillPaths(
@@ -115,7 +186,7 @@ export function readProtectedSkillPaths(
 
   for (const { name, record } of recordedSkillEntries(state)) {
     const route = decodeRoute(root, scope, name, record)
-    paths.push(...pathForms(route.requested), ...pathForms(route.destination))
+    paths.push(...recordedRouteForms(route))
   }
 
   // A project command takes no --home, so its home is the user's.

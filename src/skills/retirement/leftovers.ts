@@ -1,4 +1,4 @@
-import { basename, dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { type Diagnostic } from '../../project/index.ts'
 import {
   type PathValue,
@@ -21,7 +21,7 @@ import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
 import { readRefusedError } from '../ownership.ts'
 import { unresolvedMessage } from '../path-forms.ts'
-import { recordedSkillEntries } from '../protected-paths.ts'
+import { recordedCopyRoutes, recordedRouteFailure } from '../protected-paths.ts'
 import { type RetirementCheck } from './check.ts'
 import { type HostFolders, isUnsearchableFolder } from './host-folders.ts'
 import { leftoverMessage } from './leftover-message.ts'
@@ -70,7 +70,7 @@ export function leftoverCopies(options: {
 
   const diagnostics: Diagnostic[] = []
   const seen = new Set<string>()
-  const recordedPaths = recordedCopyPaths(root, scope, state)
+  const recordedRoutes = recordedCopyRoutes(root, scope, state)
 
   for (const requested of bases) {
     const folder = folders.read(requested, 'leftover skill copies')
@@ -138,25 +138,33 @@ export function leftoverCopies(options: {
           entry.name,
         )
 
-        const namedByRecord =
-          recordedPaths.has(copy) ||
-          recordedPaths.has(join(requested, entry.name)) ||
-          recordedPaths.has(realCopy)
+        const recordFailure = unsearchable
+          ? recordedRouteFailure(
+              recordedRoutes,
+              copy,
+              join(requested, entry.name),
+              realCopy,
+            )
+          : undefined
 
         const recorded =
           selection !== undefined &&
           !unsearchable &&
           recordedCopy(root, scope, entry.name, copy, state)
 
-        if (
-          unsearchable &&
-          (pending.has(copy) || syncTarget || namedByRecord)
-        ) {
+        if (unsearchable && (pending.has(copy) || syncTarget)) {
           diagnostics.push({
             ok: false,
             level: 'fail',
             file: label(join(requested, entry.name)),
             message: unresolvedMessage(copy, code),
+          })
+        } else if (recordFailure !== undefined) {
+          diagnostics.push({
+            ok: false,
+            level: 'fail',
+            file: label(join(requested, entry.name)),
+            message: recordFailure,
           })
         } else if (pending.has(copy) || recorded) {
           diagnostics.push({
@@ -220,36 +228,6 @@ export function leftoverCopies(options: {
   }
 
   return diagnostics
-}
-
-// Every copy path named by any install record, lock route or pin, resolved
-// through its parent folder so an unsearchable copy folder still matches.
-function recordedCopyPaths(
-  root: PathValue,
-  scope: SkillScope,
-  state: {
-    pins: Record<string, SkillPin>
-    installs?: Record<string, InstallPath[]>
-    lockRoutes?: Record<string, InstallPath[]>
-  },
-): Set<string> {
-  const paths = new Set<string>()
-
-  for (const { name, record } of recordedSkillEntries(state)) {
-    try {
-      const route = decodeRoute(root, scope, name, record)
-
-      for (const path of [route.requested, route.destination]) {
-        paths.add(path)
-        const parent = dirname(path)
-        paths.add(join(tryPhysicalPath(parent) ?? parent, basename(path)))
-      }
-    } catch {
-      // Invalid routes are reported when checked directly.
-    }
-  }
-
-  return paths
 }
 
 // Whether this machine's install record shows that Atlas created the copy:
