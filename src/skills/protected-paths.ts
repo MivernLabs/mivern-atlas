@@ -3,6 +3,7 @@ import { type PathValue, tryPathValue } from '../files/index.ts'
 import { userHome } from '../hosts/index.ts'
 import {
   type InstallPath,
+  type SkillPin,
   type SkillScope,
   SkillState,
   migrateSkillState,
@@ -47,6 +48,37 @@ export class ProtectedSkillPaths {
 
 export type ReadSkillPaths = () => ProtectedSkillPaths
 
+// Every recorded route entry across installs, lock routes and pins, for any
+// skill name, selected or not. Sync resolves each of these before writing
+// guidance, so doctor checks the same set.
+export function recordedSkillEntries(state: {
+  pins: Record<string, SkillPin>
+  installs?: Record<string, InstallPath[]>
+  lockRoutes?: Record<string, InstallPath[]>
+}): { name: string; record: InstallPath }[] {
+  const { pins, installs = {}, lockRoutes = {} } = state
+
+  const names = new Set([
+    ...Object.keys(pins),
+    ...Object.keys(installs),
+    ...Object.keys(lockRoutes),
+  ])
+
+  const entries: { name: string; record: InstallPath }[] = []
+
+  for (const name of names) {
+    const routes: InstallPath[] = [
+      ...(Object.hasOwn(installs, name) ? installs[name]! : []),
+      ...(Object.hasOwn(lockRoutes, name) ? lockRoutes[name]! : []),
+      ...((Object.hasOwn(pins, name) ? pins[name]!.paths : undefined) ?? []),
+    ]
+
+    for (const record of routes) entries.push({ name, record })
+  }
+
+  return entries
+}
+
 // Reads the records and journals again, so the caller holds the skill lock
 // for the set to stay true until it writes. Dry runs call it without the lock.
 export function readProtectedSkillPaths(
@@ -60,7 +92,6 @@ export function readProtectedSkillPaths(
     user ? root : undefined,
   )
 
-  const { pins, installs = {}, lockRoutes = {} } = state
   const paths: string[] = []
 
   // Journals come first, so a journal that recovery rejects stops the write
@@ -82,23 +113,9 @@ export function readProtectedSkillPaths(
       paths.push(...forms(path))
   }
 
-  const names = new Set([
-    ...Object.keys(pins),
-    ...Object.keys(installs),
-    ...Object.keys(lockRoutes),
-  ])
-
-  for (const name of names) {
-    const routes: InstallPath[] = [
-      ...(Object.hasOwn(installs, name) ? installs[name]! : []),
-      ...(Object.hasOwn(lockRoutes, name) ? lockRoutes[name]! : []),
-      ...((Object.hasOwn(pins, name) ? pins[name]!.paths : undefined) ?? []),
-    ]
-
-    for (const recorded of routes) {
-      const route = decodeRoute(root, scope, name, recorded)
-      paths.push(...pathForms(route.requested), ...pathForms(route.destination))
-    }
+  for (const { name, record } of recordedSkillEntries(state)) {
+    const route = decodeRoute(root, scope, name, record)
+    paths.push(...pathForms(route.requested), ...pathForms(route.destination))
   }
 
   // A project command takes no --home, so its home is the user's.
