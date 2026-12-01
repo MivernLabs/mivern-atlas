@@ -183,6 +183,44 @@ windowsTest(
   },
 )
 
+// Codex's skill folder lets the user create folders but not list them, so
+// Atlas cannot tell whether the new copy's path would be a mount point. The
+// skill install stops and names the path.
+windowsTest(
+  'a skill copy in a folder Atlas cannot list stops the install',
+  windowsOnly,
+  () => {
+    const { cwd, home, scope } = profile(['codex'])
+    localSkill(cwd)
+    const agents = join(home, '.agents/skills')
+    mkdirSync(agents, { recursive: true })
+    const user = process.env.USERNAME!
+    windows('icacls', agents, '/deny', `${user}:(RD)`)
+
+    try {
+      const added = run(
+        cwd,
+        'skill',
+        'add',
+        './review-check',
+        '--host',
+        'codex',
+        ...scope,
+      )
+
+      expect(added.stderr).toContain(
+        'review-check on Windows (EPERM). Give Atlas access to every folder along that path, then rerun.',
+      )
+
+      expect(added.code).toBe(1)
+    } finally {
+      windows('icacls', agents, '/remove:d', user)
+    }
+
+    expect(existsSync(join(agents, 'review-check'))).toBe(false)
+  },
+)
+
 // Sync plans guidance before skills in one plan. A new skill copy whose
 // folder is a junction to Codex's folder would hold Codex's AGENTS.md.
 windowsTest(

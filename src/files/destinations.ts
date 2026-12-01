@@ -119,8 +119,8 @@ export class DestinationPlan {
   readonly #requested: string[] = []
   readonly #overlaps = overlapCheck()
   readonly #roots: string[]
-  // On Windows, each planned path in Windows's own spelling, or undefined for
-  // a recorded staging folder. Other systems keep none.
+  // On Windows, each planned path in Windows's own spelling. Other systems,
+  // and a recorded staging folder, store undefined.
   readonly #spelled: (string | undefined)[] = []
   #spelledState: string[] | undefined
 
@@ -144,45 +144,59 @@ export class DestinationPlan {
     })
   }
 
-  // Plans a path Atlas writes or keeps. On Windows it also compares the path
-  // with Atlas state and with the other planned paths in Windows's own
-  // spelling, which follows junctions to volume GUID paths and folder mounts
-  // that the JavaScript realpath does not.
+  // Plans a path Atlas writes or keeps. On Windows, after the JavaScript
+  // checks, it also compares the path with Atlas state and with the other
+  // planned paths in Windows's own spelling, which follows junctions to
+  // volume GUID paths and folder mounts that the JavaScript realpath does not.
   add(requested: string, destination: string) {
+    this.#refusePlainOverlaps(requested, destination)
+
     const spelled =
       process.platform === 'win32' ? windowsSpelling(destination) : undefined
 
-    this.#plan(requested, destination, spelled)
+    if (spelled !== undefined)
+      this.#refuseSpelledOverlaps(requested, destination, spelled)
+
+    this.#keep(requested, destination, spelled)
   }
 
   // Plans the staging folder that a recorded transaction names. Recovery
-  // checks the links on that path itself, and a user may have relinked it
-  // into another planned folder or one Atlas cannot search, so it takes only
-  // the JavaScript checks.
+  // checks the identity and the links on that path itself, and a user may
+  // have relinked it into another planned folder or one Atlas cannot search,
+  // so it takes only the JavaScript checks.
   addRecordedStaging(requested: string, destination: string) {
-    this.#plan(requested, destination, undefined)
+    this.#refusePlainOverlaps(requested, destination)
+    this.#keep(requested, destination, undefined)
   }
 
-  #plan(requested: string, destination: string, spelled: string | undefined) {
-    const reachesState =
-      this.#state.some(
-        (path) =>
-          this.#overlaps(path, destination) || this.#overlaps(path, requested),
-      ) ||
-      (spelled !== undefined &&
-        this.#windowsState().some((path) => this.#overlaps(path, spelled)))
+  #refusePlainOverlaps(requested: string, destination: string) {
+    const reachesState = this.#state.some(
+      (path) =>
+        this.#overlaps(path, destination) || this.#overlaps(path, requested),
+    )
 
     if (reachesState) throw stateOverlap(requested, destination)
 
-    const repeats =
-      this.#paths.some((path) => this.#overlaps(path, destination)) ||
-      (spelled !== undefined &&
-        this.#spelled.some(
-          (path) => path !== undefined && this.#overlaps(path, spelled),
-        ))
+    if (this.#paths.some((path) => this.#overlaps(path, destination)))
+      throw repeatedDestination(destination)
+  }
+
+  #refuseSpelledOverlaps(
+    requested: string,
+    destination: string,
+    spelled: string,
+  ) {
+    if (this.#windowsState().some((path) => this.#overlaps(path, spelled)))
+      throw stateOverlap(requested, destination)
+
+    const repeats = this.#spelled.some(
+      (path) => path !== undefined && this.#overlaps(path, spelled),
+    )
 
     if (repeats) throw repeatedDestination(destination)
+  }
 
+  #keep(requested: string, destination: string, spelled: string | undefined) {
     this.#paths.push(destination)
     this.#requested.push(requested)
     this.#spelled.push(spelled)
