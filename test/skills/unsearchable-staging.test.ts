@@ -57,7 +57,7 @@ test.skipIf(root)(
       )
 
       expect(doctor.stdout).toContain(
-        `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops the record and leaves this folder.\n${linked}`,
+        `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops the record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${linked}`,
       )
 
       expect(doctor.stdout).not.toContain('rm -r')

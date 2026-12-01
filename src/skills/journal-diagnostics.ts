@@ -2,6 +2,7 @@ import { join, basename } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
 import { type PathValue, DestinationPlan } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
+import { syncEffect } from './sync-advice.ts'
 import { type SkillScope } from './state/index.ts'
 import { type Readers } from './readers.ts'
 import { type SkillRoute, decodeRoute, checkSkillRoute } from './routes.ts'
@@ -195,9 +196,18 @@ export function scanSkillJournals(options: {
   // A journal whose checks stop sync fails doctor, as sync fails. Doctor
   // gives the route that such a check covers no line of its own, so this
   // line alone reports the failure.
+  const syncStops = scanned.some((each) => stopOf(each) !== undefined)
+
   const diagnostics = scanned.map((each): Diagnostic => {
     const { record, kind, found } = each
     const stopped = stopOf(each)
+
+    const dropped =
+      found?.action === 'copied'
+        ? 'names a staging folder that this machine did not create, as in a copied project or profile.'
+        : found?.action === 'unstarted'
+          ? "stopped before it recorded its staging folder's identity."
+          : undefined
 
     return {
       ok: stopped === undefined,
@@ -206,11 +216,15 @@ export function scanSkillJournals(options: {
       message:
         stopped !== undefined
           ? `Recorded skill ${kind} stops atlas sync. ${stopped.message}`
-          : found?.action === 'copied'
-            ? `Recorded skill ${kind} names a staging folder that this machine did not create, as in a copied project or profile. atlas sync drops the record and leaves the skill copy as it is.`
-            : found?.action === 'unstarted'
-              ? `Recorded skill ${kind} stopped before it recorded its staging folder's identity. atlas sync drops the record and leaves the skill copy as it is.`
-              : 'Recorded skill transaction needs manual review if sync cannot recover it.',
+          : dropped === undefined
+            ? 'Recorded skill transaction needs manual review if sync cannot recover it.'
+            : [
+                `Recorded skill ${kind} ${dropped} `,
+                ...syncEffect(
+                  'drops the record and leaves the skill copy as it is.',
+                  syncStops,
+                ),
+              ],
     }
   })
 
@@ -220,7 +234,7 @@ export function scanSkillJournals(options: {
     pending,
     stoppedRoutes,
     stoppedCopies,
-    syncStops: scanned.some((each) => stopOf(each) !== undefined),
+    syncStops,
     diagnostics,
   }
 

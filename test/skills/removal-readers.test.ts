@@ -226,7 +226,7 @@ test('doctor leaves a recorded copy that sync moves to sync', () => {
     diagnosticRow(
       'warn',
       '.claude/skills/review-check/.atlas-skill.json',
-      'Skill copy "review-check" is in a folder the skill is no longer selected for. This machine\'s install record shows that Atlas created it, and atlas sync moves or removes it.',
+      'Skill copy "review-check" is in a folder the skill is no longer selected for. This machine\'s install record shows that Atlas created it. atlas sync moves or removes it.',
     ),
   )
 

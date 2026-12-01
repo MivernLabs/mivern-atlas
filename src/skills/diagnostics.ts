@@ -93,8 +93,14 @@ export function skillDiagnostics(
     ),
   })
 
-  const { journals, unreadable, pending, stoppedRoutes, stoppedCopies } =
-    scannedJournals
+  const {
+    journals,
+    unreadable,
+    pending,
+    stoppedRoutes,
+    stoppedCopies,
+    syncStops,
+  } = scannedJournals
 
   diagnostics.push(...scannedJournals.diagnostics)
 
@@ -120,7 +126,7 @@ export function skillDiagnostics(
       folders,
       journals,
       unreadable,
-      syncStops: scannedJournals.syncStops,
+      syncStops,
       label,
     }),
   )
@@ -169,6 +175,7 @@ export function skillDiagnostics(
       pending,
       stoppedRoutes,
       stoppedCopies,
+      syncStops,
       retirement,
     }),
   )
@@ -182,6 +189,7 @@ export function skillDiagnostics(
       state,
       pending,
       stopped: stoppedCopies,
+      syncStops,
       label,
       retirement,
     }),

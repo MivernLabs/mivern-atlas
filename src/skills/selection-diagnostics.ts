@@ -42,6 +42,7 @@ export function selectionDiagnostics(options: {
   pending: ReadonlySet<string>
   stoppedRoutes: readonly SkillRoute[]
   stoppedCopies: ReadonlySet<string>
+  syncStops: boolean
   retirement: RetirementCheck
 }): Diagnostic[] {
   const {
@@ -57,6 +58,7 @@ export function selectionDiagnostics(options: {
     pending,
     stoppedRoutes,
     stoppedCopies,
+    syncStops,
     retirement,
   } = options
 
@@ -156,6 +158,7 @@ export function selectionDiagnostics(options: {
         installed,
         reported,
         stopped: stoppedCopies.has(route.destination),
+        syncStops,
         retirement,
       })
 
