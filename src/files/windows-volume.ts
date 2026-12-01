@@ -10,7 +10,8 @@ import { UnsafeDestination } from './writes.ts'
 // realpath follows none of subst drives, mapped drives, mount points or
 // junctions to volume GUID paths the way Windows does.
 export type WindowsVolumeCalls = {
-  // The native real path, or undefined when the entry is missing.
+  // The native real path, or undefined when the entry is missing or a link
+  // along it loops.
   realPath(path: string): string | undefined
   // The root of the volume that holds an existing path, such as "C:\" or the
   // folder a volume is mounted at.
@@ -102,7 +103,10 @@ function bindCalls(): WindowsVolumeCalls {
       } catch (error) {
         const code = (error as NodeJS.ErrnoException)?.code
 
-        if (code === 'ENOENT' || code === 'ENOTDIR') return undefined
+        // A link that leads back to itself has no real path either, and the
+        // set keeps such a link as it is.
+        if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP')
+          return undefined
 
         throw new WindowsPathError(path, code ?? 'unknown')
       }
