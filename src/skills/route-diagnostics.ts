@@ -5,6 +5,7 @@ import { type PathValue, stat } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
+import { failedSkillNote } from './failed-skill-note.ts'
 import { hasLocalEdits, localEditsMessage } from './ownership.ts'
 import {
   type RetirementCheck,
@@ -17,6 +18,13 @@ import {
 // with one whose path changed. reported means that a journal's line already
 // reports the failed check of this route, which stops sync before it
 // installs or retires anything, so that failure gets no line of its own.
+// stopped means that a journal that stops sync names this route's copy.
+// That journal may hold the copy, as an update does once it moved the copy
+// into its staging folder, and sync stops before it installs the copy again.
+// So a copy path that holds nothing gets no line that tells the user to run
+// sync, and the journal's line reports the stop. readable means that the
+// route and path checks passed, so doctor may read the copy's files. A copy
+// with local edits is readable.
 export function routeDiagnostics(options: {
   root: PathValue
   scope: SkillScope
@@ -25,10 +33,20 @@ export function routeDiagnostics(options: {
   label: string
   installed: boolean
   reported: boolean
+  stopped: boolean
   retirement: RetirementCheck
-}): Diagnostic[] {
-  const { root, scope, name, route, label, installed, reported, retirement } =
-    options
+}): { lines: Diagnostic[]; readable: boolean } {
+  const {
+    root,
+    scope,
+    name,
+    route,
+    label,
+    installed,
+    reported,
+    stopped,
+    retirement,
+  } = options
 
   const fail = (message: OutputLine): Diagnostic[] => [
     { ok: false, level: 'fail', file: label, message },
@@ -37,33 +55,51 @@ export function routeDiagnostics(options: {
   try {
     checkSkillRoute(root, scope, route)
   } catch (error) {
-    if (reported) return []
+    if (reported) return { lines: [], readable: false }
 
     const changed = installed
       ? undefined
       : changedRouteMessage({ root, scope, name, route, retirement })
 
-    if (changed !== undefined)
-      return [{ ok: true, level: 'warn', file: label, message: changed }]
+    if (changed !== undefined) {
+      const line: Diagnostic = {
+        ok: true,
+        level: 'warn',
+        file: label,
+        message: changed,
+      }
 
-    return fail(errorMessage(error))
+      return { lines: [line], readable: false }
+    }
+
+    return { lines: fail(errorMessage(error)), readable: false }
   }
 
   try {
-    if (!stat(join(route.destination, 'SKILL.md'))?.isFile())
-      return fail([
+    if (stopped && stat(route.destination) === undefined)
+      return { lines: [], readable: false }
+
+    if (!stat(join(route.destination, 'SKILL.md'))?.isFile()) {
+      const missing = fail([
         'Skill "',
         mark('skill', name),
         '" is missing from its recorded install path. Run ',
         mark('command', 'atlas sync'),
         '.',
+        ...failedSkillNote(),
       ])
 
-    if (installed && hasLocalEdits(route.destination, scope === 'user'))
-      return fail(localEditsMessage(route.destination))
+      return { lines: missing, readable: false }
+    }
 
-    return []
+    if (installed && hasLocalEdits(route.destination, scope === 'user'))
+      return {
+        lines: fail(localEditsMessage(route.destination)),
+        readable: true,
+      }
+
+    return { lines: [], readable: true }
   } catch (error) {
-    return fail(errorMessage(error))
+    return { lines: fail(errorMessage(error)), readable: false }
   }
 }

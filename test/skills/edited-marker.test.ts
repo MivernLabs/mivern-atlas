@@ -77,6 +77,24 @@ test('sync keeps the record of a copy whose marker was edited and reports the ed
   expect(existsSync(folder)).toBe(false)
 })
 
+// A marker that names another digest makes the copy look locally edited.
+// Doctor still names the edited marker, which is the cause.
+test('doctor names an edited marker beside the local edits it causes', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  success(cwd, 'init')
+  success(cwd, ...add)
+  const folder = join(cwd, '.agents/skills/review-check')
+  const file = join(folder, marker)
+  const written = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify({ ...written, sha256: 'a'.repeat(64) }))
+
+  const doctor = run(cwd, 'doctor')
+
+  expect(doctor.stdout).toContain('has local edits')
+  expect(doctor.stdout).toContain(edited(folder))
+})
+
 test('skill remove keeps a created copy whose marker was edited and names the record', () => {
   const cwd = fixture()
   localSkill(cwd)

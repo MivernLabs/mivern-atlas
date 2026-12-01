@@ -12,13 +12,18 @@ import { type SkillRoute, decodeRoute } from '../routes.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkBeforeRecovery } from './checks.ts'
 
-export type CheckedJournal = {
+// A journal record whose name, folder, route and paths passed sync's
+// checks.
+export type OpenedJournal = {
   record: string
   kind: JournalKind
   transaction: SkillTransaction
   route: SkillRoute
   staging: string
   backup: string
+}
+
+export type CheckedJournal = OpenedJournal & {
   // The staging folder came with a copy of the project or profile.
   copied: boolean
 }
@@ -35,51 +40,63 @@ export function readJournals(
   const { only } = options
   const journals: CheckedJournal[] = []
 
-  for (const { record, kind } of transactionRecords(root)) {
-    const id = basename(record, '.json')
-    const own = only === undefined ? undefined : ownTransaction(record, only)
+  for (const entry of transactionRecords(root)) {
+    const own = only === undefined ? undefined : ownTransaction(entry, only)
 
     if (only !== undefined && own === undefined) continue
 
-    if (!transactionId.test(id))
-      throw new Error(
-        `Invalid skill transaction name ${portablePath(record)}. Inspect it before running Atlas.`,
-      )
+    const journal = openJournal(root, scope, entry, own)
+    const { copied } = checkBeforeRecovery(root, scope, journal)
 
-    const transaction = own ?? readTransaction(record)
-
-    if ((transaction.removal === true) !== (kind === 'removal'))
-      throw new Error(
-        `Skill transaction ${portablePath(record)} is in the wrong folder. Inspect it before running Atlas.`,
-      )
-
-    const route = decodeRoute(root, scope, transaction.name, transaction.route)
-
-    const { staging, backup } = transactionPaths(root, scope, route, id, kind)
-
-    if (
-      join(root.resolved, transaction.staging) !== staging ||
-      join(root.resolved, transaction.backup) !== backup
-    ) {
-      throw new Error(
-        `Unexpected paths in skill transaction ${portablePath(record)}. Inspect it before running Atlas.`,
-      )
-    }
-
-    const { copied } = checkBeforeRecovery(root, scope, {
-      route,
-      transaction,
-      staging,
-    })
-
-    journals.push({ record, kind, transaction, route, staging, backup, copied })
+    journals.push({ ...journal, copied })
   }
 
   return journals
 }
 
+// The checks sync makes on a journal record before the checks of its
+// staging folder: its name, its folder, its route and the staging and backup
+// paths that Atlas derives for that route. Doctor makes them on each record
+// with this function, so it reports the message that stops sync.
+// transaction is the record when the caller has read it already.
+export function openJournal(
+  root: PathValue,
+  scope: SkillScope,
+  entry: { record: string; kind: JournalKind },
+  transaction?: SkillTransaction,
+): OpenedJournal {
+  const { record, kind } = entry
+  const id = basename(record, '.json')
+
+  if (!transactionId.test(id))
+    throw new Error(
+      `Invalid skill transaction name ${portablePath(record)}. Inspect it before running Atlas.`,
+    )
+
+  const read = transaction ?? readTransaction(record)
+
+  if ((read.removal === true) !== (kind === 'removal'))
+    throw new Error(
+      `Skill transaction ${portablePath(record)} is in the wrong folder. Inspect it before running Atlas.`,
+    )
+
+  const route = decodeRoute(root, scope, read.name, read.route)
+  const { staging, backup } = transactionPaths(root, scope, route, id, kind)
+
+  if (
+    join(root.resolved, read.staging) !== staging ||
+    join(root.resolved, read.backup) !== backup
+  ) {
+    throw new Error(
+      `Unexpected paths in skill transaction ${portablePath(record)}. Inspect it before running Atlas.`,
+    )
+  }
+
+  return { record, kind, transaction: read, route, staging, backup }
+}
+
 // The record when it is a readable journal of the named skill.
-function ownTransaction(record: string, name: string) {
+function ownTransaction({ record }: { record: string }, name: string) {
   try {
     const transaction = readTransaction(record)
 

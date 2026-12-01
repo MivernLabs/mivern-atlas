@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { readdirSync } from 'node:fs'
 import { mark } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
 import {
@@ -7,8 +6,6 @@ import {
   stat,
   fileIdentity,
   tryPhysicalPath,
-  writePath,
-  UnsafeDestination,
 } from '../../files/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
 import {
@@ -24,9 +21,11 @@ import {
 } from '../kept-copy.ts'
 import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
+import { failedSkillNote } from '../failed-skill-note.ts'
 import { hasLocalEdits } from '../ownership.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
+import { type HostFolders } from './host-folders.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
 // skill folders. Atlas deletes neither, so each finding gives the command
@@ -35,33 +34,51 @@ import { type RetirementCheck } from './check.ts'
 // Skill copies that still hold an Atlas ownership file in a host folder the
 // skill is no longer selected for. Atlas keeps a copy it cannot show it
 // created, so a removal, a host change or an older Atlas can leave one.
-export function leftoverCopies(
-  root: PathValue,
-  scope: SkillScope,
-  bases: string[],
+// stopped holds the copy paths of journals that stop sync. Sync stops
+// before it finishes, recovers or retires anything there, so such a copy
+// gets no line, and the journal's line reports the stop.
+export function leftoverCopies(options: {
+  root: PathValue
+  scope: SkillScope
+  bases: string[]
+  folders: HostFolders
   state: {
     selections: Record<string, SkillSelection>
     installs?: Record<string, InstallPath[]>
-  },
-  pending: ReadonlySet<string>,
-  label: (file: string) => string,
-  retirement: RetirementCheck,
-): Diagnostic[] {
+  }
+  pending: ReadonlySet<string>
+  stopped: ReadonlySet<string>
+  label: (file: string) => string
+  retirement: RetirementCheck
+}): Diagnostic[] {
+  const {
+    root,
+    scope,
+    bases,
+    folders,
+    state,
+    pending,
+    stopped,
+    label,
+    retirement,
+  } = options
+
   const diagnostics: Diagnostic[] = []
   const seen = new Set<string>()
 
   for (const requested of bases) {
-    const base = hostFolder(root, scope, requested)
+    const folder = folders.read(requested, 'leftover skill copies')
 
-    if (base === undefined) continue
+    if (folder === undefined) continue
 
-    for (const entry of readdirSync(base, { withFileTypes: true })) {
-      const copy = join(base, entry.name)
+    for (const entry of folder.entries) {
+      const copy = join(folder.base, entry.name)
 
       if (
         !entry.isDirectory() ||
         entry.name.startsWith('.') ||
         seen.has(copy) ||
+        stopped.has(copy) ||
         !stat(join(copy, marker))?.isFile()
       )
         continue
@@ -120,7 +137,13 @@ export function leftoverCopies(
       ]
 
       const message = pending.has(copy)
-        ? [...unselected, ' Run ', sync, ' to finish its recorded removal.']
+        ? [
+            ...unselected,
+            ' Run ',
+            sync,
+            ' to finish its recorded removal.',
+            ...failedSkillNote(),
+          ]
         : retired === 'failed'
           ? [
               ...recorded,
@@ -211,26 +234,4 @@ function recordedCopy(
       return false
     }
   })
-}
-
-// The folder Atlas would write for a host skill folder, or undefined when it
-// is missing or unsafe to read.
-export function hostFolder(
-  root: PathValue,
-  scope: SkillScope,
-  requested: string,
-): string | undefined {
-  try {
-    const base = writePath(root, requested, scope === 'user')
-
-    return stat(base)?.isDirectory() ? base : undefined
-  } catch (error) {
-    if (
-      error instanceof UnsafeDestination ||
-      (error as NodeJS.ErrnoException).code === 'ENOTDIR'
-    )
-      return undefined
-
-    throw error
-  }
 }

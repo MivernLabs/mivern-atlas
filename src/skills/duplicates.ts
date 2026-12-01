@@ -1,10 +1,17 @@
-import { realpathSync, readdirSync, readFileSync } from 'node:fs'
+import {
+  accessSync,
+  constants,
+  realpathSync,
+  readdirSync,
+  readFileSync,
+} from 'node:fs'
 import { join, dirname } from 'node:path'
 import {
   type PathValue,
   displayPath,
   stat,
   isUnresolvable,
+  isAccessDenied,
 } from '../files/index.ts'
 import { type Diagnostic } from '../project/index.ts'
 import {
@@ -23,14 +30,19 @@ import {
 import { stagingPrefix } from './transactions.ts'
 import { declaredSkillName } from './resources.ts'
 import { checkObsolete } from './ownership.ts'
+import { type HostFolders } from './retirement/index.ts'
 
-export function duplicateSkillDiagnostics(
-  root: PathValue,
-  scope: SkillScope,
-  selected: SkillHost[],
-  state: ReturnType<SkillState['read']>,
-  home?: string,
-): Diagnostic[] {
+// folders names each host folder that the scan cannot list or search, once
+// for all of doctor's scans.
+export function duplicateSkillDiagnostics(options: {
+  root: PathValue
+  scope: SkillScope
+  selected: SkillHost[]
+  state: ReturnType<SkillState['read']>
+  folders: HostFolders
+  home?: string | undefined
+}): Diagnostic[] {
+  const { root, scope, selected, state, folders, home } = options
   const diagnostics: Diagnostic[] = []
   const scanned = new Map<string, { name: string; file: string }[]>()
   const duplicates = new Map<string, { hosts: string[]; files: Set<string> }>()
@@ -38,9 +50,12 @@ export function duplicateSkillDiagnostics(
   const label = (file: string) =>
     displayPath(root, file, scope === 'user' ? '~/' : '')
 
-  // A host folder that Atlas cannot resolve or list, such as a link to a
-  // folder it may not search, holds no skills doctor can compare. A file
-  // inside a folder it can list still reports its own error.
+  // A host folder that Atlas cannot resolve, list or search, such as a link
+  // to a folder it may not search, holds no skills doctor can compare.
+  // Doctor names a folder that it may not list or search. A path that leads
+  // to something other than a folder holds no skills either, and doctor
+  // skips it without a warning. A file inside a folder it can search still
+  // reports its own error.
   function names(path: string): { name: string; file: string }[] {
     let physical
     let entries
@@ -52,11 +67,16 @@ export function duplicateSkillDiagnostics(
       const cached = scanned.get(physical)
 
       if (cached) return cached
+      if (!stat(physical)?.isDirectory()) return []
 
-      entries = stat(physical)?.isDirectory()
-        ? readdirSync(path, { withFileTypes: true })
-        : []
+      entries = readdirSync(path, { withFileTypes: true })
+
+      // Looking up an entry needs search access to the folder. Atlas asks
+      // the folder itself, because an entry's own permissions can deny
+      // reading its attributes.
+      accessSync(physical, constants.X_OK)
     } catch (error) {
+      if (isAccessDenied(error)) folders.skip(path, 'duplicate skills')
       if (isUnresolvable(error)) return []
 
       throw error

@@ -42,8 +42,9 @@ export function linkTargets(
 
 // Whether an entry at path, or a folder above it below scope, is a link,
 // read without following a link. Journals record physical paths, so a link
-// there came later.
-function linkAlong(scope: string, path: string): boolean {
+// there came later. The disk looks each entry up by its own case rule, so a
+// folder spelled in another case than the disk counts as no link.
+export function linkAlong(scope: string, path: string): boolean {
   for (let entry = path; entry !== scope; entry = dirname(entry)) {
     if (stat(entry)?.isSymbolicLink()) return true
     if (dirname(entry) === entry) return false
@@ -58,17 +59,29 @@ function linkAlong(scope: string, path: string): boolean {
 // one it holds, and moving its previous folder moves one held there.
 export type LinkTarget = 'target' | 'previous' | 'holding'
 
+// key compares paths by the disk's case rule. A folder matches when its path
+// matches a target's exactly or by key, so the key only adds matches, and a
+// match only withholds a command.
 export function linkTarget(
   targets: ReadonlySet<string>,
   folder: string,
+  key: (path: string) => string,
 ): LinkTarget | undefined {
-  if (targets.has(folder)) return 'target'
+  const same = (path: string, other: string) =>
+    path === other || key(path) === key(other)
+
+  const inside = (path: string, outer: string) =>
+    path.startsWith(outer + sep) || key(path).startsWith(key(outer) + sep)
+
+  const found = [...targets]
+
+  if (found.some((target) => same(target, folder))) return 'target'
 
   const previous = join(folder, 'previous')
-  const held = [...targets].filter((target) => target.startsWith(folder + sep))
+  const held = found.filter((target) => inside(target, folder))
 
   const inPrevious = held.some(
-    (target) => target === previous || target.startsWith(previous + sep),
+    (target) => same(target, previous) || inside(target, previous),
   )
 
   if (inPrevious) return 'previous'

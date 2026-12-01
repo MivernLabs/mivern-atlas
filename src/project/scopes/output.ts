@@ -5,7 +5,7 @@ import {
   stat,
   isUnresolvable,
   tryPhysicalPath,
-  folderCase,
+  diskCase,
 } from '../../files/index.ts'
 import { type GitSearch, runGit } from '../../git/index.ts'
 import {
@@ -171,34 +171,6 @@ function diskSpelling(root: string, folder: string): string {
   }
 
   return names.join('/')
-}
-
-// How the disk that holds folder treats case: "sensitive", or for a disk
-// that ignores case, whether resolving a path gives the disk's spelling
-// ("resolved", as on macOS) or keeps the one given ("kept", as on Windows).
-// The shared probe looks up an entry of the folder with its ASCII letters in
-// the other case. A project root holds atlas.json, so such an entry exists
-// even when the folder's own name has none, as in 2024. Without an answer,
-// or with only a link to probe,
-// Windows counts as "kept", so doctor reads the folder entries there. Tests
-// pass the platform.
-export function diskCase(
-  folder: string,
-  platform: NodeJS.Platform = process.platform,
-): 'sensitive' | 'resolved' | 'kept' {
-  const probe = folderCase(folder)
-
-  // A link names no folder whose spelling a resolved path could show.
-  if (probe === undefined || probe.link)
-    return platform === 'win32' ? 'kept' : 'sensitive'
-  if (!probe.folds) return 'sensitive'
-
-  const resolved = tryPhysicalPath(join(folder, probe.entry))
-
-  return resolved !== undefined &&
-    tryPhysicalPath(join(folder, probe.swapped)) === resolved
-    ? 'resolved'
-    : 'kept'
 }
 
 // Without git, the walk visits each folder once. It skips folders it cannot

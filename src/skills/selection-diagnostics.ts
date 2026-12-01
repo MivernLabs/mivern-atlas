@@ -1,0 +1,198 @@
+import { join, dirname } from 'node:path'
+import { type Diagnostic } from '../project/index.ts'
+import { type PathValue } from '../files/index.ts'
+import { coverSkillDirs } from '../hosts/index.ts'
+import { errorMessage } from '../errors/index.ts'
+import {
+  type SkillScope,
+  type SkillHost,
+  type SkillState,
+  lockedPin,
+  installRecords,
+} from './state/index.ts'
+import {
+  type SkillRoute,
+  decodeRoute,
+  hostUsesRoute,
+  selectionRoot,
+} from './routes.ts'
+import { movedPackSources } from './moved-sources.ts'
+import { syncHosts } from './sync-hosts.ts'
+import { editedMarker, editedMarkerMessage } from './ownership.ts'
+import { type RetirementCheck, copyPin } from './retirement/index.ts'
+import { marker } from './resources.ts'
+import { routeDiagnostics } from './route-diagnostics.ts'
+
+type State = ReturnType<SkillState['read']>
+
+// What doctor says about the copies that the lock records for each selected
+// skill, as sync would install, keep or retire them.
+export function selectionDiagnostics(options: {
+  directory: string
+  root: PathValue
+  scope: SkillScope
+  selected: SkillHost[]
+  profile: boolean
+  state: State
+  legacyPins: State['pins']
+  lockLabel: string
+  label: (file: string) => string
+  // The copy paths of journals that sync still recovers, and of those that
+  // stop sync, with the routes whose failed check stops it.
+  pending: ReadonlySet<string>
+  stoppedRoutes: readonly SkillRoute[]
+  stoppedCopies: ReadonlySet<string>
+  retirement: RetirementCheck
+}): Diagnostic[] {
+  const {
+    directory,
+    root,
+    scope,
+    selected,
+    profile,
+    state,
+    legacyPins,
+    lockLabel,
+    label,
+    pending,
+    stoppedRoutes,
+    stoppedCopies,
+    retirement,
+  } = options
+
+  const diagnostics: Diagnostic[] = []
+
+  for (const [name, selection] of Object.entries(state.selections)) {
+    let pin
+
+    try {
+      pin = lockedPin(state, name, selection)
+    } catch (error) {
+      diagnostics.push({
+        ok: false,
+        level: 'fail',
+        file: lockLabel,
+        message: errorMessage(error),
+      })
+
+      continue
+    }
+
+    const { hosts, machineHosts, skip } = syncHosts({
+      name,
+      selection,
+      installs: installRecords(state, name),
+      active: scope === 'user' ? selected : undefined,
+      profile,
+    })
+
+    if (skip) {
+      diagnostics.push({
+        ok: true,
+        level: 'warn',
+        file: '~/.atlas/atlas.skills.json',
+        message: skip,
+      })
+
+      continue
+    }
+
+    const installDirs = coverSkillDirs(hosts, scope)
+
+    const moved = movedPackSources({
+      root: scope === 'user' ? selectionRoot(root, selection) : directory,
+      selection,
+      skill: pin,
+      records: installRecords(state, name),
+      home: scope === 'user' ? root : undefined,
+    })
+
+    for (const path of pin.paths ?? []) {
+      if (
+        path.adopted &&
+        scope === 'project' &&
+        !installDirs.includes(dirname(path.requested))
+      )
+        continue
+
+      const route = decodeRoute(root, scope, name, path)
+      const file = join(route.destination, 'SKILL.md')
+
+      if (
+        machineHosts !== undefined &&
+        !hostUsesRoute(root, route, machineHosts)
+      ) {
+        diagnostics.push({
+          ok: true,
+          level: 'warn',
+          file: label(file),
+          message:
+            'Skipped recorded skill path because no selected host on this machine uses it.',
+        })
+
+        continue
+      }
+
+      const installed =
+        installDirs.includes(dirname(path.requested)) &&
+        !pending.has(route.destination)
+
+      const record = installRecords(state, name)?.find(
+        ({ requested, destination }) =>
+          requested === path.requested && destination === path.destination,
+      )
+
+      const reported = stoppedRoutes.some(
+        ({ requested, destination }) =>
+          requested === route.requested && destination === route.destination,
+      )
+
+      const { lines, readable } = routeDiagnostics({
+        root,
+        scope,
+        name,
+        route,
+        label: label(file),
+        installed,
+        reported,
+        stopped: stoppedCopies.has(route.destination),
+        retirement,
+      })
+
+      diagnostics.push(...lines)
+
+      // A failed check of the copy's route or path, on the copy's line or on
+      // a journal's, already says why Atlas cannot read the copy, as for a
+      // host folder Atlas may not search. Doctor reads the copy's marker only
+      // after those checks pass. Local edits do not stop that read, because
+      // an edited marker can be their cause.
+      if (reported || !readable) continue
+
+      const edited =
+        installed &&
+        record !== undefined &&
+        editedMarker(
+          route.destination,
+          copyPin(pin, record, moved),
+          record.identity,
+          scope === 'user' ? root : undefined,
+          {
+            legacySource: legacyPins[name]?.source,
+            catalogRoot:
+              scope === 'user' ? selectionRoot(root, selection) : undefined,
+          },
+        )
+
+      if (edited) {
+        diagnostics.push({
+          ok: true,
+          level: 'warn',
+          file: label(join(route.destination, marker)),
+          message: editedMarkerMessage(route.destination),
+        })
+      }
+    }
+  }
+
+  return diagnostics
+}

@@ -13,13 +13,15 @@ export type FolderCase = {
 
 // Probes whether folder folds case, or returns undefined when Atlas cannot
 // tell: the folder cannot be read, holds no entry whose name has an ASCII
-// letter, or the entry cannot be looked up. Every disk that folds case folds
-// ASCII letters, while a disk can keep other letters apart that JavaScript
-// maps, such as ı and I or ß and SS. So the probe swaps only ASCII letters.
-// It prefers an entry that is not a link, so a caller can resolve it, and
-// falls back to a link, which lstat reads as itself in both spellings.
+// letter, or no such entry can be looked up. Every disk that folds case
+// folds ASCII letters, while a disk can keep other letters apart that
+// JavaScript maps, such as ı and I or ß and SS. So the probe swaps only
+// ASCII letters. It prefers an entry that is not a link, so a caller can
+// resolve it, and falls back to a link, which lstat reads as itself in both
+// spellings. Atlas may not read an entry's attributes, as under an ACL that
+// denies them, and an entry can vanish after the listing, so the probe then
+// tries the next entry.
 export function folderCase(folder: string): FolderCase | undefined {
-  let entry: string | undefined
   let link: string | undefined
 
   try {
@@ -29,12 +31,14 @@ export function folderCase(folder: string): FolderCase | undefined {
       for (let next = entries.readSync(); next; next = entries.readSync()) {
         if (!/[A-Za-z]/.test(next.name)) continue
 
-        if (!next.isSymbolicLink()) {
-          entry = next.name
-          break
+        if (next.isSymbolicLink()) {
+          link ??= next.name
+          continue
         }
 
-        link ??= next.name
+        const probe = probeEntry(folder, next.name, false)
+
+        if (probe !== undefined) return probe
       }
     } finally {
       entries.closeSync()
@@ -43,36 +47,38 @@ export function folderCase(folder: string): FolderCase | undefined {
     return undefined
   }
 
-  const probe = entry ?? link
+  return link === undefined ? undefined : probeEntry(folder, link, true)
+}
 
-  if (probe === undefined) return undefined
-
-  const swapped = probe.replace(/[A-Za-z]/g, (letter) =>
+function probeEntry(
+  folder: string,
+  entry: string,
+  link: boolean,
+): FolderCase | undefined {
+  const swapped = entry.replace(/[A-Za-z]/g, (letter) =>
     letter === letter.toLowerCase()
       ? letter.toUpperCase()
       : letter.toLowerCase(),
   )
 
-  const folds = sameEntry(folder, probe, swapped)
+  const folds = sameEntry(folder, entry, swapped)
 
-  return folds === undefined
-    ? undefined
-    : { entry: probe, swapped, folds, link: entry === undefined }
+  return folds === undefined ? undefined : { entry, swapped, folds, link }
 }
 
 // True when both spellings lead to one entry, false when only one exists or
 // the folder lists both, and undefined when neither exists or Atlas cannot
-// read them. Some file systems make up an inode number for each lookup, so
-// two numbers prove two entries only when the folder lists both names.
+// read them. A folder that lists both names holds two entries, even when
+// they are hard links to one file with one inode. Some file systems make up
+// an inode number for each lookup, so different numbers prove nothing
+// either. Only the listing tells two entries apart.
 export function sameEntry(folder: string, first: string, second: string) {
   try {
-    const options = { bigint: true, throwIfNoEntry: false } as const
-    const one = lstatSync(join(folder, first), options)
-    const two = lstatSync(join(folder, second), options)
+    const one = lstatSync(join(folder, first), { throwIfNoEntry: false })
+    const two = lstatSync(join(folder, second), { throwIfNoEntry: false })
 
     if (one === undefined && two === undefined) return undefined
     if (one === undefined || two === undefined) return false
-    if (one.dev === two.dev && one.ino === two.ino) return true
 
     const listed = readdirSync(folder)
 

@@ -1,16 +1,28 @@
-import { join } from 'node:path'
+import { join, basename } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
-import { type PathValue } from '../files/index.ts'
+import { type PathValue, DestinationPlan } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
+import { type Readers } from './readers.ts'
 import { type SkillRoute, decodeRoute, checkSkillRoute } from './routes.ts'
 import {
   type JournalKind,
   type SkillTransaction,
+  transactionId,
   transactionRecords,
   readTransaction,
+  transactionPaths,
 } from './transactions.ts'
-import { BrokenRoute, checkBeforeRecovery } from './recovery/index.ts'
+import {
+  type OpenedJournal,
+  type Recovery,
+  BrokenRoute,
+  openJournal,
+  checkBeforeRecovery,
+  stageRoute,
+  journalRecovery,
+  checkBackups,
+} from './recovery/index.ts'
 
 // What sync does with the staging folder that a journal names. recover
 // finishes or undoes the journal, and stopped holds the message that stops
@@ -32,83 +44,235 @@ export type JournalStaging = {
 // already reports that failure.
 export type JournalStop = { message: string; route?: SkillRoute }
 
-export function scanSkillJournals(
-  root: PathValue,
-  scope: SkillScope,
-  label: (file: string) => string,
-  diagnostics: Diagnostic[],
-): {
-  // Each staging folder a journal names, by the path it recorded.
+// A journal record that Atlas cannot read, which stops sync.
+export type UnreadableRecord = { record: string; kind: JournalKind }
+
+// Which of two journals that name one staging folder decides its advice. A
+// journal that stops sync keeps the folder, and one that sync recovers
+// needs it, so each wins over one that sync drops, whose advice can delete
+// the folder. The earlier journal wins a tie.
+export function decidingJournal(
+  earlier: JournalStaging,
+  later: JournalStaging,
+): JournalStaging {
+  return weight(later) < weight(earlier) ? later : earlier
+}
+
+function weight(journal: JournalStaging): number {
+  if (journal.action !== 'recover') return 2
+
+  return journal.stopped === undefined ? 1 : 0
+}
+
+// A journal record with what its checks found. found is undefined for a
+// record that Atlas cannot read, and unreadable then holds sync's message.
+type Scanned = {
+  record: string
+  kind: JournalKind
+  found?: JournalStaging
+  unreadable?: JournalStop
+  opened?: OpenedJournal
+}
+
+// The message that stops sync on a scanned record, if any.
+function stopOf({ found, unreadable }: Scanned): JournalStop | undefined {
+  if (found === undefined) return unreadable
+
+  return found.action === 'recover' ? found.stopped : undefined
+}
+
+export function scanSkillJournals(options: {
+  root: PathValue
+  scope: SkillScope
+  label: (file: string) => string
+  // The folders and source folders that recovery of a removal keeps, as
+  // sync passes them to planRecovery.
+  readers: Readers
+  loading: ReadonlySet<string>
+}): {
+  // Each staging folder a journal names, by the path it recorded, and for a
+  // journal whose checks stop sync, also by the path Atlas derives for it.
   journals: Map<string, JournalStaging>
+  // The records that Atlas cannot read, by the id in their file names.
+  unreadable: Map<string, UnreadableRecord>
   // Copies whose local journals defer marker inspection.
   pending: Set<string>
+  // The routes whose failed check stops sync on a journal. The journal's
+  // line already reports that failure.
+  stoppedRoutes: SkillRoute[]
+  // The copy paths of journals that stop sync. Sync stops before it
+  // recovers, installs or retires a copy there, so doctor tells the user to
+  // run sync for none of them, and the journal's line reports the stop.
+  stoppedCopies: Set<string>
+  // Whether any record stops sync. Sync plans every record before it
+  // recovers any, so it then recovers none.
+  syncStops: boolean
+  diagnostics: Diagnostic[]
 } {
-  const journals = new Map<string, JournalStaging>()
-  const pending = new Set<string>()
+  const { root, scope, label, readers, loading } = options
+  const scanned = transactionRecords(root).map((entry) => scan(entry))
 
-  for (const { record, kind } of transactionRecords(root)) {
-    let found: JournalStaging | undefined
+  // Sync plans the staging folder of every journal that passes the checks
+  // before recovery, in record order, and stops on one that overlaps an
+  // earlier one. It then inspects the journal, also one that it then drops,
+  // and stops on the first inspection that fails. It also stops on the
+  // second journal that holds a backup of the same copy. Doctor reports every
+  // such stop.
+  const destinations = new DestinationPlan(root)
+  const prior: Recovery[] = []
+
+  for (const each of scanned) {
+    const { found, opened } = each
+
+    if (found === undefined || opened === undefined) continue
+    if (found.action === 'recover' && found.stopped !== undefined) continue
 
     try {
-      const transaction = readTransaction(record)
-      const staging = join(root.resolved, transaction.staging)
-      const destination = join(root.resolved, transaction.route.destination)
-      const journal = { kind, transaction, destination }
+      const stage = stageRoute(opened.route, opened.staging)
 
-      const checked = beforeRecovery(transaction, staging)
+      // Sync plans a recorded staging folder with the JavaScript checks only,
+      // because recovery checks its identity and links itself.
+      destinations.addRecordedStaging(stage.requested, stage.destination)
 
-      // Sync drops a journal only after these checks pass, so a failed
-      // check stops it for any journal.
-      found =
-        checked.stopped !== undefined
-          ? { ...journal, action: 'recover', stopped: checked.stopped }
-          : checked.copied
-            ? { ...journal, action: 'copied' }
-            : transaction.identity === undefined && !transaction.adoption
-              ? { ...journal, action: 'unstarted' }
-              : { ...journal, action: 'recover' }
+      const recovery = journalRecovery(root, scope, opened, {
+        readers,
+        loading,
+      })
 
-      journals.set(staging, found)
+      checkBackups(prior, recovery)
+      prior.push(recovery)
+    } catch (error) {
+      each.found = {
+        ...found,
+        action: 'recover',
+        stopped: { message: errorMessage(error) },
+      }
+    }
+  }
 
-      if (found.action !== 'copied') pending.add(destination)
-    } catch {
-      // The journal's own warning covers a record Atlas cannot read.
+  const journals = new Map<string, JournalStaging>()
+  const unreadable = new Map<string, UnreadableRecord>()
+  const pending = new Set<string>()
+  const stoppedRoutes: SkillRoute[] = []
+  const stoppedCopies = new Set<string>()
+
+  const name = (staging: string, journal: JournalStaging) => {
+    const known = journals.get(staging)
+
+    journals.set(staging, known ? decidingJournal(known, journal) : journal)
+  }
+
+  for (const each of scanned) {
+    const { record, kind, found } = each
+    const id = basename(record, '.json')
+
+    if (found === undefined) {
+      if (transactionId.test(id)) unreadable.set(id, { record, kind })
+
+      continue
     }
 
-    // A journal whose checks stop sync fails doctor, as sync fails. Doctor
-    // gives the route that such a check covers no line of its own, so this
-    // line alone reports the failure.
-    const stops = found?.action === 'recover' && found.stopped !== undefined
+    name(join(root.resolved, found.transaction.staging), found)
 
-    diagnostics.push({
-      ok: !stops,
-      level: stops ? 'fail' : 'warn',
+    // A journal whose staging field no longer names the folder Atlas
+    // derives for it stops sync, which leaves that folder in place.
+    const derived =
+      stopOf(each) === undefined
+        ? undefined
+        : derivedStaging(id, kind, found.transaction)
+
+    if (derived !== undefined) name(derived, found)
+
+    if (found.action !== 'copied') pending.add(found.destination)
+
+    const stop = stopOf(each)
+
+    if (stop !== undefined) stoppedCopies.add(found.destination)
+    if (stop?.route !== undefined) stoppedRoutes.push(stop.route)
+  }
+
+  // A journal whose checks stop sync fails doctor, as sync fails. Doctor
+  // gives the route that such a check covers no line of its own, so this
+  // line alone reports the failure.
+  const diagnostics = scanned.map((each): Diagnostic => {
+    const { record, kind, found } = each
+    const stopped = stopOf(each)
+
+    return {
+      ok: stopped === undefined,
+      level: stopped === undefined ? 'warn' : 'fail',
       file: label(record),
       message:
-        found?.action === 'copied'
-          ? `Recorded skill ${kind} names a staging folder that this machine did not create, as in a copied project or profile. atlas sync drops the record and leaves the skill copy as it is.`
-          : found?.action === 'unstarted'
-            ? `Recorded skill ${kind} stopped before it recorded its staging folder's identity. atlas sync drops the record and leaves the skill copy as it is.`
-            : found?.stopped !== undefined
-              ? `Recorded skill ${kind} stops atlas sync. ${found.stopped.message}`
+        stopped !== undefined
+          ? `Recorded skill ${kind} stops atlas sync. ${stopped.message}`
+          : found?.action === 'copied'
+            ? `Recorded skill ${kind} names a staging folder that this machine did not create, as in a copied project or profile. atlas sync drops the record and leaves the skill copy as it is.`
+            : found?.action === 'unstarted'
+              ? `Recorded skill ${kind} stopped before it recorded its staging folder's identity. atlas sync drops the record and leaves the skill copy as it is.`
               : 'Recorded skill transaction needs manual review if sync cannot recover it.',
-    })
+    }
+  })
+
+  return {
+    journals,
+    unreadable,
+    pending,
+    stoppedRoutes,
+    stoppedCopies,
+    syncStops: scanned.some((each) => stopOf(each) !== undefined),
+    diagnostics,
+  }
+
+  function scan(entry: { record: string; kind: JournalKind }): Scanned {
+    const { record, kind } = entry
+    let transaction: SkillTransaction | undefined
+
+    try {
+      transaction = readTransaction(record)
+    } catch {
+      // openJournal reports the failure with sync's message.
+    }
+
+    const checked = beforeRecovery(entry, transaction)
+
+    if (transaction === undefined)
+      return { ...entry, unreadable: checked.stopped }
+
+    const staging = {
+      kind,
+      transaction,
+      destination: join(root.resolved, transaction.route.destination),
+    }
+
+    // Sync drops a journal only after these checks pass, so a failed
+    // check stops it for any journal.
+    const found: JournalStaging =
+      checked.stopped !== undefined
+        ? { ...staging, action: 'recover', stopped: checked.stopped }
+        : checked.copied
+          ? { ...staging, action: 'copied' }
+          : transaction.identity === undefined && !transaction.adoption
+            ? { ...staging, action: 'unstarted' }
+            : { ...staging, action: 'recover' }
+
+    return { ...entry, opened: checked.opened, found }
   }
 
   // Sync makes these checks on every journal before it plans recovery, and
   // stops when one fails, as when an install's route leads through a link.
   function beforeRecovery(
-    transaction: SkillTransaction,
-    staging: string,
-  ): { copied: boolean; stopped?: JournalStop } {
-    let route: SkillRoute | undefined
+    entry: { record: string; kind: JournalKind },
+    transaction: SkillTransaction | undefined,
+  ): { copied: boolean; stopped?: JournalStop; opened?: OpenedJournal } {
+    let opened: OpenedJournal | undefined
 
     try {
-      route = decodeRoute(root, scope, transaction.name, transaction.route)
+      opened = openJournal(root, scope, entry, transaction)
 
-      return checkBeforeRecovery(root, scope, { route, transaction, staging })
+      return { ...checkBeforeRecovery(root, scope, opened), opened }
     } catch (error) {
       const message = errorMessage(error)
+      const route = opened?.route
 
       const fromRoute =
         route !== undefined &&
@@ -117,6 +281,7 @@ export function scanSkillJournals(
       return {
         copied: false,
         stopped: fromRoute ? { message, route } : { message },
+        opened,
       }
     }
   }
@@ -133,5 +298,24 @@ export function scanSkillJournals(
     }
   }
 
-  return { journals, pending }
+  // The staging path Atlas derives for a journal from its record id and
+  // route, or undefined when Atlas cannot derive it.
+  function derivedStaging(
+    id: string,
+    kind: JournalKind,
+    transaction: SkillTransaction,
+  ): string | undefined {
+    try {
+      const route = decodeRoute(
+        root,
+        scope,
+        transaction.name,
+        transaction.route,
+      )
+
+      return transactionPaths(root, scope, route, id, kind).staging
+    } catch {
+      return undefined
+    }
+  }
 }

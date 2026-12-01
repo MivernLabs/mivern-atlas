@@ -1,4 +1,4 @@
-import { join, dirname } from 'node:path'
+import { join } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
 import {
   displayPath,
@@ -6,41 +6,26 @@ import {
   staleLock,
   staleLockMessage,
 } from '../files/index.ts'
-import {
-  legacyCodexSkillDirs,
-  copilotHome,
-  coverSkillDirs,
-} from '../hosts/index.ts'
-import { errorMessage } from '../errors/index.ts'
+import { legacyCodexSkillDirs, copilotHome } from '../hosts/index.ts'
 import {
   type SkillScope,
   type SkillHost,
   SkillState,
-  lockedPin,
-  installRecords,
   migrateSkillState,
 } from './state/index.ts'
-import {
-  scopeDirectory,
-  requestedBases,
-  decodeRoute,
-  hostUsesRoute,
-  selectionRoot,
-} from './routes.ts'
+import { scopeDirectory, requestedBases } from './routes.ts'
 import { personalManifest } from './sources.ts'
-import { movedPackSources } from './moved-sources.ts'
-import { syncHosts } from './sync-hosts.ts'
-import { editedMarker, editedMarkerMessage } from './ownership.ts'
 import {
-  copyPin,
   leftoverStaging,
   leftoverCopies,
+  hostFolders,
   retirementCheck,
 } from './retirement/index.ts'
-import { marker } from './resources.ts'
 import { duplicateSkillDiagnostics } from './duplicates.ts'
 import { scanSkillJournals } from './journal-diagnostics.ts'
-import { routeDiagnostics } from './route-diagnostics.ts'
+import { selectedReaders } from './readers.ts'
+import { selectedSources } from './kept-copy.ts'
+import { selectionDiagnostics } from './selection-diagnostics.ts'
 
 export function skillDiagnostics(
   directory: string,
@@ -80,12 +65,38 @@ export function skillDiagnostics(
     )
   }
 
-  const { journals, pending } = scanSkillJournals(
+  const raw = ledger.read()
+  const profile = scope === 'user' ? personalManifest(root) : undefined
+
+  const state = migrateSkillState(
+    raw,
+    scope === 'user' ? root : undefined,
+    profile !== undefined,
+  )
+
+  const scannedJournals = scanSkillJournals({
     root,
     scope,
     label,
-    diagnostics,
-  )
+    readers: selectedReaders({
+      root,
+      scope,
+      state,
+      active: scope === 'user' ? selected : undefined,
+      profile: profile !== undefined,
+    }),
+    loading: selectedSources(
+      root,
+      scope === 'user',
+      state.pins,
+      state.selections,
+    ),
+  })
+
+  const { journals, unreadable, pending, stoppedRoutes, stoppedCopies } =
+    scannedJournals
+
+  diagnostics.push(...scannedJournals.diagnostics)
 
   const bases = [
     ...requestedBases(root, scope),
@@ -97,23 +108,21 @@ export function skillDiagnostics(
       : []),
   ]
 
-  diagnostics.push(...leftoverStaging(root, scope, bases, journals, label))
+  // Both scans read the host skill folders through one reader, so doctor
+  // names a folder it cannot read once.
+  const folders = hostFolders(root, scope)
 
-  // The routes whose failed check stops sync on a journal. The journal's
-  // line already reports that failure.
-  const stoppedRoutes = [...journals.values()].flatMap((journal) =>
-    journal.action === 'recover' && journal.stopped?.route !== undefined
-      ? [journal.stopped.route]
-      : [],
-  )
-
-  const raw = ledger.read()
-  const profile = scope === 'user' ? personalManifest(root) : undefined
-
-  const state = migrateSkillState(
-    raw,
-    scope === 'user' ? root : undefined,
-    profile !== undefined,
+  diagnostics.push(
+    ...leftoverStaging({
+      root,
+      scope,
+      bases,
+      folders,
+      journals,
+      unreadable,
+      syncStops: scannedJournals.syncStops,
+      label,
+    }),
   )
 
   if (raw.foreignRoutes)
@@ -146,136 +155,48 @@ export function skillDiagnostics(
     profile: profile !== undefined,
   })
 
-  for (const [name, selection] of Object.entries(state.selections)) {
-    let pin
-
-    try {
-      pin = lockedPin(state, name, selection)
-    } catch (error) {
-      diagnostics.push({
-        ok: false,
-        level: 'fail',
-        file: label(ledger.lock),
-        message: errorMessage(error),
-      })
-
-      continue
-    }
-
-    const { hosts, machineHosts, skip } = syncHosts({
-      name,
-      selection,
-      installs: installRecords(state, name),
-      active: scope === 'user' ? selected : undefined,
-      profile: profile !== undefined,
-    })
-
-    if (skip) {
-      diagnostics.push({
-        ok: true,
-        level: 'warn',
-        file: '~/.atlas/atlas.skills.json',
-        message: skip,
-      })
-
-      continue
-    }
-
-    const installDirs = coverSkillDirs(hosts, scope)
-
-    const moved = movedPackSources({
-      root: scope === 'user' ? selectionRoot(root, selection) : directory,
-      selection,
-      skill: pin,
-      records: installRecords(state, name),
-      home: scope === 'user' ? root : undefined,
-    })
-
-    for (const path of pin.paths ?? []) {
-      if (
-        path.adopted &&
-        scope === 'project' &&
-        !installDirs.includes(dirname(path.requested))
-      )
-        continue
-
-      const route = decodeRoute(root, scope, name, path)
-      const file = join(route.destination, 'SKILL.md')
-
-      if (
-        machineHosts !== undefined &&
-        !hostUsesRoute(root, route, machineHosts)
-      ) {
-        diagnostics.push({
-          ok: true,
-          level: 'warn',
-          file: label(file),
-          message:
-            'Skipped recorded skill path because no selected host on this machine uses it.',
-        })
-
-        continue
-      }
-
-      const installed =
-        installDirs.includes(dirname(path.requested)) &&
-        !pending.has(route.destination)
-
-      const record = installRecords(state, name)?.find(
-        ({ requested, destination }) =>
-          requested === path.requested && destination === path.destination,
-      )
-
-      const edited =
-        installed &&
-        record !== undefined &&
-        editedMarker(
-          route.destination,
-          copyPin(pin, record, moved),
-          record.identity,
-          scope === 'user' ? root : undefined,
-          {
-            legacySource: raw.pins[name]?.source,
-            catalogRoot:
-              scope === 'user' ? selectionRoot(root, selection) : undefined,
-          },
-        )
-
-      diagnostics.push(
-        ...routeDiagnostics({
-          root,
-          scope,
-          name,
-          route,
-          label: label(file),
-          installed,
-          reported: stoppedRoutes.some(
-            ({ requested, destination }) =>
-              requested === route.requested &&
-              destination === route.destination,
-          ),
-          retirement,
-        }),
-        ...(edited
-          ? [
-              {
-                ok: true,
-                level: 'warn' as const,
-                file: label(join(route.destination, marker)),
-                message: editedMarkerMessage(route.destination),
-              },
-            ]
-          : []),
-      )
-    }
-  }
-
   diagnostics.push(
-    ...leftoverCopies(root, scope, bases, state, pending, label, retirement),
+    ...selectionDiagnostics({
+      directory,
+      root,
+      scope,
+      selected,
+      profile: profile !== undefined,
+      state,
+      legacyPins: raw.pins,
+      lockLabel: label(ledger.lock),
+      label,
+      pending,
+      stoppedRoutes,
+      stoppedCopies,
+      retirement,
+    }),
   )
 
-  return [
-    ...diagnostics,
-    ...duplicateSkillDiagnostics(root, scope, selected, raw, home),
-  ]
+  diagnostics.push(
+    ...leftoverCopies({
+      root,
+      scope,
+      bases,
+      folders,
+      state,
+      pending,
+      stopped: stoppedCopies,
+      label,
+      retirement,
+    }),
+  )
+
+  // The duplicate scan reads host folders too, so doctor names the folders
+  // that any scan skipped after it.
+  const duplicates = duplicateSkillDiagnostics({
+    root,
+    scope,
+    selected,
+    state: raw,
+    folders,
+    home,
+  })
+
+  return [...diagnostics, ...folders.unreadable(label), ...duplicates]
 }
