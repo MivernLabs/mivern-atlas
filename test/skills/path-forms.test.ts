@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os'
-import { join, parse } from 'node:path'
+import { join, parse, win32 } from 'node:path'
 import {
   chmodSync,
   existsSync,
@@ -20,6 +20,19 @@ import {
 } from '../../src/skills/path-forms.ts'
 
 const { test, directory } = homesSupport
+
+// A link folder whose volume root is its own drive and whose volume GUIDs
+// map to the given roots, so the Windows path rules run on every system.
+function linkFolder(folder: string, volumes: Record<string, string> = {}) {
+  return {
+    folder,
+    root: () => win32.parse(folder).root,
+    volume: (name: string) =>
+      Object.entries(volumes).find(
+        ([key]) => key.toLowerCase() === name.toLowerCase(),
+      )?.[1],
+  }
+}
 
 function home() {
   const root = directory('atlas-path-forms-')
@@ -303,17 +316,44 @@ test.each([
   ['C:\\a', 'b\\x\\..\\y', 'C:\\a\\b\\y'],
   ['C:\\a', '\\gone\\..\\x', 'C:\\x'],
 ])('a Windows link in %p to %p names %p', (folder, text, path) => {
-  expect(windowsLinkPath(folder, text)).toBe(path)
+  expect(windowsLinkPath(text, linkFolder(folder))).toBe(path)
 })
 
-// The current folder on another drive differs between processes, and a UNC
-// target without a share would read on the current drive.
-test.each(['D:x', 'D:', '\\\\srv', '\\\\srv\\', '\\??\\UNC\\srv'])(
-  'a Windows link target %p names no single path',
-  (text) => {
-    expect(windowsLinkPath('C:\\a', text)).toBeUndefined()
-  },
-)
+// A rooted target takes the root of the volume that really holds the link's
+// folder, which differs from the folder's letter on a subst drive.
+test('a rooted Windows target on a subst drive takes the real volume root', () => {
+  const folder = { ...linkFolder('Z:\\links'), root: () => 'C:\\' }
+
+  expect(windowsLinkPath('\\Users\\u\\.claude', folder)).toBe(
+    'C:\\Users\\u\\.claude',
+  )
+})
+
+// A volume GUID target takes the root where that volume is mounted.
+test.each([
+  ['\\??\\Volume{12ab-34cd}\\x\\y', 'D:\\x\\y'],
+  ['\\\\?\\Volume{12ab-34cd}\\x', 'D:\\x'],
+  ['\\??\\Volume{12AB-34CD}\\x\\..\\y', 'D:\\y'],
+  ['\\??\\Volume{12ab-34cd}', 'D:\\'],
+])('a Windows link target %p on a mounted volume names %p', (text, path) => {
+  const folder = linkFolder('C:\\a', { 'Volume{12ab-34cd}': 'D:\\' })
+
+  expect(windowsLinkPath(text, folder)).toBe(path)
+})
+
+// The current folder on another drive differs between processes, a UNC
+// target without a share would read on the current drive, and no mounted
+// volume has the GUID of the last target.
+test.each([
+  'D:x',
+  'D:',
+  '\\\\srv',
+  '\\\\srv\\',
+  '\\??\\UNC\\srv',
+  '\\??\\Volume{0000-0000}\\x',
+])('a Windows link target %p names no single path', (text) => {
+  expect(windowsLinkPath(text, linkFolder('C:\\a'))).toBeUndefined()
+})
 
 // Windows reads a target rooted at "\" from the drive of the folder that
 // holds the link. The link stays on the system drive, and the test runs
@@ -388,5 +428,111 @@ test.skipIf(substSkip !== undefined)(
       process.chdir(cwd)
       Bun.spawnSync(['subst', drive, '/d'])
     }
+  },
+)
+
+// Windows reads a rooted target in a link on a subst drive against the real
+// volume, never the subst letter. The target folder also exists under the
+// subst folder, so the native check shows which one Windows picks.
+const substLinkName =
+  'a rooted target in a link on a subst drive takes the real volume root'
+
+test.skipIf(substSkip !== undefined)(
+  process.platform === 'win32' && substSkip !== undefined
+    ? `${substLinkName} (skipped: ${substSkip})`
+    : substLinkName,
+  () => {
+    const root = home()
+    const missing = join(root, 'missing')
+    const rooted = missing.slice(parse(root).root.length - 1)
+    const substFolder = directory('atlas-subst-')
+    const { drive } = substProbe as { drive: string }
+    const mapped = Bun.spawnSync(['subst', drive, substFolder])
+    expect(mapped.exitCode).toBe(0)
+
+    try {
+      const link = `${drive}\\links\\review-check`
+      mkdirSync(`${drive}\\links`)
+
+      const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', link, rooted])
+      expect(made.exitCode).toBe(0)
+
+      const forms = pathForms(link)
+      expect(forms).toContain(missing)
+      expect(forms).not.toContain(`${drive}${rooted}`)
+
+      mkdirSync(missing)
+      mkdirSync(join(substFolder, rooted), { recursive: true })
+      expect(realpathSync.native(link)).toBe(realpathSync.native(missing))
+      rmdirSync(missing)
+    } finally {
+      Bun.spawnSync(['subst', drive, '/d'])
+    }
+  },
+)
+
+// The volume GUID of the system drive, from mountvol, so a link can name a
+// real volume by its GUID.
+const systemVolume = (() => {
+  if (process.platform !== 'win32') return undefined
+
+  let listed
+
+  try {
+    listed = Bun.spawnSync(['mountvol', parse(tmpdir()).root, '/L'])
+  } catch {
+    return undefined
+  }
+
+  return listed.stdout
+    .toString()
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => /^\\\\\?\\Volume\{[0-9a-f-]+\}\\$/i.test(line))
+})()
+
+const volumeName =
+  'a volume GUID target takes the root where the volume is mounted'
+
+test.skipIf(systemVolume === undefined)(
+  process.platform === 'win32' && systemVolume === undefined
+    ? `${volumeName} (skipped: mountvol gives no volume GUID)`
+    : volumeName,
+  () => {
+    const root = home()
+    const missing = join(root, 'missing')
+    const below = missing.slice(parse(root).root.length)
+    const copy = join(root, 'skills/review-check')
+    const unknown = join(root, 'skills/unknown')
+
+    const made = Bun.spawnSync([
+      'cmd',
+      '/c',
+      'mklink',
+      '/D',
+      copy,
+      `${systemVolume}${below}`,
+    ])
+
+    expect(made.exitCode).toBe(0)
+    expect(pathForms(copy)).toContain(missing)
+
+    // A volume that no drive or folder mounts names no single path.
+    const madeUnknown = Bun.spawnSync([
+      'cmd',
+      '/c',
+      'mklink',
+      '/D',
+      unknown,
+      '\\\\?\\Volume{00000000-0000-0000-0000-000000000000}\\x',
+    ])
+
+    expect(madeUnknown.exitCode).toBe(0)
+    expect(pathForms(unknown)).toEqual([unknown])
+
+    // Windows itself follows the link to the folder on that volume.
+    mkdirSync(missing)
+    expect(realpathSync.native(copy)).toBe(realpathSync.native(missing))
+    rmdirSync(missing)
   },
 )

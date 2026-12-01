@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- On Windows, protect the folder a skill copy link really leads to when its target is rooted at `\` and the link sits on a subst drive. Windows reads such a target on the real volume, so Atlas no longer protects the same path on the subst letter. A link target that names a volume by its GUID, such as `\\?\Volume{...}\x`, now leads to the drive or folder where that volume is mounted. When no mounted volume has that GUID, Atlas protects only the link.
 - Add `atlas rules disable` and `atlas rules enable` for root, per-path and personal guidance. Both commands sync guidance after a change. Use `--occurrence` for repeated headings and `--json` for the result. Sync and doctor now give an `atlas rules enable` command to clear a stale entry. For an ambiguous entry, they also suggest using `--occurrence` to disable a specific section after clearing it.
 - Match section headings with Unicode default case folding. Collapse Unicode whitespace, including nonbreaking spaces, and remove U+FEFF. Explain when an unclosed Markdown block prevents a pack from filtering, and escape hidden characters in scope warning paths.
 - Always show disabled section names in the rules view. Its collapsed count covers enabled sections.

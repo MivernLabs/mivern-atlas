@@ -174,35 +174,80 @@ function linkTarget(folder: string, link: string): string | undefined {
 function targetParts(folder: string, link: string): string[] | undefined {
   const text = readlinkSync(link)
 
-  if (process.platform === 'win32')
-    return windowsLinkPath(folder, text)?.split(/[\\/]/)
+  if (process.platform !== 'win32')
+    return (isAbsolute(text) ? text : `${folder}/${text}`).split('/')
 
-  return (isAbsolute(text) ? text : `${folder}/${text}`).split('/')
+  const path = windowsLinkPath(text, {
+    folder,
+    root: () => win32.parse(realpathSync.native(folder)).root,
+    volume: mountedVolume,
+  })
+
+  return path?.split(/[\\/]/)
+}
+
+// What a Windows link target is read against: the folder that holds the
+// link, the root of the volume that really holds that folder, and the
+// mounted root of a volume named by its GUID.
+type WindowsLinkFolder = {
+  folder: string
+  root: () => string
+  volume: (name: string) => string | undefined
 }
 
 // The path a Windows link names, read from the folder that holds it. A target
-// rooted at "\" takes that folder's drive, as Windows reads it, never the
-// drive Atlas runs from. Windows reads ".." in a target as text, so the path
+// rooted at "\" takes the root of the volume that really holds that folder,
+// as Windows reads it, never a subst letter and never the drive Atlas runs
+// from. A target that names a volume by its GUID takes the root where that
+// volume is mounted. Windows reads ".." in a target as text, so the path
 // collapses it before any folder is looked up. A drive-relative target such
 // as "D:x" depends on the current folder on that drive of each process that
-// opens the link, so it names no single path. So does a UNC target without
-// a share, such as "\\srv", which Windows would otherwise read on the
-// current drive.
+// opens the link, so it names no single path. So do a UNC target without a
+// share, such as "\\srv", which Windows would otherwise read on the current
+// drive, and a volume GUID that no mounted volume has.
 export function windowsLinkPath(
-  folder: string,
   text: string,
+  { folder, root, volume }: WindowsLinkFolder,
 ): string | undefined {
+  const named = /^\\(?:\\\?|\?\?)\\(volume\{[0-9a-f-]+\})(?:[\\/](.*))?$/i.exec(
+    text,
+  )
+
+  if (named) {
+    const mounted = volume(named[1]!)
+
+    if (mounted === undefined) return undefined
+
+    return win32.normalize(win32.join(mounted, named[2] ?? ''))
+  }
+
   const target = windowsTarget(text)
 
   if (/^[a-z]:(?![\\/])/i.test(target)) return undefined
   if (/^[\\/]{2}[^\\/]*[\\/]*$/.test(target)) return undefined
 
   if (/^[\\/](?![\\/])/.test(target))
-    return win32.normalize(win32.parse(folder).root + target.slice(1))
+    return win32.normalize(root() + target.slice(1))
 
   if (win32.isAbsolute(target)) return win32.normalize(target)
 
   return win32.normalize(win32.join(folder, target))
+}
+
+// The root where Windows mounts the volume of this GUID name, such as "C:\".
+// A volume that is not mounted, or one without a drive or folder, has none.
+function mountedVolume(name: string): string | undefined {
+  let mounted: string
+
+  try {
+    mounted = realpathSync.native(`\\\\?\\${name}\\`)
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return undefined
+
+    throw error
+  }
+
+  return mounted.startsWith('\\\\?\\') ? undefined : mounted
 }
 
 // A junction or a link can report its target with a \??\ or \\?\ prefix.
