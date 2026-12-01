@@ -1,4 +1,5 @@
 import { join, relative, sep } from 'node:path'
+import { windowsSpelling } from './windows-spelling.ts'
 import {
   readBytes,
   replaceFile,
@@ -177,7 +178,13 @@ export class DestinationPlan {
   }) {
     for (const [index, destination] of this.#paths.entries()) {
       const requested = this.#requested[index]!
+
       const planned = [requested, destination, tryPhysicalPath(destination)]
+
+      // Protected skill paths carry the same Windows spelling. Without any,
+      // nothing needs that spelling.
+      if (process.platform === 'win32' && skillPaths.paths.length > 0)
+        planned.push(windowsSpelling(destination))
 
       const reached = skillPaths.paths.find((path) =>
         planned.some(

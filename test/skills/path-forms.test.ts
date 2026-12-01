@@ -1,8 +1,6 @@
-import { tmpdir } from 'node:os'
 import { join, parse, win32 } from 'node:path'
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   readlinkSync,
   realpathSync,
@@ -13,13 +11,19 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, shownPath } from '../support/index.ts'
+import {
+  substProbe,
+  skipReason,
+  systemVolume,
+  windowsTest,
+} from '../support/windows-drives.ts'
 import { pathForms } from '../../src/skills/path-forms.ts'
 import {
-  mountRoot,
+  windowsLinkAliases,
   windowsLinkPath,
-  windowsRootedAlias,
   windowsTarget,
 } from '../../src/skills/windows-link-path.ts'
+import { mountRoot, windowsSpelling } from '../../src/files/index.ts'
 
 const { test, directory } = homesSupport
 
@@ -28,12 +32,24 @@ const { test, directory } = homesSupport
 function linkFolder(folder: string, volumes: Record<string, string> = {}) {
   return {
     folder,
+    real: () => folder,
     root: () => win32.parse(folder).root,
     volume: (name: string) =>
       Object.entries(volumes).find(
         ([key]) => key.toLowerCase() === name.toLowerCase(),
       )?.[1],
   }
+}
+
+// On Windows each form also appears in Windows's own spelling, after the
+// forms themselves.
+function expectForms(forms: string[], expected: string[]) {
+  const spelled =
+    process.platform === 'win32'
+      ? expected.map((form) => windowsSpelling(form))
+      : []
+
+  expect(forms).toEqual([...new Set([...expected, ...spelled])])
 }
 
 function home() {
@@ -48,7 +64,7 @@ test('a dangling link at the path keeps the link and its missing target', () => 
   const copy = join(root, 'skills/review-check')
   symlinkSync(join(root, 'missing'), copy, 'dir')
 
-  expect(pathForms(copy)).toEqual([copy, join(root, 'missing')])
+  expectForms(pathForms(copy), [copy, join(root, 'missing')])
 })
 
 test('a dangling link above the path keeps the rest below its target', () => {
@@ -84,7 +100,7 @@ test('a link that leads back to itself keeps the link', () => {
   const copy = join(root, 'skills/review-check')
   symlinkSync(copy, copy, 'dir')
 
-  expect(pathForms(copy)).toEqual([copy])
+  expectForms(pathForms(copy), [copy])
 })
 
 test('a link through a file keeps the link and its target', () => {
@@ -93,7 +109,7 @@ test('a link through a file keeps the link and its target', () => {
   const copy = join(root, 'skills/review-check')
   symlinkSync(join(root, 'afile/sub'), copy, 'dir')
 
-  expect(pathForms(copy)).toEqual([copy, join(root, 'afile/sub')])
+  expectForms(pathForms(copy), [copy, join(root, 'afile/sub')])
 })
 
 test('a path below a file keeps its recorded form', () => {
@@ -101,7 +117,7 @@ test('a path below a file keeps its recorded form', () => {
   writeFileSync(join(root, 'skills/notes'), 'A file.\n')
   const path = join(root, 'skills/notes/previous')
 
-  expect(pathForms(path)).toEqual([path])
+  expectForms(pathForms(path), [path])
 })
 
 // POSIX reads ".." after a link from the folder the link leads to. Windows
@@ -155,7 +171,7 @@ test('a loop through two links keeps both links', () => {
   symlinkSync(other, copy, 'dir')
   symlinkSync(copy, other, 'dir')
 
-  expect(pathForms(copy)).toEqual([copy, other])
+  expectForms(pathForms(copy), [copy, other])
 })
 
 // POSIX climbs a ".." only through a folder that exists, so a ".." after a
@@ -188,7 +204,7 @@ for (const [name, setup, target] of climbs)
       const copy = join(root, 'skills/review-check')
       symlinkSync(`${root}/${target}`, copy, 'dir')
 
-      expect(pathForms(copy)).toEqual([copy])
+      expectForms(pathForms(copy), [copy])
     },
   )
 
@@ -203,7 +219,7 @@ test.skipIf(process.platform === 'win32')(
     symlinkSync(`${root}/dang/../agents`, join(root, 'hostlink'), 'dir')
     const copy = join(root, 'hostlink/skills/review-check')
 
-    expect(pathForms(copy)).toEqual([copy])
+    expectForms(pathForms(copy), [copy])
   },
 )
 
@@ -216,7 +232,7 @@ test.skipIf(process.platform === 'win32')(
     const copy = join(root, 'skills/review-check')
     symlinkSync('../../gone/..', copy, 'dir')
 
-    expect(pathForms(copy)).toEqual([copy])
+    expectForms(pathForms(copy), [copy])
   },
 )
 
@@ -331,15 +347,38 @@ test('a rooted Windows target on a subst drive takes the real volume root', () =
   )
 })
 
-// A rooted target also keeps the spelling on the link folder's own letter,
-// such as a mapped drive, which guidance destinations use.
+// A link target also keeps the spellings that guidance destinations may use:
+// a rooted target on the link folder's own letter, such as a mapped drive,
+// and a relative target read from the folder's native real path, which
+// climbs above a subst drive's root as Windows does.
 test.each([
-  ['Z:\\links', '\\Users\\u\\.claude', 'Z:\\Users\\u\\.claude'],
-  ['Z:\\links', 'x\\y', undefined],
-  ['Z:\\links', 'C:\\x', undefined],
-  ['Z:\\links', '\\??\\C:\\x', undefined],
-])('a Windows link in %p to %p has the alias %p', (folder, text, alias) => {
-  expect(windowsRootedAlias(folder, text)).toBe(alias)
+  ['\\Users\\u\\.claude', ['Z:\\Users\\u\\.claude']],
+  ['..\\..\\up', ['C:\\base\\up']],
+  ['x\\y', ['C:\\base\\s\\links\\x\\y']],
+  ['C:\\x', []],
+  ['\\??\\C:\\x', []],
+  ['\\\\srv\\share\\x', []],
+  ['D:x', []],
+])('a Windows link in Z:\\links to %p also names %p', (text, aliases) => {
+  const folder = {
+    folder: 'Z:\\links',
+    real: () => 'C:\\base\\s\\links',
+    root: () => 'C:\\',
+  }
+
+  expect(windowsLinkAliases(text, folder)).toEqual(aliases)
+})
+
+// A relative target never climbs above the root of its volume, such as the
+// folder a second volume is mounted at.
+test('a relative Windows target in a folder-mounted volume stops at the mount', () => {
+  const folder = {
+    folder: 'C:\\mnt\\data\\skills',
+    real: () => 'C:\\mnt\\data\\skills',
+    root: () => 'C:\\mnt\\data\\',
+  }
+
+  expect(windowsLinkAliases('..\\..\\x', folder)).toEqual(['C:\\mnt\\data\\x'])
 })
 
 // A mount counts only as a drive or UNC path.
@@ -387,77 +426,42 @@ test.each([
 // holds the link. The link stays on the system drive, and the test runs
 // Atlas from a drive that subst maps to a temporary folder, so the two
 // drives differ on a runner with one disk.
-// The drive letter that subst maps, found before the test registers so the
-// test can skip with a reason. A letter that looks free can belong to a
-// disconnected network drive, so each one is tried until a mapping works,
-// and the probe removes that mapping right away.
-const substProbe = ((): { drive: string } | { skip: string } => {
-  if (process.platform !== 'win32') return { skip: 'Windows only' }
-
-  for (const letter of 'ZYXWVUTSRQPONMLKJIHGFED') {
-    const drive = `${letter}:`
-
-    if (existsSync(`${drive}\\`)) continue
-
-    let mapped
-
-    try {
-      mapped = Bun.spawnSync(['subst', drive, tmpdir()])
-    } catch {
-      return { skip: 'subst is not available' }
-    }
-
-    if (mapped.exitCode !== 0) continue
-
-    Bun.spawnSync(['subst', drive, '/d'])
-
-    return { drive }
-  }
-
-  return { skip: 'no drive letter maps with subst' }
-})()
-
-const substSkip = 'skip' in substProbe ? substProbe.skip : undefined
+const substSkip = skipReason(substProbe())
 
 const rootedName =
   'a rooted link target takes the drive of the folder that holds the link'
 
-test.skipIf(substSkip !== undefined)(
-  process.platform === 'win32' && substSkip !== undefined
-    ? `${rootedName} (skipped: ${substSkip})`
-    : rootedName,
-  () => {
-    const root = home()
-    const copy = join(root, 'skills/review-check')
-    const missing = join(root, 'missing')
-    const rooted = missing.slice(parse(root).root.length - 1)
+windowsTest(rootedName, substSkip, () => {
+  const root = home()
+  const copy = join(root, 'skills/review-check')
+  const missing = join(root, 'missing')
+  const rooted = missing.slice(parse(root).root.length - 1)
 
-    const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', copy, rooted])
-    expect(made.exitCode).toBe(0)
-    expect(readlinkSync(copy)).toBe(rooted)
+  const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', copy, rooted])
+  expect(made.exitCode).toBe(0)
+  expect(readlinkSync(copy)).toBe(rooted)
 
-    const { drive } = substProbe as { drive: string }
-    const mapped = Bun.spawnSync(['subst', drive, directory('atlas-subst-')])
-    expect(mapped.exitCode).toBe(0)
-    const cwd = process.cwd()
+  const { drive } = substProbe() as { drive: string }
+  const mapped = Bun.spawnSync(['subst', drive, directory('atlas-subst-')])
+  expect(mapped.exitCode).toBe(0)
+  const cwd = process.cwd()
 
-    try {
-      process.chdir(`${drive}\\`)
+  try {
+    process.chdir(`${drive}\\`)
 
-      const forms = pathForms(copy)
-      expect(forms).toContain(missing)
-      expect(forms).not.toContain(`${drive}${rooted}`)
+    const forms = pathForms(copy)
+    expect(forms).toContain(missing)
+    expect(forms).not.toContain(`${drive}${rooted}`)
 
-      // Windows itself follows the link to the folder on the link's drive.
-      mkdirSync(missing)
-      expect(realpathSync.native(copy)).toBe(realpathSync.native(missing))
-      rmdirSync(missing)
-    } finally {
-      process.chdir(cwd)
-      Bun.spawnSync(['subst', drive, '/d'])
-    }
-  },
-)
+    // Windows itself follows the link to the folder on the link's drive.
+    mkdirSync(missing)
+    expect(realpathSync.native(copy)).toBe(realpathSync.native(missing))
+    rmdirSync(missing)
+  } finally {
+    process.chdir(cwd)
+    Bun.spawnSync(['subst', drive, '/d'])
+  }
+})
 
 // Windows reads a rooted target in a link on a subst drive against the real
 // volume, never the subst letter. The target folder also exists under the
@@ -465,72 +469,48 @@ test.skipIf(substSkip !== undefined)(
 const substLinkName =
   'a rooted target in a link on a subst drive takes the real volume root'
 
-test.skipIf(substSkip !== undefined)(
-  process.platform === 'win32' && substSkip !== undefined
-    ? `${substLinkName} (skipped: ${substSkip})`
-    : substLinkName,
-  () => {
-    const root = home()
-    const missing = join(root, 'missing')
-    const rooted = missing.slice(parse(root).root.length - 1)
-    const substFolder = directory('atlas-subst-')
-    const { drive } = substProbe as { drive: string }
-    const mapped = Bun.spawnSync(['subst', drive, substFolder])
-    expect(mapped.exitCode).toBe(0)
-
-    try {
-      const link = `${drive}\\links\\review-check`
-      mkdirSync(`${drive}\\links`)
-
-      const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', link, rooted])
-      expect(made.exitCode).toBe(0)
-
-      // The set also keeps the spelling on the subst letter.
-      const forms = pathForms(link)
-      expect(forms).toContain(missing)
-      expect(forms).toContain(`${drive}${rooted}`)
-
-      // With the folder on the real volume and none under the subst folder,
-      // the link still leads to the real one.
-      mkdirSync(missing)
-      expect(pathForms(link)).toContain(missing)
-
-      mkdirSync(join(substFolder, rooted), { recursive: true })
-      expect(realpathSync.native(link)).toBe(realpathSync.native(missing))
-      rmdirSync(missing)
-    } finally {
-      Bun.spawnSync(['subst', drive, '/d'])
-    }
-  },
-)
-
-// The volume GUID of the system drive, from mountvol, so a link can name a
-// real volume by its GUID.
-const systemVolume = (() => {
-  if (process.platform !== 'win32') return undefined
-
-  let listed
+windowsTest(substLinkName, substSkip, () => {
+  const root = home()
+  const missing = join(root, 'missing')
+  const rooted = missing.slice(parse(root).root.length - 1)
+  const substFolder = directory('atlas-subst-')
+  const { drive } = substProbe() as { drive: string }
+  const mapped = Bun.spawnSync(['subst', drive, substFolder])
+  expect(mapped.exitCode).toBe(0)
 
   try {
-    listed = Bun.spawnSync(['mountvol', parse(tmpdir()).root, '/L'])
-  } catch {
-    return undefined
-  }
+    const link = `${drive}\\links\\review-check`
+    mkdirSync(`${drive}\\links`)
 
-  return listed.stdout
-    .toString()
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find((line) => /^\\\\\?\\Volume\{[0-9a-f-]+\}\\$/i.test(line))
-})()
+    const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', link, rooted])
+    expect(made.exitCode).toBe(0)
+
+    // The set also keeps the spelling on the subst letter.
+    const forms = pathForms(link)
+    expect(forms).toContain(missing)
+    expect(forms).toContain(`${drive}${rooted}`)
+
+    // With the folder on the real volume and none under the subst folder,
+    // the link still leads to the real one.
+    mkdirSync(missing)
+    expect(pathForms(link)).toContain(missing)
+
+    mkdirSync(join(substFolder, rooted), { recursive: true })
+    expect(realpathSync.native(link)).toBe(realpathSync.native(missing))
+    rmdirSync(missing)
+  } finally {
+    Bun.spawnSync(['subst', drive, '/d'])
+  }
+})
 
 const volumeName =
   'a volume GUID target takes the root where the volume is mounted'
 
-test.skipIf(systemVolume === undefined)(
-  process.platform === 'win32' && systemVolume === undefined
-    ? `${volumeName} (skipped: mountvol gives no volume GUID)`
-    : volumeName,
+const volume = systemVolume()
+
+windowsTest(
+  volumeName,
+  volume === undefined ? 'mountvol gives no volume GUID' : undefined,
   () => {
     const root = home()
     const missing = join(root, 'missing')
@@ -544,7 +524,7 @@ test.skipIf(systemVolume === undefined)(
       'mklink',
       '/D',
       copy,
-      `${systemVolume}${below}`,
+      `${volume}${below}`,
     ])
 
     expect(made.exitCode).toBe(0)
@@ -561,7 +541,7 @@ test.skipIf(systemVolume === undefined)(
     ])
 
     expect(madeUnknown.exitCode).toBe(0)
-    expect(pathForms(unknown)).toEqual([unknown])
+    expectForms(pathForms(unknown), [unknown])
 
     // Windows itself follows the link to the folder on that volume. The
     // JavaScript realpath cannot follow a volume GUID link even then, so the
