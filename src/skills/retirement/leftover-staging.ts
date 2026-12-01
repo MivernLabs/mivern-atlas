@@ -16,7 +16,7 @@ import {
 } from '../journal-diagnostics.ts'
 import { deleteAdvice } from '../kept-copy.ts'
 import { droppedStaging } from '../dropped-staging.ts'
-import { failedSkillNote } from '../failed-skill-note.ts'
+import { failedSkillNote, syncEffect } from '../sync-advice.ts'
 import {
   linkedStagingAdvice,
   unprovenStaging,
@@ -53,7 +53,16 @@ export function leftoverStaging(options: {
   label: (file: string) => string
   pathCase?: (folder: string) => DiskCase
 }): Diagnostic[] {
-  const { root, scope, bases, folders, journals, unreadable, label } = options
+  const {
+    root,
+    scope,
+    bases,
+    folders,
+    journals,
+    unreadable,
+    label,
+    syncStops,
+  } = options
 
   const diagnostics: Diagnostic[] = []
 
@@ -155,14 +164,7 @@ export function leftoverStaging(options: {
       ok: true,
       level: 'warn',
       file: label(join(root.written, relative(root.resolved, recorded))),
-      message: [
-        droppedReason(journal),
-        mark('command', 'atlas sync'),
-        ' drops the record and ',
-        ...(found === 'empty'
-          ? ['removes this empty folder.']
-          : ['leaves this folder.', ...shown]),
-      ],
+      message: droppedMessage(journal, found === 'empty', shown, syncStops),
     })
   }
 
@@ -231,21 +233,14 @@ export function leftoverStaging(options: {
         ...advice,
       ]
     } else if (journal.action !== 'recover') {
-      message = [
-        droppedReason(journal),
-        mark('command', 'atlas sync'),
-        ' drops the record and ',
-        ...(unproven === 'empty'
-          ? ['removes this empty folder.']
-          : ['leaves this folder.', ...advice]),
-      ]
+      message = droppedMessage(journal, unproven === 'empty', advice, syncStops)
     } else if (journal.stopped !== undefined) {
       message = [
         `Skill staging directory belongs to a recorded ${journal.kind} that `,
         mark('command', 'atlas sync'),
         ` cannot recover yet. ${journal.stopped.message}`,
       ]
-    } else if (options.syncStops) {
+    } else if (syncStops) {
       // Sync plans every record before it recovers any, so a record that
       // stops it, for any skill copy, stops it before this one.
       message = [
@@ -273,11 +268,24 @@ export function leftoverStaging(options: {
   return diagnostics
 }
 
-// Why sync drops a journal, as the start of doctor's line.
-function droppedReason({ kind, action }: JournalStaging): string {
-  return action === 'copied'
-    ? `Skill staging directory belongs to a recorded ${kind} that this machine did not start, as in a copied project or profile. `
-    : `Skill staging directory belongs to a recorded ${kind} that stopped before it recorded this folder's identity. `
+function droppedMessage(
+  { kind, action }: JournalStaging,
+  empty: boolean,
+  advice: OutputPart[],
+  syncStops: boolean,
+): OutputPart[] {
+  const reason =
+    action === 'copied'
+      ? 'this machine did not start, as in a copied project or profile.'
+      : "stopped before it recorded this folder's identity."
+
+  const effect = empty ? 'removes this empty folder.' : 'leaves this folder.'
+
+  return [
+    `Skill staging directory belongs to a recorded ${kind} that ${reason} `,
+    ...syncEffect(`drops this record and ${effect}`, syncStops),
+    ...(empty ? [] : advice),
+  ]
 }
 
 // Whether path is a folder and not a link, read without following a link.

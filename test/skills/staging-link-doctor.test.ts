@@ -20,7 +20,7 @@ const { test } = homesSupport
 const { fixture, homeFixture, localSkill, run, interrupt } = skillsSupport
 
 const reason =
-  "Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync drops the record and leaves this folder."
+  "Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync drops this record and leaves this folder."
 
 // Sets up a Claude removal that stopped before it recorded its staging
 // folder, then replaces that empty staging folder with a link to a

@@ -110,7 +110,7 @@ test('doctor keeps the restore command for a copied staging folder that holds a 
   // Moving previous out leaves the held staging folder in place, so the
   // restore command stays and only the delete command goes.
   expect(doctor).toContain(
-    `atlas sync drops the record and leaves this folder.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${folderMoveCommand(previous, copy)}\n${holdingTarget}`,
+    `atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${folderMoveCommand(previous, copy)}\n${holdingTarget}`,
   )
 
   expect(doctor).not.toContain(folderDeleteCommand(staging))
@@ -137,7 +137,7 @@ for (const [name, place] of inPrevious)
     const doctor = run(cwd, 'doctor').stdout
 
     expect(doctor).toContain(
-      `atlas sync drops the record and leaves this folder.\n${holdingTarget}`,
+      `atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${holdingTarget}`,
     )
 
     expect(doctor).not.toContain(folderMoveCommand(previous, copy))
@@ -260,7 +260,7 @@ test('doctor gives no delete command for an unscanned staging folder that holds 
   const doctor = run(cwd, 'doctor', ...scope).stdout
 
   expect(doctor).toContain(
-    `atlas sync drops the record and leaves this folder.\n${holdingTarget}`,
+    `atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${holdingTarget}`,
   )
 
   expect(doctor).not.toContain(folderDeleteCommand(staging))
@@ -280,7 +280,7 @@ test('doctor gives sync advice for an unscanned staging folder whose own path le
   const doctor = run(cwd, 'doctor', ...scope).stdout
 
   expect(doctor).toContain(
-    'atlas sync drops the record and leaves this folder.\nIts path leads through a link, so Atlas gives no command that deletes it.',
+    'atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts path leads through a link, so Atlas gives no command that deletes it.',
   )
 
   expect(doctor).not.toContain("A record's staging path links to")

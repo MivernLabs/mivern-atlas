@@ -56,7 +56,7 @@ function expectSameStop(cwd: string, kind: string, message: string) {
   )
 
   expect(doctor.stdout).toContain(message)
-  expect(doctor.stdout).not.toContain('drops the record')
+  expect(doctor.stdout).not.toContain('drops this record')
   expect(doctor.stdout).not.toContain('left from an interrupted run')
   expect(doctor.stdout).not.toContain('rm -r')
   expect(doctor.stdout).not.toContain('Remove-Item')
@@ -235,6 +235,6 @@ test('doctor stops on a journal whose staging folder overlaps an earlier one', (
     `Recorded skill removal stops atlas sync. ${message}`,
   )
 
-  expect(doctor.stdout).not.toContain('drops the record')
+  expect(doctor.stdout).not.toContain('drops this record')
   expect(doctor.stdout).not.toContain(folderDeleteCommand(join(cwd, staging)))
 })

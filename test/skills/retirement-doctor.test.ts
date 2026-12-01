@@ -119,7 +119,7 @@ test('doctor says what sync does with a retired copy replaced with a link', () =
     diagnosticRow(
       'warn',
       `.claude/skills/review-check/SKILL.md`,
-      `The skill is no longer selected for the recorded copy at ${shownPath(copy)}. atlas sync drops the record and leaves what is at that path because its recorded route changed.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
+      `The skill is no longer selected for the recorded copy at ${shownPath(copy)}. atlas sync drops this record and leaves what is at that path because its recorded route changed. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
     ),
   )
 
@@ -203,7 +203,7 @@ test('doctor says that sync removes an unchanged copy it retires', () => {
     diagnosticRow(
       'warn',
       `.agents/skills/review-check/.atlas-skill.json`,
-      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, and atlas sync moves or removes it.`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync moves or removes it. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n`,
     ),
   )
 
@@ -266,13 +266,13 @@ test('doctor does not promise a retirement that an unmanaged folder blocks', () 
   writeFileSync(join(blocking, 'SKILL.md'), `${instructions}Authored.\n`)
 
   const doctor = success(cwd, 'doctor')
-  expectNoOutput(doctor, 'and atlas sync moves or removes it')
+  expectNoOutput(doctor, 'atlas sync moves or removes it.')
 
   expect(doctor.stdout).toMatch(
     diagnosticRow(
       'warn',
       `.agents/skills/review-check/.atlas-skill.json`,
-      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, but atlas sync stops before it moves or removes it. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas. Then run atlas sync.`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync stops before it moves or removes it. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas. Then run atlas sync. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n`,
     ),
   )
 

@@ -21,7 +21,12 @@ import {
 } from '../kept-copy.ts'
 import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
-import { failedSkillNote } from '../failed-skill-note.ts'
+import {
+  blockedRetirementAdvice,
+  failedSkillNote,
+  recordStopNote,
+  syncEffect,
+} from '../sync-advice.ts'
 import { hasLocalEdits } from '../ownership.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
@@ -48,6 +53,7 @@ export function leftoverCopies(options: {
   }
   pending: ReadonlySet<string>
   stopped: ReadonlySet<string>
+  syncStops: boolean
   label: (file: string) => string
   retirement: RetirementCheck
 }): Diagnostic[] {
@@ -59,6 +65,7 @@ export function leftoverCopies(options: {
     state,
     pending,
     stopped,
+    syncStops,
     label,
     retirement,
   } = options
@@ -139,10 +146,17 @@ export function leftoverCopies(options: {
       const message = pending.has(copy)
         ? [
             ...unselected,
-            ' Run ',
-            sync,
-            ' to finish its recorded removal.',
-            ...failedSkillNote(),
+            ' ',
+            ...(syncStops
+              ? recordStopNote(
+                  " before it finishes this copy's recorded removal",
+                )
+              : [
+                  'Run ',
+                  sync,
+                  ' to finish its recorded removal.',
+                  ...failedSkillNote(),
+                ]),
           ]
         : retired === 'failed'
           ? [
@@ -154,14 +168,19 @@ export function leftoverCopies(options: {
           : retired?.blocked
             ? [
                 ...recorded,
-                ', but ',
-                sync,
-                ` stops before it moves or removes it. ${retired.blocked} Then run `,
-                sync,
-                '.',
+                '. ',
+                ...blockedRetirementAdvice(
+                  'moves or removes it',
+                  retired.blocked,
+                  syncStops,
+                ),
               ]
             : retired?.copy.removable
-              ? [...recorded, ', and ', sync, ' moves or removes it.']
+              ? [
+                  ...recorded,
+                  '. ',
+                  ...syncEffect('moves or removes it.', syncStops),
+                ]
               : retired?.copy.skip === unpinnedSourceReason
                 ? [
                     ...recorded,

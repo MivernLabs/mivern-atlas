@@ -145,7 +145,7 @@ function expectDoctorAdvice(cwd: string, staging: string): string {
   )
 
   expect(run(cwd, 'doctor').stdout).toContain(
-    `atlas sync drops the record and leaves this folder.${advice}`,
+    `atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.${advice}`,
   )
 
   return advice
