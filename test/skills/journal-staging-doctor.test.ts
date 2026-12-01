@@ -59,11 +59,11 @@ test('doctor says sync drops a removal journal without a staging identity', () =
   const doctor = run(cwd, 'doctor').stdout
 
   expect(doctor).toContain(
-    `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync drops the record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
+    `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
   )
 
   expect(doctor).toContain(
-    "Recorded skill removal stopped before it recorded its staging folder's identity. atlas sync drops the record and leaves the skill copy as it is.",
+    "Recorded skill removal stopped before it recorded its staging folder's identity. atlas sync drops this record and leaves the skill copy as it is.",
   )
 
   expect(doctor).not.toContain('to recover it')
@@ -92,7 +92,7 @@ test('doctor says sync removes the empty staging folder of a journal without a s
   const staging = stagingIn(join(cwd, '.agents/skills'))
 
   expect(run(cwd, 'doctor').stdout).toContain(
-    "Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync drops the record and removes this empty folder.",
+    "Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync drops this record and removes this empty folder.",
   )
 
   expect(run(cwd, 'sync').code).toBe(0)
@@ -145,7 +145,7 @@ test.each([
     const doctor = run(cwd, 'doctor').stdout
 
     expect(doctor).toContain(
-      `Skill staging directory belongs to a recorded removal ${reason}. atlas sync drops the record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${linked}`,
+      `Skill staging directory belongs to a recorded removal ${reason}. atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${linked}`,
     )
 
     expect(doctor).not.toContain('left from an interrupted run')

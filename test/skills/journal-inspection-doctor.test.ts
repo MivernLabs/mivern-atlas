@@ -85,7 +85,7 @@ test('doctor stops on a journal without an identity whose inspection stops sync'
   )
 
   expect(doctor.stdout).toContain('cannot recover yet.')
-  expect(doctor.stdout).not.toContain('drops the record')
+  expect(doctor.stdout).not.toContain('drops this record')
   expect(doctor.stdout).not.toContain('is missing from its recorded install')
   expect(doctor.stdout).not.toContain('rm -r')
   expect(doctor.stdout).not.toContain('Remove-Item')

@@ -53,11 +53,11 @@ test.skipIf(root)(
       expect(doctor.stdout).not.toContain('EPERM')
 
       expect(doctor.stdout).toContain(
-        "Recorded skill install stopped before it recorded its staging folder's identity. atlas sync drops the record and leaves the skill copy as it is.",
+        "Recorded skill install stopped before it recorded its staging folder's identity. atlas sync drops this record and leaves the skill copy as it is.",
       )
 
       expect(doctor.stdout).toContain(
-        `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops the record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${linked}`,
+        `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${linked}`,
       )
 
       expect(doctor.stdout).not.toContain('rm -r')

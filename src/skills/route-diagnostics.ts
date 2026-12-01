@@ -78,10 +78,9 @@ export function routeDiagnostics(options: {
   }
 
   try {
-    if (stopped && stat(route.destination) === undefined)
-      return { lines: [], readable: false }
-
     if (!stat(join(route.destination, 'SKILL.md'))?.isFile()) {
+      if (stopped) return { lines: [], readable: false }
+
       const missing = fail([
         'Skill "',
         mark('skill', name),

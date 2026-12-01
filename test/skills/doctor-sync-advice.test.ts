@@ -13,6 +13,7 @@ import {
   folderDeleteCommand,
   homesSupport,
   linkDeleteCommand,
+  shownPath,
   skillsSupport,
 } from '../support/index.ts'
 
@@ -22,6 +23,7 @@ const {
   fixture,
   localSkill,
   run,
+  interrupt,
   interruptRemoval,
   selectProjectHosts,
   success,
@@ -82,7 +84,7 @@ test.each(['an empty folder', 'a folder with notes', 'a regular file'])(
     expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
 
     expect(doctor.stdout).toContain(
-      `Recorded skill removal stopped before it recorded its staging folder's identity. ${afterStop} drops the record and leaves the skill copy as it is. ${loadNote}`,
+      `Recorded skill removal stopped before it recorded its staging folder's identity. ${afterStop} drops this record and leaves the skill copy as it is. ${loadNote}`,
     )
 
     const action =
@@ -91,7 +93,7 @@ test.each(['an empty folder', 'a folder with notes', 'a regular file'])(
         : 'leaves this folder'
 
     expect(doctor.stdout).toContain(
-      `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. ${afterStop} drops the record and ${action}. ${loadNote}`,
+      `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. ${afterStop} drops this record and ${action}. ${loadNote}`,
     )
 
     if (kind === 'a folder with notes')
@@ -132,7 +134,7 @@ test('doctor defers finishing a removal and reinstalling a missing copy while a 
   )
 
   expect(doctor.stdout).toContain(
-    `Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. ${stop}`,
+    `Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. atlas sync stops on another record before it finishes this copy's recorded removal.\n`,
   )
 
   expect(doctor.stdout).not.toContain(
@@ -171,7 +173,7 @@ test.each(['an unchanged copy', 'a changed route'])(
 
     if (kind === 'a changed route') {
       expect(doctor.stdout).toContain(
-        `${afterStop} drops the record and leaves what is at that path because its recorded route changed. ${loadNote}\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
+        `${afterStop} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
       )
     } else {
       expect(doctor.stdout).toContain(
@@ -200,10 +202,53 @@ test('doctor qualifies the drop while a selected skill fails to load', () => {
   expect(doctor).not.toContain(stop)
 
   expect(doctor).toContain(
-    `atlas sync drops the record and leaves the skill copy as it is. ${loadNote}`,
+    `atlas sync drops this record and leaves the skill copy as it is. ${loadNote}`,
   )
 
   expect(doctor).toContain(
-    `atlas sync drops the record and removes this empty folder. ${loadNote}`,
+    `atlas sync drops this record and removes this empty folder. ${loadNote}`,
+  )
+})
+
+test('doctor defers dropping a record while a readable install record fails its route check', () => {
+  const cwd = installed()
+  const alpha = join(cwd, 'alpha')
+  mkdirSync(alpha)
+
+  writeFileSync(
+    join(alpha, 'SKILL.md'),
+    skillsSupport.instructions.replace('name: review-check', 'name: alpha'),
+  )
+
+  interrupt(
+    cwd,
+    'installSkillLines(process.cwd(), "./alpha", { scope: "project", hosts: ["codex"] }, undefined, { afterStagedFile: () => process.exit(75) })',
+  )
+
+  const records = join(cwd, '.atlas/skill-transactions')
+  const [id] = readdirSync(records)
+  expect(id).toBeDefined()
+  const record = join(records, id!)
+  const aside = join(cwd, 'alpha-journal.json')
+  renameSync(record, aside)
+  interruptRemoval(cwd, 'afterStaging')
+  renameSync(aside, record)
+
+  const route = join(cwd, '.agents/skills/alpha')
+  symlinkSync(alpha, route, 'dir')
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  const reason = `Skill destination "${shownPath(route)}" of an interrupted install is now a link.`
+  expect(sync.stderr).toContain(reason)
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
+    `Recorded skill install stops atlas sync. ${reason}`,
+  )
+
+  expect(doctor.stdout).toContain(
+    `${afterStop} drops this record and removes this empty folder. ${loadNote}\n`,
   )
 })

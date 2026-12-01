@@ -2,12 +2,12 @@ import { mark, type OutputLine } from '../../output/index.ts'
 import { portablePath, type PathValue } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
-import { syncEffect } from '../sync-advice.ts'
+import { blockedRetirementAdvice, syncEffect } from '../sync-advice.ts'
 import { type RetirementCheck } from './check.ts'
 
 // What doctor says about a recorded route that sync no longer installs and
 // whose path changed, as when the user put a link in place of the copy.
-// Sync's retirement leaves what is at that path, drops the record and gives
+// Sync's retirement leaves what is at that path, drops this record and gives
 // the command that deletes only a link, so doctor says that instead of
 // asking for a rerun. undefined means the route still holds, and the
 // leftover check reports the copy.
@@ -43,16 +43,17 @@ export function changedRouteMessage(options: {
   if (retired.blocked)
     return [
       ...recorded,
-      mark('command', 'atlas sync'),
-      ` stops before it drops the record. ${retired.blocked} Then run `,
-      mark('command', 'atlas sync'),
-      '.',
+      ...blockedRetirementAdvice(
+        'drops this record',
+        retired.blocked,
+        syncStops,
+      ),
     ]
 
   return [
     ...recorded,
     ...syncEffect(
-      `drops the record and leaves what is at that path because ${retired.copy.skip}.`,
+      `drops this record and leaves what is at that path because ${retired.copy.skip}.`,
       syncStops,
     ),
     ...(retired.copy.advice ?? []),

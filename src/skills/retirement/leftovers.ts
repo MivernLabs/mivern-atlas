@@ -21,7 +21,12 @@ import {
 } from '../kept-copy.ts'
 import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
-import { failedSkillNote, recordStopNote, syncEffect } from '../sync-advice.ts'
+import {
+  blockedRetirementAdvice,
+  failedSkillNote,
+  recordStopNote,
+  syncEffect,
+} from '../sync-advice.ts'
 import { hasLocalEdits } from '../ownership.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
@@ -143,7 +148,9 @@ export function leftoverCopies(options: {
             ...unselected,
             ' ',
             ...(syncStops
-              ? recordStopNote()
+              ? recordStopNote(
+                  " before it finishes this copy's recorded removal",
+                )
               : [
                   'Run ',
                   sync,
@@ -161,11 +168,12 @@ export function leftoverCopies(options: {
           : retired?.blocked
             ? [
                 ...recorded,
-                ', but ',
-                sync,
-                ` stops before it moves or removes it. ${retired.blocked} Then run `,
-                sync,
-                '.',
+                '. ',
+                ...blockedRetirementAdvice(
+                  'moves or removes it',
+                  retired.blocked,
+                  syncStops,
+                ),
               ]
             : retired?.copy.removable
               ? [

@@ -324,7 +324,7 @@ test('doctor gives no delete command for a staging folder behind a linked host f
   const doctor = run(cwd, 'doctor', ...scope).stdout
 
   expect(doctor).toContain(
-    'Skill staging directory belongs to a recorded removal that this machine did not start, as in a copied project or profile. atlas sync drops the record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts path leads through a link, so Atlas gives no command that deletes it.',
+    'Skill staging directory belongs to a recorded removal that this machine did not start, as in a copied project or profile. atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts path leads through a link, so Atlas gives no command that deletes it.',
   )
 
   expect(doctor).not.toContain('rm -r')
@@ -445,7 +445,7 @@ test('doctor and sync agree on a staging folder that another host folder also re
   const doctor = run(cwd, 'doctor', ...scope).stdout
 
   expect(doctor).toContain(
-    `Skill staging directory belongs to a recorded removal that this machine did not start, as in a copied project or profile. atlas sync drops the record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${linked}`,
+    `Skill staging directory belongs to a recorded removal that this machine did not start, as in a copied project or profile. atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${linked}`,
   )
 
   expect(doctor).not.toContain('left from an interrupted run')

@@ -46,6 +46,43 @@ function projectUpdate() {
   return cwd
 }
 
+function linkStaging(cwd: string) {
+  const base = join(cwd, '.agents/skills')
+  const staging = stagingIn(base)
+  const moved = join(cwd, '.claude/skills', 'moved-staging')
+  mkdirSync(join(cwd, '.claude/skills'), { recursive: true })
+  renameSync(staging, moved)
+  symlinkSync(moved, staging, 'dir')
+
+  return { staging, moved }
+}
+
+test.each(['SKILL.md is missing', 'the copy folder is empty'])(
+  'doctor reports the stopping record instead of a missing copy when %s',
+  (layout) => {
+    const cwd = projectUpdate()
+    linkStaging(cwd)
+    const copy = join(cwd, '.agents/skills/review-check')
+
+    if (layout === 'the copy folder is empty') {
+      renameSync(copy, join(cwd, 'copy-aside'))
+      mkdirSync(copy)
+    } else {
+      rmSync(join(copy, 'SKILL.md'))
+    }
+
+    const sync = run(cwd, 'sync')
+    const doctor = run(cwd, 'doctor')
+    expect(sync.code).toBe(1)
+    expect(doctor.code).toBe(sync.code)
+    expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
+
+    expect(doctor.stdout).not.toContain(
+      'is missing from its recorded install path',
+    )
+  },
+)
+
 // The user moved the staging folder and linked its old path to it, then
 // moved the installed copy aside and put a regular file at its path. The
 // journal stops sync for its staging link. The file at the copy path is a
@@ -53,13 +90,8 @@ function projectUpdate() {
 // back, so doctor keeps the copy's line.
 test('doctor reports a copy path failure that the journal stop does not cover', () => {
   const cwd = projectUpdate()
-  const base = join(cwd, '.agents/skills')
-  const staging = stagingIn(base)
-  const moved = join(cwd, '.claude/skills', 'moved-staging')
-  mkdirSync(join(cwd, '.claude/skills'), { recursive: true })
-  renameSync(staging, moved)
-  symlinkSync(moved, staging, 'dir')
-  const copy = join(base, 'review-check')
+  const { staging, moved } = linkStaging(cwd)
+  const copy = join(cwd, '.agents/skills/review-check')
   renameSync(copy, join(cwd, 'copy-aside'))
   writeFileSync(copy, 'Not a folder.\n')
 
@@ -140,7 +172,7 @@ test.each(['afterStaging', 'afterJournal'])(
       'Skill staging directory belongs to a recorded removal that atlas sync cannot recover yet.',
     )
 
-    expect(doctor).not.toContain('drops the record')
+    expect(doctor).not.toContain('drops this record')
     expect(doctor).not.toContain('recorded install')
   },
 )

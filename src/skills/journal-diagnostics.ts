@@ -221,7 +221,7 @@ export function scanSkillJournals(options: {
             : [
                 `Recorded skill ${kind} ${dropped} `,
                 ...syncEffect(
-                  'drops the record and leaves the skill copy as it is.',
+                  'drops this record and leaves the skill copy as it is.',
                   syncStops,
                 ),
               ],

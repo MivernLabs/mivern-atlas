@@ -83,8 +83,8 @@ test.each([
     // Doctor gives the advice sync gives for the staging folder below.
     expect(doctor.stdout).toContain(
       moved
-        ? `atlas sync drops the record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts "previous" folder may hold part of the skill copy that was at ${shownPath(join(copied, '.agents/skills/review-check'))}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:\n  ${folderDeleteCommand(staging)}`
-        : 'atlas sync drops the record and removes this empty folder.',
+        ? `atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts "previous" folder may hold part of the skill copy that was at ${shownPath(join(copied, '.agents/skills/review-check'))}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:\n  ${folderDeleteCommand(staging)}`
+        : 'atlas sync drops this record and removes this empty folder.',
     )
 
     const sync = successWithWarnings(copiedCwd, 'sync', ...scope(copied))
@@ -175,7 +175,7 @@ test.each([
     expectNoOutput(doctor, 'Run atlas sync to recover it')
 
     expect(doctor.stdout).toContain(
-      'Recorded skill install names a staging folder that this machine did not create, as in a copied project or profile. atlas sync drops the record and leaves the skill copy as it is.',
+      'Recorded skill install names a staging folder that this machine did not create, as in a copied project or profile. atlas sync drops this record and leaves the skill copy as it is.',
     )
 
     expect(doctor.stdout).toContain(
@@ -184,8 +184,8 @@ test.each([
 
     expect(doctor.stdout).toContain(
       empty
-        ? 'atlas sync drops the record and removes this empty folder.'
-        : `atlas sync drops the record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
+        ? 'atlas sync drops this record and removes this empty folder.'
+        : `atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
     )
 
     const sync = successWithWarnings(copiedCwd, 'sync', ...scope(copied))

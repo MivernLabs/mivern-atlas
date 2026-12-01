@@ -283,7 +283,7 @@ function droppedMessage(
 
   return [
     `Skill staging directory belongs to a recorded ${kind} that ${reason} `,
-    ...syncEffect(`drops the record and ${effect}`, syncStops),
+    ...syncEffect(`drops this record and ${effect}`, syncStops),
     ...(empty ? [] : advice),
   ]
 }

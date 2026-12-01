@@ -11,8 +11,24 @@ export function failedSkillNote(): OutputPart[] {
   ]
 }
 
-export function recordStopNote(): OutputPart[] {
-  return [mark('command', 'atlas sync'), ' stops on another record.']
+export function recordStopNote(before = ''): OutputPart[] {
+  return [mark('command', 'atlas sync'), ` stops on another record${before}.`]
+}
+
+export function blockedRetirementAdvice(
+  effect: string,
+  reason: string,
+  syncStops: boolean,
+): OutputPart[] {
+  if (syncStops) return recordStopNote()
+
+  return [
+    mark('command', 'atlas sync'),
+    ` stops before it ${effect}. ${reason} Then run `,
+    mark('command', 'atlas sync'),
+    '.',
+    ...failedSkillNote(),
+  ]
 }
 
 export function syncEffect(effect: string, syncStops: boolean): OutputPart[] {

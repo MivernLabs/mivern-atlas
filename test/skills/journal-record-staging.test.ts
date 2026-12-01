@@ -161,6 +161,9 @@ test('doctor keeps the advice of a stopping record that shares its staging folde
     'Skill staging directory belongs to a recorded install that atlas sync cannot recover yet.',
   )
 
-  expect(doctor.stdout).not.toContain('drops the record and leaves this folder')
+  expect(doctor.stdout).not.toContain(
+    'drops this record and leaves this folder',
+  )
+
   expectNoDeletion(doctor.stdout)
 })
