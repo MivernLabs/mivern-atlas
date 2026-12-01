@@ -1,20 +1,25 @@
 import { lstatSync, opendirSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, parse, resolve, sep } from 'node:path'
 
-// macOS and Windows fold case by default, but a case-sensitive APFS volume or
-// an NTFS folder with case sensitivity on keeps Copies and copies apart.
-const folding = process.platform === 'darwin' || process.platform === 'win32'
-
 export type Overlaps = (first: string, second: string) => boolean
+
+// Whether a lookup in folder finds first and second as one entry.
+export type FoldsCase = (
+  folder: string,
+  first: string,
+  second: string,
+) => boolean
 
 // Builds the check whether one path equals or lies inside the other. Names
 // that differ only in case or Unicode form match where the folder that looks
 // them up treats them as one entry, and also where Atlas cannot tell, so an
-// overlap never passes on a disk that folds case. Each check keeps what the
-// disk answered, so a plan asks once for each folder and pair of names.
-export function overlapCheck(): Overlaps {
+// overlap never passes on a disk that folds case. Every system can hold such
+// a folder: macOS and Windows by default, and Linux on vfat, exFAT, CIFS,
+// WSL's /mnt/c or an ext4 folder with the casefold attribute. Each check
+// keeps what the disk answered, so a plan asks once for each folder and pair
+// of names. Tests pass their own foldsCase.
+export function overlapCheck(foldsCase: FoldsCase = diskFoldsCase()): Overlaps {
   const answers = new Map<string, boolean>()
-  const probes = new Map<string, boolean>()
 
   const oneEntry = (folder: string, first: string, second: string) => {
     const key = [folder, first, second].join('\0')
@@ -22,7 +27,7 @@ export function overlapCheck(): Overlaps {
 
     if (known !== undefined) return known
 
-    const answer = foldsCase(folder, first, second, probes)
+    const answer = foldsCase(folder, first, second)
     answers.set(key, answer)
 
     return answer
@@ -38,7 +43,7 @@ export function overlapCheck(): Overlaps {
       const other = inner[index]!
 
       if (name === other) continue
-      if (!folding || caseKey(name) !== caseKey(other)) return false
+      if (caseKey(name) !== caseKey(other)) return false
 
       // Windows reads a drive letter or a share name in any case.
       if (index === 0) continue
@@ -68,6 +73,13 @@ function caseKey(name: string) {
     .toUpperCase()
     .toLowerCase()
     .normalize('NFC')
+}
+
+// The disk's answer, with the probe of each folder kept for one check.
+function diskFoldsCase(): FoldsCase {
+  const probes = new Map<string, boolean>()
+
+  return (folder, first, second) => foldsCase(folder, first, second, probes)
 }
 
 // Whether a lookup in folder finds first and second as one entry. Atlas

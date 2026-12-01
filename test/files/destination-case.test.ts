@@ -2,14 +2,17 @@ import { execFileSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { expect, test } from 'bun:test'
 import { DestinationPlan, UnsafeDestination } from '../../src/files/index.ts'
+import { overlapCheck } from '../../src/files/path-overlap.ts'
 import { homesSupport, lockSupport, skillsSupport } from '../support/index.ts'
 
 const marker = '.atlas-skill.json'
@@ -87,6 +90,103 @@ test.skipIf(!caseInsensitiveDisk())(
     }
   },
 )
+
+// A disk that keeps case, such as ext4 on Linux, holds Copies and copies as
+// two folders. An empty folder shows nothing, so Atlas folds case there.
+test.skipIf(caseInsensitiveDisk())(
+  'paths that differ only in case do not overlap on a disk that keeps case',
+  () => {
+    try {
+      for (const folders of Object.values(layouts)) {
+        const root = workspace()
+        layout(root, folders)
+
+        if (folders.length === 0)
+          expect(refusal(root)).toThrow(UnsafeDestination)
+        else expect(refusal(root)).not.toThrow()
+      }
+    } finally {
+      removeFixtures()
+    }
+  },
+)
+
+// An ext4 folder with the casefold attribute folds case on Linux. Atlas
+// probes at load whether chattr can set it on an empty folder, and removes
+// the probe right away. The skipped test names the reason, so a CI log shows
+// why no real disk ran.
+function casefoldSupport(): string | undefined {
+  if (process.platform !== 'linux') return 'Linux only'
+
+  const probe = mkdtempSync(join(tmpdir(), 'atlas-casefold-'))
+
+  try {
+    execFileSync('chattr', ['+F', probe], { stdio: 'pipe' })
+
+    return undefined
+  } catch (error) {
+    const stderr = (error as { stderr?: Buffer }).stderr?.toString().trim()
+
+    return `chattr +F failed: ${stderr || errorText(error)}`
+  } finally {
+    rmSync(probe, { recursive: true, force: true })
+  }
+}
+
+function errorText(error: unknown) {
+  return error instanceof Error ? error.message : String(error)
+}
+
+const casefoldSkip = casefoldSupport()
+
+const casefoldName =
+  'paths that differ only in case overlap in a Linux casefold folder'
+
+if (casefoldSkip !== undefined)
+  test.skip(`${casefoldName} (skipped: ${casefoldSkip})`, () => {})
+else
+  test(casefoldName, () => {
+    const casefold = mkdtempSync(join(tmpdir(), 'atlas-casefold-'))
+
+    try {
+      execFileSync('chattr', ['+F', casefold], { stdio: 'pipe' })
+
+      for (const [name, folders] of Object.entries(layouts)) {
+        const root = join(casefold, name)
+        mkdirSync(root)
+        layout(root, folders)
+        expect(refusal(root)).toThrow(UnsafeDestination)
+      }
+    } finally {
+      rmSync(casefold, { recursive: true, force: true })
+    }
+  })
+
+// Every system asks the disk when two names differ only in case, and only
+// then.
+test('the overlap check asks the disk for names that differ only in case', () => {
+  const root = resolve('/atlas-root')
+  const asked: string[][] = []
+
+  const check = (answer: boolean) =>
+    overlapCheck((folder, first, second) => {
+      asked.push([folder, first, second])
+
+      return answer
+    })
+
+  const recorded = join(root, 'Copies/review-check')
+  const planned = join(root, 'copies/review-check/SKILL.md')
+
+  expect(check(true)(recorded, planned)).toBe(true)
+  expect(asked).toEqual([[root, 'Copies', 'copies']])
+  expect(check(false)(recorded, planned)).toBe(false)
+
+  asked.length = 0
+  expect(check(true)(recorded, join(recorded, 'SKILL.md'))).toBe(true)
+  expect(check(true)(recorded, join(root, 'other/review-check'))).toBe(false)
+  expect(asked).toEqual([])
+})
 
 // APFS reads a name in NFC and in NFD as one entry, while NTFS and ext4 keep
 // them apart. Atlas asks the disk when the folder exists.
