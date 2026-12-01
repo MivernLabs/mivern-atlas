@@ -29,9 +29,11 @@ export type HostFolders = {
     requested: string,
     scan: FolderScan,
   ) => { base: string; entries: Dirent[] } | undefined
-  // Records a folder that a scan with its own reader could not list or
-  // search, as the duplicate scan, which follows links.
-  skip: (requested: string, scan: FolderScan) => void
+  // Records a folder that a scan could not list or search, such as a host
+  // folder in the duplicate scan, which follows links, or a subfolder inside
+  // a host skill folder. folder is the resolved folder when the caller knows
+  // it, so two spellings that reach one folder get one warning.
+  skip: (requested: string, scan: FolderScan, folder?: string) => void
   // One warning for each folder that the scans skipped as unreadable.
   unreadable: (label: (file: string) => string) => Diagnostic[]
 }
@@ -95,10 +97,10 @@ export function hostFolders(root: PathValue, scope: SkillScope): HostFolders {
       return found.get(requested)
     },
 
-    skip(requested, scan) {
+    skip(requested, scan, folder) {
       deny(
         requested,
-        deniedFolders.get(requested) ?? writtenFolder(requested),
+        folder ?? deniedFolders.get(requested) ?? writtenFolder(requested),
         scan,
       )
     },
@@ -120,6 +122,19 @@ export function hostFolders(root: PathValue, scope: SkillScope): HostFolders {
     } catch {
       return requested
     }
+  }
+}
+
+// Whether Atlas lacks access to search folder. On Windows accessSync does not
+// check NTFS ACLs, so Atlas tests whether it can list the folder instead.
+export function isUnsearchableFolder(folder: string): boolean {
+  try {
+    if (process.platform === 'win32') readdirSync(folder)
+    else accessSync(folder, constants.X_OK)
+
+    return false
+  } catch (error) {
+    return isAccessDenied(error)
   }
 }
 

@@ -6,6 +6,7 @@ import {
   stat,
   fileIdentity,
   tryPhysicalPath,
+  isAccessDenied,
 } from '../../files/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
 import {
@@ -30,7 +31,7 @@ import {
 import { hasLocalEdits } from '../ownership.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
-import { type HostFolders } from './host-folders.ts'
+import { type HostFolders, isUnsearchableFolder } from './host-folders.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
 // skill folders. Atlas deletes neither, so each finding gives the command
@@ -85,8 +86,7 @@ export function leftoverCopies(options: {
         !entry.isDirectory() ||
         entry.name.startsWith('.') ||
         seen.has(copy) ||
-        stopped.has(copy) ||
-        !stat(join(copy, marker))?.isFile()
+        stopped.has(copy)
       )
         continue
 
@@ -119,6 +119,34 @@ export function leftoverCopies(options: {
         retirement.targets(entry.name).has(tryPhysicalPath(copy) ?? copy)
       )
         continue
+
+      let marked: boolean
+
+      try {
+        marked = stat(join(copy, marker))?.isFile() === true
+      } catch (error) {
+        if (!isAccessDenied(error)) throw error
+
+        if (isUnsearchableFolder(copy)) {
+          folders.skip(
+            join(requested, entry.name),
+            'leftover skill copies',
+            join(tryPhysicalPath(folder.base) ?? folder.base, entry.name),
+          )
+        } else {
+          diagnostics.push({
+            ok: true,
+            level: 'warn',
+            file: label(join(requested, entry.name, marker)),
+            message:
+              'Atlas cannot read this entry. Doctor skipped it while scanning for leftover skill copies.',
+          })
+        }
+
+        continue
+      }
+
+      if (!marked) continue
 
       // A copy that this machine's install record shows Atlas created gets
       // the checks sync's retirement makes, so doctor says what sync does.

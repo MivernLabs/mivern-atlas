@@ -30,7 +30,7 @@ import {
 import { stagingPrefix } from './transactions.ts'
 import { declaredSkillName } from './resources.ts'
 import { checkObsolete } from './ownership.ts'
-import { type HostFolders } from './retirement/index.ts'
+import { type HostFolders, isUnsearchableFolder } from './retirement/index.ts'
 
 // folders names each host folder that the scan cannot list or search, once
 // for all of doctor's scans.
@@ -52,7 +52,8 @@ export function duplicateSkillDiagnostics(options: {
 
   // A host folder that Atlas cannot resolve, list or search, such as a link
   // to a folder it may not search, holds no skills doctor can compare.
-  // Doctor names a folder that it may not list or search. A path that leads
+  // Doctor names a folder that it may not list or search, including an
+  // unsearchable subfolder inside a host skill folder. A path that leads
   // to something other than a folder holds no skills either, and doctor
   // skips it without a warning. A file inside a folder it can search still
   // reports its own error.
@@ -88,7 +89,19 @@ export function duplicateSkillDiagnostics(options: {
       if (!entry.isDirectory() || entry.name.startsWith(stagingPrefix)) continue
 
       const file = join(path, entry.name, 'SKILL.md')
-      const info = stat(file)
+      let info
+
+      try {
+        info = stat(file)
+      } catch (error) {
+        const folder = join(physical, entry.name)
+
+        if (!isAccessDenied(error) || !isUnsearchableFolder(folder)) throw error
+
+        folders.skip(join(path, entry.name), 'duplicate skills', folder)
+
+        continue
+      }
 
       if (!info) continue
 
