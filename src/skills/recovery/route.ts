@@ -10,12 +10,13 @@ import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
 
-// The failure of an install journal's route check, with the message that
-// names the link breaking the recorded route. Doctor reads it to tell that
+// The failure of a journal's route check, with the message that names the
+// link breaking the recorded route. Doctor reads it to tell that
 // the journal's line already reports a route that the lock also records.
 export class BrokenRoute extends Error {}
 
-// Checks the route of an install journal that recovery moves files through.
+// Checks the route of a journal that recovery moves files through: an
+// install, or a removal that puts back the copy it moved into staging.
 // A link that the user put along that route after the interruption stays at
 // every rerun, so a rerun alone never helps. The message names the link that
 // breaks the recorded route and the step that lets recovery run. Recovery
@@ -40,8 +41,8 @@ export function checkRecoveryRoute(
   }
 }
 
-// The message that names the link breaking the recorded route of an
-// install journal, or undefined when the route holds or no link explains
+// The message that names the link breaking the recorded route of a
+// journal, or undefined when the route holds or no link explains
 // the failure.
 export function brokenRoute(
   root: PathValue,
@@ -69,14 +70,13 @@ function brokenRouteMessage(
   { route, transaction, staging }: Parameters<typeof checkRecoveryRoute>[2],
 ): string | undefined {
   const { requested, destination } = route
-  const copy = `Skill destination "${portablePath(requested)}" of an interrupted install`
+  const kind = transaction.removal ? 'removal' : 'install'
+  const copy = `Skill destination "${portablePath(requested)}" of an interrupted ${kind}`
 
-  const why =
-    'Recovery moves files only through the path the install recorded, so every rerun stops here while the link stays.'
+  const why = `Recovery moves files only through the path the ${kind} recorded, so every rerun stops here while the link stays.`
 
   // No link has to change when only a folder along the path changed.
-  const unnamedWhy =
-    'Recovery moves files only through the path the install recorded, so every rerun stops here until that path is back as it was.'
+  const unnamedWhy = `Recovery moves files only through the path the ${kind} recorded, so every rerun stops here until that path is back as it was.`
 
   const run = syncStep(scope)
 
@@ -113,7 +113,7 @@ function brokenRouteMessage(
     if (link !== dirname(requested)) {
       if (deniedLink(link)) return undefined
 
-      return `${copy} goes through a link. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started. ${run}`
+      return `${copy} goes through a link. A link or folder along that path changed after the ${kind} started. ${unnamedWhy} Put each link and folder along that path back as it was when the ${kind} started. ${run}`
     }
 
     const target = recordedTarget(destination, relative(link, requested))
