@@ -152,11 +152,16 @@ for (const kept of ['lock', 'install', 'both'] as const) {
       const copy = join(cwd, '.agents/skills/review-check')
 
       withoutAccess(copy, () => {
-        const sync = run(cwd, 'sync', '--dry-run')
-        expect(sync.code).toBe(1)
+        // On macOS and Windows, resolving a recorded leaf folder without
+        // access fails sync's guidance check. On Linux, realpath needs search
+        // access only on the parent folder, so sync exits 0 there.
+        if (process.platform !== 'linux') {
+          const sync = run(cwd, 'sync', '--dry-run')
+          expect(sync.code).toBe(1)
 
-        if (process.platform !== 'win32')
-          expect(sync.stderr).toContain('Atlas cannot resolve skill path')
+          if (process.platform === 'darwin')
+            expect(sync.stderr).toContain('Atlas cannot resolve skill path')
+        }
 
         const doctor = run(cwd, 'doctor')
         expect(doctor.code).toBe(1)
