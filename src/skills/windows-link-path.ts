@@ -19,13 +19,13 @@ export type WindowsLinkFolder = {
   volume: (name: string) => string | undefined
 }
 
-// The facts for a link folder on this system. The root is the volume path
-// of the folder's native real path: a drive root, or the folder a volume is
-// mounted at. Only the root comes from the native calls, so the rest of a
-// target keeps its own spelling.
+// The facts for a link folder on this system, from the native calls: its
+// real path and the root of the volume that holds it, which is a drive root
+// or the folder a volume is mounted at. Each reading still keeps the rest of
+// a target in its own spelling.
 export function linkFolderOnDisk(
   folder: string,
-  calls: WindowsVolumeCalls = windowsVolumeCalls(),
+  calls: WindowsVolumeCalls = windowsVolumeCalls(folder),
 ): WindowsLinkFolder {
   const real = () => {
     const path = calls.realPath(folder)
@@ -92,12 +92,13 @@ export function windowsLinkPath(
 // - a target rooted at "\" on the drive letter of the link's folder, such as
 //   a mapped network drive or a subst of a whole volume;
 // - a relative target read from the native real path of the link's folder,
-//   which climbs above the root of a subst drive as Windows does.
+//   which climbs above the root of a subst drive as Windows does, up to the
+//   root of the volume.
 // On a subst of a folder, the first names an unrelated path, which costs at
 // most a needless refusal.
 export function windowsLinkAliases(
   text: string,
-  { folder, real }: Pick<WindowsLinkFolder, 'folder' | 'real'>,
+  { folder, real, root }: Pick<WindowsLinkFolder, 'folder' | 'real' | 'root'>,
 ): string[] {
   const target = windowsTarget(text)
 
@@ -107,7 +108,33 @@ export function windowsLinkAliases(
   if (/^[\\/]/.test(target))
     return [win32.normalize(win32.parse(folder).root + target.slice(1))]
 
-  return [win32.normalize(win32.join(real(), target))]
+  return [climbWithin(root(), real(), target)]
+}
+
+// A relative target read from folder, as Windows reads it on the device path:
+// a ".." climbs above a subst drive's root, but never above the root of the
+// volume, such as the folder a volume is mounted at.
+function climbWithin(root: string, folder: string, target: string): string {
+  const top = win32
+    .normalize(root)
+    .replace(/[\\/]+$/, '')
+    .toLowerCase()
+
+  let current = win32.normalize(folder)
+
+  for (const part of target.split(/[\\/]/)) {
+    if (part === '' || part === '.') continue
+
+    if (part !== '..') {
+      current = win32.join(current, part)
+      continue
+    }
+
+    if (current.replace(/[\\/]+$/, '').toLowerCase() !== top)
+      current = win32.dirname(current)
+  }
+
+  return win32.normalize(current)
 }
 
 // A junction or a link can report its target with a \??\ or \\?\ prefix.

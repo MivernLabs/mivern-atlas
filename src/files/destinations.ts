@@ -179,13 +179,12 @@ export class DestinationPlan {
     for (const [index, destination] of this.#paths.entries()) {
       const requested = this.#requested[index]!
 
-      const planned = [
-        requested,
-        destination,
-        tryPhysicalPath(destination),
-        // Protected skill paths carry the same Windows spelling.
-        process.platform === 'win32' ? windowsSpelling(destination) : undefined,
-      ]
+      const planned = [requested, destination, tryPhysicalPath(destination)]
+
+      // Protected skill paths carry the same Windows spelling. Without any,
+      // nothing needs that spelling.
+      if (process.platform === 'win32' && skillPaths.paths.length > 0)
+        planned.push(windowsSpelling(destination))
 
       const reached = skillPaths.paths.find((path) =>
         planned.some(

@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { readdirSync, realpathSync } from 'node:fs'
 import { win32 } from 'node:path'
 import { dlopen } from 'bun:ffi'
 import { portablePath } from './paths.ts'
@@ -21,15 +21,23 @@ export type WindowsVolumeCalls = {
   mountPoint(path: string): string | undefined
 }
 
+const deniedCodes = new Set(['EACCES', 'EPERM', 'ERROR_ACCESS_DENIED'])
+
 // A Windows path Atlas could not read. It stops the write and names the path,
 // so a failed call never counts as a path that needs no protection.
 export class WindowsPathError extends UnsafeDestination {
   constructor(
     readonly path: string,
     readonly code: string,
+    options?: ErrorOptions,
   ) {
+    const step = deniedCodes.has(code)
+      ? 'Give Atlas access to every folder along that path, then rerun.'
+      : 'Check each link, junction and mount point along that path, then rerun.'
+
     super(
-      `Atlas cannot resolve ${portablePath(path)} on Windows (${code}). Check each link, junction and mount point along that path, then rerun.`,
+      `Atlas cannot resolve ${portablePath(path)} on Windows (${code}). ${step}`,
+      options,
     )
   }
 }
@@ -39,16 +47,13 @@ const shareAll = 0x7 // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
 const openExisting = 3
 const backupSemantics = 0x02000000 // FILE_FLAG_BACKUP_SEMANTICS
 const openReparsePoint = 0x00200000 // FILE_FLAG_OPEN_REPARSE_POINT
+const reparsePointAttribute = 0x400 // FILE_ATTRIBUTE_REPARSE_POINT
+const invalidAttributes = 0xffffffff // INVALID_FILE_ATTRIBUTES
 const getReparsePoint = 0x000900a8 // FSCTL_GET_REPARSE_POINT
 const mountPointTag = 0xa0000003 // IO_REPARSE_TAG_MOUNT_POINT
 const reparseBufferSize = 16 * 1024 // MAXIMUM_REPARSE_DATA_BUFFER_SIZE
 const volumePathSize = 32 * 1024
 const invalidHandle = -1n
-
-// Errors that mean the entry is missing or holds no mount point. FAT reports
-// an invalid function or no support for reparse points.
-const missingErrors = new Set([2, 3]) // FILE_NOT_FOUND, PATH_NOT_FOUND
-const noMountErrors = new Set([1, 50, 4390]) // INVALID_FUNCTION, NOT_SUPPORTED, NOT_A_REPARSE_POINT
 
 const errorNames: Record<number, string> = {
   5: 'ERROR_ACCESS_DENIED',
@@ -58,6 +63,8 @@ const errorNames: Record<number, string> = {
   67: 'ERROR_BAD_NET_NAME',
   123: 'ERROR_INVALID_NAME',
   1920: 'ERROR_CANT_ACCESS_FILE',
+  1921: 'ERROR_CANT_RESOLVE_FILENAME',
+  4390: 'ERROR_NOT_A_REPARSE_POINT',
 }
 
 function bindKernel() {
@@ -70,6 +77,7 @@ function bindKernel() {
       args: ['i64', 'u32', 'ptr', 'u32', 'ptr', 'u32', 'ptr', 'ptr'],
       returns: 'i32',
     },
+    GetFileAttributesW: { args: ['ptr'], returns: 'u32' },
     GetVolumePathNameW: { args: ['ptr', 'ptr', 'u32'], returns: 'i32' },
     CloseHandle: { args: ['i64'], returns: 'i32' },
     GetLastError: { args: [], returns: 'u32' },
@@ -79,17 +87,27 @@ function bindKernel() {
 let calls: WindowsVolumeCalls | undefined
 
 // The calls for this system, bound on first use. Only Windows loads
-// kernel32, and a platform without it never reaches this function.
-export function windowsVolumeCalls(): WindowsVolumeCalls {
-  calls ??= bindCalls()
+// kernel32, and a platform without it never reaches this function. A failed
+// bind stops the write for the path it was asked about.
+export function windowsVolumeCalls(path: string): WindowsVolumeCalls {
+  try {
+    calls ??= bindCalls()
+  } catch (error) {
+    throw new WindowsPathError(path, 'ADAPTER_UNAVAILABLE', { cause: error })
+  }
 
   return calls
 }
 
 function bindCalls(): WindowsVolumeCalls {
   const kernel = bindKernel()
-  const wide = (path: string) => Buffer.from(path + '\0', 'utf16le')
 
+  const namespaced = (path: string) =>
+    Buffer.from(win32.toNamespacedPath(path) + '\0', 'utf16le')
+
+  // JavaScript runs between a failed call and GetLastError, which can change
+  // the code, so the code only names the failure. A listing and the file's
+  // attributes decide what happened.
   const failure = (path: string) => {
     const error = kernel.GetLastError()
 
@@ -108,7 +126,7 @@ function bindCalls(): WindowsVolumeCalls {
         if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP')
           return undefined
 
-        throw new WindowsPathError(path, code ?? 'unknown')
+        throw new WindowsPathError(path, code ?? 'unknown', { cause: error })
       }
     },
 
@@ -116,11 +134,7 @@ function bindCalls(): WindowsVolumeCalls {
       const out = Buffer.alloc(volumePathSize * 2)
 
       if (
-        kernel.GetVolumePathNameW(
-          wide(win32.toNamespacedPath(path)),
-          out,
-          volumePathSize,
-        ) === 0
+        kernel.GetVolumePathNameW(namespaced(path), out, volumePathSize) === 0
       )
         throw failure(path)
 
@@ -128,8 +142,15 @@ function bindCalls(): WindowsVolumeCalls {
     },
 
     mountPoint(path) {
+      if (!listed(path)) return undefined
+
+      const attributes = kernel.GetFileAttributesW(namespaced(path))
+
+      if (attributes === invalidAttributes) throw failure(path)
+      if ((attributes & reparsePointAttribute) === 0) return undefined
+
       const handle = kernel.CreateFileW(
-        wide(win32.toNamespacedPath(path)),
+        namespaced(path),
         readAttributes,
         shareAll,
         null,
@@ -138,13 +159,7 @@ function bindCalls(): WindowsVolumeCalls {
         null,
       )
 
-      if (handle === invalidHandle) {
-        const error = kernel.GetLastError()
-
-        if (missingErrors.has(error)) return undefined
-
-        throw new WindowsPathError(path, errorNames[error] ?? `ERROR_${error}`)
-      }
+      if (handle === invalidHandle) throw failure(path)
 
       try {
         const data = Buffer.alloc(reparseBufferSize)
@@ -161,18 +176,15 @@ function bindCalls(): WindowsVolumeCalls {
           null,
         )
 
-        if (read === 0) {
-          const error = kernel.GetLastError()
+        if (read === 0) throw failure(path)
+        if (!isMountPoint(data)) return undefined
 
-          if (noMountErrors.has(error)) return undefined
+        const target = mountPointTarget(data, returned[0]!)
 
-          throw new WindowsPathError(
-            path,
-            errorNames[error] ?? `ERROR_${error}`,
-          )
-        }
+        if (target === undefined)
+          throw new WindowsPathError(path, 'ERROR_INVALID_REPARSE_DATA')
 
-        return mountPointTarget(data)
+        return target
       } finally {
         kernel.CloseHandle(handle)
       }
@@ -180,17 +192,51 @@ function bindCalls(): WindowsVolumeCalls {
   }
 }
 
-// The substitute name in a REPARSE_DATA_BUFFER of a mount point, or
-// undefined for any other reparse tag, such as a symbolic link, which the
-// JavaScript calls already read.
-export function mountPointTarget(data: Buffer): string | undefined {
-  if (data.readUInt32LE(0) !== mountPointTag) return undefined
+// Whether the folder that holds path lists an entry of that name. A broken
+// junction to a volume GUID path is missing to lstat but still listed. A
+// parent that is missing or loops lists nothing. Windows names match without
+// regard to case.
+function listed(path: string): boolean {
+  const parent = win32.dirname(path)
 
-  const offset = data.readUInt16LE(8)
-  const length = data.readUInt16LE(10)
-  const start = 16 + offset
+  if (parent === path) return true
 
-  return data.toString('utf16le', start, start + length)
+  let names: string[]
+
+  try {
+    names = readdirSync(parent)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code
+
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP')
+      return false
+
+    throw new WindowsPathError(path, code ?? 'unknown', { cause: error })
+  }
+
+  const name = win32.basename(path).toLowerCase()
+
+  return names.some((entry) => entry.toLowerCase() === name)
+}
+
+function isMountPoint(data: Buffer): boolean {
+  return data.readUInt32LE(0) === mountPointTag
+}
+
+// The substitute name in a REPARSE_DATA_BUFFER of a mount point that holds
+// size bytes. It is undefined for another reparse tag, such as a symbolic
+// link, which the JavaScript calls already read, and for data that runs past
+// size.
+export function mountPointTarget(
+  data: Buffer,
+  size = data.length,
+): string | undefined {
+  if (size < 16 || !isMountPoint(data)) return undefined
+
+  const start = 16 + data.readUInt16LE(8)
+  const end = start + data.readUInt16LE(10)
+
+  return end <= size ? data.toString('utf16le', start, end) : undefined
 }
 
 function withoutNamespace(path: string): string {

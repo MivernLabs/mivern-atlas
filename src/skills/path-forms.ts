@@ -135,6 +135,7 @@ function brokenForms(
   followed.add(link)
   const text = readlinkSync(link)
   const target = linkTarget(folder, text)
+
   for (const alias of windowsAliases(folder, text))
     forms.push(join(alias, rest))
 
@@ -144,8 +145,9 @@ function brokenForms(
   return [...forms, ...resolvedForms(join(target, rest), followed)]
 }
 
-// On Windows, a target rooted at "\" also keeps the spelling on the link
-// folder's own drive letter, which guidance destinations use.
+// On Windows, a link target also keeps the other spellings Windows may use:
+// a rooted target on the link folder's own drive letter, and a relative
+// target read from the folder's native real path.
 function windowsAliases(folder: string, text: string): string[] {
   return process.platform === 'win32'
     ? windowsLinkAliases(text, linkFolderOnDisk(folder))

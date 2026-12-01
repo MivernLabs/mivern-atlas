@@ -1,4 +1,4 @@
-import { basename, join, parse } from 'node:path'
+import { basename, join, parse, win32 } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   existsSync,
@@ -12,24 +12,22 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { skillsSupport } from '../support/index.ts'
 import {
-  homesSupport,
-  skillsSupport,
-  windowsDrivesSupport,
-} from '../support/index.ts'
-
-const { test } = homesSupport
-const { fixture, homeFixture, localSkill, run } = skillsSupport
-
-const {
-  substProbe,
-  shareProbe,
   adminShare,
-  systemVolume,
-  administrator,
+  mountSkip,
+  shareProbe,
   skipReason,
-  skippedName,
-} = windowsDrivesSupport
+  substProbe,
+  systemVolume,
+  unmountedVolume,
+  windowsOnly,
+  windowsTest,
+} from '../support/windows-drives.ts'
+import { windowsVolumeCalls } from '../../src/files/index.ts'
+import { linkFolderOnDisk } from '../../src/skills/windows-link-path.ts'
+
+const { fixture, homeFixture, localSkill, run } = skillsSupport
 
 // Each case reaches one folder through two Windows spellings: a subst or
 // mapped drive, a junction to a volume GUID path, or a folder mount. Atlas
@@ -85,42 +83,68 @@ function refused(result: ReturnType<typeof run>) {
   expect(result.code).toBe(1)
 }
 
-const substSkip = skipReason(substProbe)
+// Mounts volume at a new folder outside every test fixture, runs body with
+// that folder, and takes the mount away again. A mount of a volume reads as
+// a plain folder, and a recursive delete through it would empty the volume,
+// so the folder is removed with rmdir only after mountvol takes the mount
+// away, and a failed unmount stops the test with the command that ends it.
+function withMount(volume: string, body: (mount: string) => void) {
+  const holder = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-mount-')))
+  const mount = join(holder, 'm')
+  mkdirSync(mount)
+
+  try {
+    const mounted = Bun.spawnSync(['mountvol', mount, volume])
+    expect(mounted.exitCode).toBe(0)
+    body(mount)
+  } finally {
+    const removed = Bun.spawnSync(['mountvol', mount, '/D'])
+
+    if (removed.exitCode !== 0)
+      throw new Error(
+        `Could not unmount ${mount}. Run "mountvol ${mount} /D" before deleting it.`,
+      )
+
+    rmdirSync(mount)
+    rmdirSync(holder)
+  }
+}
+
+const substSkip = skipReason(substProbe())
 
 // The home is a subst drive. The copy became a link whose rooted target
 // names the home's own .claude folder on the real volume, so guidance at
 // W:\.claude\CLAUDE.md would land in the folder the copy link leads to.
-const rootedName =
-  'guidance through a subst home into a rooted copy target is refused'
+windowsTest(
+  'guidance through a subst home into a rooted copy target is refused',
+  substSkip,
+  () => {
+    const real = homeFixture()
+    const { drive } = substProbe() as { drive: string }
+    windows('subst', drive, real)
 
-test.skipIf(substSkip !== undefined)(skippedName(rootedName, substSkip), () => {
-  const real = homeFixture()
-  const { drive } = substProbe as { drive: string }
-  windows('subst', drive, real)
+    try {
+      const home = `${drive}\\`
+      const { cwd, scope, copy } = profile(home)
+      rmSync(copy, { recursive: true })
+      windows('mklink', '/D', copy, `${belowRoot(real)}\\.claude`)
 
-  try {
-    const home = `${drive}\\`
-    const { cwd, scope, copy } = profile(home)
-    rmSync(copy, { recursive: true })
-    windows('mklink', '/D', copy, `${belowRoot(real)}\\.claude`)
-
-    refused(run(cwd, 'add', 'agent-workflow', ...scope))
-    expect(existsSync(join(real, '.claude/CLAUDE.md'))).toBe(false)
-  } finally {
-    Bun.spawnSync(['subst', drive, '/d'])
-  }
-})
+      refused(run(cwd, 'add', 'agent-workflow', ...scope))
+      expect(existsSync(join(real, '.claude/CLAUDE.md'))).toBe(false)
+    } finally {
+      Bun.spawnSync(['subst', drive, '/d'])
+    }
+  },
+)
 
 // Windows reads a relative target from the real folder of the link, so on a
 // subst drive its ".." climbs above the drive's root, back into the home.
-const relativeName =
-  'guidance through a subst home into a relative copy target is refused'
-
-test.skipIf(substSkip !== undefined)(
-  skippedName(relativeName, substSkip),
+windowsTest(
+  'guidance through a subst home into a relative copy target is refused',
+  substSkip,
   () => {
     const real = homeFixture()
-    const { drive } = substProbe as { drive: string }
+    const { drive } = substProbe() as { drive: string }
     windows('subst', drive, real)
 
     try {
@@ -138,17 +162,17 @@ test.skipIf(substSkip !== undefined)(
   },
 )
 
+const volume = systemVolume()
+
 const volumeSkip =
-  systemVolume === undefined ? 'mountvol gives no volume GUID' : undefined
+  volume === undefined ? 'mountvol gives no volume GUID' : undefined
 
 // The copy became a junction to a volume GUID path. Windows follows it while
 // the JavaScript realpath reports the junction as a plain folder, so
 // guidance linked to the real folder must be refused.
-const workingName =
-  'guidance into the target of a working volume GUID junction is refused'
-
-test.skipIf(volumeSkip !== undefined)(
-  skippedName(workingName, volumeSkip),
+windowsTest(
+  'guidance into the target of a working volume GUID junction is refused',
+  volumeSkip,
   () => {
     const home = homeFixture()
     const { cwd, scope, copy } = profile(home)
@@ -156,8 +180,7 @@ test.skipIf(volumeSkip !== undefined)(
     const realCopy = join(home, 'real-copy')
     mkdirSync(realCopy)
     writeFileSync(join(realCopy, 'SKILL.md'), 'Real copy.\n')
-    const target = `${systemVolume}${belowRoot(realCopy).slice(1)}`
-    windows('mklink', '/J', copy, target)
+    windows('mklink', '/J', copy, `${volume}${belowRoot(realCopy).slice(1)}`)
     mkdirSync(join(home, '.claude'))
     symlinkSync(join(realCopy, 'SKILL.md'), join(home, '.claude/CLAUDE.md'))
 
@@ -171,16 +194,14 @@ test.skipIf(volumeSkip !== undefined)(
 
 // A junction to a missing folder on a volume GUID path is missing to every
 // JavaScript call, so its target comes from the junction's reparse data.
-const brokenName =
-  'guidance that would create the target of a broken volume GUID junction is refused'
-
-test.skipIf(volumeSkip !== undefined)(
-  skippedName(brokenName, volumeSkip),
+windowsTest(
+  'guidance that would create the target of a broken volume GUID junction is refused',
+  volumeSkip,
   () => {
     const home = homeFixture()
     const { cwd, scope, copy } = profile(home)
     rmSync(copy, { recursive: true })
-    const target = `${systemVolume}${belowRoot(home).slice(1)}\\.claude`
+    const target = `${volume}${belowRoot(home).slice(1)}\\.claude`
     windows('mklink', '/J', copy, target)
 
     refused(run(cwd, 'add', 'agent-workflow', ...scope))
@@ -188,71 +209,116 @@ test.skipIf(volumeSkip !== undefined)(
   },
 )
 
-const mountSkip =
-  volumeSkip ??
-  (administrator ? undefined : 'mountvol needs administrator rights')
-
-// The home is reached through a folder mount of the system volume. The
-// mount folder lives outside every test fixture, and the test removes it
-// only after mountvol takes the mount away, because a recursive delete
-// through a mount of the system volume would empty that volume.
-const mountName =
-  'guidance through a folder-mounted home into a rooted copy target is refused'
-
-test.skipIf(mountSkip !== undefined)(skippedName(mountName, mountSkip), () => {
-  const real = homeFixture()
-  const holder = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-mount-')))
-  const mount = join(holder, 'm')
-  mkdirSync(mount)
-  windows('mountvol', mount, systemVolume!)
-
-  try {
-    const home = join(mount, belowRoot(real).slice(1))
+// A junction loop has no real path, as a link loop has none, so it keeps its
+// own spelling and the guidance write goes on.
+windowsTest(
+  'a junction to itself at a copy path does not stop guidance',
+  windowsOnly,
+  () => {
+    const home = homeFixture()
     const { cwd, scope, copy } = profile(home)
     rmSync(copy, { recursive: true })
-    windows('mklink', '/D', copy, `${belowRoot(real)}\\.claude`)
+    windows('mklink', '/J', copy, copy)
 
-    refused(run(cwd, 'add', 'agent-workflow', ...scope))
-    expect(existsSync(join(real, '.claude/CLAUDE.md'))).toBe(false)
-  } finally {
-    const removed = Bun.spawnSync(['mountvol', mount, '/D'])
+    const added = run(cwd, 'add', 'agent-workflow', ...scope)
+    expect(added.stderr).toBe('')
+    expect(added.code).toBe(0)
+  },
+)
 
-    if (removed.exitCode === 0) {
-      rmdirSync(mount)
-      rmdirSync(holder)
-    }
-  }
-})
+// A copy below a skills folder that links to itself is reached only through
+// the loop, which neither stops guidance.
+windowsTest(
+  'a copy below a looping skills folder does not stop guidance',
+  windowsOnly,
+  () => {
+    const home = homeFixture()
+    const { cwd, scope } = profile(home)
+    const skills = join(home, '.agents/skills')
+    rmSync(skills, { recursive: true })
+    windows('mklink', '/D', skills, skills)
 
-const shareSkip = skipReason(shareProbe)
+    const added = run(cwd, 'add', 'agent-workflow', ...scope)
+    expect(added.stderr).toBe('')
+    expect(added.code).toBe(0)
+  },
+)
+
+const systemMountSkip = volumeSkip ?? mountSkip()
+
+// The home is reached through a folder mount of the system volume.
+windowsTest(
+  'guidance through a folder-mounted home into a rooted copy target is refused',
+  systemMountSkip,
+  () => {
+    const real = homeFixture()
+
+    withMount(volume!, (mount) => {
+      const home = join(mount, belowRoot(real).slice(1))
+      const { cwd, scope, copy } = profile(home)
+      rmSync(copy, { recursive: true })
+      windows('mklink', '/D', copy, `${belowRoot(real)}\\.claude`)
+
+      refused(run(cwd, 'add', 'agent-workflow', ...scope))
+      expect(existsSync(join(real, '.claude/CLAUDE.md'))).toBe(false)
+    })
+  },
+)
+
+const efi = unmountedVolume()
+
+const efiSkip =
+  (efi === undefined ? 'no volume without a mount point' : undefined) ??
+  mountSkip()
+
+// A second volume mounted at a folder, such as the EFI partition: the root
+// of the volume that holds a path inside it is the mount folder, not the
+// drive root. FAT holds no links, so the test reads the root only.
+windowsTest(
+  'a path inside a folder-mounted second volume has the mount folder as its root',
+  efiSkip,
+  () => {
+    withMount(efi!, (mount) => {
+      const inside = join(mount, 'EFI')
+      const root = windowsVolumeCalls(inside).volumePath(inside)
+
+      expect(win32.basename(root)).toBe(basename(mount))
+      expect(root).not.toBe(parse(mount).root)
+      expect(linkFolderOnDisk(inside).root()).toBe(root)
+    })
+  },
+)
+
+const shareSkip = skipReason(shareProbe())
 
 // The home is a mapped drive to the system drive's admin share, and Claude's
 // guidance file links to the copy through the share's UNC path. Atlas
 // refused this before as a write outside the home, and still refuses it.
-const shareName =
-  'guidance linked through a share into a copy on a mapped home is refused'
+windowsTest(
+  'guidance linked through a share into a copy on a mapped home is refused',
+  shareSkip,
+  () => {
+    const real = homeFixture()
+    const { drive } = shareProbe() as { drive: string }
+    windows('net', 'use', drive, adminShare, '/persistent:no')
 
-test.skipIf(shareSkip !== undefined)(skippedName(shareName, shareSkip), () => {
-  const real = homeFixture()
-  const { drive } = shareProbe as { drive: string }
-  windows('net', 'use', drive, adminShare)
+    try {
+      const home = `${drive}${belowRoot(real)}`
+      const { cwd, scope, copy } = profile(home)
+      const skill = join(copy, 'SKILL.md')
+      const before = readFileSync(skill, 'utf8')
+      mkdirSync(join(home, '.claude'))
 
-  try {
-    const home = `${drive}${belowRoot(real)}`
-    const { cwd, scope, copy } = profile(home)
-    const skill = join(copy, 'SKILL.md')
-    const before = readFileSync(skill, 'utf8')
-    mkdirSync(join(home, '.claude'))
+      symlinkSync(
+        `${adminShare}${belowRoot(skill)}`,
+        join(home, '.claude/CLAUDE.md'),
+      )
 
-    symlinkSync(
-      `${adminShare}${belowRoot(skill)}`,
-      join(home, '.claude/CLAUDE.md'),
-    )
-
-    const result = run(cwd, 'add', 'agent-workflow', ...scope)
-    expect(result.code).toBe(1)
-    expect(readFileSync(skill, 'utf8')).toBe(before)
-  } finally {
-    Bun.spawnSync(['net', 'use', drive, '/delete', '/y'])
-  }
-})
+      const result = run(cwd, 'add', 'agent-workflow', ...scope)
+      expect(result.code).toBe(1)
+      expect(readFileSync(skill, 'utf8')).toBe(before)
+    } finally {
+      Bun.spawnSync(['net', 'use', drive, '/delete', '/y'])
+    }
+  },
+)

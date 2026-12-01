@@ -16,26 +16,36 @@ const maxMounts = 40
 // short names in full, so both sides of a comparison must use this form. A
 // mount point whose target the native call cannot reach, such as a junction
 // to a missing folder on a volume GUID path, is read from its reparse data.
-// A path that cannot be read stops with a WindowsPathError.
+// A chain of mount points that comes back to one already followed is a loop,
+// which keeps its own spelling, as a link loop does. A path that cannot be
+// read stops with a WindowsPathError.
 export function windowsSpelling(
   path: string,
-  calls: WindowsVolumeCalls = windowsVolumeCalls(),
-  mounts = 0,
+  calls: WindowsVolumeCalls = windowsVolumeCalls(path),
+  followed = new Set<string>(),
 ): string {
   for (let base = path; ; base = win32.dirname(base)) {
     const real = calls.realPath(base)
 
     if (real !== undefined) return win32.join(real, win32.relative(base, path))
 
-    const target = calls.mountPoint(base)
-    const mounted = target === undefined ? undefined : mountPath(target, calls)
+    const key = base.toLowerCase()
 
-    if (mounted !== undefined) {
-      if (mounts >= maxMounts) throw new WindowsPathError(path, 'ELOOP')
+    if (!followed.has(key)) {
+      const target = calls.mountPoint(base)
 
-      const below = win32.relative(base, path)
+      const mounted =
+        target === undefined ? undefined : mountPath(target, calls)
 
-      return windowsSpelling(win32.join(mounted, below), calls, mounts + 1)
+      if (mounted !== undefined) {
+        if (followed.size >= maxMounts)
+          throw new WindowsPathError(path, 'ELOOP')
+
+        followed.add(key)
+        const below = win32.relative(base, path)
+
+        return windowsSpelling(win32.join(mounted, below), calls, followed)
+      }
     }
 
     if (win32.dirname(base) === base) return path

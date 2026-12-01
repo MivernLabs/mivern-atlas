@@ -95,10 +95,31 @@ test('a path Windows cannot read stops with a typed error', () => {
   )
 })
 
-test('mount points that lead to each other stop with a typed error', () => {
-  const windows = calls({}, { 'C:\\a': '\\??\\C:\\b', 'C:\\b': '\\??\\C:\\a' })
+// A junction loop has no real path, as a link loop has none, so it keeps its
+// own spelling and the write goes on.
+test.each([
+  ['a junction to itself', { 'C:\\a': '\\??\\C:\\a' }],
+  [
+    'two junctions to each other',
+    { 'C:\\a': '\\??\\C:\\b', 'C:\\b': '\\??\\C:\\a' },
+  ],
+])('%s keeps its own spelling', (_, mounts) => {
+  const windows = calls({ 'C:\\': 'C:\\' }, mounts)
 
-  expect(() => windowsSpelling('C:\\a', windows)).toThrow(WindowsPathError)
+  expect(windowsSpelling('C:\\a\\x', windows)).toBe('C:\\a\\x')
+})
+
+test('a chain of more than 40 mount points stops with a typed error', () => {
+  const mounts = Object.fromEntries(
+    Array.from({ length: 41 }, (_, index) => [
+      `C:\\m${index}`,
+      `\\??\\C:\\m${index + 1}`,
+    ]),
+  )
+
+  expect(() => windowsSpelling('C:\\m0', calls({}, mounts))).toThrow(
+    WindowsPathError,
+  )
 })
 
 // A link inside a second volume mounted at C:\mnt\data reads a rooted
@@ -136,6 +157,7 @@ test('reparse data of a mount point gives its substitute name', () => {
 
   expect(mountPointTarget(reparse(0xa0000003, target))).toBe(target)
   expect(mountPointTarget(reparse(0xa000000c, target))).toBeUndefined()
+  expect(mountPointTarget(reparse(0xa0000003, target), 20)).toBeUndefined()
 })
 
 test.each([
