@@ -119,6 +119,10 @@ export class DestinationPlan {
   readonly #requested: string[] = []
   readonly #overlaps = overlapCheck()
   readonly #roots: string[]
+  // On Windows, each planned path in Windows's own spelling. Other systems,
+  // and a recorded staging folder, store undefined.
+  readonly #spelled: (string | undefined)[] = []
+  #spelledState: string[] | undefined
 
   constructor(root: string | PathValue) {
     const roots =
@@ -140,44 +144,87 @@ export class DestinationPlan {
     })
   }
 
+  // Plans a path Atlas writes or keeps. On Windows, after the JavaScript
+  // checks, it also compares the path with Atlas state and with the other
+  // planned paths in Windows's own spelling, which follows junctions to
+  // volume GUID paths and folder mounts that the JavaScript realpath does not.
   add(requested: string, destination: string) {
-    if (
-      this.#state.some(
-        (path) =>
-          this.#overlaps(path, destination) || this.#overlaps(path, requested),
-      )
-    ) {
-      throw stateOverlap(requested, destination)
-    }
+    this.#refusePlainOverlaps(requested, destination)
+
+    const spelled =
+      process.platform === 'win32' ? windowsSpelling(destination) : undefined
+
+    if (spelled !== undefined)
+      this.#refuseSpelledOverlaps(requested, destination, spelled)
+
+    this.#keep(requested, destination, spelled)
+  }
+
+  // Plans the staging folder that a recorded transaction names. Recovery
+  // checks the identity and the links on that path itself, and a user may
+  // have relinked it into another planned folder or one Atlas cannot search,
+  // so it takes only the JavaScript checks.
+  addRecordedStaging(requested: string, destination: string) {
+    this.#refusePlainOverlaps(requested, destination)
+    this.#keep(requested, destination, undefined)
+  }
+
+  #refusePlainOverlaps(requested: string, destination: string) {
+    const reachesState = this.#state.some(
+      (path) =>
+        this.#overlaps(path, destination) || this.#overlaps(path, requested),
+    )
+
+    if (reachesState) throw stateOverlap(requested, destination)
 
     if (this.#paths.some((path) => this.#overlaps(path, destination)))
       throw repeatedDestination(destination)
-
-    this.#paths.push(destination)
-    this.#requested.push(requested)
   }
 
-  // Refuses what add cannot see in a host file plan, so only guidance plans
-  // call it. On Windows it first compares each planned path with Atlas state
-  // and with the other planned paths in Windows's own spelling, which follows
-  // junctions to volume GUID paths and folder mounts that the JavaScript
-  // realpath does not. Skill plans skip that spelling, because a recorded
-  // staging path that a user relinked may lead into another planned folder,
-  // and recovery handles such links itself.
-  //
-  // It then refuses any path planned so far that equals or nests with a
-  // protected path, in either direction. The plan keeps no protected path, so
-  // a later plan may still name its own copy. A project destination keeps the
-  // root's spelling, so its resolved form is compared too. Last, it refuses a
-  // path that lands in a folder holding a skill ownership file, which also
-  // covers a copy that another scope installed and this scope never recorded.
+  #refuseSpelledOverlaps(
+    requested: string,
+    destination: string,
+    spelled: string,
+  ) {
+    if (this.#windowsState().some((path) => this.#overlaps(path, spelled)))
+      throw stateOverlap(requested, destination)
+
+    const repeats = this.#spelled.some(
+      (path) => path !== undefined && this.#overlaps(path, spelled),
+    )
+
+    if (repeats) throw repeatedDestination(destination)
+  }
+
+  #keep(requested: string, destination: string, spelled: string | undefined) {
+    this.#paths.push(destination)
+    this.#requested.push(requested)
+    this.#spelled.push(spelled)
+  }
+
+  // The state folders and the state files beside them in Windows's own
+  // spelling, read once for the plan.
+  #windowsState(): string[] {
+    this.#spelledState ??= this.#roots
+      .flatMap(stateRoots)
+      .map((path) => windowsSpelling(path))
+
+    return this.#spelledState
+  }
+
+  // Refuses any host file planned so far that equals or nests with a
+  // protected path, in either direction. Only guidance plans call it. The
+  // plan keeps no protected path, so a later plan may still name its own
+  // copy. A project destination keeps the root's spelling, so its resolved
+  // form is compared too, and on Windows the spelling that add stored. It
+  // then refuses a path that lands in a folder holding a skill ownership
+  // file, which also covers a copy that another scope installed and this
+  // scope never recorded.
   refuse(skillPaths: {
     readonly paths: readonly string[]
     readonly marker: string
     readonly home: readonly string[]
   }) {
-    const spelled = process.platform === 'win32' ? this.#windowsSpellings() : []
-
     for (const [index, destination] of this.#paths.entries()) {
       const requested = this.#requested[index]!
 
@@ -186,7 +233,7 @@ export class DestinationPlan {
         requested,
         destination,
         tryPhysicalPath(destination),
-        spelled[index],
+        this.#spelled[index],
       ]
 
       const reached = skillPaths.paths.find((path) =>
@@ -215,31 +262,6 @@ export class DestinationPlan {
         `Destination ${portablePath(requested)} -> ${portablePath(destination)} lies in skill copy ${portablePath(copy)}, which holds ${skillPaths.marker}. Give the host file its own path outside skill folders. If Atlas did not install that folder, delete ${portablePath(join(copy, skillPaths.marker))}.`,
       )
     }
-  }
-
-  // Spells each planned path in Windows's own spelling, and refuses one that
-  // reaches Atlas state or an earlier planned path in that spelling.
-  #windowsSpellings(): string[] {
-    const state = this.#roots
-      .flatMap(stateRoots)
-      .map((path) => windowsSpelling(path))
-
-    const spelled: string[] = []
-
-    for (const [index, destination] of this.#paths.entries()) {
-      const requested = this.#requested[index]!
-      const path = windowsSpelling(destination)
-
-      if (state.some((root) => this.#overlaps(root, path)))
-        throw stateOverlap(requested, destination)
-
-      if (spelled.some((other) => this.#overlaps(other, path)))
-        throw repeatedDestination(destination)
-
-      spelled.push(path)
-    }
-
-    return spelled
   }
 }
 

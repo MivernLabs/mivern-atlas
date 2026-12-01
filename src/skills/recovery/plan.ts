@@ -39,7 +39,7 @@ export function planRecovery(
   )) {
     const stage = stageRoute(route, staging)
 
-    destinations.add(stage.requested, stage.destination)
+    destinations.addRecordedStaging(stage.requested, stage.destination)
 
     const entry = { record, transaction, route, staging }
     const found = inspectTransaction(entry, user)
