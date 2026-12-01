@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { mark, type OutputLine } from '../output/index.ts'
 import { type Diagnostic } from '../project/index.ts'
-import { type PathValue, stat } from '../files/index.ts'
+import { type PathValue, portablePath, stat } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
@@ -78,6 +78,22 @@ export function routeDiagnostics(options: {
   }
 
   try {
+    if (stopped) {
+      const entry = stat(route.destination)
+
+      if (entry === undefined) return { lines: [], readable: false }
+
+      if (!entry.isDirectory()) {
+        const lines = fail([
+          'Expected a folder at the recorded skill copy path ',
+          mark('path', portablePath(route.destination)),
+          '.',
+        ])
+
+        return { lines, readable: false }
+      }
+    }
+
     if (!stat(join(route.destination, 'SKILL.md'))?.isFile()) {
       if (stopped) return { lines: [], readable: false }
 

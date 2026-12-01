@@ -9,7 +9,12 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  diagnosticRow,
+  homesSupport,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -97,7 +102,19 @@ test('doctor reports a copy path failure that the journal stop does not cover', 
 
   const doctor = run(cwd, 'doctor')
   expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
-  expect(doctor.stdout).toMatch(/✗ \.agents\/skills\/review-check\/SKILL\.md/)
+
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'fail',
+      '.agents/skills/review-check/SKILL.md',
+      `Expected a folder at the recorded skill copy path ${shownPath(copy)}.\n`,
+    ),
+  )
+
+  expect(doctor.stdout).not.toContain(
+    'is missing from its recorded install path',
+  )
+
   expect(doctor.code).toBe(1)
 
   rmSync(staging)
