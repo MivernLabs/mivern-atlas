@@ -6,12 +6,12 @@ import {
   fileIdentity,
   tryPhysicalPath,
   isAccessDenied,
+  windowsSpelling,
 } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
 import {
   type InstallPath,
-  type SkillPin,
   type SkillScope,
   type SkillSelection,
   installRecords,
@@ -21,7 +21,6 @@ import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
 import { readRefusedError } from '../ownership.ts'
 import { unresolvedMessage } from '../path-forms.ts'
-import { recordedCopyRoutes, recordedRouteFailure } from '../protected-paths.ts'
 import { type RetirementCheck } from './check.ts'
 import { type HostFolders, isUnsearchableFolder } from './host-folders.ts'
 import { leftoverMessage } from './leftover-message.ts'
@@ -43,14 +42,13 @@ export function leftoverCopies(options: {
   folders: HostFolders
   state: {
     selections: Record<string, SkillSelection>
-    pins: Record<string, SkillPin>
     installs?: Record<string, InstallPath[]>
-    lockRoutes?: Record<string, InstallPath[]>
   }
   pending: ReadonlySet<string>
   stopped: ReadonlySet<string>
   syncStops: boolean
   denied: ReadonlySet<string>
+  deniedIdentities?: ReadonlySet<string>
   label: (file: string) => string
   retirement: RetirementCheck
 }): Diagnostic[] {
@@ -64,13 +62,13 @@ export function leftoverCopies(options: {
     stopped,
     syncStops,
     denied,
+    deniedIdentities,
     label,
     retirement,
   } = options
 
   const diagnostics: Diagnostic[] = []
   const seen = new Set<string>()
-  const recordedRoutes = recordedCopyRoutes(root, scope, state)
 
   for (const requested of bases) {
     const folder = folders.read(requested, 'leftover skill copies')
@@ -94,7 +92,12 @@ export function leftoverCopies(options: {
 
       // The copy's route or path check already reported a denial or route
       // failure, so the leftover scan skips it.
-      if (denied.has(copy) || denied.has(physicalCopy)) continue
+      if (
+        denied.has(copy) ||
+        denied.has(physicalCopy) ||
+        hasDeniedIdentity(copy, deniedIdentities)
+      )
+        continue
 
       const selection = Object.hasOwn(state.selections, entry.name)
         ? state.selections[entry.name]!
@@ -138,33 +141,28 @@ export function leftoverCopies(options: {
           entry.name,
         )
 
-        const recordFailure = unsearchable
-          ? recordedRouteFailure(
-              recordedRoutes,
-              copy,
-              join(requested, entry.name),
-              realCopy,
-            )
-          : undefined
-
         const recorded =
           selection !== undefined &&
           !unsearchable &&
           recordedCopy(root, scope, entry.name, copy, state)
 
-        if (unsearchable && (pending.has(copy) || syncTarget)) {
+        if (unsearchable && pending.has(copy)) {
           diagnostics.push({
             ok: false,
             level: 'fail',
             file: label(join(requested, entry.name)),
             message: unresolvedMessage(copy, code),
           })
-        } else if (recordFailure !== undefined) {
+        } else if (syncTarget) {
           diagnostics.push({
             ok: false,
             level: 'fail',
-            file: label(join(requested, entry.name)),
-            message: recordFailure,
+            file: label(
+              unsearchable
+                ? join(requested, entry.name)
+                : join(requested, entry.name, marker),
+            ),
+            message: syncTargetFailure(entry.name, copy, error),
           })
         } else if (pending.has(copy) || recorded) {
           diagnostics.push({
@@ -172,13 +170,6 @@ export function leftoverCopies(options: {
             level: 'fail',
             file: label(join(requested, entry.name, marker)),
             message: readRefusedError(copy, code).message,
-          })
-        } else if (syncTarget) {
-          diagnostics.push({
-            ok: false,
-            level: 'fail',
-            file: label(join(requested, entry.name, marker)),
-            message: errorMessage(error),
           })
         } else if (unsearchable) {
           folders.skip(
@@ -255,4 +246,43 @@ function recordedCopy(
       return false
     }
   })
+}
+
+// Reproduces the failure sync reports for a selected copy without a recorded
+// route: Windows destination spelling first, then SKILL.md, then the marker.
+function syncTargetFailure(
+  name: string,
+  copy: string,
+  markerError: unknown,
+): string {
+  if (process.platform === 'win32') {
+    try {
+      windowsSpelling(copy)
+    } catch (error) {
+      return errorMessage(error)
+    }
+  }
+
+  try {
+    stat(join(copy, 'SKILL.md'))
+  } catch (error) {
+    return `Skill "${name}" did not sync. ${errorMessage(error)}`
+  }
+
+  return `Skill "${name}" did not sync. ${errorMessage(markerError)}`
+}
+
+function hasDeniedIdentity(
+  copy: string,
+  deniedIdentities?: ReadonlySet<string>,
+): boolean {
+  if (!deniedIdentities || deniedIdentities.size === 0) return false
+
+  try {
+    const identity = fileIdentity(copy)
+
+    return identity !== undefined && deniedIdentities.has(identity)
+  } catch {
+    return false
+  }
 }

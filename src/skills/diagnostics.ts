@@ -26,6 +26,7 @@ import { scanSkillJournals } from './journal-diagnostics.ts'
 import { selectedReaders } from './readers.ts'
 import { selectedSources } from './kept-copy.ts'
 import { selectionDiagnostics } from './selection-diagnostics.ts'
+import { recordedRouteDiagnostics } from './recorded-route-diagnostics.ts'
 
 export function skillDiagnostics(
   directory: string,
@@ -180,6 +181,22 @@ export function skillDiagnostics(
 
   diagnostics.push(...selectedCopies.diagnostics)
 
+  const recordedRoutes = recordedRouteDiagnostics({
+    root,
+    scope,
+    state,
+    stoppedRoutes,
+    reportedCopies: selectedCopies.deniedCopies,
+    label,
+  })
+
+  diagnostics.push(...recordedRoutes.diagnostics)
+
+  const denied = new Set([
+    ...selectedCopies.deniedCopies,
+    ...recordedRoutes.failedCopies,
+  ])
+
   diagnostics.push(
     ...leftoverCopies({
       root,
@@ -190,7 +207,8 @@ export function skillDiagnostics(
       pending,
       stopped: stoppedCopies,
       syncStops,
-      denied: selectedCopies.deniedCopies,
+      denied,
+      deniedIdentities: recordedRoutes.failedIdentities,
       label,
       retirement,
     }),
