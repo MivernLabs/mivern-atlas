@@ -24,6 +24,16 @@ export { fileIdentity } from './file-identity.ts'
 export { folderCase } from './case-probe.ts'
 export { WindowsFileIdError } from './windows-file-id.ts'
 export {
+  type WindowsVolumeCalls,
+  WindowsPathError,
+  windowsVolumeCalls,
+  mountedVolume,
+  mountRoot,
+  mountPointTarget,
+  volumeGuidTarget,
+} from './windows-volume.ts'
+export { windowsSpelling } from './windows-spelling.ts'
+export {
   stat,
   readBytes,
   readOptional,

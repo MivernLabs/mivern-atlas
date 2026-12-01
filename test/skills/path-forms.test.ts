@@ -1,8 +1,6 @@
-import { tmpdir } from 'node:os'
 import { join, parse, win32 } from 'node:path'
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   readlinkSync,
   realpathSync,
@@ -12,22 +10,28 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, shownPath } from '../support/index.ts'
+import {
+  homesSupport,
+  shownPath,
+  windowsDrivesSupport,
+} from '../support/index.ts'
 import { pathForms } from '../../src/skills/path-forms.ts'
 import {
-  mountRoot,
+  windowsLinkAliases,
   windowsLinkPath,
-  windowsRootedAlias,
   windowsTarget,
 } from '../../src/skills/windows-link-path.ts'
+import { mountRoot } from '../../src/files/index.ts'
 
 const { test, directory } = homesSupport
+const { substProbe, skipReason, systemVolume } = windowsDrivesSupport
 
 // A link folder whose volume root is its own drive and whose volume GUIDs
 // map to the given roots, so the Windows path rules run on every system.
 function linkFolder(folder: string, volumes: Record<string, string> = {}) {
   return {
     folder,
+    real: () => folder,
     root: () => win32.parse(folder).root,
     volume: (name: string) =>
       Object.entries(volumes).find(
@@ -331,15 +335,22 @@ test('a rooted Windows target on a subst drive takes the real volume root', () =
   )
 })
 
-// A rooted target also keeps the spelling on the link folder's own letter,
-// such as a mapped drive, which guidance destinations use.
+// A link target also keeps the spellings that guidance destinations may use:
+// a rooted target on the link folder's own letter, such as a mapped drive,
+// and a relative target read from the folder's native real path, which
+// climbs above a subst drive's root as Windows does.
 test.each([
-  ['Z:\\links', '\\Users\\u\\.claude', 'Z:\\Users\\u\\.claude'],
-  ['Z:\\links', 'x\\y', undefined],
-  ['Z:\\links', 'C:\\x', undefined],
-  ['Z:\\links', '\\??\\C:\\x', undefined],
-])('a Windows link in %p to %p has the alias %p', (folder, text, alias) => {
-  expect(windowsRootedAlias(folder, text)).toBe(alias)
+  ['\\Users\\u\\.claude', ['Z:\\Users\\u\\.claude']],
+  ['..\\..\\up', ['C:\\base\\up']],
+  ['x\\y', ['C:\\base\\s\\links\\x\\y']],
+  ['C:\\x', []],
+  ['\\??\\C:\\x', []],
+  ['\\\\srv\\share\\x', []],
+  ['D:x', []],
+])('a Windows link in Z:\\links to %p also names %p', (text, aliases) => {
+  const folder = { folder: 'Z:\\links', real: () => 'C:\\base\\s\\links' }
+
+  expect(windowsLinkAliases(text, folder)).toEqual(aliases)
 })
 
 // A mount counts only as a drive or UNC path.
@@ -387,37 +398,7 @@ test.each([
 // holds the link. The link stays on the system drive, and the test runs
 // Atlas from a drive that subst maps to a temporary folder, so the two
 // drives differ on a runner with one disk.
-// The drive letter that subst maps, found before the test registers so the
-// test can skip with a reason. A letter that looks free can belong to a
-// disconnected network drive, so each one is tried until a mapping works,
-// and the probe removes that mapping right away.
-const substProbe = ((): { drive: string } | { skip: string } => {
-  if (process.platform !== 'win32') return { skip: 'Windows only' }
-
-  for (const letter of 'ZYXWVUTSRQPONMLKJIHGFED') {
-    const drive = `${letter}:`
-
-    if (existsSync(`${drive}\\`)) continue
-
-    let mapped
-
-    try {
-      mapped = Bun.spawnSync(['subst', drive, tmpdir()])
-    } catch {
-      return { skip: 'subst is not available' }
-    }
-
-    if (mapped.exitCode !== 0) continue
-
-    Bun.spawnSync(['subst', drive, '/d'])
-
-    return { drive }
-  }
-
-  return { skip: 'no drive letter maps with subst' }
-})()
-
-const substSkip = 'skip' in substProbe ? substProbe.skip : undefined
+const substSkip = skipReason(substProbe)
 
 const rootedName =
   'a rooted link target takes the drive of the folder that holds the link'
@@ -503,26 +484,6 @@ test.skipIf(substSkip !== undefined)(
     }
   },
 )
-
-// The volume GUID of the system drive, from mountvol, so a link can name a
-// real volume by its GUID.
-const systemVolume = (() => {
-  if (process.platform !== 'win32') return undefined
-
-  let listed
-
-  try {
-    listed = Bun.spawnSync(['mountvol', parse(tmpdir()).root, '/L'])
-  } catch {
-    return undefined
-  }
-
-  return listed.stdout
-    .toString()
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find((line) => /^\\\\\?\\Volume\{[0-9a-f-]+\}\\$/i.test(line))
-})()
 
 const volumeName =
   'a volume GUID target takes the root where the volume is mounted'

@@ -1,0 +1,147 @@
+import { expect, test } from 'bun:test'
+import {
+  mountPointTarget,
+  volumeGuidTarget,
+  type WindowsVolumeCalls,
+  WindowsPathError,
+  windowsSpelling,
+} from '../../src/files/index.ts'
+import {
+  linkFolderOnDisk,
+  windowsLinkPath,
+} from '../../src/skills/windows-link-path.ts'
+
+// Windows calls answered from tables, so the spelling rules run on every
+// system. Paths absent from realPaths are missing.
+function calls(
+  realPaths: Record<string, string>,
+  mounts: Record<string, string> = {},
+  volumes: Record<string, string> = {},
+): WindowsVolumeCalls {
+  return {
+    realPath: (path) => realPaths[path],
+    volumePath: (path) =>
+      Object.keys(volumes)
+        .filter((root) => path.toLowerCase().startsWith(root.toLowerCase()))
+        .sort((a, b) => b.length - a.length)[0] ?? 'C:\\',
+    mountPoint: (path) => mounts[path],
+  }
+}
+
+const volume = 'Volume{12ab-34cd}'
+
+test('an existing path takes its native real path', () => {
+  const windows = calls({ 'Z:\\links': 'C:\\base\\s\\links' })
+
+  expect(windowsSpelling('Z:\\links', windows)).toBe('C:\\base\\s\\links')
+})
+
+test('a missing path takes the native real path of its deepest folder', () => {
+  const windows = calls({ 'W:\\': 'C:\\Users\\runneradmin\\home\\' })
+
+  expect(windowsSpelling('W:\\.claude\\CLAUDE.md', windows)).toBe(
+    'C:\\Users\\runneradmin\\home\\.claude\\CLAUDE.md',
+  )
+})
+
+// A junction to a missing folder on a volume GUID path is missing to the
+// native call, so its target comes from the reparse data.
+test('a broken junction to a volume GUID path follows its target', () => {
+  const windows = calls(
+    {
+      'C:\\home': 'C:\\home',
+      [`\\\\?\\${volume}\\`]: 'C:\\',
+    },
+    { 'C:\\home\\copy': `\\??\\${volume}\\home\\.claude` },
+  )
+
+  expect(windowsSpelling('C:\\home\\copy\\CLAUDE.md', windows)).toBe(
+    'C:\\home\\.claude\\CLAUDE.md',
+  )
+})
+
+test('a junction to a volume that no drive mounts keeps its own spelling', () => {
+  const windows = calls(
+    { 'C:\\home': 'C:\\home' },
+    { 'C:\\home\\copy': `\\??\\${volume}\\x` },
+  )
+
+  expect(windowsSpelling('C:\\home\\copy\\y', windows)).toBe(
+    'C:\\home\\copy\\y',
+  )
+})
+
+test('a broken junction to a drive path follows its target', () => {
+  const windows = calls(
+    { 'C:\\home': 'C:\\home' },
+    { 'C:\\home\\copy': '\\??\\C:\\home\\.claude' },
+  )
+
+  expect(windowsSpelling('C:\\home\\copy\\x', windows)).toBe(
+    'C:\\home\\.claude\\x',
+  )
+})
+
+test('a path Windows cannot read stops with a typed error', () => {
+  const windows: WindowsVolumeCalls = {
+    ...calls({}),
+    realPath(path) {
+      throw new WindowsPathError(path, 'ERROR_ACCESS_DENIED')
+    },
+  }
+
+  expect(() => windowsSpelling('C:\\home\\x', windows)).toThrow(
+    WindowsPathError,
+  )
+})
+
+test('mount points that lead to each other stop with a typed error', () => {
+  const windows = calls({}, { 'C:\\a': '\\??\\C:\\b', 'C:\\b': '\\??\\C:\\a' })
+
+  expect(() => windowsSpelling('C:\\a', windows)).toThrow(WindowsPathError)
+})
+
+// A link inside a second volume mounted at C:\mnt\data reads a rooted
+// target from that mount folder, which the volume path call reports.
+test('a rooted target in a folder-mounted volume takes the mount folder', () => {
+  const windows = calls(
+    { 'C:\\mnt\\data\\skills': 'C:\\mnt\\data\\skills' },
+    {},
+    { 'C:\\mnt\\data\\': `\\\\?\\${volume}\\` },
+  )
+
+  const folder = linkFolderOnDisk('C:\\mnt\\data\\skills', windows)
+
+  expect(windowsLinkPath('\\Users\\u\\.claude', folder)).toBe(
+    'C:\\mnt\\data\\Users\\u\\.claude',
+  )
+})
+
+function reparse(tag: number, target: string): Buffer {
+  const name = Buffer.from(target, 'utf16le')
+  const data = Buffer.alloc(16 + name.length + 2)
+  data.writeUInt32LE(tag, 0)
+  data.writeUInt16LE(name.length + 12, 4)
+  data.writeUInt16LE(0, 8)
+  data.writeUInt16LE(name.length, 10)
+  data.writeUInt16LE(name.length + 2, 12)
+  data.writeUInt16LE(0, 14)
+  name.copy(data, 16)
+
+  return data
+}
+
+test('reparse data of a mount point gives its substitute name', () => {
+  const target = `\\??\\${volume}\\home\\.claude`
+
+  expect(mountPointTarget(reparse(0xa0000003, target))).toBe(target)
+  expect(mountPointTarget(reparse(0xa000000c, target))).toBeUndefined()
+})
+
+test.each([
+  [`\\??\\${volume}\\x\\y`, { name: volume, rest: 'x\\y' }],
+  [`\\\\?\\${volume}`, { name: volume, rest: '' }],
+  ['\\??\\C:\\x', undefined],
+])('the volume GUID target %p reads as %p', (text, parsed) => {
+  expect(volumeGuidTarget(text)).toEqual(parsed)
+})

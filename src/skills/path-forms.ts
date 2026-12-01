@@ -13,11 +13,12 @@ import {
   physicalPath,
   portablePath,
   UnsafeDestination,
+  windowsSpelling,
 } from '../files/index.ts'
 import {
   linkFolderOnDisk,
   windowsLinkPath,
-  windowsRootedAlias,
+  windowsLinkAliases,
 } from './windows-link-path.ts'
 
 // The spellings of a protected skill path that guidance must not reach: the
@@ -34,7 +35,7 @@ const maxLinks = 40
 // counting as no path.
 export function pathForms(path: string): string[] {
   try {
-    return [...new Set(resolvedForms(path))]
+    return withWindowsSpelling(resolvedForms(path))
   } catch (error) {
     const code = errorCode(error)
 
@@ -55,7 +56,7 @@ export function fallbackForms(path: string): string[] {
 
       const forms = resolvedForms(base).map((form) => join(form, below))
 
-      return [...new Set([path, ...forms])]
+      return withWindowsSpelling([path, ...forms], { strict: false })
     } catch (error) {
       if (errorCode(error) === undefined) throw error
       if (dirname(base) === base) return [path]
@@ -63,6 +64,29 @@ export function fallbackForms(path: string): string[] {
       base = dirname(base)
     }
   }
+}
+
+// On Windows, each form also appears in Windows's own spelling, which
+// planned destinations use too. A form that cannot be read there stops the
+// write, except for a journal that recovery only drops, whose forms keep
+// what they have.
+function withWindowsSpelling(
+  forms: string[],
+  { strict = true }: { strict?: boolean } = {},
+): string[] {
+  if (process.platform !== 'win32') return [...new Set(forms)]
+
+  const spelled = forms.flatMap((form) => {
+    try {
+      return [windowsSpelling(form)]
+    } catch (error) {
+      if (strict || errorCode(error) === undefined) throw error
+
+      return []
+    }
+  })
+
+  return [...new Set([...forms, ...spelled])]
 }
 
 function resolvedForms(path: string, followed = new Set<string>()): string[] {
@@ -111,9 +135,8 @@ function brokenForms(
   followed.add(link)
   const text = readlinkSync(link)
   const target = linkTarget(folder, text)
-  const alias = windowsAlias(folder, text)
-
-  if (alias !== undefined) forms.push(join(alias, rest))
+  for (const alias of windowsAliases(folder, text))
+    forms.push(join(alias, rest))
 
   // A target that names no single path keeps only the link, as a loop does.
   if (target === undefined) return forms
@@ -123,10 +146,10 @@ function brokenForms(
 
 // On Windows, a target rooted at "\" also keeps the spelling on the link
 // folder's own drive letter, which guidance destinations use.
-function windowsAlias(folder: string, text: string) {
+function windowsAliases(folder: string, text: string): string[] {
   return process.platform === 'win32'
-    ? windowsRootedAlias(folder, text)
-    : undefined
+    ? windowsLinkAliases(text, linkFolderOnDisk(folder))
+    : []
 }
 
 // The first link along the path that Atlas cannot follow to an entry.

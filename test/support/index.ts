@@ -11,6 +11,7 @@ import * as personalProfile from './personal-profile.ts'
 import * as schema from './schema.ts'
 import * as scopes from './scopes.ts'
 import * as skills from './skills.ts'
+import * as windowsDrives from './windows-drives.ts'
 
 export { addHostBinary } from './host-binaries.ts'
 export { withoutAccess, withoutWriteAccess, deniedError } from './access.ts'
@@ -45,5 +46,6 @@ export {
   schema as schemaSupport,
   scopes as scopesSupport,
   skills as skillsSupport,
+  windowsDrives as windowsDrivesSupport,
 }
 export { diagnosticRow } from './diagnostic-row.ts'
