@@ -1,5 +1,6 @@
 import { join, sep } from 'node:path'
 import {
+  existsSync,
   mkdirSync,
   readdirSync,
   renameSync,
@@ -59,6 +60,47 @@ function expectRecovered(cwd: string, scope: string[], home: string) {
   expect(sync.code).toBe(0)
   expect(readdirSync(join(home, '.atlas/skill-transactions'))).toEqual([])
 }
+
+function caseInsensitiveDisk() {
+  const folder = fixture()
+  writeFileSync(join(folder, 'probe'), '')
+
+  return existsSync(join(folder, 'PROBE'))
+}
+
+// Windows keeps the spelling it is given, so this rename keeps the route.
+test.skipIf(!caseInsensitiveDisk() || process.platform === 'win32')(
+  'sync and doctor say to restore the spelling of a renamed host link target',
+  () => {
+    const home = homeFixture()
+    const claude = join(home, '.claude/skills')
+    const recorded = join(home, 'original')
+    const renamed = join(home, 'Original')
+
+    const { cwd, scope } = personalUpdate(home, () => {
+      mkdirSync(recorded)
+      mkdirSync(join(home, '.claude'))
+      symlinkSync(recorded, claude, 'dir')
+    })
+
+    renameSync(recorded, renamed)
+
+    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install reaches ${shownPath(renamed)}. The install recorded that folder as ${shownPath(recorded)}. Rename the folder to the recorded spelling. Then run atlas sync --scope user.`
+    const sync = run(cwd, 'sync', ...scope)
+    expect(sync.code).toBe(1)
+    expect(sync.stderr).toContain(message)
+
+    const doctor = run(cwd, 'doctor', ...scope)
+    expect(doctor.code).toBe(1)
+
+    expect(doctor.stdout).toContain(
+      `Recorded skill install stops atlas sync. ${message}`,
+    )
+
+    renameSync(renamed, recorded)
+    expectRecovered(cwd, scope, home)
+  },
+)
 
 // ~/.claude/skills led to ~/.agents/skills, and the user pointed it at
 // ~/.agents/skills/missing/.. instead. The text of that link names the

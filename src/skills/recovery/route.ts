@@ -164,7 +164,15 @@ function brokenRouteMessage(
 
     const target = recordedTarget(destination, relative(link, requested))
 
-    if (target === undefined || mayLeadTo(link, target)) return undefined
+    if (target === undefined) return undefined
+
+    const change = hostLinkChange(link, target)
+
+    if (change === undefined) return undefined
+
+    if (change.kind === 'spelling') {
+      return `${copy} reaches ${portablePath(change.current)}. The ${kind} recorded that folder as ${portablePath(target)}. Rename the folder to the recorded spelling. ${run}`
+    }
 
     return `${copy} leads through the link ${portablePath(link)}. That link no longer leads to ${portablePath(target)}. ${why} Make the link lead to ${portablePath(target)} again. ${run}`
   } catch {
@@ -198,17 +206,28 @@ function recordedTarget(destination: string, below: string) {
   return join(target, below) === destination ? target : undefined
 }
 
-// Whether a link may still lead to folder. A link that Atlas cannot resolve
-// because it may not search a folder along it may lead there, so Atlas
-// cannot show that it changed. A link that does not resolve for another
-// reason, as one to a missing folder, to itself or through a file, leads
-// nowhere.
-function mayLeadTo(link: string, folder: string): boolean {
+// The link can still reach the recorded folder under a spelling the disk
+// resolves differently. Resolve both spellings for the advice. The write
+// check still requires the exact recorded path.
+function hostLinkChange(
+  link: string,
+  recorded: string,
+): { kind: 'spelling'; current: string } | { kind: 'elsewhere' } | undefined {
+  let current: string
+
   try {
-    return physicalPath(link) === folder
+    current = physicalPath(link)
   } catch (error) {
-    return isAccessDenied(error)
+    // A permission failure leaves the target unknown. A broken link leads
+    // nowhere.
+    return isAccessDenied(error) ? undefined : { kind: 'elsewhere' }
   }
+
+  if (current === recorded) return undefined
+
+  return physicalPath(recorded) === current
+    ? { kind: 'spelling', current }
+    : { kind: 'elsewhere' }
 }
 
 // Whether Atlas may not search a folder along the link, so it cannot show
