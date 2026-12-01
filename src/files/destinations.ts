@@ -13,6 +13,7 @@ import {
   type PathValue,
 } from './paths.ts'
 import { overlapCheck } from './path-overlap.ts'
+import { SkillMarkerSearch } from './skill-markers.ts'
 
 const machineEntries = [
   'cache/',
@@ -166,13 +167,19 @@ export class DestinationPlan {
   // Refuses any path planned so far that equals or nests with a protected
   // path, in either direction. The plan keeps no protected path, so a later
   // plan may still name its own copy. A project destination keeps the root's
-  // spelling, so its resolved form is compared too.
-  refuse(protectedPaths: readonly string[]) {
+  // spelling, so its resolved form is compared too. It then refuses a path
+  // that lands in a folder holding a skill ownership file, which also covers
+  // a copy that another scope installed and this scope never recorded.
+  refuse(skillPaths: {
+    readonly paths: readonly string[]
+    readonly marker: string
+    readonly home: readonly string[]
+  }) {
     for (const [index, destination] of this.#paths.entries()) {
       const requested = this.#requested[index]!
       const planned = [requested, destination, tryPhysicalPath(destination)]
 
-      const reached = protectedPaths.find((path) =>
+      const reached = skillPaths.paths.find((path) =>
         planned.some(
           (form) => form !== undefined && this.#overlaps(path, form),
         ),
@@ -182,6 +189,20 @@ export class DestinationPlan {
 
       throw new UnsafeDestination(
         `Destination ${portablePath(requested)} -> ${portablePath(destination)} overlaps skill path ${portablePath(reached)}. Give the host file its own path outside skill folders.`,
+      )
+    }
+
+    const markers = new SkillMarkerSearch(skillPaths.marker, skillPaths.home)
+
+    for (const [index, destination] of this.#paths.entries()) {
+      const copy = markers.copyAt(destination)
+
+      if (copy === undefined) continue
+
+      const requested = this.#requested[index]!
+
+      throw new UnsafeDestination(
+        `Destination ${portablePath(requested)} -> ${portablePath(destination)} lies in skill copy ${portablePath(copy)}, which holds ${skillPaths.marker}. Give the host file its own path outside skill folders. If Atlas did not install that folder, delete ${portablePath(join(copy, skillPaths.marker))}.`,
       )
     }
   }

@@ -167,7 +167,7 @@ export function writePlan(
     files: options.listFiles ? files : undefined,
   })
 
-  destinations.refuse(options.skillPaths.paths)
+  destinations.refuse(options.skillPaths)
 
   const lockPath = destination(context, context.lockfile)
   const nextPins = lockSelections(resolved)
