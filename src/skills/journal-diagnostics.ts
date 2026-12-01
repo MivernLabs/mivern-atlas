@@ -142,10 +142,11 @@ export function scanSkillJournals(options: {
       checkBackups(prior, recovery)
       prior.push(recovery)
     } catch (error) {
+      // A removal that puts back its copy checks the copy's route here.
       each.found = {
         ...found,
         action: 'recover',
-        stopped: { message: errorMessage(error) },
+        stopped: stopFor(error, opened.route),
       }
     }
   }
@@ -271,19 +272,20 @@ export function scanSkillJournals(options: {
 
       return { ...checkBeforeRecovery(root, scope, opened), opened }
     } catch (error) {
-      const message = errorMessage(error)
-      const route = opened?.route
-
-      const fromRoute =
-        route !== undefined &&
-        (error instanceof BrokenRoute || message === routeFailure(route))
-
-      return {
-        copied: false,
-        stopped: fromRoute ? { message, route } : { message },
-        opened,
-      }
+      return { copied: false, stopped: stopFor(error, opened?.route), opened }
     }
+  }
+
+  // The stop for a failed check of a journal. A failure of the journal's
+  // route check carries that route, so the journal's line alone reports it.
+  function stopFor(error: unknown, route: SkillRoute | undefined): JournalStop {
+    const message = errorMessage(error)
+
+    const fromRoute =
+      route !== undefined &&
+      (error instanceof BrokenRoute || message === routeFailure(route))
+
+    return fromRoute ? { message, route } : { message }
   }
 
   // The message of a failed route check. A route check that fails without a

@@ -5,6 +5,7 @@ import * as cli from './cli.ts'
 import * as github from './github.ts'
 import * as guidance from './guidance.ts'
 import * as homes from './homes.ts'
+import * as keptRemoval from './kept-removal.ts'
 import * as linkedHome from './linked-home.ts'
 import * as lock from './lock.ts'
 import * as personalProfile from './personal-profile.ts'
@@ -44,6 +45,7 @@ export {
   github as githubSupport,
   guidance as guidanceSupport,
   homes as homesSupport,
+  keptRemoval as keptRemovalSupport,
   linkedHome as linkedHomeSupport,
   lock as lockSupport,
   personalProfile as personalProfileSupport,

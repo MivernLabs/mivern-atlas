@@ -284,7 +284,9 @@ function errorCode(error: unknown): string | undefined {
   return (error as NodeJS.ErrnoException)?.code
 }
 
-function unresolvedMessage(path: string, code: string) {
+// The message for a skill path that Atlas cannot resolve, by the code of
+// the failure. Recovery gives the same message for a removal's route.
+export function unresolvedMessage(path: string, code: string) {
   const shown = portablePath(path)
 
   if (code === 'EACCES' || code === 'EPERM')

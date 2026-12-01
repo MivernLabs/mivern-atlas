@@ -12,6 +12,7 @@ import { removalStep } from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
 import { type Recovery } from './recovery.ts'
 import { stageRoute } from './checks.ts'
+import { checkRecoveryRoute } from './route.ts'
 import { type OpenedJournal, readJournals } from './journals.ts'
 
 // readers gives the folders the hosts still selected for each skill read,
@@ -105,7 +106,11 @@ export function checkBackups(
 }
 
 // A removal that recovery ends by keeping a copy moved into staging puts it
-// back, so an install plans for that copy.
+// back, so an install plans for that copy. Recovery puts it back only
+// through the route the removal recorded, so a link that changed that route
+// stops planning with the message that names the link, as it stops an
+// install journal. Otherwise sync would write guidance and then fail on
+// every rerun.
 function removalRecovery(
   root: PathValue,
   scope: SkillScope,
@@ -116,7 +121,10 @@ function removalRecovery(
   const removal = removalStep(root, scope, entry, reading, entry.loading)
   const backup = join(entry.staging, 'previous')
 
-  return removal.action === 'keep' && stat(backup)
-    ? { ...entry, removal, readers, backup }
-    : { ...entry, removal, readers }
+  if (removal.action !== 'keep' || !stat(backup))
+    return { ...entry, removal, readers }
+
+  checkRecoveryRoute(root, scope, entry)
+
+  return { ...entry, removal, readers, backup }
 }
