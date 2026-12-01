@@ -161,24 +161,24 @@ export function skillDiagnostics(
     profile: profile !== undefined,
   })
 
-  diagnostics.push(
-    ...selectionDiagnostics({
-      directory,
-      root,
-      scope,
-      selected,
-      profile: profile !== undefined,
-      state,
-      legacyPins: raw.pins,
-      lockLabel: label(ledger.lock),
-      label,
-      pending,
-      stoppedRoutes,
-      stoppedCopies,
-      syncStops,
-      retirement,
-    }),
-  )
+  const selectedCopies = selectionDiagnostics({
+    directory,
+    root,
+    scope,
+    selected,
+    profile: profile !== undefined,
+    state,
+    legacyPins: raw.pins,
+    lockLabel: label(ledger.lock),
+    label,
+    pending,
+    stoppedRoutes,
+    stoppedCopies,
+    syncStops,
+    retirement,
+  })
+
+  diagnostics.push(...selectedCopies.diagnostics)
 
   diagnostics.push(
     ...leftoverCopies({
@@ -190,6 +190,7 @@ export function skillDiagnostics(
       pending,
       stopped: stoppedCopies,
       syncStops,
+      denied: selectedCopies.deniedCopies,
       label,
       retirement,
     }),

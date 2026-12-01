@@ -73,6 +73,19 @@ export function ownershipAt(target: string, user: boolean) {
 // Windows reports a denied read as EPERM.
 const refusals = new Set(['EACCES', 'EPERM'])
 
+// The error Atlas reports when the system refuses to read a skill copy or
+// its ownership file.
+export function readRefusedError(path: string, code: string): AtlasError {
+  const shown = portablePath(path)
+
+  return new AtlasError('read-refused', `Atlas cannot read ${shown}.`, {
+    why: `The system refused the read with ${code}.`,
+    next: [
+      ['Give your user read access to ', mark('path', shown), ', then rerun.'],
+    ],
+  })
+}
+
 function readable<T>(path: string, read: () => T): T {
   try {
     return read()
@@ -81,18 +94,7 @@ function readable<T>(path: string, read: () => T): T {
 
     if (code === undefined || !refusals.has(code)) throw error
 
-    const shown = portablePath(path)
-
-    throw new AtlasError('read-refused', `Atlas cannot read ${shown}.`, {
-      why: `The system refused the read with ${code}.`,
-      next: [
-        [
-          'Give your user read access to ',
-          mark('path', shown),
-          ', then rerun.',
-        ],
-      ],
-    })
+    throw readRefusedError(path, code)
   }
 }
 

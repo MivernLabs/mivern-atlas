@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { mark } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
 import {
   type PathValue,
@@ -8,6 +7,7 @@ import {
   tryPhysicalPath,
   isAccessDenied,
 } from '../../files/index.ts'
+import { errorMessage } from '../../errors/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
 import {
   type InstallPath,
@@ -15,23 +15,14 @@ import {
   type SkillSelection,
   installRecords,
 } from '../state/index.ts'
-import {
-  deleteAdvice,
-  unprovenCopy,
-  unpinnedSourceReason,
-} from '../kept-copy.ts'
+import { unprovenCopy } from '../kept-copy.ts'
 import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
-import {
-  blockedRetirementAdvice,
-  failedSkillNote,
-  recordStopNote,
-  syncEffect,
-} from '../sync-advice.ts'
-import { hasLocalEdits } from '../ownership.ts'
-import { type ObsoleteCopy } from './retire.ts'
+import { readRefusedError } from '../ownership.ts'
+import { unresolvedMessage } from '../path-forms.ts'
 import { type RetirementCheck } from './check.ts'
 import { type HostFolders, isUnsearchableFolder } from './host-folders.ts'
+import { leftoverMessage } from './leftover-message.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
 // skill folders. Atlas deletes neither, so each finding gives the command
@@ -55,6 +46,7 @@ export function leftoverCopies(options: {
   pending: ReadonlySet<string>
   stopped: ReadonlySet<string>
   syncStops: boolean
+  denied: ReadonlySet<string>
   label: (file: string) => string
   retirement: RetirementCheck
 }): Diagnostic[] {
@@ -67,6 +59,7 @@ export function leftoverCopies(options: {
     pending,
     stopped,
     syncStops,
+    denied,
     label,
     retirement,
   } = options
@@ -92,6 +85,12 @@ export function leftoverCopies(options: {
 
       seen.add(copy)
 
+      const physicalCopy = tryPhysicalPath(copy) ?? copy
+
+      // The copy's route or path check already reported a denial or route
+      // failure, so the leftover scan skips it.
+      if (denied.has(copy) || denied.has(physicalCopy)) continue
+
       const selection = Object.hasOwn(state.selections, entry.name)
         ? state.selections[entry.name]!
         : undefined
@@ -110,15 +109,14 @@ export function leftoverCopies(options: {
           )
         : []
 
-      if (portable || dirs.includes(requested)) continue
-
       // A linked host folder can lead a host sync installs for to this same
       // folder. Sync keeps using it, so it is no leftover.
-      if (
-        selection &&
-        retirement.targets(entry.name).has(tryPhysicalPath(copy) ?? copy)
-      )
-        continue
+      const syncTarget =
+        selection !== undefined &&
+        retirement.targets(entry.name).has(physicalCopy)
+
+      const selectedForFolder =
+        portable || dirs.includes(requested) || syncTarget
 
       let marked: boolean
 
@@ -127,7 +125,33 @@ export function leftoverCopies(options: {
       } catch (error) {
         if (!isAccessDenied(error)) throw error
 
-        if (isUnsearchableFolder(copy)) {
+        const code = (error as NodeJS.ErrnoException).code!
+        const unsearchable = isUnsearchableFolder(copy)
+
+        const recorded =
+          selection !== undefined &&
+          !unsearchable &&
+          recordedCopy(root, scope, entry.name, copy, state)
+
+        if (pending.has(copy) || recorded) {
+          diagnostics.push({
+            ok: false,
+            level: 'fail',
+            file: label(join(requested, entry.name, marker)),
+            message: unsearchable
+              ? unresolvedMessage(copy, code)
+              : readRefusedError(copy, code).message,
+          })
+        } else if (syncTarget) {
+          diagnostics.push({
+            ok: false,
+            level: 'fail',
+            file: label(join(requested, entry.name, marker)),
+            message: unsearchable
+              ? unresolvedMessage(copy, code)
+              : errorMessage(error),
+          })
+        } else if (unsearchable) {
           folders.skip(
             join(requested, entry.name),
             'leftover skill copies',
@@ -146,7 +170,7 @@ export function leftoverCopies(options: {
         continue
       }
 
-      if (!marked) continue
+      if (!marked || selectedForFolder) continue
 
       // A copy that this machine's install record shows Atlas created gets
       // the checks sync's retirement makes, so doctor says what sync does.
@@ -157,103 +181,24 @@ export function leftoverCopies(options: {
           ? retirement.retire(entry.name, copy)
           : undefined
 
-      const named = ['Skill copy "', mark('skill', entry.name), '"']
-
-      const recorded = [
-        ...named,
-        " is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it",
-      ]
-
-      const sync = mark('command', 'atlas sync')
-
-      const unselected = [
-        ...named,
-        ' holds an Atlas ownership file, but the skill is not selected for this folder.',
-      ]
-
-      const message = pending.has(copy)
-        ? [
-            ...unselected,
-            ' ',
-            ...(syncStops
-              ? recordStopNote(
-                  " before it finishes this copy's recorded removal",
-                )
-              : [
-                  'Run ',
-                  sync,
-                  ' to finish its recorded removal.',
-                  ...failedSkillNote(),
-                ]),
-          ]
-        : retired === 'failed'
-          ? [
-              ...recorded,
-              '. ',
-              sync,
-              ' handles it once the failure above is fixed.',
-            ]
-          : retired?.blocked
-            ? [
-                ...recorded,
-                '. ',
-                ...blockedRetirementAdvice(
-                  'moves or removes it',
-                  retired.blocked,
-                  syncStops,
-                ),
-              ]
-            : retired?.copy.removable
-              ? [
-                  ...recorded,
-                  '. ',
-                  ...syncEffect('moves or removes it.', syncStops),
-                ]
-              : retired?.copy.skip === unpinnedSourceReason
-                ? [
-                    ...recorded,
-                    '. This copy may hold the source folder of another selected skill that the lock does not pin. ',
-                    sync,
-                    ' decides what to do with the copy once it loads that skill.',
-                    ...(retired.copy.advice ?? []),
-                  ]
-                : retired
-                  ? [
-                      ...recorded,
-                      ', but ',
-                      sync,
-                      ` keeps it because ${keptReason(retired.copy, copy, scope)}.`,
-                      ...(retired.copy.advice ?? []),
-                    ]
-                  : [
-                      ...unselected,
-                      ' Atlas did not delete it because it cannot show that it created it on this machine.',
-                      ...deleteAdvice(root, scope, copy),
-                    ]
-
       diagnostics.push({
         ok: true,
         level: 'warn',
         file: label(join(requested, entry.name, marker)),
-        message,
+        message: leftoverMessage({
+          root,
+          scope,
+          name: entry.name,
+          copy,
+          pending: pending.has(copy),
+          syncStops,
+          retired,
+        }),
       })
     }
   }
 
   return diagnostics
-}
-
-// Why sync keeps a copy it retires, as sync's own message says it.
-function keptReason(
-  retired: ObsoleteCopy,
-  copy: string,
-  scope: SkillScope,
-): string {
-  if (retired.skip) return retired.skip
-
-  return hasLocalEdits(copy, scope === 'user')
-    ? 'it has local edits. Back it up before you delete it'
-    : 'its ownership could not be verified'
 }
 
 // Whether this machine's install record shows that Atlas created the copy:

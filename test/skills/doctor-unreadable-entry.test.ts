@@ -172,10 +172,10 @@ test.skipIf(skipPermissions)(
   },
 )
 
-// A selected skill copy whose folder Atlas cannot search fails its own line,
-// as sync fails, and doctor finishes its other checks without claiming it
-// skipped the copy in the leftover scan.
-test.skipIf(skipPermissions)(
+// A selected skill copy whose folder Atlas cannot search fails its own line
+// with sync's message, and doctor finishes its other checks without claiming
+// it skipped the copy in the leftover scan. Runs on macOS, Linux, and Windows.
+test.skipIf(skipAccess)(
   'doctor fails the line of a recorded copy whose own folder cannot be searched',
   () => {
     const cwd = fixture()
@@ -196,10 +196,23 @@ test.skipIf(skipPermissions)(
       const doctor = run(cwd, 'doctor')
       expect(doctor.code).toBe(1)
       expect(doctor.stderr).toBe('')
+      expect(doctor.stdout).not.toContain(deniedError.text)
 
       expect(doctor.stdout).toMatch(
         /✗ \.agents\/skills\/review-check\/SKILL\.md/,
       )
+
+      if (process.platform === 'win32') {
+        expect(doctor.stdout).toMatch(
+          /Atlas cannot resolve skill path|changed during reconciliation/,
+        )
+      } else {
+        expect(doctor.stdout).toContain('Atlas cannot resolve skill path')
+
+        expect(doctor.stdout).toContain(
+          'Give Atlas access to every folder along that path, then rerun.',
+        )
+      }
 
       const skipped =
         'Atlas cannot list or search this folder. Doctor skipped it while scanning for duplicate skills.'

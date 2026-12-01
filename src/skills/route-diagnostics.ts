@@ -1,12 +1,18 @@
 import { join } from 'node:path'
 import { mark, type OutputLine } from '../output/index.ts'
 import { type Diagnostic } from '../project/index.ts'
-import { type PathValue, portablePath, stat } from '../files/index.ts'
-import { errorMessage } from '../errors/index.ts'
+import {
+  type PathValue,
+  portablePath,
+  stat,
+  isAccessDenied,
+} from '../files/index.ts'
+import { AtlasError, errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { failedSkillNote, recordStopNote } from './sync-advice.ts'
 import { hasLocalEdits, localEditsMessage } from './ownership.ts'
+import { unresolvedMessage } from './path-forms.ts'
 import {
   type RetirementCheck,
   changedRouteMessage,
@@ -24,7 +30,9 @@ import {
 // So a copy path that holds nothing gets no line that tells the user to run
 // sync, and the journal's line reports the stop. readable means that the
 // route and path checks passed, so doctor may read the copy's files. A copy
-// with local edits is readable.
+// with local edits is readable. denied means that the route or path check
+// already reported a denial or route failure for this copy, so the leftover
+// scan should not report it again.
 export function routeDiagnostics(options: {
   root: PathValue
   scope: SkillScope
@@ -36,7 +44,7 @@ export function routeDiagnostics(options: {
   stopped: boolean
   syncStops: boolean
   retirement: RetirementCheck
-}): { lines: Diagnostic[]; readable: boolean } {
+}): { lines: Diagnostic[]; readable: boolean; denied: boolean } {
   const {
     root,
     scope,
@@ -57,7 +65,7 @@ export function routeDiagnostics(options: {
   try {
     checkSkillRoute(root, scope, route)
   } catch (error) {
-    if (reported) return { lines: [], readable: false }
+    if (reported) return { lines: [], readable: false, denied: true }
 
     const changed = installed
       ? undefined
@@ -71,17 +79,20 @@ export function routeDiagnostics(options: {
         message: changed,
       }
 
-      return { lines: [line], readable: false }
+      return { lines: [line], readable: false, denied: true }
     }
 
-    return { lines: fail(errorMessage(error)), readable: false }
+    return { lines: fail(errorMessage(error)), readable: false, denied: true }
   }
+
+  let skillFile
 
   try {
     if (stopped) {
       const entry = stat(route.destination)
 
-      if (entry === undefined) return { lines: [], readable: false }
+      if (entry === undefined)
+        return { lines: [], readable: false, denied: false }
 
       if (!entry.isDirectory()) {
         const lines = fail([
@@ -90,33 +101,54 @@ export function routeDiagnostics(options: {
           '.',
         ])
 
-        return { lines, readable: false }
+        return { lines, readable: false, denied: false }
       }
     }
 
-    if (!stat(join(route.destination, 'SKILL.md'))?.isFile()) {
-      if (stopped) return { lines: [], readable: false }
+    skillFile = stat(join(route.destination, 'SKILL.md'))
+  } catch (error) {
+    if (isAccessDenied(error)) {
+      const code = (error as NodeJS.ErrnoException).code!
 
-      const missing = fail([
-        'Skill "',
-        mark('skill', name),
-        '" is missing from its recorded install path. ',
-        ...(syncStops
-          ? recordStopNote()
-          : ['Run ', mark('command', 'atlas sync'), '.', ...failedSkillNote()]),
-      ])
-
-      return { lines: missing, readable: false }
+      return {
+        lines: fail(unresolvedMessage(route.destination, code)),
+        readable: false,
+        denied: true,
+      }
     }
 
+    return { lines: fail(errorMessage(error)), readable: false, denied: false }
+  }
+
+  if (!skillFile?.isFile()) {
+    if (stopped) return { lines: [], readable: false, denied: false }
+
+    const missing = fail([
+      'Skill "',
+      mark('skill', name),
+      '" is missing from its recorded install path. ',
+      ...(syncStops
+        ? recordStopNote()
+        : ['Run ', mark('command', 'atlas sync'), '.', ...failedSkillNote()]),
+    ])
+
+    return { lines: missing, readable: false, denied: false }
+  }
+
+  try {
     if (installed && hasLocalEdits(route.destination, scope === 'user'))
       return {
         lines: fail(localEditsMessage(route.destination)),
         readable: true,
+        denied: false,
       }
 
-    return { lines: [], readable: true }
+    return { lines: [], readable: true, denied: false }
   } catch (error) {
-    return { lines: fail(errorMessage(error)), readable: false }
+    const denied =
+      isAccessDenied(error) ||
+      (error instanceof AtlasError && error.code === 'read-refused')
+
+    return { lines: fail(errorMessage(error)), readable: false, denied }
   }
 }

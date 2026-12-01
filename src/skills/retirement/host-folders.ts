@@ -125,8 +125,9 @@ export function hostFolders(root: PathValue, scope: SkillScope): HostFolders {
   }
 }
 
-// Whether Atlas lacks access to search folder. On Windows accessSync does not
-// check NTFS ACLs, so Atlas tests whether it can list the folder instead.
+// Whether Atlas lacks search access on folder. On Windows, accessSync ignores
+// NTFS ACLs, so a subfolder that denies listing counts as one Atlas cannot
+// search, as for host folders.
 export function isUnsearchableFolder(folder: string): boolean {
   try {
     if (process.platform === 'win32') readdirSync(folder)

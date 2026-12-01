@@ -1,6 +1,6 @@
 import { join, dirname } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
-import { type PathValue } from '../files/index.ts'
+import { type PathValue, tryPhysicalPath } from '../files/index.ts'
 import { coverSkillDirs } from '../hosts/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import {
@@ -44,7 +44,7 @@ export function selectionDiagnostics(options: {
   stoppedCopies: ReadonlySet<string>
   syncStops: boolean
   retirement: RetirementCheck
-}): Diagnostic[] {
+}): { diagnostics: Diagnostic[]; deniedCopies: Set<string> } {
   const {
     directory,
     root,
@@ -63,6 +63,7 @@ export function selectionDiagnostics(options: {
   } = options
 
   const diagnostics: Diagnostic[] = []
+  const deniedCopies = new Set<string>()
 
   for (const [name, selection] of Object.entries(state.selections)) {
     let pin
@@ -149,7 +150,7 @@ export function selectionDiagnostics(options: {
           requested === route.requested && destination === route.destination,
       )
 
-      const { lines, readable } = routeDiagnostics({
+      const { lines, readable, denied } = routeDiagnostics({
         root,
         scope,
         name,
@@ -163,6 +164,14 @@ export function selectionDiagnostics(options: {
       })
 
       diagnostics.push(...lines)
+
+      if (reported || denied) {
+        deniedCopies.add(route.destination)
+
+        deniedCopies.add(
+          tryPhysicalPath(route.destination) ?? route.destination,
+        )
+      }
 
       // A failed check of the copy's route or path, on the copy's line or on
       // a journal's, already says why Atlas cannot read the copy, as for a
@@ -197,5 +206,5 @@ export function selectionDiagnostics(options: {
     }
   }
 
-  return diagnostics
+  return { diagnostics, deniedCopies }
 }
