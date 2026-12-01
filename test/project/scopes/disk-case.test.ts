@@ -1,10 +1,19 @@
 import { join } from 'node:path'
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { diskCase } from '../../../src/project/scopes/output.ts'
+import { folderCase } from '../../../src/files/index.ts'
 import { homesSupport } from '../../support/index.ts'
 
 const { test, directory } = homesSupport
+
+// What the default disk of each system's temp folder gives.
+const expected =
+  process.platform === 'win32'
+    ? 'kept'
+    : process.platform === 'darwin'
+      ? 'resolved'
+      : 'sensitive'
 
 // A dangling link lstats the same in both spellings on a disk that ignores
 // case, and neither spelling resolves, so it says nothing about the disk.
@@ -28,15 +37,21 @@ test('diskCase probes a real entry and skips the link next to it', () => {
   writeFileSync(join(folder, 'atlas.json'), '{}')
   mkdirSync(join(folder, 'Notes'))
 
-  const expected =
-    process.platform === 'win32'
-      ? 'kept'
-      : process.platform === 'darwin'
-        ? 'resolved'
-        : 'sensitive'
-
   expect(diskCase(folder)).toBe(expected)
 })
+
+// A disk that folds ASCII can keep ı and I, or ß and SS, apart, so the probe
+// swaps only the ASCII letters of such an entry. Yazılım catches a full
+// Unicode swap on APFS, and Straße catches it on NTFS.
+test.each(['Yazılım', 'Straße'])(
+  'diskCase reads a folder whose only entry is %s',
+  (name) => {
+    const folder = directory('atlas-disk-case-')
+    mkdirSync(join(folder, name))
+
+    expect(diskCase(folder)).toBe(expected)
+  },
+)
 
 test('diskCase counts an unreadable folder as kept on Windows', () => {
   const missing = join(directory('atlas-disk-case-'), 'missing')
@@ -44,3 +59,25 @@ test('diskCase counts an unreadable folder as kept on Windows', () => {
   expect(diskCase(missing, 'win32')).toBe('kept')
   expect(diskCase(missing, 'linux')).toBe('sensitive')
 })
+
+// The overlap check can still read a folder that holds only links, because
+// lstat reads a link as itself in both spellings. diskCase cannot resolve a
+// link, so it keeps its own default.
+test('folderCase falls back to a link when the folder holds nothing else', () => {
+  const folder = linkOnly()
+
+  expect(folderCase(folder)).toEqual({
+    entry: 'Dangling',
+    swapped: 'dANGLING',
+    folds: lstatFolds(folder),
+    link: true,
+  })
+})
+
+// Whether the other spelling finds the dangling link, which only lstat
+// reads.
+function lstatFolds(folder: string) {
+  return (
+    lstatSync(join(folder, 'dANGLING'), { throwIfNoEntry: false }) !== undefined
+  )
+}
