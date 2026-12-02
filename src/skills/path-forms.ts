@@ -29,6 +29,10 @@ import {
 // Recovery leaves such a link alone, so it does not stop a guidance write.
 const brokenCodes = new Set(['ENOENT', 'ELOOP', 'ENOTDIR'])
 
+export function isBrokenPathCode(code: string | undefined): boolean {
+  return code !== undefined && brokenCodes.has(code)
+}
+
 export const maxLinks = 40
 
 // A path that Atlas cannot resolve for another reason, such as a folder it
@@ -97,7 +101,7 @@ function resolvedForms(path: string, followed = new Set<string>()): string[] {
   try {
     physical = physicalPath(path)
   } catch (error) {
-    if (!brokenCodes.has(errorCode(error) ?? '')) throw error
+    if (!isBrokenPathCode(errorCode(error))) throw error
 
     return brokenForms(path, error, followed)
   }
@@ -179,7 +183,7 @@ export function brokenLink(path: string): string | undefined {
     try {
       realpathSync(current)
     } catch (error) {
-      if (brokenCodes.has(errorCode(error) ?? '')) return current
+      if (isBrokenPathCode(errorCode(error))) return current
 
       throw error
     }
@@ -236,7 +240,7 @@ function existingPart(
     try {
       entry = lstatSync(prefix.join(sep), { throwIfNoEntry: false })
     } catch (error) {
-      if (brokenCodes.has(errorCode(error) ?? '')) continue
+      if (isBrokenPathCode(errorCode(error))) continue
 
       throw error
     }
@@ -246,7 +250,7 @@ function existingPart(
     try {
       return { count, real: realPath(prefix) }
     } catch (error) {
-      if (brokenCodes.has(errorCode(error) ?? '') && entry.isSymbolicLink())
+      if (isBrokenPathCode(errorCode(error)) && entry.isSymbolicLink())
         return { count }
 
       throw error

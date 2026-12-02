@@ -78,7 +78,10 @@ function expectStops(
 
   if (!doctor) return
 
-  expect(run(cwd, 'doctor', ...scope).stdout).toContain(
+  const result = run(cwd, 'doctor', ...scope)
+  expect(result.code).toBe(1)
+
+  expect(result.stdout).toContain(
     `Recorded skill install stops atlas sync. ${message}`,
   )
 }

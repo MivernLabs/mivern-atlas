@@ -30,7 +30,9 @@ import {
 // That journal may hold the copy, as an update does once it moved the copy
 // into its staging folder, and sync stops before it installs the copy again.
 // So a copy path that holds nothing gets no line that tells the user to run
-// sync, and the journal's line reports the stop. readable means that the
+// sync, and the journal's line reports the stop. restoring means that a
+// removal puts the copy back from staging, so the missing copy gets no
+// line of its own. readable means that the
 // route and path checks passed, so doctor may read the copy's files. A copy
 // with local edits is readable. denied means that the route or path check
 // already reported a denial or route failure for this copy, so the leftover
@@ -44,6 +46,7 @@ export function routeDiagnostics(options: {
   installed: boolean
   reported: boolean
   stopped: boolean
+  restoring: boolean
   syncStops: boolean
   flags: string | undefined
   retirement: RetirementCheck
@@ -57,6 +60,7 @@ export function routeDiagnostics(options: {
     installed,
     reported,
     stopped,
+    restoring,
     syncStops,
     flags,
     retirement,
@@ -153,7 +157,8 @@ export function routeDiagnostics(options: {
   }
 
   if (!skillFile?.isFile()) {
-    if (stopped) return { lines: [], readable: false, denied: false }
+    if (stopped || restoring)
+      return { lines: [], readable: false, denied: false }
 
     const missing = fail([
       'Skill "',
