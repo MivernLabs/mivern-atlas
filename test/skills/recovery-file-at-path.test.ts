@@ -24,7 +24,9 @@ const {
   fixture,
   homeFixture,
   interrupt,
+  instructions,
   localSkill,
+  personalUpdate,
   run,
   success,
   expectRecovered,
@@ -75,6 +77,51 @@ test('a fresh install interrupted during staging keeps a new file at the copy pa
   expect(readFileSync(destination, 'utf8')).toBe(content)
 })
 
+test('an update interrupted during staging keeps its record, staging and the file at the copy path', () => {
+  const home = homeFixture()
+  const skills = join(home, '.claude/skills')
+
+  const { cwd, scope } = personalUpdate(home, () => {
+    mkdirSync(skills, { recursive: true })
+  })
+
+  const destination = join(skills, 'review-check')
+  const savedCopy = join(home, 'copy-aside')
+  const savedFile = join(home, 'file-aside')
+  const content = 'A file in place of the copy.\n'
+  renameSync(destination, savedCopy)
+  writeFileSync(destination, content)
+
+  const records = join(home, '.atlas/skill-transactions')
+  const [record] = readdirSync(records)
+  const journal = join(records, record!)
+  const before = readFileSync(journal, 'utf8')
+  const { staging } = JSON.parse(before)
+  const stage = join(home, staging)
+  const stagedFile = join(stage, 'staged/SKILL.md')
+  const staged = readFileSync(stagedFile)
+
+  for (const command of ['sync', 'doctor']) {
+    const result = run(cwd, command, ...scope)
+
+    expect(result.code).toBe(1)
+
+    expect(result.stdout + result.stderr).not.toContain(
+      'A file occupies the recorded skill copy path',
+    )
+
+    expect(readFileSync(journal, 'utf8')).toBe(before)
+    expect(readFileSync(stagedFile)).toEqual(staged)
+    expect(readFileSync(destination, 'utf8')).toBe(content)
+  }
+
+  renameSync(destination, savedFile)
+  renameSync(savedCopy, destination)
+  expectRecovered(cwd, scope, home)
+  expect(existsSync(stage)).toBe(false)
+  expect(readFileSync(savedFile, 'utf8')).toBe(content)
+})
+
 test('an interrupted install names the file at the recorded skill copy path', () => {
   const cwd = fixture()
   const home = homeFixture()
@@ -107,6 +154,48 @@ test('an interrupted install names the file at the recorded skill copy path', ()
   renameSync(destination, join(home, 'file-aside'))
   renameSync(aside, destination)
   expectRecovered(cwd, scope, home)
+})
+
+test('an interrupted adoption names the file at the recorded skill copy path', () => {
+  const cwd = fixture()
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+  const destination = join(home, '.claude/skills/review-check')
+  localSkill(cwd)
+  mkdirSync(destination, { recursive: true })
+  writeFileSync(join(destination, 'SKILL.md'), instructions)
+  success(cwd, 'init', ...scope)
+
+  interrupt(
+    cwd,
+    `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["claude"] }, undefined, { afterAdopt: () => process.exit(75) })`,
+    home,
+  )
+
+  const records = join(home, '.atlas/skill-transactions')
+  const [record] = readdirSync(records)
+  const journal = join(records, record!)
+  const before = readFileSync(journal)
+  const savedCopy = join(home, 'copy-aside')
+  const content = 'A file in place of the adopted copy.\n'
+  renameSync(destination, savedCopy)
+  writeFileSync(destination, content)
+
+  const message = `A file occupies the recorded skill copy path ${shownPath(destination)} of an interrupted install. Move the file aside and put the original skill folder back if you moved it. Then run atlas sync --scope user --home ${shellArgument(home)}.`
+
+  expectRecordStops(cwd, scope, 'install', message)
+  expect(readFileSync(journal)).toEqual(before)
+  expect(readFileSync(destination, 'utf8')).toBe(content)
+
+  renameSync(destination, join(home, 'file-aside'))
+  renameSync(savedCopy, destination)
+
+  const sync = success(cwd, 'sync', ...scope)
+
+  expect(sync.stdout).toContain('Verified interrupted skill adoption')
+  expect(readFileSync(journal)).toEqual(before)
+  success(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...scope)
+  expect(readdirSync(records)).toEqual([])
 })
 
 function expectRecordStops(

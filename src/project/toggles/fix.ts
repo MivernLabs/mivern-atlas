@@ -79,6 +79,8 @@ function dashedHeadingWord(heading: string): string | undefined {
   if (escapeHidden(heading) !== heading || /[\x00-\x1f]/.test(heading))
     return undefined
 
+  // PowerShell reads an unquoted -name:value word as a parameter in a wrapper,
+  // so quote other dashed headings as literal strings.
   return powerShellString(heading)
 }
 
