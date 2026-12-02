@@ -1,8 +1,8 @@
 import { join, sep } from 'node:path'
 import {
-  existsSync,
   mkdirSync,
   readdirSync,
+  rmSync,
   renameSync,
   symlinkSync,
   writeFileSync,
@@ -17,8 +17,7 @@ import {
 
 const { test, directory } = homesSupport
 
-const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
-  skillsSupport
+const { homeFixture, run, personalUpdate, expectRecovered } = skillsSupport
 
 // Root reads every folder, so the access cases need an ordinary user.
 const root = process.getuid?.() === 0
@@ -29,75 +28,76 @@ const why =
 const unnamedWhy =
   'Recovery moves files only through the path the install recorded, so every rerun stops here until that path is back as it was.'
 
-// A personal Claude update that stopped after it staged a file. links
-// builds the user's host folder links before the install.
-function personalUpdate(home: string, links: () => void) {
-  const cwd = fixture()
-  const scope = ['--scope', 'user', '--home', home]
-  const source = localSkill(cwd)
-  expect(run(cwd, 'init', ...scope).code).toBe(0)
-  links()
+function changedLinkWithRecordedParent() {
+  const home = homeFixture()
+  const claude = join(home, '.claude/skills')
+  const parent = join(home, 'parent')
+  const recorded = join(parent, 'original')
+  const other = join(home, 'other')
 
-  expect(
-    run(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...scope)
-      .code,
-  ).toBe(0)
+  const { cwd, scope } = personalUpdate(home, () => {
+    mkdirSync(recorded, { recursive: true })
+    mkdirSync(join(home, '.claude'))
+    symlinkSync(recorded, claude, 'dir')
+  })
 
-  writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
+  mkdirSync(other)
+  renameSync(claude, join(home, 'link-aside'))
+  symlinkSync(other, claude, 'dir')
 
-  interrupt(
-    cwd,
-    `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["claude"] }, undefined, { afterStagedFile: () => process.exit(75) })`,
-    home,
+  return { cwd, scope, home, claude, parent, recorded }
+}
+
+function expectChangedLink({
+  cwd,
+  scope,
+  claude,
+  recorded,
+}: ReturnType<typeof changedLinkWithRecordedParent>) {
+  const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(recorded)}. ${why} Make the link lead to ${shownPath(recorded)} again. Then run atlas sync --scope user.`
+
+  const sync = run(cwd, 'sync', ...scope)
+  expect(sync.code).toBe(1)
+  expect(sync.stderr).toContain(message)
+  expect(sync.stderr).not.toContain('ENOTDIR')
+
+  const doctor = run(cwd, 'doctor', ...scope)
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
+    `Recorded skill install stops atlas sync. ${message}`,
   )
 
-  return { cwd, scope }
+  expect(doctor.stdout).not.toContain('changed during reconciliation')
+  expect(doctor.stdout).not.toContain('ENOTDIR')
 }
 
-function expectRecovered(cwd: string, scope: string[], home: string) {
-  const sync = run(cwd, 'sync', ...scope)
-  expect(sync.stderr).toBe('')
-  expect(sync.code).toBe(0)
-  expect(readdirSync(join(home, '.atlas/skill-transactions'))).toEqual([])
-}
+test('sync names the changed link when a file replaced the recorded parent', () => {
+  const scenario = changedLinkWithRecordedParent()
+  const { home, parent, claude, cwd, scope, recorded } = scenario
+  const aside = join(home, 'parent-aside')
+  renameSync(parent, aside)
+  writeFileSync(parent, 'A file at the recorded parent.\n')
 
-function caseInsensitiveDisk() {
-  const folder = fixture()
-  writeFileSync(join(folder, 'probe'), '')
+  expectChangedLink(scenario)
 
-  return existsSync(join(folder, 'PROBE'))
-}
+  rmSync(parent)
+  renameSync(aside, parent)
+  rmSync(claude)
+  symlinkSync(recorded, claude, 'dir')
+  expectRecovered(cwd, scope, home)
+})
 
-// Windows keeps the spelling it is given, so this rename keeps the route.
-test.skipIf(!caseInsensitiveDisk() || process.platform === 'win32')(
-  'sync and doctor say to restore the spelling of a renamed host link target',
+test.skipIf(root)(
+  'sync names the changed link when it cannot search the recorded parent',
   () => {
-    const home = homeFixture()
-    const claude = join(home, '.claude/skills')
-    const recorded = join(home, 'original')
-    const renamed = join(home, 'Original')
+    const scenario = changedLinkWithRecordedParent()
+    const { home, parent, claude, cwd, scope, recorded } = scenario
 
-    const { cwd, scope } = personalUpdate(home, () => {
-      mkdirSync(recorded)
-      mkdirSync(join(home, '.claude'))
-      symlinkSync(recorded, claude, 'dir')
-    })
+    withoutAccess(parent, () => expectChangedLink(scenario))
 
-    renameSync(recorded, renamed)
-
-    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install reaches ${shownPath(renamed)}. The install recorded that folder as ${shownPath(recorded)}. Rename the folder to the recorded spelling. Then run atlas sync --scope user.`
-    const sync = run(cwd, 'sync', ...scope)
-    expect(sync.code).toBe(1)
-    expect(sync.stderr).toContain(message)
-
-    const doctor = run(cwd, 'doctor', ...scope)
-    expect(doctor.code).toBe(1)
-
-    expect(doctor.stdout).toContain(
-      `Recorded skill install stops atlas sync. ${message}`,
-    )
-
-    renameSync(renamed, recorded)
+    rmSync(claude)
+    symlinkSync(recorded, claude, 'dir')
     expectRecovered(cwd, scope, home)
   },
 )

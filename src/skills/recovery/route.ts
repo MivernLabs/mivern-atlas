@@ -4,12 +4,14 @@ import {
   type PathValue,
   stat,
   physicalPath,
+  tryPhysicalPath,
   isAccessDenied,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
 import { unresolvedMessage } from '../path-forms.ts'
+import { folderRenameSteps } from './folder-rename-steps.ts'
 
 // The failure of a journal's route check, with the message that names the
 // link breaking the recorded route. Doctor reads it to tell that
@@ -171,7 +173,9 @@ function brokenRouteMessage(
     if (change === undefined) return undefined
 
     if (change.kind === 'spelling') {
-      return `${copy} reaches ${portablePath(change.current)}. The ${kind} recorded that folder as ${portablePath(target)}. Rename the folder to the recorded spelling. ${run}`
+      const steps = folderRenameSteps(change.current, target)
+
+      return `${copy} reaches a folder whose path spelling changed. ${steps} ${run}`
     }
 
     return `${copy} leads through the link ${portablePath(link)}. That link no longer leads to ${portablePath(target)}. ${why} Make the link lead to ${portablePath(target)} again. ${run}`
@@ -225,7 +229,7 @@ function hostLinkChange(
 
   if (current === recorded) return undefined
 
-  return physicalPath(recorded) === current
+  return tryPhysicalPath(recorded) === current && stat(current)?.isDirectory()
     ? { kind: 'spelling', current }
     : { kind: 'elsewhere' }
 }

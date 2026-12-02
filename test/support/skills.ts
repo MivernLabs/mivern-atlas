@@ -4,6 +4,7 @@ import {
   mkdirSync,
   writeFileSync,
   readFileSync,
+  readdirSync,
   existsSync,
   rmSync,
 } from 'node:fs'
@@ -79,6 +80,38 @@ export function interrupt(cwd: string, call: string, state = cwd) {
     expect(existsSync(join(state, '.atlas', lock))).toBe(true)
     rmSync(join(state, '.atlas', lock), { recursive: true })
   }
+}
+
+// A personal Claude update that stopped after it staged a file. links
+// builds the user's host folder links before the install.
+export function personalUpdate(home: string, links: () => void) {
+  const cwd = fixture()
+  const scope = ['--scope', 'user', '--home', home]
+  const source = localSkill(cwd)
+  expect(run(cwd, 'init', ...scope).code).toBe(0)
+  links()
+
+  expect(
+    run(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...scope)
+      .code,
+  ).toBe(0)
+
+  writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
+
+  interrupt(
+    cwd,
+    `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["claude"] }, undefined, { afterStagedFile: () => process.exit(75) })`,
+    home,
+  )
+
+  return { cwd, scope }
+}
+
+export function expectRecovered(cwd: string, scope: string[], home: string) {
+  const sync = run(cwd, 'sync', ...scope)
+  expect(sync.stderr).toBe('')
+  expect(sync.code).toBe(0)
+  expect(readdirSync(join(home, '.atlas/skill-transactions'))).toEqual([])
 }
 
 // Interrupts skill remove of review-check in a project at a removal hook.
