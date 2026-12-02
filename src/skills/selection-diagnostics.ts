@@ -168,8 +168,13 @@ export function selectionDiagnostics(options: {
 
       const file = join(route.destination, 'SKILL.md')
 
+      const target = installDirs.includes(dirname(path.requested))
+        ? route.requested
+        : sharedTarget(route.destination)
+
       if (
         machineHosts !== undefined &&
+        target === undefined &&
         !hostUsesRoute(root, route, machineHosts)
       ) {
         diagnostics.push({
@@ -183,10 +188,6 @@ export function selectionDiagnostics(options: {
         continue
       }
 
-      const installed =
-        installDirs.includes(dirname(path.requested)) &&
-        !pending.has(route.destination)
-
       const record = installRecords(state, name)?.find(
         ({ requested, destination }) =>
           requested === path.requested && destination === path.destination,
@@ -197,13 +198,16 @@ export function selectionDiagnostics(options: {
           requested === route.requested && destination === route.destination,
       )
 
+      const recovering = pending.has(route.destination)
+
       const { lines, readable, denied } = routeDiagnostics({
         root,
         scope,
         name,
         route,
         label: label(file),
-        installed,
+        selectedRequest: target,
+        pending: recovering,
         reported,
         stopped: stoppedCopies.has(route.destination),
         restoring: restoringCopies.has(route.destination),
@@ -226,7 +230,7 @@ export function selectionDiagnostics(options: {
 
       let edited = false
 
-      if (installed && record !== undefined) {
+      if (target !== undefined && !recovering && record !== undefined) {
         try {
           edited = editedMarker(
             route.destination,
@@ -255,6 +259,16 @@ export function selectionDiagnostics(options: {
       }
     }
 
+    function sharedTarget(destination: string): string | undefined {
+      const place = tryPhysicalPath(destination) ?? destination
+
+      if (!retirement.targets(name).has(place)) return undefined
+
+      const match = retirement.targetOf(place)
+
+      return match?.name === name ? match.requested : undefined
+    }
+
     diagnostics.push(
       ...unrecordedTargetDiagnostics({
         root,
@@ -264,6 +278,7 @@ export function selectionDiagnostics(options: {
         checkedDestinations,
         stoppedCopies,
         pending,
+        syncStops,
         skillFiles,
         label,
         retirement,

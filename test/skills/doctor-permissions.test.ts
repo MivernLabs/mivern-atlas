@@ -3,7 +3,9 @@ import { join } from 'node:path'
 import { expect } from 'bun:test'
 import {
   deniedError,
+  diagnosticRow,
   homesSupport,
+  shownPath,
   skillsSupport,
   withoutAccess,
 } from '../support/index.ts'
@@ -39,16 +41,31 @@ test.skipIf(skipPermissions)(
     symlinkSync(moved, base, 'dir')
 
     withoutAccess(moved, () => {
+      const copy = join(base, 'review-check')
+      const message = `Atlas cannot resolve skill path ${shownPath(copy)} (${deniedError.code}). Give Atlas access to every folder along that path, then rerun.`
       const doctor = run(cwd, 'doctor')
+
+      for (const options of [[], ['--dry-run']]) {
+        const sync = run(cwd, 'sync', ...options)
+        expect(sync.code).toBe(1)
+        expect(sync.stderr.trim().replace(/^\S+\s+/, '')).toBe(message)
+      }
+
       expect(doctor.stderr).toBe('')
-      expect(doctor.stdout).not.toContain(deniedError.code)
 
       expect(doctor.stdout).toContain(
         "Recorded skill install stopped before it recorded its staging folder's identity.",
       )
 
       expect(doctor.code).toBe(1)
-      expect(doctor.stdout).toContain('changed during reconciliation')
+
+      expect(doctor.stdout).toMatch(
+        diagnosticRow(
+          'fail',
+          '.agents/skills/review-check/SKILL.md',
+          message + '\n',
+        ),
+      )
     })
   },
 )

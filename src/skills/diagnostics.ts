@@ -183,7 +183,7 @@ export function skillDiagnostics(
 
   const retirement = retirementCheck({
     root,
-    scope,
+    ...command,
     state,
     legacyPins: raw.pins,
     active: scope === 'user' ? selected : undefined,

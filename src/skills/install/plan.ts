@@ -11,7 +11,7 @@ import { coverSkillDirs } from '../../hosts/index.ts'
 import {
   type SkillRoute,
   decodeRoute,
-  skillRoute,
+  skillInstallRoute,
   skillResources,
   skillDestination,
 } from '../routes.ts'
@@ -67,6 +67,7 @@ export function planInstall(options: {
   scope: SkillScope
   flags: string | undefined
   selected: SkillHost[]
+  rerunAdd?: boolean
   name: string
   skill: Skill
   sha256: string
@@ -106,11 +107,16 @@ export function planInstall(options: {
       ...decodeRoute(root, scope, name, path),
     })) ?? []
 
+  const recordedDestinations = recorded.map(({ destination }) => destination)
   const items: InstallItem[] = []
   const resources = skillResources(skill.files)
 
   for (const dir of coverSkillDirs(selected, scope)) {
-    const route = skillRoute(root, scope, join(root.written, dir, name))
+    const route = skillInstallRoute(root, join(root.written, dir, name), {
+      ...options,
+      recordedDestinations,
+    })
+
     destinations.add(route.requested, route.destination)
     skillDestination(root, scope, route, resources)
 

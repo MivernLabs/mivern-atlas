@@ -14,6 +14,7 @@ import {
 } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type SkillScope } from '../state/index.ts'
+import { BlockedSkillCopy } from '../copy-obstruction.ts'
 import { skillDestination, skillResources } from '../routes.ts'
 import { deleteAdvice, heldSource, unpinnedSourceReason } from '../kept-copy.ts'
 import {
@@ -238,8 +239,12 @@ export function syncTargetFailure(options: {
 export function formatTargetError(
   name: string,
   result: TargetCheckResult,
+  omitRetry = false,
 ): string {
   const { destination, error, uncachedUnsearchable } = result
+
+  if (error instanceof BlockedSkillCopy)
+    return omitRetry ? error.obstruction : error.message
 
   if (uncachedUnsearchable)
     return uncachedUnsearchableMessage(name, destination, error)

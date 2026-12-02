@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
 import { type PathValue, tryPhysicalPath } from '../files/index.ts'
+import { BlockedSkillCopy } from './copy-obstruction.ts'
 import {
   type RetirementCheck,
   formatTargetError,
@@ -18,6 +19,7 @@ export function unrecordedTargetDiagnostics(options: {
   checkedDestinations: ReadonlySet<string>
   stoppedCopies: ReadonlySet<string>
   pending: ReadonlySet<string>
+  syncStops: boolean
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   label: (file: string) => string
   retirement: RetirementCheck
@@ -31,6 +33,7 @@ export function unrecordedTargetDiagnostics(options: {
     checkedDestinations,
     stoppedCopies,
     pending,
+    syncStops,
     skillFiles,
     label,
     retirement,
@@ -46,17 +49,18 @@ export function unrecordedTargetDiagnostics(options: {
     if (
       checkedRequested.has(requested) ||
       checkedDestinations.has(resolved) ||
-      stoppedCopies.has(resolved) ||
-      pending.has(resolved)
+      stoppedCopies.has(resolved)
     )
       continue
 
     const checked = retirement.checkTarget(name, requested, skillFiles?.(name))
 
+    const recovering = pending.has(resolved) || pending.has(checked.destination)
+
     if (
       checked.error === undefined ||
       stoppedCopies.has(checked.destination) ||
-      pending.has(checked.destination)
+      (recovering && !(checked.error instanceof BlockedSkillCopy))
     )
       continue
 
@@ -66,7 +70,7 @@ export function unrecordedTargetDiagnostics(options: {
       ok: false,
       level: 'fail',
       file: label(file),
-      message: formatTargetError(name, checked),
+      message: formatTargetError(name, checked, syncStops),
     })
 
     markDenied(requested)

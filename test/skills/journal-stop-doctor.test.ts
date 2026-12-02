@@ -88,38 +88,33 @@ test.each(['SKILL.md is missing', 'the copy folder is empty'])(
   },
 )
 
-// The user moved the staging folder and linked its old path to it, then
-// moved the installed copy aside and put a regular file at its path. The
-// journal stops sync for its staging link. The file at the copy path is a
-// separate failure, which sync still reports once the staging folder is
-// back, so doctor keeps the copy's line.
-test('doctor reports a copy path failure that the journal stop does not cover', () => {
+test('doctor reports an interrupted update copy obstruction on the journal line alone', () => {
   const cwd = projectUpdate()
   const { staging, moved } = linkStaging(cwd)
   const copy = join(cwd, '.agents/skills/review-check')
   renameSync(copy, join(cwd, 'copy-aside'))
   writeFileSync(copy, 'Not a folder.\n')
 
+  const [record] = readdirSync(join(cwd, '.atlas/skill-transactions'))
+  const message = `A file occupies the recorded skill copy path ${shownPath(copy)} of an interrupted install. Move the file aside and put the original skill folder back if you moved it. Then run atlas sync.`
   const doctor = run(cwd, 'doctor')
-  expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
 
   expect(doctor.stdout).toMatch(
     diagnosticRow(
       'fail',
-      '.agents/skills/review-check/SKILL.md',
-      `Expected a folder at the recorded skill copy path ${shownPath(copy)}.\n`,
+      `.atlas/skill-transactions/${record}`,
+      `Recorded skill install stops atlas sync. ${message}\n`,
     ),
   )
 
-  expect(doctor.stdout).not.toContain(
-    'is missing from its recorded install path',
-  )
-
+  expect(doctor.stdout).not.toContain('.agents/skills/review-check/SKILL.md')
   expect(doctor.code).toBe(1)
 
   rmSync(staging)
   renameSync(moved, staging)
-  expect(run(cwd, 'sync').code).toBe(1)
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  expect(sync.stderr).toContain(message)
 })
 
 test('sync asks to restore a project host folder replaced by a file', () => {

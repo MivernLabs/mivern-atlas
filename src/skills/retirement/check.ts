@@ -1,7 +1,7 @@
+import { type CommandScope } from '../../output/index.ts'
 import { type PathValue, DestinationPlan } from '../../files/index.ts'
 import {
   type SkillHost,
-  type SkillScope,
   type migrateSkillState,
   installRecords,
   matchingPin,
@@ -41,15 +41,16 @@ export type RetirementCheck = {
     | undefined
 }
 
-export function retirementCheck(options: {
-  root: PathValue
-  scope: SkillScope
-  state: ReturnType<typeof migrateSkillState>
-  legacyPins: Record<string, { source: string } | undefined>
-  active?: SkillHost[]
-  profile: boolean
-  skillFiles?: (name: string) => readonly { path: string }[] | undefined
-}): RetirementCheck {
+export function retirementCheck(
+  options: {
+    root: PathValue
+    state: ReturnType<typeof migrateSkillState>
+    legacyPins: Record<string, { source: string } | undefined>
+    active?: SkillHost[]
+    profile: boolean
+    skillFiles?: (name: string) => readonly { path: string }[] | undefined
+  } & CommandScope,
+): RetirementCheck {
   const { root, scope, state, legacyPins, skillFiles } = options
   const user = scope === 'user'
   const sources = selectedSources(root, user, state.pins, state.selections)
@@ -66,7 +67,8 @@ export function retirementCheck(options: {
     for (const requested of requests(name)) {
       const checked = checkTarget(name, requested, files)
 
-      if (checked.error !== undefined) return formatTargetError(name, checked)
+      if (checked.error !== undefined)
+        return formatTargetError(name, checked, true)
     }
   }
 

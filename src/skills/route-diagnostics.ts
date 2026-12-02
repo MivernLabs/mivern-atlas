@@ -4,13 +4,17 @@ import { type Diagnostic } from '../project/index.ts'
 import {
   type PathValue,
   UnsafeDestination,
-  portablePath,
   stat,
   isAccessDenied,
 } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
+import {
+  BlockedSkillCopy,
+  copyFileAdvice,
+  copyFileObstruction,
+} from './copy-obstruction.ts'
 import { failedSkillNote, recordStopNote } from './sync-advice.ts'
 import { localEditsMessage } from './ownership.ts'
 import { unresolvedMessage } from './path-forms.ts'
@@ -20,6 +24,7 @@ import {
   changedRouteMessage,
   formatTargetError,
   isUnsearchableFolder,
+  obsoleteMessage,
   syncTargetFailure,
 } from './retirement/index.ts'
 
@@ -46,7 +51,8 @@ export function routeDiagnostics(options: {
   name: string
   route: SkillRoute
   label: string
-  installed: boolean
+  selectedRequest: string | undefined
+  pending: boolean
   reported: boolean
   stopped: boolean
   restoring: boolean
@@ -61,7 +67,8 @@ export function routeDiagnostics(options: {
     name,
     route,
     label,
-    installed,
+    selectedRequest,
+    pending,
     reported,
     stopped,
     restoring,
@@ -71,6 +78,8 @@ export function routeDiagnostics(options: {
     retirement,
   } = options
 
+  const installed = selectedRequest !== undefined && !pending
+
   const fail = (message: OutputLine): Diagnostic[] => [
     { ok: false, level: 'fail', file: label, message },
   ]
@@ -79,6 +88,34 @@ export function routeDiagnostics(options: {
     checkSkillRoute(root, scope, route)
   } catch (error) {
     if (reported) return { lines: [], readable: false, denied: true }
+
+    // A case-only host rename can give the live route a different spelling.
+    // Report the file that stops planning on that route.
+    if (selectedRequest !== undefined && !stopped) {
+      const checked = retirement.checkTarget(name, selectedRequest, files)
+
+      if (
+        checked.error instanceof BlockedSkillCopy ||
+        checked.error instanceof UnsafeDestination
+      ) {
+        // Sync resolves the recorded path before it checks the selected target.
+        try {
+          recordedRouteForms(route)
+        } catch (routeError) {
+          return {
+            lines: fail(errorMessage(routeError)),
+            readable: false,
+            denied: true,
+          }
+        }
+
+        return {
+          lines: fail(formatTargetError(name, checked, syncStops)),
+          readable: false,
+          denied: true,
+        }
+      }
+    }
 
     const changed = installed
       ? undefined
@@ -129,24 +166,44 @@ export function routeDiagnostics(options: {
   let skillFile
 
   try {
-    if (stopped) {
-      const entry = stat(route.destination)
+    const entry = stat(route.destination)
 
-      if (entry === undefined)
-        return { lines: [], readable: false, denied: false }
+    if (entry && !entry.isDirectory()) {
+      if (reported) return { lines: [], readable: false, denied: true }
 
-      if (!entry.isDirectory()) {
-        const lines = fail([
-          'Expected a folder at the recorded skill copy path ',
-          mark('path', portablePath(route.destination)),
-          '.',
-        ])
+      if (selectedRequest === undefined && !stopped) {
+        const retired = syncStops
+          ? undefined
+          : retirement.retire(name, route.destination)
 
-        return { lines, readable: false, denied: false }
+        const lines: Diagnostic[] =
+          retired &&
+          retired !== 'failed' &&
+          'copy' in retired &&
+          !retired.blocked
+            ? [
+                {
+                  ok: true,
+                  level: 'warn',
+                  file: label,
+                  message: obsoleteMessage(retired.copy, false),
+                },
+              ]
+            : []
+
+        return { lines, readable: false, denied: true }
       }
+
+      const obstruction = copyFileObstruction(route.destination, true)
+
+      const message = syncStops
+        ? obstruction
+        : copyFileAdvice(obstruction, flags)
+
+      return { lines: fail(message), readable: false, denied: true }
     }
 
-    skillFile = stat(join(route.destination, 'SKILL.md'))
+    skillFile = entry && stat(join(route.destination, 'SKILL.md'))
   } catch (error) {
     if (isAccessDenied(error)) {
       const unsearchable = isUnsearchableFolder(route.destination)
@@ -208,7 +265,7 @@ export function routeDiagnostics(options: {
   }
 
   if (installed) {
-    const checked = retirement.checkTarget(name, route.requested, files)
+    const checked = retirement.checkTarget(name, selectedRequest, files)
 
     if (checked.error !== undefined) {
       const localEdits = localEditsMessage(route.destination)
@@ -227,7 +284,7 @@ export function routeDiagnostics(options: {
         checked.error instanceof UnsafeDestination
 
       return {
-        lines: fail(formatTargetError(name, checked)),
+        lines: fail(formatTargetError(name, checked, syncStops)),
         readable: !blockedRead,
         denied: true,
       }

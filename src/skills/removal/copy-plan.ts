@@ -21,6 +21,7 @@ import {
   type migrateSkillState,
   installRecords,
 } from '../state/index.ts'
+import { checkCopyFolder } from '../copy-obstruction.ts'
 import { selectionRoot } from '../routes.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import { copyPin } from '../retirement/index.ts'
@@ -60,6 +61,7 @@ export function planCopyRemoval(options: {
   root: string
   scope: PathValue
   scopeType: SkillScope
+  flags: string | undefined
   name: string
   raw: ReturnType<SkillState['read']>
   state: ReturnType<typeof migrateSkillState>
@@ -81,6 +83,7 @@ export function planCopyRemoval(options: {
     root,
     scope,
     scopeType,
+    flags,
     name,
     raw,
     state,
@@ -107,6 +110,10 @@ export function planCopyRemoval(options: {
     installs: installRecords(state, name) ?? [],
     current,
   })
+
+  const recordedDestinations = new Set(
+    candidates.flatMap((copy) => (copy.recorded ? [copy.destination] : [])),
+  )
 
   const pinFor = (copy: Copy): CopyPin | undefined =>
     pin && copy.recorded ? copyPin(pin, copy.machine ?? copy.recorded) : pin
@@ -221,7 +228,9 @@ export function planCopyRemoval(options: {
   for (const copy of candidates) {
     const place = location(copy.destination)
 
-    if (!stat(copy.destination) || seen.has(place)) continue
+    const entry = stat(copy.destination)
+
+    if (!entry || seen.has(place)) continue
 
     seen.add(place)
 
@@ -230,6 +239,13 @@ export function planCopyRemoval(options: {
         kept.push({ copy, reason: readerReason(copy, place), unmark: false })
 
       continue
+    }
+
+    if (!entry.isSymbolicLink()) {
+      checkCopyFolder(place, entry, {
+        recorded: recordedDestinations.has(place),
+        flags,
+      })
     }
 
     const held = heldSource(place, source, others)

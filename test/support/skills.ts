@@ -7,6 +7,7 @@ import {
   readdirSync,
   existsSync,
   rmSync,
+  symlinkSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { directory, homeDirectory } from './homes.ts'
@@ -150,4 +151,43 @@ export function expectNoOutput(
 ): void {
   expect(result.stdout).not.toContain(text)
   expect(result.stderr).not.toContain(text)
+}
+
+export function installedCopy(scope: 'project' | 'user', linked = false) {
+  const cwd = fixture()
+  const user = scope === 'user'
+  const root = user ? join(homeFixture(), 'atlas home') : cwd
+  const flags = user ? ['--scope', 'user', '--home', root] : []
+  const host = join(root, '.claude')
+  const base = join(host, 'skills')
+
+  const copy = join(
+    linked ? join(root, '.agents/skills') : base,
+    'review-check',
+  )
+
+  if (user) mkdirSync(host, { recursive: true })
+
+  if (linked) {
+    const agents = join(root, '.agents/skills')
+    mkdirSync(agents, { recursive: true })
+    symlinkSync(agents, base, 'dir')
+  }
+
+  localSkill(cwd)
+  success(cwd, 'init', ...flags)
+  success(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...flags)
+
+  const config = user ? join(root, '.atlas') : root
+
+  const records = [
+    join(config, 'atlas.skills.json'),
+    join(config, 'atlas.skills.lock.json'),
+    join(root, '.atlas/skill-installs.json'),
+  ]
+
+  const transactions = join(root, '.atlas/skill-transactions')
+  expect(readdirSync(transactions)).toEqual([])
+
+  return { cwd, root, flags, host, base, copy, records, transactions }
 }

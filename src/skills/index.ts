@@ -14,3 +14,4 @@ export {
   type ReadSkillPaths,
   readScopeSkillPaths,
 } from './protected-paths.ts'
+export { BlockedSkillCopy } from './copy-obstruction.ts'
