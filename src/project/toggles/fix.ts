@@ -1,4 +1,4 @@
-import { commandWord, portablePath, shellWord } from '../../files/index.ts'
+import { portablePath, powerShellString, shellWord } from '../../files/index.ts'
 import { escapeHidden } from '../../guidance/index.ts'
 import {
   mark,
@@ -75,9 +75,11 @@ export function staleSectionFix(
 function dashedHeadingWord(heading: string): string | undefined {
   if (/^[\w .:/@=+-]+$/.test(heading)) return `"${heading}"`
 
-  return process.platform === 'win32'
-    ? commandWord(heading)
-    : posixWord(heading)
+  if (process.platform !== 'win32') return posixWord(heading)
+  if (escapeHidden(heading) !== heading || /[\x00-\x1f]/.test(heading))
+    return undefined
+
+  return powerShellString(heading)
 }
 
 // Use POSIX printf for hidden characters so the command stays on one line.

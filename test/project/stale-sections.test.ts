@@ -206,8 +206,66 @@ test('escapes control and line separator characters in warnings', () => {
   )
 })
 
+const windowsTest = test.skipIf(process.platform !== 'win32')
+
+windowsTest(
+  'uses a manual fix for dashed headings with hidden characters',
+  () => {
+    const headings = [
+      '-Bad\u2028section',
+      '-Bad\u202esection',
+      '-Bad\u007fsection',
+    ]
+
+    const cwd = project({ core: headings }, undefined)
+    const home = fixture()
+    const env = childEnvironment({ HOME: home, USERPROFILE: home })
+    const sync = Bun.spawnSync([process.execPath, cli, 'sync'], { cwd, env })
+
+    const doctor = Bun.spawnSync([process.execPath, cli, 'doctor'], {
+      cwd,
+      env,
+    })
+
+    expect(sync.exitCode).toBe(0)
+    expect(doctor.exitCode).toBe(0)
+
+    for (const output of [sync.stderr.toString(), doctor.stdout.toString()]) {
+      expect(
+        output.match(/Remove the unprintable entry from atlas\.json\./g),
+      ).toHaveLength(3)
+
+      expect(output).not.toContain('atlas rules enable')
+
+      for (const heading of headings) {
+        const character = heading.charAt(4)
+        const escaped = character.charCodeAt(0).toString(16).padStart(4, '0')
+
+        expect(output).toContain(`-Bad\\u${escaped}section`)
+        expect(output).not.toContain(character)
+      }
+    }
+  },
+)
+
 test('prints a quoted option terminator and heading for a stale entry starting with a dash', () => {
-  const heading = '-Old section'
+  expectPastedStaleStep('-Old section', '"-Old section"')
+})
+
+windowsTest(
+  'PowerShell passes dashed headings with colons through a wrapper intact',
+  () => {
+    for (const heading of ['-a\\b:c', '-a~b:c']) {
+      expectPastedStaleStep(heading, `'${heading}'`, true)
+    }
+  },
+)
+
+function expectPastedStaleStep(
+  heading: string,
+  word: string,
+  powerShellOnly = false,
+) {
   const cwd = project({ core: [heading] }, undefined)
   const home = fixture()
 
@@ -221,7 +279,7 @@ test('prints a quoted option terminator and heading for a stale entry starting w
   const sync = Bun.spawnSync([process.execPath, cli, 'sync'], { cwd, env })
   expect(sync.exitCode).toBe(0)
 
-  const step = 'atlas rules enable core "--" "-Old section"'
+  const step = `atlas rules enable core "--" ${word}`
   expect(sync.stderr.toString()).toContain(step)
 
   const doctor = Bun.spawnSync([process.execPath, cli, 'doctor'], { cwd, env })
@@ -229,14 +287,18 @@ test('prints a quoted option terminator and heading for a stale entry starting w
 
   const manifest = read(cwd, 'atlas.json')
 
-  for (const command of pasteCommands(cwd, step)) {
+  const commands = powerShellOnly
+    ? [powerShellPasteCommand(step)]
+    : pasteCommands(cwd, step)
+
+  for (const command of commands) {
     put(cwd, 'atlas.json', manifest)
     const enabled = Bun.spawnSync(command, { cwd, env })
     expect(enabled.stderr.toString()).toBe('')
     expect(enabled.exitCode).toBe(0)
     expect(JSON.parse(read(cwd, 'atlas.json')).disabled).toBeUndefined()
   }
-})
+}
 
 function pasteCommands(cwd: string, step: string): string[][] {
   if (process.platform !== 'win32') {
@@ -245,6 +307,13 @@ function pasteCommands(cwd: string, step: string): string[][] {
     return [['/bin/sh', '-c', `${atlas}\n${step}`]]
   }
 
+  const args = step.slice('atlas '.length)
+  put(cwd, 'toggle.cmd', `@"%ATLAS_TEST_BUN%" "%ATLAS_TEST_CLI%" ${args}\r\n`)
+
+  return [powerShellPasteCommand(step), ['cmd.exe', '/d', '/c', 'toggle.cmd']]
+}
+
+function powerShellPasteCommand(step: string): string[] {
   const powerShell = [
     'function atlas { & $env:ATLAS_TEST_BUN $env:ATLAS_TEST_CLI @args }',
     step,
@@ -252,18 +321,12 @@ function pasteCommands(cwd: string, step: string): string[][] {
   ].join('\n')
 
   const encoded = Buffer.from(powerShell, 'utf16le').toString('base64')
-  const args = step.slice('atlas '.length)
-
-  put(cwd, 'toggle.cmd', `@"%ATLAS_TEST_BUN%" "%ATLAS_TEST_CLI%" ${args}\r\n`)
 
   return [
-    [
-      'powershell.exe',
-      '-NoProfile',
-      '-NonInteractive',
-      '-EncodedCommand',
-      encoded,
-    ],
-    ['cmd.exe', '/d', '/c', 'toggle.cmd'],
+    'powershell.exe',
+    '-NoProfile',
+    '-NonInteractive',
+    '-EncodedCommand',
+    encoded,
   ]
 }

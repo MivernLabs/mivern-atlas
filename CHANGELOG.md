@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - Repeat the scope and home options in the `atlas source add` step for an unknown pack source and in the `atlas rules disable` and `atlas rules enable` steps when the interactive picker cannot run. The rules steps also keep the project path.
-- Quote the option terminator in the command that clears a stale disabled heading starting with `-`. A heading such as `-Old section` can be passed to Atlas as one argument from PowerShell, Command Prompt and POSIX shells.
+- Quote the option terminator in the command that clears a stale disabled heading starting with `-`. PowerShell, Command Prompt and POSIX shells pass a heading such as `-Old section` to Atlas as one argument.
 - Keep interrupted skill records when a regular file blocks the copy path or a host path. Doctor and sync name a file at the recorded install destination and say to move it aside. When removal recovery needs to put a copy back and a file blocks the requested host path, both commands name the folder to restore. When a file hides the recorded removal host and the host link points elsewhere, they give the existing missing-host advice. Each sync step repeats the scope and home options.
 - Keep an interrupted removal record when the recorded host path is missing, is a dangling link, or leads to a regular file. Sync stops during planning before it writes guidance and names the folder to put back. Doctor fails the record's line with the same message. Once the folder is back, sync can restore a staged copy that holds a skill source.
 - Withhold delete commands in sync and doctor for a copied staging folder with a non-empty `previous` folder. Atlas still prints the restore command when the backup matches the record. A changed or partial backup stays for inspection.

@@ -81,8 +81,7 @@ function checkRemovalHost(
 
   if (entry?.isDirectory()) return
 
-  // A file above the recorded host needs to be cleared before a host link
-  // can lead back there.
+  // Clear a file above the recorded host before a host link can lead back there.
   const walk = entry === undefined ? links(root.resolved, host) : undefined
   const blocked = walk?.file !== undefined && walk.found.length === 0
 
