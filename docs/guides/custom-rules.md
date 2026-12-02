@@ -47,3 +47,7 @@ atlas rules
 ```
 
 Atlas stores the change in `atlas.json` and syncs the guidance. Run `atlas rules enable core "Spacing within functions"` to restore the section. Use `--path apps/web` for a configured scope or `--scope user` for your personal profile. If the pack repeats a heading, use `--occurrence` to choose the one you want.
+
+If `atlas rules -i` cannot prompt, as with `--json` or without an interactive terminal, Atlas prints `atlas rules disable` and `atlas rules enable` steps with the same scope options, including `--home` or `--path`.
+
+If sync or doctor reports a stale disabled heading that starts with `-`, keep the quoted `"--"` before the heading in the printed command. It tells Atlas to read the heading as an argument.

@@ -1,4 +1,4 @@
-import { portablePath, shellWord } from '../../files/index.ts'
+import { portablePath, powerShellString, shellWord } from '../../files/index.ts'
 import { escapeHidden } from '../../guidance/index.ts'
 import {
   mark,
@@ -21,14 +21,15 @@ export function enableCommand(
   const heading = typeof entry === 'string' ? entry : entry.heading
   const occurrence = typeof entry === 'string' ? undefined : entry.occurrence
   const home = context.homeOverride
-  const word = commandWord(heading)
+  const leadingDash = heading.startsWith('-')
+  const word = leadingDash ? dashedHeadingWord(heading) : posixWord(heading)
 
   if (word === undefined) return undefined
 
-  const pathWord = folder === undefined ? undefined : commandWord(folder)
+  const pathWord = folder === undefined ? undefined : posixWord(folder)
 
   const homeWord =
-    home === undefined ? undefined : commandWord(portablePath(home))
+    home === undefined ? undefined : posixWord(portablePath(home))
 
   if (folder !== undefined && pathWord === undefined) return undefined
   if (home !== undefined && homeWord === undefined) return undefined
@@ -40,7 +41,7 @@ export function enableCommand(
     pathWord === undefined ? undefined : `--path=${pathWord}`,
     context.scope === 'user' ? '--scope user' : undefined,
     homeWord === undefined ? undefined : `--home=${homeWord}`,
-    heading.startsWith('-') ? '--' : undefined,
+    leadingDash ? '"--"' : undefined,
     word,
   ]
     .filter((part) => part !== undefined)
@@ -69,9 +70,23 @@ export function staleSectionFix(
   ]
 }
 
+// Double quotes work in cmd as well as PowerShell and POSIX shells when the
+// heading has no characters those shells expand or escape inside quotes.
+function dashedHeadingWord(heading: string): string | undefined {
+  if (/^[\w .:/@=+-]+$/.test(heading)) return `"${heading}"`
+
+  if (process.platform !== 'win32') return posixWord(heading)
+  if (escapeHidden(heading) !== heading || /[\x00-\x1f]/.test(heading))
+    return undefined
+
+  // PowerShell reads an unquoted -name:value word as a parameter in a wrapper,
+  // so quote other dashed headings as literal strings.
+  return powerShellString(heading)
+}
+
 // Use POSIX printf for hidden characters so the command stays on one line.
 // Command substitution strips trailing newlines, so those entries need a manual edit.
-function commandWord(value: string): string | undefined {
+function posixWord(value: string): string | undefined {
   if (value.includes('\0') || value.endsWith('\n')) return undefined
 
   if (escapeHidden(value) === value)

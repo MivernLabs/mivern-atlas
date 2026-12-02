@@ -19,3 +19,5 @@ atlas add ./team-packs/review/1.0.0.json
 ```
 
 For a personal profile, put the catalog under `~/.atlas` so a profile clone carries it along. Run `atlas source add` with the catalog path and `--scope user`. Atlas stores personal local paths relative to the selected home where possible. A source outside the profile needs its own checkout. See [clone a profile](https://docs.mivern.ai/atlas/guides/clone-profile) for the list of shared files.
+
+When Atlas reports an unknown pack source, its `atlas source add` step includes the scope options you used, including `--home`. Replace `<path-or-repo>` with your catalog path or repository.

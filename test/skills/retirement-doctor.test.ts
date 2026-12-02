@@ -13,6 +13,7 @@ import {
   folderDeleteCommand,
   homesSupport,
   linkDeleteCommand,
+  shellArgument,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
@@ -291,6 +292,41 @@ test('doctor does not promise a retirement that an unmanaged folder blocks', () 
   expect(sync.code).toBe(1)
   expect(sync.stderr).toContain('An unmanaged skill exists at')
   expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(true)
+})
+
+test('doctor repeats scope and home when blocked from retiring a personal copy', () => {
+  const cwd = fixture()
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+  localSkill(cwd)
+  success(cwd, 'init', ...scope)
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex', ...scope)
+
+  const file = join(home, '.atlas/atlas.skills.json')
+  const selections = JSON.parse(readFileSync(file, 'utf8'))
+  selections.skills['review-check'].hosts = ['claude']
+  writeFileSync(file, JSON.stringify(selections))
+
+  const blocking = join(home, '.claude/skills/review-check')
+  mkdirSync(blocking, { recursive: true })
+
+  writeFileSync(
+    join(blocking, 'SKILL.md'),
+    `${instructions}Authored.
+`,
+  )
+
+  const doctor = run(cwd, 'doctor', ...scope)
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      '~/.agents/skills/review-check/.atlas-skill.json',
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync stops before it moves or removes it. Skill "review-check" did not sync. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas. Then run atlas sync --scope user --home ${shellArgument(home)}. atlas sync changes no skill while a selected skill fails to load or to plan its install.
+`,
+    ),
+  )
 })
 
 // When sync cannot read the skill's lock, doctor reports that failure on its

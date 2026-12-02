@@ -1,5 +1,10 @@
 export { type ProjectReport } from './report.ts'
-export { type ProjectContext, createProject, scopeFlags } from './context.ts'
+export {
+  type ProjectContext,
+  createProject,
+  scopeFlags,
+  scopedStep,
+} from './context.ts'
 export { initProject } from './init.ts'
 export { syncProject } from './sync.ts'
 export { addPack, addPacks } from './add-packs.ts'

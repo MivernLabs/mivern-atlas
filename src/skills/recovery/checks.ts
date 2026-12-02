@@ -5,12 +5,12 @@ import {
   portablePath,
   type PathValue,
   isAccessDenied,
-  pathLinkStatus,
 } from '../../files/index.ts'
 import { type SkillRoute, skillDestination } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
 import { copiedStaging } from '../removal/index.ts'
 import { onlyDropped } from './recovery.ts'
+import { links } from './route-walk.ts'
 import {
   BrokenRoute,
   checkRecoveryRoute,
@@ -77,12 +77,18 @@ function checkRemovalHost(
   journal: Journal,
 ): void {
   const host = dirname(journal.staging)
-  const entry = statSync(host, { throwIfNoEntry: false })
+  const entry = removalHostEntry(host)
 
   if (entry?.isDirectory()) return
 
+  // Clear a file above the recorded host before a host link can lead back there.
+  const walk = entry === undefined ? links(root.resolved, host) : undefined
+  const blocked = walk?.file !== undefined && walk.found.length === 0
+
   const message =
-    entry === undefined ? brokenRoute(root, command, journal) : undefined
+    entry === undefined && !blocked
+      ? brokenRoute(root, command, journal)
+      : undefined
 
   const problem = entry === undefined ? 'is missing' : 'is not a directory'
 
@@ -90,6 +96,16 @@ function checkRemovalHost(
     message ??
       `The recorded host folder ${portablePath(host)} of an interrupted removal ${problem}. It may hold the staged skill copy. Put the folder back. ${syncStep(command.flags)}`,
   )
+}
+
+function removalHostEntry(host: string): ReturnType<typeof statSync> {
+  try {
+    return statSync(host, { throwIfNoEntry: false })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOTDIR') throw error
+
+    return undefined
+  }
 }
 
 // Whether the staging folder came with a copy. Recovery decides that from
@@ -123,13 +139,13 @@ function readStaging(
 
     if (blocked !== undefined) throw new BrokenRoute(blocked, { cause: error })
 
-    // On POSIX, a file at the recorded host path blocks lstat of staging.
+    // On POSIX, a file at or above the recorded host blocks lstat of staging.
     // Keep the existing advice when a link lies along the staging path.
     if (
       code === 'ENOTDIR' &&
       transaction.removal &&
       transaction.identity !== undefined &&
-      pathLinkStatus(dirname(staging)) === 'plain'
+      links(root.resolved, dirname(staging)).found.length === 0
     ) {
       checkRemovalHost(root, command, journal)
     }

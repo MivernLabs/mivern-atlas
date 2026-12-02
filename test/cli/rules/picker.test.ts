@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { render } from '@inquirer/testing'
 import {
@@ -11,6 +12,7 @@ import {
   PickerCancelled,
   terminalSymbols,
 } from '../../../src/terminal/index.ts'
+import { shellArgument } from '../../support/index.ts'
 import { removeFixtures } from '../../support/cli.ts'
 import {
   pickerFixture,
@@ -190,6 +192,25 @@ test('rules -i in a pipe directs scripts to disable and enable', () => {
 
   expect(result.stderr).toContain(
     'Run atlas rules disable or atlas rules enable',
+  )
+})
+
+test('rules -i with --json directs scripts to toggle in the same profile', () => {
+  const { home, run } = pickerFixture({ initialize: false })
+  const profile = join(home, 'profile home')
+  mkdirSync(profile)
+
+  const result = run(...args, '--json', '--scope', 'user', '--home', profile)
+  const flags = `--scope user --home ${shellArgument(profile)}`
+
+  expect(result).toMatchObject({ code: 2, stdout: '' })
+
+  expect(result.stderr).toContain(
+    'atlas rules -i cannot be combined with --json.',
+  )
+
+  expect(result.stderr).toContain(
+    `Run atlas rules disable ${flags} or atlas rules enable ${flags} to change a section without prompting.`,
   )
 })
 

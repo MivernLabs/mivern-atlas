@@ -2,6 +2,7 @@ import { escapeHidden } from '../../guidance/index.ts'
 import { mark, toned } from '../../output/index.ts'
 import {
   prepareInteractiveRules,
+  scopedStep,
   type ProjectContext,
 } from '../../project/index.ts'
 import { canPrompt, pickGrouped } from '../../terminal/index.ts'
@@ -15,12 +16,14 @@ export async function runInteractiveRules(
   project: ProjectContext,
   signal: AbortSignal,
 ): Promise<void> {
+  const folder = values.path
+
   const next = [
     [
       'Run ',
-      mark('command', 'atlas rules disable'),
+      ...scopedStep(project, 'atlas rules disable', folder),
       ' or ',
-      mark('command', 'atlas rules enable'),
+      ...scopedStep(project, 'atlas rules enable', folder),
       ' to change a section without prompting.',
     ],
   ]
@@ -39,7 +42,6 @@ export async function runInteractiveRules(
       { next },
     )
 
-  const folder = values.path
   const session = await prepareInteractiveRules(project, folder)
 
   writeStatusLines(session.warnings)
