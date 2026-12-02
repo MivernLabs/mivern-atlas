@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
 import { commandWord, portablePath } from '../../src/files/index.ts'
 import { guidanceDigest } from '../../src/lock/index.ts'
+import { renderLine } from '../../src/output/index.ts'
+import { createProject, doctorProject } from '../../src/project/index.ts'
 import { childEnvironment } from '../support/index.ts'
 import {
   cli,
@@ -118,6 +120,19 @@ test('doctor warns per stale entry and prints the command that clears it', () =>
 
   expect(run(cwd, 'doctor').stdout).toContain(
     `→ atlas rules enable core 'Spacing within funcs'`,
+  )
+})
+
+test('doctor uses the requested platform for stale disabled section advice', async () => {
+  const cwd = project({ core: ['Old\theading'] }, undefined)
+  const diagnostics = await doctorProject(createProject(cwd), 'win32')
+
+  const stale = diagnostics.find(({ message }) =>
+    renderLine(message).includes('Disabled section "Old'),
+  )
+
+  expect(renderLine(stale?.action ?? [])).toBe(
+    'Atlas prints no command for a value with a hidden or control character. Remove the disabled entry from atlas.json.',
   )
 })
 
