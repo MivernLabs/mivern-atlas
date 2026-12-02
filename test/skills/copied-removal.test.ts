@@ -9,6 +9,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { physicalPath } from '../../src/files/index.ts'
 import {
   folderDeleteCommand,
   folderMoveCommand,
@@ -176,11 +177,19 @@ test.skipIf(!ignoresCase)(
     renameSync(join(copied, '.agents/skills'), moved)
     renameSync(moved, renamed)
 
-    const copy = shownPath(join(copied, '.agents/skills/review-check'))
+    const target = join(copied, '.agents/skills/review-check')
+    const copy = shownPath(target)
     const staging = join(renamed, stage)
     const previous = join(staging, 'previous')
-    const restore = folderMoveCommand(previous, join(renamed, 'review-check'))
-    const advice = `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted removal.\nMove any folder at ${copy} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${folderDeleteCommand(staging)}`
+    const recordedStaging = join(copied, '.agents/skills', stage)
+
+    const restore = folderMoveCommand(
+      physicalPath(join(recordedStaging, 'previous')),
+      physicalPath(target),
+    )
+
+    const remove = folderDeleteCommand(physicalPath(recordedStaging))
+    const advice = `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted removal.\nMove any folder at ${copy} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`
 
     expect(success(copied, 'doctor').stdout).toContain(advice)
     expect(successWithWarnings(copied, 'sync').stderr).toContain(advice)

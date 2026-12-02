@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { physicalPath } from '../../src/files/index.ts'
 import {
   folderDeleteCommand,
   folderMoveCommand,
@@ -176,8 +177,13 @@ test.skipIf(!ignoresCase)(
 
     const renamedStaging = join(renamed, basename(staging))
     const previous = join(renamedStaging, 'previous')
-    const restore = folderMoveCommand(previous, join(renamed, 'review-check'))
-    const remove = folderDeleteCommand(renamedStaging)
+
+    const restore = folderMoveCommand(
+      physicalPath(join(staging, 'previous')),
+      physicalPath(copy),
+    )
+
+    const remove = folderDeleteCommand(physicalPath(staging))
     const advice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`
 
     expect(run(cwd, 'doctor').stdout).toContain(advice)
@@ -204,8 +210,14 @@ test.skipIf(!ignoresCase)(
     renameSync(moved, renamed)
 
     const previous = join(renamed, 'previous')
-    const restore = folderMoveCommand(previous, copy)
-    const advice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${folderDeleteCommand(renamed)}`
+
+    const restore = folderMoveCommand(
+      physicalPath(join(staging, 'previous')),
+      physicalPath(copy),
+    )
+
+    const remove = folderDeleteCommand(physicalPath(staging))
+    const advice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`
 
     expect(run(cwd, 'doctor').stdout).toContain(advice)
 
