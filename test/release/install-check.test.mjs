@@ -38,7 +38,16 @@ function runCleanup({ windows, code, checkFails = false }) {
   return result
 }
 
-test('Windows retries a locked install folder and preserves the smoke check result', () => {
+test('Windows warns on every lock code instead of failing a passing check', () => {
+  for (const code of ['EPERM', 'ENOTEMPTY']) {
+    const result = runCleanup({ windows: true, code })
+
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stderr.trim(), warning)
+  }
+})
+
+test('Windows passes retry options, warns on a persistent lock and keeps the check result', () => {
   const passed = runCleanup({ windows: true, code: 'EBUSY' })
 
   assert.equal(passed.status, 0, passed.stderr)
