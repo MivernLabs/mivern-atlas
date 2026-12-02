@@ -183,30 +183,37 @@ test.skipIf(!ignoresCase)(
   },
 )
 
-// The disk spells the personal Claude folder ~/.Claude/Skills, and a first
-// install stopped before it recorded its staging folder's identity. The
-// journal records the disk's spelling, and doctor scans ~/.claude/skills.
-// Neither path leads through a link, so sync removes the empty folder, and
-// doctor says so.
+function interruptedPersonalInstall() {
+  const cwd = fixture()
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+  localSkill(cwd)
+  expect(run(cwd, 'init', ...scope).code).toBe(0)
+
+  interrupt(
+    cwd,
+    `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["claude"] }, undefined, { afterStaging: () => process.exit(75) })`,
+    home,
+  )
+
+  const base = join(home, '.claude/skills')
+  const [stage] = readdirSync(base).filter((name) => name.startsWith(prefix))
+
+  if (stage === undefined) throw new Error('Expected an interrupted install')
+
+  return { cwd, home, scope, base, stage }
+}
+
 test.skipIf(!ignoresCase)(
-  'doctor says sync removes an empty staging folder in a personal host folder spelled in another case',
+  'sync removes only the recorded empty staging folder after a host folder rename in case',
   () => {
-    const cwd = fixture()
-    const home = homeFixture()
-    const scope = ['--scope', 'user', '--home', home]
-    localSkill(cwd)
-    expect(run(cwd, 'init', ...scope).code).toBe(0)
-    mkdirSync(join(home, '.Claude/Skills'), { recursive: true })
-
-    interrupt(
-      cwd,
-      `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["claude"] }, undefined, { afterStaging: () => process.exit(75) })`,
-      home,
-    )
-
-    const base = join(home, '.Claude/Skills')
-    const [stage] = readdirSync(base).filter((name) => name.startsWith(prefix))
-    expect(stage).toBeDefined()
+    const { cwd, home, scope, base, stage } = interruptedPersonalInstall()
+    const moved = join(home, 'skills-aside')
+    const renamed = join(home, '.claude/SKILLS')
+    renameSync(base, moved)
+    renameSync(moved, renamed)
+    const unrelated = join(renamed, prefix + 'unrecorded')
+    mkdirSync(unrelated)
 
     const doctor = run(cwd, 'doctor', ...scope).stdout
 
@@ -218,9 +225,29 @@ test.skipIf(!ignoresCase)(
 
     const sync = run(cwd, 'sync', ...scope)
     expect(sync.code).toBe(0)
-    expect(existsSync(join(base, stage!))).toBe(false)
+    expect(sync.stdout).toContain('Removed its empty staging folder.')
+    expect(existsSync(join(renamed, stage))).toBe(false)
+    expect(readdirSync(unrelated)).toEqual([])
+    expect(readdirSync(join(home, '.atlas/skill-transactions'))).toEqual([])
   },
 )
+
+test('sync keeps a user folder that a host link puts at the recorded staging path', () => {
+  const { cwd, home, scope, base, stage } = interruptedPersonalInstall()
+  const original = join(home, 'skills-aside')
+  const replacement = join(home, 'other-skills')
+  const unrelated = join(replacement, stage)
+  renameSync(base, original)
+  mkdirSync(unrelated, { recursive: true })
+  symlinkSync(replacement, base, 'dir')
+
+  const sync = run(cwd, 'sync', ...scope)
+  expect(sync.code).toBe(0)
+  expect(sync.stderr).toContain('Its path leads through a link')
+  expect(sync.stderr).not.toContain('To delete')
+  expect(readdirSync(unrelated)).toEqual([])
+  expect(readdirSync(join(home, '.atlas/skill-transactions'))).toEqual([])
+})
 
 // On a disk that reads case, the user renamed the staging folder in case,
 // and two hard links to one file, named in both cases, sit beside it. They

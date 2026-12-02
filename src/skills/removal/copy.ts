@@ -235,10 +235,15 @@ function parentRoute(path: string): 'plain' | 'linked' | 'unreadable' {
   const parent = dirname(path)
 
   try {
-    return physicalPath(parent) === parent ? 'plain' : 'linked'
+    if (visibleLink(parent)) return 'linked'
+
+    // Resolution can fail even when no entry was found to be a link.
+    physicalPath(parent)
   } catch {
-    return visibleLink(parent) ? 'linked' : 'unreadable'
+    return 'unreadable'
   }
+
+  return 'plain'
 }
 
 // Whether a folder along path, from the top, is a link, read without
@@ -248,11 +253,7 @@ function visibleLink(path: string): boolean {
 
   if (parent !== path && visibleLink(parent)) return true
 
-  try {
-    return stat(path)?.isSymbolicLink() === true
-  } catch {
-    return false
-  }
+  return stat(path)?.isSymbolicLink() === true
 }
 
 // The advice for such a staging folder when a folder above it leads
