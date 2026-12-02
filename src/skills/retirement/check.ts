@@ -2,7 +2,10 @@ import { basename, dirname, join } from 'node:path'
 import {
   type PathValue,
   DestinationPlan,
+  diskCase,
+  fileIdentity,
   tryPhysicalPath,
+  windowsSpelling,
 } from '../../files/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
 import { errorMessage } from '../../errors/index.ts'
@@ -19,12 +22,15 @@ import {
   type SkillRoute,
   decodeRoute,
   selectionRoot,
+  skillDestination,
+  skillResources,
   skillRoute,
 } from '../routes.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import { syncHosts } from '../sync-hosts.ts'
 import { planTarget } from '../install/index.ts'
 import { movedPackSources } from '../moved-sources.ts'
+import { isUnsearchableFolder } from './host-folders.ts'
 import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
 
 function physical(path: string): string {
@@ -34,16 +40,48 @@ function physical(path: string): string {
   )
 }
 
-// What sync's retirement does with a copy, from the same checks and records
-// sync uses. targets gives the physical folders sync installs a skill into,
-// so a copy that one of them leads to is not retired. retire gives the
-// retirement sync plans for a copy, or undefined when sync would not plan
-// one. failed means that sync cannot read the skill's lock or route, which
-// doctor reports elsewhere. blocked holds the message of a check that stops
-// sync before it retires anything, such as an unmanaged folder at a new
-// destination.
+function tryIdentity(path: string): string | undefined {
+  try {
+    return fileIdentity(path)
+  } catch {
+    return undefined
+  }
+}
+
+function sameCaseFolder(first: string, second: string): boolean {
+  if (physical(dirname(first)) !== physical(dirname(second))) return false
+
+  return (
+    diskCase(dirname(first)) !== 'sensitive' &&
+    basename(first).toLowerCase() === basename(second).toLowerCase()
+  )
+}
+
+export type SyncTargetMatch = {
+  name: string
+  requested: string
+  destination: string
+}
+
+export type TargetCheckResult = {
+  destination: string
+  error?: unknown
+  uncachedUnsearchable?: boolean
+}
+
+// Sync checks for doctor: targets and targetOf match scanned folders to
+// selected sync routes, checkTarget runs sync's route, destination, and
+// planTarget checks in sync's order, and retire plans retirement for an
+// obsolete copy (reporting 'failed' on unreadable lock/route and blocked
+// when an install check stops sync first).
 export type RetirementCheck = {
   targets: (name: string) => ReadonlySet<string>
+  targetOf: (copy: string) => SyncTargetMatch | undefined
+  checkTarget: (
+    name: string,
+    requested: string,
+    files?: readonly { path: string }[],
+  ) => TargetCheckResult
   retire: (
     name: string,
     copy: string,
@@ -89,9 +127,35 @@ export function retirementCheck(options: {
   const targets = (name: string) =>
     new Set(requests(name).map((requested) => physical(requested)))
 
-  // The message of the first install check that stops sync, as planTarget
-  // throws it for the skill's new folders.
-  const blocked = (name: string, pin: SkillPin): string | undefined => {
+  const targetDestination = (requested: string): string => {
+    try {
+      return skillRoute(root, scope, requested).destination
+    } catch {
+      return physical(requested)
+    }
+  }
+
+  const targetOf = (copy: string): SyncTargetMatch | undefined => {
+    const copyPhysical = physical(copy)
+    const copyIdentity = tryIdentity(copy)
+
+    for (const name of Object.keys(state.selections)) {
+      for (const requested of requests(name)) {
+        const destination = targetDestination(requested)
+
+        const matched =
+          copyPhysical === physical(requested) ||
+          copyPhysical === destination ||
+          (copyIdentity !== undefined &&
+            copyIdentity === tryIdentity(destination)) ||
+          sameCaseFolder(copy, destination)
+
+        if (matched) return { name, requested, destination }
+      }
+    }
+  }
+
+  const planTargetAt = (name: string, pin: SkillPin, destination: string) => {
     const selection = state.selections[name]!
 
     const moved = movedPackSources({
@@ -102,19 +166,77 @@ export function retirementCheck(options: {
       home: user ? root : undefined,
     })
 
+    planTarget({
+      target: destination,
+      skill: { source: pin.source, revision: pin.revision, files: [] },
+      sha256: pin.sha256,
+      home: user ? root : undefined,
+      legacySource: legacyPins[name]?.source,
+      catalogRoot: user ? selectionRoot(root, selection) : undefined,
+      moved,
+    })
+  }
+
+  // Runs sync's target checks in sync's order: skillRoute, Windows spelling,
+  // skillDestination, and planTarget.
+  const checkTarget = (
+    name: string,
+    requested: string,
+    files?: readonly { path: string }[],
+  ): TargetCheckResult => {
+    const selection = state.selections[name]
+    const pin = selection && matchingPin(state, name, selection)
+    const fallback = targetDestination(requested)
+
+    if (!selection || !pin) return { destination: fallback }
+
+    let route: SkillRoute
+
+    try {
+      route = skillRoute(root, scope, requested)
+    } catch (error) {
+      return { destination: fallback, error }
+    }
+
+    const { destination } = route
+
+    if (process.platform === 'win32') {
+      try {
+        windowsSpelling(destination)
+      } catch (error) {
+        return { destination, error }
+      }
+    }
+
+    if (files === undefined && isUnsearchableFolder(destination)) {
+      return {
+        destination,
+        uncachedUnsearchable: true,
+        error: Object.assign(new Error(`Cannot search ${destination}`), {
+          code: process.platform === 'win32' ? 'EPERM' : 'EACCES',
+        }),
+      }
+    }
+
+    try {
+      skillDestination(root, scope, route, skillResources(files ?? []))
+      planTargetAt(name, pin, destination)
+
+      return { destination }
+    } catch (error) {
+      return { destination, error }
+    }
+  }
+
+  // The message of the first install check that stops sync, as planTarget
+  // throws it for the skill's new folders.
+  const blocked = (
+    name: string,
+    pin: ReturnType<typeof lockedPin>,
+  ): string | undefined => {
     for (const requested of requests(name)) {
       try {
-        const { destination } = skillRoute(root, scope, requested)
-
-        planTarget({
-          target: destination,
-          skill: { source: pin.source, revision: pin.revision, files: [] },
-          sha256: pin.sha256,
-          home: user ? root : undefined,
-          legacySource: legacyPins[name]?.source,
-          catalogRoot: user ? selectionRoot(root, selection) : undefined,
-          moved,
-        })
+        planTargetAt(name, pin, skillRoute(root, scope, requested).destination)
       } catch (error) {
         return errorMessage(error)
       }
@@ -178,5 +300,5 @@ export function retirementCheck(options: {
     }
   }
 
-  return { targets, retire }
+  return { targets, targetOf, checkTarget, retire }
 }

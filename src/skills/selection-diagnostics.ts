@@ -1,6 +1,11 @@
 import { join, dirname } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
-import { type PathValue, tryPhysicalPath } from '../files/index.ts'
+import {
+  type PathValue,
+  fileIdentity,
+  isAccessDenied,
+  tryPhysicalPath,
+} from '../files/index.ts'
 import { coverSkillDirs } from '../hosts/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import {
@@ -19,7 +24,12 @@ import {
 import { movedPackSources } from './moved-sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { editedMarker, editedMarkerMessage } from './ownership.ts'
-import { type RetirementCheck, copyPin } from './retirement/index.ts'
+import {
+  type RetirementCheck,
+  copyPin,
+  formatTargetError,
+  targetErrorFile,
+} from './retirement/index.ts'
 import { marker } from './resources.ts'
 import { routeDiagnostics } from './route-diagnostics.ts'
 
@@ -47,7 +57,11 @@ export function selectionDiagnostics(options: {
   flags: string | undefined
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   retirement: RetirementCheck
-}): { diagnostics: Diagnostic[]; deniedCopies: Set<string> } {
+}): {
+  diagnostics: Diagnostic[]
+  deniedCopies: Set<string>
+  deniedIdentities: Set<string>
+} {
   const {
     directory,
     root,
@@ -70,6 +84,16 @@ export function selectionDiagnostics(options: {
 
   const diagnostics: Diagnostic[] = []
   const deniedCopies = new Set<string>()
+  const deniedIdentities = new Set<string>()
+
+  const markDenied = (path: string) => {
+    deniedCopies.add(path)
+    deniedCopies.add(tryPhysicalPath(path) ?? path)
+
+    const identity = tryIdentity(path)
+
+    if (identity !== undefined) deniedIdentities.add(identity)
+  }
 
   for (const [name, selection] of Object.entries(state.selections)) {
     let pin
@@ -116,6 +140,9 @@ export function selectionDiagnostics(options: {
       home: scope === 'user' ? root : undefined,
     })
 
+    const checkedRequested = new Set<string>()
+    const checkedDestinations = new Set<string>()
+
     for (const path of pin.paths ?? []) {
       if (
         path.adopted &&
@@ -132,6 +159,13 @@ export function selectionDiagnostics(options: {
         // recordedRouteDiagnostics reports every record that does not decode.
         continue
       }
+
+      checkedRequested.add(route.requested)
+      checkedDestinations.add(route.destination)
+
+      checkedDestinations.add(
+        tryPhysicalPath(route.destination) ?? route.destination,
+      )
 
       const file = join(route.destination, 'SKILL.md')
 
@@ -182,13 +216,7 @@ export function selectionDiagnostics(options: {
 
       diagnostics.push(...lines)
 
-      if (reported || denied) {
-        deniedCopies.add(route.destination)
-
-        deniedCopies.add(
-          tryPhysicalPath(route.destination) ?? route.destination,
-        )
-      }
+      if (reported || denied) markDenied(route.destination)
 
       // A failed check of the copy's route or path, on the copy's line or on
       // a journal's, already says why Atlas cannot read the copy, as for a
@@ -197,20 +225,25 @@ export function selectionDiagnostics(options: {
       // an edited marker can be their cause.
       if (reported || !readable) continue
 
-      const edited =
-        installed &&
-        record !== undefined &&
-        editedMarker(
-          route.destination,
-          copyPin(pin, record, moved),
-          record.identity,
-          scope === 'user' ? root : undefined,
-          {
-            legacySource: legacyPins[name]?.source,
-            catalogRoot:
-              scope === 'user' ? selectionRoot(root, selection) : undefined,
-          },
-        )
+      let edited = false
+
+      if (installed && record !== undefined) {
+        try {
+          edited = editedMarker(
+            route.destination,
+            copyPin(pin, record, moved),
+            record.identity,
+            scope === 'user' ? root : undefined,
+            {
+              legacySource: legacyPins[name]?.source,
+              catalogRoot:
+                scope === 'user' ? selectionRoot(root, selection) : undefined,
+            },
+          )
+        } catch (error) {
+          if (!isAccessDenied(error)) throw error
+        }
+      }
 
       if (edited) {
         diagnostics.push({
@@ -221,7 +254,60 @@ export function selectionDiagnostics(options: {
         })
       }
     }
+
+    // Check selected install targets that have no recorded route, such as a
+    // new host folder blocked by an unmanaged copy or a copied profile without
+    // local install records.
+    for (const dir of installDirs) {
+      const requested = join(root.written, dir, name)
+      const resolved = tryPhysicalPath(requested) ?? requested
+
+      if (
+        checkedRequested.has(requested) ||
+        checkedDestinations.has(resolved) ||
+        stoppedCopies.has(resolved) ||
+        pending.has(resolved)
+      )
+        continue
+
+      const checked = retirement.checkTarget(
+        name,
+        requested,
+        skillFiles?.(name),
+      )
+
+      if (
+        checked.error === undefined ||
+        stoppedCopies.has(checked.destination) ||
+        pending.has(checked.destination)
+      )
+        continue
+
+      const file = targetErrorFile(
+        requested,
+        checked.destination,
+        checked.error,
+      )
+
+      diagnostics.push({
+        ok: false,
+        level: 'fail',
+        file: label(file),
+        message: formatTargetError(name, checked),
+      })
+
+      markDenied(requested)
+      markDenied(checked.destination)
+    }
   }
 
-  return { diagnostics, deniedCopies }
+  return { diagnostics, deniedCopies, deniedIdentities }
+}
+
+function tryIdentity(path: string): string | undefined {
+  try {
+    return fileIdentity(path)
+  } catch {
+    return undefined
+  }
 }

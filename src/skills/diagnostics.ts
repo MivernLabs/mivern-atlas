@@ -78,6 +78,13 @@ export function skillDiagnostics(
     profile !== undefined,
   )
 
+  const sources = selectedSources(
+    root,
+    scope === 'user',
+    state.pins,
+    state.selections,
+  )
+
   const scannedJournals = scanSkillJournals({
     root,
     command,
@@ -89,12 +96,7 @@ export function skillDiagnostics(
       active: scope === 'user' ? selected : undefined,
       profile: profile !== undefined,
     }),
-    loading: selectedSources(
-      root,
-      scope === 'user',
-      state.pins,
-      state.selections,
-    ),
+    loading: sources,
   })
 
   const {
@@ -225,6 +227,11 @@ export function skillDiagnostics(
     ...recordedRoutes.failedCopies,
   ])
 
+  const deniedIdentities = new Set([
+    ...selectedCopies.deniedIdentities,
+    ...recordedRoutes.failedIdentities,
+  ])
+
   const leftovers = leftoverCopies({
     root,
     scope,
@@ -236,8 +243,9 @@ export function skillDiagnostics(
     syncStops,
     flags,
     denied,
-    deniedIdentities: recordedRoutes.failedIdentities,
+    deniedIdentities,
     skillFiles,
+    sources,
     label,
     retirement,
   })
@@ -245,6 +253,11 @@ export function skillDiagnostics(
   diagnostics.push(...leftovers.diagnostics)
 
   const duplicateDenied = new Set([...denied, ...leftovers.failedCopies])
+
+  const duplicateDeniedIdentities = new Set([
+    ...deniedIdentities,
+    ...leftovers.failedIdentities,
+  ])
 
   // The duplicate scan reads host folders too, so doctor names the folders
   // that any scan skipped after it.
@@ -255,8 +268,8 @@ export function skillDiagnostics(
     state,
     folders,
     denied: duplicateDenied,
+    deniedIdentities: duplicateDeniedIdentities,
     stopped: stoppedCopies,
-    pending,
     retirement,
     skillFiles,
     home,

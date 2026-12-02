@@ -51,9 +51,14 @@ export function leftoverCopies(options: {
   denied: ReadonlySet<string>
   deniedIdentities?: ReadonlySet<string>
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
+  sources?: ReadonlySet<string>
   label: (file: string) => string
   retirement: RetirementCheck
-}): { diagnostics: Diagnostic[]; failedCopies: Set<string> } {
+}): {
+  diagnostics: Diagnostic[]
+  failedCopies: Set<string>
+  failedIdentities: Set<string>
+} {
   const {
     root,
     scope,
@@ -67,17 +72,74 @@ export function leftoverCopies(options: {
     denied,
     deniedIdentities,
     skillFiles,
+    sources,
     label,
     retirement,
   } = options
 
   const diagnostics: Diagnostic[] = []
   const failedCopies = new Set<string>()
+  const failedIdentities = new Set<string>()
   const seen = new Set<string>()
 
   const markFailed = (copy: string, physicalCopy: string) => {
     failedCopies.add(copy)
     failedCopies.add(physicalCopy)
+
+    const identity = tryIdentity(copy)
+
+    if (identity !== undefined) failedIdentities.add(identity)
+  }
+
+  const reportLeftover = (entryOptions: {
+    name: string
+    requested: string
+    copy: string
+    physicalCopy: string
+    retired: ReturnType<RetirementCheck['retire']>
+    fallbackFile?: string
+  }) => {
+    const { name, requested, copy, physicalCopy, retired, fallbackFile } =
+      entryOptions
+
+    if (
+      retired !== undefined &&
+      retired !== 'failed' &&
+      'error' in retired &&
+      retired.blocked === undefined
+    ) {
+      diagnostics.push(
+        retirementErrorDiagnostic({
+          name,
+          requested: join(requested, name),
+          copy,
+          error: retired.error,
+          fallbackFile,
+          label,
+        }),
+      )
+
+      markFailed(copy, physicalCopy)
+
+      return
+    }
+
+    diagnostics.push({
+      ok: true,
+      level: 'warn',
+      file: label(join(requested, name, marker)),
+      message: leftoverMessage({
+        root,
+        scope,
+        name,
+        copy,
+        pending: pending.has(copy),
+        syncStops,
+        flags,
+        retired,
+        sources,
+      }),
+    })
   }
 
   for (const requested of bases) {
@@ -109,6 +171,8 @@ export function leftoverCopies(options: {
       )
         continue
 
+      const target = retirement.targetOf(copy)
+
       const selection = Object.hasOwn(state.selections, entry.name)
         ? state.selections[entry.name]!
         : undefined
@@ -127,11 +191,10 @@ export function leftoverCopies(options: {
           )
         : []
 
-      // A linked host folder can lead a host sync installs for to this same
-      // folder. Sync keeps using it, so it is no leftover.
-      const syncTarget =
-        selection !== undefined &&
-        retirement.targets(entry.name).has(physicalCopy)
+      // A linked host folder or a case-only rename on a case-insensitive disk
+      // can lead a host sync installs for to this same folder. Sync keeps
+      // using it, so it is no leftover.
+      const syncTarget = target !== undefined
 
       const selectedForFolder =
         portable || dirs.includes(requested) || syncTarget
@@ -157,10 +220,30 @@ export function leftoverCopies(options: {
         )
 
         const recorded =
-          selection !== undefined &&
+          !syncTarget &&
+          !pending.has(copy) &&
           !unreadCopy &&
-          !isUnsearchableFolder(copy) &&
+          selection !== undefined &&
           recordedCopy(root, scope, entry.name, copy, state)
+
+        if (recorded) {
+          const retired = retirement.retire(entry.name, copy)
+
+          if (retired !== undefined && retired !== 'failed') {
+            reportLeftover({
+              name: entry.name,
+              requested,
+              copy,
+              physicalCopy,
+              retired,
+              fallbackFile: isUnsearchableFolder(copy)
+                ? join(requested, entry.name)
+                : join(requested, entry.name, marker),
+            })
+
+            continue
+          }
+        }
 
         const result = unreadableLeftover({
           root,
@@ -171,9 +254,9 @@ export function leftoverCopies(options: {
           realCopy,
           unreadCopy,
           pending: pending.has(copy),
-          syncTarget,
-          recorded,
-          files: skillFiles?.(entry.name),
+          target,
+          retirement,
+          files: skillFiles?.(target?.name ?? entry.name),
           folders,
           label,
           error,
@@ -196,46 +279,17 @@ export function leftoverCopies(options: {
           ? retirement.retire(entry.name, copy)
           : undefined
 
-      if (
-        retired !== undefined &&
-        retired !== 'failed' &&
-        'error' in retired &&
-        retired.blocked === undefined
-      ) {
-        diagnostics.push(
-          retirementErrorDiagnostic({
-            name: entry.name,
-            requested: join(requested, entry.name),
-            copy,
-            error: retired.error,
-            label,
-          }),
-        )
-
-        markFailed(copy, physicalCopy)
-
-        continue
-      }
-
-      diagnostics.push({
-        ok: true,
-        level: 'warn',
-        file: label(join(requested, entry.name, marker)),
-        message: leftoverMessage({
-          root,
-          scope,
-          name: entry.name,
-          copy,
-          pending: pending.has(copy),
-          syncStops,
-          flags,
-          retired,
-        }),
+      reportLeftover({
+        name: entry.name,
+        requested,
+        copy,
+        physicalCopy,
+        retired,
       })
     }
   }
 
-  return { diagnostics, failedCopies }
+  return { diagnostics, failedCopies, failedIdentities }
 }
 
 // Whether this machine's install record shows that Atlas created the copy:
@@ -271,11 +325,15 @@ function hasDeniedIdentity(
 ): boolean {
   if (!deniedIdentities || deniedIdentities.size === 0) return false
 
-  try {
-    const identity = fileIdentity(copy)
+  const identity = tryIdentity(copy)
 
-    return identity !== undefined && deniedIdentities.has(identity)
+  return identity !== undefined && deniedIdentities.has(identity)
+}
+
+function tryIdentity(copy: string): string | undefined {
+  try {
+    return fileIdentity(copy)
   } catch {
-    return false
+    return undefined
   }
 }

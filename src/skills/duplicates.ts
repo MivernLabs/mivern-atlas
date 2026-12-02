@@ -34,8 +34,8 @@ import {
   type HostFolders,
   type RetirementCheck,
   isUnsearchableFolder,
-  unreadableDuplicateDiagnostic,
 } from './retirement/index.ts'
+import { unreadableDuplicateDiagnostic } from './duplicate-unreadable.ts'
 
 // folders names each host folder that the scan cannot list or search, once
 // for all of doctor's scans.
@@ -46,8 +46,8 @@ export function duplicateSkillDiagnostics(options: {
   state: ReturnType<SkillState['read']>
   folders: HostFolders
   denied?: ReadonlySet<string>
+  deniedIdentities?: ReadonlySet<string>
   stopped?: ReadonlySet<string>
-  pending?: ReadonlySet<string>
   retirement?: RetirementCheck
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   home?: string | undefined
@@ -59,8 +59,8 @@ export function duplicateSkillDiagnostics(options: {
     state,
     folders,
     denied,
+    deniedIdentities,
     stopped,
-    pending,
     retirement,
     skillFiles,
     home,
@@ -81,35 +81,6 @@ export function duplicateSkillDiagnostics(options: {
   // skips it without a warning. An unreadable SKILL.md inside a searchable
   // subfolder fails only that entry's line with sync's message when sync
   // reads it, and warns and skips it when sync does not.
-  function reportUnreadable(
-    requestedCopy: string,
-    folder: string,
-    file: string,
-    name: string,
-    error: unknown,
-    phase: 'stat' | 'read',
-  ) {
-    const line = unreadableDuplicateDiagnostic({
-      root,
-      scope,
-      state,
-      requestedCopy,
-      folder,
-      file,
-      name,
-      error,
-      phase,
-      denied,
-      stopped,
-      pending,
-      retirement,
-      skillFiles,
-      label,
-    })
-
-    if (line) diagnostics.push(line)
-  }
-
   function names(path: string): { name: string; file: string }[] {
     let physical
     let entries
@@ -152,17 +123,25 @@ export function duplicateSkillDiagnostics(options: {
       } catch (error) {
         if (!isAccessDenied(error)) throw error
 
-        if (isUnsearchableFolder(folder))
+        if (isUnsearchableFolder(folder)) {
           folders.skip(requestedCopy, 'duplicate skills', folder)
-        else
-          reportUnreadable(
+        } else {
+          const line = unreadableDuplicateDiagnostic({
+            state,
             requestedCopy,
             folder,
             file,
-            entry.name,
             error,
-            'stat',
-          )
+            denied,
+            deniedIdentities,
+            stopped,
+            retirement,
+            skillFiles,
+            label,
+          })
+
+          if (line) diagnostics.push(line)
+        }
 
         continue
       }
@@ -187,7 +166,21 @@ export function duplicateSkillDiagnostics(options: {
       } catch (error) {
         if (!isAccessDenied(error)) throw error
 
-        reportUnreadable(requestedCopy, folder, file, entry.name, error, 'read')
+        const line = unreadableDuplicateDiagnostic({
+          state,
+          requestedCopy,
+          folder,
+          file,
+          error,
+          denied,
+          deniedIdentities,
+          stopped,
+          retirement,
+          skillFiles,
+          label,
+        })
+
+        if (line) diagnostics.push(line)
 
         continue
       }

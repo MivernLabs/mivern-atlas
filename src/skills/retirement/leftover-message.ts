@@ -15,7 +15,7 @@ import {
 import { errorMessage } from '../../errors/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { skillDestination, skillResources } from '../routes.ts'
-import { deleteAdvice, unpinnedSourceReason } from '../kept-copy.ts'
+import { deleteAdvice, heldSource, unpinnedSourceReason } from '../kept-copy.ts'
 import {
   blockedRetirementAdvice,
   failedSkillNote,
@@ -23,8 +23,9 @@ import {
   syncEffect,
 } from '../sync-advice.ts'
 import { hasLocalEdits } from '../ownership.ts'
+import { isUnsearchableFolder } from './host-folders.ts'
 import { type ObsoleteCopy } from './retire.ts'
-import { type RetirementCheck } from './check.ts'
+import { type RetirementCheck, type TargetCheckResult } from './check.ts'
 
 // The doctor warning message for a leftover skill copy, describing whether
 // sync removes, moves, or keeps it and giving a delete command when Atlas
@@ -38,9 +39,19 @@ export function leftoverMessage(options: {
   syncStops: boolean
   flags: string | undefined
   retired: ReturnType<RetirementCheck['retire']>
+  sources?: ReadonlySet<string>
 }): OutputPart[] {
-  const { root, scope, name, copy, pending, syncStops, flags, retired } =
-    options
+  const {
+    root,
+    scope,
+    name,
+    copy,
+    pending,
+    syncStops,
+    flags,
+    retired,
+    sources,
+  } = options
 
   const named = ['Skill copy "', mark('skill', name), '"']
 
@@ -120,6 +131,11 @@ export function leftoverMessage(options: {
     ]
   }
 
+  const held = sources && heldSource(copy, undefined, sources)
+
+  if (held)
+    return [...unselected, ` Atlas did not delete it because ${held.reason}.`]
+
   return [
     ...unselected,
     ' Atlas did not delete it because it cannot show that it created it on this machine.',
@@ -194,6 +210,44 @@ export function syncTargetFailure(options: {
   return `Skill "${name}" did not sync. ${errorMessage(markerError)}`
 }
 
+export function formatTargetError(
+  name: string,
+  result: TargetCheckResult,
+): string {
+  const { destination, error, uncachedUnsearchable } = result
+
+  if (uncachedUnsearchable) {
+    const code = (error as NodeJS.ErrnoException).code
+    const reason = code ? ` (${code})` : ''
+
+    return `Skill "${name}" cannot sync. Atlas cannot search ${portablePath(destination)}${reason}. Doctor cannot name the exact file without the skill cache. Give Atlas access to that folder, then rerun.`
+  }
+
+  return error instanceof UnsafeDestination
+    ? errorMessage(error)
+    : `Skill "${name}" did not sync. ${errorMessage(error)}`
+}
+
+// The file path to report on a failing line for a target or retirement error.
+export function targetErrorFile(
+  requested: string,
+  destination: string,
+  error: unknown,
+  fallback = requested,
+): string {
+  const failed = (error as NodeJS.ErrnoException).path
+
+  if (
+    typeof failed === 'string' &&
+    inside(destination, failed) &&
+    failed !== destination &&
+    !isUnsearchableFolder(destination)
+  )
+    return join(requested, relative(destination, failed))
+
+  return fallback
+}
+
 // The failing diagnostic for an error thrown while planning retirement of a
 // recorded copy, such as an unreadable file inside the copy.
 export function retirementErrorDiagnostic(options: {
@@ -201,15 +255,17 @@ export function retirementErrorDiagnostic(options: {
   requested: string
   copy: string
   error: unknown
+  fallbackFile?: string
   label: (file: string) => string
 }): Diagnostic {
-  const { name, requested, copy, error, label } = options
-  const failed = (error as NodeJS.ErrnoException).path
+  const { name, requested, copy, error, fallbackFile, label } = options
 
-  const file =
-    typeof failed === 'string' && inside(copy, failed)
-      ? join(requested, relative(copy, failed))
-      : requested
+  const file = targetErrorFile(
+    requested,
+    copy,
+    error,
+    fallbackFile ?? requested,
+  )
 
   return {
     ok: false,

@@ -265,8 +265,18 @@ test('doctor does not promise a retirement that an unmanaged folder blocks', () 
   mkdirSync(blocking, { recursive: true })
   writeFileSync(join(blocking, 'SKILL.md'), `${instructions}Authored.\n`)
 
-  const doctor = success(cwd, 'doctor')
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+  expect(doctor.stderr).toBe('')
   expectNoOutput(doctor, 'atlas sync moves or removes it.')
+
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'fail',
+      `.claude/skills/review-check`,
+      `Skill "review-check" did not sync. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas.\n`,
+    ),
+  )
 
   expect(doctor.stdout).toMatch(
     diagnosticRow(
@@ -278,6 +288,7 @@ test('doctor does not promise a retirement that an unmanaged folder blocks', () 
 
   expectNoOutput(doctor, 'rm -r')
   const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
   expect(sync.stderr).toContain('An unmanaged skill exists at')
   expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(true)
 })
