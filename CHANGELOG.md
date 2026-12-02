@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Every command that renders guidance names unreadable rule files and asks you to restore read access. Sync and remove check personal, project and scoped rule files before taking a write lock or changing guidance. Atlas also names unreadable folders when it scans nested scope rules or checks for a starter rule file during init.
 - Keep `.atlas/.gitignore` in the same staged write as guidance and its state files so a denied read during a guidance write such as `atlas sync` leaves the ignore file as it was.
 - Name the file that occupies a recorded skill copy path when an update stops while staging, even if this machine's install record is missing, for journals that this version writes. Sync, its dry run, `atlas skill add`, `atlas skill remove` and doctor tell you to move the file aside and give the sync command with the same scope and home options.
 - Name unreadable Atlas state files, skill journals, state folders and rules folders in `atlas sync` and `atlas doctor`. Both commands tell you to restore read access and, for folders, search access before you rerun the command.

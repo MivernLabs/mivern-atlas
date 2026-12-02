@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { mark, toned, type OutputLine } from '../output/index.ts'
-import { stat, createFile } from '../files/index.ts'
+import { stat, statForRead, createFile } from '../files/index.ts'
 import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
 import { personalRules, projectRules } from '../guidance/index.ts'
 import { AtlasError, errorMessage } from '../errors/index.ts'
@@ -56,7 +56,7 @@ export async function initProject(
     const name = context.scope === 'user' ? 'personal.md' : 'project.md'
     const path = join(context.directory, 'rules', name)
 
-    const scaffold = stat(path)
+    const scaffold = statForRead(path)
       ? undefined
       : {
           name,

@@ -1,7 +1,6 @@
-import { join } from 'node:path'
 import { type Selection } from '../manifest/index.ts'
 import { type Scope } from '../hosts/index.ts'
-import { rulesLabel, readRules, scopeRules } from './rules.ts'
+import { rulesLabel, rootRules, scopeRules } from './rules.ts'
 import { normalize, section } from './sections.ts'
 import { type PackToggles } from './pack-toggles.ts'
 import { disabledComment } from './filtered-pack.ts'
@@ -50,7 +49,7 @@ export function renderGuidanceContent(
 
   const rules =
     folder === undefined
-      ? readRules(join(root, '.atlas', 'rules'), label, scaffold)
+      ? rootRules(root, scope, scaffold)
       : scopeRules(root, folder, options.nestedScopes)
 
   const items: RenderedItem[] = rules.map(({ file, text }) => ({

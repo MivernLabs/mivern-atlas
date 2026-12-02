@@ -1,4 +1,4 @@
-export { personalRules, projectRules, scopeRules } from './rules.ts'
+export { personalRules, projectRules, rootRules, scopeRules } from './rules.ts'
 export {
   sha256,
   assertLegacyGuidance,
