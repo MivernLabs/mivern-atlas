@@ -13,6 +13,7 @@ import {
   folderDeleteCommand,
   folderMoveCommand,
   homesSupport,
+  shellArgument,
   skillsSupport,
 } from '../support/index.ts'
 
@@ -24,11 +25,14 @@ const { fixture, homeFixture, localSkill, run, interrupt, instructions } =
 const prefix = '.atlas-staging-'
 const otherId = '11111111-1111-4111-8111-111111111111'
 
-const unstartedStopped =
-  "Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync stops on another record. After you fix that record, atlas sync drops this record and leaves this folder."
+const syncCommand = (home?: string) =>
+  home ? `atlas sync --scope user --home ${shellArgument(home)}` : 'atlas sync'
 
-const copiedStopped =
-  'Skill staging directory belongs to a recorded install that this machine did not start, as in a copied project or profile. atlas sync stops on another record. After you fix that record, atlas sync drops this record and leaves this folder.'
+const unstartedStopped = (home?: string) =>
+  `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync stops on another record. After you fix that record, ${syncCommand(home)} drops this record and leaves this folder.`
+
+const copiedStopped = (home?: string) =>
+  `Skill staging directory belongs to a recorded install that this machine did not start, as in a copied project or profile. atlas sync stops on another record. After you fix that record, ${syncCommand(home)} drops this record and leaves this folder.`
 
 const previousStopHook = `{
   exchange: () => false,
@@ -175,7 +179,7 @@ test('doctor prints no move or delete command when a stopping record shares its 
 
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(1)
-  expect(doctor.stdout).toContain(copiedStopped)
+  expect(doctor.stdout).toContain(copiedStopped())
 
   expect(doctor.stdout).toContain(
     `This folder's name ends in the id of skill install record .atlas/skill-transactions/${otherId}.json. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
@@ -195,10 +199,10 @@ test('doctor prints no move or delete command when a stopping record shares its 
 // skill folders doctor scans. Doctor still checks the folder's id and prints
 // no delete command.
 test('doctor prints no delete command for an unscanned staging folder whose id matches a stopping record', () => {
-  const { cwd, scope, second } = unscannedMatch()
+  const { cwd, home, scope, second } = unscannedMatch()
   const doctor = run(cwd, 'doctor', ...scope)
   expect(doctor.code).toBe(1)
-  expect(doctor.stdout).toContain(unstartedStopped)
+  expect(doctor.stdout).toContain(unstartedStopped(home))
 
   expect(doctor.stdout).toContain(
     `This folder's name ends in the id of skill install record ~/.atlas/skill-transactions/${otherId}.json. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
@@ -217,7 +221,7 @@ test('doctor prints no move or delete command for an unscanned copied staging fo
 
   const doctor = run(cwd, 'doctor', ...scope)
   expect(doctor.code).toBe(1)
-  expect(doctor.stdout).toContain(copiedStopped)
+  expect(doctor.stdout).toContain(copiedStopped(home))
 
   expect(doctor.stdout).toContain(
     `This folder's name ends in the id of skill install record ~/.atlas/skill-transactions/${otherId}.json. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
@@ -276,7 +280,7 @@ test('doctor keeps empty-folder advice for an unstarted record beside a stopping
   expect(doctor.code).toBe(1)
 
   expect(doctor.stdout).toContain(
-    unstartedStopped.replace(
+    unstartedStopped().replace(
       'leaves this folder.',
       'removes this empty folder.',
     ),
