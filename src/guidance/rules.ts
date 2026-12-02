@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { readdirSync, readFileSync } from 'node:fs'
 import { type Scope } from '../hosts/index.ts'
 import {
   portablePath,
@@ -7,6 +6,7 @@ import {
   stat,
   statForRead,
   readStateDirectory,
+  readStateText,
 } from '../files/index.ts'
 
 export const personalRules = `# Personal rules
@@ -35,6 +35,14 @@ export function rulesLabel(scope: Scope, folder?: string): string {
   return scope === 'user' ? '~/.atlas/rules' : '.atlas/rules'
 }
 
+export function rootRules(
+  root: string,
+  scope: Scope,
+  scaffold?: { name: string; value: string },
+): { file: string; text: string }[] {
+  return readRules(join(root, '.atlas', 'rules'), rulesLabel(scope), scaffold)
+}
+
 export function scopeRules(
   root: string,
   folder: string,
@@ -55,9 +63,9 @@ export function scopeRules(
 function containsScopeRules(directory: string): boolean {
   let found = false
 
-  for (const name of readdirSync(directory)) {
+  for (const name of readStateDirectory(directory)) {
     const path = join(directory, name)
-    const info = stat(path)
+    const info = statForRead(path)
 
     if (info?.isSymbolicLink())
       throw new Error(
@@ -97,7 +105,7 @@ export function readRules(
 
   for (const name of names) {
     const path = join(directory, name)
-    const info = stat(path)
+    const info = statForRead(path)
 
     if (info?.isDirectory()) {
       // A nested project folder can have its own rule directory in the same tree.
@@ -128,7 +136,11 @@ export function readRules(
         `Rule ${portablePath(path)} must have a single link. Hard links are unsupported.`,
       )
 
-    rules.set(name, readFileSync(path, 'utf8'))
+    const text = readStateText(path)
+
+    if (text === undefined) continue
+
+    rules.set(name, text)
   }
 
   if (scaffold && !rules.has(scaffold.name))

@@ -11,6 +11,7 @@ import {
   stat,
   planStateIgnore,
 } from '../files/index.ts'
+import { rootRules, scopeRules } from '../guidance/index.ts'
 import { type LockedPack } from '../lock/index.ts'
 import { type ProjectContext, scopeFlags, scopedStep } from './context.ts'
 import {
@@ -83,10 +84,24 @@ export async function reconcileProject(
     throw missingAtlasError(context)
   }
 
-  if (context.scope === 'project') {
-    for (const path of [manifestLocation(context).path, context.lockfile]) {
-      checkStateReadAccess(path)
-    }
+  const projectLocation =
+    context.scope === 'project' ? manifestLocation(context) : undefined
+
+  if (projectLocation) {
+    checkStateReadAccess(projectLocation.path)
+    checkStateReadAccess(context.lockfile)
+  }
+
+  if (!dryRun && (projectLocation || stat(context.manifest))) {
+    const folders = projectLocation
+      ? Object.keys(readManifest(context, projectLocation).scopes ?? {})
+      : []
+
+    // Fail before taking the write locks. Guidance planning reads the rules
+    // again while it holds the locks so it uses the current contents.
+    rootRules(context.root, context.scope)
+
+    for (const folder of folders) scopeRules(context.root, folder, folders)
   }
 
   const skills = await prepareSkillSync(

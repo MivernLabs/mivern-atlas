@@ -11,7 +11,11 @@ import {
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { pathValue, readStateText, writePath } from '../../src/files/index.ts'
-import { createProject, type Diagnostic } from '../../src/project/index.ts'
+import {
+  createProject,
+  syncProject,
+  type Diagnostic,
+} from '../../src/project/index.ts'
 import { writePlan } from '../../src/project/write-plan.ts'
 import { localPackFolder } from '../../src/skills/load.ts'
 import { ProtectedSkillPaths } from '../../src/skills/protected-paths.ts'
@@ -32,6 +36,7 @@ const { localSkill } = skillsSupport
 const skipPermissions = process.platform === 'win32' || process.getuid?.() === 0
 
 const journal = '00000000-0000-4000-8000-000000000000.json'
+const abandonedLock = `.atlas-write-lock-${journal.slice(0, -5)}`
 
 const cases = [
   ['user', '.atlas/skill-installs.json'],
@@ -53,6 +58,10 @@ const cases = [
   ['project', 'atlas.skills.json'],
   ['project', 'atlas.skills.lock.json'],
   ['project', '.atlas/scope-installs.json'],
+  ['user', '.atlas/rules/personal.md'],
+  ['project', '.atlas/rules/project.md'],
+  ['project', '.atlas/scopes/web/web.md'],
+  ['project', '.atlas/scopes/web/nested-unreadable', 'directory'],
   ['project', '.atlas/.gitignore'],
   ['project', `.atlas/skill-transactions/${journal}`],
   ['project', `.atlas/skill-removals/${journal}`],
@@ -83,10 +92,15 @@ for (const [scope, file, kind, mode] of cases) {
         run('skill', 'add', './review-check', '--host', 'codex').code,
       ).toBe(0)
 
-      if (file === '.atlas/scope-installs.json') {
+      const scopedRule = file.startsWith('.atlas/scopes/')
+      const rule = scopedRule || file.startsWith('.atlas/rules/')
+
+      if (file === '.atlas/scope-installs.json' || scopedRule) {
         mkdirSync(join(cwd, 'web'))
         expect(run('add', 'core', '--path', 'web').code).toBe(0)
-      } else if (file === '.atlas/atlas.json' && scope === 'project') {
+      }
+
+      if (file === '.atlas/atlas.json' && scope === 'project') {
         renameSync(join(root, 'atlas.json'), path)
       } else if (kind === 'directory') {
         mkdirSync(path, { recursive: true })
@@ -96,6 +110,8 @@ for (const [scope, file, kind, mode] of cases) {
         }
       } else if (file.endsWith(journal)) {
         put(path, '{}')
+      } else if (scopedRule) {
+        put(path, '# Web rules\n')
       }
 
       appendFileSync(
@@ -108,9 +124,7 @@ for (const [scope, file, kind, mode] of cases) {
       )
 
       // Sync would remove this abandoned lock folder if it took a write lock.
-      mkdirSync(
-        join(root, '.atlas', `.atlas-write-lock-${journal.slice(0, -5)}`),
-      )
+      mkdirSync(join(root, '.atlas', abandonedLock))
 
       const before = snapshot(root)
       const message = deniedRead(path, kind)
@@ -119,6 +133,13 @@ for (const [scope, file, kind, mode] of cases) {
         const sync = run('sync')
         expect(sync.code).toBe(1)
         expect(sync.stderr).toContain(message)
+        expect(sync.stderr).not.toContain('Report this error')
+
+        if (rule) {
+          const preview = run('sync', '--dry-run')
+          expect(preview.code).toBe(1)
+          expect(preview.stderr).toBe(sync.stderr)
+        }
 
         const doctor = run('doctor')
         expect(doctor.code).toBe(1)
@@ -368,15 +389,100 @@ test.skipIf(skipPermissions)(
 
     withoutAccess(path, () => {
       const sync = run('sync')
+      const preview = run('sync', '--dry-run')
       const doctor = run('doctor')
       expect(sync.code).toBe(1)
+      expect(preview.code).toBe(1)
       expect(doctor.code).toBe(1)
       expect(sync.stderr).toContain(deniedRead(path, 'directory'))
+      expect(preview.stderr).toBe(sync.stderr)
       expect(doctor.stdout).toContain(deniedRead(path, 'directory'))
       expect(sync.stderr).not.toContain('Report this error')
     })
   },
 )
+
+test.skipIf(skipPermissions)(
+  'remove reports a denied personal rule read before taking a write lock',
+  () => {
+    const cwd = directory('atlas-project-')
+    const home = directory('atlas-home-')
+    const path = join(home, '.atlas/rules/personal.md')
+    const run = runner(cwd, home, ['--scope', 'user', '--home', home])
+    expect(run('init').code).toBe(0)
+    expect(run('add', 'core').code).toBe(0)
+
+    mkdirSync(join(home, '.atlas', abandonedLock))
+    const before = snapshot(home)
+
+    withoutAccess(path, () => {
+      const remove = run('remove', 'core')
+      expect(remove.code).toBe(1)
+      expect(remove.stderr).toContain(deniedRead(path))
+      expect(remove.stderr).not.toContain('Report this error')
+    })
+
+    expect(snapshot(home)).toEqual(before)
+  },
+)
+
+test.skipIf(skipPermissions)(
+  'sync reports a rule file that becomes unreadable after the pre-lock check',
+  async () => {
+    const cwd = directory('atlas-project-')
+    const home = directory('atlas-home-')
+    const run = runner(cwd, home, [])
+    const path = join(cwd, '.atlas/rules/project.md')
+    expect(run('init').code).toBe(0)
+    appendFileSync(path, '\nNew guidance.\n')
+    const before = snapshot(cwd)
+    const mode = statSync(path).mode & 0o7777
+
+    mkdirSync(join(cwd, '.atlas', abandonedLock))
+
+    // Sync has checked the rules when it yields to prepare selected skills.
+    const sync = syncProject(createProject(cwd, 'project', home))
+    chmodSync(path, 0)
+
+    try {
+      await expect(sync).rejects.toThrow(deniedRead(path))
+    } finally {
+      chmodSync(path, mode)
+    }
+
+    expect(snapshot(cwd)).toEqual(before)
+  },
+)
+
+for (const [scope, mode] of [
+  ['user', 0],
+  ['user', 0o444],
+  ['project', 0],
+  ['project', 0o444],
+] as const) {
+  test.skipIf(skipPermissions)(
+    `${scope} init names the rules folder at mode ${mode.toString(8)}`,
+    () => {
+      const cwd = directory('atlas-project-')
+      const home = directory('atlas-home-')
+      const args = scope === 'user' ? ['--scope', 'user', '--home', home] : []
+      const root = scope === 'user' ? home : cwd
+      const run = runner(cwd, home, args)
+      const path = join(root, '.atlas/rules')
+      expect(run('init').code).toBe(0)
+      const before = snapshot(root)
+
+      withMode(path, mode, () => {
+        const init = run('init')
+        expect(init.code).toBe(1)
+        expect(init.stderr).toContain(deniedRead(path, 'directory'))
+        expect(init.stderr).not.toContain('Report this error')
+      })
+
+      expect(snapshot(root)).toEqual(before)
+    },
+  )
+}
 
 function deniedRead(path: string, kind?: 'directory') {
   const access = kind === 'directory' ? 'read and search' : 'read'
@@ -406,6 +512,7 @@ function runner(cwd: string, home: string, args: string[]) {
         CODEX_HOME: '',
         COPILOT_HOME: '',
         NO_COLOR: '1',
+        ATLAS_DEBUG: '0',
       }),
     })
 
