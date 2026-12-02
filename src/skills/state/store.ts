@@ -2,7 +2,7 @@ import { join, dirname } from 'node:path'
 import { mkdirSync, lstatSync } from 'node:fs'
 import {
   portablePath,
-  readOptional,
+  readStateText,
   replaceFile,
   type PathValue,
   atlasDirectory,
@@ -51,7 +51,7 @@ function writeJson(
 
   const next = JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + '\n'
 
-  if (readOptional(path) !== next) replaceFile(path, next, beforeRename)
+  if (readStateText(path) !== next) replaceFile(path, next, beforeRename)
 }
 
 export class SkillState {

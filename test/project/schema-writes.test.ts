@@ -2,12 +2,11 @@ import { join } from 'node:path'
 import { mkdirSync, symlinkSync, rmSync, existsSync } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
 import { terminalSymbols } from '../../src/terminal/index.ts'
-import { version } from '../../package.json'
 import {
   homesSupport,
   schemaSupport,
   withoutAccess,
-  deniedError,
+  shownPath,
 } from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
@@ -94,7 +93,7 @@ test('an upgrading update during a skill add is refused by the manifest lock', a
 })
 
 test.skipIf(root)(
-  'reports a denied state folder as an unexpected error',
+  'names a denied state folder and asks for read and search access',
   () => {
     const home = directory('atlas-home-')
     const run = runner(home)
@@ -105,12 +104,7 @@ test.skipIf(root)(
       expect(synced.code).toBe(1)
 
       expect(synced.stderr).toBe(
-        [
-          `${terminalSymbols().fail} ${deniedError.text}, lstat '${join(home, '.atlas/.gitignore')}'`,
-          `  Atlas ${version}`,
-          `  ${terminalSymbols().next} Report this error at https://github.com/MivernLabs/mivern-atlas/issues/new.`,
-          '',
-        ].join('\n'),
+        `${terminalSymbols().fail} Atlas cannot read ${shownPath(join(home, '.atlas'))}. Give your account read and search access to it, then rerun the command.\n`,
       )
     })
   },

@@ -1,7 +1,10 @@
-import { lstatSync, readFileSync } from 'node:fs'
 import { isAbsolute, posix } from 'node:path'
 import { scopedCommandWith } from '../../output/index.ts'
-import { portablePath } from '../../files/index.ts'
+import {
+  NotRegularFile,
+  portablePath,
+  readStateText,
+} from '../../files/index.ts'
 import { type HostId, type Scope, isHostId } from '../../hosts/index.ts'
 import { record } from '../../json/index.ts'
 import { guidanceDigest } from '../../lock/index.ts'
@@ -73,16 +76,22 @@ export function readMap<T>(
   key: string,
   validate: (value: unknown) => value is T,
 ): Record<string, T> {
-  const info = lstatSync(path, { throwIfNoEntry: false })
+  let text: string | undefined
 
-  if (!info) return {}
-  if (!info.isFile())
+  try {
+    text = readStateText(path)
+  } catch (error) {
+    if (!(error instanceof NotRegularFile)) throw error
+
     throw new Error(`${portablePath(path)} must be a regular file.`)
+  }
+
+  if (text === undefined) return {}
 
   let data: unknown
 
   try {
-    data = JSON.parse(readFileSync(path, 'utf8'))
+    data = JSON.parse(text)
   } catch {
     throw new Error(`${portablePath(path)} is not valid JSON.`)
   }

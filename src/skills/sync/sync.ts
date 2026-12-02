@@ -16,6 +16,7 @@ import {
   type SkillPin,
   type SkillHost,
 } from '../state/index.ts'
+import { checkJournalReadAccess } from '../transactions.ts'
 import { scopeDirectory, type SkillRoute, decodeRoute } from '../routes.ts'
 import { personalManifest, locateSource, sourceFolder } from '../sources.ts'
 import { syncHosts } from '../sync-hosts.ts'
@@ -47,6 +48,8 @@ export async function prepareSkillSync(
   const raw = ledger.read()
   const user = scopeType === 'user'
   const manifest = user ? personalManifest(scope) : undefined
+
+  checkJournalReadAccess(scope)
 
   const active = user
     ? (manifest?.hosts ??

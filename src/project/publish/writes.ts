@@ -4,6 +4,7 @@ import {
   type planStateIgnore,
   type StagedFile,
   readBytes,
+  readStateBytes,
   stageFile,
 } from '../../files/index.ts'
 import { type Selection } from '../../manifest/index.ts'
@@ -98,7 +99,7 @@ export function publishWrites(
   // write. path is the file as the plan names it.
   const stateFile = (path: string, value: string): Step => {
     const destination = projectDestination(context, path)
-    const file = stage(destination, 'replace', readBytes(destination))
+    const file = stage(destination, 'replace', readStateBytes(destination))
     file.write(value)
 
     return {

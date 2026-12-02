@@ -1,12 +1,15 @@
 import { join, dirname, basename } from 'node:path'
-import { readdirSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import {
   portablePath,
   type PathValue,
   atlasDirectory,
+  skillJournalFolders,
   writePath,
   stat,
-  readBytes,
+  readStateText,
+  readStateDirectory,
+  checkStateReadAccess,
 } from '../files/index.ts'
 import { record as isRecord } from '../json/index.ts'
 import {
@@ -85,14 +88,9 @@ export type Journal = { record: string; transaction: SkillTransaction }
 // removal for an install and drop it.
 export type JournalKind = 'install' | 'removal'
 
-const journalFolders = {
-  install: 'skill-transactions',
-  removal: 'skill-removals',
-} as const
-
 function transactionDirectory(root: PathValue, kind: JournalKind) {
   const state = atlasDirectory(root.resolved)
-  const path = join(state, journalFolders[kind])
+  const path = join(state, skillJournalFolders[kind])
   writePath(root, path, false)
 
   if (stat(path) && !stat(path)?.isDirectory())
@@ -123,7 +121,7 @@ export function transactionPaths(
 }
 
 export function readTransaction(file: string): SkillTransaction {
-  const data = JSON.parse(readBytes(file)?.toString('utf8') ?? 'null')
+  const data = JSON.parse(readStateText(file) ?? 'null')
 
   if (
     !data ||
@@ -205,10 +203,19 @@ export function transactionRecords(
 
     if (!stat(directory)) return []
 
-    return readdirSync(directory)
+    return readStateDirectory(directory)
       .filter((name) => name.endsWith('.json'))
       .map((name) => ({ record: join(directory, name), kind }))
   })
+}
+
+// Refuse an unreadable record before sync takes locks. Recovery reads and
+// checks each record again under the locks before it changes anything.
+export function checkJournalReadAccess(root: PathValue): void {
+  for (const { record } of transactionRecords(root)) {
+    if (transactionId.test(basename(record, '.json')))
+      checkStateReadAccess(record)
+  }
 }
 
 export function checkJournal(

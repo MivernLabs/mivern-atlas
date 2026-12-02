@@ -5,10 +5,13 @@ import {
   contains,
   inside,
   isUnresolvable,
+  isAccessDenied,
+  visibleLink,
   pathValue,
   physicalPath,
   type PathValue,
 } from './paths.ts'
+import { readLookupMessage, statForRead } from './read-access.ts'
 import { type StagedFile, stageFile } from './staged-file.ts'
 
 export function stat(path: string) {
@@ -19,8 +22,13 @@ export function stat(path: string) {
 export class NotRegularFile extends Error {}
 
 export function readBytes(path: string): Buffer | undefined {
-  const entry = stat(path)
+  return readRegularBytes(path, stat(path))
+}
 
+export function readRegularBytes(
+  path: string,
+  entry: ReturnType<typeof stat>,
+): Buffer | undefined {
   if (!entry) return undefined
   if (!entry.isFile())
     throw new NotRegularFile(
@@ -76,6 +84,14 @@ export function writePath(
   } catch (error) {
     if (!isUnresolvable(error)) throw error
 
+    if (isAccessDenied(error) && !hasVisibleLink(path)) {
+      const kind = leaf?.isDirectory() ? 'directory' : 'file'
+
+      throw new UnsafeDestination(readLookupMessage(path, kind), {
+        cause: error,
+      })
+    }
+
     const link = leaf?.isSymbolicLink()
       ? ` -> ${portablePath(resolve(dirname(path), readlinkSync(path)))}`
       : ''
@@ -95,7 +111,7 @@ export function writePath(
     )
   }
 
-  const entry = stat(destination)
+  const entry = statForRead(destination)
 
   if (entry?.isFile() && entry.nlink > 1) {
     throw new UnsafeDestination(
@@ -104,6 +120,16 @@ export function writePath(
   }
 
   return destination
+}
+
+function hasVisibleLink(path: string): boolean {
+  try {
+    return visibleLink(path)
+  } catch (error) {
+    if (!isAccessDenied(error)) throw error
+
+    return false
+  }
 }
 
 export function replaceFile(

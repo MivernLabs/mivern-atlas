@@ -1,7 +1,13 @@
 import { join } from 'node:path'
 import { readdirSync, readFileSync } from 'node:fs'
 import { type Scope } from '../hosts/index.ts'
-import { portablePath, writePath, stat } from '../files/index.ts'
+import {
+  portablePath,
+  writePath,
+  stat,
+  statForRead,
+  readStateDirectory,
+} from '../files/index.ts'
 
 export const personalRules = `# Personal rules
 <!-- Add instructions that apply to your work across projects. -->
@@ -79,14 +85,14 @@ export function readRules(
   scaffold?: { name: string; value: string },
   scope?: { projectFolder: string; nestedScopes: string[] },
 ) {
-  const entry = stat(directory)
+  const entry = statForRead(directory, 'directory')
 
   if (entry && !entry.isDirectory())
     throw new Error(
       `${portablePath(label)} must be a real directory. Links are unsupported.`,
     )
 
-  const names = entry ? readdirSync(directory).sort() : []
+  const names = entry ? readStateDirectory(directory).sort() : []
   const rules = new Map<string, string>()
 
   for (const name of names) {

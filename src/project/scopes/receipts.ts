@@ -1,5 +1,5 @@
 import { type SectionInsertion } from '../../guidance/index.ts'
-import { portablePath, readOptional } from '../../files/index.ts'
+import { portablePath, readStateText } from '../../files/index.ts'
 
 type ScopeReceipt = {
   identity: string
@@ -12,7 +12,7 @@ export type ScopeReceipts = Record<string, ScopeReceipt>
 export function readScopeReceipts(path?: string): ScopeReceipts {
   if (path === undefined) return Object.create(null)
 
-  const raw = readOptional(path)
+  const raw = readStateText(path)
   const parsed = raw === undefined ? {} : JSON.parse(raw)
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))

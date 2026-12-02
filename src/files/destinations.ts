@@ -1,36 +1,41 @@
 import { join, relative, sep } from 'node:path'
 import { windowsSpelling } from './windows-spelling.ts'
-import {
-  readBytes,
-  replaceFile,
-  stat,
-  UnsafeDestination,
-  writePath,
-} from './writes.ts'
+import { replaceFile, stat, UnsafeDestination, writePath } from './writes.ts'
 import {
   portablePath,
   inside,
   tryPhysicalPath,
   type PathValue,
 } from './paths.ts'
+import { checkStateReadAccess, readStateBytes } from './state-file.ts'
 import { overlapCheck } from './path-overlap.ts'
 import { SkillMarkerSearch } from './skill-markers.ts'
 
+export const skillJournalFolders = {
+  install: 'skill-transactions',
+  removal: 'skill-removals',
+} as const
+
+const journalEntries = Object.values(skillJournalFolders).map(
+  (name) => `${name}/`,
+)
+
+const cacheEntries = ['cache/', 'skill-cache/']
+const readableFolders = [...cacheEntries, ...journalEntries]
+
 const machineEntries = [
-  'cache/',
-  'skill-cache/',
+  ...cacheEntries,
   '.write-lock/',
   '.skill-write-lock/',
   '.atlas-write-*/',
-  'skill-transactions/',
-  'skill-removals/',
+  ...journalEntries,
   'skill-installs.json',
   'scope-installs.json',
 ]
 
 export function atlasDirectory(root: string): string {
   const directory = join(root, '.atlas')
-  const info = stat(directory)
+  const info = checkStateReadAccess(directory, 'directory')
 
   if (info && !info.isDirectory()) {
     const reason = info.isSymbolicLink() ? ' (found a symlink)' : ''
@@ -52,8 +57,13 @@ export function validateAtlasState(root: string, user: boolean): void {
   ]) {
     const path = join(directory, entry.replace(/\/$/, ''))
 
+    // Bun can report a denied read during realpath.
+    const kind = entry.endsWith('/') ? 'directory' : 'file'
+    const checkRead = kind === 'file' || readableFolders.includes(entry)
+    const info = checkRead ? checkStateReadAccess(path, kind) : stat(path)
+
     // State names cannot alias a rule, another state file, or a host destination.
-    if (stat(path)?.isSymbolicLink()) {
+    if (info?.isSymbolicLink()) {
       throw new UnsafeDestination(
         `Atlas state ${portablePath(path)} uses a symlink. Replace it with its own file or directory before running Atlas.`,
       )
@@ -65,7 +75,7 @@ export function validateAtlasState(root: string, user: boolean): void {
 
 export function planStateIgnore(root: string, user: boolean) {
   const path = join(atlasDirectory(root), '.gitignore')
-  const current = readBytes(path)
+  const current = readStateBytes(path)
   const lines = new Set(current?.toString('utf8').split(/\r?\n/))
 
   const missing = machineEntries
@@ -86,7 +96,7 @@ export function planStateIgnore(root: string, user: boolean) {
 
     replaceFile(path, next, () => {
       validateAtlasState(root, user)
-      const latest = readBytes(path)
+      const latest = readStateBytes(path)
 
       if (
         current === undefined ? latest !== undefined : !latest?.equals(current)

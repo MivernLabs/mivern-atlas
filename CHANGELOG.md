@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Name unreadable Atlas state files, skill journals, state folders and rules folders in `atlas sync` and `atlas doctor`. Both commands tell you to restore read access and, for folders, search access before you rerun the command.
 - Ignore Python bytecode caches for scripts that a pinned skill ships when checking installed copies. Updates and removals clean up those generated caches. Atlas still reports other edits in the copy.
 - Explain that a control character in a Windows scope path prevents Atlas from printing the removal command. On macOS and Linux, the scope messages still name a trailing line break.
 - Quote stale `atlas rules enable` commands for PowerShell on Windows, including apostrophes in headings and scope options. When Atlas cannot print an argument, it names the manifest to edit.

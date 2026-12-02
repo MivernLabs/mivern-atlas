@@ -3,7 +3,7 @@ import {
   type PathValue,
   validateAtlasState,
   writePath,
-  readBytes,
+  readStateText,
   anchorRoute,
   localRequest,
   portablePath,
@@ -25,12 +25,11 @@ import { selectionRoot, scopeDirectory } from './routes.ts'
 export function personalManifest(home: PathValue): Manifest | undefined {
   validateAtlasState(home.resolved, true)
   const file = writePath(home, join(home.resolved, '.atlas/atlas.json'), true)
-  const bytes = readBytes(file)
+  const text = readStateText(file)
 
-  return (
-    bytes &&
-    parseManifest(bytes.toString('utf8'), '~/.atlas/atlas.json', 'user')
-  )
+  return text === undefined
+    ? undefined
+    : parseManifest(text, '~/.atlas/atlas.json', 'user')
 }
 
 export function isLocalRequest(request: string): boolean {
