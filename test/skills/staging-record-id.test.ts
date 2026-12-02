@@ -114,6 +114,29 @@ test('doctor prints no delete command for a staging folder whose name ends in a 
   expectNoDelete(doctor.stdout, renamed)
 })
 
+// The install record file was renamed to another valid id, so its file name
+// no longer carries the staging folder's id, while its recorded staging path
+// still does. Doctor matches the renamed folder by that staging-path id.
+test('doctor prints no delete command for a staging folder matching a readable record by its recorded staging path id', () => {
+  const { cwd, staging } = interruptedUpdate()
+  const records = join(cwd, '.atlas/skill-transactions')
+  const journal = onlyJournal(records)
+  const id = basename(journal.name, '.json')
+  const otherName = '11111111-1111-4111-8111-111111111111.json'
+  renameSync(journal.path, join(records, otherName))
+  const renamed = join(dirname(staging), `${prefix}Renamed.${id.toUpperCase()}`)
+  renameSync(staging, renamed)
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
+    `This folder's name ends in the id of skill install record .atlas/skill-transactions/${otherName}. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
+  )
+
+  expectNoDelete(doctor.stdout, renamed)
+})
+
 // A removal record whose staging folder moved away does not stop sync, so
 // doctor still withholds the delete command by matching the record's id.
 test('doctor prints no delete command for a staging folder whose name ends in a readable removal record id', () => {
