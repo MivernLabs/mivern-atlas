@@ -2,9 +2,10 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { basename, join, resolve, relative, sep, isAbsolute } from 'node:path'
 import {
   type PathValue,
-  stat,
+  statForRead,
   anchorRoute,
   portablePath,
+  readStateText,
 } from '../files/index.ts'
 import {
   bundledSkills,
@@ -64,7 +65,7 @@ function readProjectManifest(root: string) {
   const candidates = [
     join(root, 'atlas.json'),
     join(root, '.atlas', 'atlas.json'),
-  ].filter((path) => stat(path))
+  ].filter((path) => statForRead(path))
 
   const file = candidates[0]
 
@@ -73,10 +74,12 @@ function readProjectManifest(root: string) {
       'Reconcile root and legacy atlas.json before selecting a skill.',
     )
   if (!file) return undefined
-  if (!stat(file)?.isFile())
+  if (!statForRead(file)?.isFile())
     throw new Error('atlas.json must be a regular file.')
 
-  return parseManifest(readFileSync(file, 'utf8'), 'atlas.json')
+  const text = readStateText(file)
+
+  return text === undefined ? undefined : parseManifest(text, 'atlas.json')
 }
 
 // The folder of a sourced pack in a local catalog, which holds the source

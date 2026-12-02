@@ -1,0 +1,63 @@
+import {
+  accessSync,
+  closeSync,
+  constants,
+  openSync,
+  readdirSync,
+} from 'node:fs'
+import { isAccessDenied } from './paths.ts'
+import { deniedReadMessage, type ReadKind, statForRead } from './read-access.ts'
+import { readRegularBytes } from './writes.ts'
+
+function stateReadFailure(path: string, kind: ReadKind, error: unknown): never {
+  if (!isAccessDenied(error)) throw error
+
+  throw new Error(deniedReadMessage(path, kind), { cause: error })
+}
+
+// Check access before resolving a state path. Never open a link.
+export function checkStateReadAccess(path: string, kind: ReadKind = 'file') {
+  const entry = statForRead(path, kind)
+
+  if (kind === 'directory' && entry?.isDirectory()) {
+    readStateDirectory(path)
+  }
+
+  if (kind === 'file' && entry?.isFile()) {
+    try {
+      closeSync(openSync(path, 'r'))
+    } catch (error) {
+      // A concurrent command can finish and remove a journal.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+
+      stateReadFailure(path, kind, error)
+    }
+  }
+
+  return entry
+}
+
+export function readStateDirectory(path: string): string[] {
+  try {
+    // Listing needs read access. Looking up the listed entries needs search.
+    accessSync(path, constants.X_OK)
+
+    return readdirSync(path)
+  } catch (error) {
+    stateReadFailure(path, 'directory', error)
+  }
+}
+
+export function readStateBytes(path: string): Buffer | undefined {
+  const entry = statForRead(path)
+
+  try {
+    return readRegularBytes(path, entry)
+  } catch (error) {
+    stateReadFailure(path, 'file', error)
+  }
+}
+
+export function readStateText(path: string): string | undefined {
+  return readStateBytes(path)?.toString('utf8')
+}

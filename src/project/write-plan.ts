@@ -12,8 +12,8 @@ import {
   DestinationPlan,
   planStateIgnore,
   portablePath,
-  readBytes,
-  readOptional,
+  readStateBytes,
+  readStateText,
   stat,
 } from '../files/index.ts'
 import {
@@ -191,7 +191,7 @@ export function writePlan(
     ? planCachedPackRemoval(context.cache, retired)
     : undefined
 
-  const lockChanged = readOptional(lockPath) !== nextLock
+  const lockChanged = readStateText(lockPath) !== nextLock
   const manifestPath = destination(context, location.path)
 
   if (manifestPath === lockPath)
@@ -202,7 +202,7 @@ export function writePlan(
   const serialized =
     JSON.stringify(orderedDisabled(manifest, groups), null, 2) + '\n'
 
-  const currentManifest = readOptional(manifestPath)
+  const currentManifest = readStateText(manifestPath)
 
   const onDisk =
     currentManifest === undefined
@@ -249,7 +249,7 @@ export function writePlan(
     if (entry && !entry.isDirectory())
       throw new Error('.atlas/cache must be a real directory.')
 
-    readBytes(destination(context, join(context.cache, '.gitignore')))
+    readStateBytes(destination(context, join(context.cache, '.gitignore')))
     for (const selection of sourced)
       readCachedPack(context.cache, selection.lock)
   }

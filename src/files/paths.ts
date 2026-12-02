@@ -76,7 +76,7 @@ export function pathLinkStatus(
 
 // Walk from the root and stop at the first link. A failed entry read throws
 // so the caller can report the path as unreadable.
-function visibleLink(path: string): boolean {
+export function visibleLink(path: string): boolean {
   const parent = dirname(path)
 
   if (parent !== path && visibleLink(parent)) return true

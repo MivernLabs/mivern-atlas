@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { readBytes } from '../files/index.ts'
+import { readStateBytes } from '../files/index.ts'
 import { assertLegacyGuidance } from '../guidance/index.ts'
 import { type ProjectContext } from './context.ts'
 
@@ -11,7 +11,7 @@ export function legacyGuidance(
   if (context.scope === 'user') return undefined
 
   const path = join(context.directory, 'AGENTS.md')
-  const current = readBytes(path)
+  const current = readStateBytes(path)
 
   if (current === undefined) return undefined
 

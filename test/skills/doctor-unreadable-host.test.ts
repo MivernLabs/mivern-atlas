@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { type Diagnostic } from '../../src/project/index.ts'
 import {
   deniedError,
   homesSupport,
@@ -145,6 +146,59 @@ function codexProject() {
 
   return cwd
 }
+
+test.skipIf(skipPermissions)(
+  'doctor keeps the recorded copy and scan rows when .agents cannot be searched',
+  () => {
+    const cwd = codexProject()
+
+    withoutAccess(join(cwd, '.agents'), () => {
+      const sync = run(cwd, 'sync', '--dry-run')
+      const doctor = run(cwd, 'doctor', '--json')
+      expect(sync.code).toBe(1)
+      expect(doctor.code).toBe(1)
+      expect(doctor.stderr).toBe('')
+
+      const message = sync.stderr
+        .trim()
+        .split('\n', 1)[0]!
+        .replace(/^\S+\s+/, '')
+
+      expect(message).toContain('Atlas cannot resolve skill path')
+
+      const rows = JSON.parse(doctor.stdout) as Diagnostic[]
+
+      expect(
+        rows.filter(
+          ({ file, level }) =>
+            file.startsWith('.agents/') ||
+            file === '.agents' ||
+            (file === 'skills' && level === 'fail'),
+        ),
+      ).toEqual([
+        {
+          ok: false,
+          level: 'fail',
+          file: '.agents/skills/review-check/SKILL.md',
+          message,
+        },
+        {
+          ok: true,
+          level: 'warn',
+          file: '.agents/skills',
+          message: unreadable,
+        },
+        {
+          ok: true,
+          level: 'warn',
+          file: '.agents',
+          message:
+            'Atlas cannot list or search this folder. Doctor skipped it while scanning for staging folders.',
+        },
+      ])
+    })
+  },
+)
 
 // Only the duplicate scan reads Cursor's .cursor/skills, so doctor names
 // that folder once, with that scan alone.

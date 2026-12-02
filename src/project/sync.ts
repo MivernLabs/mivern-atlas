@@ -5,7 +5,12 @@ import {
   prepareSkillSync,
   SkillSyncFailure,
 } from '../skills/index.ts'
-import { DestinationPlan, stat, planStateIgnore } from '../files/index.ts'
+import {
+  checkStateReadAccess,
+  DestinationPlan,
+  stat,
+  planStateIgnore,
+} from '../files/index.ts'
 import { type LockedPack } from '../lock/index.ts'
 import { type ProjectContext, scopeFlags, scopedStep } from './context.ts'
 import {
@@ -76,6 +81,12 @@ export async function reconcileProject(
     if (context.scope === 'user' && !remove) return noProfile()
 
     throw missingAtlasError(context)
+  }
+
+  if (context.scope === 'project') {
+    for (const path of [manifestLocation(context).path, context.lockfile]) {
+      checkStateReadAccess(path)
+    }
   }
 
   const skills = await prepareSkillSync(

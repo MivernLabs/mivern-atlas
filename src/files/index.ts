@@ -47,14 +47,23 @@ export {
   stat,
   readBytes,
   readOptional,
+  NotRegularFile,
   UnsafeDestination,
   writePath,
   replaceFile,
   createFile,
 } from './writes.ts'
+export {
+  checkStateReadAccess,
+  readStateBytes,
+  readStateDirectory,
+  readStateText,
+} from './state-file.ts'
+export { statForRead } from './read-access.ts'
 export { type StagedChange, type StagedFile, stageFile } from './staged-file.ts'
 export {
   atlasDirectory,
+  skillJournalFolders,
   validateAtlasState,
   planStateIgnore,
   DestinationPlan,
