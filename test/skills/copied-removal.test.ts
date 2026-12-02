@@ -1,8 +1,17 @@
 import { join } from 'node:path'
-import { cpSync, existsSync, readdirSync, rmSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from 'node:fs'
 import { expect } from 'bun:test'
 import {
   folderDeleteCommand,
+  folderMoveCommand,
   homesSupport,
   shellArgument,
   pasteCommand as paste,
@@ -132,6 +141,56 @@ test.each([
     )
   },
   powerShellTimeout,
+)
+
+const caseProbe = fixture()
+const probe = join(caseProbe, 'probe')
+mkdirSync(probe)
+const ignoresCase = existsSync(join(caseProbe, 'PROBE'))
+
+test.skipIf(!ignoresCase)(
+  'doctor and sync give restore advice for a copied removal after a host folder rename in case',
+  () => {
+    const cwd = fixture()
+    localSkill(cwd)
+    success(cwd, 'init')
+    success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+
+    interrupt(
+      cwd,
+      'removeSkill(process.cwd(), "review-check", { scope: "project" }, { afterWrite: () => process.exit(75) })',
+    )
+
+    // Move the old copy into staging as removal does before deleting files.
+    // Copy that interrupted project, then change only the host folder case.
+    const [stage] = stagingFolders(cwd)
+
+    if (stage === undefined) throw new Error('Expected an interrupted removal')
+
+    const base = join(cwd, '.agents/skills')
+    renameSync(join(base, 'review-check'), join(base, stage, 'previous'))
+    const copied = join(directory('atlas-copied-'), 'copy')
+    cpSync(cwd, copied, { recursive: true, verbatimSymlinks: true })
+    const moved = join(copied, 'skills-aside')
+    const renamed = join(copied, '.agents/SKILLS')
+    renameSync(join(copied, '.agents/skills'), moved)
+    renameSync(moved, renamed)
+
+    const copy = shownPath(join(copied, '.agents/skills/review-check'))
+    const staging = join(renamed, stage)
+    const previous = join(staging, 'previous')
+    const restore = folderMoveCommand(previous, join(renamed, 'review-check'))
+    const advice = `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted removal.\nMove any folder at ${copy} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${folderDeleteCommand(staging)}`
+
+    expect(success(copied, 'doctor').stdout).toContain(advice)
+    expect(successWithWarnings(copied, 'sync').stderr).toContain(advice)
+
+    expect(readFileSync(join(previous, 'SKILL.md'), 'utf8')).toBe(
+      skillsSupport.instructions,
+    )
+
+    expect(readdirSync(join(copied, '.atlas/skill-removals'))).toEqual([])
+  },
 )
 
 // An install journal that a copied project or profile carries names a

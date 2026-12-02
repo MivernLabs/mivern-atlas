@@ -189,6 +189,33 @@ test.skipIf(!ignoresCase)(
   },
 )
 
+test.skipIf(!ignoresCase)(
+  'doctor and sync give restore advice when only the copied staging folder is renamed in case',
+  () => {
+    const { cwd, staging, copy } = replacedUpdateStaging(() => {})
+    const moved = join(cwd, 'staging-aside')
+
+    const renamed = join(
+      dirname(staging),
+      basename(staging).replace('review-check', 'REVIEW-CHECK'),
+    )
+
+    renameSync(staging, moved)
+    renameSync(moved, renamed)
+
+    const previous = join(renamed, 'previous')
+    const restore = folderMoveCommand(previous, copy)
+    const advice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${folderDeleteCommand(renamed)}`
+
+    expect(run(cwd, 'doctor').stdout).toContain(advice)
+
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(0)
+    expect(sync.stderr).toContain(advice)
+    expect(readFileSync(join(previous, 'SKILL.md'), 'utf8')).toBe(instructions)
+  },
+)
+
 test('doctor says as sync does that a copied update staging folder may hold part of the copy', () => {
   const { cwd, staging, copy } = replacedUpdateStaging((previous) =>
     rmSync(join(previous, 'notes.md')),

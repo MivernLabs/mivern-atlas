@@ -6,7 +6,6 @@ export {
   physicalPath,
   pathLinkStatus,
   tryPhysicalPath,
-  leadsThroughLink,
   pathValue,
   tryPathValue,
   contains,
