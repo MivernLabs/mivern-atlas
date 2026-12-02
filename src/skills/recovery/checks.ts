@@ -7,6 +7,7 @@ import {
   isAccessDenied,
 } from '../../files/index.ts'
 import { type SkillRoute, skillDestination } from '../routes.ts'
+import { type State } from '../state/index.ts'
 import { type SkillTransaction } from '../transactions.ts'
 import { copiedStaging } from '../removal/index.ts'
 import { onlyDropped } from './recovery.ts'
@@ -40,10 +41,14 @@ export function checkBeforeRecovery(
   root: PathValue,
   command: CommandScope,
   journal: Journal,
+  state: Pick<State, 'installs' | 'pins'>,
 ): { copied: boolean } {
   const { route, transaction, staging } = journal
-  const copied = readStaging(root, command, journal)
-  const blocked = copied ? undefined : recoveryFileBlock(root, command, journal)
+  const copied = readStaging(root, command, journal, state)
+
+  const blocked = copied
+    ? undefined
+    : recoveryFileBlock(root, command, journal, state)
 
   if (blocked !== undefined) throw new BrokenRoute(blocked)
 
@@ -123,6 +128,7 @@ function readStaging(
   root: PathValue,
   command: CommandScope,
   journal: Journal,
+  state: Pick<State, 'installs' | 'pins'>,
 ): boolean {
   try {
     return copiedStaging(journal)
@@ -134,7 +140,7 @@ function readStaging(
 
     const blocked =
       code === 'ENOTDIR' || code === 'ENOENT'
-        ? recoveryFileBlock(root, command, journal)
+        ? recoveryFileBlock(root, command, journal, state)
         : undefined
 
     if (blocked !== undefined) throw new BrokenRoute(blocked, { cause: error })

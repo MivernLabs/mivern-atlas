@@ -72,6 +72,7 @@ export async function removeSkill(
       new DestinationPlan(scope),
       removalReaders(root, scope, ledger, options),
       {
+        state,
         only: known ? undefined : name,
         loading: selectedSources(
           scope,

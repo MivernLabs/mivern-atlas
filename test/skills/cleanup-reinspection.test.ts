@@ -13,6 +13,7 @@ import { expect } from 'bun:test'
 import { DestinationPlan, pathValue } from '../../src/files/index.ts'
 import { renderLine } from '../../src/output/index.ts'
 import { planRecovery, recoverSkills } from '../../src/skills/recovery/index.ts'
+import { SkillState } from '../../src/skills/state/index.ts'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
@@ -89,6 +90,7 @@ function swappedStaging(moves: number) {
     project,
     new DestinationPlan(root),
     () => new Set(),
+    { state: new SkillState(root, project.scope).read() },
   )
 
   expect(entry?.copied).toBe(true)

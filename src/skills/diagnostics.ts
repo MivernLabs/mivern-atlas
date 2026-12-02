@@ -89,6 +89,7 @@ export function skillDiagnostics(
     root,
     command,
     label,
+    state,
     readers: selectedReaders({
       root,
       scope,

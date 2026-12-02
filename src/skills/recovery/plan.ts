@@ -7,6 +7,7 @@ import {
   stat,
 } from '../../files/index.ts'
 import { type Readers } from '../readers.ts'
+import { type State } from '../state/index.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import { removalStep } from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
@@ -27,14 +28,18 @@ export function planRecovery(
   command: CommandScope,
   destinations: DestinationPlan,
   readers: Readers,
-  options: { only?: string; loading?: ReadonlySet<string> } = {},
+  options: {
+    state: Pick<State, 'installs' | 'pins'>
+    only?: string
+    loading?: ReadonlySet<string>
+  },
 ): Recovery[] {
-  const { only, loading = new Set<string>() } = options
+  const { state, only, loading = new Set<string>() } = options
   const recoveries: Recovery[] = []
 
   // Sync checks every record before it inspects any, so a record that fails
   // a check stops the command before Atlas inspects any journal.
-  for (const journal of readJournals(root, command, { only })) {
+  for (const journal of readJournals(root, command, state, { only })) {
     const stage = stageRoute(journal.route, journal.staging)
 
     destinations.addRecordedStaging(stage.requested, stage.destination)

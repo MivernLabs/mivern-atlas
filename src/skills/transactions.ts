@@ -56,6 +56,8 @@ export type SkillTransaction = {
   route: InstallPath
   staging: string
   backup: string
+  // Whether the install started as an update. Older journals omit it.
+  updating?: boolean
   identity?: string
   // The files an install writes into its staging folder, saved with the
   // staging identity, so recovery can discard an unfinished staged copy.
@@ -130,6 +132,12 @@ export function readTransaction(file: string): SkillTransaction {
     !installPath(data.route) ||
     !statePath(data.staging) ||
     !statePath(data.backup) ||
+    (data.updating !== undefined && typeof data.updating !== 'boolean') ||
+    (data.updating === true && data.adoption !== undefined) ||
+    (data.updating === true &&
+      data.publication !== undefined &&
+      data.previous === undefined) ||
+    (data.updating === false && data.previous !== undefined) ||
     (data.identity !== undefined && typeof data.identity !== 'string') ||
     (data.files !== undefined && !plannedFiles(data.files)) ||
     (data.previous !== undefined && !validTree(data.previous)) ||
@@ -147,7 +155,8 @@ export function readTransaction(file: string): SkillTransaction {
         !validTree(data.previous) ||
         !removalOwnership(data.ownership) ||
         data.publication !== undefined ||
-        data.adoption !== undefined)) ||
+        data.adoption !== undefined ||
+        data.updating !== undefined)) ||
     (data.removal === undefined && data.ownership !== undefined) ||
     [data.publication, data.adoption].some(
       (copy) =>

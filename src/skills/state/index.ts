@@ -5,6 +5,7 @@ export {
   type Skill,
   type SkillSelection,
   type InstallPath,
+  type State,
   type SkillPin,
   maxFiles,
   maxBytes,
