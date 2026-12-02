@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { render } from '@inquirer/testing'
 import { updatePicker } from '../../src/cli/pickers/update.ts'
-import { portablePath, shellWord } from '../../src/files/index.ts'
+import { commandWord, portablePath } from '../../src/files/index.ts'
 import {
   createProject,
   prepareInteractiveUpdate,
@@ -254,6 +254,6 @@ test('previews and warns for a personal profile with the same fix as sync', () =
   expect(warnings).toBe(commandStderr(run('sync', ...profile).stderr, ['sync']))
 
   expect(warnings).toContain(
-    `atlas rules enable ${pack} --scope user --home=${shellWord(portablePath(home))} 'Old guide'`,
+    `atlas rules enable ${pack} --scope user --home=${commandWord(portablePath(home))} 'Old guide'`,
   )
 })
