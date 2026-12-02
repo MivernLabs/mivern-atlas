@@ -1,5 +1,5 @@
 import { readlinkSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, parse } from 'node:path'
 import {
   physicalPath,
   isAccessDenied,
@@ -61,21 +61,35 @@ export function deniedLink(link: string): boolean {
 }
 
 // The physical folder that a link's own text names, or undefined. Atlas
-// resolves the folders above the last name in the text. A . or .. segment
-// depends on where the folders before it lead, a target that is itself a
-// link leads on, and Windows can spell link text with a \\?\ prefix, so none
-// of them name a folder that Atlas can compare.
+// walks the text from the physical folder that holds the link, or from the
+// root for absolute text. A .. segment moves to the parent of the entry
+// before it only when that entry is a plain folder, because after a link
+// the system moves to the parent of the link's target. Atlas then resolves
+// the folders above the last name. A target that is itself a link leads on,
+// and Windows can spell link text with a \\?\ prefix, so neither names a
+// folder that Atlas can compare.
 function deniedTarget(link: string): string | undefined {
   if (process.platform === 'win32') return undefined
 
   try {
     const text = readlinkSync(link)
+    let current = text.startsWith('/') ? '/' : physicalPath(dirname(link))
 
-    if (text.split('/').some((part) => part === '.' || part === '..'))
-      return undefined
+    for (const part of text.split('/')) {
+      if (part === '' || part === '.') continue
 
-    const path = resolve(dirname(link), text)
-    const folder = join(physicalPath(dirname(path)), basename(path))
+      if (part !== '..') {
+        current = join(current, part)
+
+        continue
+      }
+
+      if (!stat(current)?.isDirectory()) return undefined
+
+      current = dirname(current)
+    }
+
+    const folder = join(physicalPath(dirname(current)), basename(current))
 
     return stat(folder)?.isDirectory() ? folder : undefined
   } catch {
