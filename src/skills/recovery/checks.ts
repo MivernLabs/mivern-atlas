@@ -94,7 +94,7 @@ function readStaging(
         ? brokenStaging(root, command.flags, staging)
         : undefined
 
-    if (linked !== undefined) throw new Error(linked, { cause: error })
+    if (linked !== undefined) throw new BrokenRoute(linked, { cause: error })
     if (!denied) throw error
 
     throw new Error(

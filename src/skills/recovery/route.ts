@@ -15,9 +15,10 @@ import { type CommandScope, scopedCommand } from '../command-scope.ts'
 import { folderRenameSteps } from './folder-rename-steps.ts'
 import { linkLead, deniedLink } from './link-target.ts'
 
-// The failure of a journal's route check, with the message that names the
-// link breaking the recorded route. Doctor reads it to tell that
-// the journal's line already reports a route that the lock also records.
+// The failure of a journal's route check or staging path check, with the
+// message that names the link breaking the recorded path. Doctor reads it to
+// tell that the journal's line already reports a route that the lock also
+// records.
 export class BrokenRoute extends Error {}
 
 // Checks the route of a journal that recovery moves files through: an

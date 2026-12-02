@@ -90,9 +90,27 @@ function expectStops(cwd: string, message: string) {
     expect(attempt.stderr).not.toContain('ELOOP')
   }
 
-  expect(run(cwd, 'doctor').stdout).toContain(
+  expectOneDoctorStop(run(cwd, 'doctor'), message)
+}
+
+// The removal record's line reports the stop. Doctor gives the copy along
+// the same staging path no second failing line. A personal profile's
+// guidance is stale while sync stops, which fails a guidance line.
+function expectOneDoctorStop(doctor: ReturnType<typeof run>, message: string) {
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
     `Recorded skill removal stops atlas sync. ${message}`,
   )
+
+  expect(doctor.stdout).not.toContain('changed during reconciliation')
+
+  const failed = doctor.stdout
+    .split('\n')
+    .filter((line) => /^\s*✗/.test(line))
+    .filter((line) => !line.includes('Generated guidance is missing or stale'))
+
+  expect(failed).toHaveLength(1)
 }
 
 // Atlas recorded the staging folder's physical path, so a link along it is
@@ -140,6 +158,7 @@ test.skipIf(process.platform === 'win32')(
     const stopped = run(cwd, 'sync', ...scope)
     expect(stopped.code).toBe(1)
     expect(stopped.stderr).toContain(message)
+    expectOneDoctorStop(run(cwd, 'doctor', ...scope), message)
 
     const removals = join(home, '.atlas/skill-removals')
     renameSync(base, join(home, 'link-aside'))
