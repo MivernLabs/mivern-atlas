@@ -5,12 +5,12 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import { cleanInstallFolder } from './install-cleanup.mjs'
 import { withPlatformRegistry } from './install-registry.mjs'
 import { smokeSkill } from './smoke-skill.mjs'
 
@@ -171,7 +171,7 @@ async function checkInstalled(packages, target, version) {
       )
     }
   } finally {
-    rmSync(temporary, { recursive: true, force: true })
+    cleanInstallFolder(temporary, windows)
   }
 }
 
