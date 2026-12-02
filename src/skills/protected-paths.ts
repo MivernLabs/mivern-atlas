@@ -104,7 +104,7 @@ export function readProtectedSkillPaths(
 
   // Journals come first, so a journal that recovery rejects stops the write
   // with recovery's message, which names the step that fixes its route.
-  for (const journal of readJournals(root, command)) {
+  for (const journal of readJournals(root, command, state)) {
     const forms = droppedOnly(journal) ? fallbackForms : pathForms
     // Recovery also reaches the staging folder through the host's spelling,
     // which leads elsewhere once the user moves a linked host folder.

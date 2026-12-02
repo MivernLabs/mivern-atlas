@@ -182,7 +182,7 @@ export async function prepareSkillSync(
         active,
         profile: manifest !== undefined,
       }),
-      { loading },
+      { state, loading },
     )
 
     for (const { routes } of skipped) {

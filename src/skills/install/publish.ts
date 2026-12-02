@@ -147,6 +147,7 @@ export function applyInstall(options: {
     const transaction: SkillTransaction = {
       name,
       route: recordRoute(root, item),
+      updating: item.action === 'update',
       staging: relativePath(root, staging),
       backup: relativePath(root, backup),
     }

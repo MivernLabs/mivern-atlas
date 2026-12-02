@@ -4,6 +4,7 @@ import { type PathValue, DestinationPlan } from '../files/index.ts'
 import { type CommandScope } from '../output/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { syncEffect } from './sync-advice.ts'
+import { type State } from './state/index.ts'
 import { type Readers } from './readers.ts'
 import { type SkillRoute, decodeRoute, checkSkillRoute } from './routes.ts'
 import {
@@ -53,6 +54,7 @@ export function scanSkillJournals(options: {
   root: PathValue
   command: CommandScope
   label: (file: string) => string
+  state: Pick<State, 'installs' | 'pins'>
   // The folders and source folders that recovery of a removal keeps, as
   // sync passes them to planRecovery.
   readers: Readers
@@ -81,7 +83,7 @@ export function scanSkillJournals(options: {
   syncStops: boolean
   diagnostics: Diagnostic[]
 } {
-  const { root, command, label, readers, loading } = options
+  const { root, command, label, state, readers, loading } = options
   const { scope } = command
   const scanned = transactionRecords(root).map((entry) => scan(entry))
 
@@ -270,7 +272,7 @@ export function scanSkillJournals(options: {
     try {
       opened = openJournal(root, scope, entry, transaction)
 
-      return { ...checkBeforeRecovery(root, command, opened), opened }
+      return { ...checkBeforeRecovery(root, command, opened, state), opened }
     } catch (error) {
       return { copied: false, stopped: stopFor(error, opened?.route), opened }
     }

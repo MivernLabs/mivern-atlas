@@ -8,6 +8,7 @@ import {
   fileIdentity,
 } from '../../files/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
+import { installRecords, type State } from '../state/index.ts'
 import { type SkillTransaction } from '../transactions.ts'
 import { isBrokenPathCode, unresolvedMessage } from '../path-forms.ts'
 import {
@@ -72,6 +73,7 @@ export function recoveryFileBlock(
   root: PathValue,
   command: CommandScope,
   { route, transaction }: Parameters<typeof checkRecoveryRoute>[2],
+  state: Pick<State, 'installs' | 'pins'>,
 ): string | undefined {
   if (transaction.identity === undefined && !transaction.adoption)
     return undefined
@@ -88,15 +90,28 @@ export function recoveryFileBlock(
   const run = syncStep(command.flags)
 
   try {
-    const needsCopy =
-      !transaction.removal &&
-      (transaction.adoption !== undefined ||
+    if (!transaction.removal && file === destination && stat(file)?.isFile()) {
+      // Every journal holds a backup path, even a fresh install's. Older
+      // journals need a pin and an install record for the same route.
+      const updating =
+        transaction.updating ??
+        (Object.hasOwn(state.pins, transaction.name) &&
+          installRecords(state, transaction.name)?.some(
+            (copy) =>
+              copy.identity !== undefined &&
+              copy.requested === transaction.route.requested &&
+              copy.destination === transaction.route.destination,
+          ))
+
+      if (
+        updating ||
+        transaction.adoption !== undefined ||
         transaction.inPlace === true ||
         transaction.publication !== undefined ||
-        transaction.previous !== undefined)
-
-    if (needsCopy && file === destination && stat(file)?.isFile())
-      return `A file occupies the recorded skill copy path ${portablePath(file)} of an interrupted install. Move the file aside and put the original skill folder back if you moved it. ${run}`
+        transaction.previous !== undefined
+      )
+        return `A file occupies the recorded skill copy path ${portablePath(file)} of an interrupted install. Move the file aside and put the original skill folder back if you moved it. ${run}`
+    }
 
     if (transaction.identity === undefined) return undefined
 

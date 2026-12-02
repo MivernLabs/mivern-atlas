@@ -168,7 +168,7 @@ export async function prepareInstall(
         active: machineHosts,
         profile: manifest !== undefined,
       }),
-      { loading: sources },
+      { state, loading: sources },
     )
 
     const install = planInstall({
