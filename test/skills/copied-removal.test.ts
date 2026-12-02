@@ -79,7 +79,7 @@ test.each([
       : 'atlas sync'
 
     const doctor = success(copiedCwd, 'doctor', ...scope(copied))
-    expectNoOutput(doctor, `Run ${syncCommand} to recover it`)
+    expectNoOutput(doctor, 'to recover it')
 
     expect(doctor.stdout).toContain(
       'Skill staging directory belongs to a recorded removal that this machine did not start, as in a copied project or profile.',
@@ -181,7 +181,7 @@ test.each([
       : 'atlas sync'
 
     const doctor = success(copiedCwd, 'doctor', ...scope(copied))
-    expectNoOutput(doctor, `Run ${syncCommand} to recover it`)
+    expectNoOutput(doctor, 'to recover it')
 
     expect(doctor.stdout).toContain(
       `Recorded skill install names a staging folder that this machine did not create, as in a copied project or profile. ${syncCommand} drops this record and leaves the skill copy as it is.`,

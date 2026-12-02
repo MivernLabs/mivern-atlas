@@ -248,3 +248,34 @@ test.skipIf(process.platform === 'win32')(
     expect(existsSync(join(copy, 'SKILL.md'))).toBe(true)
   },
 )
+
+// The user edited a personal copy's ownership file. Doctor's step, pasted
+// as printed after the copy is deleted, installs it again in that home.
+test.skipIf(process.platform === 'win32')(
+  "doctor's step for an edited ownership file installs the copy in its home",
+  () => {
+    const cwd = fixture()
+    const home = spacedHome()
+    const scope = ['--scope', 'user', '--home', home]
+    localSkill(cwd)
+    expect(run(cwd, 'init', ...scope).code).toBe(0)
+
+    expect(
+      run(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...scope)
+        .code,
+    ).toBe(0)
+
+    const copy = join(home, '.claude/skills/review-check')
+    writeFileSync(join(copy, '.atlas-skill.json'), '{"edited":true}\n')
+
+    const step = printed(
+      run(cwd, 'doctor', ...scope).stdout,
+      /delete the copy and run (atlas sync [^\n]*?) to install it again\./,
+    )
+
+    expect(step).toBe(`atlas sync --scope user --home ${shellArgument(home)}`)
+    rmSync(copy, { recursive: true })
+    paste(cwd, step)
+    expect(existsSync(join(copy, 'SKILL.md'))).toBe(true)
+  },
+)
