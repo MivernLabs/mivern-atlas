@@ -67,7 +67,7 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 
 ## Doctor and sync agreement
 
-- Doctor runs sync's checks on every skill copy, journal and recorded route with sync's code. It fails a line when sync would stop on that item, and only then, with sync's message.
+- Doctor runs sync's checks on every skill copy, journal and recorded route with sync's code. It fails a line when sync would stop on that item, and only then, with sync's message. When the skill cache is missing, doctor cannot know a skill's file order, so its message names no file.
 - Doctor finishes its other checks after a skill line fails.
 - Doctor never prints a delete or move command for a folder that sync may still need. That covers a staging folder a journal names or may name, a folder a staging path reaches through a link, and a folder holding either.
 - Doctor gives each staging folder and copy the advice sync gives for it, except that it withholds a delete or move command for a non-empty staging folder whose trailing id belongs to another record that sync recovers. A match by letter case never adds a delete or move command.
