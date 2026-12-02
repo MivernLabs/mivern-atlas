@@ -65,7 +65,11 @@ function readProjectManifest(root: string) {
   const candidates = [
     join(root, 'atlas.json'),
     join(root, '.atlas', 'atlas.json'),
-  ].filter((path) => statForRead(path))
+  ].flatMap((path) => {
+    const entry = statForRead(path)
+
+    return entry === undefined ? [] : [{ path, entry }]
+  })
 
   const file = candidates[0]
 
@@ -74,10 +78,10 @@ function readProjectManifest(root: string) {
       'Reconcile root and legacy atlas.json before selecting a skill.',
     )
   if (!file) return undefined
-  if (!statForRead(file)?.isFile())
+  if (!file.entry.isFile())
     throw new Error('atlas.json must be a regular file.')
 
-  const text = readStateText(file)
+  const text = readStateText(file.path)
 
   return text === undefined ? undefined : parseManifest(text, 'atlas.json')
 }

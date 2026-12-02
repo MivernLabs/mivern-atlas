@@ -1,11 +1,16 @@
+import * as fs from 'node:fs'
 import { join } from 'node:path'
-import { writeFileSync } from 'node:fs'
-import { expect } from 'bun:test'
+import { expect, spyOn } from 'bun:test'
+import { pathValue, portablePath } from '../../src/files/index.ts'
+import { scanSkillJournals } from '../../src/skills/journal-diagnostics.ts'
+import { readJournals } from '../../src/skills/recovery/journals.ts'
 import {
   type SkillTransaction,
   readTransaction,
+  removeJournal,
+  transactionRecords,
 } from '../../src/skills/transactions.ts'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
 
 const { test } = homesSupport
 const { fixture } = skillsSupport
@@ -123,11 +128,11 @@ test.each<[string, Partial<SkillTransaction>]>([
   const file = join(fixture(), 'record.json')
   const transaction = { ...base, ...fields }
 
-  writeFileSync(file, JSON.stringify(transaction))
+  fs.writeFileSync(file, JSON.stringify(transaction))
   expect(readTransaction(file)).toEqual(transaction)
 
   delete transaction.updating
-  writeFileSync(file, JSON.stringify(transaction))
+  fs.writeFileSync(file, JSON.stringify(transaction))
   expect(readTransaction(file)).toEqual(transaction)
 })
 
@@ -151,9 +156,161 @@ test.each<[string, Record<string, unknown>]>([
 ])('rejects %s', (_name, fields) => {
   const file = join(fixture(), 'record.json')
 
-  writeFileSync(file, JSON.stringify({ ...base, ...fields }))
+  fs.writeFileSync(file, JSON.stringify({ ...base, ...fields }))
 
   expect(() => readTransaction(file)).toThrow(
     'Cannot verify skill transaction record',
   )
+})
+
+const command = { scope: 'project', flags: '' } as const
+const state = { pins: {} }
+const journalName = '00000000-0000-4000-8000-000000000000.json'
+type Root = ReturnType<typeof pathValue>
+
+function journalFolder(root: Root): string {
+  const folder = join(root.resolved, '.atlas/skill-transactions')
+  fs.mkdirSync(folder, { recursive: true })
+
+  return folder
+}
+
+function scanForDoctor(root: Root) {
+  return scanSkillJournals({
+    root,
+    command,
+    label: (path) => path,
+    state,
+    readers: () => new Set(),
+    loading: new Set(),
+  })
+}
+
+const journalScans = [
+  ['sync', (root: Root) => readJournals(root, command, state)],
+  [
+    'doctor',
+    (root: Root) => {
+      const result = scanForDoctor(root)
+      expect(result.syncStops).toBe(false)
+
+      return result.diagnostics
+    },
+  ],
+] as const
+
+test.each(journalScans)(
+  '%s skips a journal removed between listing and reading',
+  (_, scan) => {
+    const root = pathValue(fixture())
+    const file = join(journalFolder(root), journalName)
+    fs.writeFileSync(file, JSON.stringify(base))
+
+    const files: { readFileSync(path: string): Buffer } = fs
+    const read = files.readFileSync
+
+    const spy = spyOn(files, 'readFileSync').mockImplementationOnce((path) => {
+      expect(path).toBe(file)
+      fs.unlinkSync(file)
+
+      return read(path)
+    })
+
+    try {
+      expect(scan(root)).toEqual([])
+      expect(spy).toHaveBeenCalledWith(file)
+    } finally {
+      spy.mockRestore()
+    }
+  },
+)
+
+test.each(journalScans)(
+  '%s skips an invalid journal name removed after listing',
+  (_, scan) => {
+    const root = pathValue(fixture())
+    const folder = journalFolder(root)
+    const file = join(folder, 'extra.json')
+    fs.writeFileSync(file, JSON.stringify(base))
+
+    const files: { readdirSync(path: string): string[] } = fs
+    const list = files.readdirSync
+
+    const spy = spyOn(files, 'readdirSync').mockImplementation((path) => {
+      const names = list(path)
+
+      if (path === folder) {
+        expect(names).toContain('extra.json')
+        fs.unlinkSync(file)
+      }
+
+      return names
+    })
+
+    try {
+      expect(scan(root)).toEqual([])
+      expect(spy).toHaveBeenCalledWith(folder)
+    } finally {
+      spy.mockRestore()
+    }
+  },
+)
+
+function expectInvalidName(root: Root, file: string): void {
+  const message = `Invalid skill transaction name ${portablePath(file)}. Inspect it before running Atlas.`
+
+  expect(() => readJournals(root, command, state)).toThrow(message)
+
+  expect(scanForDoctor(root).diagnostics).toContainEqual({
+    ok: false,
+    level: 'fail',
+    file,
+    message: `Recorded skill install stops atlas sync. ${message}`,
+  })
+}
+
+test.skipIf(process.getuid?.() === 0)(
+  'sync and doctor reject an existing unreadable journal with an invalid name',
+  () => {
+    const root = pathValue(fixture())
+    const file = join(journalFolder(root), 'extra.json')
+    fs.writeFileSync(file, JSON.stringify(base))
+
+    withoutAccess(file, () => expectInvalidName(root, file))
+  },
+)
+
+test('sync and doctor reject a dangling journal link with an invalid name', () => {
+  const root = pathValue(fixture())
+  const folder = journalFolder(root)
+  const file = join(folder, 'extra.json')
+  fs.symlinkSync(join(folder, 'missing.json'), file, 'file')
+
+  expectInvalidName(root, file)
+})
+
+test('journal cleanup refuses a listed record removed before it can reread it', () => {
+  const root = pathValue(fixture())
+  const folder = journalFolder(root)
+  const file = join(folder, journalName)
+  fs.writeFileSync(file, JSON.stringify(base))
+  const [entry] = transactionRecords(root)
+  expect(entry?.record).toBe(file)
+
+  if (entry === undefined) throw new Error('Expected a listed journal.')
+
+  const { record } = entry
+  fs.unlinkSync(record)
+
+  const remove = spyOn(fs, 'rmSync')
+
+  try {
+    expect(() => removeJournal(root, { record, transaction: base })).toThrow(
+      `Skill transaction ${portablePath(record)} changed. Inspect it before running Atlas.`,
+    )
+
+    expect(remove).not.toHaveBeenCalled()
+  } finally {
+    remove.mockRestore()
+  }
 })

@@ -63,19 +63,22 @@ export function scopeRules(
 function containsScopeRules(directory: string): boolean {
   let found = false
 
-  for (const name of readStateDirectory(directory)) {
+  // A folder or entry that disappears while Atlas reads it counts as absent.
+  for (const name of readStateDirectory(directory) ?? []) {
     const path = join(directory, name)
     const info = statForRead(path)
 
-    if (info?.isSymbolicLink())
+    if (info === undefined) continue
+
+    if (info.isSymbolicLink())
       throw new Error(
         `Expected a regular file at ${portablePath(path)}. Links are unsupported.`,
       )
 
-    if (info?.isDirectory()) {
+    if (info.isDirectory()) {
       if (containsScopeRules(path)) found = true
     } else if (name.endsWith('.md')) {
-      if (!info?.isFile() || info.nlink !== 1)
+      if (!info.isFile() || info.nlink !== 1)
         throw new Error(
           `Expected a regular file with a single link at ${portablePath(path)}.`,
         )
@@ -100,14 +103,16 @@ export function readRules(
       `${portablePath(label)} must be a real directory. Links are unsupported.`,
     )
 
-  const names = entry ? readStateDirectory(directory).sort() : []
+  const names = entry ? readStateDirectory(directory) : undefined
   const rules = new Map<string, string>()
 
-  for (const name of names) {
+  for (const name of names?.sort() ?? []) {
     const path = join(directory, name)
     const info = statForRead(path)
 
-    if (info?.isDirectory()) {
+    if (info === undefined) continue
+
+    if (info.isDirectory()) {
       // A nested project folder can have its own rule directory in the same tree.
       if (
         scope &&
@@ -117,17 +122,20 @@ export function readRules(
       )
         continue
 
+      // The folder can disappear while the scan reads it. Then it is absent.
+      if (statForRead(path) === undefined) continue
+
       throw new Error(
         `Expected a regular file at ${portablePath(path)}. Rule directories are flat. Use .atlas/scopes/<path>/ for a project's per-path rules.`,
       )
     }
 
-    if (info?.isSymbolicLink())
+    if (info.isSymbolicLink())
       throw new Error(
         `Expected a regular file at ${portablePath(path)}. Links are unsupported.`,
       )
     if (!name.endsWith('.md')) continue
-    if (!info?.isFile())
+    if (!info.isFile())
       throw new Error(
         `Expected a regular file at ${portablePath(path)}. Links are unsupported.`,
       )
