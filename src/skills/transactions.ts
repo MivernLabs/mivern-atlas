@@ -27,6 +27,16 @@ export const legacyStagingPrefix = '.atlas-skill-'
 export const transactionId =
   /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
 
+// The record id that a staging folder's name ends in, in lower case. Atlas
+// writes record ids in lower case, and the user can rename a staging folder
+// in another case. A folder that matches a record by id only loses its
+// delete command, so matching more folders is safe.
+export function recordId(folder: string): string {
+  const name = basename(folder)
+
+  return name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+}
+
 // What a removal journal records about the copy it names, so that recovery
 // repeats the checks skill remove made.
 export type RemovalOwnership = {

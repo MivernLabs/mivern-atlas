@@ -97,6 +97,7 @@ export function skillDiagnostics(
 
   const {
     journals,
+    records,
     unreadable,
     pending,
     stoppedRoutes,
@@ -127,6 +128,7 @@ export function skillDiagnostics(
       bases,
       folders,
       journals,
+      records,
       unreadable,
       syncStops,
       label,

@@ -15,7 +15,7 @@ import {
   hostFolders,
   leftoverStaging,
 } from '../../src/skills/retirement/index.ts'
-import { type JournalStaging } from '../../src/skills/journal-diagnostics.ts'
+import { type JournalStaging } from '../../src/skills/journal-records.ts'
 import { type Diagnostic } from '../../src/project/index.ts'
 import {
   folderDeleteCommand,
@@ -94,6 +94,7 @@ test('doctor withholds the delete command when case rules differ between the two
   symlinkSync(target, join(base, stage), 'dir')
 
   const journal: JournalStaging = {
+    record: join(root.resolved, '.atlas/skill-transactions', `${id}.json`),
     kind: 'install',
     action: 'recover',
     destination: join(base, 'review-check'),
@@ -115,6 +116,7 @@ test('doctor withholds the delete command when case rules differ between the two
     bases: [join(root.written, '.agents/skills')],
     folders: hostFolders(root, 'project'),
     journals: new Map([[join(base, stage), journal]]),
+    records: new Map([[id, journal]]),
     unreadable: new Map(),
     syncStops: false,
     label: (file) => file,
@@ -174,6 +176,7 @@ test.skipIf(!ignoresCase() || skipPermissions)(
     symlinkSync(target, join(base, stage), 'dir')
 
     const journal = (folder: string): JournalStaging => ({
+      record: join(root.resolved, '.atlas/skill-transactions', `${id}.json`),
       kind: 'install',
       action: 'recover',
       destination: join(root.resolved, folder, 'review-check'),
@@ -204,6 +207,7 @@ test.skipIf(!ignoresCase() || skipPermissions)(
           [join(locked, stage), journal('locked')],
           [join(base, stage), journal('.agents/skills')],
         ]),
+        records: new Map([[id, journal('.agents/skills')]]),
         unreadable: new Map(),
         syncStops: false,
         label: (file) => file,

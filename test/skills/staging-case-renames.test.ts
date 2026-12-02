@@ -226,20 +226,30 @@ test.skipIf(!ignoresCase)(
 // and two hard links to one file, named in both cases, sit beside it. They
 // share one identity, but the listing holds both names, so doctor knows the
 // folder reads case. Sync finds no folder at the recorded path, so doctor
-// calls the renamed folder unrecorded, as main does.
+// does not say sync recovers it, and withholds the delete command by id.
 test.skipIf(ignoresCase)(
-  'doctor calls a staging folder renamed in case unrecorded beside hard links named in both cases',
+  'doctor withholds the delete command by id for a staging folder renamed in case beside hard links named in both cases',
   () => {
     const { cwd, base, stage } = interruptedUpdate('afterStagedFile')
     renameSync(join(base, stage), join(base, upperCased(stage)))
     writeFileSync(join(base, '.atlas-staging-a0'), '')
     linkSync(join(base, '.atlas-staging-a0'), join(base, '.ATLAS-STAGING-A0'))
 
-    const lines = stagingLines(run(cwd, 'doctor').stdout).filter(
+    const doctor = run(cwd, 'doctor').stdout
+
+    const lines = stagingLines(doctor).filter(
       (line) => line.includes('! ') && line.includes(upperCased(stage)),
     )
 
     expect(lines).toHaveLength(1)
     expect(lines[0]).toContain('left from an interrupted run')
+    expect(lines[0]).not.toContain('to recover it.')
+
+    expect(doctor).toContain(
+      "This folder's name ends in the id of skill install record",
+    )
+
+    expect(doctor).not.toContain('rm -r')
+    expect(doctor).not.toContain('Remove-Item')
   },
 )

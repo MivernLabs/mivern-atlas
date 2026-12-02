@@ -13,7 +13,7 @@ import {
   hostFolders,
   leftoverStaging,
 } from '../../src/skills/retirement/index.ts'
-import { type JournalStaging } from '../../src/skills/journal-diagnostics.ts'
+import { type JournalStaging } from '../../src/skills/journal-records.ts'
 import { type Diagnostic } from '../../src/project/index.ts'
 import { homesSupport } from '../support/index.ts'
 
@@ -113,6 +113,7 @@ function messageText(message: Diagnostic['message']): string {
 // A journal that recorded its staging folder under base.
 function recorded(root: string, base: string): JournalStaging {
   return {
+    record: join(root, '.atlas/skill-transactions', `${id}.json`),
     kind: 'install',
     action: 'recover',
     destination: join(root, base, 'review-check'),
@@ -160,6 +161,7 @@ test.skipIf(ignoresCase())(
           recorded(root.resolved, 'Stage/skills'),
         ],
       ]),
+      records: new Map([[id, recorded(root.resolved, 'Stage/skills')]]),
       unreadable: new Map(),
       syncStops: false,
       label: (file) => file,
@@ -203,6 +205,7 @@ test.skipIf(resolvesCase())(
           recorded(root.resolved, '.Agents/Skills'),
         ],
       ]),
+      records: new Map([[id, recorded(root.resolved, '.Agents/Skills')]]),
       unreadable: new Map(),
       syncStops: false,
       label: (file) => file,
@@ -240,6 +243,7 @@ test.skipIf(process.platform === 'win32')(
       journals: new Map([
         [join(base, stage), recorded(root.resolved, '.agents/skills')],
       ]),
+      records: new Map([[id, recorded(root.resolved, '.agents/skills')]]),
       unreadable: new Map(),
       syncStops: false,
       label: (file) => file,

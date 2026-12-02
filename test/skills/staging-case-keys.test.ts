@@ -6,7 +6,7 @@ import {
   hostFolders,
   leftoverStaging,
 } from '../../src/skills/retirement/index.ts'
-import { type JournalStaging } from '../../src/skills/journal-diagnostics.ts'
+import { type JournalStaging } from '../../src/skills/journal-records.ts'
 import { type Diagnostic } from '../../src/project/index.ts'
 import { homesSupport } from '../support/index.ts'
 
@@ -34,6 +34,7 @@ function doctorLines(pathCase: 'sensitive' | 'kept') {
   const recorded = join(root.resolved, '.Agents/Skills', stage)
 
   const journal: JournalStaging = {
+    record: join(root.resolved, '.atlas/skill-transactions', `${id}.json`),
     kind: 'install',
     action: 'recover',
     destination: join(root.resolved, '.Agents/Skills/review-check'),
@@ -55,6 +56,7 @@ function doctorLines(pathCase: 'sensitive' | 'kept') {
     bases: [join(root.written, '.agents/skills')],
     folders: hostFolders(root, 'project'),
     journals: new Map([[recorded, journal]]),
+    records: new Map([[id, journal]]),
     unreadable: new Map(),
     label: (file) => file,
     syncStops: false,
@@ -103,6 +105,7 @@ test('doctor keeps the stopping journal of two that spell one staging folder in 
   writeFileSync(join(folder, 'notes.md'), 'Notes.\n')
 
   const journal = (spelling: string) => ({
+    record: join(root.resolved, '.atlas/skill-transactions', `${id}.json`),
     kind: 'install' as const,
     destination: join(root.resolved, spelling, 'review-check'),
     transaction: {
@@ -136,6 +139,7 @@ test('doctor keeps the stopping journal of two that spell one staging folder in 
       [join(root.resolved, '.Agents/Skills', stage), stopping],
       [folder, dropped],
     ]),
+    records: new Map([[id, stopping]]),
     unreadable: new Map(),
     label: (file) => file,
     syncStops: false,
@@ -171,6 +175,7 @@ test.skipIf(ignoresCase())(
     mkdirSync(join(base, renamed), { recursive: true })
 
     const journal: JournalStaging = {
+      record: join(root.resolved, '.atlas/skill-transactions', `${id}.json`),
       kind: 'install',
       action: 'recover',
       destination: join(base, 'review-check'),
@@ -192,6 +197,7 @@ test.skipIf(ignoresCase())(
       bases: [join(root.written, '.agents/skills')],
       folders: hostFolders(root, 'project'),
       journals: new Map([[join(base, stage), journal]]),
+      records: new Map([[id, journal]]),
       unreadable: new Map(),
       syncStops: false,
       label: (file) => file,

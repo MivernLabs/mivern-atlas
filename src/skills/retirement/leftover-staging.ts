@@ -1,5 +1,4 @@
 import { join, dirname, relative } from 'node:path'
-import { type OutputPart, mark } from '../../output/index.ts'
 import { type Diagnostic } from '../../project/index.ts'
 import {
   type PathValue,
@@ -9,14 +8,14 @@ import {
   diskCase,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
+import { recordId } from '../transactions.ts'
 import {
   type JournalStaging,
   type UnreadableRecord,
   decidingJournal,
-} from '../journal-diagnostics.ts'
+} from '../journal-records.ts'
 import { deleteAdvice } from '../kept-copy.ts'
 import { droppedStaging } from '../dropped-staging.ts'
-import { failedSkillNote, syncEffect } from '../sync-advice.ts'
 import {
   linkedStagingAdvice,
   unprovenStaging,
@@ -34,20 +33,26 @@ import {
   stagingFolders,
   throughLink,
 } from './staging-views.ts'
-import { folderCaseKey, recordId } from './staging-keys.ts'
+import { folderCaseKey } from './staging-keys.ts'
+import {
+  droppedMessage,
+  matchedRecordAdvice,
+  stagingMessage,
+} from './staging-message.ts'
 
 // Staging folders in the host skill folders and the folders above them. A
 // staging folder that a journal names gets the advice of what sync does
-// with that journal: it recovers it, stops on it, or drops it. unreadable
-// holds the records that Atlas cannot read, by id. syncStops tells whether
-// any record in the scope stops sync. pathCase gives how a folder treats
-// letter case. Tests pass it.
+// with that journal: it recovers it, stops on it, or drops it. records holds
+// the readable records by id, and unreadable holds the records that Atlas
+// cannot read by id. syncStops tells whether any record in the scope stops
+// sync. pathCase gives how a folder treats letter case. Tests pass it.
 export function leftoverStaging(options: {
   root: PathValue
   scope: SkillScope
   bases: string[]
   folders: HostFolders
   journals: ReadonlyMap<string, JournalStaging>
+  records: ReadonlyMap<string, JournalStaging>
   unreadable: ReadonlyMap<string, UnreadableRecord>
   syncStops: boolean
   label: (file: string) => string
@@ -59,6 +64,7 @@ export function leftoverStaging(options: {
     bases,
     folders,
     journals,
+    records,
     unreadable,
     label,
     syncStops,
@@ -207,85 +213,43 @@ export function leftoverStaging(options: {
       ? 'linked'
       : (kept?.found ?? unprovenStaging(folder))
 
+    // Staging folder names end in the id of their record, which names the
+    // record file. A non-empty folder that no journal matches by path may
+    // still hold the copy that a record moved into it, so doctor withholds
+    // its delete command when no other advice already did.
+    const id = recordId(folder)
+    const unread = journal === undefined ? unreadable.get(id) : undefined
+
+    const matched =
+      journal === undefined && unread === undefined && unproven !== 'empty'
+        ? records.get(id)
+        : undefined
+
     const advice = linked
       ? linkedStagingAdvice
       : (targetAdvice(target) ??
         kept?.advice ??
         targetDeletion(target) ??
         unprovenStagingAdvice(folder) ??
+        (matched ? matchedRecordAdvice(matched, label) : undefined) ??
         deleteAdvice(root, scope, folder))
-
-    // Staging folder names end in the id of their record, which names the
-    // record file. Atlas cannot read the record, so the folder may hold the
-    // copy that the record moved into it.
-    const unread =
-      journal === undefined ? unreadable.get(recordId(folder)) : undefined
-
-    let message: OutputPart[]
-
-    if (unread !== undefined) {
-      message = [
-        `This staging folder belongs to skill ${unread.kind} record ${label(unread.record)}. Atlas cannot read that record. The folder may hold the skill copy. Atlas prints no command to delete the folder.`,
-      ]
-    } else if (journal === undefined) {
-      message = [
-        'Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.',
-        ...advice,
-      ]
-    } else if (journal.action !== 'recover') {
-      message = droppedMessage(journal, unproven === 'empty', advice, syncStops)
-    } else if (journal.stopped !== undefined) {
-      message = [
-        `Skill staging directory belongs to a recorded ${journal.kind} that `,
-        mark('command', 'atlas sync'),
-        ` cannot recover yet. ${journal.stopped.message}`,
-      ]
-    } else if (syncStops) {
-      // Sync plans every record before it recovers any, so a record that
-      // stops it, for any skill copy, stops it before this one.
-      message = [
-        `Skill staging directory belongs to a recorded ${journal.kind}. `,
-        mark('command', 'atlas sync'),
-        ' stops on another record before it recovers this one.',
-      ]
-    } else {
-      message = [
-        'Skill staging directory belongs to a recorded transaction. Run ',
-        mark('command', 'atlas sync'),
-        ' to recover it.',
-        ...failedSkillNote(),
-      ]
-    }
 
     diagnostics.push({
       ok: true,
       level: 'warn',
       file: label(requested),
-      message,
+      message: stagingMessage({
+        unread,
+        journal,
+        empty: unproven === 'empty',
+        advice,
+        syncStops,
+        label,
+      }),
     })
   }
 
   return diagnostics
-}
-
-function droppedMessage(
-  { kind, action }: JournalStaging,
-  empty: boolean,
-  advice: OutputPart[],
-  syncStops: boolean,
-): OutputPart[] {
-  const reason =
-    action === 'copied'
-      ? 'this machine did not start, as in a copied project or profile.'
-      : "stopped before it recorded this folder's identity."
-
-  const effect = empty ? 'removes this empty folder.' : 'leaves this folder.'
-
-  return [
-    `Skill staging directory belongs to a recorded ${kind} that ${reason} `,
-    ...syncEffect(`drops this record and ${effect}`, syncStops),
-    ...(empty ? [] : advice),
-  ]
 }
 
 // Whether path is a folder and not a link, read without following a link.
