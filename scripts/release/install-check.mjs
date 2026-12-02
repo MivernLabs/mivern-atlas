@@ -171,7 +171,19 @@ async function checkInstalled(packages, target, version) {
       )
     }
   } finally {
-    rmSync(temporary, { recursive: true, force: true })
+    try {
+      rmSync(temporary, {
+        recursive: true,
+        force: true,
+        ...(windows ? { maxRetries: 5, retryDelay: 100 } : {}),
+      })
+    } catch (error) {
+      if (!windows) throw error
+
+      process.stderr.write(
+        `Could not remove temporary npm install folder ${temporary} (${error.message}).\n`,
+      )
+    }
   }
 }
 
