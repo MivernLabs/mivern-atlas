@@ -6,7 +6,7 @@ import {
   type OutputPart,
 } from '../output/index.ts'
 import { AtlasError, errorMessage } from '../errors/index.ts'
-import { type SkillFailure } from '../skills/index.ts'
+import { BlockedSkillCopy, type SkillFailure } from '../skills/index.ts'
 import { type ProjectContext, pathFlag, scopeFlags } from './context.ts'
 
 export type RemovedPack = {
@@ -25,14 +25,23 @@ export function skippedSkillLines(
 ): OutputLine[] {
   return [
     ...failures.flatMap(({ name, error }) =>
-      errorLines(`Skill "${name}" did not sync. `, error),
+      errorLines(
+        error instanceof BlockedSkillCopy
+          ? ''
+          : `Skill "${name}" did not sync. `,
+        error,
+      ),
     ),
     note('Atlas changed no skill in this run.'),
     ...removedLines(context, removed, platform),
-    next([
-      'Fix the skill, then run ',
-      ...syncCommand(context, removed, platform),
-    ]),
+    ...(failures.some(({ error }) => !(error instanceof BlockedSkillCopy))
+      ? [
+          next([
+            'Fix the skill, then run ',
+            ...syncCommand(context, removed, platform),
+          ]),
+        ]
+      : []),
   ]
 }
 

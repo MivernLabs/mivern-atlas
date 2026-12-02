@@ -180,6 +180,7 @@ export async function prepareInstall(
       skill: chosen,
       sha256,
       previous: oldPin,
+      rerunAdd: true,
       installs: installRecords(state, name),
       recoveries,
       sources,

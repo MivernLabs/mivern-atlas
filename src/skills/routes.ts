@@ -13,6 +13,7 @@ import {
   hostWritePath,
   inside,
 } from '../files/index.ts'
+import { type CommandScope } from '../output/index.ts'
 import { hosts, skillDirs, userHome } from '../hosts/index.ts'
 import {
   type SkillHost,
@@ -24,6 +25,7 @@ import {
 
 import { isLocalRequest } from './sources.ts'
 import { marker } from './resources.ts'
+import { checkCopyFolder } from './copy-obstruction.ts'
 
 export function hostUsesRoute(
   root: PathValue,
@@ -140,17 +142,46 @@ export function skillRoute(
   scope: SkillScope,
   requested: string,
 ): SkillRoute {
+  return resolveSkillRoute(root, scope, requested).route
+}
+
+function resolveSkillRoute(
+  root: PathValue,
+  scope: SkillScope,
+  requested: string,
+): { route: SkillRoute; entry: ReturnType<typeof stat> } {
   const base = dirname(requested)
   const resolved = destinationBase(root, scope, base)
   const destination = join(resolved, basename(requested))
 
-  if (stat(destination)?.isSymbolicLink()) {
+  const entry = stat(destination)
+
+  if (entry?.isSymbolicLink()) {
     throw new UnsafeDestination(
       `Skill destination "${portablePath(requested)}" must be a real directory. Replace the link before running Atlas.`,
     )
   }
 
-  return { requested, destination }
+  return { route: { requested, destination }, entry }
+}
+
+export function skillInstallRoute(
+  root: PathValue,
+  requested: string,
+  options: CommandScope & {
+    recordedDestinations: readonly string[]
+    rerunAdd?: boolean | undefined
+  },
+): SkillRoute {
+  const { route, entry } = resolveSkillRoute(root, options.scope, requested)
+
+  checkCopyFolder(route.destination, entry, {
+    recorded: options.recordedDestinations.includes(route.destination),
+    flags: options.flags,
+    rerunAdd: options.rerunAdd,
+  })
+
+  return route
 }
 
 export function checkSkillRoute(

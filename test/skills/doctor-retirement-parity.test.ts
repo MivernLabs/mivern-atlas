@@ -2,7 +2,12 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { sameDiskFolder } from '../../src/skills/retirement/targets.ts'
-import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
+import {
+  homesSupport,
+  shownPath,
+  skillsSupport,
+  withoutAccess,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -100,18 +105,20 @@ test.skipIf(skipAccess)(
 
     const syncFile = run(withFile, 'sync', '--dry-run')
     expect(syncFile.code).toBe(1)
-    const fileReason = syncMessage(syncFile)
+    const fileReason = `A file occupies the skill copy path ${shownPath(join(withFile, '.claude/skills/review-check'))}. Move the file aside. Then run atlas sync.`
 
     const doctorFile = run(withFile, 'doctor')
     expect(doctorFile.code).toBe(1)
     expect(doctorFile.stderr).toBe('')
 
-    const punctuatedFile = fileReason.endsWith('.')
-      ? fileReason
-      : `${fileReason}.`
+    expect(doctorFile.stdout).not.toContain(
+      'Then run atlas sync. Then run atlas sync.',
+    )
+
+    expect(syncMessage(syncFile)).toBe(fileReason)
 
     expect(doctorFile.stdout).toContain(
-      `atlas sync stops before it moves or removes it. ${punctuatedFile} Then run atlas sync.`,
+      `atlas sync stops before it moves or removes it. ${fileReason} atlas sync changes no skill`,
     )
 
     if (process.platform !== 'win32')

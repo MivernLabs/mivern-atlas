@@ -7,11 +7,11 @@ import {
   tryPhysicalPath,
   windowsSpelling,
 } from '../../files/index.ts'
+import { type CommandScope } from '../../output/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
 import {
   type SkillHost,
   type SkillPin,
-  type SkillScope,
   type migrateSkillState,
   installRecords,
   matchingPin,
@@ -22,6 +22,7 @@ import {
   skillDestination,
   skillResources,
   skillRoute,
+  skillInstallRoute,
 } from '../routes.ts'
 import { syncHosts } from '../sync-hosts.ts'
 import { planTarget } from '../install/index.ts'
@@ -114,14 +115,15 @@ type TargetIndex = {
   byIdentity: Map<string, SyncTargetMatch>
 }
 
-export function targetChecker(options: {
-  root: PathValue
-  scope: SkillScope
-  state: ReturnType<typeof migrateSkillState>
-  legacyPins: Record<string, { source: string } | undefined>
-  active?: SkillHost[]
-  profile: boolean
-}) {
+export function targetChecker(
+  options: {
+    root: PathValue
+    state: ReturnType<typeof migrateSkillState>
+    legacyPins: Record<string, { source: string } | undefined>
+    active?: SkillHost[]
+    profile: boolean
+  } & CommandScope,
+) {
   const { root, scope, state, legacyPins, active, profile } = options
   const user = scope === 'user'
   const caseRules = new Map<string, DiskCase>()
@@ -250,7 +252,7 @@ export function targetChecker(options: {
     })
   }
 
-  // Runs sync's target checks in sync's order: skillRoute, Windows spelling,
+  // Runs sync's target checks in sync's order: install route, Windows spelling,
   // skillDestination, and planTarget.
   const checkTarget = (
     name: string,
@@ -259,16 +261,22 @@ export function targetChecker(options: {
   ): TargetCheckResult => {
     const selection = state.selections[name]
     const pin = selection && matchingPin(state, name, selection)
-    const fallback = targetDestination(requested)
 
-    if (!selection || !pin) return { destination: fallback }
+    if (!pin) return { destination: targetDestination(requested) }
+
+    const recordedDestinations = (pin.paths ?? []).map(({ destination }) =>
+      join(root.resolved, destination),
+    )
 
     let route: SkillRoute
 
     try {
-      route = skillRoute(root, scope, requested)
+      route = skillInstallRoute(root, requested, {
+        ...options,
+        recordedDestinations,
+      })
     } catch (error) {
-      return { destination: fallback, error }
+      return { destination: physical(requested), error }
     }
 
     const { destination } = route

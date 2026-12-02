@@ -109,6 +109,7 @@ export function planRemoval(
       root,
       scope,
       scopeType: options.scope,
+      flags: options.flags,
       name,
       raw,
       state,
