@@ -169,6 +169,24 @@ export function skillDiagnostics(
     profile: profile !== undefined,
   })
 
+  const skillFiles = (name: string) => {
+    const selection = Object.hasOwn(state.selections, name)
+      ? state.selections[name]!
+      : undefined
+
+    if (!selection) return undefined
+
+    const pin = matchingPin(state, name, selection)
+
+    if (!pin) return undefined
+
+    try {
+      return ledger.cached(pin)?.files
+    } catch {
+      return undefined
+    }
+  }
+
   const selectedCopies = selectionDiagnostics({
     directory,
     root,
@@ -185,6 +203,7 @@ export function skillDiagnostics(
     stoppedCopies,
     syncStops,
     flags,
+    skillFiles,
     retirement,
   })
 
@@ -205,24 +224,6 @@ export function skillDiagnostics(
     ...selectedCopies.deniedCopies,
     ...recordedRoutes.failedCopies,
   ])
-
-  const skillFiles = (name: string) => {
-    const selection = Object.hasOwn(state.selections, name)
-      ? state.selections[name]!
-      : undefined
-
-    if (!selection) return undefined
-
-    const pin = matchingPin(state, name, selection)
-
-    if (!pin) return undefined
-
-    try {
-      return ledger.cached(pin)?.files
-    } catch {
-      return undefined
-    }
-  }
 
   diagnostics.push(
     ...leftoverCopies({

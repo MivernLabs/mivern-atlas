@@ -3,13 +3,19 @@ import { mark, scopedCommandParts, type OutputLine } from '../output/index.ts'
 import { type Diagnostic } from '../project/index.ts'
 import {
   type PathValue,
+  UnsafeDestination,
   portablePath,
   stat,
   isAccessDenied,
 } from '../files/index.ts'
 import { AtlasError, errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
-import { type SkillRoute, checkSkillRoute } from './routes.ts'
+import {
+  type SkillRoute,
+  checkSkillRoute,
+  skillDestination,
+  skillResources,
+} from './routes.ts'
 import { failedSkillNote, recordStopNote } from './sync-advice.ts'
 import { hasLocalEdits, localEditsMessage } from './ownership.ts'
 import { unresolvedMessage } from './path-forms.ts'
@@ -48,6 +54,7 @@ export function routeDiagnostics(options: {
   restoring: boolean
   syncStops: boolean
   flags: string | undefined
+  files?: readonly { path: string }[] | undefined
   retirement: RetirementCheck
 }): { lines: Diagnostic[]; readable: boolean; denied: boolean } {
   const {
@@ -62,6 +69,7 @@ export function routeDiagnostics(options: {
     restoring,
     syncStops,
     flags,
+    files,
     retirement,
   } = options
 
@@ -174,6 +182,22 @@ export function routeDiagnostics(options: {
     ])
 
     return { lines: missing, readable: false, denied: false }
+  }
+
+  if (installed) {
+    try {
+      skillDestination(root, scope, route, skillResources(files ?? []))
+    } catch (error) {
+      return {
+        lines: fail(
+          error instanceof UnsafeDestination
+            ? errorMessage(error)
+            : `Skill "${name}" did not sync. ${errorMessage(error)}`,
+        ),
+        readable: false,
+        denied: isAccessDenied(error),
+      }
+    }
   }
 
   try {

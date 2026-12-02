@@ -8,6 +8,7 @@ import {
   isAccessDenied,
 } from '../../files/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
+import { errorMessage } from '../../errors/index.ts'
 import {
   type InstallPath,
   type SkillScope,
@@ -129,8 +130,16 @@ export function leftoverCopies(options: {
         portable || dirs.includes(requested) || syncTarget
 
       let marked: boolean
+      let unreadCopy = false
 
       try {
+        try {
+          stat(copy)
+        } catch (error) {
+          unreadCopy = true
+          throw error
+        }
+
         marked = stat(join(copy, marker))?.isFile() === true
       } catch (error) {
         if (!isAccessDenied(error)) throw error
@@ -145,10 +154,11 @@ export function leftoverCopies(options: {
 
         const recorded =
           selection !== undefined &&
+          !unreadCopy &&
           !unsearchable &&
           recordedCopy(root, scope, entry.name, copy, state)
 
-        if (unsearchable && pending.has(copy)) {
+        if ((unreadCopy || unsearchable) && pending.has(copy)) {
           diagnostics.push({
             ok: false,
             level: 'fail',
@@ -160,19 +170,23 @@ export function leftoverCopies(options: {
             ok: false,
             level: 'fail',
             file: label(
-              unsearchable
+              unreadCopy || unsearchable
                 ? join(requested, entry.name)
                 : join(requested, entry.name, marker),
             ),
-            message: syncTargetFailure({
-              root,
-              scope,
-              name: entry.name,
-              requested: join(requested, entry.name),
-              copy,
-              files: skillFiles?.(entry.name),
-              markerError: error,
-            }),
+            message:
+              unreadCopy && !unsearchable
+                ? `Skill "${entry.name}" did not sync. ${errorMessage(error)}`
+                : syncTargetFailure({
+                    root,
+                    scope,
+                    name: entry.name,
+                    requested: join(requested, entry.name),
+                    copy,
+                    files: skillFiles?.(entry.name),
+                    unsearchable,
+                    markerError: error,
+                  }),
           })
         } else if (pending.has(copy) || recorded) {
           diagnostics.push({
@@ -191,7 +205,11 @@ export function leftoverCopies(options: {
           diagnostics.push({
             ok: true,
             level: 'warn',
-            file: label(join(requested, entry.name, marker)),
+            file: label(
+              unreadCopy
+                ? join(requested, entry.name)
+                : join(requested, entry.name, marker),
+            ),
             message:
               'Atlas cannot read this entry. Doctor skipped it while scanning for leftover skill copies.',
           })

@@ -6,6 +6,7 @@ import {
 import {
   type PathValue,
   UnsafeDestination,
+  portablePath,
   windowsSpelling,
 } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
@@ -137,8 +138,10 @@ function keptReason(
 }
 
 // Reproduces the failure sync reports for a selected copy without a recorded
-// route: Windows destination spelling first, then the pinned skill's cached
-// files in bundle order, then the ownership file.
+// route. Checks Windows destination spelling first, then the pinned skill's
+// cached files in bundle order, then the ownership file. When the skill cache
+// is missing and Atlas cannot search the folder, doctor names no file rather
+// than guessing the bundle order.
 export function syncTargetFailure(options: {
   root: PathValue
   scope: SkillScope
@@ -146,9 +149,19 @@ export function syncTargetFailure(options: {
   requested: string
   copy: string
   files: readonly { path: string }[] | undefined
+  unsearchable: boolean
   markerError: unknown
 }): string {
-  const { root, scope, name, requested, copy, files, markerError } = options
+  const {
+    root,
+    scope,
+    name,
+    requested,
+    copy,
+    files,
+    unsearchable,
+    markerError,
+  } = options
 
   if (process.platform === 'win32') {
     try {
@@ -158,7 +171,14 @@ export function syncTargetFailure(options: {
     }
   }
 
-  const resources = skillResources(files ?? [{ path: 'SKILL.md' }])
+  if (files === undefined && unsearchable) {
+    const code = (markerError as NodeJS.ErrnoException).code
+    const reason = code ? ` (${code})` : ''
+
+    return `Skill "${name}" cannot sync. Atlas cannot search ${portablePath(copy)}${reason}. Doctor cannot name the exact file without the skill cache. Give Atlas access to that folder, then rerun.`
+  }
+
+  const resources = skillResources(files ?? [])
 
   try {
     skillDestination(root, scope, { requested, destination: copy }, resources)

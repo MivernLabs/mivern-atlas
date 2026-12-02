@@ -45,6 +45,7 @@ export function selectionDiagnostics(options: {
   stoppedCopies: ReadonlySet<string>
   syncStops: boolean
   flags: string | undefined
+  skillFiles?: (name: string) => readonly { path: string }[] | undefined
   retirement: RetirementCheck
 }): { diagnostics: Diagnostic[]; deniedCopies: Set<string> } {
   const {
@@ -63,6 +64,7 @@ export function selectionDiagnostics(options: {
     stoppedCopies,
     syncStops,
     flags,
+    skillFiles,
     retirement,
   } = options
 
@@ -122,7 +124,15 @@ export function selectionDiagnostics(options: {
       )
         continue
 
-      const route = decodeRoute(root, scope, name, path)
+      let route: SkillRoute
+
+      try {
+        route = decodeRoute(root, scope, name, path)
+      } catch {
+        // recordedRouteDiagnostics reports every record that does not decode.
+        continue
+      }
+
       const file = join(route.destination, 'SKILL.md')
 
       if (
@@ -166,6 +176,7 @@ export function selectionDiagnostics(options: {
         restoring: restoringCopies.has(route.destination),
         syncStops,
         flags,
+        files: skillFiles?.(name),
         retirement,
       })
 
