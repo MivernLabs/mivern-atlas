@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
+import { sameDiskFolder } from '../../src/skills/retirement/targets.ts'
 import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
 
 const { test } = homesSupport
@@ -144,3 +145,15 @@ test.skipIf(skipAccess)(
     })
   },
 )
+
+// Case folding compares only ASCII A-Z so non-ASCII characters such as the
+// Kelvin sign (U+212A) never match ASCII letters that NTFS keeps apart.
+test('sameDiskFolder folds only ASCII letters and keeps Kelvin sign apart from k', () => {
+  const dir = fixture()
+  const ascii = join(dir, 'review-check')
+  const kelvin = join(dir, 'review-chec\u212a')
+  const uppercase = join(dir, 'Review-Check')
+
+  expect(sameDiskFolder(ascii, kelvin, () => 'kept')).toBe(false)
+  expect(sameDiskFolder(ascii, uppercase, () => 'kept')).toBe(true)
+})

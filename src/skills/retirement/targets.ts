@@ -54,8 +54,14 @@ export function hasDeniedIdentity(
   return identity !== undefined && deniedIdentities.has(identity)
 }
 
+// Fold only ASCII A-Z so non-ASCII characters such as the Kelvin sign
+// (U+212A) never match ASCII letters that NTFS keeps apart.
+function asciiLower(text: string): string {
+  return text.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
+}
+
 // Whether two paths refer to the same folder on disk by physical path,
-// folder case rule, or filesystem identity. Checks lowercased basenames
+// folder case rule, or filesystem identity. Checks ASCII-folded basenames
 // before calling diskCase so unrelated names never list the parent folder.
 export function sameDiskFolder(
   first: string,
@@ -72,7 +78,7 @@ export function sameDiskFolder(
 
   if (
     firstBase !== secondBase &&
-    firstBase.toLowerCase() === secondBase.toLowerCase()
+    asciiLower(firstBase) === asciiLower(secondBase)
   ) {
     const parent = physical(dirname(firstPhysical))
 
@@ -179,7 +185,7 @@ export function targetChecker(options: {
         byPhysical.set(physical(requested), match)
         byPhysical.set(destination, match)
         const parent = physical(dirname(destination))
-        byLower.set(`${parent}\0${basename(destination).toLowerCase()}`, match)
+        byLower.set(`${parent}\0${asciiLower(basename(destination))}`, match)
         const identity = tryIdentity(destination)
 
         if (identity !== undefined) byIdentity.set(identity, match)
@@ -201,7 +207,7 @@ export function targetChecker(options: {
     const parent = physical(dirname(copyPhysical))
 
     const lower = byLower.get(
-      `${parent}\0${basename(copyPhysical).toLowerCase()}`,
+      `${parent}\0${asciiLower(basename(copyPhysical))}`,
     )
 
     if (lower !== undefined && folderCase(parent) !== 'sensitive') return lower

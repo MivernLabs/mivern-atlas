@@ -37,14 +37,16 @@ export function recordedSkillName(
 ): string | undefined {
   const identity = tryIdentity(copy)
 
+  if (identity === undefined) return undefined
+
   const matches = (name: string) =>
     (installRecords(state, name) ?? []).some((record) => {
-      try {
-        const route = decodeRoute(root, scope, name, record)
+      if (unprovenCopy(record, identity) !== undefined) return false
 
-        return (
-          sameFolder(route.destination, copy) &&
-          unprovenCopy(record, identity) === undefined
+      try {
+        return sameFolder(
+          decodeRoute(root, scope, name, record).destination,
+          copy,
         )
       } catch {
         return false
