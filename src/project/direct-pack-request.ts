@@ -4,8 +4,8 @@ import {
   generatedAlias,
   type Manifest,
 } from '../manifest/index.ts'
-import { lineBreakReason, pathValue, shellWord } from '../files/index.ts'
-import { type ProjectContext, scopeFlags } from './context.ts'
+import { lineBreakReason, pathValue } from '../files/index.ts'
+import { type ProjectContext, pathFlag, scopeFlags } from './context.ts'
 import { duplicateSource, guidanceRoute } from './sources.ts'
 
 export function directPackRequest(
@@ -35,6 +35,7 @@ export function packSourceWarnings(
   context: ProjectContext,
   manifest: Manifest,
   directPacks: ReadonlySet<string>,
+  platform: NodeJS.Platform = process.platform,
 ): OutputLine[] {
   if (directPacks.size === 0) return []
 
@@ -76,6 +77,7 @@ export function packSourceWarnings(
           twin,
           pack,
           scopes: selected.get(`${twin}/${pack}`) ?? [],
+          platform,
         }),
       )
   }
@@ -90,23 +92,21 @@ function duplicateWarning(
     twin,
     pack,
     scopes,
+    platform,
   }: {
     keep: string
     twin: string
     pack: string
     scopes: readonly (string | undefined)[]
+    platform: NodeJS.Platform
   },
 ): OutputLine {
   const key = `${twin}/${pack}`
-  const flags = scopeFlags(context)
+  const flags = scopeFlags(context, platform)
 
-  const paths = scopes.map((scope) => {
-    if (scope === undefined) return ''
-
-    const word = shellWord(scope)
-
-    return word === undefined ? undefined : ` --path ${word}`
-  })
+  const paths = scopes.map((scope) =>
+    scope === undefined ? '' : pathFlag(scope, platform),
+  )
 
   const printable =
     flags !== undefined && paths.every((path) => path !== undefined)

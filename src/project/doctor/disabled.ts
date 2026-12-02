@@ -49,7 +49,7 @@ export function checkDisabledSections(
         diagnostic(
           'warn',
           file,
-          staleSectionProblem(entry),
+          staleSectionProblem(context, entry),
           staleSectionFix(context, entry),
         ),
       ),

@@ -1,5 +1,11 @@
 import { resolve, join, relative, isAbsolute, sep } from 'node:path'
-import { type OnProgress, type OutputPart, mark } from '../output/index.ts'
+import {
+  type OnProgress,
+  type OutputPart,
+  mark,
+  scopedCommand,
+  scopedCommandParts,
+} from '../output/index.ts'
 import { type Scope, userHome } from '../hosts/index.ts'
 import { portablePath, commandWord, writePath } from '../files/index.ts'
 
@@ -57,11 +63,7 @@ export function label(context: ProjectContext, path: string): string {
 export function initCommand(context: ProjectContext): string {
   if (context.scope === 'project') return 'atlas init in the project root'
 
-  const flags = scopeFlags(context)
-
-  return flags === undefined
-    ? 'atlas init with the same scope and home options'
-    : `atlas init${flags}`
+  return scopedCommand('atlas init', scopeFlags(context))
 }
 
 // The flags that name this scope in a command Atlas prints, quoted for the
@@ -91,17 +93,51 @@ export function scopeFlags(
   return ` --scope user ${option}`
 }
 
-// The command of a step that reruns Atlas in this scope. When no word on one
-// line can name the home, the step names the options in words.
+// A --path option quoted for the shell of this platform, or undefined when no
+// word on one line can name folder. A folder starting with "-" follows
+// --path= so the option parser does not read it as an option.
+export function pathFlag(
+  folder: string,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const word = commandWord(folder, platform)
+
+  if (word === undefined) return undefined
+
+  return folder.startsWith('-') ? ` --path=${word}` : ` --path ${word}`
+}
+
+// An atlas scope remove command quoted for the shell of this platform, or
+// undefined when no word on one line can name folder. A folder starting with
+// "-" follows the option terminator so the parser reads it as a folder name.
+// PowerShell consumes a bare -- itself, so Windows quotes '--'.
+export function scopeRemoveCommand(
+  folder: string,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const word = commandWord(folder, platform)
+
+  if (word === undefined) return undefined
+
+  const end = platform === 'win32' ? "'--' " : '-- '
+
+  return `atlas scope remove ${folder.startsWith('-') ? `${end}${word}` : word}`
+}
+
+// The command of a step that reruns Atlas in this scope, with --path when a
+// project scope folder is given. When no word on one line can name the scope
+// or home, the step names the options in words.
 export function scopedStep(
   context: ProjectContext,
   command: string,
+  folder?: string,
 ): OutputPart[] {
-  const flags = scopeFlags(context)
+  const path = folder === undefined ? '' : pathFlag(folder)
 
-  return flags === undefined
-    ? [mark('command', command), ' with the same scope and home options']
-    : [mark('command', `${command}${flags}`)]
+  if (path === undefined)
+    return [mark('command', command), ' with the same scope options']
+
+  return scopedCommandParts(`${command}${path}`, scopeFlags(context))
 }
 
 export function destination(context: ProjectContext, path: string): string {

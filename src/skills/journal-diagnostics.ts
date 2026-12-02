@@ -1,10 +1,10 @@
 import { join, basename } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
 import { type PathValue, DestinationPlan } from '../files/index.ts'
+import { type CommandScope } from '../output/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { syncEffect } from './sync-advice.ts'
 import { type Readers } from './readers.ts'
-import { type CommandScope } from './command-scope.ts'
 import { type SkillRoute, decodeRoute, checkSkillRoute } from './routes.ts'
 import {
   type JournalKind,

@@ -9,9 +9,10 @@ import { errorMessage } from '../../errors/index.ts'
 import {
   type SkillScope,
   type SkillHost,
+  type SkillPin,
   type migrateSkillState,
   installRecords,
-  lockedPin,
+  matchingPin,
 } from '../state/index.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { decodeRoute, selectionRoot, skillRoute } from '../routes.ts'
@@ -81,10 +82,7 @@ export function retirementCheck(options: {
 
   // The message of the first install check that stops sync, as planTarget
   // throws it for the skill's new folders.
-  const blocked = (
-    name: string,
-    pin: ReturnType<typeof lockedPin>,
-  ): string | undefined => {
+  const blocked = (name: string, pin: SkillPin): string | undefined => {
     const selection = state.selections[name]!
 
     const moved = movedPackSources({
@@ -118,7 +116,10 @@ export function retirementCheck(options: {
     const selection = state.selections[name]!
 
     try {
-      const pin = lockedPin(state, name, selection)
+      const pin = matchingPin(state, name, selection)
+
+      if (!pin) return 'failed'
+
       const installs = installRecords(state, name)
       const { machineHosts, skip } = hosts(name)
 

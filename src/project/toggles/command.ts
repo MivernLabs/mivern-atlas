@@ -72,7 +72,14 @@ export function toggleRule(
     const options = ruleResolution(context, state)
     const selected = await selectPinnedPack(context, manifest, pack, options)
     const current = disabled?.[pack] ?? []
-    const { entries, section } = editDisabled(request, selected.pack, current)
+
+    const { entries, section } = editDisabled(
+      context,
+      request,
+      selected.pack,
+      current,
+    )
+
     const changed = entries !== current
 
     const overrides = new Map([[pack, selected]])

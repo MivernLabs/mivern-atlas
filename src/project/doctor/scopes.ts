@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { guidanceLimits } from '../../hosts/index.ts'
 import { mark } from '../../output/index.ts'
-import { type ProjectContext } from '../context.ts'
+import { type ProjectContext, scopeRemoveCommand } from '../context.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type Selection, type Manifest } from '../../manifest/index.ts'
 import {
@@ -10,7 +10,7 @@ import {
   renderGuidance,
 } from '../../guidance/index.ts'
 import { scopeTarget, findScopedSections } from '../scopes/index.ts'
-import { lineBreakReason, shellWord } from '../../files/index.ts'
+import { lineBreakReason } from '../../files/index.ts'
 import { codexGuidanceChain, totalGuidanceBytes } from '../guidance-budgets.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkClaude } from './guidance.ts'
@@ -119,19 +119,15 @@ export function checkRemovedScopes(
   return findScopedSections(context)
     .filter(({ folder }) => !folders.includes(folder))
     .map(({ folder, file }) => {
-      const word = shellWord(folder)
+      const command = scopeRemoveCommand(folder)
 
       return diagnostic('fail', file, [
         'Managed guidance remains for scope "',
         mark('path', folder),
         '", which atlas.json no longer selects. ',
-        ...(word === undefined
+        ...(command === undefined
           ? [lineBreakReason]
-          : [
-              'Run ',
-              mark('command', `atlas scope remove ${word}`),
-              ' to delete it.',
-            ]),
+          : ['Run ', mark('command', command), ' to delete it.']),
       ])
     })
 }

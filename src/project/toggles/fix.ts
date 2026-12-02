@@ -129,7 +129,7 @@ export function toggleWarnings(
       ),
     ),
     ...stale.map((entry) =>
-      toggleWarning(context, entry, staleSectionProblem(entry)),
+      toggleWarning(context, entry, staleSectionProblem(context, entry)),
     ),
   ]
 }

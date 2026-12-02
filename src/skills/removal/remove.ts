@@ -1,6 +1,12 @@
 import { join } from 'node:path'
 import { rmdirSync, rmSync } from 'node:fs'
-import { mark, toned, type OutputLine } from '../../output/index.ts'
+import {
+  mark,
+  scopedCommand,
+  scopedCommandWith,
+  toned,
+  type OutputLine,
+} from '../../output/index.ts'
 import {
   type PathValue,
   DestinationPlan,
@@ -92,7 +98,10 @@ export async function removeSkill(
 
     if (!recoveries) return [unknown]
 
-    const messages = recoveries.map((entry) => recoveryMessage(entry, true))
+    const messages = recoveries.map((entry) =>
+      recoveryMessage(entry, true, options.flags),
+    )
+
     const plan = planRemoval(root, scope, ledger, name, options)
 
     if (plan.kind !== 'plan')
@@ -117,7 +126,7 @@ export async function removeSkill(
 
       if (!recoveries) return [unknown]
 
-      checkInterruptedInstall(name, recoveries)
+      checkInterruptedInstall(name, recoveries, options.flags)
 
       const recovered = recoverSkills(scope, options, recoveries)
       const plan = planRemoval(root, scope, ledger, name, options)
@@ -171,7 +180,11 @@ export async function removeSkill(
 
 // skill add marks an adopted copy before it saves the selection. Sync cannot
 // save that selection, so the next step is to rerun skill add.
-function checkInterruptedInstall(name: string, recoveries: Recovery[]): void {
+function checkInterruptedInstall(
+  name: string,
+  recoveries: Recovery[],
+  flags: string | undefined,
+): void {
   const interrupted = recoveries.find(
     ({ transaction, published, adopted }) =>
       transaction.name === name && (published || adopted),
@@ -179,13 +192,19 @@ function checkInterruptedInstall(name: string, recoveries: Recovery[]): void {
 
   if (!interrupted) return
 
-  if (interrupted.adopted)
+  if (interrupted.adopted) {
+    const add = scopedCommandWith('atlas skill add', flags, [
+      'the same source',
+      'hosts',
+    ])
+
     throw new Error(
-      `Skill "${name}" has an interrupted adoption at ${portablePath(interrupted.route.destination)}. Rerun atlas skill add with the same source and hosts to finish it, then rerun the command.`,
+      `Skill "${name}" has an interrupted adoption at ${portablePath(interrupted.route.destination)}. Rerun ${add} to finish it, then rerun the command.`,
     )
+  }
 
   throw new Error(
-    `Skill "${name}" has an interrupted install. Run atlas sync in the same scope, then rerun the command.`,
+    `Skill "${name}" has an interrupted install. Run ${scopedCommand('atlas sync', flags)}, then rerun the command.`,
   )
 }
 

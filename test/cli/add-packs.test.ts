@@ -8,7 +8,11 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
-import { childEnvironment, cliSupport } from '../support/index.ts'
+import {
+  childEnvironment,
+  cliSupport,
+  shellArgument,
+} from '../support/index.ts'
 
 const { cli, fixture, run, removeFixtures } = cliSupport
 
@@ -388,7 +392,7 @@ test('checks the reserved Cline file before fetching a personal pack', () => {
   expect(existsSync(requests)).toBe(false)
 
   expect(result.stderr.toString()).toContain(
-    '~/.cline/rules/atlas.md is reserved for Atlas guidance. Move local instructions to a separate rule file, then run atlas sync --scope user.',
+    `~/.cline/rules/atlas.md is reserved for Atlas guidance. Move local instructions to a separate rule file, then run atlas sync --scope user --home ${shellArgument(home)}.`,
   )
 
   expect(snapshot(home)).toEqual(before)

@@ -257,7 +257,7 @@ function projectFileSize(
   const { value, newline } = guidancePlan(
     target,
     file,
-    context.scope,
+    { scope: context.scope, flags: scopeFlags(context) },
     migrating,
   )
 

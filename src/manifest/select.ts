@@ -1,6 +1,6 @@
 import { realpathSync, readFileSync } from 'node:fs'
 import { join, relative, sep, isAbsolute, resolve } from 'node:path'
-import { quantity, type OnProgress } from '../output/index.ts'
+import { quantity, scopedCommand, type OnProgress } from '../output/index.ts'
 import {
   type PackDescriptor,
   packDescriptor,
@@ -39,8 +39,15 @@ import {
 export class PackVersionMissing extends Error {}
 
 export class CachedPackMissing extends Error {
-  constructor(readonly pack: string) {
-    super(`No verified cached copy of "${pack}". Run atlas sync online first.`)
+  constructor(
+    readonly pack: string,
+    options?: { flags: string | undefined },
+  ) {
+    const flags = options ? options.flags : ''
+
+    super(
+      `No verified cached copy of "${pack}". Run ${scopedCommand('atlas sync', flags)} online first.`,
+    )
   }
 }
 
@@ -93,6 +100,7 @@ type ResolveOptions = {
   locked?: LockedPack
   cache?: string
   offline?: boolean
+  flags?: string | undefined
   knownPacks?: readonly string[]
   onProgress?: OnProgress | undefined
   beforeRemote?: (() => Promise<void>) | undefined
@@ -264,7 +272,11 @@ export function preparePack(
   if (cached !== undefined && requested !== undefined)
     return finish({ name, version: requested, markdown: cached })
 
-  if (options.offline) throw new CachedPackMissing(name)
+  if (options.offline)
+    throw new CachedPackMissing(
+      name,
+      'flags' in options ? { flags: options.flags } : undefined,
+    )
 
   return async () => {
     if (options.beforeRemote) await options.beforeRemote()

@@ -15,7 +15,7 @@ import {
   planGuidance,
   scopeClaudeBridge,
 } from '../guidance/index.ts'
-import { type ProjectContext, label } from './context.ts'
+import { type ProjectContext, label, scopeFlags } from './context.ts'
 import {
   hostDestination,
   claudeFiles,
@@ -55,6 +55,7 @@ export async function checkGuidanceEdits(
     ...folders.map((scope) => scopeTarget(context, scope, undefined)),
   ]
 
+  const command = { scope: context.scope, flags: scopeFlags(context) }
   const rendered = new Map<string | undefined, string>()
 
   for (const target of guidance) {
@@ -62,7 +63,7 @@ export async function checkGuidanceEdits(
     const current = readBytes(path)
 
     try {
-      assertGuidanceUnedited(target, current, context.scope)
+      assertGuidanceUnedited(target, current, command)
     } catch (error) {
       if (
         !(error instanceof GuidanceEditError) ||
@@ -110,7 +111,7 @@ export async function checkGuidanceEdits(
       assertGuidanceUnedited(
         { ...target, section: target.section || section },
         current,
-        context.scope,
+        command,
       )
     }
   }
@@ -140,6 +141,8 @@ export function planGuidanceWrites(
     files,
   } = options
 
+  const command = { scope: context.scope, flags: scopeFlags(context) }
+
   for (const target of guidance) {
     const destination = hostDestination(context, target.path, target.boundary)
     destinations.add(target.path, destination)
@@ -148,7 +151,7 @@ export function planGuidanceWrites(
     const value = planGuidance(
       target,
       current,
-      context.scope,
+      command,
       target.folder === undefined && legacy,
     )
 

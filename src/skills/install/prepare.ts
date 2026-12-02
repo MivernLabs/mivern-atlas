@@ -4,9 +4,9 @@ import {
   DestinationPlan,
   anchorPath,
 } from '../../files/index.ts'
+import { type CommandScope, scopedCommand } from '../../output/index.ts'
 import { detectHosts, allHosts } from '../../hosts/index.ts'
 import { loadSkill, type Options } from '../load.ts'
-import { type CommandScope, scopedCommand } from '../command-scope.ts'
 import {
   type SkillState,
   migrateSkillState,
@@ -174,6 +174,7 @@ export async function prepareInstall(
     const install = planInstall({
       root: scope,
       scope: options.scope,
+      flags: options.flags,
       selected,
       name,
       skill: chosen,

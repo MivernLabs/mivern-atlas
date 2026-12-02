@@ -11,6 +11,7 @@ import { expect } from 'bun:test'
 import {
   diagnosticRow,
   homesSupport,
+  shellArgument,
   skillsSupport,
   withoutAccess,
   deniedError,
@@ -271,15 +272,17 @@ homeTest('doctor fails like sync when the skill lock is moved aside', () => {
       args: [] as string[],
       lock: join(cwd, 'atlas.skills.lock.json'),
       file: 'atlas.skills.lock.json',
+      flags: '',
     },
     {
       args: scope,
       lock: join(home, '.atlas/atlas.skills.lock.json'),
       file: '~/.atlas/atlas.skills.lock.json',
+      flags: ` --scope user --home ${shellArgument(home)}`,
     },
   ]
 
-  for (const { args, lock, file } of cases) {
+  for (const { args, lock, file, flags } of cases) {
     expect(run(cwd, 'init', ...args).code).toBe(0)
 
     expect(
@@ -293,16 +296,15 @@ homeTest('doctor fails like sync when the skill lock is moved aside', () => {
     const doctor = run(cwd, 'doctor', '--json', ...args)
     expect(doctor.code).toBe(1)
 
+    const message = `Missing or stale lock for skill "review-check". Rerun atlas skill add${flags} with its pinned source and hosts.`
+
     expect(JSON.parse(doctor.stdout)).toContainEqual({
       ok: false,
       level: 'fail',
       file,
-      message:
-        'Missing or stale lock for skill "review-check". Rerun atlas skill add with its pinned source.',
+      message,
     })
 
-    expect(sync.stderr).toContain(
-      'Missing or stale lock for skill "review-check". Rerun atlas skill add with its pinned source.',
-    )
+    expect(sync.stderr).toContain(message)
   }
 })

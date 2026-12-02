@@ -14,10 +14,14 @@ import {
   readBytes,
   fileIdentity,
   lineBreakReason,
-  shellWord,
 } from '../../files/index.ts'
 import { validateScopePath } from '../../manifest/index.ts'
-import { type ProjectContext, destination, label } from '../context.ts'
+import {
+  type ProjectContext,
+  destination,
+  label,
+  scopeRemoveCommand,
+} from '../context.ts'
 import {
   readManifest,
   manifestLocation,
@@ -64,7 +68,7 @@ export function scopeDirectory(
   const directory = destination(context, join(context.root, folder))
 
   if (!stat(directory)?.isDirectory()) {
-    const word = shellWord(folder)
+    const command = scopeRemoveCommand(folder)
 
     throw new AtlasError(
       'missing-scope-directory',
@@ -72,13 +76,9 @@ export function scopeDirectory(
       {
         suggestions: suggest(folder, configured),
         next: [
-          word === undefined
+          command === undefined
             ? `Create it. ${lineBreakReason}`
-            : [
-                'Create it or run ',
-                mark('command', `atlas scope remove ${word}`),
-                '.',
-              ],
+            : ['Create it or run ', mark('command', command), '.'],
         ],
       },
     )

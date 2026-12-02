@@ -19,7 +19,6 @@ import {
 import { movedPackSources } from './moved-sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { editedMarker, editedMarkerMessage } from './ownership.ts'
-import { scopedCommand } from './command-scope.ts'
 import { type RetirementCheck, copyPin } from './retirement/index.ts'
 import { marker } from './resources.ts'
 import { routeDiagnostics } from './route-diagnostics.ts'
@@ -74,7 +73,7 @@ export function selectionDiagnostics(options: {
     let pin
 
     try {
-      pin = lockedPin(state, name, selection)
+      pin = lockedPin(state, name, selection, flags)
     } catch (error) {
       diagnostics.push({
         ok: false,
@@ -207,10 +206,7 @@ export function selectionDiagnostics(options: {
           ok: true,
           level: 'warn',
           file: label(join(route.destination, marker)),
-          message: editedMarkerMessage(
-            route.destination,
-            scopedCommand('atlas sync', flags),
-          ),
+          message: editedMarkerMessage(route.destination, flags),
         })
       }
     }

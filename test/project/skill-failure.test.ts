@@ -109,3 +109,44 @@ test('a home that no command can name gets the scope advice', () => {
     ].join('\n'),
   )
 })
+
+// On Windows, a removed pack folder and the scope options follow PowerShell
+// quoting rules together, instead of mixing POSIX and PowerShell rules.
+test('a removed pack folder quotes with the same shell rules as scope options', () => {
+  const user = createProject('/work/app', 'user', "C:/Users/it's")
+  const removed = { name: 'core', folder: "it's", manifest: 'atlas.json' }
+
+  const winSkipped = renderLines(
+    skippedSkillLines(
+      user,
+      [{ name: 'council', error: new Error('Missing lock.') }],
+      removed,
+      'win32',
+    ),
+  )
+
+  expect(winSkipped).toContain(
+    "  atlas remove core --path 'it''s' --scope user --home 'C:/Users/it''s' now reports that the pack is not selected.",
+  )
+
+  const winUnfinished = renderLines(
+    unfinishedSkillLines(user, new Error('Disk full.'), removed, 'win32'),
+  )
+
+  expect(winUnfinished).toContain(
+    "  atlas remove core --path 'it''s' --scope user --home 'C:/Users/it''s' now reports that the pack is not selected.",
+  )
+
+  const posix = renderLines(
+    skippedSkillLines(
+      createProject('/work/app', 'user', "/work/it's"),
+      [{ name: 'council', error: new Error('Missing lock.') }],
+      removed,
+      'linux',
+    ),
+  )
+
+  expect(posix).toContain(
+    "  atlas remove core --path 'it'\\''s' --scope user --home '/work/it'\\''s' now reports that the pack is not selected.",
+  )
+})

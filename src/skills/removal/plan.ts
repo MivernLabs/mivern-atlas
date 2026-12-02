@@ -1,5 +1,10 @@
 import { dirname } from 'node:path'
-import { mark, toned, type OutputLine } from '../../output/index.ts'
+import {
+  mark,
+  scopedCommand,
+  toned,
+  type OutputLine,
+} from '../../output/index.ts'
 import { type PathValue } from '../../files/index.ts'
 import { hosts as registry, skillDirs } from '../../hosts/index.ts'
 import {
@@ -69,7 +74,7 @@ export function planRemoval(
 
   if (!pin && options.hosts)
     throw new Error(
-      `Skill "${name}" has a missing or stale lock entry. Run atlas skill remove ${name} without --host to remove its selection and lock entry.`,
+      `Skill "${name}" has a missing or stale lock entry. Run ${scopedCommand(`atlas skill remove ${name}`, options.flags)} without --host to remove its selection and lock entry.`,
     )
 
   const current = selection

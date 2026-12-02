@@ -7,6 +7,7 @@ import {
 } from '../../guidance/index.ts'
 import { type DisabledSection } from '../../manifest/index.ts'
 import { mark, type OutputPart } from '../../output/index.ts'
+import { type ProjectContext, scopedStep } from '../context.ts'
 import { similarHeading } from './stale.ts'
 
 export type ToggleRequest = {
@@ -29,6 +30,7 @@ const listSections = [
 ]
 
 export function editDisabled(
+  context: ProjectContext,
   request: ToggleRequest,
   pack: { version: string; markdown: string },
   entries: readonly DisabledSection[],
@@ -125,7 +127,7 @@ export function editDisabled(
         next: [
           [
             'Clear it with ',
-            mark('command', 'atlas rules enable'),
+            ...scopedStep(context, 'atlas rules enable', request.folder),
             ' without --occurrence, then disable the occurrence you want.',
           ],
         ],

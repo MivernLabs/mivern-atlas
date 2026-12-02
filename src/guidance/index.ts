@@ -8,10 +8,12 @@ export {
   GuidanceEditError,
   planGuidance,
   guidancePlan,
+} from './sections.ts'
+export {
   type SectionInsertion,
   sectionInsertion,
   removeScopedSection,
-} from './sections.ts'
+} from './scoped-section.ts'
 export { scopeClaudeBridge, hasLegacyLink, hasClaudeImport } from './claude.ts'
 export { renderGuidance, renderGuidanceContent } from './render.ts'
 export {

@@ -1,6 +1,6 @@
 import { mkdirSync, rmdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { type OutputLine } from '../../output/index.ts'
+import { type CommandScope, type OutputLine } from '../../output/index.ts'
 import {
   planStateIgnore,
   type PathValue,
@@ -11,7 +11,6 @@ import {
   heldLockError,
 } from '../../files/index.ts'
 import { type Options } from '../load.ts'
-import { type CommandScope } from '../command-scope.ts'
 import { scopeDirectory } from '../routes.ts'
 import { SkillState } from '../state/index.ts'
 import { type ReadSkillPaths } from '../protected-paths.ts'
@@ -40,7 +39,7 @@ export async function installSkillLines(
     const { recoveries, install } = plan()
 
     const lines = [
-      ...recoveries.map((entry) => recoveryMessage(entry, true)),
+      ...recoveries.map((entry) => recoveryMessage(entry, true, options.flags)),
       ...(install.summary.length > 0 ? install.summary : ['']),
       ...install.obsolete.map((copy) => obsoleteMessage(copy, true)),
     ]

@@ -1,4 +1,5 @@
 import { type PackGroups, validateScopePath } from '../manifest/index.ts'
+import { scopedCommand } from '../output/index.ts'
 import { record } from '../json/index.ts'
 
 export type LockedPack = {
@@ -187,14 +188,19 @@ function validatePacks(value: unknown, where: string) {
   )
 }
 
-export function parseLockfile(raw: string): Lockfile {
+export function parseLockfile(
+  raw: string,
+  options?: { flags: string | undefined },
+): Lockfile {
   let value: unknown
 
   try {
     value = JSON.parse(raw)
   } catch {
+    const flags = options ? options.flags : ''
+
     throw new Error(
-      `${label} is not valid JSON. Restore it from version control or remove it and run atlas sync to resolve the pins again.`,
+      `${label} is not valid JSON. Restore it from version control or remove it and run ${scopedCommand('atlas sync', flags)} to resolve the pins again.`,
     )
   }
 

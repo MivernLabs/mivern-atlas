@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { AtlasError } from '../errors/index.ts'
-import { mark } from '../output/index.ts'
+import { mark, scopedCommand } from '../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -240,10 +240,10 @@ export function editedMarker(
   )
 }
 
-// Doctor passes the sync command with the scope options of its own run.
+// Callers pass the scope flags of the run, which the sync step repeats.
 export function editedMarkerMessage(
   target: string,
-  sync = 'atlas sync',
+  flags: string | undefined,
 ): string {
-  return `The ${marker} file of the skill copy at ${portablePath(target)} differs from the file Atlas writes, so Atlas does not update or remove the copy. Restore the file, or delete the copy and run ${sync} to install it again.`
+  return `The ${marker} file of the skill copy at ${portablePath(target)} differs from the file Atlas writes, so Atlas does not update or remove the copy. Restore the file, or delete the copy and run ${scopedCommand('atlas sync', flags)} to install it again.`
 }

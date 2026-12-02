@@ -1,4 +1,8 @@
-import { mark, type OutputPart } from '../../output/index.ts'
+import {
+  mark,
+  scopedCommandParts,
+  type OutputPart,
+} from '../../output/index.ts'
 import {
   type PathValue,
   UnsafeDestination,
@@ -14,7 +18,6 @@ import {
   recordStopNote,
   syncEffect,
 } from '../sync-advice.ts'
-import { scopedCommandParts } from '../command-scope.ts'
 import { hasLocalEdits } from '../ownership.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'

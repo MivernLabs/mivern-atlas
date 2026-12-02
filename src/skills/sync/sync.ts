@@ -1,4 +1,9 @@
-import { toned, type OnProgress, type OutputLine } from '../../output/index.ts'
+import {
+  type CommandScope,
+  toned,
+  type OnProgress,
+  type OutputLine,
+} from '../../output/index.ts'
 import { DestinationPlan, stat, UnsafeDestination } from '../../files/index.ts'
 import { detectHosts } from '../../hosts/index.ts'
 import { checkGithubInterrupt } from '../../github/index.ts'
@@ -14,7 +19,6 @@ import {
 import { scopeDirectory, type SkillRoute, decodeRoute } from '../routes.ts'
 import { personalManifest, locateSource, sourceFolder } from '../sources.ts'
 import { syncHosts } from '../sync-hosts.ts'
-import { type CommandScope } from '../command-scope.ts'
 import { selectedReaders } from '../readers.ts'
 import { recoveryMessage, planRecovery } from '../recovery/index.ts'
 import { planInstall, reserveRecoveryTargets } from '../install/index.ts'
@@ -92,7 +96,7 @@ export async function prepareSkillSync(
     name: string,
     selection: (typeof state.selections)[string],
   ) {
-    const pin = lockedPin(state, name, selection)
+    const pin = lockedPin(state, name, selection, flags)
 
     const { hosts, machineHosts, skip } = syncHosts({
       name,
@@ -117,6 +121,7 @@ export async function prepareSkillSync(
       root,
       scope,
       scopeType,
+      flags,
       ledger,
       name,
       selection,
@@ -194,6 +199,7 @@ export async function prepareSkillSync(
         planInstall({
           root: scope,
           scope: scopeType,
+          flags,
           selected: item.hosts,
           name: item.name,
           skill: item.skill,
@@ -246,7 +252,9 @@ export async function prepareSkillSync(
       return [
         migrationMessage,
         ...skipped.map(({ message }) => message),
-        ...prepared.recoveries.map((entry) => recoveryMessage(entry, true)),
+        ...prepared.recoveries.map((entry) =>
+          recoveryMessage(entry, true, flags),
+        ),
         ...prepared.copies.flatMap(({ plan }) => [
           ...plan.summary,
           ...plan.obsolete.map((copy) => obsoleteMessage(copy, true)),
