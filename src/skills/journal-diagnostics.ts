@@ -67,6 +67,8 @@ export function scanSkillJournals(options: {
   unreadable: Map<string, UnreadableRecord>
   // Copies whose local journals defer marker inspection.
   pending: Set<string>
+  // Copies that a removal journal puts back from staging.
+  restoringCopies: Set<string>
   // The routes whose failed check stops sync on a journal. The journal's
   // line already reports that failure.
   stoppedRoutes: SkillRoute[]
@@ -91,6 +93,7 @@ export function scanSkillJournals(options: {
   // such stop.
   const destinations = new DestinationPlan(root)
   const prior: Recovery[] = []
+  const restoringCopies = new Set<string>()
 
   for (const each of scanned) {
     const { found, opened } = each
@@ -112,6 +115,9 @@ export function scanSkillJournals(options: {
 
       checkBackups(prior, recovery)
       prior.push(recovery)
+
+      if (recovery.backup !== undefined && recovery.removal?.action === 'keep')
+        restoringCopies.add(recovery.route.destination)
     } catch (error) {
       // A removal that puts back its copy checks the copy's route here.
       each.found = {
@@ -210,6 +216,7 @@ export function scanSkillJournals(options: {
     records,
     unreadable,
     pending,
+    restoringCopies,
     stoppedRoutes,
     stoppedCopies,
     syncStops,

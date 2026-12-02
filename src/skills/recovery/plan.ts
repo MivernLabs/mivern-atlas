@@ -12,7 +12,7 @@ import { removalStep } from '../removal/index.ts'
 import { inspectTransaction } from './inspect.ts'
 import { type Recovery } from './recovery.ts'
 import { stageRoute } from './checks.ts'
-import { checkRecoveryRoute } from './route.ts'
+import { checkRecoveryRoute, syncStep } from './route.ts'
 import { type OpenedJournal, readJournals } from './journals.ts'
 
 // readers gives the folders the hosts still selected for each skill read,
@@ -110,12 +110,8 @@ export function checkBackups(
   )
 }
 
-// A removal that recovery ends by keeping a copy moved into staging puts it
-// back, so an install plans for that copy. Recovery puts it back only
-// through the route the removal recorded, so a link that changed that route
-// stops planning with the message that names the link, as it stops an
-// install journal. Otherwise sync would write guidance and then fail on
-// every rerun.
+// A kept copy in staging becomes the existing copy for install planning.
+// Check that recovery can move it back before sync writes guidance.
 function removalRecovery(
   root: PathValue,
   command: CommandScope,
@@ -130,7 +126,14 @@ function removalRecovery(
   if (removal.action !== 'keep' || !stat(backup))
     return { ...entry, removal, readers }
 
+  const { route } = entry
+
   checkRecoveryRoute(root, command, entry)
+
+  if (stat(route.destination))
+    throw new Error(
+      `Skill destination "${portablePath(route.requested)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back. ${syncStep(command.flags)}`,
+    )
 
   return { ...entry, removal, readers, backup }
 }

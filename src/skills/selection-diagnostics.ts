@@ -41,6 +41,7 @@ export function selectionDiagnostics(options: {
   // The copy paths of journals that sync still recovers, and of those that
   // stop sync, with the routes whose failed check stops it.
   pending: ReadonlySet<string>
+  restoringCopies: ReadonlySet<string>
   stoppedRoutes: readonly SkillRoute[]
   stoppedCopies: ReadonlySet<string>
   syncStops: boolean
@@ -58,6 +59,7 @@ export function selectionDiagnostics(options: {
     lockLabel,
     label,
     pending,
+    restoringCopies,
     stoppedRoutes,
     stoppedCopies,
     syncStops,
@@ -162,6 +164,7 @@ export function selectionDiagnostics(options: {
         installed,
         reported,
         stopped: stoppedCopies.has(route.destination),
+        restoring: !syncStops && restoringCopies.has(route.destination),
         syncStops,
         flags,
         retirement,

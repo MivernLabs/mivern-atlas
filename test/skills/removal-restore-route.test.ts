@@ -23,11 +23,62 @@ const { why, projectCopy, expectStops, expectRestored } = keptRemovalSupport
 
 // With the recorded route intact, recovery puts the copy back and nothing
 // stops.
-test('a removal that puts back a copy on its recorded route finishes', () => {
+test('doctor passes when a removal puts back a copy on an intact route', () => {
   const { cwd, copy } = projectCopy()
+  expect(existsSync(copy)).toBe(false)
+
+  const doctor = run(cwd, 'doctor')
+
+  expect(doctor.stdout).not.toContain(
+    'is missing from its recorded install path',
+  )
+
+  expect(doctor.stdout).toContain('Run atlas sync to recover it.')
+  expect(doctor.code).toBe(0)
+
   expectRestored(cwd, [], copy)
   expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
 })
+
+test.each(['empty', 'nonempty'])(
+  'an occupied path stops recovery before sync writes when the folder is %s',
+  (contents) => {
+    const { cwd, copy } = projectCopy()
+    const guidance = join(cwd, 'AGENTS.md')
+    const records = join(cwd, '.atlas/skill-removals')
+    const [record] = readdirSync(records)
+    const journal = join(records, record!)
+    const recorded = readFileSync(journal)
+    const sourceFile = join(cwd, 'review-check/SKILL.md')
+    const staged = readFileSync(sourceFile)
+    const notes = join(copy, 'notes.txt')
+    rmSync(guidance)
+    mkdirSync(copy)
+
+    if (contents === 'nonempty') writeFileSync(notes, 'Keep this file.\n')
+
+    expectStops(
+      cwd,
+      [],
+      `Skill destination "${shownPath(copy)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back. Then run atlas sync.`,
+    )
+
+    expect(existsSync(guidance)).toBe(false)
+    expect(readFileSync(journal)).toEqual(recorded)
+    expect(readFileSync(sourceFile)).toEqual(staged)
+
+    const aside = join(cwd, 'copy-aside')
+    renameSync(copy, aside)
+    expectRestored(cwd, [], copy)
+    expect(existsSync(guidance)).toBe(true)
+    expect(readdirSync(records)).toEqual([])
+
+    if (contents === 'nonempty')
+      expect(readFileSync(join(aside, 'notes.txt'), 'utf8')).toBe(
+        'Keep this file.\n',
+      )
+  },
+)
 
 test('a removal that puts back a copy behind a new host folder link stops doctor and sync before they write', () => {
   const { cwd, agents, copy } = projectCopy()
