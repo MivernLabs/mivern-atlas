@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import {
   cpSync,
   existsSync,
@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { physicalPath } from '../../src/files/index.ts'
 import {
   folderDeleteCommand,
   folderMoveCommand,
@@ -159,6 +160,73 @@ test('doctor gives the restore command that sync gives for a copied update stagi
     `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${folderMoveCommand(previous, copy)}\nTo delete the staging folder, run:\n  ${folderDeleteCommand(staging)}\n`,
   )
 })
+
+const caseProbe = fixture()
+writeFileSync(join(caseProbe, 'probe'), '')
+const ignoresCase = existsSync(join(caseProbe, 'PROBE'))
+
+test.skipIf(!ignoresCase)(
+  'doctor and sync give restore advice before deletion for a copied staging folder after a host folder rename in case',
+  () => {
+    const { cwd, staging, copy } = replacedUpdateStaging(() => {})
+    const base = dirname(staging)
+    const moved = join(cwd, 'skills-aside')
+    const renamed = join(cwd, '.agents/SKILLS')
+    renameSync(base, moved)
+    renameSync(moved, renamed)
+
+    const renamedStaging = join(renamed, basename(staging))
+    const previous = join(renamedStaging, 'previous')
+
+    const restore = folderMoveCommand(
+      physicalPath(join(staging, 'previous')),
+      physicalPath(copy),
+    )
+
+    const remove = folderDeleteCommand(physicalPath(staging))
+    const advice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`
+
+    expect(run(cwd, 'doctor').stdout).toContain(advice)
+
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(0)
+    expect(sync.stderr).toContain(advice)
+    expect(readFileSync(join(previous, 'SKILL.md'), 'utf8')).toBe(instructions)
+  },
+)
+
+test.skipIf(!ignoresCase)(
+  'doctor and sync give restore advice when only the copied staging folder is renamed in case',
+  () => {
+    const { cwd, staging, copy } = replacedUpdateStaging(() => {})
+    const moved = join(cwd, 'staging-aside')
+
+    const renamed = join(
+      dirname(staging),
+      basename(staging).replace('review-check', 'REVIEW-CHECK'),
+    )
+
+    renameSync(staging, moved)
+    renameSync(moved, renamed)
+
+    const previous = join(renamed, 'previous')
+
+    const restore = folderMoveCommand(
+      physicalPath(join(staging, 'previous')),
+      physicalPath(copy),
+    )
+
+    const remove = folderDeleteCommand(physicalPath(staging))
+    const advice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`
+
+    expect(run(cwd, 'doctor').stdout).toContain(advice)
+
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(0)
+    expect(sync.stderr).toContain(advice)
+    expect(readFileSync(join(previous, 'SKILL.md'), 'utf8')).toBe(instructions)
+  },
+)
 
 test('doctor says as sync does that a copied update staging folder may hold part of the copy', () => {
   const { cwd, staging, copy } = replacedUpdateStaging((previous) =>

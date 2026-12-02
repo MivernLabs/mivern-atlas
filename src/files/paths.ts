@@ -57,14 +57,31 @@ export function physicalPath(path: string): string {
     : join(physicalPath(parent), relative(parent, path))
 }
 
-// Whether a link at path or in a folder above it leads elsewhere. A path
-// Atlas cannot resolve counts as one that does.
-export function leadsThroughLink(path: string): boolean {
+// Read each entry for links before resolving the path. The disk can resolve a
+// different spelling for the same entry. A failed read or resolution means
+// Atlas cannot classify the path.
+export function pathLinkStatus(
+  path: string,
+): 'plain' | 'linked' | 'unreadable' {
   try {
-    return physicalPath(path) !== path
+    if (visibleLink(path)) return 'linked'
+
+    physicalPath(path)
   } catch {
-    return true
+    return 'unreadable'
   }
+
+  return 'plain'
+}
+
+// Walk from the root and stop at the first link. A failed entry read throws
+// so the caller can report the path as unreadable.
+function visibleLink(path: string): boolean {
+  const parent = dirname(path)
+
+  if (parent !== path && visibleLink(parent)) return true
+
+  return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true
 }
 
 export function tryPhysicalPath(path: string): string | undefined {

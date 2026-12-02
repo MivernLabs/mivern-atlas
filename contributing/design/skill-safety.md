@@ -37,7 +37,7 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 - Once a copy sits in its staging folder, recovery deletes the staged files that still match the journal and leaves whatever now sits at the copy's path. Staged files that do not match stay for manual review.
 - Recovery puts back a staged copy that is or holds a source folder, only through the recorded path. Until that path leads where it did, sync, skill add, skill remove and doctor stop.
 - A journal without a recorded staging identity, or whose staging folder came with a copied project or profile, proves nothing. Recovery drops it, leaves the copy's path alone and removes the staging folder only with `rmdir`.
-- Atlas prints the command that moves a `previous` folder back only when it holds every recorded entry of the copy, with the same content, at the physical path the journal names, and the journal recorded a staging identity.
+- Atlas prints the command that moves a `previous` folder back only when it holds every recorded entry of the copy, with the same content, at the path the journal names, reached without a link, and the journal recorded a staging identity.
 - An install journal that recovery does not only drop stops sync before any change when a link breaks its recorded route or Atlas cannot read its staging path.
 - A stop message names a changed link or folder only when the journal proves which one changed.
 - Removal cleanup stops when the step it finds differs from the plan. Install cleanup inspects its journal again and trusts that inspection over the plan.

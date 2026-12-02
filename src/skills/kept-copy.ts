@@ -5,7 +5,7 @@ import {
   type PathValue,
   inside,
   lineBreakReason,
-  physicalPath,
+  pathLinkStatus,
   portablePath,
   tryPhysicalPath,
 } from '../files/index.ts'
@@ -89,8 +89,8 @@ const lines = (...text: OutputPart[]): OutputPart[] =>
 function unlinkedFolder(path: string): boolean {
   try {
     return (
-      lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true &&
-      physicalPath(path) === path
+      pathLinkStatus(path) === 'plain' &&
+      lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true
     )
   } catch {
     return false
@@ -104,12 +104,10 @@ function unlinkedFolder(path: string): boolean {
 // folder. A removal can stop after it deleted part of that copy. restorable
 // is false for a journal that never moved the copy.
 // Atlas gives restore advice only when the staging folder and its previous
-// folder are folders whose physical paths equal the paths the journal
-// names, so no link along either path leads elsewhere, and Atlas never names
-// a folder of the user's. The previous folder must also hold exactly the
-// entries that the journal recorded for the copy, with the same content, so
-// a folder that replaced it is not taken for the copy. When it holds only
-// part of them, the advice says so and gives no command that moves it.
+// folder are real directories, both paths resolve, and no link lies along
+// either path. Restore advice requires every entry and the content recorded
+// for the old copy. When the previous folder holds only part of the copy,
+// the advice says so and gives no command that moves it.
 // Anything else gets the delete advice alone.
 export function keptStagingAdvice(
   root: PathValue,
