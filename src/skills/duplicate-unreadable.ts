@@ -1,12 +1,15 @@
 import { type Diagnostic } from '../project/index.ts'
-import { fileIdentity } from '../files/index.ts'
-import { errorMessage } from '../errors/index.ts'
 import {
   type SkillPin,
   type SkillSelection,
   matchingPin,
 } from './state/index.ts'
-import { type RetirementCheck, formatTargetError } from './retirement/index.ts'
+import {
+  type RetirementCheck,
+  didNotSyncMessage,
+  formatTargetError,
+  hasDeniedIdentity,
+} from './retirement/index.ts'
 
 // Diagnostic for an unreadable SKILL.md inside a searchable subfolder during
 // the duplicate scan. Returns undefined when an earlier check already reported
@@ -72,7 +75,7 @@ export function unreadableDuplicateDiagnostic(options: {
       const message =
         checked.error !== undefined
           ? formatTargetError(target.name, checked)
-          : `Skill "${target.name}" did not sync. ${errorMessage(error)}`
+          : didNotSyncMessage(target.name, error)
 
       return { ok: false, level: 'fail', file: label(file), message }
     }
@@ -84,20 +87,5 @@ export function unreadableDuplicateDiagnostic(options: {
     file: label(file),
     message:
       'Atlas cannot read this entry. Doctor skipped it while scanning for duplicate skills.',
-  }
-}
-
-function hasDeniedIdentity(
-  folder: string,
-  deniedIdentities?: ReadonlySet<string>,
-): boolean {
-  if (!deniedIdentities || deniedIdentities.size === 0) return false
-
-  try {
-    const identity = fileIdentity(folder)
-
-    return identity !== undefined && deniedIdentities.has(identity)
-  } catch {
-    return false
   }
 }

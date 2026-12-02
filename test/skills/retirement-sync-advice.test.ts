@@ -95,7 +95,7 @@ test.each([
     const effect = changed ? 'drops this record' : 'moves or removes it'
 
     const deferred = stopped ? `${stop} After you fix that record, ` : ''
-    const advice = `${deferred}atlas sync stops before it ${effect}. An unmanaged skill exists at "${shownPath(target)}". Move it aside before installing with Atlas. Then run atlas sync. ${loadNote}`
+    const advice = `${deferred}atlas sync stops before it ${effect}. Skill "review-check" did not sync. An unmanaged skill exists at "${shownPath(target)}". Move it aside before installing with Atlas. Then run atlas sync. ${loadNote}`
 
     expect(doctor.stdout).toMatch(
       diagnosticRow(

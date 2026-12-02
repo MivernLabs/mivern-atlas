@@ -162,15 +162,6 @@ export function skillDiagnostics(
     })
   }
 
-  const retirement = retirementCheck({
-    root,
-    scope,
-    state,
-    legacyPins: raw.pins,
-    active: scope === 'user' ? selected : undefined,
-    profile: profile !== undefined,
-  })
-
   const skillFiles = (name: string) => {
     const selection = Object.hasOwn(state.selections, name)
       ? state.selections[name]!
@@ -188,6 +179,16 @@ export function skillDiagnostics(
       return undefined
     }
   }
+
+  const retirement = retirementCheck({
+    root,
+    scope,
+    state,
+    legacyPins: raw.pins,
+    active: scope === 'user' ? selected : undefined,
+    profile: profile !== undefined,
+    skillFiles,
+  })
 
   const selectedCopies = selectionDiagnostics({
     directory,

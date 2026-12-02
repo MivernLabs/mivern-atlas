@@ -282,7 +282,7 @@ test('doctor does not promise a retirement that an unmanaged folder blocks', () 
     diagnosticRow(
       'warn',
       `.agents/skills/review-check/.atlas-skill.json`,
-      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync stops before it moves or removes it. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas. Then run atlas sync. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync stops before it moves or removes it. Skill "review-check" did not sync. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas. Then run atlas sync. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n`,
     ),
   )
 

@@ -24,11 +24,12 @@ export function blockedRetirementAdvice(options: {
   flags: string | undefined
 }): OutputPart[] {
   const { effect, reason, syncStops, flags } = options
+  const sentence = reason.endsWith('.') ? reason : `${reason}.`
 
   return [
     ...afterRecordStop(syncStops),
     mark('command', 'atlas sync'),
-    ` stops before it ${effect}. ${reason} Then run `,
+    ` stops before it ${effect}. ${sentence} Then run `,
     ...scopedCommandParts('atlas sync', flags),
     '.',
     ...failedSkillNote(),

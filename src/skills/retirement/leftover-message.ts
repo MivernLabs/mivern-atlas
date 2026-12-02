@@ -25,7 +25,8 @@ import {
 import { hasLocalEdits } from '../ownership.ts'
 import { isUnsearchableFolder } from './host-folders.ts'
 import { type ObsoleteCopy } from './retire.ts'
-import { type RetirementCheck, type TargetCheckResult } from './check.ts'
+import { type RetirementCheck } from './check.ts'
+import { type TargetCheckResult } from './targets.ts'
 
 // The doctor warning message for a leftover skill copy, describing whether
 // sync removes, moves, or keeps it and giving a delete command when Atlas
@@ -156,11 +157,26 @@ function keptReason(
     : 'its ownership could not be verified'
 }
 
-// Reproduces the failure sync reports for a selected copy without a recorded
-// route. Checks Windows destination spelling first, then the pinned skill's
-// cached files in bundle order, then the ownership file. When the skill cache
-// is missing and Atlas cannot search the folder, doctor names no file rather
-// than guessing the bundle order.
+export function didNotSyncMessage(name: string, error: unknown): string {
+  return `Skill "${name}" did not sync. ${errorMessage(error)}`
+}
+
+function uncachedUnsearchableMessage(
+  name: string,
+  destination: string,
+  error: unknown,
+): string {
+  const code = (error as NodeJS.ErrnoException).code
+  const reason = code ? ` (${code})` : ''
+
+  return `Skill "${name}" cannot sync. Atlas cannot search ${portablePath(destination)}${reason}. Doctor cannot name the exact file without the skill cache. Give Atlas access to that folder, then rerun.`
+}
+
+// Reproduces the failure sync reports for a selected copy whose folder cannot
+// be searched. Checks Windows destination spelling first, then the pinned
+// skill's cached files in bundle order, then the ownership file. When the
+// skill cache is missing and Atlas cannot search the folder, doctor names no
+// file rather than guessing the bundle order.
 export function syncTargetFailure(options: {
   root: PathValue
   scope: SkillScope
@@ -190,12 +206,8 @@ export function syncTargetFailure(options: {
     }
   }
 
-  if (files === undefined && unsearchable) {
-    const code = (markerError as NodeJS.ErrnoException).code
-    const reason = code ? ` (${code})` : ''
-
-    return `Skill "${name}" cannot sync. Atlas cannot search ${portablePath(copy)}${reason}. Doctor cannot name the exact file without the skill cache. Give Atlas access to that folder, then rerun.`
-  }
+  if (files === undefined && unsearchable)
+    return uncachedUnsearchableMessage(name, copy, markerError)
 
   const resources = skillResources(files ?? [])
 
@@ -204,10 +216,10 @@ export function syncTargetFailure(options: {
   } catch (error) {
     return error instanceof UnsafeDestination
       ? errorMessage(error)
-      : `Skill "${name}" did not sync. ${errorMessage(error)}`
+      : didNotSyncMessage(name, error)
   }
 
-  return `Skill "${name}" did not sync. ${errorMessage(markerError)}`
+  return didNotSyncMessage(name, markerError)
 }
 
 export function formatTargetError(
@@ -216,16 +228,12 @@ export function formatTargetError(
 ): string {
   const { destination, error, uncachedUnsearchable } = result
 
-  if (uncachedUnsearchable) {
-    const code = (error as NodeJS.ErrnoException).code
-    const reason = code ? ` (${code})` : ''
-
-    return `Skill "${name}" cannot sync. Atlas cannot search ${portablePath(destination)}${reason}. Doctor cannot name the exact file without the skill cache. Give Atlas access to that folder, then rerun.`
-  }
+  if (uncachedUnsearchable)
+    return uncachedUnsearchableMessage(name, destination, error)
 
   return error instanceof UnsafeDestination
     ? errorMessage(error)
-    : `Skill "${name}" did not sync. ${errorMessage(error)}`
+    : didNotSyncMessage(name, error)
 }
 
 // The file path to report on a failing line for a target or retirement error.
@@ -274,6 +282,6 @@ export function retirementErrorDiagnostic(options: {
     message:
       error instanceof UnsafeDestination
         ? errorMessage(error)
-        : `Skill "${name}" did not sync. ${errorMessage(error)}`,
+        : didNotSyncMessage(name, error),
   }
 }

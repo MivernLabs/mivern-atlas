@@ -2,7 +2,6 @@ import { join, dirname } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
 import {
   type PathValue,
-  fileIdentity,
   isAccessDenied,
   tryPhysicalPath,
 } from '../files/index.ts'
@@ -27,11 +26,11 @@ import { editedMarker, editedMarkerMessage } from './ownership.ts'
 import {
   type RetirementCheck,
   copyPin,
-  formatTargetError,
-  targetErrorFile,
+  tryIdentity,
 } from './retirement/index.ts'
 import { marker } from './resources.ts'
 import { routeDiagnostics } from './route-diagnostics.ts'
+import { unrecordedTargetDiagnostics } from './unrecorded-targets.ts'
 
 type State = ReturnType<SkillState['read']>
 
@@ -255,59 +254,22 @@ export function selectionDiagnostics(options: {
       }
     }
 
-    // Check selected install targets that have no recorded route, such as a
-    // new host folder blocked by an unmanaged copy or a copied profile without
-    // local install records.
-    for (const dir of installDirs) {
-      const requested = join(root.written, dir, name)
-      const resolved = tryPhysicalPath(requested) ?? requested
-
-      if (
-        checkedRequested.has(requested) ||
-        checkedDestinations.has(resolved) ||
-        stoppedCopies.has(resolved) ||
-        pending.has(resolved)
-      )
-        continue
-
-      const checked = retirement.checkTarget(
+    diagnostics.push(
+      ...unrecordedTargetDiagnostics({
+        root,
         name,
-        requested,
-        skillFiles?.(name),
-      )
-
-      if (
-        checked.error === undefined ||
-        stoppedCopies.has(checked.destination) ||
-        pending.has(checked.destination)
-      )
-        continue
-
-      const file = targetErrorFile(
-        requested,
-        checked.destination,
-        checked.error,
-      )
-
-      diagnostics.push({
-        ok: false,
-        level: 'fail',
-        file: label(file),
-        message: formatTargetError(name, checked),
-      })
-
-      markDenied(requested)
-      markDenied(checked.destination)
-    }
+        installDirs,
+        checkedRequested,
+        checkedDestinations,
+        stoppedCopies,
+        pending,
+        skillFiles,
+        label,
+        retirement,
+        markDenied,
+      }),
+    )
   }
 
   return { diagnostics, deniedCopies, deniedIdentities }
-}
-
-function tryIdentity(path: string): string | undefined {
-  try {
-    return fileIdentity(path)
-  } catch {
-    return undefined
-  }
 }
