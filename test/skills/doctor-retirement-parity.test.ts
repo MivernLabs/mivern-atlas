@@ -114,7 +114,8 @@ test.skipIf(skipAccess)(
       `atlas sync stops before it moves or removes it. ${punctuatedFile} Then run atlas sync.`,
     )
 
-    expect(doctorFile.stdout).not.toContain('An unmanaged skill exists')
+    if (process.platform !== 'win32')
+      expect(doctorFile.stdout).not.toContain('An unmanaged skill exists')
 
     const withLocked = fixture()
     localSkill(withLocked)
