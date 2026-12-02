@@ -45,7 +45,8 @@ import {
 // with that journal: it recovers it, stops on it, or drops it. records holds
 // the readable records by id, and unreadable holds the records that Atlas
 // cannot read by id. syncStops tells whether any record in the scope stops
-// sync. pathCase gives how a folder treats letter case. Tests pass it.
+// sync. flags are the scope flags that the steps repeat. pathCase gives how
+// a folder treats letter case. Tests pass it.
 export function leftoverStaging(options: {
   root: PathValue
   scope: SkillScope
@@ -55,6 +56,7 @@ export function leftoverStaging(options: {
   records: ReadonlyMap<string, JournalStaging>
   unreadable: ReadonlyMap<string, UnreadableRecord>
   syncStops: boolean
+  flags: string | undefined
   label: (file: string) => string
   pathCase?: (folder: string) => DiskCase
 }): Diagnostic[] {
@@ -68,6 +70,7 @@ export function leftoverStaging(options: {
     unreadable,
     label,
     syncStops,
+    flags,
   } = options
 
   const diagnostics: Diagnostic[] = []
@@ -170,7 +173,13 @@ export function leftoverStaging(options: {
       ok: true,
       level: 'warn',
       file: label(join(root.written, relative(root.resolved, recorded))),
-      message: droppedMessage(journal, found === 'empty', shown, syncStops),
+      message: droppedMessage({
+        journal,
+        empty: found === 'empty',
+        advice: shown,
+        syncStops,
+        flags,
+      }),
     })
   }
 
@@ -244,6 +253,7 @@ export function leftoverStaging(options: {
         empty: unproven === 'empty',
         advice,
         syncStops,
+        flags,
         label,
       }),
     })

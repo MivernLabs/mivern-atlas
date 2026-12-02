@@ -133,6 +133,7 @@ export function skillDiagnostics(
       records,
       unreadable,
       syncStops,
+      flags,
       label,
     }),
   )
@@ -181,6 +182,7 @@ export function skillDiagnostics(
     stoppedRoutes,
     stoppedCopies,
     syncStops,
+    flags,
     retirement,
   })
 
@@ -226,6 +228,7 @@ export function skillDiagnostics(
       pending,
       stopped: stoppedCopies,
       syncStops,
+      flags,
       denied,
       deniedIdentities: recordedRoutes.failedIdentities,
       skillFiles,

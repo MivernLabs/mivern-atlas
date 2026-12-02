@@ -13,14 +13,23 @@ import {
   folderDeleteCommand,
   homesSupport,
   linkDeleteCommand,
+  shellArgument,
   skillsSupport,
 } from '../support/index.ts'
 
 const { test } = homesSupport
 const { fixture, homeFixture, localSkill, run, interrupt } = skillsSupport
 
-const reason =
-  "Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync drops this record and leaves this folder."
+// The doctor line for the linked staging folder, with the scope options of
+// the layout.
+function reason(layout: 'personal' | 'project', home: string) {
+  const sync =
+    layout === 'personal'
+      ? `atlas sync --scope user --home ${shellArgument(home)}`
+      : 'atlas sync'
+
+  return `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. ${sync} drops this record and leaves this folder.`
+}
 
 // Sets up a Claude removal that stopped before it recorded its staging
 // folder, then replaces that empty staging folder with a link to a
@@ -76,7 +85,7 @@ function linkedStaging(layout: 'personal' | 'project', files: boolean) {
   rmdirSync(staging)
   symlinkSync(target, staging, 'dir')
 
-  return { cwd, scope, staging, target }
+  return { cwd, home, scope, staging, target }
 }
 
 // Doctor never resolves a link at a journal's staging path. It gives the
@@ -90,11 +99,11 @@ test.each([
 ] as const)(
   'doctor gives sync advice for a link at the staging path in the %s layout (target with files: %p)',
   (layout, files) => {
-    const { cwd, scope, staging, target } = linkedStaging(layout, files)
+    const { cwd, home, scope, staging, target } = linkedStaging(layout, files)
     const link = linkDeleteCommand(staging)
 
     const doctor = run(cwd, 'doctor', ...scope).stdout
-    expect(doctor).toContain(reason)
+    expect(doctor).toContain(reason(layout, home))
     expect(doctor).toContain(link)
 
     // The personal target reaches doctor only through a linked host folder.

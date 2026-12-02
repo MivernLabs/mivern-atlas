@@ -52,10 +52,11 @@ function changedLinkWithRecordedParent() {
 function expectChangedLink({
   cwd,
   scope,
+  home,
   claude,
   recorded,
 }: ReturnType<typeof changedLinkWithRecordedParent>) {
-  const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(recorded)}. ${why} Make the link lead to ${shownPath(recorded)} again. Then run atlas sync --scope user.`
+  const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(recorded)}. ${why} Make the link lead to ${shownPath(recorded)} again. Then run atlas sync --scope user --home ${shellArgument(home)}.`
 
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.code).toBe(1)

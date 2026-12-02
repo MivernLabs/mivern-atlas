@@ -14,6 +14,7 @@ import {
   recordStopNote,
   syncEffect,
 } from '../sync-advice.ts'
+import { scopedCommandParts } from '../command-scope.ts'
 import { hasLocalEdits } from '../ownership.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
@@ -28,9 +29,12 @@ export function leftoverMessage(options: {
   copy: string
   pending: boolean
   syncStops: boolean
+  flags: string | undefined
   retired: ReturnType<RetirementCheck['retire']>
 }): OutputPart[] {
-  const { root, scope, name, copy, pending, syncStops, retired } = options
+  const { root, scope, name, copy, pending, syncStops, flags, retired } =
+    options
+
   const named = ['Skill copy "', mark('skill', name), '"']
 
   const recorded = [
@@ -53,7 +57,7 @@ export function leftoverMessage(options: {
         ? recordStopNote(" before it finishes this copy's recorded removal")
         : [
             'Run ',
-            sync,
+            ...scopedCommandParts('atlas sync', flags),
             ' to finish its recorded removal.',
             ...failedSkillNote(),
           ]),
@@ -73,16 +77,21 @@ export function leftoverMessage(options: {
     return [
       ...recorded,
       '. ',
-      ...blockedRetirementAdvice(
-        'moves or removes it',
-        retired.blocked,
+      ...blockedRetirementAdvice({
+        effect: 'moves or removes it',
+        reason: retired.blocked,
         syncStops,
-      ),
+        flags,
+      }),
     ]
   }
 
   if (retired?.copy.removable)
-    return [...recorded, '. ', ...syncEffect('moves or removes it.', syncStops)]
+    return [
+      ...recorded,
+      '. ',
+      ...syncEffect('moves or removes it.', syncStops, flags),
+    ]
 
   if (retired?.copy.skip === unpinnedSourceReason) {
     return [

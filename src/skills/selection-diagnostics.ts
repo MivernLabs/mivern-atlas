@@ -43,6 +43,7 @@ export function selectionDiagnostics(options: {
   stoppedRoutes: readonly SkillRoute[]
   stoppedCopies: ReadonlySet<string>
   syncStops: boolean
+  flags: string | undefined
   retirement: RetirementCheck
 }): { diagnostics: Diagnostic[]; deniedCopies: Set<string> } {
   const {
@@ -59,6 +60,7 @@ export function selectionDiagnostics(options: {
     stoppedRoutes,
     stoppedCopies,
     syncStops,
+    flags,
     retirement,
   } = options
 
@@ -160,6 +162,7 @@ export function selectionDiagnostics(options: {
         reported,
         stopped: stoppedCopies.has(route.destination),
         syncStops,
+        flags,
         retirement,
       })
 

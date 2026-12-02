@@ -199,6 +199,7 @@ export function scanSkillJournals(options: {
                 ...syncEffect(
                   'drops this record and leaves the skill copy as it is.',
                   syncStops,
+                  command.flags,
                 ),
               ],
     }

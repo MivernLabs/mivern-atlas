@@ -1,3 +1,4 @@
+import { type OutputPart, mark } from '../output/index.ts'
 import { type SkillScope } from './state/index.ts'
 
 // The scope a command runs in, and the flags that name that scope in a
@@ -19,4 +20,15 @@ export function scopedCommand(
   return flags === undefined
     ? `${command} with the same scope and home options`
     : `${command}${flags}`
+}
+
+// The same step as marked output. The command stays marked when the flags
+// are undefined, and the words after it ask for the same options.
+export function scopedCommandParts(
+  command: string,
+  flags: string | undefined,
+): OutputPart[] {
+  return flags === undefined
+    ? [mark('command', command), ' with the same scope and home options']
+    : [mark('command', `${command}${flags}`)]
 }

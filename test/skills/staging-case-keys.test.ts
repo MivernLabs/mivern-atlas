@@ -60,6 +60,7 @@ function doctorLines(pathCase: 'sensitive' | 'kept') {
     unreadable: new Map(),
     label: (file) => file,
     syncStops: false,
+    flags: '',
     pathCase: () => pathCase,
   }).map(({ message }) => messageText(message))
 }
@@ -143,6 +144,7 @@ test('doctor keeps the stopping journal of two that spell one staging folder in 
     unreadable: new Map(),
     label: (file) => file,
     syncStops: false,
+    flags: '',
     pathCase: () => 'kept',
   }).map(({ message }) => messageText(message))
 
@@ -200,6 +202,7 @@ test.skipIf(ignoresCase())(
       records: new Map([[id, journal]]),
       unreadable: new Map(),
       syncStops: false,
+      flags: '',
       label: (file) => file,
       pathCase: (folder) => (folder === base ? 'sensitive' : 'resolved'),
     }).map(({ message }) => messageText(message))

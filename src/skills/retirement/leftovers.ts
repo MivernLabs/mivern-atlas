@@ -45,6 +45,7 @@ export function leftoverCopies(options: {
   pending: ReadonlySet<string>
   stopped: ReadonlySet<string>
   syncStops: boolean
+  flags: string | undefined
   denied: ReadonlySet<string>
   deniedIdentities?: ReadonlySet<string>
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
@@ -60,6 +61,7 @@ export function leftoverCopies(options: {
     pending,
     stopped,
     syncStops,
+    flags,
     denied,
     deniedIdentities,
     skillFiles,
@@ -220,6 +222,7 @@ export function leftoverCopies(options: {
           copy,
           pending: pending.has(copy),
           syncStops,
+          flags,
           retired,
         }),
       })

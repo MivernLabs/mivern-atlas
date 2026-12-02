@@ -14,6 +14,7 @@ import {
   folderDeleteCommand,
   folderMoveCommand,
   homesSupport,
+  shellArgument,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
@@ -260,7 +261,7 @@ test('doctor gives no delete command for an unscanned staging folder that holds 
   const doctor = run(cwd, 'doctor', ...scope).stdout
 
   expect(doctor).toContain(
-    `atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${holdingTarget}`,
+    `atlas sync --scope user --home ${shellArgument(home)} drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${holdingTarget}`,
   )
 
   expect(doctor).not.toContain(folderDeleteCommand(staging))
@@ -280,7 +281,7 @@ test('doctor gives sync advice for an unscanned staging folder whose own path le
   const doctor = run(cwd, 'doctor', ...scope).stdout
 
   expect(doctor).toContain(
-    'atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts path leads through a link, so Atlas gives no command that deletes it.',
+    `atlas sync --scope user --home ${shellArgument(home)} drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts path leads through a link, so Atlas gives no command that deletes it.`,
   )
 
   expect(doctor).not.toContain("A record's staging path links to")

@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, shellArgument, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -211,7 +211,7 @@ test.skipIf(!ignoresCase)(
     const doctor = run(cwd, 'doctor', ...scope).stdout
 
     expect(doctor).toContain(
-      "belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops this record and removes this empty folder.",
+      `belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync --scope user --home ${shellArgument(home)} drops this record and removes this empty folder.`,
     )
 
     expect(doctor).not.toContain('Its path leads through a link')

@@ -189,3 +189,62 @@ test('skill add names the home in its step when no user host is detected', () =>
     `No user hosts detected. Run atlas hosts --scope user --home ${shellArgument(home)} or select a host with --host.`,
   )
 })
+
+// A personal Claude install stopped after it staged a file. Doctor's step
+// for the staging folder, pasted as printed, recovers the journal of that
+// home.
+test.skipIf(process.platform === 'win32')(
+  "doctor's step for a recorded staging folder recovers it in its home",
+  () => {
+    const cwd = fixture()
+    const home = spacedHome()
+    const scope = ['--scope', 'user', '--home', home]
+    localSkill(cwd)
+    expect(run(cwd, 'init', ...scope).code).toBe(0)
+
+    interrupt(
+      cwd,
+      `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["claude"] }, undefined, { afterStagedFile: () => process.exit(75) })`,
+      home,
+    )
+
+    const step = printed(
+      run(cwd, 'doctor', ...scope).stdout,
+      /belongs to a recorded transaction\. Run (atlas sync [^\n]*) to recover it\./,
+    )
+
+    expect(step).toBe(`atlas sync --scope user --home ${shellArgument(home)}`)
+    paste(cwd, step)
+    expect(readdirSync(join(home, '.atlas/skill-transactions'))).toEqual([])
+  },
+)
+
+// The user moved a personal copy aside. Doctor's step, pasted as printed,
+// installs it again in that home.
+test.skipIf(process.platform === 'win32')(
+  "doctor's step for a missing copy installs it in its home",
+  () => {
+    const cwd = fixture()
+    const home = spacedHome()
+    const scope = ['--scope', 'user', '--home', home]
+    localSkill(cwd)
+    expect(run(cwd, 'init', ...scope).code).toBe(0)
+
+    expect(
+      run(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...scope)
+        .code,
+    ).toBe(0)
+
+    const copy = join(home, '.claude/skills/review-check')
+    renameSync(copy, join(home, 'copy-aside'))
+
+    const step = printed(
+      run(cwd, 'doctor', ...scope).stdout,
+      /is missing from its recorded install path\. Run (atlas sync [^\n]*?)\. atlas sync changes no skill/,
+    )
+
+    expect(step).toBe(`atlas sync --scope user --home ${shellArgument(home)}`)
+    paste(cwd, step)
+    expect(existsSync(join(copy, 'SKILL.md'))).toBe(true)
+  },
+)
