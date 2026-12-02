@@ -22,7 +22,6 @@ export function unknownSourceError(
   flags: string | undefined,
 ): AtlasError {
   return new AtlasError('unknown-source', `Unknown pack source "${alias}".`, {
-    diagnosticMessage: `Unknown pack source "${alias}". Configure it in atlas.json sources.`,
     why: 'atlas.json has no source with that alias.',
     next: [
       [

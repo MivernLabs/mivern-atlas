@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path'
 import {
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -18,18 +19,78 @@ import {
 } from '../support/index.ts'
 
 const { test } = homesSupport
-const { homeFixture, run, personalUpdate, expectRecovered } = skillsSupport
+
+const {
+  fixture,
+  homeFixture,
+  interrupt,
+  localSkill,
+  run,
+  success,
+  expectRecovered,
+} = skillsSupport
+
 const { personalCopy, expectRestored } = keptRemovalSupport
 
-test('an interrupted install names the file at the recorded skill copy path', () => {
+test('a fresh install interrupted during staging keeps a new file at the copy path', () => {
+  const cwd = fixture()
   const home = homeFixture()
-  const skills = join(home, '.claude/skills')
+  const scope = ['--scope', 'user', '--home', home]
+  localSkill(cwd)
+  mkdirSync(join(home, '.claude'))
+  success(cwd, 'init', ...scope)
 
-  const { cwd, scope } = personalUpdate(home, () => {
-    mkdirSync(skills, { recursive: true })
-  })
+  interrupt(
+    cwd,
+    `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["claude"] }, undefined, { afterStagedFile: () => process.exit(75) })`,
+    home,
+  )
 
-  const destination = join(skills, 'review-check')
+  const records = join(home, '.atlas/skill-transactions')
+  const [record] = readdirSync(records)
+  const { staging } = JSON.parse(readFileSync(join(records, record!), 'utf8'))
+  const stage = join(home, staging)
+  const destination = join(home, '.claude/skills/review-check')
+  const content = 'A user file added after staging.\n'
+  writeFileSync(destination, content)
+
+  const doctor = run(cwd, 'doctor', ...scope)
+  const preview = run(cwd, 'sync', '--dry-run', ...scope)
+
+  expect(doctor.code).toBe(0)
+
+  expect(doctor.stdout).not.toContain(
+    'Recorded skill install stops atlas sync.',
+  )
+
+  expect(preview.code).toBe(0)
+  expect(readdirSync(records)).toEqual([record!])
+  expect(existsSync(stage)).toBe(true)
+
+  const sync = success(cwd, 'sync', ...scope)
+
+  expect(sync.stdout).toContain('Cleaned recorded skill staging')
+  expect(readdirSync(records)).toEqual([])
+  expect(existsSync(stage)).toBe(false)
+  expect(readFileSync(destination, 'utf8')).toBe(content)
+})
+
+test('an interrupted install names the file at the recorded skill copy path', () => {
+  const cwd = fixture()
+  const home = homeFixture()
+  const scope = ['--scope', 'user', '--home', home]
+  const source = localSkill(cwd)
+  success(cwd, 'init', ...scope)
+  success(cwd, 'skill', 'add', './review-check', '--host', 'claude', ...scope)
+  writeFileSync(join(source, 'extra.md'), 'Update.\n')
+
+  interrupt(
+    cwd,
+    `installSkillLines(process.cwd(), "./review-check", { scope: "user", home: ${JSON.stringify(home)}, hosts: ["claude"] }, () => process.exit(75))`,
+    home,
+  )
+
+  const destination = join(home, '.claude/skills/review-check')
   const aside = join(home, 'copy-aside')
   renameSync(destination, aside)
   writeFileSync(destination, 'A file in place of the copy.\n')

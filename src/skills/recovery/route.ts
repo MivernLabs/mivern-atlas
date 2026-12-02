@@ -73,7 +73,8 @@ export function recoveryFileBlock(
   command: CommandScope,
   { route, transaction }: Parameters<typeof checkRecoveryRoute>[2],
 ): string | undefined {
-  if (transaction.identity === undefined) return undefined
+  if (transaction.identity === undefined && !transaction.adoption)
+    return undefined
 
   const { requested, destination } = route
   const { file, found } = links(root.resolved, destination)
@@ -87,8 +88,17 @@ export function recoveryFileBlock(
   const run = syncStep(command.flags)
 
   try {
-    if (!transaction.removal && file === destination && stat(file)?.isFile())
+    const needsCopy =
+      !transaction.removal &&
+      (transaction.adoption !== undefined ||
+        transaction.inPlace === true ||
+        transaction.publication !== undefined ||
+        transaction.previous !== undefined)
+
+    if (needsCopy && file === destination && stat(file)?.isFile())
       return `A file occupies the recorded skill copy path ${portablePath(file)} of an interrupted install. Move the file aside and put the original skill folder back if you moved it. ${run}`
+
+    if (transaction.identity === undefined) return undefined
 
     if (link === undefined) {
       const blocked = plainFileBlock({

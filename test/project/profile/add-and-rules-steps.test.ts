@@ -24,6 +24,36 @@ function profile(name = 'my home') {
   return { cwd, home, scope }
 }
 
+test('doctor and sync give the same scoped step for an unknown pack source', () => {
+  const { cwd, home, scope } = profile()
+  const manifest = join(home, '.atlas/atlas.json')
+  const profileState = JSON.parse(readFileSync(manifest, 'utf8'))
+
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      ...profileState,
+      packs: {
+        'team/review': {
+          version: '1.0.0',
+          sha256: guidanceDigest(repeatedPack),
+        },
+      },
+    }),
+  )
+
+  const flags = `--scope user --home ${shellArgument(home)}`
+  const step = `Run atlas source add team <path-or-repo> ${flags} to register it.`
+  const doctor = run(cwd, 'doctor', ...scope)
+  const sync = run(cwd, 'sync', ...scope)
+
+  expect(doctor.code).toBe(1)
+  expect(sync.code).toBe(1)
+  expect(doctor.stdout).toContain('Unknown pack source "team".')
+  expect(doctor.stdout).toContain(step)
+  expect(sync.stderr).toContain(step)
+})
+
 // Runs a printed step with a decoy HOME so pasting it proves the step acted
 // on the --home profile and left HOME untouched.
 function paste(cwd: string, command: string) {

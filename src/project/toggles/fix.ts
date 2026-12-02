@@ -1,8 +1,4 @@
-import {
-  commandWord as shellArgument,
-  portablePath,
-  shellWord,
-} from '../../files/index.ts'
+import { commandWord, portablePath, shellWord } from '../../files/index.ts'
 import { escapeHidden } from '../../guidance/index.ts'
 import {
   mark,
@@ -26,14 +22,14 @@ export function enableCommand(
   const occurrence = typeof entry === 'string' ? undefined : entry.occurrence
   const home = context.homeOverride
   const leadingDash = heading.startsWith('-')
-  const word = leadingDash ? dashedHeadingWord(heading) : commandWord(heading)
+  const word = leadingDash ? dashedHeadingWord(heading) : posixWord(heading)
 
   if (word === undefined) return undefined
 
-  const pathWord = folder === undefined ? undefined : commandWord(folder)
+  const pathWord = folder === undefined ? undefined : posixWord(folder)
 
   const homeWord =
-    home === undefined ? undefined : commandWord(portablePath(home))
+    home === undefined ? undefined : posixWord(portablePath(home))
 
   if (folder !== undefined && pathWord === undefined) return undefined
   if (home !== undefined && homeWord === undefined) return undefined
@@ -80,13 +76,13 @@ function dashedHeadingWord(heading: string): string | undefined {
   if (/^[\w .:/@=+-]+$/.test(heading)) return `"${heading}"`
 
   return process.platform === 'win32'
-    ? shellArgument(heading)
-    : commandWord(heading)
+    ? commandWord(heading)
+    : posixWord(heading)
 }
 
 // Use POSIX printf for hidden characters so the command stays on one line.
 // Command substitution strips trailing newlines, so those entries need a manual edit.
-function commandWord(value: string): string | undefined {
+function posixWord(value: string): string | undefined {
   if (value.includes('\0') || value.endsWith('\n')) return undefined
 
   if (escapeHidden(value) === value)
