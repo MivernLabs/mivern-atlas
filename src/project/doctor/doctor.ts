@@ -247,7 +247,12 @@ export async function doctorProject(
     const root = toggleGroup(packs, manifest.disabled)
 
     diagnostics.push(
-      ...checkDisabledSections(context, location.label, [root, ...groups]),
+      ...checkDisabledSections(
+        context,
+        location.label,
+        [root, ...groups],
+        platform,
+      ),
     )
 
     if (Object.keys(scoped).length === folders.length) {

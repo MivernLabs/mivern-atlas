@@ -42,6 +42,15 @@ test('gives a manual step for an argument that Windows cannot print', () => {
   )
 })
 
+test('gives the POSIX manual step for a heading with a trailing line break', () => {
+  const context = createProject(fixture())
+  const stale = { pack: 'core', folder: undefined, entry: 'Old heading\n' }
+
+  expect(renderLines([staleSectionFix(context, stale, 'linux')])).toBe(
+    'Atlas prints no command for a value with a NUL character or a trailing line break. Remove the disabled entry from atlas.json.',
+  )
+})
+
 test('gives a manual step for a non-dashed Windows heading with hidden characters', () => {
   const context = createProject(fixture())
   const stale = { pack: 'core', folder: undefined, entry: 'Old\u2028heading' }

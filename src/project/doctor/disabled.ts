@@ -16,6 +16,7 @@ export function checkDisabledSections(
   context: ProjectContext,
   label: string,
   groups: readonly ToggleGroup[],
+  platform: NodeJS.Platform,
 ): Diagnostic[] {
   return groups.flatMap((group) => {
     if (Object.keys(group.toggles).length === 0) return []
@@ -50,7 +51,7 @@ export function checkDisabledSections(
           'warn',
           file,
           staleSectionProblem(context, entry),
-          staleSectionFix(context, entry),
+          staleSectionFix(context, entry, platform),
         ),
       ),
     ]
