@@ -32,7 +32,12 @@ export function changedRouteMessage(options: {
 
   const retired = retirement.retire(name, route.destination)
 
-  if (retired === undefined || retired === 'failed' || !retired.copy.skip)
+  if (
+    retired === undefined ||
+    retired === 'failed' ||
+    !('copy' in retired) ||
+    !retired.copy.skip
+  )
     return undefined
 
   const recorded = [

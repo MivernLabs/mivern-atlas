@@ -23,6 +23,8 @@ import { recordedRouteForms } from './protected-paths.ts'
 import {
   type RetirementCheck,
   changedRouteMessage,
+  isUnsearchableFolder,
+  syncTargetFailure,
 } from './retirement/index.ts'
 
 // What doctor says about a route the lock records for a skill. Sync installs
@@ -153,8 +155,29 @@ export function routeDiagnostics(options: {
     if (isAccessDenied(error)) {
       const code = (error as NodeJS.ErrnoException).code!
 
+      if (isUnsearchableFolder(route.destination)) {
+        return {
+          lines: fail(unresolvedMessage(route.destination, code)),
+          readable: false,
+          denied: true,
+        }
+      }
+
+      if (!installed) return { lines: [], readable: false, denied: false }
+
       return {
-        lines: fail(unresolvedMessage(route.destination, code)),
+        lines: fail(
+          syncTargetFailure({
+            root,
+            scope,
+            name,
+            requested: route.requested,
+            copy: route.destination,
+            files,
+            unsearchable: false,
+            markerError: error,
+          }),
+        ),
         readable: false,
         denied: true,
       }
@@ -210,9 +233,15 @@ export function routeDiagnostics(options: {
 
     return { lines: [], readable: true, denied: false }
   } catch (error) {
-    const denied =
-      isAccessDenied(error) ||
-      (error instanceof AtlasError && error.code === 'read-refused')
+    if (isAccessDenied(error)) {
+      return {
+        lines: fail(`Skill "${name}" did not sync. ${errorMessage(error)}`),
+        readable: false,
+        denied: true,
+      }
+    }
+
+    const denied = error instanceof AtlasError && error.code === 'read-refused'
 
     return { lines: fail(errorMessage(error)), readable: false, denied }
   }

@@ -17,3 +17,5 @@ export {
   planRetirement,
 } from './retire.ts'
 export { changedRouteMessage } from './changed-route.ts'
+export { syncTargetFailure } from './leftover-message.ts'
+export { unreadableDuplicateDiagnostic } from './leftover-access.ts'

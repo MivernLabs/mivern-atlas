@@ -15,7 +15,12 @@ import {
   matchingPin,
 } from '../state/index.ts'
 import { selectedSources } from '../kept-copy.ts'
-import { decodeRoute, selectionRoot, skillRoute } from '../routes.ts'
+import {
+  type SkillRoute,
+  decodeRoute,
+  selectionRoot,
+  skillRoute,
+} from '../routes.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import { syncHosts } from '../sync-hosts.ts'
 import { planTarget } from '../install/index.ts'
@@ -42,7 +47,11 @@ export type RetirementCheck = {
   retire: (
     name: string,
     copy: string,
-  ) => { copy: ObsoleteCopy; blocked?: string } | 'failed' | undefined
+  ) =>
+    | { copy: ObsoleteCopy; blocked?: string }
+    | { error: unknown; blocked?: string }
+    | 'failed'
+    | undefined
 }
 
 export function retirementCheck(options: {
@@ -114,22 +123,32 @@ export function retirementCheck(options: {
 
   const retire = (name: string, copy: string) => {
     const selection = state.selections[name]!
+    const pin = matchingPin(state, name, selection)
 
-    try {
-      const pin = matchingPin(state, name, selection)
+    if (!pin) return 'failed' as const
 
-      if (!pin) return 'failed'
+    const installs = installRecords(state, name)
+    const { machineHosts, skip } = hosts(name)
 
-      const installs = installRecords(state, name)
-      const { machineHosts, skip } = hosts(name)
+    if (skip) return
 
-      if (skip) return
+    for (const path of pin.paths ?? []) {
+      let decoded: SkillRoute
 
-      for (const path of pin.paths ?? []) {
-        const route = { ...path, ...decodeRoute(root, scope, name, path) }
+      try {
+        decoded = decodeRoute(root, scope, name, path)
+      } catch {
+        // Doctor reports a route that sync cannot decode elsewhere.
+        return 'failed' as const
+      }
 
-        if (physical(route.destination) !== physical(copy)) continue
+      const route = { ...path, ...decoded }
 
+      if (physical(route.destination) !== physical(copy)) continue
+
+      const stop = blocked(name, pin)
+
+      try {
         const retired = planRetirement({
           root,
           scope,
@@ -152,11 +171,10 @@ export function retirementCheck(options: {
           catalogRoot: user ? selectionRoot(root, selection) : undefined,
         })
 
-        return retired && { copy: retired, blocked: blocked(name, pin) }
+        return retired && { copy: retired, blocked: stop }
+      } catch (error) {
+        return { error, blocked: stop }
       }
-    } catch {
-      // Doctor reports a lock or route that sync cannot read elsewhere.
-      return 'failed' as const
     }
   }
 

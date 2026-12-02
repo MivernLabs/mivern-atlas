@@ -1,11 +1,14 @@
+import { join, relative } from 'node:path'
 import {
   mark,
   scopedCommandParts,
   type OutputPart,
 } from '../../output/index.ts'
+import { type Diagnostic } from '../../project/index.ts'
 import {
   type PathValue,
   UnsafeDestination,
+  inside,
   portablePath,
   windowsSpelling,
 } from '../../files/index.ts'
@@ -90,24 +93,24 @@ export function leftoverMessage(options: {
     ]
   }
 
-  if (retired?.copy.removable)
-    return [
-      ...recorded,
-      '. ',
-      ...syncEffect('moves or removes it.', syncStops, flags),
-    ]
+  if (retired && 'copy' in retired) {
+    if (retired.copy.removable)
+      return [
+        ...recorded,
+        '. ',
+        ...syncEffect('moves or removes it.', syncStops, flags),
+      ]
 
-  if (retired?.copy.skip === unpinnedSourceReason) {
-    return [
-      ...recorded,
-      '. This copy may hold the source folder of another selected skill that the lock does not pin. ',
-      sync,
-      ' decides what to do with the copy once it loads that skill.',
-      ...(retired.copy.advice ?? []),
-    ]
-  }
+    if (retired.copy.skip === unpinnedSourceReason) {
+      return [
+        ...recorded,
+        '. This copy may hold the source folder of another selected skill that the lock does not pin. ',
+        sync,
+        ' decides what to do with the copy once it loads that skill.',
+        ...(retired.copy.advice ?? []),
+      ]
+    }
 
-  if (retired) {
     return [
       ...recorded,
       ', but ',
@@ -189,4 +192,32 @@ export function syncTargetFailure(options: {
   }
 
   return `Skill "${name}" did not sync. ${errorMessage(markerError)}`
+}
+
+// The failing diagnostic for an error thrown while planning retirement of a
+// recorded copy, such as an unreadable file inside the copy.
+export function retirementErrorDiagnostic(options: {
+  name: string
+  requested: string
+  copy: string
+  error: unknown
+  label: (file: string) => string
+}): Diagnostic {
+  const { name, requested, copy, error, label } = options
+  const failed = (error as NodeJS.ErrnoException).path
+
+  const file =
+    typeof failed === 'string' && inside(copy, failed)
+      ? join(requested, relative(copy, failed))
+      : requested
+
+  return {
+    ok: false,
+    level: 'fail',
+    file: label(file),
+    message:
+      error instanceof UnsafeDestination
+        ? errorMessage(error)
+        : `Skill "${name}" did not sync. ${errorMessage(error)}`,
+  }
 }

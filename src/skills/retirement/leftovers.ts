@@ -8,7 +8,6 @@ import {
   isAccessDenied,
 } from '../../files/index.ts'
 import { coverSkillDirs } from '../../hosts/index.ts'
-import { errorMessage } from '../../errors/index.ts'
 import {
   type InstallPath,
   type SkillScope,
@@ -18,11 +17,13 @@ import {
 import { unprovenCopy } from '../kept-copy.ts'
 import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
-import { readRefusedError } from '../ownership.ts'
-import { unresolvedMessage } from '../path-forms.ts'
 import { type RetirementCheck } from './check.ts'
 import { type HostFolders, isUnsearchableFolder } from './host-folders.ts'
-import { leftoverMessage, syncTargetFailure } from './leftover-message.ts'
+import { unreadableLeftover } from './leftover-access.ts'
+import {
+  leftoverMessage,
+  retirementErrorDiagnostic,
+} from './leftover-message.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
 // skill folders. Atlas deletes neither, so each finding gives the command
@@ -52,7 +53,7 @@ export function leftoverCopies(options: {
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   label: (file: string) => string
   retirement: RetirementCheck
-}): Diagnostic[] {
+}): { diagnostics: Diagnostic[]; failedCopies: Set<string> } {
   const {
     root,
     scope,
@@ -71,7 +72,13 @@ export function leftoverCopies(options: {
   } = options
 
   const diagnostics: Diagnostic[] = []
+  const failedCopies = new Set<string>()
   const seen = new Set<string>()
+
+  const markFailed = (copy: string, physicalCopy: string) => {
+    failedCopies.add(copy)
+    failedCopies.add(physicalCopy)
+  }
 
   for (const requested of bases) {
     const folder = folders.read(requested, 'leftover skill copies')
@@ -144,9 +151,6 @@ export function leftoverCopies(options: {
       } catch (error) {
         if (!isAccessDenied(error)) throw error
 
-        const code = (error as NodeJS.ErrnoException).code!
-        const unsearchable = isUnsearchableFolder(copy)
-
         const realCopy = join(
           tryPhysicalPath(folder.base) ?? folder.base,
           entry.name,
@@ -155,65 +159,28 @@ export function leftoverCopies(options: {
         const recorded =
           selection !== undefined &&
           !unreadCopy &&
-          !unsearchable &&
+          !isUnsearchableFolder(copy) &&
           recordedCopy(root, scope, entry.name, copy, state)
 
-        if ((unreadCopy || unsearchable) && pending.has(copy)) {
-          diagnostics.push({
-            ok: false,
-            level: 'fail',
-            file: label(join(requested, entry.name)),
-            message: unresolvedMessage(copy, code),
-          })
-        } else if (syncTarget) {
-          diagnostics.push({
-            ok: false,
-            level: 'fail',
-            file: label(
-              unreadCopy || unsearchable
-                ? join(requested, entry.name)
-                : join(requested, entry.name, marker),
-            ),
-            message:
-              unreadCopy && !unsearchable
-                ? `Skill "${entry.name}" did not sync. ${errorMessage(error)}`
-                : syncTargetFailure({
-                    root,
-                    scope,
-                    name: entry.name,
-                    requested: join(requested, entry.name),
-                    copy,
-                    files: skillFiles?.(entry.name),
-                    unsearchable,
-                    markerError: error,
-                  }),
-          })
-        } else if (pending.has(copy) || recorded) {
-          diagnostics.push({
-            ok: false,
-            level: 'fail',
-            file: label(join(requested, entry.name, marker)),
-            message: readRefusedError(copy, code).message,
-          })
-        } else if (unsearchable) {
-          folders.skip(
-            join(requested, entry.name),
-            'leftover skill copies',
-            realCopy,
-          )
-        } else {
-          diagnostics.push({
-            ok: true,
-            level: 'warn',
-            file: label(
-              unreadCopy
-                ? join(requested, entry.name)
-                : join(requested, entry.name, marker),
-            ),
-            message:
-              'Atlas cannot read this entry. Doctor skipped it while scanning for leftover skill copies.',
-          })
-        }
+        const result = unreadableLeftover({
+          root,
+          scope,
+          name: entry.name,
+          requested,
+          copy,
+          realCopy,
+          unreadCopy,
+          pending: pending.has(copy),
+          syncTarget,
+          recorded,
+          files: skillFiles?.(entry.name),
+          folders,
+          label,
+          error,
+        })
+
+        if (result.diagnostic) diagnostics.push(result.diagnostic)
+        if (result.failed) markFailed(copy, physicalCopy)
 
         continue
       }
@@ -228,6 +195,27 @@ export function leftoverCopies(options: {
         recordedCopy(root, scope, entry.name, copy, state)
           ? retirement.retire(entry.name, copy)
           : undefined
+
+      if (
+        retired !== undefined &&
+        retired !== 'failed' &&
+        'error' in retired &&
+        retired.blocked === undefined
+      ) {
+        diagnostics.push(
+          retirementErrorDiagnostic({
+            name: entry.name,
+            requested: join(requested, entry.name),
+            copy,
+            error: retired.error,
+            label,
+          }),
+        )
+
+        markFailed(copy, physicalCopy)
+
+        continue
+      }
 
       diagnostics.push({
         ok: true,
@@ -247,7 +235,7 @@ export function leftoverCopies(options: {
     }
   }
 
-  return diagnostics
+  return { diagnostics, failedCopies }
 }
 
 // Whether this machine's install record shows that Atlas created the copy:

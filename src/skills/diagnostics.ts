@@ -225,24 +225,26 @@ export function skillDiagnostics(
     ...recordedRoutes.failedCopies,
   ])
 
-  diagnostics.push(
-    ...leftoverCopies({
-      root,
-      scope,
-      bases,
-      folders,
-      state,
-      pending,
-      stopped: stoppedCopies,
-      syncStops,
-      flags,
-      denied,
-      deniedIdentities: recordedRoutes.failedIdentities,
-      skillFiles,
-      label,
-      retirement,
-    }),
-  )
+  const leftovers = leftoverCopies({
+    root,
+    scope,
+    bases,
+    folders,
+    state,
+    pending,
+    stopped: stoppedCopies,
+    syncStops,
+    flags,
+    denied,
+    deniedIdentities: recordedRoutes.failedIdentities,
+    skillFiles,
+    label,
+    retirement,
+  })
+
+  diagnostics.push(...leftovers.diagnostics)
+
+  const duplicateDenied = new Set([...denied, ...leftovers.failedCopies])
 
   // The duplicate scan reads host folders too, so doctor names the folders
   // that any scan skipped after it.
@@ -250,8 +252,13 @@ export function skillDiagnostics(
     root,
     scope,
     selected,
-    state: raw,
+    state,
     folders,
+    denied: duplicateDenied,
+    stopped: stoppedCopies,
+    pending,
+    retirement,
+    skillFiles,
     home,
   })
 

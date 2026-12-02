@@ -30,7 +30,12 @@ import {
 import { stagingPrefix } from './transactions.ts'
 import { declaredSkillName } from './resources.ts'
 import { checkObsolete } from './ownership.ts'
-import { type HostFolders, isUnsearchableFolder } from './retirement/index.ts'
+import {
+  type HostFolders,
+  type RetirementCheck,
+  isUnsearchableFolder,
+  unreadableDuplicateDiagnostic,
+} from './retirement/index.ts'
 
 // folders names each host folder that the scan cannot list or search, once
 // for all of doctor's scans.
@@ -40,9 +45,27 @@ export function duplicateSkillDiagnostics(options: {
   selected: SkillHost[]
   state: ReturnType<SkillState['read']>
   folders: HostFolders
+  denied?: ReadonlySet<string>
+  stopped?: ReadonlySet<string>
+  pending?: ReadonlySet<string>
+  retirement?: RetirementCheck
+  skillFiles?: (name: string) => readonly { path: string }[] | undefined
   home?: string | undefined
 }): Diagnostic[] {
-  const { root, scope, selected, state, folders, home } = options
+  const {
+    root,
+    scope,
+    selected,
+    state,
+    folders,
+    denied,
+    stopped,
+    pending,
+    retirement,
+    skillFiles,
+    home,
+  } = options
+
   const diagnostics: Diagnostic[] = []
   const scanned = new Map<string, { name: string; file: string }[]>()
   const duplicates = new Map<string, { hosts: string[]; files: Set<string> }>()
@@ -55,8 +78,38 @@ export function duplicateSkillDiagnostics(options: {
   // Doctor names a folder that it may not list or search, including an
   // unsearchable subfolder inside a host skill folder. A path that leads
   // to something other than a folder holds no skills either, and doctor
-  // skips it without a warning. A file inside a folder it can search still
-  // reports its own error.
+  // skips it without a warning. An unreadable SKILL.md inside a searchable
+  // subfolder fails only that entry's line with sync's message when sync
+  // reads it, and warns and skips it when sync does not.
+  function reportUnreadable(
+    requestedCopy: string,
+    folder: string,
+    file: string,
+    name: string,
+    error: unknown,
+    phase: 'stat' | 'read',
+  ) {
+    const line = unreadableDuplicateDiagnostic({
+      root,
+      scope,
+      state,
+      requestedCopy,
+      folder,
+      file,
+      name,
+      error,
+      phase,
+      denied,
+      stopped,
+      pending,
+      retirement,
+      skillFiles,
+      label,
+    })
+
+    if (line) diagnostics.push(line)
+  }
+
   function names(path: string): { name: string; file: string }[] {
     let physical
     let entries
@@ -88,17 +141,28 @@ export function duplicateSkillDiagnostics(options: {
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith(stagingPrefix)) continue
 
-      const file = join(path, entry.name, 'SKILL.md')
+      const requestedCopy = join(path, entry.name)
+      const folder = join(physical, entry.name)
+      const file = join(requestedCopy, 'SKILL.md')
+      const physicalFile = join(folder, 'SKILL.md')
       let info
 
       try {
-        info = stat(file)
+        info = stat(physicalFile)
       } catch (error) {
-        const folder = join(physical, entry.name)
+        if (!isAccessDenied(error)) throw error
 
-        if (!isAccessDenied(error) || !isUnsearchableFolder(folder)) throw error
-
-        folders.skip(join(path, entry.name), 'duplicate skills', folder)
+        if (isUnsearchableFolder(folder))
+          folders.skip(requestedCopy, 'duplicate skills', folder)
+        else
+          reportUnreadable(
+            requestedCopy,
+            folder,
+            file,
+            entry.name,
+            error,
+            'stat',
+          )
 
         continue
       }
@@ -116,12 +180,22 @@ export function duplicateSkillDiagnostics(options: {
         continue
       }
 
-      const bytes = readFileSync(file)
+      let bytes
+
+      try {
+        bytes = readFileSync(physicalFile)
+      } catch (error) {
+        if (!isAccessDenied(error)) throw error
+
+        reportUnreadable(requestedCopy, folder, file, entry.name, error, 'read')
+
+        continue
+      }
 
       try {
         found.push({
           name: declaredSkillName(bytes),
-          file: join(physical, entry.name, 'SKILL.md'),
+          file: physicalFile,
         })
       } catch (error) {
         diagnostics.push({
