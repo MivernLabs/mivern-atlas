@@ -70,7 +70,7 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 - Doctor runs sync's checks on every skill copy, journal and recorded route with sync's code. It fails a line when sync would stop on that item, and only then, with sync's message.
 - Doctor finishes its other checks after a skill line fails. Two exceptions remain. A copy folder whose attributes Atlas cannot read aborts the leftover scan. An unreadable `SKILL.md` in the duplicate scan fails the whole skills check with the raw error.
 - Doctor never prints a delete or move command for a folder that sync may still need. That covers a staging folder a journal names or may name, a folder a staging path reaches through a link, and a folder holding either.
-- Doctor gives each staging folder and copy the advice sync gives for it. A match by letter case never adds a delete or move command.
+- Doctor gives each staging folder and copy the advice sync gives for it, except that it withholds a delete or move command for a non-empty staging folder whose trailing id belongs to another record that sync recovers. A match by letter case never adds a delete or move command.
 - While a journal stops sync, doctor gives no advice that assumes sync runs. It defers every other step until the user clears the stop.
 - While a selected skill fails to load or to plan, doctor qualifies every line about skill work sync would do.
 - Doctor reports a leftover only after it compares the physical paths of the host folders sync installs into. It promises a move or removal only when sync's install checks pass.
