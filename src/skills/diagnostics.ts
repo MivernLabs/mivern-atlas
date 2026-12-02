@@ -78,6 +78,13 @@ export function skillDiagnostics(
     profile !== undefined,
   )
 
+  const sources = selectedSources(
+    root,
+    scope === 'user',
+    state.pins,
+    state.selections,
+  )
+
   const scannedJournals = scanSkillJournals({
     root,
     command,
@@ -89,12 +96,7 @@ export function skillDiagnostics(
       active: scope === 'user' ? selected : undefined,
       profile: profile !== undefined,
     }),
-    loading: selectedSources(
-      root,
-      scope === 'user',
-      state.pins,
-      state.selections,
-    ),
+    loading: sources,
   })
 
   const {
@@ -160,6 +162,24 @@ export function skillDiagnostics(
     })
   }
 
+  const skillFiles = (name: string) => {
+    const selection = Object.hasOwn(state.selections, name)
+      ? state.selections[name]!
+      : undefined
+
+    if (!selection) return undefined
+
+    const pin = matchingPin(state, name, selection)
+
+    if (!pin) return undefined
+
+    try {
+      return ledger.cached(pin)?.files
+    } catch {
+      return undefined
+    }
+  }
+
   const retirement = retirementCheck({
     root,
     scope,
@@ -167,6 +187,7 @@ export function skillDiagnostics(
     legacyPins: raw.pins,
     active: scope === 'user' ? selected : undefined,
     profile: profile !== undefined,
+    skillFiles,
   })
 
   const selectedCopies = selectionDiagnostics({
@@ -185,6 +206,7 @@ export function skillDiagnostics(
     stoppedCopies,
     syncStops,
     flags,
+    skillFiles,
     retirement,
   })
 
@@ -206,42 +228,37 @@ export function skillDiagnostics(
     ...recordedRoutes.failedCopies,
   ])
 
-  const skillFiles = (name: string) => {
-    const selection = Object.hasOwn(state.selections, name)
-      ? state.selections[name]!
-      : undefined
+  const deniedIdentities = new Set([
+    ...selectedCopies.deniedIdentities,
+    ...recordedRoutes.failedIdentities,
+  ])
 
-    if (!selection) return undefined
+  const leftovers = leftoverCopies({
+    root,
+    scope,
+    bases,
+    folders,
+    state,
+    pending,
+    stopped: stoppedCopies,
+    syncStops,
+    flags,
+    denied,
+    deniedIdentities,
+    skillFiles,
+    sources,
+    label,
+    retirement,
+  })
 
-    const pin = matchingPin(state, name, selection)
+  diagnostics.push(...leftovers.diagnostics)
 
-    if (!pin) return undefined
+  const duplicateDenied = new Set([...denied, ...leftovers.failedCopies])
 
-    try {
-      return ledger.cached(pin)?.files
-    } catch {
-      return undefined
-    }
-  }
-
-  diagnostics.push(
-    ...leftoverCopies({
-      root,
-      scope,
-      bases,
-      folders,
-      state,
-      pending,
-      stopped: stoppedCopies,
-      syncStops,
-      flags,
-      denied,
-      deniedIdentities: recordedRoutes.failedIdentities,
-      skillFiles,
-      label,
-      retirement,
-    }),
-  )
+  const duplicateDeniedIdentities = new Set([
+    ...deniedIdentities,
+    ...leftovers.failedIdentities,
+  ])
 
   // The duplicate scan reads host folders too, so doctor names the folders
   // that any scan skipped after it.
@@ -249,8 +266,13 @@ export function skillDiagnostics(
     root,
     scope,
     selected,
-    state: raw,
+    state,
     folders,
+    denied: duplicateDenied,
+    deniedIdentities: duplicateDeniedIdentities,
+    stopped: stoppedCopies,
+    retirement,
+    skillFiles,
     home,
   })
 

@@ -193,24 +193,20 @@ test.skipIf(skipAccess)(
     const copy = join(cwd, '.agents/skills/review-check')
 
     withoutAccess(copy, () => {
+      const sync = run(cwd, 'sync', '--dry-run')
+      expect(sync.code).toBe(1)
+
+      const message = sync.stderr.split('\n')[0]!.replace(/^✗ /, '').trim()
+
       const doctor = run(cwd, 'doctor')
-      expect(doctor.code).toBe(1)
+      expect(doctor.code).toBe(sync.code)
       expect(doctor.stderr).toBe('')
-      expect(doctor.stdout).not.toContain(deniedError.text)
 
       expect(doctor.stdout).toMatch(
         /✗ \.agents\/skills\/review-check\/SKILL\.md/,
       )
 
-      if (process.platform === 'win32') {
-        expect(doctor.stdout).toMatch(/Atlas cannot resolve /)
-      } else {
-        expect(doctor.stdout).toContain('Atlas cannot resolve skill path')
-
-        expect(doctor.stdout).toContain(
-          'Give Atlas access to every folder along that path, then rerun.',
-        )
-      }
+      expect(doctor.stdout).toContain(message)
 
       const skipped =
         'Atlas cannot list or search this folder. Doctor skipped it while scanning for duplicate skills.'

@@ -163,7 +163,7 @@ export function scanSkillJournals(options: {
 
     if (derived !== undefined) name(derived, found)
 
-    if (found.action !== 'copied') pending.add(found.destination)
+    if (found.action === 'recover') pending.add(found.destination)
 
     const stop = stopOf(each)
 

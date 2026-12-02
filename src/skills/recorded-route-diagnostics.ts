@@ -1,10 +1,6 @@
 import { basename, dirname, join } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
-import {
-  type PathValue,
-  fileIdentity,
-  tryPhysicalPath,
-} from '../files/index.ts'
+import { type PathValue, tryPhysicalPath } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import {
   type InstallPath,
@@ -13,6 +9,7 @@ import {
 } from './state/index.ts'
 import { type SkillRoute, decodeRoute } from './routes.ts'
 import { recordedRouteForms, recordedSkillEntries } from './protected-paths.ts'
+import { tryIdentity } from './retirement/index.ts'
 
 // Runs the same route decoding and resolution that sync's guidance check runs
 // on every recorded route, independent of which host folders the leftover scan
@@ -111,12 +108,4 @@ export function recordedRouteDiagnostics(options: {
   }
 
   return { diagnostics, failedCopies, failedIdentities }
-}
-
-function tryIdentity(path: string): string | undefined {
-  try {
-    return fileIdentity(path)
-  } catch {
-    return undefined
-  }
 }

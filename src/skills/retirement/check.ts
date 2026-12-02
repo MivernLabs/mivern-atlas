@@ -1,48 +1,44 @@
-import { basename, dirname, join } from 'node:path'
+import { type PathValue, DestinationPlan } from '../../files/index.ts'
 import {
-  type PathValue,
-  DestinationPlan,
-  tryPhysicalPath,
-} from '../../files/index.ts'
-import { coverSkillDirs } from '../../hosts/index.ts'
-import { errorMessage } from '../../errors/index.ts'
-import {
-  type SkillScope,
   type SkillHost,
-  type SkillPin,
+  type SkillScope,
   type migrateSkillState,
   installRecords,
   matchingPin,
 } from '../state/index.ts'
 import { selectedSources } from '../kept-copy.ts'
-import { decodeRoute, selectionRoot, skillRoute } from '../routes.ts'
+import { type SkillRoute, decodeRoute, selectionRoot } from '../routes.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
-import { syncHosts } from '../sync-hosts.ts'
-import { planTarget } from '../install/index.ts'
-import { movedPackSources } from '../moved-sources.ts'
 import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
+import {
+  type SyncTargetMatch,
+  type TargetCheckResult,
+  targetChecker,
+} from './targets.ts'
+import { formatTargetError } from './leftover-message.ts'
 
-function physical(path: string): string {
-  return (
-    tryPhysicalPath(path) ??
-    join(tryPhysicalPath(dirname(path)) ?? dirname(path), basename(path))
-  )
-}
-
-// What sync's retirement does with a copy, from the same checks and records
-// sync uses. targets gives the physical folders sync installs a skill into,
-// so a copy that one of them leads to is not retired. retire gives the
-// retirement sync plans for a copy, or undefined when sync would not plan
-// one. failed means that sync cannot read the skill's lock or route, which
-// doctor reports elsewhere. blocked holds the message of a check that stops
-// sync before it retires anything, such as an unmanaged folder at a new
-// destination.
+// Sync checks for doctor: targets and targetOf match scanned folders to
+// selected sync routes, checkTarget runs sync's route, destination, and
+// planTarget checks in sync's order, and retire plans retirement for an
+// obsolete copy (reporting 'failed' on unreadable lock/route and blocked
+// when an install check stops sync first).
 export type RetirementCheck = {
   targets: (name: string) => ReadonlySet<string>
+  targetOf: (copy: string) => SyncTargetMatch | undefined
+  checkTarget: (
+    name: string,
+    requested: string,
+    files?: readonly { path: string }[],
+  ) => TargetCheckResult
+  sameFolder: (first: string, second: string) => boolean
   retire: (
     name: string,
     copy: string,
-  ) => { copy: ObsoleteCopy; blocked?: string } | 'failed' | undefined
+  ) =>
+    | { copy: ObsoleteCopy; blocked?: string }
+    | { error: unknown; blocked?: string }
+    | 'failed'
+    | undefined
 }
 
 export function retirementCheck(options: {
@@ -52,84 +48,56 @@ export function retirementCheck(options: {
   legacyPins: Record<string, { source: string } | undefined>
   active?: SkillHost[]
   profile: boolean
+  skillFiles?: (name: string) => readonly { path: string }[] | undefined
 }): RetirementCheck {
-  const { root, scope, state, legacyPins, active, profile } = options
+  const { root, scope, state, legacyPins, skillFiles } = options
   const user = scope === 'user'
   const sources = selectedSources(root, user, state.pins, state.selections)
+  const checker = targetChecker(options)
 
-  const hosts = (name: string) =>
-    syncHosts({
-      name,
-      selection: state.selections[name]!,
-      installs: installRecords(state, name),
-      active,
-      profile,
-    })
+  const { hosts, requests, targets, targetOf, checkTarget, sameFolder } =
+    checker
 
-  // The folders sync installs the skill into for its hosts on this machine.
-  const requests = (name: string) => {
-    const planned = hosts(name)
-
-    return planned.skip
-      ? []
-      : coverSkillDirs(planned.hosts, scope).map((dir) =>
-          join(root.written, dir, name),
-        )
-  }
-
-  const targets = (name: string) =>
-    new Set(requests(name).map((requested) => physical(requested)))
-
-  // The message of the first install check that stops sync, as planTarget
-  // throws it for the skill's new folders.
-  const blocked = (name: string, pin: SkillPin): string | undefined => {
-    const selection = state.selections[name]!
-
-    const moved = movedPackSources({
-      root: user ? selectionRoot(root, selection) : root.written,
-      selection,
-      skill: pin,
-      records: installRecords(state, name),
-      home: user ? root : undefined,
-    })
+  // The message of the first install check that stops sync at any of the
+  // skill's new folders, formatted the same way as the failing target line.
+  const blocked = (name: string): string | undefined => {
+    const files = skillFiles?.(name)
 
     for (const requested of requests(name)) {
-      try {
-        const { destination } = skillRoute(root, scope, requested)
+      const checked = checkTarget(name, requested, files)
 
-        planTarget({
-          target: destination,
-          skill: { source: pin.source, revision: pin.revision, files: [] },
-          sha256: pin.sha256,
-          home: user ? root : undefined,
-          legacySource: legacyPins[name]?.source,
-          catalogRoot: user ? selectionRoot(root, selection) : undefined,
-          moved,
-        })
-      } catch (error) {
-        return errorMessage(error)
-      }
+      if (checked.error !== undefined) return formatTargetError(name, checked)
     }
   }
 
   const retire = (name: string, copy: string) => {
     const selection = state.selections[name]!
+    const pin = matchingPin(state, name, selection)
 
-    try {
-      const pin = matchingPin(state, name, selection)
+    if (!pin) return 'failed' as const
 
-      if (!pin) return 'failed'
+    const installs = installRecords(state, name)
+    const { machineHosts, skip } = hosts(name)
 
-      const installs = installRecords(state, name)
-      const { machineHosts, skip } = hosts(name)
+    if (skip) return
 
-      if (skip) return
+    for (const path of pin.paths ?? []) {
+      let decoded: SkillRoute
 
-      for (const path of pin.paths ?? []) {
-        const route = { ...path, ...decodeRoute(root, scope, name, path) }
+      try {
+        decoded = decodeRoute(root, scope, name, path)
+      } catch {
+        // Doctor reports a route that sync cannot decode elsewhere.
+        return 'failed' as const
+      }
 
-        if (physical(route.destination) !== physical(copy)) continue
+      const route = { ...path, ...decoded }
 
+      if (!sameFolder(route.destination, copy)) continue
+
+      const stop = blocked(name)
+
+      try {
         const retired = planRetirement({
           root,
           scope,
@@ -152,13 +120,12 @@ export function retirementCheck(options: {
           catalogRoot: user ? selectionRoot(root, selection) : undefined,
         })
 
-        return retired && { copy: retired, blocked: blocked(name, pin) }
+        return retired && { copy: retired, blocked: stop }
+      } catch (error) {
+        return { error, blocked: stop }
       }
-    } catch {
-      // Doctor reports a lock or route that sync cannot read elsewhere.
-      return 'failed' as const
     }
   }
 
-  return { targets, retire }
+  return { targets, targetOf, checkTarget, sameFolder, retire }
 }

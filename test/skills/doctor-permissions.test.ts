@@ -54,7 +54,7 @@ test.skipIf(skipPermissions)(
 )
 
 test.skipIf(skipPermissions)(
-  'doctor names an unreadable SKILL.md when checking a readable host folder for duplicates',
+  'doctor warns and skips an unreadable unselected SKILL.md while finishing duplicate checks',
   () => {
     const cwd = fixture()
     const home = homeFixture()
@@ -89,11 +89,22 @@ test.skipIf(skipPermissions)(
     const file = join(home, '.claude/skills/zzz/SKILL.md')
 
     withoutAccess(file, () => {
+      const sync = run(cwd, 'sync', '--dry-run', ...scope)
       const doctor = run(cwd, 'doctor', ...scope)
-      expect(doctor.code).toBe(1)
+      expect(sync.code).toBe(0)
+      expect(doctor.code).toBe(sync.code)
       expect(doctor.stderr).toBe('')
-      expect(doctor.stdout).toContain(deniedError.code)
-      expect(doctor.stdout).toContain(file)
+      expect(doctor.stdout).not.toContain(deniedError.code)
+
+      expect(doctor.stdout).toMatch(
+        /~\/\.claude\/skills\/zzz\/SKILL\.md\s+Atlas cannot read this entry\./,
+      )
+
+      expect(doctor.stdout).toContain(
+        'Atlas cannot read this entry. Doctor skipped it while scanning for duplicate skills.',
+      )
+
+      expect(doctor.stdout).toContain('duplicate copies of skill "first"')
     })
   },
 )

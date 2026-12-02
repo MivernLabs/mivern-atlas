@@ -1,6 +1,10 @@
 import { join, dirname } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
-import { type PathValue, tryPhysicalPath } from '../files/index.ts'
+import {
+  type PathValue,
+  isAccessDenied,
+  tryPhysicalPath,
+} from '../files/index.ts'
 import { coverSkillDirs } from '../hosts/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import {
@@ -19,9 +23,14 @@ import {
 import { movedPackSources } from './moved-sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { editedMarker, editedMarkerMessage } from './ownership.ts'
-import { type RetirementCheck, copyPin } from './retirement/index.ts'
+import {
+  type RetirementCheck,
+  copyPin,
+  tryIdentity,
+} from './retirement/index.ts'
 import { marker } from './resources.ts'
 import { routeDiagnostics } from './route-diagnostics.ts'
+import { unrecordedTargetDiagnostics } from './unrecorded-targets.ts'
 
 type State = ReturnType<SkillState['read']>
 
@@ -45,8 +54,13 @@ export function selectionDiagnostics(options: {
   stoppedCopies: ReadonlySet<string>
   syncStops: boolean
   flags: string | undefined
+  skillFiles?: (name: string) => readonly { path: string }[] | undefined
   retirement: RetirementCheck
-}): { diagnostics: Diagnostic[]; deniedCopies: Set<string> } {
+}): {
+  diagnostics: Diagnostic[]
+  deniedCopies: Set<string>
+  deniedIdentities: Set<string>
+} {
   const {
     directory,
     root,
@@ -63,11 +77,22 @@ export function selectionDiagnostics(options: {
     stoppedCopies,
     syncStops,
     flags,
+    skillFiles,
     retirement,
   } = options
 
   const diagnostics: Diagnostic[] = []
   const deniedCopies = new Set<string>()
+  const deniedIdentities = new Set<string>()
+
+  const markDenied = (path: string) => {
+    deniedCopies.add(path)
+    deniedCopies.add(tryPhysicalPath(path) ?? path)
+
+    const identity = tryIdentity(path)
+
+    if (identity !== undefined) deniedIdentities.add(identity)
+  }
 
   for (const [name, selection] of Object.entries(state.selections)) {
     let pin
@@ -114,6 +139,9 @@ export function selectionDiagnostics(options: {
       home: scope === 'user' ? root : undefined,
     })
 
+    const checkedRequested = new Set<string>()
+    const checkedDestinations = new Set<string>()
+
     for (const path of pin.paths ?? []) {
       if (
         path.adopted &&
@@ -122,7 +150,22 @@ export function selectionDiagnostics(options: {
       )
         continue
 
-      const route = decodeRoute(root, scope, name, path)
+      let route: SkillRoute
+
+      try {
+        route = decodeRoute(root, scope, name, path)
+      } catch {
+        // recordedRouteDiagnostics reports every record that does not decode.
+        continue
+      }
+
+      checkedRequested.add(route.requested)
+      checkedDestinations.add(route.destination)
+
+      checkedDestinations.add(
+        tryPhysicalPath(route.destination) ?? route.destination,
+      )
+
       const file = join(route.destination, 'SKILL.md')
 
       if (
@@ -166,18 +209,13 @@ export function selectionDiagnostics(options: {
         restoring: restoringCopies.has(route.destination),
         syncStops,
         flags,
+        files: skillFiles?.(name),
         retirement,
       })
 
       diagnostics.push(...lines)
 
-      if (reported || denied) {
-        deniedCopies.add(route.destination)
-
-        deniedCopies.add(
-          tryPhysicalPath(route.destination) ?? route.destination,
-        )
-      }
+      if (reported || denied) markDenied(route.destination)
 
       // A failed check of the copy's route or path, on the copy's line or on
       // a journal's, already says why Atlas cannot read the copy, as for a
@@ -186,20 +224,25 @@ export function selectionDiagnostics(options: {
       // an edited marker can be their cause.
       if (reported || !readable) continue
 
-      const edited =
-        installed &&
-        record !== undefined &&
-        editedMarker(
-          route.destination,
-          copyPin(pin, record, moved),
-          record.identity,
-          scope === 'user' ? root : undefined,
-          {
-            legacySource: legacyPins[name]?.source,
-            catalogRoot:
-              scope === 'user' ? selectionRoot(root, selection) : undefined,
-          },
-        )
+      let edited = false
+
+      if (installed && record !== undefined) {
+        try {
+          edited = editedMarker(
+            route.destination,
+            copyPin(pin, record, moved),
+            record.identity,
+            scope === 'user' ? root : undefined,
+            {
+              legacySource: legacyPins[name]?.source,
+              catalogRoot:
+                scope === 'user' ? selectionRoot(root, selection) : undefined,
+            },
+          )
+        } catch (error) {
+          if (!isAccessDenied(error)) throw error
+        }
+      }
 
       if (edited) {
         diagnostics.push({
@@ -210,7 +253,23 @@ export function selectionDiagnostics(options: {
         })
       }
     }
+
+    diagnostics.push(
+      ...unrecordedTargetDiagnostics({
+        root,
+        name,
+        installDirs,
+        checkedRequested,
+        checkedDestinations,
+        stoppedCopies,
+        pending,
+        skillFiles,
+        label,
+        retirement,
+        markDenied,
+      }),
+    )
   }
 
-  return { diagnostics, deniedCopies }
+  return { diagnostics, deniedCopies, deniedIdentities }
 }

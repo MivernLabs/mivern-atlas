@@ -3,20 +3,24 @@ import { mark, scopedCommandParts, type OutputLine } from '../output/index.ts'
 import { type Diagnostic } from '../project/index.ts'
 import {
   type PathValue,
+  UnsafeDestination,
   portablePath,
   stat,
   isAccessDenied,
 } from '../files/index.ts'
-import { AtlasError, errorMessage } from '../errors/index.ts'
+import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { failedSkillNote, recordStopNote } from './sync-advice.ts'
-import { hasLocalEdits, localEditsMessage } from './ownership.ts'
+import { localEditsMessage } from './ownership.ts'
 import { unresolvedMessage } from './path-forms.ts'
 import { recordedRouteForms } from './protected-paths.ts'
 import {
   type RetirementCheck,
   changedRouteMessage,
+  formatTargetError,
+  isUnsearchableFolder,
+  syncTargetFailure,
 } from './retirement/index.ts'
 
 // What doctor says about a route the lock records for a skill. Sync installs
@@ -48,6 +52,7 @@ export function routeDiagnostics(options: {
   restoring: boolean
   syncStops: boolean
   flags: string | undefined
+  files?: readonly { path: string }[] | undefined
   retirement: RetirementCheck
 }): { lines: Diagnostic[]; readable: boolean; denied: boolean } {
   const {
@@ -62,6 +67,7 @@ export function routeDiagnostics(options: {
     restoring,
     syncStops,
     flags,
+    files,
     retirement,
   } = options
 
@@ -143,10 +149,35 @@ export function routeDiagnostics(options: {
     skillFile = stat(join(route.destination, 'SKILL.md'))
   } catch (error) {
     if (isAccessDenied(error)) {
-      const code = (error as NodeJS.ErrnoException).code!
+      const unsearchable = isUnsearchableFolder(route.destination)
+
+      if (unsearchable) {
+        try {
+          recordedRouteForms(route)
+        } catch (routeError) {
+          return {
+            lines: fail(errorMessage(routeError)),
+            readable: false,
+            denied: true,
+          }
+        }
+      }
+
+      if (!installed) return { lines: [], readable: false, denied: false }
 
       return {
-        lines: fail(unresolvedMessage(route.destination, code)),
+        lines: fail(
+          syncTargetFailure({
+            root,
+            scope,
+            name,
+            requested: route.requested,
+            copy: route.destination,
+            files,
+            unsearchable,
+            markerError: error,
+          }),
+        ),
         readable: false,
         denied: true,
       }
@@ -176,22 +207,34 @@ export function routeDiagnostics(options: {
     return { lines: missing, readable: false, denied: false }
   }
 
-  try {
-    if (installed && hasLocalEdits(route.destination, scope === 'user'))
-      return {
-        lines: fail(localEditsMessage(route.destination)),
-        readable: true,
-        denied: false,
+  if (installed) {
+    const checked = retirement.checkTarget(name, route.requested, files)
+
+    if (checked.error !== undefined) {
+      const localEdits = localEditsMessage(route.destination)
+
+      if (errorMessage(checked.error) === localEdits) {
+        return {
+          lines: fail(localEdits),
+          readable: true,
+          denied: false,
+        }
       }
 
-    return { lines: [], readable: true, denied: false }
-  } catch (error) {
-    const denied =
-      isAccessDenied(error) ||
-      (error instanceof AtlasError && error.code === 'read-refused')
+      const blockedRead =
+        checked.uncachedUnsearchable === true ||
+        isAccessDenied(checked.error) ||
+        checked.error instanceof UnsafeDestination
 
-    return { lines: fail(errorMessage(error)), readable: false, denied }
+      return {
+        lines: fail(formatTargetError(name, checked)),
+        readable: !blockedRead,
+        denied: true,
+      }
+    }
   }
+
+  return { lines: [], readable: true, denied: false }
 }
 
 function accessDeniedCause(error: unknown): string | undefined {
