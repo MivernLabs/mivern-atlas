@@ -8,7 +8,7 @@ import {
 } from '../../files/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
-import { unresolvedMessage } from '../path-forms.ts'
+import { isBrokenPathCode, unresolvedMessage } from '../path-forms.ts'
 import { type CommandScope, scopedCommand } from '../command-scope.ts'
 import {
   hostTargetAdvice,
@@ -151,8 +151,8 @@ export function brokenStaging(
   return `Skill staging folder ${portablePath(staging)} of an interrupted removal leads through the link ${portablePath(link)}. Atlas cannot follow that link. Recovery reads that folder only through the path the removal recorded, so every rerun stops here while the link stays. Replace the link with the original folder. ${syncStep(flags)}`
 }
 
-// An unresolved removal route keeps its path error unless staging checks
-// already identified a repair. A route that leads elsewhere gets advice.
+// Guidance checks accept broken paths such as dangling links. Recovery can
+// name those links, while other filesystem errors keep guidance's message.
 function removalRouteMessage(
   root: PathValue,
   flags: string | undefined,
@@ -162,12 +162,15 @@ function removalRouteMessage(
   const { route } = journal
   const code = failureCode(error)
 
+  if (code !== undefined && !isBrokenPathCode(code))
+    return unresolvedMessage(route.requested, code)
+
+  const advice = brokenRouteMessage(root, flags, journal)
+
+  if (advice !== undefined) return advice
   if (code !== undefined) return unresolvedMessage(route.requested, code)
 
-  return (
-    brokenRouteMessage(root, flags, journal) ??
-    unnamedRoute(route, 'removal', flags)
-  )
+  return unnamedRoute(route, 'removal', flags)
 }
 
 // The code of the file system error behind a failed route check, if any.

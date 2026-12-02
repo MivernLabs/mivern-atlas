@@ -40,6 +40,34 @@ test('doctor passes when a removal puts back a copy on an intact route', () => {
   expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
 })
 
+test('doctor reports a blocked recovery without marking the staged copy missing', () => {
+  const { cwd, copy } = projectCopy()
+  const installs = join(cwd, '.atlas/skill-transactions')
+  const badRecord = join(installs, '00000000-0000-0000-0000-000000000001.json')
+  mkdirSync(installs, { recursive: true })
+  writeFileSync(badRecord, '{}')
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+  expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
+
+  expect(doctor.stdout).toContain(
+    'atlas sync stops on another record before it recovers this one.',
+  )
+
+  expect(doctor.stdout).not.toContain(
+    'is missing from its recorded install path',
+  )
+
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  expect(sync.stderr).toContain('Cannot verify skill transaction record')
+  expect(existsSync(copy)).toBe(false)
+
+  renameSync(badRecord, join(cwd, 'record-aside.json'))
+  expectRestored(cwd, [], copy)
+})
+
 test.each(['empty', 'nonempty'])(
   'an occupied path stops recovery before sync writes when the folder is %s',
   (contents) => {

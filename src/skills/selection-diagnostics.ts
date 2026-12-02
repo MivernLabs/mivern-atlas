@@ -164,7 +164,7 @@ export function selectionDiagnostics(options: {
         installed,
         reported,
         stopped: stoppedCopies.has(route.destination),
-        restoring: !syncStops && restoringCopies.has(route.destination),
+        restoring: restoringCopies.has(route.destination),
         syncStops,
         flags,
         retirement,

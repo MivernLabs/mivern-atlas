@@ -21,23 +21,28 @@ const deniedSkip = process.getuid?.() === 0 || process.platform === 'win32'
 
 // ~/.claude/skills linked to ~/.agents/skills when the Claude removal
 // started, and the user then pointed that link at another folder.
-test('a personal removal whose host folder link leads elsewhere says to point it back', () => {
-  const { cwd, home, scope, agents, claude } = personalCopy()
-  const other = join(home, 'other-skills')
-  mkdirSync(other)
-  rmSync(claude)
-  symlinkSync(other, claude, 'dir')
+test.each(['existing', 'missing'])(
+  'a personal removal names a host folder link whose new target is %s',
+  (target) => {
+    const { cwd, home, scope, agents, claude } = personalCopy()
+    const other = join(home, 'other-skills')
 
-  expectStops(
-    cwd,
-    scope,
-    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted removal leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
-  )
+    if (target === 'existing') mkdirSync(other)
 
-  rmSync(claude)
-  symlinkSync(agents, claude, 'dir')
-  expectRestored(cwd, scope, join(agents, 'review-check'))
-})
+    rmSync(claude)
+    symlinkSync(other, claude, 'dir')
+
+    expectStops(
+      cwd,
+      scope,
+      `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted removal leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
+    )
+
+    rmSync(claude)
+    symlinkSync(agents, claude, 'dir')
+    expectRestored(cwd, scope, join(agents, 'review-check'))
+  },
+)
 
 // The user replaced the ~/.claude/skills link with a plain folder. No link
 // along the path explains the change, so Atlas names none.
