@@ -1,4 +1,9 @@
-import { portablePath, powerShellString, shellWord } from '../../files/index.ts'
+import {
+  commandWord,
+  portablePath,
+  powerShellString,
+  shellWord,
+} from '../../files/index.ts'
 import { escapeHidden } from '../../guidance/index.ts'
 import {
   mark,
@@ -16,27 +21,34 @@ type ToggleLocation = Pick<StaleSection, 'pack' | 'folder' | 'entry'>
 export function enableCommand(
   context: ProjectContext,
   stale: ToggleLocation,
+  platform: NodeJS.Platform = process.platform,
 ): string | undefined {
   const { pack, folder, entry } = stale
   const heading = typeof entry === 'string' ? entry : entry.heading
   const occurrence = typeof entry === 'string' ? undefined : entry.occurrence
   const home = context.homeOverride
   const leadingDash = heading.startsWith('-')
-  const word = leadingDash ? dashedHeadingWord(heading) : posixWord(heading)
 
-  if (word === undefined) return undefined
+  const word = leadingDash
+    ? dashedHeadingWord(heading, platform)
+    : toggleWord(heading, platform)
 
-  const pathWord = folder === undefined ? undefined : posixWord(folder)
+  const packWord = toggleWord(pack, platform)
+
+  if (word === undefined || packWord === undefined) return undefined
+
+  const pathWord =
+    folder === undefined ? undefined : toggleWord(folder, platform)
 
   const homeWord =
-    home === undefined ? undefined : posixWord(portablePath(home))
+    home === undefined ? undefined : toggleWord(portablePath(home), platform)
 
   if (folder !== undefined && pathWord === undefined) return undefined
   if (home !== undefined && homeWord === undefined) return undefined
 
   return [
     'atlas rules enable',
-    shellWord(pack),
+    packWord,
     occurrence === undefined ? undefined : `--occurrence ${occurrence}`,
     pathWord === undefined ? undefined : `--path=${pathWord}`,
     context.scope === 'user' ? '--scope user' : undefined,
@@ -51,8 +63,9 @@ export function enableCommand(
 export function staleSectionFix(
   context: ProjectContext,
   stale: ToggleLocation,
+  platform: NodeJS.Platform = process.platform,
 ): OutputPart[] {
-  const command = enableCommand(context, stale)
+  const command = enableCommand(context, stale, platform)
 
   if (command !== undefined) return [mark('command', command)]
 
@@ -70,14 +83,26 @@ export function staleSectionFix(
   ]
 }
 
+function toggleWord(
+  value: string,
+  platform: NodeJS.Platform,
+): string | undefined {
+  if (platform !== 'win32') return posixWord(value)
+  if (escapeHidden(value) !== value) return undefined
+
+  return commandWord(value, platform)
+}
+
 // Double quotes work in cmd as well as PowerShell and POSIX shells when the
 // heading has no characters those shells expand or escape inside quotes.
-function dashedHeadingWord(heading: string): string | undefined {
+function dashedHeadingWord(
+  heading: string,
+  platform: NodeJS.Platform,
+): string | undefined {
   if (/^[\w .:/@=+-]+$/.test(heading)) return `"${heading}"`
 
-  if (process.platform !== 'win32') return posixWord(heading)
-  if (escapeHidden(heading) !== heading || /[\x00-\x1f]/.test(heading))
-    return undefined
+  if (platform !== 'win32') return posixWord(heading)
+  if (toggleWord(heading, platform) === undefined) return undefined
 
   // PowerShell reads an unquoted -name:value word as a parameter in a wrapper,
   // so quote other dashed headings as literal strings.

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { shellWord } from '../../src/files/index.ts'
+import { commandWord, portablePath } from '../../src/files/index.ts'
 import { guidanceDigest } from '../../src/lock/index.ts'
 import { childEnvironment } from '../support/index.ts'
 import {
@@ -182,7 +182,7 @@ test('keeps --home in the personal fix command', () => {
 
   const scope = ['--scope', 'user', '--home', home]
   const synced = run(home, 'sync', ...scope)
-  const fix = `atlas rules enable core --scope user --home=${shellWord(home.replaceAll('\\', '/'))} Gone`
+  const fix = `atlas rules enable core --scope user --home=${commandWord(portablePath(home))} Gone`
 
   expect(synced.code).toBe(0)
 

@@ -10,7 +10,7 @@ import {
   renderGuidance,
 } from '../../guidance/index.ts'
 import { scopeTarget, findScopedSections } from '../scopes/index.ts'
-import { lineBreakReason } from '../../files/index.ts'
+import { unprintablePathReason } from '../../files/index.ts'
 import { codexGuidanceChain, totalGuidanceBytes } from '../guidance-budgets.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkClaude } from './guidance.ts'
@@ -126,7 +126,7 @@ export function checkRemovedScopes(
         mark('path', folder),
         '", which atlas.json no longer selects. ',
         ...(command === undefined
-          ? [lineBreakReason]
+          ? [unprintablePathReason()]
           : ['Run ', mark('command', command), ' to delete it.']),
       ])
     })
