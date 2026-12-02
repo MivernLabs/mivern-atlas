@@ -1,4 +1,8 @@
-import { portablePath, shellWord } from '../../files/index.ts'
+import {
+  commandWord as shellArgument,
+  portablePath,
+  shellWord,
+} from '../../files/index.ts'
 import { escapeHidden } from '../../guidance/index.ts'
 import {
   mark,
@@ -21,7 +25,8 @@ export function enableCommand(
   const heading = typeof entry === 'string' ? entry : entry.heading
   const occurrence = typeof entry === 'string' ? undefined : entry.occurrence
   const home = context.homeOverride
-  const word = commandWord(heading)
+  const leadingDash = heading.startsWith('-')
+  const word = leadingDash ? dashedHeadingWord(heading) : commandWord(heading)
 
   if (word === undefined) return undefined
 
@@ -40,7 +45,7 @@ export function enableCommand(
     pathWord === undefined ? undefined : `--path=${pathWord}`,
     context.scope === 'user' ? '--scope user' : undefined,
     homeWord === undefined ? undefined : `--home=${homeWord}`,
-    heading.startsWith('-') ? '--' : undefined,
+    leadingDash ? '"--"' : undefined,
     word,
   ]
     .filter((part) => part !== undefined)
@@ -67,6 +72,16 @@ export function staleSectionFix(
     mark('path', escapeHidden(path)),
     '.',
   ]
+}
+
+// Double quotes work in cmd as well as PowerShell and POSIX shells when the
+// heading has no characters those shells expand or escape inside quotes.
+function dashedHeadingWord(heading: string): string | undefined {
+  if (/^[\w .:/@=+-]+$/.test(heading)) return `"${heading}"`
+
+  return process.platform === 'win32'
+    ? shellArgument(heading)
+    : commandWord(heading)
 }
 
 // Use POSIX printf for hidden characters so the command stays on one line.

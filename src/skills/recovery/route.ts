@@ -87,6 +87,9 @@ export function recoveryFileBlock(
   const run = syncStep(command.flags)
 
   try {
+    if (!transaction.removal && file === destination && stat(file)?.isFile())
+      return `A file occupies the recorded skill copy path ${portablePath(file)} of an interrupted install. Move the file aside and put the original skill folder back if you moved it. ${run}`
+
     if (link === undefined) {
       const blocked = plainFileBlock({
         destination,
@@ -240,6 +243,12 @@ function brokenRouteMessage(
 
     // Same-identity spellings do not prove that a plain folder moved.
     if (link === undefined) {
+      if (transaction.removal) {
+        const step = requestedParentFileStep(walk, folder)
+
+        if (step !== undefined) return `${copy} is blocked. ${step} ${run}`
+      }
+
       const advice = hostTargetAdvice({ route, copy, run, why, unnamed })
 
       if (advice !== undefined) return advice

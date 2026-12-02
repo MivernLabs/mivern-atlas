@@ -408,3 +408,33 @@ function snapshot(directory: string): unknown {
     ]
   })
 }
+
+test('unknown pack sources print the scope of the profile to register them in', () => {
+  const cwd = fixture()
+  const home = join(fixture(), 'profile home')
+  mkdirSync(home)
+
+  const invoke = (...args: string[]) => {
+    const result = Bun.spawnSync([process.execPath, cli, ...args], {
+      cwd,
+      env: childEnvironment({ HOME: home, USERPROFILE: home }),
+    })
+
+    return { code: result.exitCode, stderr: result.stderr.toString() }
+  }
+
+  expect(invoke('init', '--scope', 'user').code).toBe(0)
+
+  for (const [options, flags] of [
+    [[], '--scope user'],
+    [['--home', home], `--scope user --home ${shellArgument(home)}`],
+  ] as const) {
+    const result = invoke('add', 'team/review', '--scope', 'user', ...options)
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain('Unknown pack source "team".')
+
+    expect(result.stderr).toContain(
+      `Run atlas source add team <path-or-repo> ${flags} to register it.`,
+    )
+  }
+})

@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { AtlasError, suggest } from '../errors/index.ts'
 import { portablePath } from '../files/index.ts'
 import { GithubRateLimitError } from '../github/index.ts'
-import { mark } from '../output/index.ts'
+import { scopedCommandParts } from '../output/index.ts'
 import { type SourcePaths, sourceStat } from './sources.ts'
 import { localPackFolders } from './pack-files.ts'
 
@@ -19,6 +19,7 @@ type MissingPack = {
 export function unknownSourceError(
   alias: string,
   sources: SourcePaths | undefined,
+  flags: string | undefined,
 ): AtlasError {
   return new AtlasError('unknown-source', `Unknown pack source "${alias}".`, {
     diagnosticMessage: `Unknown pack source "${alias}". Configure it in atlas.json sources.`,
@@ -26,7 +27,10 @@ export function unknownSourceError(
     next: [
       [
         'Run ',
-        mark('command', `atlas source add ${alias} <path-or-repo>`),
+        ...scopedCommandParts(
+          `atlas source add ${alias} <path-or-repo>`,
+          flags,
+        ),
         ' to register it.',
       ],
     ],

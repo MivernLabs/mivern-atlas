@@ -155,7 +155,12 @@ export function preparePack(
   const spec =
     sources && Object.hasOwn(sources, alias) ? sources[alias] : undefined
 
-  if (spec === undefined) throw unknownSourceError(alias, sources)
+  if (spec === undefined)
+    throw unknownSourceError(
+      alias,
+      sources,
+      'flags' in options ? options.flags : '',
+    )
 
   // Guidance packs read the guidance route of a split source.
   const source = isSplitSource(spec) ? spec.guidance : spec
