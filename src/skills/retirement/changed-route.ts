@@ -18,8 +18,9 @@ export function changedRouteMessage(options: {
   route: SkillRoute
   retirement: RetirementCheck
   syncStops: boolean
+  flags: string | undefined
 }): OutputLine | undefined {
-  const { root, scope, name, route, retirement, syncStops } = options
+  const { root, scope, name, route, retirement, syncStops, flags } = options
 
   try {
     checkSkillRoute(root, scope, route)
@@ -43,11 +44,12 @@ export function changedRouteMessage(options: {
   if (retired.blocked)
     return [
       ...recorded,
-      ...blockedRetirementAdvice(
-        'drops this record',
-        retired.blocked,
+      ...blockedRetirementAdvice({
+        effect: 'drops this record',
+        reason: retired.blocked,
         syncStops,
-      ),
+        flags,
+      }),
     ]
 
   return [
@@ -55,6 +57,7 @@ export function changedRouteMessage(options: {
     ...syncEffect(
       `drops this record and leaves what is at that path because ${retired.copy.skip}.`,
       syncStops,
+      flags,
     ),
     ...(retired.copy.advice ?? []),
   ]

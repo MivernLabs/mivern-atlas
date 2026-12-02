@@ -4,6 +4,7 @@ import {
   type UnreadableRecord,
 } from '../journal-records.ts'
 import { failedSkillNote, syncEffect } from '../sync-advice.ts'
+import { scopedCommandParts } from '../command-scope.ts'
 
 // The doctor warning message for a scanned staging folder.
 export function stagingMessage(options: {
@@ -12,9 +13,10 @@ export function stagingMessage(options: {
   empty: boolean
   advice: OutputPart[]
   syncStops: boolean
+  flags: string | undefined
   label: (file: string) => string
 }): OutputPart[] {
-  const { unread, journal, empty, advice, syncStops, label } = options
+  const { unread, journal, empty, advice, syncStops, flags, label } = options
 
   if (unread !== undefined) {
     return [
@@ -30,7 +32,7 @@ export function stagingMessage(options: {
   }
 
   if (journal.action !== 'recover')
-    return droppedMessage(journal, empty, advice, syncStops)
+    return droppedMessage({ journal, empty, advice, syncStops, flags })
 
   if (journal.stopped !== undefined) {
     return [
@@ -52,18 +54,24 @@ export function stagingMessage(options: {
 
   return [
     'Skill staging directory belongs to a recorded transaction. Run ',
-    mark('command', 'atlas sync'),
+    ...scopedCommandParts('atlas sync', flags),
     ' to recover it.',
     ...failedSkillNote(),
   ]
 }
 
-export function droppedMessage(
-  { kind, action }: JournalStaging,
-  empty: boolean,
-  advice: OutputPart[],
-  syncStops: boolean,
-): OutputPart[] {
+// flags are the scope flags of the doctor command, which the sync step
+// repeats.
+export function droppedMessage(options: {
+  journal: JournalStaging
+  empty: boolean
+  advice: OutputPart[]
+  syncStops: boolean
+  flags: string | undefined
+}): OutputPart[] {
+  const { journal, empty, advice, syncStops, flags } = options
+  const { kind, action } = journal
+
   const reason =
     action === 'copied'
       ? 'this machine did not start, as in a copied project or profile.'
@@ -73,7 +81,7 @@ export function droppedMessage(
 
   return [
     `Skill staging directory belongs to a recorded ${kind} that ${reason} `,
-    ...syncEffect(`drops this record and ${effect}`, syncStops),
+    ...syncEffect(`drops this record and ${effect}`, syncStops, flags),
     ...(empty ? [] : advice),
   ]
 }

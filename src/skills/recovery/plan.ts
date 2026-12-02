@@ -5,7 +5,7 @@ import {
   type DestinationPlan,
   stat,
 } from '../../files/index.ts'
-import { type SkillScope } from '../state/index.ts'
+import { type CommandScope } from '../command-scope.ts'
 import { type Readers } from '../readers.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import { removalStep } from '../removal/index.ts'
@@ -24,7 +24,7 @@ import { type OpenedJournal, readJournals } from './journals.ts'
 // stops the command.
 export function planRecovery(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   destinations: DestinationPlan,
   readers: Readers,
   options: { only?: string; loading?: ReadonlySet<string> } = {},
@@ -34,12 +34,15 @@ export function planRecovery(
 
   // Sync checks every record before it inspects any, so a record that fails
   // a check stops the command before Atlas inspects any journal.
-  for (const journal of readJournals(root, scope, { only })) {
+  for (const journal of readJournals(root, command, { only })) {
     const stage = stageRoute(journal.route, journal.staging)
 
     destinations.addRecordedStaging(stage.requested, stage.destination)
 
-    const recovery = journalRecovery(root, scope, journal, { readers, loading })
+    const recovery = journalRecovery(root, command, journal, {
+      readers,
+      loading,
+    })
 
     checkBackups(recoveries, recovery)
     recoveries.push(recovery)
@@ -49,13 +52,15 @@ export function planRecovery(
 }
 
 // What recovery must still do for a journal that passed the checks before
-// recovery. Throws for anything unexpected, as inspection does.
+// recovery. Throws for anything unexpected, as inspection does. The command
+// scope gives the scope options that a stop's rerun step repeats.
 export function journalRecovery(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   journal: OpenedJournal,
   options: { readers: Readers; loading: ReadonlySet<string> },
 ): Recovery {
+  const { scope } = command
   const { record, transaction, route, staging } = journal
   // Inspection sets a recovery's backup only when recovery restores that
   // folder, so it never gets the journal's backup path.
@@ -79,7 +84,7 @@ export function journalRecovery(
   return transaction.removal
     ? removalRecovery(
         root,
-        scope,
+        command,
         { ...inspected, loading: options.loading },
         options.readers,
       )
@@ -113,10 +118,11 @@ export function checkBackups(
 // every rerun.
 function removalRecovery(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   entry: Recovery,
   readers: Readers,
 ): Recovery {
+  const { scope } = command
   const reading = readers(entry.transaction.name)
   const removal = removalStep(root, scope, entry, reading, entry.loading)
   const backup = join(entry.staging, 'previous')
@@ -124,7 +130,7 @@ function removalRecovery(
   if (removal.action !== 'keep' || !stat(backup))
     return { ...entry, removal, readers }
 
-  checkRecoveryRoute(root, scope, entry)
+  checkRecoveryRoute(root, command, entry)
 
   return { ...entry, removal, readers, backup }
 }

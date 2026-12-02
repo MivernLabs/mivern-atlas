@@ -240,6 +240,10 @@ export function editedMarker(
   )
 }
 
-export function editedMarkerMessage(target: string): string {
-  return `The ${marker} file of the skill copy at ${portablePath(target)} differs from the file Atlas writes, so Atlas does not update or remove the copy. Restore the file, or delete the copy and run atlas sync to install it again.`
+// Doctor passes the sync command with the scope options of its own run.
+export function editedMarkerMessage(
+  target: string,
+  sync = 'atlas sync',
+): string {
+  return `The ${marker} file of the skill copy at ${portablePath(target)} differs from the file Atlas writes, so Atlas does not update or remove the copy. Restore the file, or delete the copy and run ${sync} to install it again.`
 }

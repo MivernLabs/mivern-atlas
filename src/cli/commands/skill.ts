@@ -3,7 +3,7 @@ import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { suggest } from '../../errors/index.ts'
 import { mark, type RunWithProgress } from '../../output/index.ts'
-import { type ProjectContext } from '../../project/index.ts'
+import { type ProjectContext, scopeFlags } from '../../project/index.ts'
 import { allHosts, isHostId } from '../../hosts/index.ts'
 import {
   installSkillLines,
@@ -13,7 +13,7 @@ import {
 
 export async function runSkill(
   { command, values, positionals, scope }: Invocation,
-  _project: ProjectContext,
+  project: ProjectContext,
   _started: number,
   progress: RunWithProgress,
 ): Promise<void> {
@@ -55,6 +55,7 @@ export async function runSkill(
   if (pack === 'remove') {
     const lines = await removeSkill(process.cwd(), alias, {
       scope,
+      flags: scopeFlags(project),
       // --host all removes every copy, as no --host does.
       hosts: hosts === 'all' ? undefined : hosts,
       dryRun: values['dry-run'],
@@ -69,6 +70,7 @@ export async function runSkill(
   const lines = await progress((onProgress) =>
     installSkillLines(process.cwd(), alias, {
       scope,
+      flags: scopeFlags(project),
       hosts,
       dryRun: values['dry-run'],
       name: values.name,

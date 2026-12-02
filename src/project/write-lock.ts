@@ -16,8 +16,9 @@ import {
 import {
   type ProjectContext,
   label,
-  initCommand,
   destination,
+  scopedStep,
+  scopeFlags,
 } from './context.ts'
 
 export function lockError(context: ProjectContext): AtlasError {
@@ -46,7 +47,7 @@ export function withUpgradeLock<T>(
 
     return withSkillWriteLock(
       context.cwd,
-      context.scope,
+      { scope: context.scope, flags: scopeFlags(context) },
       context.homeOverride,
       action,
     )
@@ -56,7 +57,11 @@ export function withUpgradeLock<T>(
 // A dry run or preview plans guidance without the skill lock, so it reads the
 // skill paths directly.
 export function previewSkillPaths(context: ProjectContext) {
-  return readScopeSkillPaths(context.cwd, context.scope, context.homeOverride)
+  return readScopeSkillPaths(
+    context.cwd,
+    { scope: context.scope, flags: scopeFlags(context) },
+    context.homeOverride,
+  )
 }
 
 export async function withWriteLock<T>(
@@ -83,16 +88,12 @@ export function requireAtlasState(context: ProjectContext): void {
 }
 
 export function missingAtlasError(context: ProjectContext): AtlasError {
-  const init = initCommand(context)
-  const project = context.scope === 'project'
+  const step =
+    context.scope === 'project'
+      ? [mark('command', 'atlas init'), ' in the project root']
+      : scopedStep(context, 'atlas init')
 
   return new AtlasError('missing-atlas', 'Missing .atlas directory.', {
-    next: [
-      [
-        'Run ',
-        mark('command', project ? 'atlas init' : init),
-        project ? ' in the project root.' : '.',
-      ],
-    ],
+    next: [['Run ', ...step, '.']],
   })
 }

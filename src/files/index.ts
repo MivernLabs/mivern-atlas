@@ -19,7 +19,13 @@ export {
   portablePath,
   localRequest,
 } from './paths.ts'
-export { lineBreakReason, shellWord } from './shell-word.ts'
+export {
+  lineBreakReason,
+  shellWord,
+  powerShellString,
+  powerShellWord,
+  commandWord,
+} from './shell-word.ts'
 export { fileIdentity } from './file-identity.ts'
 export { folderCase } from './case-probe.ts'
 export { type DiskCase, diskCase, casePathKey } from './disk-case.ts'

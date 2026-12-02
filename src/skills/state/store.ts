@@ -134,8 +134,10 @@ export class SkillState {
   }
 
   // The action may read the skill paths that guidance must not reach. They
-  // stay true while the action holds the lock.
+  // stay true while the action holds the lock. flags are the command's scope
+  // flags, which the steps of recovery's messages repeat.
   async withWrite<T>(
+    flags: string | undefined,
     action: (skillPaths: ReadSkillPaths) => T | Promise<T>,
   ): Promise<T> {
     this.#validatePaths()
@@ -151,7 +153,7 @@ export class SkillState {
 
     try {
       return await action(() =>
-        readProtectedSkillPaths(this.#root, this.#scope),
+        readProtectedSkillPaths(this.#root, { scope: this.#scope, flags }),
       )
     } finally {
       if (lstatSync(this.#directory, { throwIfNoEntry: false })?.isDirectory())

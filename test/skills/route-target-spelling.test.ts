@@ -12,6 +12,7 @@ import { diskCase } from '../../src/files/index.ts'
 import {
   homesSupport,
   keptRemovalSupport,
+  shellArgument,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
@@ -82,7 +83,7 @@ for (const { name, parent, leaf } of scenarios) {
       expectInstallStop(
         cwd,
         scope,
-        `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install reaches a folder whose path spelling changed. ${steps} Then run atlas sync --scope user.`,
+        `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install reaches a folder whose path spelling changed. ${steps} Then run atlas sync --scope user --home ${shellArgument(home)}.`,
       )
 
       if (leaf !== 'original') renameSync(newLeaf, restoredLeaf)
@@ -136,7 +137,7 @@ homeTest.skipIf(keepsSpelling)(
     expectStops(
       cwd,
       scope,
-      `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted removal reaches a folder whose path spelling changed. Rename ${shownPath(renamed)} to ${shownPath(recorded)}. Then run atlas sync --scope user.`,
+      `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted removal reaches a folder whose path spelling changed. Rename ${shownPath(renamed)} to ${shownPath(recorded)}. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
     )
 
     renameSync(renamed, recorded)

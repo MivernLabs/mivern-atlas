@@ -3,6 +3,8 @@ import { lstatSync } from 'node:fs'
 import {
   inside,
   portablePath,
+  powerShellString,
+  powerShellWord,
   shellWord,
   tryPhysicalPath,
 } from '../files/index.ts'
@@ -294,14 +296,4 @@ function nestedRepository(work: string, here: string): boolean {
   }
 
   return false
-}
-
-// PowerShell reads ', ‘, ’, ‚ and ‛ as single quotes, so each one doubles
-// inside a single-quoted string, which expands nothing else.
-export function powerShellString(value: string): string {
-  return `'${value.replace(/['‘’‚‛]/g, '$&$&')}'`
-}
-
-function powerShellWord(value: string): string {
-  return /^[\w./@:=+\\-]+$/.test(value) ? value : powerShellString(value)
 }

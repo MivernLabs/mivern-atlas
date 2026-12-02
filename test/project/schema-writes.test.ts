@@ -71,7 +71,12 @@ test('an upgrading update during a skill add is refused by the manifest lock', a
   await installSkillLines(
     base,
     'personal/notes@1.0.0',
-    { scope: 'user', home: link, hosts: ['codex'] },
+    {
+      scope: 'user',
+      flags: ` --scope user --home ${link}`,
+      home: link,
+      hosts: ['codex'],
+    },
     () => {
       concurrent ??= runner(base)('update', ...scope)
     },

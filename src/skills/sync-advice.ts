@@ -1,4 +1,5 @@
 import { type OutputPart, mark } from '../output/index.ts'
+import { scopedCommandParts } from './command-scope.ts'
 
 // Sync changes no skill file, journal or record while any selected skill
 // fails to load or to plan its install. Doctor cannot load skills, so it
@@ -15,25 +16,36 @@ export function recordStopNote(before = ''): OutputPart[] {
   return [mark('command', 'atlas sync'), ` stops on another record${before}.`]
 }
 
-export function blockedRetirementAdvice(
-  effect: string,
-  reason: string,
-  syncStops: boolean,
-): OutputPart[] {
+// flags are the scope flags of the doctor command. A step pasted without
+// --home would act on the default home.
+export function blockedRetirementAdvice(options: {
+  effect: string
+  reason: string
+  syncStops: boolean
+  flags: string | undefined
+}): OutputPart[] {
+  const { effect, reason, syncStops, flags } = options
+
   return [
     ...afterRecordStop(syncStops),
     mark('command', 'atlas sync'),
     ` stops before it ${effect}. ${reason} Then run `,
-    mark('command', 'atlas sync'),
+    ...scopedCommandParts('atlas sync', flags),
     '.',
     ...failedSkillNote(),
   ]
 }
 
-export function syncEffect(effect: string, syncStops: boolean): OutputPart[] {
+// What the next sync does, as a step with the scope flags of the doctor
+// command.
+export function syncEffect(
+  effect: string,
+  syncStops: boolean,
+  flags: string | undefined,
+): OutputPart[] {
   return [
     ...afterRecordStop(syncStops),
-    mark('command', 'atlas sync'),
+    ...scopedCommandParts('atlas sync', flags),
     ` ${effect}`,
     ...failedSkillNote(),
   ]

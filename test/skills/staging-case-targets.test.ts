@@ -119,6 +119,7 @@ test('doctor withholds the delete command when case rules differ between the two
     records: new Map([[id, journal]]),
     unreadable: new Map(),
     syncStops: false,
+    flags: '',
     label: (file) => file,
     pathCase: (folder) => (folder === dirname(target) ? 'sensitive' : 'kept'),
   })
@@ -210,6 +211,7 @@ test.skipIf(!ignoresCase() || skipPermissions)(
         records: new Map([[id, journal('.agents/skills')]]),
         unreadable: new Map(),
         syncStops: false,
+        flags: '',
         label: (file) => file,
       }).map(({ message }) => messageText(message))
 

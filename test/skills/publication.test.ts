@@ -30,6 +30,7 @@ test('skill updates stage inside skills and clean up after successful and failed
 
   const installOptions = {
     scope: 'project' as const,
+    flags: '',
     hosts: ['codex' as const],
   }
 
@@ -76,7 +77,13 @@ test('skill updates stage inside skills and clean up after successful and failed
 test('forces two-rename publication and restores the backup when the second rename fails', async () => {
   const cwd = fixture()
   const source = localSkill(cwd)
-  const options = { scope: 'project' as const, hosts: ['codex' as const] }
+
+  const options = {
+    scope: 'project' as const,
+    flags: '',
+    hosts: ['codex' as const],
+  }
+
   await installSkillLines(cwd, './review-check', options)
   const base = join(cwd, '.agents/skills')
   const installed = join(base, 'review-check/SKILL.md')
@@ -133,7 +140,13 @@ homeTest(
     const linked = join(home, '.claude/skills')
     for (const dir of [former, next, join(home, '.claude')]) mkdirSync(dir)
     symlinkSync(former, linked)
-    const options = { scope: 'user' as const, hosts: ['claude' as const], home }
+
+    const options = {
+      scope: 'user' as const,
+      flags: ` --scope user --home ${home}`,
+      hosts: ['claude' as const],
+      home,
+    }
 
     await expect(
       installSkillLines(cwd, './review-check', options, () => {
@@ -167,7 +180,7 @@ test.skipIf(!nativePlatform)(
       installSkillLines(
         cwd,
         './review-check',
-        { scope: 'project', hosts: ['claude'] },
+        { scope: 'project', flags: '', hosts: ['claude'] },
         undefined,
         {
           beforeNoReplace(destination) {
@@ -192,7 +205,13 @@ test.skipIf(!nativePlatform)(
     const cwd = fixture()
     const source = localSkill(cwd)
     expect(run(cwd, 'init').code).toBe(0)
-    const options = { scope: 'project' as const, hosts: ['claude' as const] }
+
+    const options = {
+      scope: 'project' as const,
+      flags: '',
+      hosts: ['claude' as const],
+    }
+
     await installSkillLines(cwd, './review-check', options)
     writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
     const target = join(cwd, '.claude/skills/review-check')

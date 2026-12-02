@@ -62,7 +62,7 @@ export async function removeSkill(
 
     const recoveries = planRecovery(
       scope,
-      options.scope,
+      options,
       new DestinationPlan(scope),
       removalReaders(root, scope, ledger, options),
       {
@@ -112,14 +112,14 @@ export async function removeSkill(
   }
 
   return withManifestLock(scope, options.scope === 'user', () =>
-    ledger.withWrite(async () => {
+    ledger.withWrite(options.flags, async () => {
       const recoveries = recover()
 
       if (!recoveries) return [unknown]
 
       checkInterruptedInstall(name, recoveries)
 
-      const recovered = recoverSkills(scope, options.scope, recoveries)
+      const recovered = recoverSkills(scope, options, recoveries)
       const plan = planRemoval(root, scope, ledger, name, options)
 
       if (plan.kind !== 'plan')

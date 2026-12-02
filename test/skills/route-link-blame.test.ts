@@ -10,6 +10,7 @@ import {
 import { expect } from 'bun:test'
 import {
   homesSupport,
+  shellArgument,
   shownPath,
   skillsSupport,
   withoutAccess,
@@ -51,10 +52,11 @@ function changedLinkWithRecordedParent() {
 function expectChangedLink({
   cwd,
   scope,
+  home,
   claude,
   recorded,
 }: ReturnType<typeof changedLinkWithRecordedParent>) {
-  const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(recorded)}. ${why} Make the link lead to ${shownPath(recorded)} again. Then run atlas sync --scope user.`
+  const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(recorded)}. ${why} Make the link lead to ${shownPath(recorded)} again. Then run atlas sync --scope user --home ${shellArgument(home)}.`
 
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.code).toBe(1)
@@ -124,7 +126,7 @@ test.skipIf(process.platform === 'win32')(
     // join would drop the .. segment, so the link text keeps it as written.
     symlinkSync(`${agents}${sep}missing${sep}..`, claude, 'dir')
 
-    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user.`
+    const message = `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user --home ${shellArgument(home)}.`
 
     for (const attempt of [
       run(cwd, 'sync', ...scope),
@@ -213,7 +215,7 @@ test.skipIf(root)(
       }
 
       expect(run(cwd, 'sync', ...scope).stderr).toContain(
-        `Atlas cannot read the staging folder ${shownPath(join(agents, 'skills', stage!))} from an interrupted install. That folder may hold the skill copy from before the install. Atlas keeps the record and stops on every rerun. Give Atlas access to every folder along that path. Then run atlas sync --scope user.`,
+        `Atlas cannot read the staging folder ${shownPath(join(agents, 'skills', stage!))} from an interrupted install. That folder may hold the skill copy from before the install. Atlas keeps the record and stops on every rerun. Give Atlas access to every folder along that path. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
       )
     })
 
@@ -273,7 +275,7 @@ test('sync names no link above a host skill folder whose target it cannot derive
   renameSync(claude, join(home, 'link-aside'))
   symlinkSync(join(home, 'other'), claude, 'dir')
 
-  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user.`
+  const message = `Skill destination "${shownPath(join(claude, 'skills/review-check'))}" of an interrupted install no longer leads to the folder that the install recorded. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user --home ${shellArgument(home)}.`
 
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.code).toBe(1)

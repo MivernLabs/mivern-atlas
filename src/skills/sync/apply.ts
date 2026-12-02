@@ -15,6 +15,7 @@ import { type Recovery, recoverSkills } from '../recovery/index.ts'
 export function applySkillSync(options: {
   scope: PathValue
   scopeType: SkillScope
+  flags: string | undefined
   ledger: SkillState
   raw: ReturnType<SkillState['read']>
   state: ReturnType<typeof migrateSkillState>
@@ -38,6 +39,7 @@ export function applySkillSync(options: {
   const {
     scope,
     scopeType,
+    flags,
     ledger,
     raw,
     state,
@@ -47,7 +49,11 @@ export function applySkillSync(options: {
     skipped,
   } = options
 
-  const recovered = recoverSkills(scope, scopeType, prepared.recoveries)
+  const recovered = recoverSkills(
+    scope,
+    { scope: scopeType, flags },
+    prepared.recoveries,
+  )
 
   const completed = prepared.copies.flatMap(
     ({ plan, name, skill, sha256, pin, text }) => {
@@ -56,6 +62,7 @@ export function applySkillSync(options: {
       return applyInstall({
         root: scope,
         scope: scopeType,
+        flags,
         plan,
         name,
         skill,

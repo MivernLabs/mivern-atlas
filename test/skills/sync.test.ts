@@ -9,7 +9,7 @@ import {
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { prepareSkillSync } from '../../src/skills/index.ts'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, shellArgument, skillsSupport } from '../support/index.ts'
 
 const { test, homeTest } = homesSupport
 const { fixture, run, homeFixture, localSkill, instructions } = skillsSupport
@@ -93,7 +93,7 @@ homeTest(
     expect(result.code).toBe(0)
 
     expect(result.stdout).toContain(
-      'No personal guidance profile. Run atlas init --scope user.',
+      `No personal guidance profile. Run atlas init --scope user --home ${shellArgument(home)}.`,
     )
 
     expect(existsSync(join(home, '.atlas/atlas.json'))).toBe(false)
@@ -160,7 +160,7 @@ test('revalidates a prepared skill plan against the ledger under the lock', asyn
     run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
   ).toBe(0)
 
-  const prepared = await prepareSkillSync(cwd, 'project')
+  const prepared = await prepareSkillSync(cwd, { scope: 'project', flags: '' })
   const installed = join(cwd, '.agents/skills/review-check')
   rmSync(installed, { recursive: true })
   const changed = '{"schema":1,"skills":{}}\n'

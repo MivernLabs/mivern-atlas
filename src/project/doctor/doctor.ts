@@ -7,6 +7,7 @@ import {
   label,
   initCommand,
   scopeFlags,
+  scopedStep,
 } from '../context.ts'
 import { validateState, lockError, hasDirectory } from '../write-lock.ts'
 import { manifestLocation, readManifest } from '../manifest-file.ts'
@@ -91,7 +92,7 @@ export async function doctorProject(
           'warn',
           label(context, context.manifest),
           'No personal guidance profile.',
-          ['Run ', mark('command', 'atlas init --scope user'), '.'],
+          ['Run ', ...scopedStep(context, 'atlas init'), '.'],
         ),
       )
 
@@ -274,10 +275,7 @@ export async function doctorProject(
             ? diagnostic('ok', lockFile, 'Lock matches the selected packs.')
             : diagnostic('fail', lockFile, 'Lock is missing or stale.', [
                 'Run ',
-                mark(
-                  'command',
-                  `atlas sync${context.scope === 'user' ? ' --scope user' : ''}`,
-                ),
+                ...scopedStep(context, 'atlas sync'),
                 '.',
               ]),
         )

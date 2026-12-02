@@ -6,16 +6,19 @@ import {
   physicalPath,
   tryPhysicalPath,
   isAccessDenied,
+  fileIdentity,
 } from '../../files/index.ts'
-import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
 import { unresolvedMessage } from '../path-forms.ts'
+import { type CommandScope, scopedCommand } from '../command-scope.ts'
 import { folderRenameSteps } from './folder-rename-steps.ts'
+import { linkLead, deniedLink } from './link-target.ts'
 
-// The failure of a journal's route check, with the message that names the
-// link breaking the recorded route. Doctor reads it to tell that
-// the journal's line already reports a route that the lock also records.
+// The failure of a journal's route check or staging path check, with the
+// message that names the link breaking the recorded path. Doctor reads it to
+// tell that the journal's line already reports a route that the lock also
+// records.
 export class BrokenRoute extends Error {}
 
 // Checks the route of a journal that recovery moves files through: an
@@ -29,7 +32,7 @@ export class BrokenRoute extends Error {}
 // message sync gives for that path instead.
 export function checkRecoveryRoute(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   journal: {
     route: SkillRoute
     transaction: SkillTransaction
@@ -37,11 +40,11 @@ export function checkRecoveryRoute(
   },
 ): void {
   try {
-    checkSkillRoute(root, scope, journal.route)
+    checkSkillRoute(root, command.scope, journal.route)
   } catch (error) {
     const message = journal.transaction.removal
-      ? removalRouteMessage(root, scope, journal, error)
-      : brokenRouteMessage(root, scope, journal)
+      ? removalRouteMessage(root, command.flags, journal, error)
+      : brokenRouteMessage(root, command.flags, journal)
 
     if (message === undefined) throw error
 
@@ -54,22 +57,54 @@ export function checkRecoveryRoute(
 // the failure.
 export function brokenRoute(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   journal: Parameters<typeof checkRecoveryRoute>[2],
 ): string | undefined {
   try {
-    checkSkillRoute(root, scope, journal.route)
+    checkSkillRoute(root, command.scope, journal.route)
 
     return undefined
   } catch {
-    return brokenRouteMessage(root, scope, journal)
+    return brokenRouteMessage(root, command.flags, journal)
   }
 }
 
-// The step that reruns sync in the scope of the journal. A personal journal
-// stays pending when sync runs for the project.
-export function syncStep(scope: SkillScope): string {
-  return `Then run atlas sync${scope === 'user' ? ' --scope user' : ''}.`
+// The step that reruns sync with the scope flags of the command that stopped.
+// A personal journal stays pending when sync runs for the project or for
+// another home.
+export function syncStep(flags: string | undefined): string {
+  return `Then run ${scopedCommand('atlas sync', flags)}.`
+}
+
+// The message that names the link along the staging path of a removal
+// journal that Atlas cannot read, or undefined when no link explains the
+// failure. The journal recorded the staging folder's physical path, so any
+// link along it now came after the removal started. A link explains the
+// failure only when the walk stops right inside it because the link leads
+// to a file or to itself. A link that Atlas can follow, as one to a moved
+// folder that holds a file in place of a folder, explains nothing. When
+// another link lies above it, as .agents linked to a folder whose skills
+// entry links to a file, the journal cannot show which link changed, and
+// a step on the inner link would act inside the folder that the outer link
+// leads to.
+//
+// Moving the link aside can leave the next sync blocked, as when a host
+// skill folder links to the folder the link replaced and the skill is
+// still selected. The original folder restores the recorded path, so the
+// message offers only that step.
+export function brokenStaging(
+  root: PathValue,
+  flags: string | undefined,
+  staging: string,
+): string | undefined {
+  const { found, stop } = links(root.resolved, staging)
+  const link = found.at(-1)
+
+  if (link === undefined || stop === undefined) return undefined
+  if (found.length > 1 || dirname(stop.entry) !== link) return undefined
+  if (stop.code !== 'ENOTDIR' && stop.code !== 'ELOOP') return undefined
+
+  return `Skill staging folder ${portablePath(staging)} of an interrupted removal leads through the link ${portablePath(link)}. Atlas cannot follow that link. Recovery reads that folder only through the path the removal recorded, so every rerun stops here while the link stays. Replace the link with the original folder. ${syncStep(flags)}`
 }
 
 // The message for a removal that puts back its copy. A route check that
@@ -81,7 +116,7 @@ export function syncStep(scope: SkillScope): string {
 // folder, it asks for the whole path back.
 function removalRouteMessage(
   root: PathValue,
-  scope: SkillScope,
+  flags: string | undefined,
   journal: Parameters<typeof checkRecoveryRoute>[2],
   error: unknown,
 ): string {
@@ -91,8 +126,8 @@ function removalRouteMessage(
   if (code !== undefined) return unresolvedMessage(route.requested, code)
 
   return (
-    brokenRouteMessage(root, scope, journal) ??
-    `${journalCopy(route, 'removal')} no longer leads to the folder the removal recorded. ${changedAlongPath('removal', scope)}`
+    brokenRouteMessage(root, flags, journal) ??
+    unnamedRoute(route, 'removal', flags)
   )
 }
 
@@ -109,15 +144,29 @@ function journalCopy(route: SkillRoute, kind: string): string {
   return `Skill destination "${portablePath(route.requested)}" of an interrupted ${kind}`
 }
 
-// The step for a path that changed where Atlas names no link or folder. No
-// link has to change when only a folder along the path changed.
-function changedAlongPath(kind: string, scope: SkillScope): string {
-  return `A link or folder along that path changed after the ${kind} started. Recovery moves files only through the path the ${kind} recorded, so every rerun stops here until that path is back as it was. Put each link and folder along that path back as it was when the ${kind} started. ${syncStep(scope)}`
+// The message for a route that no longer leads to the recorded folder when
+// Atlas names no link or folder.
+function unnamedRoute(
+  route: SkillRoute,
+  kind: string,
+  flags: string | undefined,
+): string {
+  return `${journalCopy(route, kind)} no longer leads to the folder that the ${kind} recorded. ${changedAlongPath(kind, flags)}`
+}
+
+// The step for a path that changed where Atlas names no link or folder.
+function changedAlongPath(kind: string, flags: string | undefined): string {
+  return `A link or folder along that path changed after the ${kind} started. ${unchangedPath(kind)} Put each link and folder along that path back as it was when the ${kind} started. ${syncStep(flags)}`
+}
+
+// No link has to change when only a folder along the path changed.
+function unchangedPath(kind: string): string {
+  return `Recovery moves files only through the path the ${kind} recorded, so every rerun stops here until that path is back as it was.`
 }
 
 function brokenRouteMessage(
   root: PathValue,
-  scope: SkillScope,
+  flags: string | undefined,
   { route, transaction, staging }: Parameters<typeof checkRecoveryRoute>[2],
 ): string | undefined {
   const { requested, destination } = route
@@ -126,7 +175,9 @@ function brokenRouteMessage(
 
   const why = `Recovery moves files only through the path the ${kind} recorded, so every rerun stops here while the link stays.`
 
-  const run = syncStep(scope)
+  const run = syncStep(flags)
+
+  const unnamed = unnamedRoute(route, kind, flags)
 
   try {
     // The recorded destination was a physical path, so the first link along
@@ -147,8 +198,31 @@ function brokenRouteMessage(
     // so leading it there again restores the recorded route.
     const walk = links(root.written, requested)
     const link = walk.found.at(-1)
+    const folder = dirname(requested)
 
-    if (link === undefined || !blamed(walk, link)) return undefined
+    // With no link along the host's spelling, the host skill folder is a
+    // plain folder or missing. It led to the destination's parent when the
+    // install recorded the route, so a folder at another physical path now
+    // shows that the path changed. A case-insensitive disk spells one folder
+    // in several ways, so the same entry at both paths proves nothing. The
+    // journal records only the physical destination, so it cannot show
+    // whether the host skill folder or a folder above it was the link. The
+    // message names no link or folder.
+    if (link === undefined) {
+      const target = dirname(destination)
+      const here = fileIdentity(folder)
+
+      if (
+        walk.stop !== undefined ||
+        physicalPath(folder) === target ||
+        (here !== undefined && here === fileIdentity(target))
+      )
+        return undefined
+
+      return unnamed
+    }
+
+    if (!blamed(walk, link, folder)) return undefined
 
     // The journal records only the physical destination. It proves where
     // the host skill folder led, which is the destination's parent. A link
@@ -158,25 +232,34 @@ function brokenRouteMessage(
     // below it, as by replacing ~/my-claude/skills with a plain folder or by
     // renaming it in case. The journal cannot tell which, so Atlas names
     // neither a link nor a folder.
-    if (link !== dirname(requested)) {
-      if (deniedLink(link)) return undefined
-
-      return `${copy} goes through a link. ${changedAlongPath(kind, scope)}`
-    }
+    if (link !== folder) return deniedLink(link) ? undefined : unnamed
 
     const target = recordedTarget(destination, relative(link, requested))
 
     if (target === undefined) return undefined
 
-    const change = hostLinkChange(link, target)
+    const lead = linkLead(link, target)
 
-    if (change === undefined) return undefined
+    if (lead === 'unproven') return undefined
 
-    if (change.kind === 'spelling') {
-      const steps = folderRenameSteps(change.current, target)
+    const respelled = respelledTarget(link, target)
+
+    if (respelled !== undefined) {
+      const steps = folderRenameSteps(respelled, target)
 
       return `${copy} reaches a folder whose path spelling changed. ${steps} ${run}`
     }
+
+    // A link above the host skill folder, as ~/.claude linked to a folder
+    // whose skills link leads on, or a link along that folder's link text,
+    // may be the one that changed. A step on the host skill folder link
+    // would then act through the changed link. When Atlas may not search
+    // the folder that the link leads to, that folder may be a plain folder
+    // now that was a link when the install started, as ~/current in a link
+    // to ~/current that led on to ~/original. So Atlas names no link when it
+    // may not search that folder.
+    if (walk.found.length > 1 || lead === 'elsewhere' || walk.stop?.denied)
+      return unnamed
 
     return `${copy} leads through the link ${portablePath(link)}. That link no longer leads to ${portablePath(target)}. ${why} Make the link lead to ${portablePath(target)} again. ${run}`
   } catch {
@@ -210,61 +293,51 @@ function recordedTarget(destination: string, below: string) {
   return join(target, below) === destination ? target : undefined
 }
 
-// The link can still reach the recorded folder under a spelling the disk
-// resolves differently. Resolve both spellings for the advice. The write
-// check still requires the exact recorded path.
-function hostLinkChange(
-  link: string,
-  recorded: string,
-): { kind: 'spelling'; current: string } | { kind: 'elsewhere' } | undefined {
+// The folder that the link reaches when it is the recorded folder under a
+// spelling the disk resolves differently, as after a rename in case on a
+// disk that folds case. Renaming each folder back restores the route. The
+// write check still requires the exact recorded path. A link that does not
+// resolve leaves linkLead's answer in place.
+function respelledTarget(link: string, recorded: string): string | undefined {
   let current: string
 
   try {
     current = physicalPath(link)
-  } catch (error) {
-    // A permission failure leaves the target unknown. A broken link leads
-    // nowhere.
-    return isAccessDenied(error) ? undefined : { kind: 'elsewhere' }
+  } catch {
+    return undefined
   }
 
   if (current === recorded) return undefined
 
   return tryPhysicalPath(recorded) === current && stat(current)?.isDirectory()
-    ? { kind: 'spelling', current }
-    : { kind: 'elsewhere' }
-}
-
-// Whether Atlas may not search a folder along the link, so it cannot show
-// where the link leads.
-function deniedLink(link: string): boolean {
-  try {
-    physicalPath(link)
-
-    return false
-  } catch (error) {
-    return isAccessDenied(error)
-  }
+    ? current
+    : undefined
 }
 
 // Whether a walk along the host's spelling may name its last link. When the
 // walk stopped at an entry that Atlas may not read, that entry may be the
 // cause, and the link may be unchanged. An entry that Atlas cannot read for
 // another reason, right inside the link, comes from a link to a file or to
-// itself. Below a plain folder under the link it comes from that folder.
-function blamed(walk: Walk, link: string): boolean {
+// itself. Below a plain folder under the link it comes from that folder. A
+// host skill folder link to a folder that Atlas may not search stops the
+// walk at the copy's path, the last entry. linkLead then shows whether that
+// link leads elsewhere, and the message names no link.
+function blamed(walk: Walk, link: string, folder: string): boolean {
   const { stop } = walk
 
   if (stop === undefined) return true
+  if (dirname(stop.entry) !== link) return false
 
-  return !stop.denied && dirname(stop.entry) === link
+  return !stop.denied || link === folder
 }
 
 // The links along a path below base, in order, up to the first entry that
-// Atlas cannot read, and that entry. A link to a file, to itself or to a
-// folder Atlas may not search makes every entry below it unreadable.
+// Atlas cannot read, and that entry with its error code. A link to a file,
+// to itself or to a folder Atlas may not search makes every entry below it
+// unreadable.
 type Walk = {
   found: string[]
-  stop?: { entry: string; denied: boolean }
+  stop?: { entry: string; denied: boolean; code: string | undefined }
 }
 
 function links(base: string, path: string): Walk {
@@ -277,7 +350,10 @@ function links(base: string, path: string): Walk {
     try {
       if (stat(current)?.isSymbolicLink()) found.push(current)
     } catch (error) {
-      return { found, stop: { entry: current, denied: isAccessDenied(error) } }
+      const code = (error as NodeJS.ErrnoException).code
+      const denied = isAccessDenied(error)
+
+      return { found, stop: { entry: current, denied, code } }
     }
   }
 

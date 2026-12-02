@@ -19,6 +19,7 @@ import {
 import { movedPackSources } from './moved-sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { editedMarker, editedMarkerMessage } from './ownership.ts'
+import { scopedCommand } from './command-scope.ts'
 import { type RetirementCheck, copyPin } from './retirement/index.ts'
 import { marker } from './resources.ts'
 import { routeDiagnostics } from './route-diagnostics.ts'
@@ -43,6 +44,7 @@ export function selectionDiagnostics(options: {
   stoppedRoutes: readonly SkillRoute[]
   stoppedCopies: ReadonlySet<string>
   syncStops: boolean
+  flags: string | undefined
   retirement: RetirementCheck
 }): { diagnostics: Diagnostic[]; deniedCopies: Set<string> } {
   const {
@@ -59,6 +61,7 @@ export function selectionDiagnostics(options: {
     stoppedRoutes,
     stoppedCopies,
     syncStops,
+    flags,
     retirement,
   } = options
 
@@ -160,6 +163,7 @@ export function selectionDiagnostics(options: {
         reported,
         stopped: stoppedCopies.has(route.destination),
         syncStops,
+        flags,
         retirement,
       })
 
@@ -200,7 +204,10 @@ export function selectionDiagnostics(options: {
           ok: true,
           level: 'warn',
           file: label(join(route.destination, marker)),
-          message: editedMarkerMessage(route.destination),
+          message: editedMarkerMessage(
+            route.destination,
+            scopedCommand('atlas sync', flags),
+          ),
         })
       }
     }

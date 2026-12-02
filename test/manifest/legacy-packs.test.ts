@@ -8,8 +8,7 @@ import {
 } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
-import { shellWord } from '../../src/files/index.ts'
-import { homesSupport, schemaSupport } from '../support/index.ts'
+import { homesSupport, schemaSupport, shellArgument } from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
 const { hash, runner, layout5, main5, put, read, layout } = schemaSupport
@@ -68,7 +67,7 @@ test('after an upgrade a direct source keeps its name, and add and remove work w
 
   expect(added.stderr).toContain(
     `Pack plans is now selected from both local-518e08c8dd1a and ${twin}, which name the same folder. ` +
-      `Run atlas remove local-518e08c8dd1a/plans --scope user --home ${shellWord(link.split(sep).join('/'))} to keep only the new source.`,
+      `Run atlas remove local-518e08c8dd1a/plans --scope user --home ${shellArgument(link)} to keep only the new source.`,
   )
 
   expect(

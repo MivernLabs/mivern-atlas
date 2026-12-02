@@ -7,7 +7,12 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
+import {
+  homesSupport,
+  shellArgument,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -215,7 +220,7 @@ test('sync names the link that breaks the route, not a valid personal link', () 
   expectStop(
     cwd,
     scope,
-    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(agents)}. ${why} Replace the link with the original folder. Then run atlas sync --scope user.`,
+    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(agents)}. ${why} Replace the link with the original folder. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
   )
 
   renameSync(agents, join(home, 'link-aside'))
@@ -234,7 +239,7 @@ test('sync says to point a personal link back at the recorded folder', () => {
   expectStop(
     cwd,
     scope,
-    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user.`,
+    `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install leads through the link ${shownPath(claude)}. That link no longer leads to ${shownPath(agents)}. ${why} Make the link lead to ${shownPath(agents)} again. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
   )
 
   renameSync(claude, join(home, 'other-link'))
@@ -242,14 +247,19 @@ test('sync says to point a personal link back at the recorded folder', () => {
   expectRecovered(cwd, scope, home)
 })
 
+// The step that reruns sync for the personal profile at home.
+function userSync(home: string) {
+  return `Then run atlas sync --scope user --home ${shellArgument(home)}.`
+}
+
 function retargeted(copy: string, link: string, target: string) {
-  return `Skill destination "${shownPath(copy)}" of an interrupted install leads through the link ${shownPath(link)}. That link no longer leads to ${shownPath(target)}. ${why} Make the link lead to ${shownPath(target)} again. Then run atlas sync --scope user.`
+  return `Skill destination "${shownPath(copy)}" of an interrupted install leads through the link ${shownPath(link)}. That link no longer leads to ${shownPath(target)}. ${why} Make the link lead to ${shownPath(target)} again.`
 }
 
 // The message for a link above the host skill folder. It names no link,
 // because the journal cannot show which link along the path changed.
 function unproven(copy: string) {
-  return `Skill destination "${shownPath(copy)}" of an interrupted install goes through a link. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started. Then run atlas sync --scope user.`
+  return `Skill destination "${shownPath(copy)}" of an interrupted install no longer leads to the folder that the install recorded. A link or folder along that path changed after the install started. ${unnamedWhy} Put each link and folder along that path back as it was when the install started.`
 }
 
 // The user linked ~/.claude to ~/my-claude before the install and pointed
@@ -271,7 +281,11 @@ test('sync names no link above the host skill folder', () => {
   renameSync(claude, join(home, 'link-aside'))
   symlinkSync(join(home, 'other'), claude, 'dir')
 
-  expectStop(cwd, scope, unproven(join(claude, 'skills/review-check')))
+  expectStop(
+    cwd,
+    scope,
+    `${unproven(join(claude, 'skills/review-check'))} ${userSync(home)}`,
+  )
 
   renameSync(claude, join(home, 'other-link'))
   symlinkSync(mine, claude, 'dir')
@@ -288,7 +302,7 @@ test('sync says to point a personal link back when it now leads to a folder abov
   expectStop(
     cwd,
     scope,
-    retargeted(join(claude, 'review-check'), claude, agents),
+    `${retargeted(join(claude, 'review-check'), claude, agents)} ${userSync(home)}`,
   )
 
   renameSync(claude, join(home, 'ancestor-link'))
@@ -305,7 +319,7 @@ test('sync says to point a dangling personal link back at the recorded folder', 
   expectStop(
     cwd,
     scope,
-    retargeted(join(claude, 'review-check'), claude, agents),
+    `${retargeted(join(claude, 'review-check'), claude, agents)} ${userSync(home)}`,
   )
 
   renameSync(claude, join(home, 'dangling-link'))

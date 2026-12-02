@@ -11,6 +11,7 @@ import { AtlasError, errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { failedSkillNote, recordStopNote } from './sync-advice.ts'
+import { scopedCommandParts } from './command-scope.ts'
 import { hasLocalEdits, localEditsMessage } from './ownership.ts'
 import { unresolvedMessage } from './path-forms.ts'
 import { recordedRouteForms } from './protected-paths.ts'
@@ -44,6 +45,7 @@ export function routeDiagnostics(options: {
   reported: boolean
   stopped: boolean
   syncStops: boolean
+  flags: string | undefined
   retirement: RetirementCheck
 }): { lines: Diagnostic[]; readable: boolean; denied: boolean } {
   const {
@@ -56,6 +58,7 @@ export function routeDiagnostics(options: {
     reported,
     stopped,
     syncStops,
+    flags,
     retirement,
   } = options
 
@@ -70,7 +73,15 @@ export function routeDiagnostics(options: {
 
     const changed = installed
       ? undefined
-      : changedRouteMessage({ root, scope, name, route, retirement, syncStops })
+      : changedRouteMessage({
+          root,
+          scope,
+          name,
+          route,
+          retirement,
+          syncStops,
+          flags,
+        })
 
     if (changed !== undefined) {
       const line: Diagnostic = {
@@ -150,7 +161,12 @@ export function routeDiagnostics(options: {
       '" is missing from its recorded install path. ',
       ...(syncStops
         ? recordStopNote()
-        : ['Run ', mark('command', 'atlas sync'), '.', ...failedSkillNote()]),
+        : [
+            'Run ',
+            ...scopedCommandParts('atlas sync', flags),
+            '.',
+            ...failedSkillNote(),
+          ]),
     ])
 
     return { lines: missing, readable: false, denied: false }
