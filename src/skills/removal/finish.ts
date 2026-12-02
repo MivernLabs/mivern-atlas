@@ -15,9 +15,9 @@ import {
   removeTree,
   snapshot,
 } from '../transaction-tree.ts'
-import { matchingMarker } from '../ownership.ts'
+import { matchingMarker, pinnedFiles } from '../ownership.ts'
 import { type Readers } from '../readers.ts'
-import { marker } from '../resources.ts'
+import { marker, matchingCopy } from '../resources.ts'
 import { type RemovalStep, removalStep } from './step.ts'
 import {
   type RemovalJournal,
@@ -92,7 +92,7 @@ export function applyRemoval(
   // before it moves the copy, and deletes only those.
   if (!step.leaves && !stat(backup) && stat(route.destination)) {
     checkSkillRoute(root, scope, route)
-    tree = recordTree(root, entry)
+    tree = recordTree(root, scope, entry)
     renameDirectoryNoReplace(route.destination, backup)
   }
 
@@ -107,10 +107,24 @@ export function applyRemoval(
 }
 
 // The copy's entries as the journal records them before the move. The
-// journal changes only when an entry's identity changed.
-function recordTree(root: PathValue, entry: RemovalJournal): Tree {
+// journal changes when entries differ, including when a cache appears or disappears.
+function recordTree(
+  root: PathValue,
+  scope: SkillScope,
+  entry: RemovalJournal,
+): Tree {
   const { transaction, route } = entry
-  const tree = snapshot(route.destination)
+  const pin = transaction.ownership!
+
+  const caches = matchingCopy(
+    route.destination,
+    pin.sha256,
+    'installed',
+    scope === 'user',
+    () => pinnedFiles(root, { ...pin, tree: transaction.previous }),
+  )
+
+  const tree = snapshot(route.destination, caches)
 
   if (JSON.stringify(tree) !== JSON.stringify(transaction.previous)) {
     const path = checkJournal(root, entry)

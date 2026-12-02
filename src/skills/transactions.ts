@@ -43,6 +43,7 @@ export type RemovalOwnership = {
   source: string
   revision?: string
   sha256: string
+  cache?: string
   legacySource?: string
   catalogRoot?: string
 }
@@ -186,6 +187,9 @@ function removalOwnership(value: unknown): value is RemovalOwnership {
     value.source.length > 0 &&
     typeof value.sha256 === 'string' &&
     /^[a-f0-9]{64}$/.test(value.sha256) &&
+    (value.cache === undefined ||
+      (typeof value.cache === 'string' &&
+        /^[a-f0-9]{64}$/.test(value.cache))) &&
     text(value.revision) &&
     text(value.legacySource) &&
     text(value.catalogRoot)

@@ -8,21 +8,57 @@ import {
   stat,
   readBytes,
   fileIdentity,
+  atlasDirectory,
 } from '../files/index.ts'
 import { type SkillPin, personalSkillSource } from './state/index.ts'
 import {
   digest,
-  collectLocal,
+  matchingCopy,
   marker,
   UnsupportedSkillResource,
 } from './resources.ts'
+import { readBundle } from './state/bundle-cache.ts'
 
-export function verifiedUnmarked(
-  directory: string,
-  sha256: string,
-  user: boolean,
-): boolean {
-  return digest(collectLocal(directory, 'adopt', user)) === sha256
+export type CopyPin = Pick<SkillPin, 'source' | 'revision' | 'sha256'> & {
+  cache?: string
+  files?: readonly { path: string }[]
+  tree?: readonly { path: string; digest?: string; cache?: true }[]
+}
+
+export function withPinFiles(
+  pin: CopyPin,
+  loaded: { sha256: string; skill: { files: readonly { path: string }[] } },
+): CopyPin {
+  return pin.sha256 === loaded.sha256
+    ? { ...pin, files: loaded.skill.files }
+    : pin
+}
+
+// A copy's checksum stays authoritative even when the bundle is absent.
+export function pinnedFiles(
+  root: PathValue | undefined,
+  pin: CopyPin | undefined,
+): ReadonlySet<string> | undefined {
+  if (pin?.tree)
+    return new Set(
+      pin.tree
+        .filter((entry) => entry.digest !== undefined && !entry.cache)
+        .map(({ path }) => path),
+    )
+
+  if (pin?.files) return new Set(pin.files.map(({ path }) => path))
+
+  if (root === undefined || pin?.cache === undefined) return undefined
+
+  try {
+    const cache = join(atlasDirectory(root.resolved), 'skill-cache')
+    const skill = readBundle(cache, { ...pin, cache: pin.cache })
+
+    if (skill && digest(skill.files) === pin.sha256)
+      return new Set(skill.files.map(({ path }) => path))
+  } catch {
+    // A bad bundle cannot tell us which bytecode the pin shipped.
+  }
 }
 
 // The ownership file Atlas writes in each copy, in the form Atlas 0.2.0
@@ -124,17 +160,31 @@ export function verifiedCopy(
   target: string,
   sha256: string | undefined,
   user: boolean,
+  pinned?: () => ReadonlySet<string> | undefined,
+  onMissingBundle?: () => void,
 ): boolean {
   if (!sha256 || !/^[a-f0-9]{64}$/.test(sha256)) return false
 
   try {
-    return digest(collectLocal(target, 'installed', user)) === sha256
+    return (
+      matchingCopy(
+        target,
+        sha256,
+        'installed',
+        user,
+        pinned,
+        onMissingBundle,
+      ) !== undefined
+    )
   } catch (error) {
     if (error instanceof UnsupportedSkillResource) return false
 
     throw error
   }
 }
+
+export const missingBundleMessage =
+  'Doctor cannot verify its contents without the pinned skill bundle.'
 
 // Sync, doctor and skill removal refuse an edited copy with the same advice.
 export function localEditsMessage(
@@ -145,16 +195,19 @@ export function localEditsMessage(
 }
 
 // Whether an Atlas-managed copy differs from the checksum in its ownership file.
-export function hasLocalEdits(target: string, user: boolean): boolean {
+export function hasLocalEdits(
+  target: string,
+  user: boolean,
+  pinned?: () => ReadonlySet<string> | undefined,
+): boolean {
   const installed = ownershipAt(target, user)
 
   return (
     installed?.sha256 !== undefined &&
-    installed.sha256 !== digest(collectLocal(target, 'installed', user))
+    matchingCopy(target, installed.sha256, 'installed', user, pinned) ===
+      undefined
   )
 }
-
-export type CopyPin = Pick<SkillPin, 'source' | 'revision' | 'sha256'>
 
 // Whether target holds the ownership file Atlas writes for this pin. It does
 // not check the copy's other files.
@@ -165,6 +218,7 @@ export function matchingMarker(
   options: {
     legacySource?: string
     catalogRoot?: string
+    root?: PathValue
   } = {},
 ): boolean {
   try {
@@ -212,11 +266,19 @@ export function checkObsolete(
   options: {
     legacySource?: string
     catalogRoot?: string
+    root?: PathValue
+    onMissingBundle?: () => void
   } = {},
 ): boolean {
   return (
     matchingMarker(target, pin, home, options) &&
-    verifiedCopy(target, pin.sha256, home !== undefined)
+    verifiedCopy(
+      target,
+      pin.sha256,
+      home !== undefined,
+      () => pinnedFiles(options.root ?? home, pin),
+      options.onMissingBundle,
+    )
   )
 }
 
@@ -229,13 +291,19 @@ export function editedMarker(
   pin: CopyPin,
   identity: string | undefined,
   home?: PathValue,
-  options: { legacySource?: string; catalogRoot?: string } = {},
+  options: {
+    legacySource?: string
+    catalogRoot?: string
+    root?: PathValue
+  } = {},
 ): boolean {
   return (
     identity !== undefined &&
     fileIdentity(target) === identity &&
     stat(join(target, marker))?.isFile() === true &&
-    verifiedCopy(target, pin.sha256, home !== undefined) &&
+    verifiedCopy(target, pin.sha256, home !== undefined, () =>
+      pinnedFiles(options.root ?? home, pin),
+    ) &&
     !matchingMarker(target, pin, home, options)
   )
 }

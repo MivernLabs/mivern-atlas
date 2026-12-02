@@ -35,7 +35,7 @@ export type RetirementCheck = {
     name: string,
     copy: string,
   ) =>
-    | { copy: ObsoleteCopy; blocked?: string }
+    | { copy: ObsoleteCopy; blocked?: string; missingBundle?: boolean }
     | { error: unknown; blocked?: string }
     | 'failed'
     | undefined
@@ -97,6 +97,8 @@ export function retirementCheck(options: {
 
       const stop = blocked(name)
 
+      let missingBundle = false
+
       try {
         const retired = planRetirement({
           root,
@@ -118,9 +120,12 @@ export function retirementCheck(options: {
           sources,
           legacySource: legacyPins[name]?.source,
           catalogRoot: user ? selectionRoot(root, selection) : undefined,
+          onMissingBundle: () => {
+            missingBundle = true
+          },
         })
 
-        return retired && { copy: retired, blocked: stop }
+        return retired && { copy: retired, blocked: stop, missingBundle }
       } catch (error) {
         return { error, blocked: stop }
       }

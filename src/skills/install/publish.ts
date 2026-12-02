@@ -19,12 +19,7 @@ import {
   readBytes,
 } from '../../files/index.ts'
 import { type SkillScope, type Skill } from '../state/index.ts'
-import {
-  markerText,
-  verifiedUnmarked,
-  verifiedCopy,
-  checkObsolete,
-} from '../ownership.ts'
+import { markerText, pinnedFiles, checkObsolete } from '../ownership.ts'
 import {
   type Journal,
   transactionPaths,
@@ -32,8 +27,14 @@ import {
   removeJournal,
 } from '../transactions.ts'
 import { recordRoute, checkSkillRoute, relativePath } from '../routes.ts'
-import { snapshot, matchesTree } from '../transaction-tree.ts'
-import { marker } from '../resources.ts'
+import { snapshot, matchesTree, matchCopyTree } from '../transaction-tree.ts'
+import {
+  collectLocal,
+  digest,
+  marker,
+  matchingCopy,
+  UnsupportedSkillResource,
+} from '../resources.ts'
 import { cleanTransaction, inspectTransaction } from '../recovery/index.ts'
 import { emptyFolder } from '../removal/index.ts'
 import { planTarget } from './target.ts'
@@ -102,6 +103,8 @@ export function applyInstall(options: {
         target: item.destination,
         skill,
         sha256,
+        root,
+        previous: item.expected,
         home: user ? root : undefined,
         legacySource: plan.legacySource,
         catalogRoot: plan.catalogRoot,
@@ -116,7 +119,7 @@ export function applyInstall(options: {
               item.destination,
               item.expected!,
               user ? root : undefined,
-              plan,
+              { ...plan, root },
             )))
       ) {
         throw new Error(
@@ -158,22 +161,30 @@ export function applyInstall(options: {
     }
 
     if (item.action === 'adopt') {
-      transaction.adoption = { tree: snapshot(item.destination), ...copy }
+      const caches = matchingCopy(
+        item.destination,
+        sha256,
+        'adopt',
+        user,
+        () => new Set(skill.files.map(({ path }) => path)),
+      )
 
-      if (
-        !verifiedUnmarked(item.destination, sha256, user) ||
-        !matchesTree(item.destination, transaction.adoption.tree)
-      ) {
+      if (caches === undefined) {
         throw new Error(
           `Skill at ${portablePath(item.requested)} changed during adoption. Inspect ${portablePath(record)} before retrying.`,
         )
+      }
+
+      transaction.adoption = {
+        tree: snapshot(item.destination, caches),
+        ...copy,
       }
 
       replaceFile(record, JSON.stringify(transaction) + '\n')
       checkSkillRoute(root, scope, item)
 
       if (
-        !matchesTree(item.destination, transaction.adoption.tree) ||
+        !matchCopyTree(item.destination, transaction.adoption.tree) ||
         !createFile(join(item.destination, marker), ownership)
       ) {
         throw new Error(
@@ -222,7 +233,7 @@ export function applyInstall(options: {
       hooks?.afterStagedFile?.(join(staged, marker))
 
       if (
-        !verifiedCopy(staged, sha256, user) ||
+        !verifiedStaging(staged, sha256, user) ||
         readBytes(join(staged, marker))?.equals(Buffer.from(ownership)) !== true
       ) {
         throw new Error(
@@ -239,11 +250,30 @@ export function applyInstall(options: {
         adopted: item.adopted,
       }
 
-      const previous =
-        item.action === 'update' ? snapshot(item.destination) : undefined
+      let previous
 
-      if (previous) check()
-      if (inPlace) checkInPlace(item.destination, previous!, publication.tree)
+      if (item.action === 'update') {
+        check()
+
+        const caches = matchingCopy(
+          item.destination,
+          item.expected!.sha256,
+          'installed',
+          user,
+          () => pinnedFiles(root, item.expected),
+        )
+
+        previous = snapshot(item.destination, caches)
+
+        if (inPlace) {
+          checkInPlace(item.destination, previous, publication.tree)
+          const next = new Set(publication.tree.map(({ path }) => path))
+
+          previous = previous.filter(
+            (entry) => !entry.cache || next.has(entry.path),
+          )
+        }
+      }
 
       transaction.publication = publication
 
@@ -325,4 +355,18 @@ export function applyInstall(options: {
   }
 
   return completed
+}
+
+function verifiedStaging(
+  staged: string,
+  sha256: string,
+  user: boolean,
+): boolean {
+  try {
+    return digest(collectLocal(staged, 'installed', user)) === sha256
+  } catch (error) {
+    if (error instanceof UnsupportedSkillResource) return false
+
+    throw error
+  }
 }

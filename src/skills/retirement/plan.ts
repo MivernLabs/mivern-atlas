@@ -1,11 +1,12 @@
 import { type PathValue, type DestinationPlan } from '../../files/index.ts'
 import { type SkillRoute, recordRoute } from '../routes.ts'
-import { type CopyPin } from '../ownership.ts'
+import { type CopyPin, withPinFiles } from '../ownership.ts'
 import {
   type InstallPath,
   type SkillScope,
   type SkillHost,
   type SkillPin,
+  type Skill,
 } from '../state/index.ts'
 import { type Recovery } from '../recovery/index.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
@@ -24,6 +25,8 @@ export function planRetirements(
     scope: SkillScope
     name: string
     previous: SkillPin | undefined
+    sha256: string
+    skill: Skill
     installs?: InstallPath[]
     recoveries: Recovery[]
     destinations: DestinationPlan
@@ -71,7 +74,7 @@ export function planRetirements(
       recorded[index]!.destination,
       {
         route: recorded[index]!,
-        pin: copyPin(previous!, path),
+        pin: withPinFiles(copyPin(previous!, path), options),
         local: local(path),
       },
     ]),

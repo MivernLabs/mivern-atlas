@@ -21,8 +21,9 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 
 ## Deletion proof
 
+- A generated Python cache is a `.pyc` file with one link that no pin ships, at `<dir>/__pycache__/<name>.<tag>.pyc` or `<dir>/<name>.pyc`, where the pin ships `<dir>/<name>.py` and the tag holds only letters, digits, `_` and `-`, optionally followed by `.opt-` and a number. An unpinned `__pycache__` folder beside such a script counts too when it holds nothing else. A link, any other file, a file whose path matches a pinned file in another letter case and bytecode the pin ships never count.
 - Atlas deletes a skill copy only with local proof. The proof is this machine's `.atlas/skill-installs.json` or a publication journal in this machine's `.atlas/skill-transactions/` that says Atlas created the copy at that path. A marker or a lock entry is never proof, because commits and copies carry them.
-- Before it deletes a copy, Atlas checks that the folder's identity equals the recorded one and that its files and raw marker bytes match the pin.
+- Before it deletes a copy, Atlas checks that the folder's identity equals the recorded one and that its files and raw marker bytes match the pin. The only extra entries it accepts are generated Python caches. It records each one in the removal journal before it moves the copy.
 - Atlas never deletes or unmarks a copy that a host still selected for the skill reads. It reads those hosts' folders again right before it deletes.
 - Atlas never deletes a copy that is or holds the source folder of a skill the scope selects or the command loads. It reads those folders from the pins and the selections, and keeps every copy that may hold a source it cannot place. A copy that is or holds the skill's own source folder gets no delete command.
 - Retirement and removal keep a copy of an earlier pack version whose skill folder moved in a local catalog.
@@ -33,7 +34,7 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 
 - Every deletion of a copy goes through a removal journal, so a rerun finishes an interrupted removal or retirement.
 - Atlas moves or deletes a copy only through the path it recorded.
-- Before recovery moves a copy, it repeats the checks of a fresh removal. It keeps a copy the user changed after the interruption, with the command that deletes it.
+- Before recovery moves a copy, it repeats the checks of a fresh removal. It keeps a copy the user changed after the interruption, with the command that deletes it. Generated Python caches do not count as a change. Recovery records them in the journal before it moves the copy.
 - Once a copy sits in its staging folder, recovery deletes the staged files that still match the journal and leaves whatever now sits at the copy's path. Staged files that do not match stay for manual review.
 - Recovery puts back a staged copy that is or holds a source folder, only through the recorded path. Until that path leads where it did, sync, skill add, skill remove and doctor stop.
 - A journal without a recorded staging identity, or whose staging folder came with a copied project or profile, proves nothing. Recovery drops it, leaves the copy's path alone and removes the staging folder only with `rmdir`.
@@ -42,7 +43,7 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 - A stop message names a changed link or folder only when the journal proves which one changed.
 - Removal cleanup stops when the step it finds differs from the plan. Install cleanup inspects its journal again and trusts that inspection over the plan.
 - Sync checks every journal in the scope before it recovers any, so one journal that stops sync stops all recovery.
-- An in-place update checks entry kinds and case-folded renames before its journal exists. Recovery stops and names the file when the user deleted, edited or added a file of the update after the interruption.
+- An in-place update checks entry kinds and case-folded renames before its journal exists. Recovery stops and names the file when the user deleted, edited or added a file of the update after the interruption. Generated Python caches for scripts of either pin are the exception. The update and its recovery delete them before they move files. They do not journal those deletions, because recovery finds the caches again by the same rule. Both still check every file that either pin ships.
 - One window stays open by decision. If an update stops after its journal records entry N and before it deletes N, and the user then deletes exactly N, recovery takes that deletion for its own. Closing it would need a second journal write per deleted entry.
 - While a selected skill fails to load or to plan, sync writes guidance and changes no skill file, journal, skill state or retirement.
 - `atlas skill remove` with an unknown name changes nothing and reads no other skill's journal.
@@ -75,6 +76,7 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 - While a selected skill fails to load or to plan, doctor qualifies every line about skill work sync would do.
 - Doctor reports a leftover only after it compares the physical paths of the host folders sync installs into. It promises a move or removal only when sync's install checks pass.
 - Doctor names each host folder or subfolder it cannot list or search once, with the scans that skipped it. It still checks every recorded route and needed copy there.
+- Without the pinned skill bundle, doctor fails a copy that ships Python bytecode when it cannot tell shipped bytecode from generated caches. Sync verifies that copy from the loaded skill, and the next sync stores the bundle.
 
 ## Printed commands
 

@@ -280,6 +280,7 @@ export function duplicateSkillDiagnostics(options: {
             dirname(file),
             pin,
             scope === 'user' ? root : undefined,
+            { root },
           ),
       )
 

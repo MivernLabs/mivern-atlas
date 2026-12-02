@@ -5,12 +5,16 @@ import { errorMessage } from '../../errors/index.ts'
 import { type Skill, personalSkillSource } from '../state/index.ts'
 import {
   marker,
-  digest,
-  collectLocal,
+  matchingCopy,
   UnsupportedSkillResource,
   HardLinkedResource,
 } from '../resources.ts'
-import { localEditsMessage } from '../ownership.ts'
+import {
+  type CopyPin,
+  localEditsMessage,
+  missingBundleMessage,
+  pinnedFiles,
+} from '../ownership.ts'
 import { type InstallItem } from './plan.ts'
 
 // What an install does at a skill destination: install where nothing is,
@@ -22,6 +26,10 @@ export function planTarget(options: {
   skill: Skill
   sha256: string
   home?: PathValue
+  root: PathValue
+  previous?: CopyPin
+  files?: readonly { path: string }[]
+  diagnoseMissingBundle?: boolean
   restored?: string
   // The pin an interrupted in-place update leaves in the copy once recovery
   // finishes it. Recovery verified every file, so the plan uses the pin.
@@ -35,6 +43,17 @@ export function planTarget(options: {
   const { target, sha256, home, restored } = options
 
   const user = home !== undefined
+
+  const pinned = (checksum: string | undefined) => {
+    const files = options.files ?? options.skill.files
+
+    if (checksum === sha256 && files.length > 0)
+      return new Set(files.map(({ path }) => path))
+
+    if (checksum === options.previous?.sha256)
+      return pinnedFiles(options.root, options.previous)
+  }
+
   const existing = restored ?? target
   const entry = stat(existing)
 
@@ -53,7 +72,11 @@ export function planTarget(options: {
   if (!ownership?.isFile()) {
     if (entry.isDirectory() && !ownership) {
       try {
-        if (digest(collectLocal(existing, 'adopt', user)) === sha256)
+        if (
+          matchingCopy(existing, sha256, 'adopt', user, () =>
+            pinned(sha256),
+          ) !== undefined
+        )
           return 'adopt'
       } catch (error) {
         if (!(error instanceof UnsupportedSkillResource)) {
@@ -81,8 +104,20 @@ export function planTarget(options: {
 
   checkInstalledSource(installed, options)
 
-  if (installed.sha256 !== digest(collectLocal(existing, 'installed', user)))
-    throw new Error(localEditsMessage(target))
+  const contents = matchingCopy(
+    existing,
+    installed.sha256,
+    'installed',
+    user,
+    () => pinned(installed.sha256),
+    options.diagnoseMissingBundle
+      ? () => {
+          throw new Error(missingBundleMessage)
+        }
+      : undefined,
+  )
+
+  if (contents === undefined) throw new Error(localEditsMessage(target))
 
   return versionAction(installed, options)
 }
