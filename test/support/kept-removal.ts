@@ -89,20 +89,26 @@ export function projectCopy() {
   return { cwd, agents, copy }
 }
 
-// A personal Claude removal kept for Antigravity, while ~/.claude/skills
-// links to ~/.agents/skills.
-export function personalCopy(home: string = homeFixture()) {
+// A personal Claude removal kept for Antigravity.
+export function personalCopy(
+  home: string = homeFixture(),
+  layout: 'linked' | 'plain' = 'linked',
+) {
   const cwd = fixture()
   const scope = ['--scope', 'user', '--home', home]
   const agents = join(home, '.agents/skills')
   const claude = join(home, '.claude/skills')
-  mkdirSync(agents, { recursive: true })
-  mkdirSync(join(home, '.claude'))
-  symlinkSync(agents, claude, 'dir')
+  const skills = layout === 'linked' ? agents : claude
+  mkdirSync(skills, { recursive: true })
+
+  if (layout === 'linked') {
+    mkdirSync(join(home, '.claude'))
+    symlinkSync(agents, claude, 'dir')
+  }
 
   keptCopy({
     cwd,
-    skills: agents,
+    skills,
     host: 'claude',
     kept: 'antigravity',
     scope,
@@ -110,7 +116,7 @@ export function personalCopy(home: string = homeFixture()) {
     manifest: join(home, '.atlas/atlas.skills.json'),
   })
 
-  return { cwd, home, scope, agents, claude }
+  return { cwd, home, scope, agents, claude, skills }
 }
 
 // Doctor fails on the journal with sync's message, and the copy's route

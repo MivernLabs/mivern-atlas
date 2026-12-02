@@ -29,7 +29,7 @@ import {
 // Recovery leaves such a link alone, so it does not stop a guidance write.
 const brokenCodes = new Set(['ENOENT', 'ELOOP', 'ENOTDIR'])
 
-const maxLinks = 40
+export const maxLinks = 40
 
 // A path that Atlas cannot resolve for another reason, such as a folder it
 // may not search, may lead into a copy, so it stops the write instead of
@@ -157,7 +157,7 @@ function windowsAliases(folder: string, text: string): string[] {
 }
 
 // The first link along the path that Atlas cannot follow to an entry.
-function brokenLink(path: string): string | undefined {
+export function brokenLink(path: string): string | undefined {
   const { root } = parse(path)
   let current = root
 
@@ -197,7 +197,7 @@ function brokenLink(path: string): string | undefined {
 // followed by the caller. A Windows target arrives with its ".." already
 // collapsed by windowsLinkPath, so the rule that keeps only the link acts
 // only on POSIX.
-function linkTarget(folder: string, text: string): string | undefined {
+export function linkTarget(folder: string, text: string): string | undefined {
   const parts = targetParts(folder, text)
 
   if (parts === undefined) return undefined

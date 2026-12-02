@@ -14,6 +14,7 @@ import {
   checkRecoveryRoute,
   brokenRoute,
   brokenStaging,
+  recoveryFileBlock,
   syncStep,
 } from './route.ts'
 
@@ -40,6 +41,9 @@ export function checkBeforeRecovery(
 ): { copied: boolean } {
   const { route, transaction, staging } = journal
   const copied = readStaging(root, command, journal)
+  const blocked = copied ? undefined : recoveryFileBlock(root, command, journal)
+
+  if (blocked !== undefined) throw new BrokenRoute(blocked)
 
   // A removal deletes only entries whose identity it recorded, and it
   // moves a copy only after it checks the copy's path again. The user can
@@ -82,6 +86,14 @@ function readStaging(
     const { transaction, staging } = journal
     const kind = transaction.removal ? 'removal' : 'install'
     const denied = isAccessDenied(error)
+    const code = (error as NodeJS.ErrnoException).code
+
+    const blocked =
+      code === 'ENOTDIR' || code === 'ENOENT'
+        ? recoveryFileBlock(root, command, journal)
+        : undefined
+
+    if (blocked !== undefined) throw new BrokenRoute(blocked, { cause: error })
 
     const broken = transaction.removal
       ? undefined

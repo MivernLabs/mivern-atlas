@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { diskCase } from '../../src/files/index.ts'
+import { diskCase, tryPhysicalPath } from '../../src/files/index.ts'
 import {
   homesSupport,
   keptRemovalSupport,
@@ -28,6 +28,19 @@ const probe = fixture()
 writeFileSync(join(probe, 'probe'), '')
 const keepsSpelling = diskCase(probe) !== 'resolved'
 
+const composedName = 'caf\u00e9'
+const decomposedName = composedName.normalize('NFD')
+const composedProbe = join(probe, composedName)
+const decomposedProbe = join(probe, decomposedName)
+mkdirSync(composedProbe)
+const originalAccentSpelling = realpathSync(composedProbe)
+renameSync(composedProbe, decomposedProbe)
+
+const lacksAccentRename =
+  originalAccentSpelling !== composedProbe ||
+  tryPhysicalPath(composedProbe) !== decomposedProbe ||
+  realpathSync(decomposedProbe) !== decomposedProbe
+
 function expectInstallStop(cwd: string, scope: string[], message: string) {
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.code).toBe(1)
@@ -42,6 +55,32 @@ function expectInstallStop(cwd: string, scope: string[], message: string) {
 
   expect(doctor.stdout).not.toContain('changed during reconciliation')
 }
+
+homeTest.skipIf(keepsSpelling)(
+  'sync and doctor name a plain host folder renamed in letter case',
+  () => {
+    const home = homeFixture()
+    const claude = join(home, '.claude/skills')
+    const physicalHome = realpathSync(home)
+    const recorded = join(physicalHome, '.claude/skills')
+    const renamed = join(physicalHome, '.claude/Skills')
+
+    const { cwd, scope } = personalUpdate(home, () => {
+      mkdirSync(claude, { recursive: true })
+    })
+
+    renameSync(recorded, renamed)
+
+    expectInstallStop(
+      cwd,
+      scope,
+      `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install reaches a folder whose path spelling changed. Rename ${shownPath(renamed)} to ${shownPath(recorded)}. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
+    )
+
+    renameSync(renamed, recorded)
+    expectRecovered(cwd, scope, home)
+  },
+)
 
 const scenarios = [
   { name: 'target', parent: 'dev', leaf: 'Original' },
@@ -93,6 +132,37 @@ for (const { name, parent, leaf } of scenarios) {
     },
   )
 }
+
+homeTest.skipIf(lacksAccentRename)(
+  'sync and doctor explain how to copy the spellings of an accent-only rename',
+  () => {
+    const home = homeFixture()
+    const physicalHome = realpathSync(home)
+    const claude = join(home, '.claude/skills')
+    const recorded = join(physicalHome, composedName)
+    const renamed = join(physicalHome, decomposedName)
+    const target = join(recorded, 'skills')
+
+    const { cwd, scope } = personalUpdate(home, () => {
+      mkdirSync(target, { recursive: true })
+      mkdirSync(join(home, '.claude'))
+      symlinkSync(target, claude, 'dir')
+    })
+
+    renameSync(recorded, renamed)
+    expect(realpathSync(recorded)).toBe(renamed)
+    expect(realpathSync(renamed)).toBe(renamed)
+
+    expectInstallStop(
+      cwd,
+      scope,
+      `Skill destination "${shownPath(join(claude, 'review-check'))}" of an interrupted install reaches a folder whose path spelling changed. Rename ${shownPath(renamed)} to ${shownPath(recorded)}. Copy both paths from this message because the names differ only in how they encode accents. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
+    )
+
+    renameSync(renamed, recorded)
+    expectRecovered(cwd, scope, home)
+  },
+)
 
 homeTest.skipIf(keepsSpelling)(
   'sync names the host link when a file replaced its target in another spelling',
