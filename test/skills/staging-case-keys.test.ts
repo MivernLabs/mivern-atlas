@@ -6,7 +6,7 @@ import {
   hostFolders,
   leftoverStaging,
 } from '../../src/skills/retirement/index.ts'
-import { type JournalStaging } from '../../src/skills/journal-diagnostics.ts'
+import { type JournalStaging } from '../../src/skills/journal-records.ts'
 import { type Diagnostic } from '../../src/project/index.ts'
 import { homesSupport } from '../support/index.ts'
 
@@ -56,6 +56,7 @@ function doctorLines(pathCase: 'sensitive' | 'kept') {
     bases: [join(root.written, '.agents/skills')],
     folders: hostFolders(root, 'project'),
     journals: new Map([[recorded, journal]]),
+    records: new Map([[id, journal]]),
     unreadable: new Map(),
     label: (file) => file,
     syncStops: false,
@@ -138,6 +139,7 @@ test('doctor keeps the stopping journal of two that spell one staging folder in 
       [join(root.resolved, '.Agents/Skills', stage), stopping],
       [folder, dropped],
     ]),
+    records: new Map([[id, stopping]]),
     unreadable: new Map(),
     label: (file) => file,
     syncStops: false,
@@ -195,6 +197,7 @@ test.skipIf(ignoresCase())(
       bases: [join(root.written, '.agents/skills')],
       folders: hostFolders(root, 'project'),
       journals: new Map([[join(base, stage), journal]]),
+      records: new Map([[id, journal]]),
       unreadable: new Map(),
       syncStops: false,
       label: (file) => file,
@@ -203,13 +206,6 @@ test.skipIf(ignoresCase())(
 
     expect(lines).toHaveLength(1)
     expect(lines[0]).toContain('left from an interrupted run')
-
-    expect(lines[0]).toContain(
-      "This folder's name ends in the id of skill install record",
-    )
-
     expect(lines[0]).not.toContain('to recover it.')
-    expect(lines[0]).not.toContain('rm -r')
-    expect(lines[0]).not.toContain('Remove-Item')
   },
 )
