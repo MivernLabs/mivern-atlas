@@ -28,9 +28,9 @@ jobs:
           - os: windows-latest
             runner: windows-latest
     runs-on: ${{ matrix.runner }}
-    # GitHub's standard macOS and Windows runners take close to 10 minutes
-    # for the test suite, so only Linux keeps the 10-minute limit.
-    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 10 || 20 }}
+    # GitHub's standard runners take 7 to 10 minutes for the test suite on
+    # every system, so each job gets 20 minutes.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
