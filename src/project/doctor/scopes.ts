@@ -9,8 +9,8 @@ import {
   type PackToggles,
   renderGuidance,
 } from '../../guidance/index.ts'
-import { scopeTarget, findScopedSections } from '../scopes/index.ts'
-import { lineBreakReason } from '../../files/index.ts'
+import { scopeTarget } from '../scopes/index.ts'
+import { unprintablePathReason } from '../../files/index.ts'
 import { codexGuidanceChain, totalGuidanceBytes } from '../guidance-budgets.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkClaude } from './guidance.ts'
@@ -113,20 +113,21 @@ export function checkPackOverlap(manifest: Manifest): Diagnostic[] {
 
 // A scoped section that a scope left after it was removed from atlas.json.
 export function checkRemovedScopes(
-  context: ProjectContext,
+  sections: readonly { folder: string; file: string }[],
   folders: string[],
+  platform: NodeJS.Platform = process.platform,
 ): Diagnostic[] {
-  return findScopedSections(context)
+  return sections
     .filter(({ folder }) => !folders.includes(folder))
     .map(({ folder, file }) => {
-      const command = scopeRemoveCommand(folder)
+      const command = scopeRemoveCommand(folder, platform)
 
       return diagnostic('fail', file, [
         'Managed guidance remains for scope "',
         mark('path', folder),
         '", which atlas.json no longer selects. ',
         ...(command === undefined
-          ? [lineBreakReason]
+          ? [unprintablePathReason(platform)]
           : ['Run ', mark('command', command), ' to delete it.']),
       ])
     })

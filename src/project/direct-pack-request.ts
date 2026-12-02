@@ -4,7 +4,7 @@ import {
   generatedAlias,
   type Manifest,
 } from '../manifest/index.ts'
-import { lineBreakReason, pathValue } from '../files/index.ts'
+import { unprintablePathReason, pathValue } from '../files/index.ts'
 import { type ProjectContext, pathFlag, scopeFlags } from './context.ts'
 import { duplicateSource, guidanceRoute } from './sources.ts'
 
@@ -124,6 +124,8 @@ function duplicateWarning(
           ]),
           ' to keep only the new source.',
         ]
-      : [`Remove ${key} to keep only the new source. ${lineBreakReason}`]),
+      : [
+          `Remove ${key} to keep only the new source. ${unprintablePathReason(platform)}`,
+        ]),
   ])
 }

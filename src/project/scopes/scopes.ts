@@ -13,7 +13,7 @@ import {
   type DestinationPlan,
   readBytes,
   fileIdentity,
-  lineBreakReason,
+  unprintablePathReason,
 } from '../../files/index.ts'
 import { validateScopePath } from '../../manifest/index.ts'
 import {
@@ -64,11 +64,12 @@ export function scopeDirectory(
   context: ProjectContext,
   folder: string,
   configured: readonly string[] = [],
+  platform: NodeJS.Platform = process.platform,
 ): string {
   const directory = destination(context, join(context.root, folder))
 
   if (!stat(directory)?.isDirectory()) {
-    const command = scopeRemoveCommand(folder)
+    const command = scopeRemoveCommand(folder, platform)
 
     throw new AtlasError(
       'missing-scope-directory',
@@ -77,7 +78,7 @@ export function scopeDirectory(
         suggestions: suggest(folder, configured),
         next: [
           command === undefined
-            ? `Create it. ${lineBreakReason}`
+            ? `Create it. ${unprintablePathReason(platform)}`
             : ['Create it or run ', mark('command', command), '.'],
         ],
       },

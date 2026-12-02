@@ -1,6 +1,14 @@
-// The reason Atlas gives when it prints no command for a value.
 export const lineBreakReason =
   'Atlas prints no command for a path that ends in a line break.'
+
+// The reason commandWord gives no word for a path on this platform.
+export function unprintablePathReason(
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return platform === 'win32'
+    ? 'Atlas prints no command for a path that holds a control character.'
+    : lineBreakReason
+}
 
 // Quote a path for a command line the user can paste into any POSIX shell,
 // or undefined when no word on one line names it. A control character, such

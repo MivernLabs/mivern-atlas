@@ -7,7 +7,13 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { scopeRemoveCommand } from '../../../src/project/context.ts'
+import {
+  createProject,
+  scopeRemoveCommand,
+} from '../../../src/project/context.ts'
+import { scopeDirectory } from '../../../src/project/scopes/scopes.ts'
+import { AtlasError } from '../../../src/errors/index.ts'
+import { renderLines } from '../../../src/output/index.ts'
 import {
   childEnvironment,
   homesSupport,
@@ -32,6 +38,35 @@ test('scopeRemoveCommand quotes folders and guards leading dashes', () => {
     "atlas scope remove '--' '-it''s'",
   )
 })
+
+// Windows does not allow these names on disk. Use a POSIX temp directory
+// and select each shell explicitly to exercise the missing-directory advice.
+test.skipIf(process.platform === 'win32')(
+  'the missing scope step explains which character the shell cannot print',
+  () => {
+    const context = createProject(fixture())
+
+    const cases = [
+      ['apps/with\ttab', 'win32', 'holds a control character'],
+      ['apps/with\n', 'linux', 'ends in a line break'],
+    ] as const
+
+    for (const [folder, platform, reason] of cases) {
+      try {
+        scopeDirectory(context, folder, [], platform)
+        throw new Error('Expected a missing scope')
+      } catch (error) {
+        if (!(error instanceof AtlasError)) throw error
+
+        expect(error.code).toBe('missing-scope-directory')
+
+        expect(renderLines(error.next)).toContain(
+          `Create it. Atlas prints no command for a path that ${reason}.`,
+        )
+      }
+    }
+  },
+)
 
 // Both sync's missing-directory error and doctor's leftover-scope check print
 // atlas scope remove -- -web, and pasting each command succeeds.

@@ -21,6 +21,7 @@ export {
 } from './paths.ts'
 export {
   lineBreakReason,
+  unprintablePathReason,
   shellWord,
   powerShellString,
   powerShellWord,

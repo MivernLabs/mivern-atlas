@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
-import { shellWord } from '../../src/files/index.ts'
+import { commandWord, portablePath } from '../../src/files/index.ts'
 import { guidanceDigest } from '../../src/lock/index.ts'
 import { createProject, syncProject } from '../../src/project/index.ts'
 import { childEnvironment } from '../support/child-environment.ts'
@@ -124,7 +124,7 @@ test('prints --home in the profile fix command', () => {
 
   const cwd = fixture()
   const scope = ['--scope', 'user', '--home', home]
-  const fix = `atlas rules enable core --scope user --home=${shellWord(home.replaceAll('\\', '/'))} Gone`
+  const fix = `atlas rules enable core --scope user --home=${commandWord(portablePath(home))} Gone`
   const synced = run(cwd, 'sync', ...scope)
 
   expect(synced.code).toBe(0)

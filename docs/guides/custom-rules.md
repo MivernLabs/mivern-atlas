@@ -50,4 +50,6 @@ Atlas stores the change in `atlas.json` and syncs the guidance. Run `atlas rules
 
 If `atlas rules -i` cannot prompt, as with `--json` or without an interactive terminal, Atlas prints `atlas rules disable` and `atlas rules enable` steps with the same scope options, including `--home` or `--path`.
 
+When sync or doctor reports a stale disabled heading, it prints an `atlas rules enable` command with the same `--path`, `--scope` and `--home` options. Atlas quotes its arguments for PowerShell on Windows and for POSIX shells elsewhere. On Windows, if an argument holds a control or hidden character, Atlas prints no command and names the manifest to edit. On macOS and Linux, Atlas prints no command for an argument with a NUL character or a trailing line break, and names the manifest to edit.
+
 If sync or doctor reports a stale disabled heading that starts with `-`, keep the quoted `"--"` before the heading in the printed command. It tells Atlas to read the heading as an argument.

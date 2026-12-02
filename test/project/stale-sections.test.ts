@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
-import { shellWord } from '../../src/files/index.ts'
+import { commandWord, portablePath } from '../../src/files/index.ts'
 import { guidanceDigest } from '../../src/lock/index.ts'
+import { renderLine } from '../../src/output/index.ts'
+import { createProject, doctorProject } from '../../src/project/index.ts'
 import { childEnvironment } from '../support/index.ts'
 import {
   cli,
@@ -121,6 +123,19 @@ test('doctor warns per stale entry and prints the command that clears it', () =>
   )
 })
 
+test('doctor uses the requested platform for stale disabled section advice', async () => {
+  const cwd = project({ core: ['Old\theading'] }, undefined)
+  const diagnostics = await doctorProject(createProject(cwd), 'win32')
+
+  const stale = diagnostics.find(({ message }) =>
+    renderLine(message).includes('Disabled section "Old'),
+  )
+
+  expect(renderLine(stale?.action ?? [])).toBe(
+    'Atlas prints no command for a value with a hidden or control character. Remove the disabled entry from atlas.json.',
+  )
+})
+
 test('doctor passes one check per scope whose entries resolve', () => {
   const cwd = project(
     {
@@ -182,7 +197,7 @@ test('keeps --home in the personal fix command', () => {
 
   const scope = ['--scope', 'user', '--home', home]
   const synced = run(home, 'sync', ...scope)
-  const fix = `atlas rules enable core --scope user --home=${shellWord(home.replaceAll('\\', '/'))} Gone`
+  const fix = `atlas rules enable core --scope user --home=${commandWord(portablePath(home))} Gone`
 
   expect(synced.code).toBe(0)
 
@@ -232,7 +247,7 @@ windowsTest(
 
     for (const output of [sync.stderr.toString(), doctor.stdout.toString()]) {
       expect(
-        output.match(/Remove the unprintable entry from atlas\.json\./g),
+        output.match(/Remove the disabled entry from atlas\.json\./g),
       ).toHaveLength(3)
 
       expect(output).not.toContain('atlas rules enable')

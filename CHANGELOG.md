@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Explain that a control character in a Windows scope path prevents Atlas from printing the removal command. On macOS and Linux, the scope messages still name a trailing line break.
+- Quote stale `atlas rules enable` commands for PowerShell on Windows, including apostrophes in headings and scope options. When Atlas cannot print an argument, it names the manifest to edit.
 - Repeat the scope and home options in the `atlas source add` step for an unknown pack source and in the `atlas rules disable` and `atlas rules enable` steps when the interactive picker cannot run. The rules steps also keep the project path.
 - Quote the option terminator in the command that clears a stale disabled heading starting with `-`. PowerShell, Command Prompt and POSIX shells pass a heading such as `-Old section` to Atlas as one argument.
 - Give recovery advice when a regular file blocks a skill copy or host path. If an interrupted install adopted a folder or began publishing or replacing a copy, doctor and sync name the file at the recorded copy path and say to move it aside. When a fresh install stopped before it began publishing, sync drops the record and leaves the file. When removal recovery needs to put a copy back and a file blocks the requested host path, both commands name the folder to restore. When a file hides the recorded removal host and the host link points elsewhere, they give the existing missing-host advice. Each sync step repeats the scope and home options.
