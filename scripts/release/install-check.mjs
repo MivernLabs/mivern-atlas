@@ -5,12 +5,12 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import { cleanInstallFolder } from './install-cleanup.mjs'
 import { withPlatformRegistry } from './install-registry.mjs'
 import { smokeSkill } from './smoke-skill.mjs'
 
@@ -171,19 +171,7 @@ async function checkInstalled(packages, target, version) {
       )
     }
   } finally {
-    try {
-      rmSync(temporary, {
-        recursive: true,
-        force: true,
-        ...(windows ? { maxRetries: 5, retryDelay: 100 } : {}),
-      })
-    } catch (error) {
-      if (!windows) throw error
-
-      process.stderr.write(
-        `Could not remove temporary npm install folder ${temporary} (${error.message}).\n`,
-      )
-    }
+    cleanInstallFolder(temporary, windows)
   }
 }
 
