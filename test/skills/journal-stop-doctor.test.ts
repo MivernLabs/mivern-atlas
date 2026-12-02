@@ -31,21 +31,21 @@ function stagingIn(base: string) {
   return join(base, stage!)
 }
 
-// A project Codex update that stopped after it staged a file.
-function projectUpdate() {
+// A project update that stopped after it staged a file.
+function projectUpdate(host: 'codex' | 'claude' = 'codex') {
   const cwd = fixture()
   const source = localSkill(cwd)
   expect(run(cwd, 'init').code).toBe(0)
 
-  expect(
-    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
-  ).toBe(0)
+  expect(run(cwd, 'skill', 'add', './review-check', '--host', host).code).toBe(
+    0,
+  )
 
   writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
 
   interrupt(
     cwd,
-    'installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStagedFile: () => process.exit(75) })',
+    `installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: [${JSON.stringify(host)}] }, undefined, { afterStagedFile: () => process.exit(75) })`,
   )
 
   return cwd
@@ -122,32 +122,37 @@ test('doctor reports a copy path failure that the journal stop does not cover', 
   expect(run(cwd, 'sync').code).toBe(1)
 })
 
-// The user replaced the host skill folder with a regular file. Atlas cannot
-// read the staging path, no link explains why, and access would not help,
-// so sync keeps the original error instead of the access step. Windows
-// reports a path below a file as missing, not as ENOTDIR, so no read error
-// occurs there.
-test.skipIf(process.platform === 'win32')(
-  'sync keeps the original error for a staging path below a file',
-  () => {
-    const cwd = projectUpdate()
-    const base = join(cwd, '.agents/skills')
-    const moved = join(cwd, 'moved-skills')
-    renameSync(base, moved)
-    writeFileSync(base, 'Not a folder.\n')
+test('sync asks to restore a project host folder replaced by a file', () => {
+  const cwd = projectUpdate('claude')
+  const base = join(cwd, '.claude/skills')
+  const moved = join(cwd, 'moved-skills')
+  renameSync(base, moved)
+  writeFileSync(base, 'Not a folder.\n')
 
-    const sync = run(cwd, 'sync')
-    expect(sync.code).toBe(1)
-    expect(sync.stderr).toContain('ENOTDIR')
-    expect(sync.stderr).not.toContain('Give Atlas access')
+  const message = `Skill destination "${shownPath(join(base, 'review-check'))}" of an interrupted install is blocked. A file replaced the recorded target folder ${shownPath(base)}. Put that folder back. Then run atlas sync.`
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  expect(sync.stderr).toContain(message)
+  expect(sync.stderr).not.toContain('Give Atlas access')
+  expect(sync.stderr).not.toContain('Report this error')
+  expect(sync.stderr).not.toContain('Atlas wrote the guidance')
 
-    rmSync(base)
-    renameSync(moved, base)
-    const recovered = run(cwd, 'sync')
-    expect(recovered.stderr).toBe('')
-    expect(recovered.code).toBe(0)
-  },
-)
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
+    `Recorded skill install stops atlas sync. ${message}`,
+  )
+
+  expect(doctor.stdout).not.toContain('changed during reconciliation')
+  expect(doctor.stdout).not.toContain('Give Atlas access')
+
+  rmSync(base)
+  renameSync(moved, base)
+  const recovered = run(cwd, 'sync')
+  expect(recovered.stderr).toBe('')
+  expect(recovered.code).toBe(0)
+})
 
 // A removal stopped at hook, and the user then edited the journal's
 // requested path to one outside every host folder. Sync decodes the route
