@@ -34,6 +34,7 @@ import {
   throughLink,
 } from './staging-views.ts'
 import { folderCaseKey } from './staging-keys.ts'
+import { previousAdvice } from './staging-contents.ts'
 import {
   droppedMessage,
   matchedRecordAdvice,
@@ -267,6 +268,9 @@ export function leftoverStaging(options: {
         targetDeletion(target) ??
         unprovenStagingAdvice(folder) ??
         (matched ? matchedRecordAdvice(matched, label) : undefined) ??
+        (journal === undefined && unproven !== 'empty'
+          ? previousAdvice(folder)
+          : undefined) ??
         deleteAdvice(root, scope, folder))
 
     diagnostics.push({

@@ -9,12 +9,7 @@ import {
   readFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import {
-  diagnosticRow,
-  folderDeleteCommand,
-  homesSupport,
-  skillsSupport,
-} from '../support/index.ts'
+import { diagnosticRow, homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -87,8 +82,9 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
     / {2}! \.atlas\/skill-transactions\/.* needs manual review/,
   )
 
-  // A staging folder that no journal names is left from a crash, and doctor
-  // gives the command that deletes it. The journal's own folder waits for sync.
+  // A staging folder that no journal names is left from a crash. Folders that
+  // hold unexpected entries get no delete command. The journal's own folder
+  // waits for sync.
   expect(doctor.stdout).toMatch(
     / {2}! \.agents\/skills\/\.atlas-staging-review-check\.\S+ {2,}Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it./,
   )
@@ -97,7 +93,7 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
     diagnosticRow(
       'warn',
       `.agents/skills/.atlas-staging-notes`,
-      `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nTo delete it, run:\n  ${folderDeleteCommand(join(base, '.atlas-staging-notes'))}`,
+      `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nThis folder may hold a skill copy. Atlas prints no command to delete this folder.`,
     ),
   )
 
@@ -105,7 +101,7 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
     diagnosticRow(
       'warn',
       `.agents/.atlas-skill-K89z1A`,
-      `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nTo delete it, run:\n  ${folderDeleteCommand(join(cwd, '.agents/.atlas-skill-K89z1A'))}`,
+      `Skill staging directory is left from an interrupted run. Confirm no Atlas process is running.\nThis folder may hold a skill copy. Atlas prints no command to delete this folder.`,
     ),
   )
 
