@@ -1,7 +1,16 @@
-import { readdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  rmdirSync,
+  rmSync,
+} from 'node:fs'
+import { join, posix } from 'node:path'
 import { createHash } from 'node:crypto'
 import { portablePath, stat, fileIdentity } from '../files/index.ts'
+import { isPythonBytecode, pythonCacheDirectory } from './python-cache.ts'
 import { maxFiles, maxBytes, statePath } from './state/index.ts'
 
 type TreeEntry = {
@@ -9,11 +18,19 @@ type TreeEntry = {
   identity: string
   mode: number
   digest?: string
+  cache?: true
 }
 
 export type Tree = TreeEntry[]
 
-export function snapshot(path: string): Tree {
+export function snapshot(path: string, caches?: ReadonlySet<string>): Tree {
+  return readTree(path, (relative) => caches?.has(relative) === true)
+}
+
+function readTree(
+  path: string,
+  isCache: (relative: string, isFile: boolean) => boolean,
+): Tree {
   const entries: Tree = []
   let bytes = 0
   let files = 0
@@ -33,10 +50,13 @@ export function snapshot(path: string): Tree {
       mode: info.mode,
     }
 
+    if (isCache(relative, info.isFile())) entry.cache = true
+
     entries.push(entry)
 
     if (
       info.isFile() &&
+      !entry.cache &&
       (++files > maxFiles + 1 || (bytes += info.size) > maxBytes + 4096)
     ) {
       throw new Error(
@@ -48,9 +68,7 @@ export function snapshot(path: string): Tree {
       for (const name of readdirSync(file).sort())
         visit(join(file, name), relative ? `${relative}/${name}` : name)
     } else {
-      entry.digest = createHash('sha256')
-        .update(readFileSync(file))
-        .digest('hex')
+      entry.digest = fileDigest(file, entry.cache)
     }
   }
 
@@ -75,7 +93,7 @@ export function treeContent(
   let found: Tree
 
   try {
-    found = snapshot(path)
+    found = snapshot(path, recordedCaches(tree))
   } catch {
     return 'none'
   }
@@ -97,8 +115,80 @@ export function matchesTree(path: string, tree: Tree | undefined): boolean {
   return (
     tree !== undefined &&
     fileIdentity(path) === tree[0]?.identity &&
-    JSON.stringify(snapshot(path)) === JSON.stringify(tree)
+    JSON.stringify(snapshot(path, recordedCaches(tree))) ===
+      JSON.stringify(tree)
   )
+}
+
+function recordedCaches(tree: Tree): Set<string> {
+  return new Set(tree.filter((entry) => entry.cache).map(({ path }) => path))
+}
+
+// The live copy can acquire Python caches after Atlas recorded the pin.
+// Staged copies use matchesTree and keep its exact identity and content checks.
+export function matchCopyTree(path: string, tree: Tree | undefined): boolean {
+  if (tree === undefined || fileIdentity(path) !== tree[0]?.identity)
+    return false
+
+  const pinned = tree.filter((entry) => !entry.cache)
+
+  return (
+    JSON.stringify(readCopyTree(path, [pinned]).files) ===
+    JSON.stringify(pinned)
+  )
+}
+
+export function readCopyTree(
+  path: string,
+  pins: readonly Tree[],
+): { files: Tree; caches: Tree } {
+  const paths = new Set(
+    pins.flatMap((tree) => tree.map((entry) => entry.path.toLowerCase())),
+  )
+
+  const scripts = new Set(
+    pins.flatMap((tree) =>
+      tree
+        .filter((entry) => entry.digest && entry.path.endsWith('.py'))
+        .map((entry) => entry.path),
+    ),
+  )
+
+  const entries = readTree(
+    path,
+    (relative, file) =>
+      file &&
+      !paths.has(relative.toLowerCase()) &&
+      isPythonBytecode(relative, (source) => scripts.has(source)),
+  )
+
+  const caches = recordedCaches(entries)
+  const occupied = new Set<string>()
+
+  for (const entry of entries) {
+    if (!entry.cache) occupied.add(posix.dirname(entry.path))
+  }
+
+  const scriptDirs = new Set(
+    [...scripts].map((script) => posix.dirname(script)),
+  )
+
+  for (const entry of entries) {
+    if (
+      entry.digest === undefined &&
+      !paths.has(entry.path.toLowerCase()) &&
+      posix.basename(entry.path) === pythonCacheDirectory &&
+      scriptDirs.has(posix.dirname(entry.path)) &&
+      !occupied.has(entry.path)
+    ) {
+      caches.add(entry.path)
+    }
+  }
+
+  return {
+    files: entries.filter((entry) => !caches.has(entry.path)),
+    caches: entries.filter((entry) => caches.has(entry.path)),
+  }
 }
 
 // The recorded entries still present at path. Cleanup removes entries in
@@ -128,6 +218,7 @@ export function validTree(tree: unknown): tree is Tree {
         (index === 0 ? entry.path === '' : statePath(entry.path)) &&
         typeof entry.identity === 'string' &&
         Number.isInteger(entry.mode) &&
+        (entry.cache === undefined || entry.cache === true) &&
         (entry.digest === undefined || /^[a-f0-9]{64}$/.test(entry.digest)),
     )
   )
@@ -149,9 +240,7 @@ export function removeTree(
       fileIdentity(file) !== entry.identity ||
       info?.mode !== entry.mode ||
       (entry.digest !== undefined &&
-        (info.nlink !== 1 ||
-          createHash('sha256').update(readFileSync(file)).digest('hex') !==
-            entry.digest))
+        (info.nlink !== 1 || fileDigest(file, entry.cache) !== entry.digest))
     )
       throw new Error(
         `Skill transaction entry ${portablePath(file)} changed. Inspect it for manual recovery.`,
@@ -160,5 +249,29 @@ export function removeTree(
     else rmSync(file)
 
     afterRemove?.(file)
+  }
+}
+
+// Generated files are outside the bundle size limit. Hash them without
+// allocating a buffer the size of a cache file.
+function fileDigest(file: string, cache: true | undefined): string {
+  const hash = createHash('sha256')
+
+  if (!cache) return hash.update(readFileSync(file)).digest('hex')
+
+  const descriptor = openSync(file, 'r')
+
+  try {
+    const bytes = Buffer.alloc(64 * 1024)
+    let count = readSync(descriptor, bytes)
+
+    while (count > 0) {
+      hash.update(bytes.subarray(0, count))
+      count = readSync(descriptor, bytes)
+    }
+
+    return hash.digest('hex')
+  } finally {
+    closeSync(descriptor)
   }
 }

@@ -25,7 +25,7 @@ import {
   type SkillScope,
   type SkillHost,
 } from '../state/index.ts'
-import { type CopyPin, checkObsolete } from '../ownership.ts'
+import { type CopyPin, checkObsolete, pinnedFiles } from '../ownership.ts'
 import {
   deleteAdvice,
   heldSource,
@@ -61,7 +61,12 @@ export function copyPin(
     (receipt.revision !== undefined && moved?.get(receipt.revision)) ||
     pin.source
 
-  return { source, sha256: receipt.sha256, revision: receipt.revision }
+  return {
+    source,
+    sha256: receipt.sha256,
+    revision: receipt.revision,
+    cache: receipt.sha256 === pin.sha256 ? pin.cache : undefined,
+  }
 }
 
 function obsoleteRouteAvailable(
@@ -123,6 +128,7 @@ export function planRetirement(options: {
   backup?: string
   legacySource?: string
   catalogRoot?: string
+  onMissingBundle?: () => void
 }): ObsoleteCopy | undefined {
   const {
     root,
@@ -278,11 +284,11 @@ export function removeObsolete(
     const owned = () =>
       copy.removable &&
       copy.identity === fileIdentity(copy.destination) &&
-      checkObsolete(copy.destination, copy.pin!, home, plan)
+      checkObsolete(copy.destination, copy.pin!, home, { ...plan, root })
 
     if (!owned()) return [obsoleteMessage(kept(copy), false)]
 
-    const { source, revision, sha256 } = copy.pin!
+    const { source, revision, sha256, cache } = copy.pin!
 
     const journal = journalRemoval({
       root,
@@ -293,10 +299,12 @@ export function removeObsolete(
         source,
         revision,
         sha256,
+        cache,
         legacySource: plan.legacySource,
         catalogRoot: plan.catalogRoot,
       },
       owned,
+      pinned: pinnedFiles(root, copy.pin),
     })
 
     // Recovery's checks run again right before Atlas moves the copy,

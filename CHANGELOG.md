@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Ignore Python bytecode caches for scripts that a pinned skill ships when checking installed copies. Updates and removals clean up those generated caches. Atlas still reports other edits in the copy.
 - Explain that a control character in a Windows scope path prevents Atlas from printing the removal command. On macOS and Linux, the scope messages still name a trailing line break.
 - Quote stale `atlas rules enable` commands for PowerShell on Windows, including apostrophes in headings and scope options. When Atlas cannot print an argument, it names the manifest to edit.
 - Repeat the scope and home options in the `atlas source add` step for an unknown pack source and in the `atlas rules disable` and `atlas rules enable` steps when the interactive picker cannot run. The rules steps also keep the project path.

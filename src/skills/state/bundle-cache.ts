@@ -66,7 +66,10 @@ export function writeBundle(cache: string, pin: SkillPin, text: string): void {
   )
 }
 
-export function readBundle(cache: string, pin: SkillPin): Skill | undefined {
+export function readBundle(
+  cache: string,
+  pin: Pick<SkillPin, 'source' | 'revision' | 'cache'>,
+): Skill | undefined {
   const data = readCachedPack(
     cache,
     { version: '1.0.0', source: pin.source, sha256: pin.cache },

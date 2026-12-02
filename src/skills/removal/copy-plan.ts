@@ -29,6 +29,7 @@ import {
   checkObsolete,
   matchingMarker,
   localEditsMessage,
+  pinnedFiles,
   atlasMarker,
 } from '../ownership.ts'
 import {
@@ -112,6 +113,7 @@ export function planCopyRemoval(options: {
 
   const checks = {
     legacySource: raw.pins[name]?.source,
+    root: scope,
     catalogRoot:
       user && selection ? selectionRoot(scope, selection) : undefined,
   }
@@ -143,9 +145,11 @@ export function planCopyRemoval(options: {
   }
 
   const ownership = (copy: Copy): RemovalOwnership => {
-    const { source, revision, sha256 } = pinFor(copy)!
+    const { source, revision, sha256, cache } = pinFor(copy)!
 
-    return { source, revision, sha256, ...checks }
+    const { legacySource, catalogRoot } = checks
+
+    return { source, revision, sha256, cache, legacySource, catalogRoot }
   }
 
   const source =
@@ -258,7 +262,9 @@ export function planCopyRemoval(options: {
       continue
     }
 
-    if (editedCopy(copy.destination, user))
+    if (
+      editedCopy(copy.destination, user, () => pinnedFiles(scope, pinFor(copy)))
+    )
       throw new Error(localEditsMessage(copy.destination, 'removing the skill'))
 
     kept.push(keep(copy, unverified, { verified: false }))

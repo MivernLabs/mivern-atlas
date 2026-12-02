@@ -22,7 +22,8 @@ import {
   recordStopNote,
   syncEffect,
 } from '../sync-advice.ts'
-import { hasLocalEdits } from '../ownership.ts'
+import { editedCopy } from '../removal/candidates.ts'
+import { missingBundleMessage, pinnedFiles } from '../ownership.ts'
 import { isUnsearchableFolder } from './host-folders.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
@@ -123,11 +124,20 @@ export function leftoverMessage(options: {
       ]
     }
 
+    if (!retired.copy.skip && retired.missingBundle)
+      return [
+        ...recorded,
+        `. ${missingBundleMessage} `,
+        sync,
+        ' checks the copy again after it loads the skill.',
+        ...(retired.copy.advice ?? []),
+      ]
+
     return [
       ...recorded,
       ', but ',
       sync,
-      ` keeps it because ${keptReason(retired.copy, copy, scope)}.`,
+      ` keeps it because ${keptReason(retired.copy, copy, root, scope)}.`,
       ...(retired.copy.advice ?? []),
     ]
   }
@@ -148,11 +158,14 @@ export function leftoverMessage(options: {
 function keptReason(
   retired: ObsoleteCopy,
   copy: string,
+  root: PathValue,
   scope: SkillScope,
 ): string {
   if (retired.skip) return retired.skip
 
-  return hasLocalEdits(copy, scope === 'user')
+  return editedCopy(copy, scope === 'user', () =>
+    pinnedFiles(root, retired.pin),
+  )
     ? 'it has local edits. Back it up before you delete it'
     : 'its ownership could not be verified'
 }

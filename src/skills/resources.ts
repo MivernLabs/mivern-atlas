@@ -15,6 +15,7 @@ import {
   maxBytes,
   skillLimitMessage,
 } from './state/index.ts'
+import { isPythonBytecode, pythonCacheDirectory } from './python-cache.ts'
 
 export const marker = '.atlas-skill.json'
 
@@ -26,18 +27,31 @@ export function collectLocal(
   directory: string,
   mode: 'source' | 'adopt' | 'installed' = 'source',
   user = false,
+  caches?: { ignored: Set<string>; pinned?: ReadonlySet<string> },
 ): SkillFile[] {
   const files: SkillFile[] = []
   let bytes = 0
 
-  function visit(dir: string, prefix = '') {
+  const pinnedPaths =
+    caches?.pinned &&
+    new Set([...caches.pinned].map((path) => path.toLowerCase()))
+
+  function visit(dir: string, prefix = '', parentScripts?: Set<string>) {
     const entries = readdirSync(dir, { withFileTypes: true })
 
-    if (prefix && mode !== 'source' && entries.length === 0) {
-      throw new UnsupportedSkillResource(
-        `Unexpected empty skill directory "${portablePath(dir)}".`,
-      )
-    }
+    const scripts = new Set(
+      caches
+        ? entries
+            .filter((entry) => entry.isFile() && entry.name.endsWith('.py'))
+            .map((entry) => prefix + entry.name)
+        : [],
+    )
+
+    const hasSource = (path: string) =>
+      caches?.pinned?.has(path) ?? (parentScripts ?? scripts).has(path)
+
+    const before = files.length
+    const ignoredBefore = caches?.ignored.size ?? 0
 
     for (const entry of entries) {
       const path = prefix + entry.name
@@ -52,30 +66,63 @@ export function collectLocal(
 
       const location = join(dir, entry.name)
 
-      if (entry.isDirectory()) visit(location, path + '/')
-      else {
-        const info = stat(location)
+      if (entry.isDirectory()) {
+        visit(
+          location,
+          path + '/',
+          entry.name === pythonCacheDirectory ? scripts : undefined,
+        )
 
-        if (!info?.isFile())
-          throw new UnsupportedSkillResource(
-            `Skill resource "${portablePath(path)}" must be a regular file. Links are unsupported.`,
-          )
-        if (user && info.nlink > 1)
-          throw new HardLinkedResource(
-            `Skill resource "${portablePath(location)}" has multiple hard links. Replace it with a standalone file.`,
-          )
-
-        bytes += info.size
-
-        if (files.length >= maxFiles || bytes > maxBytes)
-          throw new UnsupportedSkillResource(skillLimitMessage)
-
-        files.push({
-          path,
-          bytes: readFileSync(location),
-          executable: process.platform !== 'win32' && (info.mode & 0o111) !== 0,
-        })
+        continue
       }
+
+      const info = stat(location)
+
+      if (!info?.isFile())
+        throw new UnsupportedSkillResource(
+          `Skill resource "${portablePath(path)}" must be a regular file. Links are unsupported.`,
+        )
+      if (user && info.nlink > 1)
+        throw new HardLinkedResource(
+          `Skill resource "${portablePath(location)}" has multiple hard links. Replace it with a standalone file.`,
+        )
+
+      if (
+        caches &&
+        info.nlink === 1 &&
+        !pinnedPaths?.has(path.toLowerCase()) &&
+        isPythonBytecode(path, hasSource)
+      ) {
+        caches.ignored.add(path)
+        continue
+      }
+
+      bytes += info.size
+
+      if (files.length >= maxFiles || bytes > maxBytes)
+        throw new UnsupportedSkillResource(skillLimitMessage)
+
+      files.push({
+        path,
+        bytes: readFileSync(location),
+        executable: process.platform !== 'win32' && (info.mode & 0o111) !== 0,
+      })
+    }
+
+    if (mode === 'source' || !prefix || files.length !== before) return
+
+    const emptyCache =
+      caches &&
+      parentScripts !== undefined &&
+      [...parentScripts].some(hasSource) &&
+      (entries.length === 0 || caches.ignored.size > ignoredBefore)
+
+    if (emptyCache) {
+      caches.ignored.add(prefix.slice(0, -1))
+    } else if (entries.length === 0) {
+      throw new UnsupportedSkillResource(
+        `Unexpected empty skill directory "${portablePath(dir)}".`,
+      )
     }
   }
 
@@ -216,4 +263,50 @@ export function digest(files: SkillFile[]): string {
   }
 
   return hash.digest('hex')
+}
+
+// Without the bundle, the filtered checksum proves that every retained file,
+// including each source used to classify a cache, belongs to the pin.
+export function matchingCopy(
+  target: string,
+  sha256: string | undefined,
+  mode: 'adopt' | 'installed',
+  user: boolean,
+  pinned?: () => ReadonlySet<string> | undefined,
+  onMissingBundle?: () => void,
+): Set<string> | undefined {
+  if (!sha256 || !/^[a-f0-9]{64}$/.test(sha256)) return undefined
+
+  const ignored = new Set<string>()
+
+  const files = collectLocal(target, mode, user, { ignored })
+
+  if (digest(files) === sha256) {
+    const retained = new Set(files.map(({ path }) => path.toLowerCase()))
+
+    if ([...ignored].every((path) => !retained.has(path.toLowerCase())))
+      return ignored
+  }
+
+  if (ignored.size === 0) return undefined
+
+  // A shipped cache path can look generated. Consult the bundle when it is
+  // available. The full copy can also match when it ships bytecode.
+  const paths = pinned?.()
+
+  if (paths !== undefined) {
+    ignored.clear()
+
+    return digest(
+      collectLocal(target, mode, user, { ignored, pinned: paths }),
+    ) === sha256
+      ? ignored
+      : undefined
+  }
+
+  if (digest(collectLocal(target, mode, user)) === sha256) return new Set()
+
+  if ([...ignored].some((path) => path.endsWith('.pyc'))) onMissingBundle?.()
+
+  return undefined
 }

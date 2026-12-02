@@ -100,9 +100,13 @@ export function remainingHosts(
 }
 
 // Sync refuses an edited Atlas copy, and removal refuses it with the same advice.
-export function editedCopy(destination: string, user: boolean): boolean {
+export function editedCopy(
+  destination: string,
+  user: boolean,
+  pinned?: Parameters<typeof hasLocalEdits>[2],
+): boolean {
   try {
-    return hasLocalEdits(destination, user)
+    return hasLocalEdits(destination, user, pinned)
   } catch (error) {
     if (
       error instanceof UnsupportedSkillResource ||

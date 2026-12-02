@@ -219,7 +219,12 @@ export function targetChecker(options: {
     return identity !== undefined ? byIdentity.get(identity) : undefined
   }
 
-  const planTargetAt = (name: string, pin: SkillPin, destination: string) => {
+  const planTargetAt = (
+    name: string,
+    pin: SkillPin,
+    destination: string,
+    files?: readonly { path: string }[],
+  ) => {
     const selection = state.selections[name]!
 
     const moved = movedPackSources({
@@ -234,6 +239,10 @@ export function targetChecker(options: {
       target: destination,
       skill: { source: pin.source, revision: pin.revision, files: [] },
       sha256: pin.sha256,
+      root,
+      previous: pin,
+      files,
+      diagnoseMissingBundle: true,
       home: user ? root : undefined,
       legacySource: legacyPins[name]?.source,
       catalogRoot: user ? selectionRoot(root, selection) : undefined,
@@ -284,7 +293,7 @@ export function targetChecker(options: {
 
     try {
       skillDestination(root, scope, route, skillResources(files ?? []))
-      planTargetAt(name, pin, destination)
+      planTargetAt(name, pin, destination, files)
 
       return { destination }
     } catch (error) {

@@ -7,7 +7,12 @@ import {
   fileIdentity,
   replaceFile,
 } from '../../files/index.ts'
-import { type Tree, snapshot, matchesTree } from '../transaction-tree.ts'
+import {
+  type Tree,
+  snapshot,
+  readCopyTree,
+  removeTree,
+} from '../transaction-tree.ts'
 import { marker } from '../resources.ts'
 import { type Journal } from '../transactions.ts'
 
@@ -16,7 +21,8 @@ import { type Journal } from '../transactions.ts'
 // each new file into the folder, deletes the old files the new version drops
 // and moves the marker last. It replaces or deletes only a file whose
 // identity and content still match the recorded tree, which the update
-// verified against the old pin. Recovery finishes an update that moved any
+// verified against the old pin. It also deletes generated caches that the
+// journal never recorded. Recovery finishes an update that moved any
 // file and discards one that moved none. Before it deletes each entry the new
 // version drops, the update records that entry's place in the deletion order
 // in the journal. Recovery stops when a file of the update was deleted after
@@ -100,7 +106,13 @@ export function inPlaceState(
 
   if (!stat(destination)?.isDirectory()) throw fail()
 
-  const present = snapshot(destination).slice(1)
+  const { files: live, caches } = readCopyTree(destination, [
+    previous!,
+    publication!.tree,
+  ])
+
+  const present = live.slice(1)
+  const presentByPath = byPath(present)
 
   // A file that matches neither version, or an entry of neither, is the
   // user's change after the interruption. Atlas keeps it and names it.
@@ -132,7 +144,7 @@ export function inPlaceState(
   // deleted after the interruption. Atlas does not put it back.
   for (const wanted of publication!.tree.slice(1)) {
     const missing = old.has(wanted.path)
-      ? stat(join(destination, wanted.path)) === undefined
+      ? !presentByPath.has(wanted.path)
       : isFile(wanted) && !moved(wanted) && !staying(wanted)
 
     if (missing) throw deletedDuringUpdate(entry, wanted.path)
@@ -147,8 +159,7 @@ export function inPlaceState(
   const reached = entry.transaction.deleting ?? -1
 
   const deleted = dropping(previous!, next).find(
-    (dropped, index) =>
-      index > reached && !stat(join(destination, dropped.path)),
+    (dropped, index) => index > reached && !presentByPath.has(dropped.path),
   )
 
   if (deleted) throw deletedDuringUpdate(entry, deleted.path)
@@ -157,15 +168,25 @@ export function inPlaceState(
   // update stays for manual recovery.
   for (const file of files) if (moved(file) === staying(file)) throw fail()
 
-  if (files.every(staying) && matchesTree(destination, previous))
+  if (
+    files.every(staying) &&
+    live.length === previous!.length &&
+    live.every((found) => {
+      const expected = old.get(found.path)
+
+      return expected !== undefined && sameEntry(found, expected)
+    })
+  )
     return 'untouched'
 
   const dropped = previous!
     .slice(1)
     .filter((entry) => !next.has(entry.path))
-    .some((entry) => stat(join(destination, entry.path)) !== undefined)
+    .some((entry) => presentByPath.has(entry.path))
 
-  return files.every(moved) && !dropped ? 'done' : 'resume'
+  return files.every(moved) && !dropped && caches.length === 0
+    ? 'done'
+    : 'resume'
 }
 
 function changedDuringUpdate(
@@ -228,6 +249,9 @@ export function moveInPlace(
     renameSync(from, to)
     afterMove?.(to)
   }
+
+  const { caches } = readCopyTree(destination, [previous!, publication!.tree])
+  removeTree(destination, caches)
 
   for (const wanted of publication!.tree.slice(1))
     if (wanted.path !== marker) place(wanted)

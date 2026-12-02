@@ -25,6 +25,7 @@ import {
   checkObsolete,
   editedMarker,
   editedMarkerMessage,
+  withPinFiles,
 } from '../ownership.ts'
 import {
   type InstallPath,
@@ -138,6 +139,8 @@ export function planInstall(options: {
           target: route.destination,
           skill,
           sha256,
+          root,
+          previous,
           home: user ? root : undefined,
           restored: recovery?.backup,
           settled,
@@ -166,7 +169,7 @@ export function planInstall(options: {
     const lockedCopy =
       receipt?.identity === undefined
         ? undefined
-        : copyPin(previous!, receipt, moved)
+        : withPinFiles(copyPin(previous!, receipt, moved), options)
 
     // Sync takes over a verified copy that has no install record of this
     // machine for this folder, as in a fresh clone or a copied profile, at a
@@ -179,7 +182,7 @@ export function planInstall(options: {
       (!previous.paths?.length || recorded.some(sameRoute)) &&
       !recoveredCopy &&
       !lockedCopy
-        ? previous
+        ? withPinFiles(previous, options)
         : undefined
 
     const expected = recoveredCopy ?? lockedCopy ?? adoptionPin

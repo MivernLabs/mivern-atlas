@@ -11,6 +11,8 @@ import {
   createFile,
   replaceFile,
 } from '../../files/index.ts'
+import { matchingCopy } from '../resources.ts'
+import { pinnedFiles } from '../ownership.ts'
 import { type SkillScope } from '../state/index.ts'
 import {
   type SkillRoute,
@@ -52,6 +54,7 @@ export function journalRemoval(options: {
   route: SkillRoute
   ownership: RemovalOwnership
   owned: () => boolean
+  pinned?: ReadonlySet<string>
   afterStaging?: () => void
 }): RemovalJournal {
   const { root, scope, name, route, ownership, owned, afterStaging } = options
@@ -72,13 +75,21 @@ export function journalRemoval(options: {
   skillDestination(root, scope, stage, ['previous/SKILL.md'])
   checkSkillRoute(root, scope, route)
 
+  const cachePaths = matchingCopy(
+    route.destination,
+    ownership.sha256,
+    'installed',
+    scope === 'user',
+    () => options.pinned ?? pinnedFiles(root, ownership),
+  )
+
   const transaction: SkillTransaction = {
     name,
     route: recordRoute(root, route),
     staging: relativePath(root, staging),
     backup: relativePath(root, backup),
     removal: true,
-    previous: snapshot(route.destination),
+    previous: snapshot(route.destination, cachePaths),
     ownership,
   }
 

@@ -10,10 +10,11 @@ import {
   type Tree,
   matchesTree,
   matchesRemainingTree,
-  snapshot,
+  matchCopyTree,
+  readCopyTree,
 } from '../transaction-tree.ts'
 import { marker } from '../resources.ts'
-import { markerText, verifiedCopy } from '../ownership.ts'
+import { markerText, pinnedFiles, verifiedCopy } from '../ownership.ts'
 import { inspectRemoval, copiedStaging } from '../removal/index.ts'
 import { inPlaceState } from '../install/index.ts'
 import { type Recovery } from './recovery.ts'
@@ -42,17 +43,21 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
 
     const { tree, source, sha256, revision } = transaction.adoption
 
-    if (matchesTree(destination, tree)) return entry
+    if (matchCopyTree(destination, tree)) return entry
     if (fileIdentity(destination) !== tree[0]?.identity) throw fail()
 
     const ownership = readBytes(join(destination, marker))
-    const actual = snapshot(destination).filter(({ path }) => path !== marker)
+    const pinned = tree.filter((entry) => !entry.cache)
+
+    const actual = readCopyTree(destination, [pinned]).files.filter(
+      ({ path }) => path !== marker,
+    )
 
     const written = ownership?.equals(
       Buffer.from(markerText({ source, revision, sha256 })),
     )
 
-    if (!written || JSON.stringify(actual) !== JSON.stringify(tree))
+    if (!written || JSON.stringify(actual) !== JSON.stringify(pinned))
       throw fail()
 
     return { ...entry, adopted: true }
@@ -80,7 +85,7 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
   if (transaction.inPlace) return inspectInPlace(entry, fail)
 
   const published =
-    publication !== undefined && matchesTree(destination, publication.tree)
+    publication !== undefined && matchCopyTree(destination, publication.tree)
 
   if (
     publication &&
@@ -154,10 +159,15 @@ export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
     !published &&
     children.includes('staged') &&
     previous &&
-    !matchesTree(destination, previous)
+    !matchCopyTree(destination, previous)
   )
     throw fail()
-  if (published && !verifiedCopy(destination, publication.sha256, user))
+  if (
+    published &&
+    !verifiedCopy(destination, publication!.sha256, user, () =>
+      pinnedFiles(undefined, publication),
+    )
+  )
     throw fail()
 
   return { ...entry, published }

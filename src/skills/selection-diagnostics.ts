@@ -234,6 +234,7 @@ export function selectionDiagnostics(options: {
             record.identity,
             scope === 'user' ? root : undefined,
             {
+              root,
               legacySource: legacyPins[name]?.source,
               catalogRoot:
                 scope === 'user' ? selectionRoot(root, selection) : undefined,

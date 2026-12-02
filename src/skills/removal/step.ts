@@ -9,7 +9,8 @@ import {
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
 import { matchesTree, snapshot } from '../transaction-tree.ts'
-import { checkObsolete, matchingMarker, verifiedCopy } from '../ownership.ts'
+import { checkObsolete, matchingMarker, pinnedFiles } from '../ownership.ts'
+import { matchingCopy } from '../resources.ts'
 import { deleteAdvice, heldSource } from '../kept-copy.ts'
 import { keptStagingAdvice } from '../kept-staging-advice.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
@@ -105,7 +106,7 @@ export function removalStep(
   // sync, and recovery records the copy's entries again before it moves it.
   const whole = moved
     ? unchangedTree(place, transaction.previous)
-    : unchangedCopy(place, transaction.previous, ownership.sha256, user)
+    : unchangedCopy(place, transaction.previous, ownership, root, user)
 
   const physical = (path: string) => tryPhysicalPath(path) ?? path
   const routed = routeHolds(root, scope, route)
@@ -173,7 +174,12 @@ export function removalStep(
       advice,
     }
 
-  if (!checkObsolete(place, ownership, home, ownership))
+  if (
+    !checkObsolete(place, { ...ownership, tree: transaction.previous }, home, {
+      ...ownership,
+      root,
+    })
+  )
     return {
       action: 'keep',
       reason: 'Atlas could not verify its ownership',
@@ -208,15 +214,18 @@ function routeHolds(
 function unchangedCopy(
   path: string,
   tree: RemovalJournal['transaction']['previous'],
-  sha256: string,
+  pin: NonNullable<RemovalJournal['transaction']['ownership']>,
+  root: PathValue,
   user: boolean,
 ): boolean {
   try {
-    return (
-      fileIdentity(path) === tree?.[0]?.identity &&
-      verifiedCopy(path, sha256, user) &&
-      snapshot(path).length > 0
+    if (fileIdentity(path) !== tree?.[0]?.identity) return false
+
+    const caches = matchingCopy(path, pin.sha256, 'installed', user, () =>
+      pinnedFiles(root, { ...pin, tree }),
     )
+
+    return caches !== undefined && snapshot(path, caches).length > 0
   } catch {
     return false
   }
