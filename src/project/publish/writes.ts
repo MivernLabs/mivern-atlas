@@ -20,10 +20,10 @@ import {
 } from '../context.ts'
 import { type ManifestLocation } from '../manifest-file.ts'
 import { type LegacyGuidance } from '../legacy-guidance.ts'
-import { validateState } from '../write-lock.ts'
 import { type FileWrite } from '../write-plan.ts'
 import { type ScopeReceipts } from '../scopes/index.ts'
 import { raceMessage, refusedFolder, rolledBack } from './failure.ts'
+import { validatePublishState } from './state.ts'
 import {
   type Stage,
   type Step,
@@ -38,7 +38,9 @@ import {
 // some files published, and a rerun of sync then writes the files that the
 // manifest and lock name, as it did before staging. A crash before the
 // scope records publish leaves the published scope files without records,
-// so a later scope removal keeps them.
+// so a later scope removal keeps them. A crash before the ignore file
+// publishes can leave .atlas-write-* folders inside .atlas that Git does
+// not ignore until the next successful sync.
 export function publishWrites(
   context: ProjectContext,
   options: {
@@ -79,8 +81,7 @@ export function publishWrites(
     beforeRename,
   } = options
 
-  validateState(context)
-  stateIgnore?.()
+  validatePublishState(context)
   const staged: StagedFile[] = []
   let failed = false
 
@@ -105,7 +106,7 @@ export function publishWrites(
     return {
       staged: file,
       file: label(context, path),
-      beforePublish: () => validateState(context),
+      beforePublish: () => validatePublishState(context),
     }
   }
 
@@ -158,6 +159,17 @@ export function publishWrites(
       ? stateFile(context.lockfile, nextLock)
       : undefined
 
+    let ignoreStep: Step | undefined
+
+    if (stateIgnore) {
+      const { path, current, next, beforePublish } = stateIgnore
+      beforePublish()
+      const file = stage(path, 'replace', current)
+      file.write(next)
+
+      ignoreStep = { staged: file, file: label(context, path), beforePublish }
+    }
+
     if (sourced.length > 0) {
       const ignore = join(context.cache, '.gitignore')
 
@@ -175,7 +187,7 @@ export function publishWrites(
       }
     }
 
-    validateState(context)
+    validatePublishState(context)
 
     if (
       projectDestination(context, location.path) !== manifestPath ||
@@ -219,6 +231,7 @@ export function publishWrites(
       if (legacyStep) publish(legacyStep)
       if (manifestStep) publish(manifestStep)
       if (lockStep) publish(lockStep)
+      if (ignoreStep) publish(ignoreStep)
 
       // The retired pack's cache file goes last, so a failure before it
       // leaves the file that the old lock pins.
