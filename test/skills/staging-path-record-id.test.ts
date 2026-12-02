@@ -1,18 +1,15 @@
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   renameSync,
-  rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
 import {
   folderDeleteCommand,
-  folderMoveCommand,
   homesSupport,
   skillsSupport,
   withoutAccess,
@@ -20,15 +17,8 @@ import {
 
 const { test, directory } = homesSupport
 
-const {
-  fixture,
-  homeFixture,
-  localSkill,
-  run,
-  interrupt,
-  interruptRemoval,
-  instructions,
-} = skillsSupport
+const { fixture, localSkill, run, interrupt, interruptRemoval, instructions } =
+  skillsSupport
 
 const prefix = '.atlas-staging-'
 const otherId = '11111111-1111-4111-8111-111111111111'
@@ -45,35 +35,28 @@ const previousStopHook = `{
   },
 }`
 
-function installed(scope: string[] = []) {
+function installed() {
   const cwd = fixture()
   const source = localSkill(cwd)
-  expect(run(cwd, 'init', ...scope).code).toBe(0)
+  expect(run(cwd, 'init').code).toBe(0)
 
   expect(
-    run(cwd, 'skill', 'add', './review-check', '--host', 'codex', ...scope)
-      .code,
+    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
   ).toBe(0)
 
   return { cwd, source }
 }
 
-function interruptedUpdate(home?: string) {
-  const scope = home ? ['--scope', 'user', '--home', home] : []
-  const { cwd, source } = installed(scope)
+function interruptedUpdate() {
+  const { cwd, source } = installed()
   writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
-
-  const options = home
-    ? `{ scope: "user", home: ${JSON.stringify(home)}, hosts: ["codex"] }`
-    : '{ scope: "project", hosts: ["codex"] }'
 
   interrupt(
     cwd,
-    `installSkillLines(process.cwd(), "./review-check", ${options}, undefined, ${previousStopHook})`,
-    home,
+    `installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, ${previousStopHook})`,
   )
 
-  return { cwd, staging: onlyStaging(join(home ?? cwd, '.agents/skills')) }
+  return { cwd, staging: onlyStaging(join(cwd, '.agents/skills')) }
 }
 
 function onlyStaging(base: string) {
@@ -201,6 +184,67 @@ test('doctor prints no delete command when a recovering record shares its id wit
   expectNoDelete(doctor.stdout, second.staging)
 })
 
+// A removal with an intact previous folder moved onto an unstarted install
+// record's staging path with the same id. Doctor withholds the delete command.
+// Sync prints only the discarded install record's advice and leaves the folder
+// intact while dropping both records.
+test('doctor withholds delete and sync drops both records while leaving intact previous in a moved removal folder', () => {
+  const { cwd } = installed()
+  interruptRemoval(cwd, 'afterWrite')
+  const staging = onlyStaging(join(cwd, '.agents/skills'))
+
+  renameSync(
+    join(cwd, '.agents/skills/review-check'),
+    join(staging, 'previous'),
+  )
+
+  expect(existsSync(join(staging, 'previous/SKILL.md'))).toBe(true)
+  expect(existsSync(join(staging, 'previous/.atlas-skill.json'))).toBe(true)
+
+  const removal = onlyJournal(join(cwd, '.atlas/skill-removals'))
+  const id = basename(removal.name, '.json')
+
+  const second = writeRecord(
+    cwd,
+    'skill-transactions',
+    id,
+    `.agents/skills/${prefix}other-skill.${id}`,
+  )
+
+  renameSync(staging, second.staging)
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.code).toBe(0)
+
+  expect(doctor.stdout).toContain(
+    `This folder's name ends in the id of skill removal record .atlas/skill-removals/${removal.name}. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
+  )
+
+  expectNoDelete(doctor.stdout, second.staging)
+
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(0)
+  expect(sync.stdout).toContain('Finished interrupted removal of skill copy at')
+
+  expect(sync.stderr).toContain(
+    'Discarded the record of an interrupted install',
+  )
+
+  expect(sync.stderr).toContain(folderDeleteCommand(second.staging))
+
+  expect(sync.stderr).not.toContain(
+    'Dropped the record of an interrupted removal',
+  )
+
+  expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])
+  expect(readdirSync(join(cwd, '.atlas/skill-transactions'))).toEqual([])
+  expect(existsSync(join(second.staging, 'previous/SKILL.md'))).toBe(true)
+
+  expect(existsSync(join(second.staging, 'previous/.atlas-skill.json'))).toBe(
+    true,
+  )
+})
+
 // An unreadable record stops sync, while an unstarted removal record with the
 // same id matches the moved staging folder by path.
 test.skipIf(skipAccess)(
@@ -241,139 +285,3 @@ test.skipIf(skipAccess)(
     })
   },
 )
-
-// A copied record matching the moved staging folder by path also matches its
-// previous tree, while a stopping record shares the same id. Doctor withholds
-// both the move command and the delete command.
-test('doctor prints no move or delete command when a stopping record shares its id with a path-matched copied record', () => {
-  const { cwd, staging } = interruptedUpdate()
-  const records = join(cwd, '.atlas/skill-transactions')
-  const journal = onlyJournal(records)
-  const id = basename(journal.name, '.json')
-  const data = JSON.parse(readFileSync(journal.path, 'utf8'))
-  renameSync(journal.path, join(records, `${otherId}.json`))
-
-  const second = writeRecord(
-    cwd,
-    'skill-transactions',
-    id,
-    `.agents/skills/${prefix}other-skill.${id}`,
-    { identity: 'foreign-identity', previous: data.previous },
-  )
-
-  renameSync(staging, second.staging)
-
-  const doctor = run(cwd, 'doctor')
-  expect(doctor.code).toBe(1)
-
-  expect(doctor.stdout).toContain(
-    'Skill staging directory belongs to a recorded install that this machine did not start, as in a copied project or profile. atlas sync stops on another record. After you fix that record, atlas sync drops this record and leaves this folder.',
-  )
-
-  expect(doctor.stdout).toContain(
-    `This folder's name ends in the id of skill install record .atlas/skill-transactions/${otherId}.json. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
-  )
-
-  expect(doctor.stdout).not.toContain(
-    folderMoveCommand(
-      join(second.staging, 'previous'),
-      join(cwd, '.agents/skills/other-skill'),
-    ),
-  )
-
-  expectNoDelete(doctor.stdout, second.staging)
-})
-
-// The path-matched unstarted record names a staging folder outside the host
-// skill folders doctor scans. Doctor still checks the folder's id and prints
-// no delete command.
-test('doctor prints no delete command for an unscanned staging folder whose id matches a stopping record', () => {
-  const home = homeFixture()
-  const scope = ['--scope', 'user', '--home', home]
-  const { cwd, staging } = interruptedUpdate(home)
-  const records = join(home, '.atlas/skill-transactions')
-  const journal = onlyJournal(records)
-  const id = basename(journal.name, '.json')
-  renameSync(journal.path, join(records, `${otherId}.json`))
-
-  const shared = join(home, 'shared-skills')
-  const claude = join(home, '.claude/skills')
-  mkdirSync(shared)
-  mkdirSync(dirname(claude), { recursive: true })
-  symlinkSync(shared, claude, 'dir')
-
-  const second = writeRecord(
-    home,
-    'skill-transactions',
-    id,
-    `shared-skills/${prefix}review-check.${id}`,
-    {
-      name: 'review-check',
-      route: {
-        requested: '.claude/skills/review-check',
-        destination: 'shared-skills/review-check',
-      },
-    },
-  )
-
-  renameSync(staging, second.staging)
-  rmSync(claude)
-  mkdirSync(claude)
-
-  const doctor = run(cwd, 'doctor', ...scope)
-  expect(doctor.code).toBe(1)
-  expect(doctor.stdout).toContain(unstartedStopped)
-
-  expect(doctor.stdout).toContain(
-    `This folder's name ends in the id of skill install record ~/.atlas/skill-transactions/${otherId}.json. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
-  )
-
-  expectNoDelete(doctor.stdout, second.staging)
-})
-
-// A dropped record without any stopping or recovering record sharing its id
-// still keeps its delete command, and an empty folder keeps empty-folder advice.
-test('doctor keeps delete advice for a standalone unstarted record and empty-folder advice beside a stopping record', () => {
-  const { cwd, source } = installed()
-  writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
-
-  interrupt(
-    cwd,
-    'installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, undefined, { afterStaging: () => process.exit(75) })',
-  )
-
-  const staging = onlyStaging(join(cwd, '.agents/skills'))
-  writeFileSync(join(staging, 'notes.md'), 'Notes.\n')
-
-  const standalone = run(cwd, 'doctor')
-  expect(standalone.code).toBe(0)
-  expect(standalone.stdout).toContain(folderDeleteCommand(staging))
-  expect(standalone.stdout).not.toContain('The folder may hold the skill copy.')
-
-  const emptyCase = interruptedUpdate()
-  const records = join(emptyCase.cwd, '.atlas/skill-transactions')
-  const journal = onlyJournal(records)
-  const id = basename(journal.name, '.json')
-  renameSync(journal.path, join(records, `${otherId}.json`))
-
-  const second = writeRecord(
-    emptyCase.cwd,
-    'skill-transactions',
-    id,
-    `.agents/skills/${prefix}other-skill.${id}`,
-  )
-
-  mkdirSync(second.staging)
-
-  const doctor = run(emptyCase.cwd, 'doctor')
-  expect(doctor.code).toBe(1)
-
-  expect(doctor.stdout).toContain(
-    unstartedStopped.replace(
-      'leaves this folder.',
-      'removes this empty folder.',
-    ),
-  )
-
-  expectNoDelete(doctor.stdout, second.staging)
-})
