@@ -1,7 +1,7 @@
 import { AtlasError } from '../errors/index.ts'
 import { mark, toned } from '../output/index.ts'
 import { packRequest, preparePack, type Selection } from '../manifest/index.ts'
-import { type ProjectContext } from './context.ts'
+import { type ProjectContext, scopedStep } from './context.ts'
 import { withUpgradeLock } from './write-lock.ts'
 import { manifestLocation, manifestForWrite } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
@@ -83,7 +83,7 @@ export function addPacks(
             next: [
               [
                 'Run ',
-                mark('command', 'atlas add'),
+                ...scopedStep(context, 'atlas add', folder),
                 ' and list each pack once.',
               ],
             ],
@@ -102,7 +102,7 @@ export function addPacks(
             next: [
               [
                 'Run ',
-                mark('command', 'atlas add'),
+                ...scopedStep(context, 'atlas add', folder),
                 ' again with only new packs.',
               ],
             ],

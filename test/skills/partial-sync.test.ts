@@ -12,6 +12,7 @@ import { expect } from 'bun:test'
 import {
   personalProfileSupport,
   homesSupport,
+  shellArgument,
   shownPath,
 } from '../support/index.ts'
 
@@ -139,7 +140,7 @@ homeTest(
     expect(result.stdout).toContain('Synced guidance from pinned packs.')
 
     expect(result.stderr).toContain(
-      'Skill "council" did not sync. Missing or stale lock for skill "council". Rerun atlas skill add with its pinned source.\n  Atlas changed no skill in this run.\n',
+      `Skill "council" did not sync. Missing or stale lock for skill "council". Rerun atlas skill add --scope user --home ${shellArgument(home)} with its pinned source and hosts.\n  Atlas changed no skill in this run.\n`,
     )
 
     expect(result.stderr).toContain(

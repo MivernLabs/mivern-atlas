@@ -1,10 +1,13 @@
-import { type OutputPart, mark } from '../../output/index.ts'
+import {
+  type OutputPart,
+  mark,
+  scopedCommandParts,
+} from '../../output/index.ts'
 import {
   type JournalStaging,
   type UnreadableRecord,
 } from '../journal-records.ts'
 import { failedSkillNote, syncEffect } from '../sync-advice.ts'
-import { scopedCommandParts } from '../command-scope.ts'
 
 // The doctor warning message for a scanned staging folder.
 export function stagingMessage(options: {

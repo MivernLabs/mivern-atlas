@@ -1,4 +1,5 @@
 import { join, basename } from 'node:path'
+import { type CommandScope } from '../../output/index.ts'
 import { portablePath, type PathValue } from '../../files/index.ts'
 import {
   type JournalKind,
@@ -10,7 +11,6 @@ import {
 } from '../transactions.ts'
 import { type SkillRoute, decodeRoute } from '../routes.ts'
 import { type SkillScope } from '../state/index.ts'
-import { type CommandScope } from '../command-scope.ts'
 import { checkBeforeRecovery } from './checks.ts'
 
 // A journal record whose name, folder, route and paths passed sync's

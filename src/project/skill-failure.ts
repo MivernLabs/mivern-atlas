@@ -6,9 +6,8 @@ import {
   type OutputPart,
 } from '../output/index.ts'
 import { AtlasError, errorMessage } from '../errors/index.ts'
-import { shellWord } from '../files/index.ts'
 import { type SkillFailure } from '../skills/index.ts'
-import { type ProjectContext, scopeFlags } from './context.ts'
+import { type ProjectContext, pathFlag, scopeFlags } from './context.ts'
 
 export type RemovedPack = {
   readonly name: string
@@ -22,14 +21,18 @@ export function skippedSkillLines(
   context: ProjectContext,
   failures: readonly SkillFailure[],
   removed: RemovedPack | undefined,
+  platform: NodeJS.Platform = process.platform,
 ): OutputLine[] {
   return [
     ...failures.flatMap(({ name, error }) =>
       errorLines(`Skill "${name}" did not sync. `, error),
     ),
     note('Atlas changed no skill in this run.'),
-    ...removedLines(context, removed),
-    next(['Fix the skill, then run ', ...syncCommand(context, removed)]),
+    ...removedLines(context, removed, platform),
+    next([
+      'Fix the skill, then run ',
+      ...syncCommand(context, removed, platform),
+    ]),
   ]
 }
 
@@ -39,13 +42,14 @@ export function unfinishedSkillLines(
   context: ProjectContext,
   error: unknown,
   removed: RemovedPack | undefined,
+  platform: NodeJS.Platform = process.platform,
 ): OutputLine[] {
   return [
     ...errorLines('', error),
     ...(removed === undefined
       ? [note('Atlas wrote the guidance.')]
-      : removedLines(context, removed)),
-    next(['Run ', ...syncCommand(context, removed)]),
+      : removedLines(context, removed, platform)),
+    next(['Run ', ...syncCommand(context, removed, platform)]),
   ]
 }
 
@@ -65,6 +69,7 @@ function errorLines(prefix: string, error: unknown): OutputLine[] {
 function removedLines(
   context: ProjectContext,
   removed: RemovedPack | undefined,
+  platform: NodeJS.Platform,
 ): OutputLine[] {
   if (removed === undefined) return []
 
@@ -72,7 +77,7 @@ function removedLines(
     `Atlas saved ${removed.manifest} without ${removed.name} and wrote the guidance.`,
   )
 
-  const command = removeCommand(context, removed)
+  const command = removeCommand(context, removed, platform)
 
   if (command === undefined) return [saved]
 
@@ -94,25 +99,27 @@ function removedLines(
 function removeCommand(
   context: ProjectContext,
   removed: RemovedPack,
+  platform: NodeJS.Platform,
 ): string | undefined {
-  const flags = scopeFlags(context)
+  const flags = scopeFlags(context, platform)
 
   if (flags === undefined) return undefined
   if (removed.folder === undefined)
     return `atlas remove ${removed.name}${flags}`
 
-  const folder = shellWord(removed.folder)
+  const path = pathFlag(removed.folder, platform)
 
-  if (folder === undefined) return undefined
+  if (path === undefined) return undefined
 
-  return `atlas remove ${removed.name} --path ${folder}${flags}`
+  return `atlas remove ${removed.name}${path}${flags}`
 }
 
 function syncCommand(
   context: ProjectContext,
   removed: RemovedPack | undefined,
+  platform: NodeJS.Platform,
 ): OutputPart[] {
-  const flags = scopeFlags(context)
+  const flags = scopeFlags(context, platform)
   const finish = removed === undefined ? '.' : ' to finish.'
 
   return flags === undefined

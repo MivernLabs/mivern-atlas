@@ -5,6 +5,7 @@ import {
   type UnresolvedSection,
 } from '../../guidance/index.ts'
 import { mark, type OutputPart } from '../../output/index.ts'
+import { type ProjectContext, scopedStep } from '../context.ts'
 import { type ToggleGroup } from './groups.ts'
 
 // A disabled entry that turns off no section in the pinned version. Atlas
@@ -35,7 +36,10 @@ export function staleSections({
   })
 }
 
-export function staleSectionProblem(stale: StaleSection): OutputPart[] {
+export function staleSectionProblem(
+  context: ProjectContext,
+  stale: StaleSection,
+): OutputPart[] {
   const { entry } = stale
   const pin = mark('pack', `${stale.pack}@${stale.version}`)
 
@@ -45,7 +49,9 @@ export function staleSectionProblem(stale: StaleSection): OutputPart[] {
     return [
       `Disabled section ${label} matches ${stale.count} sections in `,
       pin,
-      `, so Atlas renders ${stale.count === 2 ? 'both' : `all ${stale.count}`}. To disable a specific section, clear the entry and run atlas rules disable with --occurrence.`,
+      `, so Atlas renders ${stale.count === 2 ? 'both' : `all ${stale.count}`}. To disable a specific section, clear the entry and run `,
+      ...scopedStep(context, 'atlas rules disable', stale.folder),
+      ' with --occurrence.',
     ]
 
   if (stale.reason === 'out-of-range')

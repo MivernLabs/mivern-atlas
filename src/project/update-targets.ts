@@ -1,7 +1,6 @@
 import { join } from 'node:path'
 import { bundledPackNames } from '../catalog/index.ts'
 import { AtlasError, suggest } from '../errors/index.ts'
-import { shellWord } from '../files/index.ts'
 import {
   type Manifest,
   isSourceAlias,
@@ -11,7 +10,7 @@ import {
 } from '../manifest/index.ts'
 import { type Lockfile } from '../lock/index.ts'
 import { mark } from '../output/index.ts'
-import { scopeFlags, type ProjectContext } from './context.ts'
+import { pathFlag, scopeFlags, type ProjectContext } from './context.ts'
 import {
   scopeDirectory,
   unknownScopeError,
@@ -30,11 +29,13 @@ export function updateTargets(
     folder,
     label,
     lock,
+    platform = process.platform,
   }: {
     names: readonly string[]
     folder: string | undefined
     label: string
     lock: Lockfile | undefined
+    platform?: NodeJS.Platform
   },
 ): UpdateTarget[] {
   const scopes = manifest.scopes ?? {}
@@ -57,13 +58,11 @@ export function updateTargets(
   ].filter((target) => folder === undefined || folder === target.folder)
 
   const selected = new Set(targets.map(({ name }) => name))
-  const scope = scopeFlags(context)
-  const path = folder === undefined ? '' : shellWord(folder)
+  const scope = scopeFlags(context, platform)
+  const path = folder === undefined ? '' : pathFlag(folder, platform)
 
   const flags =
-    scope === undefined || path === undefined
-      ? undefined
-      : `${scope}${folder === undefined ? '' : ` --path ${path}`}`
+    scope === undefined || path === undefined ? undefined : `${scope}${path}`
 
   const preview =
     flags === undefined

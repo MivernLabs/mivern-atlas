@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto'
 import { AtlasError } from '../errors/index.ts'
-import { mark } from '../output/index.ts'
+import {
+  type CommandScope,
+  mark,
+  scopedCommand,
+  scopedCommandParts,
+} from '../output/index.ts'
 import { portablePath } from '../files/index.ts'
-import { type Scope } from '../hosts/index.ts'
 import { rulesLabel } from './rules.ts'
 
 const oldHeader = /^<!-- atlas-generated: sha256=([a-f0-9]{64}) -->\n/
 
-const begin = /^<!-- atlas:begin sha256=([^ ]*) -->$/
+export const sectionBegin = /^<!-- atlas:begin sha256=([^ ]*) -->$/
 
 const end = '<!-- atlas:end -->'
 
@@ -54,10 +58,10 @@ export const geminiImport = section('@AGENTS.md\n')
 // Sync also accepts a body that matches the checksum of the section it renders
 // now, given as rendered: replacing that body loses no text, which is how
 // edits moved into the rule files clear the edit check.
-function readSection(
+export function readSection(
   content: Buffer,
   file: string,
-  scope: Scope,
+  command: CommandScope,
   options: { folder?: string; rendered?: string } = {},
 ) {
   // Latin-1 gives the marker scan byte offsets, including when authored text
@@ -69,7 +73,7 @@ function readSection(
   if (markers.length === 0) return undefined
 
   const [first, last] = markers
-  const opening = first && begin.exec(first[0])
+  const opening = first && sectionBegin.exec(first[0])
 
   if (markers.length !== 2 || !opening || last?.[0] !== end) {
     throw new Error(
@@ -87,12 +91,10 @@ function readSection(
   )
 
   if (body !== opening[1] && body !== options.rendered) {
-    const command = `atlas sync${scope === 'user' ? ' --scope user' : ''}`
-
     throw new GuidanceEditError(
       portablePath(file),
-      `${rulesLabel(scope, options.folder)}/*.md`,
-      command,
+      `${rulesLabel(command.scope, options.folder)}/*.md`,
+      command.flags,
     )
   }
 
@@ -105,9 +107,11 @@ export class GuidanceEditError extends AtlasError {
   constructor(
     file: string,
     readonly rulePattern: string,
-    readonly command: string,
+    readonly flags: string | undefined,
   ) {
     const problem = `The Atlas section in ${file} was edited.`
+    const command = scopedCommand('atlas sync', flags)
+    const step = scopedCommandParts('atlas sync', flags)
 
     super('guidance-edited', problem, {
       diagnosticMessage: `${problem} Move those edits into ${rulePattern}, then run ${command}. Sync replaces the section once the rules render the same text. To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ${command}.`,
@@ -117,12 +121,12 @@ export class GuidanceEditError extends AtlasError {
           'Move those edits into ',
           mark('path', rulePattern),
           ', then run ',
-          mark('command', command),
+          ...step,
           '. Sync replaces the section once the rules render the same text.',
         ],
         [
           'To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ',
-          mark('command', command),
+          ...step,
           '.',
         ],
       ],
@@ -144,13 +148,13 @@ export type GuidanceTarget = {
 function readTargetSection(
   { file, section, whole, folder }: GuidanceTarget,
   current: Buffer,
-  scope: Scope,
+  command: CommandScope,
 ): ReturnType<typeof readSection> {
   const offset = bomLength(current)
 
-  const location = readSection(current, file, scope, {
+  const location = readSection(current, file, command, {
     folder,
-    rendered: begin.exec(section.split('\n', 1)[0]!)?.[1],
+    rendered: sectionBegin.exec(section.split('\n', 1)[0]!)?.[1],
   })
 
   if (
@@ -163,7 +167,7 @@ function readTargetSection(
       ))
   ) {
     throw new Error(
-      `${portablePath(file)} is reserved for Atlas guidance. Move local instructions to a separate rule file, then run atlas sync --scope user.`,
+      `${portablePath(file)} is reserved for Atlas guidance. Move local instructions to a separate rule file, then run ${scopedCommand('atlas sync', command.flags)}.`,
     )
   }
 
@@ -173,9 +177,9 @@ function readTargetSection(
 export function assertGuidanceUnedited(
   target: GuidanceTarget,
   current: Buffer | undefined,
-  scope: Scope,
+  command: CommandScope,
 ): void {
-  if (current !== undefined) readTargetSection(target, current, scope)
+  if (current !== undefined) readTargetSection(target, current, command)
 }
 
 export function bomLength(bytes: Buffer): number {
@@ -185,22 +189,22 @@ export function bomLength(bytes: Buffer): number {
 export function planGuidance(
   target: GuidanceTarget,
   bytes: Buffer | undefined,
-  scope: Scope,
+  command: CommandScope,
   migrating = false,
 ) {
-  return guidancePlan(target, bytes, scope, migrating).value
+  return guidancePlan(target, bytes, command, migrating).value
 }
 
 export function guidancePlan(
   target: GuidanceTarget,
   bytes: Buffer | undefined,
-  scope: Scope,
+  command: CommandScope,
   migrating = false,
 ): { newline: string; value: Buffer | undefined } {
   const current = bytes ?? Buffer.alloc(0)
   const offset = bomLength(current)
 
-  const location = readTargetSection(target, current, scope)
+  const location = readTargetSection(target, current, command)
 
   const originalSection = location
     ? current.subarray(location.start, location.finish)
@@ -251,70 +255,4 @@ export function guidancePlan(
       Buffer.from(newline),
     ]),
   }
-}
-
-export type SectionInsertion = { prefix: string; gap: string; newline: string }
-
-export function sectionInsertion(
-  current: Buffer | undefined,
-  rendered: Buffer,
-  file: string,
-  folder: string,
-): SectionInsertion | undefined {
-  const prefix = current ?? Buffer.alloc(0)
-  const { start, finish } = readSection(rendered, file, 'project', { folder })!
-
-  // The file Atlas just replaced may hold an edited section that equals the
-  // rendered one, which sync accepts. It still had a section to replace.
-  const header = rendered
-    .subarray(start, finish)
-    .toString('latin1')
-    .split(/\r?\n/, 1)[0]!
-
-  if (
-    readSection(prefix, file, 'project', {
-      folder,
-      rendered: begin.exec(header)?.[1],
-    })
-  )
-    return
-
-  return {
-    prefix: sha256(prefix),
-    gap: rendered.subarray(prefix.length, start).toString('latin1'),
-    newline: rendered.subarray(finish).toString('latin1'),
-  }
-}
-
-export function removeScopedSection(
-  current: Buffer,
-  file: string,
-  folder: string,
-  insertion?: SectionInsertion,
-) {
-  const location = readSection(current, file, 'project', { folder })
-
-  if (!location) return current
-
-  let prefix = current.subarray(0, location.start)
-  let suffix = current.subarray(location.finish)
-
-  if (insertion) {
-    const original = prefix.subarray(0, prefix.length - insertion.gap.length)
-
-    if (
-      prefix.subarray(original.length).toString('latin1') === insertion.gap &&
-      sha256(original) === insertion.prefix
-    ) {
-      prefix = original
-
-      if (
-        suffix.subarray(0, insertion.newline.length).toString('latin1') ===
-        insertion.newline
-      )
-        suffix = suffix.subarray(insertion.newline.length)
-    }
-  }
-
-  return Buffer.concat([prefix, suffix])
 }

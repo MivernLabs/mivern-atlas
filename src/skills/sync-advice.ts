@@ -1,5 +1,4 @@
-import { type OutputPart, mark } from '../output/index.ts'
-import { scopedCommandParts } from './command-scope.ts'
+import { type OutputPart, mark, scopedCommandParts } from '../output/index.ts'
 
 // Sync changes no skill file, journal or record while any selected skill
 // fails to load or to plan its install. Doctor cannot load skills, so it

@@ -1,15 +1,42 @@
 import { join } from 'node:path'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { expect } from 'bun:test'
 import { createProject, scopeFlags } from '../../../src/project/index.ts'
 import {
+  childEnvironment,
   homesSupport,
   shellArgument,
   skillsSupport,
 } from '../../support/index.ts'
 
 const { test } = homesSupport
-const { fixture, homeFixture, run } = skillsSupport
+const { cli, fixture, homeFixture, run } = skillsSupport
+
+function paste(cwd: string, command: string) {
+  const decoy = homeFixture()
+  const atlas = `atlas() { ${JSON.stringify(process.execPath)} ${JSON.stringify(cli)} "$@"; }`
+
+  const result = Bun.spawnSync(['/bin/sh', '-c', `${atlas}; ${command}`], {
+    cwd,
+    env: childEnvironment({
+      HOME: decoy,
+      USERPROFILE: decoy,
+      BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0',
+      PATH: '',
+      CODEX_HOME: '',
+      COPILOT_HOME: '',
+    }),
+  })
+
+  expect(result.exitCode).toBe(0)
+  expect(readdirSync(decoy)).toEqual([])
+}
 
 // A personal profile at a home whose path a printed step must quote.
 function profile(name: string) {
@@ -136,3 +163,131 @@ test('a step on Windows quotes the home for PowerShell', () => {
   expect(flags('', 'win32')).toBe(' --scope user --home=')
   expect(flags('', 'linux')).toBe(' --scope user --home=')
 })
+
+// Editing a personal managed section prints a sync command that repeats
+// --home in sync, add, doctor text and doctor --json, and pasting it rebuilds
+// the section in that home.
+test.skipIf(process.platform === 'win32')(
+  'edited personal guidance steps repeat the home and rebuild it when pasted',
+  () => {
+    const { cwd, home, scope } = profile('my home')
+    selectHosts(home, ['claude'])
+    expect(run(cwd, 'sync', ...scope).code).toBe(0)
+
+    const claude = join(home, '.claude/CLAUDE.md')
+    const written = readFileSync(claude, 'utf8')
+
+    writeFileSync(
+      claude,
+      written.replace('<!-- atlas:end -->', 'Edited\n<!-- atlas:end -->'),
+    )
+
+    const expected = `atlas sync --scope user --home ${shellArgument(home)}`
+    const sync = run(cwd, 'sync', ...scope)
+    expect(sync.code).toBe(1)
+    expect(sync.stderr).toContain(`then run ${expected}.`)
+    expect(sync.stderr).toContain(`and run ${expected}.`)
+
+    const add = run(cwd, 'add', 'core', ...scope)
+    expect(add.code).toBe(1)
+    expect(add.stderr).toContain(`then run ${expected}.`)
+
+    const doctor = run(cwd, 'doctor', ...scope)
+    expect(doctor.code).toBe(1)
+    expect(doctor.stdout).toContain(`then run ${expected}.`)
+    expect(doctor.stdout).toContain(`and run ${expected}.`)
+
+    const json = run(cwd, 'doctor', '--json', ...scope)
+    expect(json.code).toBe(1)
+    expect(json.stdout).toContain(`then run ${expected}.`)
+
+    const step = /and run (atlas sync [^\n]*)\./.exec(sync.stderr)?.[1]
+    expect(step).toBe(expected)
+
+    writeFileSync(claude, '# My notes\n')
+    paste(cwd, step!)
+    expect(readFileSync(claude, 'utf8')).toContain('<!-- atlas:begin')
+    expect(run(cwd, 'doctor', ...scope).code).toBe(0)
+  },
+)
+
+// A reserved personal guidance file with local text prints a sync command
+// that repeats --home in sync and doctor, and pasting it rebuilds the file
+// in that home.
+test.skipIf(process.platform === 'win32')(
+  'reserved personal guidance steps repeat the home and rebuild it when pasted',
+  () => {
+    const { cwd, home, scope } = profile('my home')
+    selectHosts(home, ['cline'])
+    expect(run(cwd, 'sync', ...scope).code).toBe(0)
+
+    const cline = join(home, '.cline/rules/atlas.md')
+    const original = readFileSync(cline, 'utf8')
+    writeFileSync(cline, '# Local instructions\n\n' + original)
+
+    const expected = `atlas sync --scope user --home ${shellArgument(home)}`
+    const sync = run(cwd, 'sync', ...scope)
+    expect(sync.code).toBe(1)
+
+    expect(sync.stderr).toContain(
+      `~/.cline/rules/atlas.md is reserved for Atlas guidance. Move local instructions to a separate rule file, then run ${expected}.`,
+    )
+
+    const doctor = run(cwd, 'doctor', ...scope)
+    expect(doctor.code).toBe(1)
+    expect(doctor.stdout).toContain(`then run ${expected}.`)
+
+    const step = /then run (atlas sync [^\n]*)\./.exec(sync.stderr)?.[1]
+    expect(step).toBe(expected)
+
+    writeFileSync(cline, '')
+    paste(cwd, step!)
+    expect(readFileSync(cline, 'utf8')).toContain('<!-- atlas:begin')
+    expect(run(cwd, 'doctor', ...scope).code).toBe(0)
+  },
+)
+
+// When no one-line word can name the home, guidance errors name the options
+// in words instead of printing a bare command.
+test.skipIf(process.platform === 'win32')(
+  'guidance errors name the options in words for a home ending in a line break',
+  () => {
+    const { cwd, home, scope } = profile('home\n')
+    selectHosts(home, ['claude', 'cline'])
+    expect(run(cwd, 'sync', ...scope).code).toBe(0)
+
+    const claude = join(home, '.claude/CLAUDE.md')
+
+    writeFileSync(
+      claude,
+      readFileSync(claude, 'utf8').replace(
+        '<!-- atlas:end -->',
+        'Edited\n<!-- atlas:end -->',
+      ),
+    )
+
+    const edited = run(cwd, 'sync', ...scope)
+    expect(edited.code).toBe(1)
+
+    expect(edited.stderr).toContain(
+      'then run atlas sync with the same scope and home options.',
+    )
+
+    expect(run(cwd, 'doctor', ...scope).stdout).toContain(
+      'then run atlas sync with the same scope and home options.',
+    )
+
+    writeFileSync(claude, '# Clean\n')
+    expect(run(cwd, 'sync', ...scope).code).toBe(0)
+
+    const cline = join(home, '.cline/rules/atlas.md')
+    writeFileSync(cline, '# Local\n\n' + readFileSync(cline, 'utf8'))
+
+    const reserved = run(cwd, 'sync', ...scope)
+    expect(reserved.code).toBe(1)
+
+    expect(reserved.stderr).toContain(
+      'then run atlas sync with the same scope and home options.',
+    )
+  },
+)

@@ -64,6 +64,7 @@ export type InstallPlan = {
 export function planInstall(options: {
   root: PathValue
   scope: SkillScope
+  flags: string | undefined
   selected: SkillHost[]
   name: string
   skill: Skill
@@ -204,7 +205,7 @@ export function planInstall(options: {
       )
 
     if (action === 'update' && edited)
-      throw new Error(editedMarkerMessage(route.destination))
+      throw new Error(editedMarkerMessage(route.destination, options.flags))
 
     if (action === 'update' && !authorized) {
       throw new Error(
@@ -262,7 +263,7 @@ export function planInstall(options: {
         mark('path', portablePath(destination)),
       ]),
       ...(editedMarker
-        ? [toned('warning', editedMarkerMessage(destination))]
+        ? [toned('warning', editedMarkerMessage(destination, options.flags))]
         : []),
     ],
   )

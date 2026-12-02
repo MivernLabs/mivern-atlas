@@ -3,7 +3,12 @@ import { realpathSync } from 'node:fs'
 import { escapeHidden } from '../../guidance/index.ts'
 import { guidanceLimits } from '../../hosts/index.ts'
 import { mark } from '../../output/index.ts'
-import { type ProjectContext, label, scopedStep } from '../context.ts'
+import {
+  type ProjectContext,
+  label,
+  scopeFlags,
+  scopedStep,
+} from '../context.ts'
 import { legacyGuidance } from '../legacy-guidance.ts'
 import { errorMessage } from '../../errors/index.ts'
 import {
@@ -61,7 +66,11 @@ export function checkTarget(
     }
 
     if (checkSection) {
-      const drift = planGuidance(target, current, context.scope) !== undefined
+      const drift =
+        planGuidance(target, current, {
+          scope: context.scope,
+          flags: scopeFlags(context),
+        }) !== undefined
 
       diagnostics.push(
         drift
@@ -85,9 +94,9 @@ export function checkTarget(
             'Move those edits into ',
             mark('path', error.rulePattern),
             ', then run ',
-            mark('command', error.command),
+            ...scopedStep(context, 'atlas sync'),
             '. Sync replaces the section once the rules render the same text. To discard the edits instead, delete the lines from <!-- atlas:begin to <!-- atlas:end --> and run ',
-            mark('command', error.command),
+            ...scopedStep(context, 'atlas sync'),
             '.',
           ])
         : diagnostic('fail', target.file, errorMessage(error)),

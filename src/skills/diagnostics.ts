@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { type CommandScope, scopedCommand } from '../output/index.ts'
 import { type Diagnostic } from '../project/index.ts'
 import {
   displayPath,
@@ -10,7 +11,7 @@ import { legacyCodexSkillDirs, copilotHome } from '../hosts/index.ts'
 import {
   type SkillHost,
   SkillState,
-  lockedPin,
+  matchingPin,
   migrateSkillState,
 } from './state/index.ts'
 import { scopeDirectory, requestedBases } from './routes.ts'
@@ -27,7 +28,6 @@ import { selectedReaders } from './readers.ts'
 import { selectedSources } from './kept-copy.ts'
 import { selectionDiagnostics } from './selection-diagnostics.ts'
 import { recordedRouteDiagnostics } from './recorded-route-diagnostics.ts'
-import { type CommandScope, scopedCommand } from './command-scope.ts'
 
 export function skillDiagnostics(
   directory: string,
@@ -213,8 +213,12 @@ export function skillDiagnostics(
 
     if (!selection) return undefined
 
+    const pin = matchingPin(state, name, selection)
+
+    if (!pin) return undefined
+
     try {
-      return ledger.cached(lockedPin(state, name, selection))?.files
+      return ledger.cached(pin)?.files
     } catch {
       return undefined
     }

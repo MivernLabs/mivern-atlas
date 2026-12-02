@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync } from 'node:fs'
 import { isAbsolute, posix } from 'node:path'
+import { scopedCommandWith } from '../../output/index.ts'
 import { portablePath } from '../../files/index.ts'
 import { type HostId, type Scope, isHostId } from '../../hosts/index.ts'
 import { record } from '../../json/index.ts'
@@ -251,13 +252,17 @@ export function lockedPin(
   state: Pick<State, 'pins'>,
   name: string,
   selected: SkillSelection,
+  flags: string | undefined,
 ): SkillPin {
   const locked = matchingPin(state, name, selected)
 
   if (!locked) {
-    throw new Error(
-      `Missing or stale lock for skill "${name}". Rerun atlas skill add with its pinned source.`,
-    )
+    const add = scopedCommandWith('atlas skill add', flags, [
+      'its pinned source',
+      'hosts',
+    ])
+
+    throw new Error(`Missing or stale lock for skill "${name}". Rerun ${add}.`)
   }
 
   return locked

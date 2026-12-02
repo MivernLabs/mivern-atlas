@@ -1,4 +1,11 @@
 export {
+  type CommandScope,
+  scopedCommand,
+  scopedCommandParts,
+  scopedCommandWith,
+  scopedCommandWithParts,
+} from './command-scope.ts'
+export {
   mark,
   quantity,
   symbol,

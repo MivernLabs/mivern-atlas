@@ -1,11 +1,11 @@
 import { join } from 'node:path'
+import { type CommandScope } from '../../output/index.ts'
 import {
   portablePath,
   type PathValue,
   type DestinationPlan,
   stat,
 } from '../../files/index.ts'
-import { type CommandScope } from '../command-scope.ts'
 import { type Readers } from '../readers.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import { removalStep } from '../removal/index.ts'

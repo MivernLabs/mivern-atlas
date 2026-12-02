@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { mark, type OutputLine } from '../output/index.ts'
+import { mark, scopedCommandParts, type OutputLine } from '../output/index.ts'
 import { type Diagnostic } from '../project/index.ts'
 import {
   type PathValue,
@@ -11,7 +11,6 @@ import { AtlasError, errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { failedSkillNote, recordStopNote } from './sync-advice.ts'
-import { scopedCommandParts } from './command-scope.ts'
 import { hasLocalEdits, localEditsMessage } from './ownership.ts'
 import { unresolvedMessage } from './path-forms.ts'
 import { recordedRouteForms } from './protected-paths.ts'

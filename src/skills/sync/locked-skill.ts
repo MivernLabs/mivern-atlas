@@ -1,4 +1,8 @@
-import { type OnProgress } from '../../output/index.ts'
+import {
+  scopedCommand,
+  scopedCommandWith,
+  type OnProgress,
+} from '../../output/index.ts'
 import { type PathValue } from '../../files/index.ts'
 import { loadSkill } from '../load.ts'
 import {
@@ -18,6 +22,7 @@ export async function loadLockedSkill(options: {
   root: string
   scope: PathValue
   scopeType: SkillScope
+  flags: string | undefined
   ledger: SkillState
   name: string
   selection: SkillSelection
@@ -30,15 +35,24 @@ export async function loadLockedSkill(options: {
   text: string
   sourceRoot: string
 }> {
-  const { root, scope, scopeType, ledger, name, selection, pin, offline } =
-    options
+  const {
+    root,
+    scope,
+    scopeType,
+    flags,
+    ledger,
+    name,
+    selection,
+    pin,
+    offline,
+  } = options
 
   const user = scopeType === 'user'
   const cached = ledger.cached(pin)
 
   if (!cached && offline && pin.source.startsWith('github:')) {
     throw new Error(
-      `No verified cached copy of skill "${name}". Run atlas sync online first.`,
+      `No verified cached copy of skill "${name}". Run ${scopedCommand('atlas sync', flags)} online first.`,
     )
   }
 
@@ -77,8 +91,13 @@ export async function loadLockedSkill(options: {
     skill.revision !== pin.revision ||
     sha256 !== pin.sha256
   ) {
+    const add = scopedCommandWith('atlas skill add', flags, [
+      "the skill's source",
+      'hosts',
+    ])
+
     throw new Error(
-      `Skill "${name}" differs from its lock. Restore the pinned source or rerun atlas skill add to select a new version.`,
+      `Skill "${name}" differs from its lock. Restore the pinned source or rerun ${add} to select a new version.`,
     )
   }
 

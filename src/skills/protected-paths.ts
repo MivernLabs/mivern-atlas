@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { type CommandScope } from '../output/index.ts'
 import { type PathValue, tryPathValue } from '../files/index.ts'
 import { userHome } from '../hosts/index.ts'
 import {
@@ -9,7 +10,6 @@ import {
 } from './state/index.ts'
 import { type SkillRoute, decodeRoute, scopeDirectory } from './routes.ts'
 import { type CheckedJournal, readJournals } from './recovery/journals.ts'
-import { type CommandScope } from './command-scope.ts'
 import { stageRoute } from './recovery/checks.ts'
 import { fallbackForms, pathForms } from './path-forms.ts'
 import { marker } from './resources.ts'

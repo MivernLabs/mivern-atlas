@@ -1,8 +1,7 @@
 import { join } from 'node:path'
 import { rmdirSync } from 'node:fs'
 import {
-  mark,
-  toned,
+  type CommandScope,
   type OutputLine,
   type OutputPart,
 } from '../../output/index.ts'
@@ -17,21 +16,18 @@ import {
 } from '../../files/index.ts'
 import { type Journal, checkJournal, removeJournal } from '../transactions.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
-import { type CommandScope } from '../command-scope.ts'
 import { remainingTree, removeTree } from '../transaction-tree.ts'
 import { moveInPlace } from '../install/index.ts'
 import { type Readers } from '../readers.ts'
 import {
   applyRemoval,
   type RemovalStep,
-  removalMessage,
-  discardMessage,
-  copiedReason,
   removableStaging,
 } from '../removal/index.ts'
 import { removeUnfinished } from './unfinished.ts'
 import { inspectTransaction } from './inspect.ts'
 import { checkRecoveryRoute } from './route.ts'
+import { recoveryMessage } from './message.ts'
 
 export type Recovery = Journal & {
   route: SkillRoute
@@ -65,73 +61,6 @@ export function onlyDropped(
   return (
     !transaction.removal &&
     ((transaction.identity === undefined && !transaction.adoption) || copied)
-  )
-}
-
-export function recoveryMessage(entry: Recovery, dryRun: boolean): OutputLine {
-  const { transaction, staging, route, backup, published } = entry
-
-  if (entry.removal) return removalMessage(entry, entry.removal, dryRun)
-
-  const copy = mark('path', portablePath(route.destination))
-
-  if (entry.copied)
-    return discardMessage(
-      [
-        'the record of an interrupted install at ',
-        copy,
-        ` because ${copiedReason}`,
-      ],
-      entry,
-      dryRun,
-    )
-
-  // Without a staging identity, Atlas cannot show that it created the folder
-  // at the staging path, so recovery removes it only while it is empty.
-  if (transaction.identity === undefined && !transaction.adoption)
-    return discardMessage(
-      ['the record of an interrupted install at ', copy],
-      entry,
-      dryRun,
-    )
-
-  if (entry.resume)
-    return toned('success', [
-      `${dryRun ? 'Would finish' : 'Finished'} interrupted in-place update of skill copy at `,
-      copy,
-      '.',
-    ])
-
-  if (transaction.adoption) {
-    return toned('info', [
-      `${dryRun ? 'Would verify' : 'Verified'} interrupted skill adoption at `,
-      copy,
-      '. Rerun ',
-      mark('command', 'atlas skill add'),
-      ' if the selection was not saved.',
-    ])
-  }
-
-  if (published)
-    return toned('success', [
-      `${dryRun ? 'Would recover' : 'Recovered'} recorded skill publication at `,
-      copy,
-      '.',
-    ])
-
-  return toned(
-    'success',
-    backup
-      ? [
-          `${dryRun ? 'Would restore' : 'Restored'} interrupted skill backup to `,
-          copy,
-          '.',
-        ]
-      : [
-          `${dryRun ? 'Would clean' : 'Cleaned'} recorded skill staging at `,
-          mark('path', portablePath(staging)),
-          '.',
-        ],
   )
 }
 
@@ -279,7 +208,7 @@ export function recoverSkills(
       checkSkillRoute(root, scope, entry.route)
 
     // The message describes the staging folder as recovery found it.
-    const message = recoveryMessage(entry, false)
+    const message = recoveryMessage(entry, false, command.flags)
     const verified = cleanTransaction(root, command, entry)
 
     // When cleanup's inspection found that the staging folder changed since
@@ -288,6 +217,10 @@ export function recoverSkills(
     if (verified === undefined || verified.copied === entry.copied)
       return message
 
-    return recoveryMessage({ ...verified, advice: undefined }, false)
+    return recoveryMessage(
+      { ...verified, advice: undefined },
+      false,
+      command.flags,
+    )
   })
 }

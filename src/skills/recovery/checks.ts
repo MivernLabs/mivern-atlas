@@ -1,4 +1,5 @@
 import { join, dirname, basename } from 'node:path'
+import { type CommandScope } from '../../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -6,7 +7,6 @@ import {
 } from '../../files/index.ts'
 import { type SkillRoute, skillDestination } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
-import { type CommandScope } from '../command-scope.ts'
 import { copiedStaging } from '../removal/index.ts'
 import { onlyDropped } from './recovery.ts'
 import {

@@ -1,4 +1,5 @@
 import { join, dirname } from 'node:path'
+import { type CommandScope, scopedCommand } from '../../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -9,7 +10,6 @@ import {
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
 import { isBrokenPathCode, unresolvedMessage } from '../path-forms.ts'
-import { type CommandScope, scopedCommand } from '../command-scope.ts'
 import {
   hostTargetAdvice,
   linkedFileBlock,

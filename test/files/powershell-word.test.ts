@@ -8,6 +8,7 @@ import {
   powerShellWord,
 } from '../../src/files/index.ts'
 import { createProject, scopeFlags } from '../../src/project/index.ts'
+import { scopeRemoveCommand } from '../../src/project/context.ts'
 
 // PowerShell reads a word that starts with @ as splatting, $ as a variable,
 // ( and { as an expression and # as a comment. It reads a word that starts
@@ -145,6 +146,16 @@ test.skipIf(pwsh === null)(
       '--scope',
       'user',
       '--home=',
+    ])
+
+    const remove = scopeRemoveCommand('-web', 'win32')!
+    expect(remove).toBe("atlas scope remove '--' -web")
+
+    expect(nativeArguments(remove.slice('atlas '.length))).toEqual([
+      'scope',
+      'remove',
+      '--',
+      '-web',
     ])
   },
 )
