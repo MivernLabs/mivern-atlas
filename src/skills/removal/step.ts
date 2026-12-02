@@ -10,7 +10,8 @@ import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
 import { matchesTree, snapshot } from '../transaction-tree.ts'
 import { checkObsolete, matchingMarker, verifiedCopy } from '../ownership.ts'
-import { deleteAdvice, heldSource, keptStagingAdvice } from '../kept-copy.ts'
+import { deleteAdvice, heldSource } from '../kept-copy.ts'
+import { keptStagingAdvice } from '../kept-staging-advice.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import {
   type RemovalJournal,

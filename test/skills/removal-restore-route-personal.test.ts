@@ -1,5 +1,13 @@
 import { join } from 'node:path'
-import { mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs'
 import { expect } from 'bun:test'
 import {
   homesSupport,
@@ -41,6 +49,64 @@ test.each(['existing', 'missing'])(
     rmSync(claude)
     symlinkSync(agents, claude, 'dir')
     expectRestored(cwd, scope, join(agents, 'review-check'))
+  },
+)
+
+test.each(['linked', 'dangling', 'plain'] as const)(
+  'a personal removal keeps its record while the recorded host folder is missing (%s)',
+  (kind) => {
+    const { cwd, home, scope, claude, skills } = personalCopy(
+      undefined,
+      kind === 'plain' ? 'plain' : 'linked',
+    )
+
+    const guidance = join(home, '.claude/CLAUDE.md')
+    const records = join(home, '.atlas/skill-removals')
+    const [record] = readdirSync(records)
+    const journal = join(records, record!)
+    const recorded = readFileSync(journal)
+
+    const stage = readdirSync(skills).find((name) =>
+      name.startsWith('.atlas-staging-'),
+    )!
+
+    const saved = join(home, 'skills-aside')
+    const staged = readFileSync(join(skills, stage, 'previous/SKILL.md'))
+    rmSync(guidance)
+    renameSync(skills, saved)
+    const stagedAside = join(saved, stage, 'previous/SKILL.md')
+
+    if (kind === 'dangling')
+      symlinkSync(join(home, 'unmounted-skills'), skills, 'dir')
+
+    const destination = shownPath(join(claude, 'review-check'))
+    const target = shownPath(skills)
+    const rerun = `Then run atlas sync --scope user --home ${shellArgument(home)}.`
+    let message: string
+
+    if (kind === 'plain') {
+      message = `The recorded host folder ${target} of an interrupted removal is missing. It may hold the staged skill copy. Put the folder back.`
+    } else if (kind === 'dangling') {
+      message = `Skill destination "${destination}" of an interrupted removal leads through the link ${target}. ${why} Replace the link with the original folder.`
+    } else {
+      message = `Skill destination "${destination}" of an interrupted removal uses a link that still names its recorded target. The recorded target folder ${target} is missing. Put it back.`
+    }
+
+    expectStops(cwd, scope, `${message} ${rerun}`)
+
+    expect(existsSync(guidance)).toBe(false)
+    expect(existsSync(skills)).toBe(false)
+    expect(readFileSync(journal)).toEqual(recorded)
+    expect(readFileSync(stagedAside)).toEqual(staged)
+
+    if (kind === 'dangling') rmSync(skills)
+
+    renameSync(saved, skills)
+    const copy = join(skills, 'review-check')
+    expectRestored(cwd, scope, copy)
+    expect(readFileSync(join(copy, 'SKILL.md'))).toEqual(staged)
+    expect(existsSync(guidance)).toBe(true)
+    expect(readdirSync(records)).toEqual([])
   },
 )
 

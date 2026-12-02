@@ -15,8 +15,6 @@ import {
   folderMoveCommand,
   homesSupport,
   shellArgument,
-  pasteCommand as paste,
-  powerShellTimeout,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
@@ -98,9 +96,11 @@ test.each([
     // Doctor gives the advice sync gives for the staging folder below.
     expect(doctor.stdout).toContain(
       moved
-        ? `${syncCommand} drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts "previous" folder may hold part of the skill copy that was at ${shownPath(join(copied, '.agents/skills/review-check'))}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:\n  ${folderDeleteCommand(staging)}`
+        ? `${syncCommand} drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts "previous" folder may hold part of the skill copy that was at ${shownPath(join(copied, '.agents/skills/review-check'))}. Atlas prints no command to move it back or delete the staging folder.`
         : `${syncCommand} drops this record and removes this empty folder.`,
     )
+
+    expect(doctor.stdout).not.toContain(folderDeleteCommand(staging))
 
     const sync = successWithWarnings(copiedCwd, 'sync', ...scope(copied))
 
@@ -111,18 +111,16 @@ test.each([
     if (moved) {
       // The removal stopped after it deleted a file of the copy it moved
       // aside, so previous holds only part of it. The advice says so, gives
-      // no command that moves it back, and says how to delete the staging
-      // folder.
+      // no command that moves it back or deletes the staging folder.
       const copy = join(copied, '.agents/skills/review-check')
       const remove = folderDeleteCommand(staging)
 
       expect(sync.stderr).toContain(
-        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder may hold part of the skill copy that was at ${shownPath(copy)}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:\n  ${remove}`,
+        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder may hold part of the skill copy that was at ${shownPath(copy)}. Atlas prints no command to move it back or delete the staging folder.`,
       )
 
       expect(existsSync(staging)).toBe(true)
-      paste(remove, copiedCwd)
-      expect(existsSync(staging)).toBe(false)
+      expect(sync.stderr).not.toContain(remove)
     } else {
       expect(sync.stdout).toContain('Removed its empty staging folder.')
       expect(existsSync(staging)).toBe(false)
@@ -141,7 +139,6 @@ test.each([
       'Finished interrupted removal',
     )
   },
-  powerShellTimeout,
 )
 
 const caseProbe = fixture()
@@ -189,10 +186,14 @@ test.skipIf(!ignoresCase)(
     )
 
     const remove = folderDeleteCommand(physicalPath(recordedStaging))
-    const advice = `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted removal.\nMove any folder at ${copy} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`
+    const advice = `Its "previous" folder holds the skill copy that was at ${copy} before the interrupted removal.\nMove any folder at ${copy} aside first. To restore the copy, run:\n  ${restore}`
 
-    expect(success(copied, 'doctor').stdout).toContain(advice)
-    expect(successWithWarnings(copied, 'sync').stderr).toContain(advice)
+    const doctor = success(copied, 'doctor').stdout
+    expect(doctor).toContain(advice)
+    expect(doctor).not.toContain(remove)
+    const sync = successWithWarnings(copied, 'sync').stderr
+    expect(sync).toContain(advice)
+    expect(sync).not.toContain(remove)
 
     expect(readFileSync(join(previous, 'SKILL.md'), 'utf8')).toBe(
       skillsSupport.instructions,

@@ -2,16 +2,17 @@ import { type OutputPart } from '../output/index.ts'
 import { type PathValue } from '../files/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillTransaction } from './transactions.ts'
-import { keptStagingAdvice } from './kept-copy.ts'
+import { keptStagingAdvice } from './kept-staging-advice.ts'
 import { unprovenStaging, unprovenStagingAdvice } from './removal/index.ts'
 
 // What sits at the staging path of a journal that recovery drops, one that
 // never recorded its staging folder or one whose staging folder came with a
 // copied project or profile, and the advice for it. Recovery removes an
-// empty folder there. A folder that holds anything stays with the command
-// that deletes it. A folder above the staging path that leads through a link
-// may lead to a folder of the user's, and a path Atlas cannot read may hold
-// anything, so each gets no command and stays. Sync and doctor share this.
+// empty folder there. A folder that holds anything stays. A copied staging
+// folder with a non-empty previous folder gets no delete command. A folder
+// above the staging path that leads through a link may lead to a folder of
+// the user's. A path Atlas cannot read may hold anything. Both get no
+// command and stay. Sync and doctor share this.
 export function droppedStaging(
   root: PathValue,
   scope: SkillScope,

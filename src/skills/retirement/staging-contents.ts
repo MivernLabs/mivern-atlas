@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { type OutputPart } from '../../output/index.ts'
 import { stat } from '../../files/index.ts'
 import { unreadableStagingAdvice } from '../removal/index.ts'
-import { previousCopyAdvice } from './staging-message.ts'
+import { previousCopyAdvice } from '../kept-staging-advice.ts'
 
 // Advice for an unrecorded staging folder based on what it holds. Doctor keeps
 // the delete command only when the folder holds nothing but a staged folder

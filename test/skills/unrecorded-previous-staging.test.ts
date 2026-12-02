@@ -125,9 +125,10 @@ test('doctor prints no delete command for an unrecorded copied removal staging f
   expectNoDelete(doctor.stdout, staging)
 })
 
-// Reproduces the #153 comment. In a personal profile, previous holds the
-// skill's source folder. Moving ~/.agents/skills aside during sync drops the
-// removal record, and moving it back leaves an unrecorded staging folder.
+// In a personal profile, previous holds the skill's source folder. An empty
+// replacement at the recorded host path allows sync to drop the record.
+// Putting the original host folder back then leaves an unrecorded staging
+// folder for doctor to inspect.
 test('doctor prints no delete command for an unrecorded personal staging folder whose previous holds a source folder', () => {
   const { cwd, home, scope, agents } = personalCopy()
   const staging = onlyStaging(agents)
@@ -135,12 +136,13 @@ test('doctor prints no delete command for an unrecorded personal staging folder 
 
   const aside = join(home, 'agents-skills-aside')
   renameSync(agents, aside)
+  mkdirSync(agents)
 
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.code).toBe(0)
-  expect(sync.stderr).toContain('because its recorded route changed')
   expect(readdirSync(join(home, '.atlas/skill-removals'))).toEqual([])
 
+  renameSync(agents, join(home, 'replacement-skills'))
   renameSync(aside, agents)
   expect(existsSync(join(staging, 'previous/SKILL.md'))).toBe(true)
 

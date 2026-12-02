@@ -1,16 +1,12 @@
-import { dirname, join, parse } from 'node:path'
-import { lstatSync } from 'node:fs'
+import { dirname, parse } from 'node:path'
 import { mark, type OutputPart } from '../output/index.ts'
 import {
   type PathValue,
   inside,
   lineBreakReason,
-  pathLinkStatus,
-  portablePath,
   tryPhysicalPath,
 } from '../files/index.ts'
-import { deleteCommand, moveCommand } from '../git/index.ts'
-import { type Tree, treeContent } from './transaction-tree.ts'
+import { deleteCommand } from '../git/index.ts'
 import { type SkillScope, type SkillSelection } from './state/index.ts'
 import { sourceFolder, locateSource, isLocalRequest } from './sources.ts'
 import { localPackFolder } from './load.ts'
@@ -83,103 +79,6 @@ export function deleteAdvice(
 
 const lines = (...text: OutputPart[]): OutputPart[] =>
   text.flatMap((line) => ['\n', line])
-
-// Whether path is a folder that no link leads to, at it or in a folder
-// above it. An entry Atlas cannot read counts as none.
-function unlinkedFolder(path: string): boolean {
-  try {
-    return (
-      pathLinkStatus(path) === 'plain' &&
-      lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true
-    )
-  } catch {
-    return false
-  }
-}
-
-// The advice for a staging folder that Atlas leaves because it cannot show
-// that it created it. Its previous folder can hold the skill copy that was
-// at destination before an interrupted install or removal, so the advice
-// says how to move that copy back before it says how to delete the staging
-// folder. A removal can stop after it deleted part of that copy. restorable
-// is false for a journal that never moved the copy.
-// Atlas gives restore advice only when the staging folder and its previous
-// folder are real directories, both paths resolve, and no link lies along
-// either path. Restore advice requires every entry and the content recorded
-// for the old copy. When the previous folder holds only part of the copy,
-// the advice says so and gives no command that moves it.
-// Anything else gets the delete advice alone.
-export function keptStagingAdvice(
-  root: PathValue,
-  scope: SkillScope,
-  journal: {
-    staging: string
-    destination: string
-    removal: boolean
-    restorable: boolean
-    // The copy's entries as the journal recorded them before it moved it.
-    tree: Tree | undefined
-    // The advice in place of the delete command, for a folder that stays.
-    deletion?: OutputPart[] | undefined
-  },
-): OutputPart[] {
-  const { staging, destination, removal, restorable, tree, deletion } = journal
-  const previous = join(staging, 'previous')
-
-  const content =
-    restorable && unlinkedFolder(staging) && unlinkedFolder(previous)
-      ? treeContent(previous, tree)
-      : 'none'
-
-  if (content === 'none') return deletion ?? deleteAdvice(root, scope, staging)
-
-  const copy = mark('path', portablePath(destination))
-
-  const subject = {
-    name: 'the staging folder',
-    Name: 'The staging folder',
-    folder: 'the staging folder',
-  }
-
-  const remove = deletion ?? deleteAdvice(root, scope, staging, subject)
-
-  // Part of a copy is no copy to put back, so Atlas prints no command that
-  // moves it.
-  if (content === 'part')
-    return [
-      '\nIts "previous" folder may hold part of the skill copy that was at ',
-      copy,
-      ', so Atlas prints no command that moves it back.',
-      ...remove,
-    ]
-
-  // The same sync can install the skill at destination after it prints
-  // this, so the advice always says to move a folder there aside first.
-  const command = moveCommand(previous, destination)
-
-  const restore = command
-    ? [
-        '\nMove any folder at ',
-        copy,
-        ' aside first. To restore the copy, run:\n',
-        mark('command', `  ${command}`),
-      ]
-    : [
-        `\n${lineBreakReason} Move any folder at `,
-        copy,
-        ' aside first. Then move the copy back to ',
-        copy,
-        ' with your file manager.',
-      ]
-
-  return [
-    '\nIts "previous" folder holds the skill copy that was at ',
-    copy,
-    ` before the interrupted ${removal ? 'removal' : 'install'}.`,
-    ...restore,
-    ...remove,
-  ]
-}
 
 // Why Atlas keeps a copy that its install records do not show it created,
 // or undefined when they do. record is this machine's install record for the

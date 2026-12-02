@@ -2,6 +2,7 @@ import { basename, dirname, join } from 'node:path'
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -18,6 +19,7 @@ import {
   powerShellTimeout,
   shownPath,
   skillsSupport,
+  withoutAccess,
 } from '../support/index.ts'
 
 const { test, directory } = homesSupport
@@ -28,7 +30,7 @@ const { fixture, localSkill, run, instructions, interrupt } = skillsSupport
 // remount gave a new device number, the staging folder is not the one the
 // journal recorded. Sync then drops the journal and keeps the staging folder,
 // and its advice says that previous holds the old copy and how to move it
-// back, before it says how to delete the staging folder.
+// back. The staging folder stays without a delete command.
 test(
   'sync says how to restore the previous copy from a staging folder it cannot prove it created',
   () => {
@@ -67,14 +69,15 @@ test(
     const previous = join(staging, 'previous')
     const copy = join(base, 'review-check')
     const restore = folderMoveCommand(previous, copy)
-    const remove = folderDeleteCommand(staging)
 
     const sync = run(copied, 'sync')
     expect(sync.code).toBe(0)
 
     expect(sync.stderr).toContain(
-      `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}\n`,
+      `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\n`,
     )
+
+    expect(sync.stderr).not.toContain(folderDeleteCommand(staging))
 
     // Sync installed the locked version at the copy's path, so the user
     // moves it aside before restoring the previous copy.
@@ -83,8 +86,7 @@ test(
     paste(restore, copied)
     expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(instructions)
     expect(existsSync(previous)).toBe(false)
-    paste(remove, copied)
-    expect(existsSync(staging)).toBe(false)
+    expect(existsSync(staging)).toBe(true)
   },
   powerShellTimeout,
 )
@@ -155,9 +157,10 @@ function expectDoctorAdvice(cwd: string, staging: string): string {
 test('doctor gives the restore command that sync gives for a copied update staging folder', () => {
   const { cwd, staging, previous, copy } = replacedUpdateStaging(() => {})
   const advice = expectDoctorAdvice(cwd, staging)
+  expect(advice).not.toContain(folderDeleteCommand(staging))
 
   expect(advice).toContain(
-    `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${folderMoveCommand(previous, copy)}\nTo delete the staging folder, run:\n  ${folderDeleteCommand(staging)}\n`,
+    `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${folderMoveCommand(previous, copy)}\n`,
   )
 })
 
@@ -166,7 +169,7 @@ writeFileSync(join(caseProbe, 'probe'), '')
 const ignoresCase = existsSync(join(caseProbe, 'PROBE'))
 
 test.skipIf(!ignoresCase)(
-  'doctor and sync give restore advice before deletion for a copied staging folder after a host folder rename in case',
+  'doctor and sync give restore advice for a copied staging folder after a host folder rename in case',
   () => {
     const { cwd, staging, copy } = replacedUpdateStaging(() => {})
     const base = dirname(staging)
@@ -183,14 +186,20 @@ test.skipIf(!ignoresCase)(
       physicalPath(copy),
     )
 
-    const remove = folderDeleteCommand(physicalPath(staging))
-    const advice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`
+    const advice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}`
 
-    expect(run(cwd, 'doctor').stdout).toContain(advice)
+    const doctor = run(cwd, 'doctor').stdout
+    expect(doctor).toContain(advice)
+    expect(doctor).not.toContain(folderDeleteCommand(physicalPath(staging)))
 
     const sync = run(cwd, 'sync')
     expect(sync.code).toBe(0)
     expect(sync.stderr).toContain(advice)
+
+    expect(sync.stderr).not.toContain(
+      folderDeleteCommand(physicalPath(staging)),
+    )
+
     expect(readFileSync(join(previous, 'SKILL.md'), 'utf8')).toBe(instructions)
   },
 )
@@ -216,26 +225,96 @@ test.skipIf(!ignoresCase)(
       physicalPath(copy),
     )
 
-    const remove = folderDeleteCommand(physicalPath(staging))
-    const advice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\nTo delete the staging folder, run:\n  ${remove}`
+    const advice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}`
 
-    expect(run(cwd, 'doctor').stdout).toContain(advice)
+    const doctor = run(cwd, 'doctor').stdout
+    expect(doctor).toContain(advice)
+    expect(doctor).not.toContain(folderDeleteCommand(physicalPath(staging)))
 
     const sync = run(cwd, 'sync')
     expect(sync.code).toBe(0)
     expect(sync.stderr).toContain(advice)
+
+    expect(sync.stderr).not.toContain(
+      folderDeleteCommand(physicalPath(staging)),
+    )
+
     expect(readFileSync(join(previous, 'SKILL.md'), 'utf8')).toBe(instructions)
   },
 )
 
-test('doctor says as sync does that a copied update staging folder may hold part of the copy', () => {
-  const { cwd, staging, copy } = replacedUpdateStaging((previous) =>
-    rmSync(join(previous, 'notes.md')),
-  )
+test.each(['changed', 'partial', 'extra file', 'empty'] as const)(
+  'doctor and sync give safe advice for a copied update with %s backup contents',
+  (kind) => {
+    const { cwd, staging, previous, copy } = replacedUpdateStaging(
+      (previous) => {
+        if (kind === 'changed')
+          writeFileSync(
+            join(previous, 'SKILL.md'),
+            instructions + '\nEdited.\n',
+          )
+        if (kind === 'partial') rmSync(join(previous, 'notes.md'))
+        if (kind === 'extra file')
+          writeFileSync(join(previous, '.DS_Store'), '')
 
-  const advice = expectDoctorAdvice(cwd, staging)
+        if (kind === 'empty') {
+          rmSync(previous, { recursive: true })
+          mkdirSync(previous)
+        }
+      },
+    )
 
-  expect(advice).toContain(
-    `Its "previous" folder may hold part of the skill copy that was at ${shownPath(copy)}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:\n  ${folderDeleteCommand(staging)}\n`,
-  )
-})
+    const contents = readdirSync(previous)
+    const syncAdvice = expectDoctorAdvice(cwd, staging)
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(0)
+    expect(sync.stderr).toContain(syncAdvice.trim())
+    expect(readdirSync(previous)).toEqual(contents)
+
+    if (kind === 'empty') {
+      expect(syncAdvice).toContain(folderDeleteCommand(staging))
+
+      return
+    }
+
+    expect(readFileSync(join(previous, 'SKILL.md'), 'utf8')).toContain(
+      instructions,
+    )
+
+    expect(syncAdvice).not.toContain(folderDeleteCommand(staging))
+    expect(sync.stderr).not.toContain(folderDeleteCommand(staging))
+    expect(syncAdvice).not.toContain('To restore the copy')
+
+    expect(syncAdvice).toContain(
+      kind === 'partial'
+        ? `Its "previous" folder may hold part of the skill copy that was at ${shownPath(copy)}. Atlas prints no command to move it back or delete the staging folder.`
+        : 'This folder may hold a skill copy.',
+    )
+  },
+)
+
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'doctor and sync withhold delete advice for an unreadable previous folder',
+  () => {
+    const { cwd, staging, previous } = replacedUpdateStaging(() => {})
+    const copy = join(previous, 'SKILL.md')
+    const before = readFileSync(copy)
+
+    withoutAccess(previous, () => {
+      const advice = expectDoctorAdvice(cwd, staging)
+
+      expect(advice).toContain(
+        'Atlas cannot read what it holds, so Atlas gives no command that deletes it.',
+      )
+
+      expect(advice).not.toContain(folderDeleteCommand(staging))
+      expect(advice).not.toContain('To restore the copy')
+
+      const sync = run(cwd, 'sync')
+      expect(sync.code).toBe(0)
+      expect(sync.stderr).toContain(advice.trim())
+    })
+
+    expect(readFileSync(copy)).toEqual(before)
+  },
+)
