@@ -37,6 +37,7 @@ import { folderCaseKey } from './staging-keys.ts'
 import {
   droppedMessage,
   matchedRecordAdvice,
+  protectedRecordAdvice,
   stagingMessage,
 } from './staging-message.ts'
 
@@ -150,9 +151,12 @@ export function leftoverStaging(options: {
   // Sync drops such a journal and gives its own advice for whatever sits at
   // the staging path, such as the command that deletes only a link there, so
   // doctor gives the same advice. A folder there that another journal's
-  // staging path leads to, or into, gets no delete command, as a scanned one.
+  // staging path leads to, or into, or whose id belongs to a record that
+  // stops sync or needs recovery, gets no delete command, as a scanned one.
   for (const [recorded, journal] of unviewed) {
-    const target = realFolder(recorded)
+    const isFolder = realFolder(recorded)
+
+    const target = isFolder
       ? linkTarget(targets, tryPhysicalPath(recorded) ?? recorded, key)
       : undefined
 
@@ -164,10 +168,24 @@ export function leftoverStaging(options: {
 
     if (found === 'absent') continue
 
+    const protectedById =
+      isFolder && found === 'other'
+        ? protectedRecordAdvice({
+            id: recordId(recorded),
+            records,
+            unreadable,
+            label,
+          })
+        : undefined
+
     // A path that leads through a link or that Atlas cannot read keeps
     // sync's advice, which names that reason, even when that path itself
-    // counts among the folders that staging paths lead to.
-    const shown = found === 'other' ? (targetAdvice(target) ?? advice) : advice
+    // counts among the folders that staging paths lead to or matches another
+    // record by id.
+    const shown =
+      found === 'other'
+        ? (targetAdvice(target) ?? protectedById ?? advice)
+        : advice
 
     diagnostics.push({
       ok: true,
@@ -223,9 +241,9 @@ export function leftoverStaging(options: {
       : (kept?.found ?? unprovenStaging(folder))
 
     // Staging folder names end in the id of their record, which names the
-    // record file. A non-empty folder that no journal matches by path may
-    // still hold the copy that a record moved into it, so doctor withholds
-    // its delete command when no other advice already did.
+    // record file. A non-empty folder may still hold the copy that a record
+    // moved into it, so doctor withholds its delete command when no other
+    // advice already did, even when a dropped record matches it by path.
     const id = recordId(folder)
     const unread = journal === undefined ? unreadable.get(id) : undefined
 
@@ -234,9 +252,17 @@ export function leftoverStaging(options: {
         ? records.get(id)
         : undefined
 
+    const protectedById =
+      journal !== undefined &&
+      journal.action !== 'recover' &&
+      unproven === 'other'
+        ? protectedRecordAdvice({ id, records, unreadable, label })
+        : undefined
+
     const advice = linked
       ? linkedStagingAdvice
       : (targetAdvice(target) ??
+        protectedById ??
         kept?.advice ??
         targetDeletion(target) ??
         unprovenStagingAdvice(folder) ??

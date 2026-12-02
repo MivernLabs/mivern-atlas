@@ -94,3 +94,30 @@ export function matchedRecordAdvice(
     `\nThis folder's name ends in the id of skill ${kind} record ${label(record)}. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
   ]
 }
+
+// Advice for a non-empty staging folder whose id belongs to a record that
+// stops sync or needs recovery. That folder may hold the copy that record
+// moved into previous, so doctor withholds any move or delete command even
+// when a dropped record matches the folder by path.
+export function protectedRecordAdvice(options: {
+  id: string
+  records: ReadonlyMap<string, JournalStaging>
+  unreadable: ReadonlyMap<string, UnreadableRecord>
+  label: (file: string) => string
+}): OutputPart[] | undefined {
+  const { id, records, unreadable, label } = options
+  const unread = unreadable.get(id)
+
+  if (unread !== undefined) {
+    return [
+      `\nThis folder's name ends in the id of skill ${unread.kind} record ${label(unread.record)}. Atlas cannot read that record. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
+    ]
+  }
+
+  const matched = records.get(id)
+
+  if (matched !== undefined && matched.action === 'recover')
+    return matchedRecordAdvice(matched, label)
+
+  return undefined
+}
