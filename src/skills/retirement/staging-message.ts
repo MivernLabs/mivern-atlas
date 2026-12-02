@@ -98,10 +98,6 @@ export function matchedRecordAdvice(
   ]
 }
 
-export const previousCopyAdvice: OutputPart[] = [
-  '\nThis folder may hold a skill copy. Atlas prints no command to delete this folder.',
-]
-
 // Advice for a non-empty staging folder whose id belongs to a record that
 // stops sync or needs recovery. That folder may hold the copy that record
 // moved into previous, so doctor withholds any move or delete command even

@@ -1,9 +1,11 @@
+import { statSync } from 'node:fs'
 import { join, dirname, basename } from 'node:path'
 import { type CommandScope } from '../../output/index.ts'
 import {
   portablePath,
   type PathValue,
   isAccessDenied,
+  pathLinkStatus,
 } from '../../files/index.ts'
 import { type SkillRoute, skillDestination } from '../routes.ts'
 import { type SkillTransaction } from '../transactions.ts'
@@ -45,6 +47,10 @@ export function checkBeforeRecovery(
 
   if (blocked !== undefined) throw new BrokenRoute(blocked)
 
+  if (transaction.removal && transaction.identity !== undefined) {
+    checkRemovalHost(root, command, journal)
+  }
+
   // A removal deletes only entries whose identity it recorded, and it
   // moves a copy only after it checks the copy's path again. The user can
   // link the copy's path or its host folder between commands, so recovery
@@ -62,6 +68,28 @@ export function checkBeforeRecovery(
   ])
 
   return { copied }
+}
+
+// A missing host folder, dangling link or file can hide a staged copy.
+function checkRemovalHost(
+  root: PathValue,
+  command: CommandScope,
+  journal: Journal,
+): void {
+  const host = dirname(journal.staging)
+  const entry = statSync(host, { throwIfNoEntry: false })
+
+  if (entry?.isDirectory()) return
+
+  const message =
+    entry === undefined ? brokenRoute(root, command, journal) : undefined
+
+  const problem = entry === undefined ? 'is missing' : 'is not a directory'
+
+  throw new BrokenRoute(
+    message ??
+      `The recorded host folder ${portablePath(host)} of an interrupted removal ${problem}. It may hold the staged skill copy. Put the folder back. ${syncStep(command.flags)}`,
+  )
 }
 
 // Whether the staging folder came with a copy. Recovery decides that from
@@ -94,6 +122,17 @@ function readStaging(
         : undefined
 
     if (blocked !== undefined) throw new BrokenRoute(blocked, { cause: error })
+
+    // On POSIX, a file at the recorded host path blocks lstat of staging.
+    // Keep the existing advice when a link lies along the staging path.
+    if (
+      code === 'ENOTDIR' &&
+      transaction.removal &&
+      transaction.identity !== undefined &&
+      pathLinkStatus(dirname(staging)) === 'plain'
+    ) {
+      checkRemovalHost(root, command, journal)
+    }
 
     const broken = transaction.removal
       ? undefined

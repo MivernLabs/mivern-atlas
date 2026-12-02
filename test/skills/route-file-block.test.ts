@@ -1,8 +1,11 @@
 import { dirname, join } from 'node:path'
 import {
   mkdirSync,
+  readFileSync,
+  readdirSync,
   realpathSync,
   renameSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -84,6 +87,42 @@ homeTest.each(['target folder', 'parent folder'] as const)(
     expectRestored(cwd, scope, join(agents, 'review-check'))
   },
 )
+
+test('a file at the recorded removal host keeps the journal after the host link changes', () => {
+  const { cwd, home, scope, agents, claude } = personalCopy()
+  const records = join(home, '.atlas/skill-removals')
+  const [record] = readdirSync(records)
+  const journal = join(records, record!)
+  const before = readFileSync(journal)
+
+  const [stage] = readdirSync(agents).filter((name) =>
+    name.startsWith('.atlas-staging-'),
+  )
+
+  const aside = join(home, 'skills-aside')
+  renameSync(agents, aside)
+  const backup = join(aside, stage!, 'previous/SKILL.md')
+  const staged = readFileSync(backup)
+  writeFileSync(agents, 'A file in place of the recorded host folder.\n')
+  rmSync(claude)
+  const other = join(home, 'other-skills')
+  mkdirSync(other)
+  symlinkSync(other, claude, 'dir')
+
+  const message = `The recorded host folder ${shownPath(agents)} of an interrupted removal is not a directory. It may hold the staged skill copy. Put the folder back. Then run atlas sync --scope user --home ${shellArgument(home)}.`
+
+  expectStops(cwd, scope, message)
+  expectJournalStop(cwd, scope, 'removal', message)
+  expect(readFileSync(journal)).toEqual(before)
+  expect(readFileSync(backup)).toEqual(staged)
+
+  renameSync(agents, join(home, 'file-aside'))
+  renameSync(aside, agents)
+  rmSync(claude)
+  symlinkSync(agents, claude, 'dir')
+  expectRestored(cwd, scope, join(agents, 'review-check'))
+  expect(readdirSync(records)).toEqual([])
+})
 
 homeTest.each(['host folder', 'parent folder'] as const)(
   'restore a plain removal route with a file at the %s',

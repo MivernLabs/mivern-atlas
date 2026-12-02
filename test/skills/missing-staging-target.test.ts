@@ -113,7 +113,7 @@ function interrupted(layout: Layout) {
   return { cwd, home, scope, shared, claude, first: first!, agents, staging }
 }
 
-// Doctor gives the copied staging folder the restore and delete commands
+// Doctor gives the copied staging folder the restore command
 // that sync prints, and never says that a staging path links to a folder
 // inside it.
 function expectSyncCommands(setup: ReturnType<typeof interrupted>): void {
@@ -123,12 +123,12 @@ function expectSyncCommands(setup: ReturnType<typeof interrupted>): void {
   const deletion = folderDeleteCommand(staging)
   const doctor = run(cwd, 'doctor', ...scope).stdout
   expect(doctor).toContain(restore)
-  expect(doctor).toContain(deletion)
+  expect(doctor).not.toContain(deletion)
   expect(doctor).not.toContain("A record's staging path links to")
 
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.stdout + sync.stderr).toContain(restore)
-  expect(sync.stdout + sync.stderr).toContain(deletion)
+  expect(sync.stdout + sync.stderr).not.toContain(deletion)
 }
 
 // The Claude update ran while ~/.claude/skills linked to ~/shared-skills, so
@@ -136,7 +136,7 @@ function expectSyncCommands(setup: ReturnType<typeof interrupted>): void {
 // ~/shared-skills and linked it to the copied staging folder's previous
 // folder, where the Claude staging entry does not exist. That staging path
 // names no folder.
-test('doctor keeps sync commands for a folder that a staging path links to without its entry', () => {
+test('doctor keeps the sync restore command for a folder that a staging path links to without its entry', () => {
   const setup = interrupted({ sharedClaude: true })
   const { home, shared, first, staging } = setup
   const previous = join(staging, 'previous')
@@ -149,7 +149,7 @@ test('doctor keeps sync commands for a folder that a staging path links to witho
 // The user replaced the Claude staging folder with a link to a file in the
 // copied staging folder's previous folder. A staging path that leads to a
 // file names no folder that the record could need.
-test('doctor keeps sync commands for a folder that holds a file a staging path links to', () => {
+test('doctor keeps the sync restore command for a folder that holds a file a staging path links to', () => {
   const setup = interrupted({ sharedClaude: false })
   const { claude, first, staging } = setup
   const link = join(claude, first)

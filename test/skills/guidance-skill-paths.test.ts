@@ -436,40 +436,60 @@ test('guidance that leads into the staging folder of a dropped journal is refuse
   expect(readFileSync(notes, 'utf8')).toBe('My notes.\n')
 })
 
-// ~/.agents/skills led to ~/old-skills when a removal moved the copy into its
-// staging folder. The user then moved that folder to ~/new-skills and
-// pointed the link there, so the staged copy now sits behind the host route.
-test('guidance into a staged copy behind a moved skills folder is refused', () => {
-  const { cwd, home, scope } = profile()
-  const link = join(home, '.agents/skills')
-  mkdirSync(join(home, '.agents'))
-  mkdirSync(join(home, 'old-skills'))
-  symlinkSync(join(home, 'old-skills'), link, 'dir')
-  writeFileSync(join(cwd, 'review-check/notes.md'), 'Notes.\n')
-  addSkill(cwd, scope)
+// The host link leads to the staged copy after the move. A missing recorded
+// host folder stops recovery first. When that folder is still readable, the
+// guidance guard protects the staged copy through the retargeted host link.
+test.each(['host folder', 'staging folder'])(
+  'guidance into a staged copy is refused after moving the %s',
+  (kind) => {
+    const { cwd, home, scope } = profile()
+    const link = join(home, '.agents/skills')
+    const recorded = join(home, 'old-skills')
+    const moved = join(home, 'new-skills')
+    mkdirSync(join(home, '.agents'))
+    mkdirSync(recorded)
+    symlinkSync(recorded, link, 'dir')
+    writeFileSync(join(cwd, 'review-check/notes.md'), 'Notes.\n')
+    addSkill(cwd, scope)
 
-  interrupt(
-    cwd,
-    `removeSkill(process.cwd(), "review-check", { scope: "user", home: ${JSON.stringify(home)} }, { afterRemove: () => process.exit(75) })`,
-    home,
-  )
+    interrupt(
+      cwd,
+      `removeSkill(process.cwd(), "review-check", { scope: "user", home: ${JSON.stringify(home)} }, { afterRemove: () => process.exit(75) })`,
+      home,
+    )
 
-  renameSync(join(home, 'old-skills'), join(home, 'new-skills'))
-  rmSync(link)
-  symlinkSync(join(home, 'new-skills'), link, 'dir')
+    const [stage] = readdirSync(recorded).filter((name) =>
+      name.startsWith('.atlas-staging-'),
+    )
 
-  const [stage] = readdirSync(join(home, 'new-skills')).filter((name) =>
-    name.startsWith('.atlas-staging-'),
-  )
+    if (kind === 'host folder') {
+      renameSync(recorded, moved)
+    } else {
+      mkdirSync(moved)
+      renameSync(join(recorded, stage!), join(moved, stage!))
+    }
 
-  const staged = join(home, 'new-skills', stage!, 'previous/SKILL.md')
-  expect(existsSync(staged)).toBe(true)
-  linkClaude(home, staged)
-  const before = readFileSync(staged, 'utf8')
+    rmSync(link)
+    symlinkSync(moved, link, 'dir')
 
-  refused(run(cwd, 'add', 'agent-workflow', ...scope))
-  expect(readFileSync(staged, 'utf8')).toBe(before)
-})
+    const staged = join(moved, stage!, 'previous/SKILL.md')
+    expect(existsSync(staged)).toBe(true)
+    linkClaude(home, staged)
+    const before = readFileSync(staged, 'utf8')
+    const removalRecords = journals(home, 'skill-removals')
+    expect(removalRecords).toHaveLength(1)
+
+    refused(
+      run(cwd, 'add', 'agent-workflow', ...scope),
+      kind === 'host folder'
+        ? `That link no longer leads to ${shownPath(recorded)}.`
+        : overlap,
+    )
+
+    expect(readFileSync(staged, 'utf8')).toBe(before)
+    expect(journals(home, 'skill-removals')).toEqual(removalRecords)
+  },
+)
 
 // Each guidance writer and preview plans through writePlan, which refuses
 // the overlap before it writes anything.

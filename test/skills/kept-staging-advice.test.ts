@@ -206,7 +206,8 @@ test('sync gives no restore advice for a previous folder that the journal did no
   const sync = run(cwd, 'sync')
   expect(sync.code).toBe(0)
   expect(sync.stderr).toContain('Left the folder')
-  expect(sync.stderr).not.toContain('"previous"')
+  expect(sync.stderr).toContain('This folder may hold a skill copy.')
+  expect(sync.stderr).not.toContain(folderDeleteCommand(staging))
   expect(sync.stderr).not.toContain('mv ')
   expect(sync.stderr).not.toContain('Directory]::Move')
 
@@ -258,7 +259,7 @@ test('sync gives no restore advice for an empty previous folder', () => {
 })
 
 test('sync says that a previous folder with part of the copy gets no move command', () => {
-  const { cwd, copy } = replacedStaging((previous, copy) => {
+  const { cwd, copy, staging } = replacedStaging((previous, copy) => {
     mkdirSync(previous, { recursive: true })
     cpSync(join(copy, 'SKILL.md'), join(previous, 'SKILL.md'))
   })
@@ -267,9 +268,10 @@ test('sync says that a previous folder with part of the copy gets no move comman
   expect(sync.code).toBe(0)
 
   expect(sync.stderr).toContain(
-    `Its "previous" folder may hold part of the skill copy that was at ${shownPath(copy)}, so Atlas prints no command that moves it back.\nTo delete the staging folder, run:`,
+    `Its "previous" folder may hold part of the skill copy that was at ${shownPath(copy)}. Atlas prints no command to move it back or delete the staging folder.`,
   )
 
+  expect(sync.stderr).not.toContain(folderDeleteCommand(staging))
   expect(sync.stderr).not.toContain('mv ')
   expect(sync.stderr).not.toContain('Directory]::Move')
 })
