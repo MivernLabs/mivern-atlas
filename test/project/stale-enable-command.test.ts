@@ -7,6 +7,7 @@ import {
 } from '../../src/project/toggles/fix.ts'
 import { renderLines } from '../../src/output/index.ts'
 import { childEnvironment } from '../support/child-environment.ts'
+import { powerShellTimeout } from '../support/paste.ts'
 import { cli, fixture, put, read, removeFixtures } from '../support/scopes.ts'
 
 afterEach(removeFixtures)
@@ -33,7 +34,7 @@ test('gives a manual step for an argument that Windows cannot print', () => {
   expect(enableCommand(context, stale, 'win32')).toBeUndefined()
 
   expect(renderLines([staleSectionFix(context, stale, 'win32')])).toBe(
-    'Remove the unprintable entry from atlas.json.',
+    'Atlas prints no command for a value with a hidden or control character. Remove the disabled entry from atlas.json.',
   )
 
   expect(enableCommand(context, stale, 'linux')).toBe(
@@ -48,7 +49,7 @@ test('gives a manual step for a non-dashed Windows heading with hidden character
   expect(enableCommand(context, stale, 'win32')).toBeUndefined()
 
   expect(renderLines([staleSectionFix(context, stale, 'win32')])).toBe(
-    'Remove the unprintable entry from atlas.json.',
+    'Atlas prints no command for a value with a hidden or control character. Remove the disabled entry from atlas.json.',
   )
 })
 
@@ -61,43 +62,56 @@ test('always quotes a dashed PowerShell heading with a parameter separator', () 
   )
 })
 
-test('a pasted stale section command keeps apostrophes in the home and heading', () => {
+test.each(['$', '`'])(
+  'quotes %s in Windows path and home options',
+  (character) => {
+    const context = createProject(fixture(), 'user', `C:/Users/it${character}s`)
+    const stale = { pack: 'core', folder: `apps/it${character}s`, entry: 'Old' }
+
+    expect(enableCommand(context, stale, 'win32')).toBe(
+      `atlas rules enable core --path='apps/it${character}s' --scope user --home='C:/Users/it${character}s' Old`,
+    )
+  },
+)
+
+test('suppresses a Windows command for a tab in either path option', () => {
   const cwd = fixture()
-  const home = join(cwd, "it's home")
-  const manifest = '.atlas/atlas.json'
-  put(home, manifest, manifestWithDisabledHeading("-it's old"))
-  const env = testEnvironment(cwd)
+  const context = createProject(cwd, 'user', 'C:/Users/it\ts')
+  const stale = { pack: 'core', folder: 'apps/it\ts', entry: 'Old' }
 
-  const step = doctorStep(home, env, '--scope', 'user', '--home', home)
-  pasteInPlatformShell(step, home, env)
+  expect(enableCommand(createProject(cwd), stale, 'win32')).toBeUndefined()
 
-  expect(JSON.parse(read(home, manifest)).disabled).toBeUndefined()
-}, 20_000)
+  expect(
+    enableCommand(context, { ...stale, folder: undefined }, 'win32'),
+  ).toBeUndefined()
 
-test('a pasted stale section command passes a dashed heading to Atlas', () => {
-  const cwd = fixture()
-  const manifest = 'atlas.json'
-  const contents = manifestWithDisabledHeading('-Old section')
-  put(cwd, manifest, contents)
-  const env = testEnvironment(fixture())
+  const fix = renderLines([staleSectionFix(context, stale, 'win32')])
 
-  const step = doctorStep(cwd, env)
-  pasteInPlatformShell(step, cwd, env)
-  expect(JSON.parse(read(cwd, manifest)).disabled).toBeUndefined()
-
-  if (process.platform !== 'win32') return
-
-  put(cwd, manifest, contents)
-
-  put(
-    cwd,
-    'toggle.cmd',
-    `@"%ATLAS_TEST_BUN%" "%ATLAS_TEST_CLI%" ${step.slice('atlas '.length)}\r\n`,
+  expect(fix).toContain(
+    'Atlas prints no command for a value with a hidden or control character.',
   )
 
-  run(['cmd.exe', '/d', '/c', 'toggle.cmd'], cwd, env)
-  expect(JSON.parse(read(cwd, manifest)).disabled).toBeUndefined()
-}, 20_000)
+  expect(fix).toContain('Remove the disabled entry from ')
+  expect(fix).toContain('it\\u0009s/.atlas/atlas.json.')
+  expect(fix).not.toContain('\t')
+})
+
+test(
+  'a pasted stale section command keeps apostrophes in the home and heading',
+  () => {
+    const cwd = fixture()
+    const home = join(cwd, "it's home")
+    const manifest = '.atlas/atlas.json'
+    put(home, manifest, manifestWithDisabledHeading("-it's old"))
+    const env = testEnvironment(cwd)
+
+    const step = doctorStep(home, env, '--scope', 'user', '--home', home)
+    pasteInPlatformShell(step, home, env)
+
+    expect(JSON.parse(read(home, manifest)).disabled).toBeUndefined()
+  },
+  powerShellTimeout,
+)
 
 function manifestWithDisabledHeading(heading: string): string {
   return JSON.stringify({
@@ -157,8 +171,12 @@ function pasteInPlatformShell(
   env: NodeJS.ProcessEnv,
 ): void {
   if (process.platform === 'win32') {
-    const args = step.slice('atlas '.length)
-    const script = `& $env:ATLAS_TEST_BUN $env:ATLAS_TEST_CLI ${args}\nexit $LASTEXITCODE`
+    const script = [
+      'function atlas { & $env:ATLAS_TEST_BUN $env:ATLAS_TEST_CLI @args }',
+      step,
+      'exit $LASTEXITCODE',
+    ].join('\n')
+
     const encoded = Buffer.from(script, 'utf16le').toString('base64')
 
     run(

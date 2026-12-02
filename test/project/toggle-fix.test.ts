@@ -105,7 +105,7 @@ test('names the overridden profile in the manual fix for a NUL entry', () => {
   expect(result.code).toBe(0)
 
   expect(result.stderr).toContain(
-    'Remove the unprintable entry from ' +
+    'Remove the disabled entry from ' +
       home.replaceAll('\\', '/') +
       '/.atlas/atlas.json.',
   )

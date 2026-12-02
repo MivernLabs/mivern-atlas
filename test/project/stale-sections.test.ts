@@ -232,7 +232,7 @@ windowsTest(
 
     for (const output of [sync.stderr.toString(), doctor.stdout.toString()]) {
       expect(
-        output.match(/Remove the unprintable entry from atlas\.json\./g),
+        output.match(/Remove the disabled entry from atlas\.json\./g),
       ).toHaveLength(3)
 
       expect(output).not.toContain('atlas rules enable')

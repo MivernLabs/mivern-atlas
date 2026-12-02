@@ -1,7 +1,8 @@
 import { join } from 'node:path'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { createProject } from '../../src/project/index.ts'
+import { createProject, doctorProject } from '../../src/project/index.ts'
+import { checkRemovedScopes } from '../../src/project/doctor/scopes.ts'
 import { packSourceWarnings } from '../../src/project/direct-pack-request.ts'
 import { skippedSkillLines } from '../../src/project/skill-failure.ts'
 import { updateTargets } from '../../src/project/update-targets.ts'
@@ -126,6 +127,65 @@ test('packSourceWarnings quotes scope paths with the same shell rules as scopeFl
     `Run atlas remove ${twin}/good --path 'it'\\''s' --scope user --home '/work/it'\\''s' to keep only the new source.`,
   )
 })
+
+test.each([
+  ['win32', 'with\ttab', 'holds a control character'],
+  ['linux', 'with\n', 'ends in a line break'],
+] as const)(
+  'duplicate source and removed scope warnings explain unprintable paths on %s',
+  async (platform, value, reason) => {
+    const home = fixture()
+
+    const context = {
+      ...createProject(home, 'user', home),
+      homeOverride: value,
+    }
+
+    const previous = 'local-aaaaaaaaaaaa'
+    const next = 'local-bbbbbbbbbbbb'
+    const pin = { version: '1.0.0', sha256: 'a'.repeat(64) }
+
+    const manifest = {
+      schema: 2 as const,
+      hosts: ['codex' as const],
+      sources: { [previous]: './packs', [next]: './packs' },
+      packs: { [`${previous}/good`]: pin, [`${next}/good`]: pin },
+    }
+
+    mkdirSync(join(home, 'packs'))
+    mkdirSync(join(home, '.atlas'), { recursive: true })
+    writeFileSync(context.manifest, JSON.stringify(manifest))
+
+    const why = `Atlas prints no command for a path that ${reason}.`
+
+    const warnings = packSourceWarnings(
+      context,
+      manifest,
+      new Set([`${next}/good`]),
+      platform,
+    )
+
+    expect(renderLines(warnings)).toContain(
+      `Remove ${previous}/good to keep only the new source. ${why}`,
+    )
+
+    const diagnostics = await doctorProject(context, platform)
+
+    expect(renderLines(diagnostics.map(({ message }) => message))).toContain(
+      `Remove ${previous}/good to keep one. ${why}`,
+    )
+
+    const removed = checkRemovedScopes(
+      [{ folder: value, file: `${value}/AGENTS.md` }],
+      [],
+      platform,
+    )
+
+    expect(renderLines(removed.map(({ message }) => message))).toBe(
+      `Managed guidance remains for scope "${value}", which atlas.json no longer selects. ${why}`,
+    )
+  },
+)
 
 // A scope folder that starts with "-" follows --path= in the same word so the
 // option parser does not read it as an option.

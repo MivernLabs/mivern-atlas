@@ -76,9 +76,20 @@ export function staleSectionFix(
       ? location.label
       : portablePath(location.path)
 
+  const reason =
+    platform === 'win32'
+      ? 'Atlas prints no command for a value with a hidden or control character.'
+      : 'Atlas prints no command for a value with a NUL character or a trailing line break.'
+
+  const shownPath = escapeHidden(path).replace(
+    /[\x00-\x1f]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
+
   return [
-    'Remove the unprintable entry from ',
-    mark('path', escapeHidden(path)),
+    reason,
+    ' Remove the disabled entry from ',
+    mark('path', shownPath),
     '.',
   ]
 }

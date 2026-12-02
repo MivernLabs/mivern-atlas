@@ -14,7 +14,7 @@ import { manifestLocation, readManifest } from '../manifest-file.ts'
 import { readLock } from '../lockfile.ts'
 import { AtlasError, errorMessage } from '../../errors/index.ts'
 import {
-  lineBreakReason,
+  unprintablePathReason,
   portablePath,
   pathValue,
   stat,
@@ -40,6 +40,7 @@ import { resolvePacks } from '../selection.ts'
 import { lockSelections } from '../write-plan.ts'
 import { renderGuidance } from '../../guidance/index.ts'
 import { type ToggleGroup, toggleGroup } from '../toggles/index.ts'
+import { findScopedSections } from '../scopes/index.ts'
 import { checkPackOverlap, checkScope, checkRemovedScopes } from './scopes.ts'
 import { checkSkills } from './skills.ts'
 import { type Diagnostic, diagnostic } from './diagnostic.ts'
@@ -49,6 +50,7 @@ import { checkDisabledSections } from './disabled.ts'
 
 export async function doctorProject(
   context: ProjectContext,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = []
   let file = label(context, context.directory)
@@ -153,7 +155,7 @@ export async function doctorProject(
 
         if (twin !== undefined && twin < alias) {
           const pack = name.slice(alias.length + 1)
-          const flags = scopeFlags(context)
+          const flags = scopeFlags(context, platform)
 
           diagnostics.push(
             diagnostic('warn', location.label, [
@@ -161,7 +163,9 @@ export async function doctorProject(
               mark('pack', pack),
               ` is selected from both ${twin} and ${alias}, which name the same folder. `,
               ...(flags === undefined
-                ? [`Remove ${twin}/${pack} to keep one. ${lineBreakReason}`]
+                ? [
+                    `Remove ${twin}/${pack} to keep one. ${unprintablePathReason(platform)}`,
+                  ]
                 : [
                     'Run ',
                     mark('command', `atlas remove ${twin}/${pack}${flags}`),
@@ -234,7 +238,9 @@ export async function doctorProject(
     }
 
     if (context.scope === 'project')
-      diagnostics.push(...checkRemovedScopes(context, folders))
+      diagnostics.push(
+        ...checkRemovedScopes(findScopedSections(context), folders, platform),
+      )
 
     const packs = await resolvePacks(context, manifest, { lock, offline: true })
 
