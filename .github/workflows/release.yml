@@ -24,7 +24,7 @@ env:
 jobs:
   plan:
     name: Validate version and changelog
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -126,7 +126,7 @@ jobs:
     needs: [build, sign-macos]
     # A manual run skips sign-macos. A tag run must sign and notarize both macOS binaries first.
     if: ${{ !cancelled() && needs.build.result == 'success' && (needs.sign-macos.result == 'success' || (github.event_name != 'push' && needs.sign-macos.result == 'skipped')) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -169,7 +169,7 @@ jobs:
     name: Save verified assets on the draft release
     if: ${{ github.event_name == 'push' }}
     needs: prepare
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: write
@@ -228,7 +228,7 @@ jobs:
   publish:
     name: Preflight and publish to GitHub Packages
     needs: draft
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
@@ -268,8 +268,8 @@ jobs:
   publish-npmjs:
     name: Publish to npmjs
     needs: publish
-    # npm trusted publishing accepts only GitHub-hosted runners for OIDC, so this job stays on
-    # ubuntu-latest while the other jobs run on Blacksmith.
+    # npm trusted publishing accepts only GitHub-hosted runners for OIDC, so this job must stay
+    # on a GitHub-hosted runner.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The npmjs trusted publisher names this environment, which allows only v* tags.

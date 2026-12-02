@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+    inputs:
+      all-systems:
+        description: Also verify on macOS and Windows.
+        type: boolean
+        default: true
   workflow_dispatch:
 
 permissions:
@@ -16,16 +21,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pull requests and pushes to main run on Linux only, to keep runner
-        # costs down. The Release workflow and a manual run of this workflow
-        # also run macOS and Windows. Keep the existing check names when
-        # changing runner providers.
+        # Pull requests, pushes to main and manual runs use Linux only, to
+        # keep runner usage down. macOS and Windows run only when the Release
+        # workflow calls this workflow, so they gate each release. Keep the
+        # existing check names when changing runners.
         include: >-
           ${{ fromJSON(
-            (github.event_name == 'pull_request' ||
-              (github.event_name == 'push' && github.ref == 'refs/heads/main'))
-            && '[{"os":"ubuntu-latest","runner":"blacksmith-4vcpu-ubuntu-2604"}]'
-            || '[{"os":"ubuntu-latest","runner":"blacksmith-4vcpu-ubuntu-2604"},{"os":"macos-15","runner":"blacksmith-6vcpu-macos-15"},{"os":"windows-latest","runner":"blacksmith-4vcpu-windows-2025"}]'
+            inputs.all-systems
+            && '[{"os":"ubuntu-latest","runner":"ubuntu-latest"},{"os":"macos-15","runner":"macos-15"},{"os":"windows-latest","runner":"windows-latest"}]'
+            || '[{"os":"ubuntu-latest","runner":"ubuntu-latest"}]'
           ) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 20 || 10 }}
