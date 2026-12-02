@@ -220,7 +220,9 @@ test.skipIf(skipAccess)(
       if (process.platform === 'win32') {
         expect(line).toContain(syncMessage(sync))
       } else {
-        expect(syncMessage(sync)).toContain('README.md')
+        expect(syncMessage(sync)).toMatch(
+          /review-check\/(README\.md|SKILL\.md)/,
+        )
 
         expect(line).toContain(
           'Doctor cannot name the exact file without the skill cache.',
@@ -270,7 +272,7 @@ test.skipIf(skipAccess)(
       if (process.platform === 'win32') {
         expect(line).toContain(syncMessage(sync))
       } else {
-        expect(syncMessage(sync)).toContain('agents')
+        expect(syncMessage(sync)).toMatch(/review-check\/(agents|SKILL\.md)/)
 
         expect(line).toContain(
           'Doctor cannot name the exact file without the skill cache.',
