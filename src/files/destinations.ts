@@ -91,21 +91,28 @@ export function planStateIgnore(root: string, user: boolean) {
     Buffer.from(separator + missing.join('\n') + '\n'),
   ])
 
-  return () => {
+  const beforePublish = () => {
     validateAtlasState(root, user)
+    const latest = readStateBytes(path)
 
-    replaceFile(path, next, () => {
+    if (
+      current === undefined ? latest !== undefined : !latest?.equals(current)
+    ) {
+      throw new Error(
+        `${portablePath(path)} changed during sync. Rerun the command.`,
+      )
+    }
+  }
+
+  return {
+    path,
+    current,
+    next,
+    beforePublish,
+    apply() {
       validateAtlasState(root, user)
-      const latest = readStateBytes(path)
-
-      if (
-        current === undefined ? latest !== undefined : !latest?.equals(current)
-      ) {
-        throw new Error(
-          `${portablePath(path)} changed during sync. Rerun the command.`,
-        )
-      }
-    })
+      replaceFile(path, next, beforePublish)
+    },
   }
 }
 

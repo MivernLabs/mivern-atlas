@@ -7,11 +7,11 @@ import {
 } from '../../files/index.ts'
 import { sectionInsertion } from '../../guidance/index.ts'
 import { type ProjectContext } from '../context.ts'
-import { validateState } from '../write-lock.ts'
 import { type FileWrite } from '../write-plan.ts'
 import { scopeDirectory, type ScopeReceipts } from '../scopes/index.ts'
 import { hostDestination, claudeFiles } from '../host-targets.ts'
 import { raceMessage } from './failure.ts'
+import { validatePublishState } from './state.ts'
 
 // A staged file, its label for messages, and the check that runs right
 // before Atlas publishes it.
@@ -91,7 +91,7 @@ export function stageGuidance(
       file,
       beforePublish: () => {
         beforeRename?.(path)
-        validateState(context)
+        validatePublishState(context)
         checkCurrent()
 
         if (folder !== undefined && fileIdentity(destination) !== identity)

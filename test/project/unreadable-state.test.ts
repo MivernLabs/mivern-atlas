@@ -11,7 +11,7 @@ import {
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { pathValue, readStateText, writePath } from '../../src/files/index.ts'
-import { createProject } from '../../src/project/index.ts'
+import { createProject, type Diagnostic } from '../../src/project/index.ts'
 import { writePlan } from '../../src/project/write-plan.ts'
 import { localPackFolder } from '../../src/skills/load.ts'
 import { ProtectedSkillPaths } from '../../src/skills/protected-paths.ts'
@@ -130,6 +130,52 @@ for (const [scope, file, kind, mode] of cases) {
     },
   )
 }
+
+for (const file of ['atlas.json', 'atlas.lock.json']) {
+  test.skipIf(skipPermissions)(
+    `doctor reports an unreadable ${file} on its own row`,
+    () => {
+      const cwd = directory('atlas-project-')
+      const home = directory('atlas-home-')
+      const run = runner(cwd, home, [])
+      const path = join(cwd, file)
+      expect(run('init').code).toBe(0)
+
+      withoutAccess(path, () => {
+        const doctor = run('doctor', '--json')
+        expect(doctor.code).toBe(1)
+        const rows = JSON.parse(doctor.stdout) as Diagnostic[]
+
+        expect(rows.filter(({ level }) => level === 'fail')).toEqual([
+          { ok: false, level: 'fail', file, message: deniedRead(path) },
+        ])
+
+        if (file === 'atlas.lock.json') {
+          for (const checked of ['atlas.json', 'AGENTS.md'])
+            expect(rows).toContainEqual(
+              expect.objectContaining({ file: checked, level: 'ok' }),
+            )
+        }
+      })
+    },
+  )
+}
+
+test.skipIf(skipPermissions)(
+  'packs lists the catalog when the project lockfile is unreadable',
+  () => {
+    const cwd = directory('atlas-project-')
+    const home = directory('atlas-home-')
+    const run = runner(cwd, home, [])
+    expect(run('init').code).toBe(0)
+
+    withoutAccess(join(cwd, 'atlas.lock.json'), () => {
+      const packs = run('packs')
+      expect(packs.code).toBe(0)
+      expect(packs.stdout).toContain('core')
+    })
+  },
+)
 
 test('sync and doctor keep the repair advice for a broken home link', () => {
   const cwd = directory('atlas-project-')

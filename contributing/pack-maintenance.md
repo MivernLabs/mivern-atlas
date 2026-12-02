@@ -41,3 +41,4 @@ Atlas preserves authored text in user instruction files and reserves Cline's `~/
 
 - Between runs, Atlas can treat an identical-byte replacement of a file inside an installed skill as the original resource, even if its inode changed. A later update or retirement can remove that replacement.
 - On platforms or filesystems without atomic no-replace rename, a destination that appears between Atlas's final check and rename can still be overwritten during publication or backup restoration.
+- When a guidance write fails after Atlas stages its files, the pack cache keeps the entries that the run fetched. Atlas reads a cache entry only for a digest that the lock pins and checks its sha256, so a kept entry does not change what a later command trusts.

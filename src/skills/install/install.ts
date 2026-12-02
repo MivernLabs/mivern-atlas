@@ -69,7 +69,7 @@ export async function installSkillLines(
 
       const ignore = planStateIgnore(scope.resolved, home !== undefined)
       const { pin, text } = ledger.encode(chosen, sha256, selection)
-      ignore?.()
+      ignore?.apply()
       const recovered = recoverSkills(scope, options, recoveries)
       ledger.cache(pin, text)
 

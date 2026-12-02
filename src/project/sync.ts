@@ -109,7 +109,7 @@ export async function reconcileProject(
       const report = noProfile()
       counts = report.counts
       guidance = report.lines
-      applyGuidance = planStateIgnore(context.root, true)
+      applyGuidance = planStateIgnore(context.root, true)?.apply
     } else {
       // Sync writes atlas.json only to remove a pack or to store absolute personal paths as routes.
       const writes =

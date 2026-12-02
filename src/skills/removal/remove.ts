@@ -136,7 +136,7 @@ export async function removeSkill(
         return [...recovered, finishedMessage(name, label, plan)]
 
       // A scope set up by an older Atlas may not ignore skill-removals yet.
-      planStateIgnore(scope.resolved, options.scope === 'user')?.()
+      planStateIgnore(scope.resolved, options.scope === 'user')?.apply()
 
       const journals = journalCopies(scope, options.scope, name, plan, hooks)
 
