@@ -169,8 +169,8 @@ test('doctor still prints a delete command for a staging folder with another id 
     `${prefix}other.11111111-1111-4111-8111-111111111111`,
   )
 
-  mkdirSync(other)
-  writeFileSync(join(other, 'notes.md'), 'Notes.\n')
+  mkdirSync(join(other, 'staged'), { recursive: true })
+  writeFileSync(join(other, 'staged/notes.md'), 'Notes.\n')
 
   const doctor = run(cwd, 'doctor')
   expect(doctor.stdout).toContain(folderDeleteCommand(other))

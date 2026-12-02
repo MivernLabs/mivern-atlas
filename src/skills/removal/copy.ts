@@ -232,6 +232,6 @@ export const linkedStagingAdvice: OutputPart[] = [
   '\nIts path leads through a link, so Atlas gives no command that deletes it.',
 ]
 
-const unreadableStagingAdvice: OutputPart[] = [
+export const unreadableStagingAdvice: OutputPart[] = [
   '\nAtlas cannot read what it holds, so Atlas gives no command that deletes it.',
 ]
