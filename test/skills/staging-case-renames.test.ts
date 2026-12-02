@@ -208,13 +208,13 @@ function interruptedPersonalInstall(folder = '.claude/skills') {
 test.skipIf(!ignoresCase)(
   'doctor says sync removes an empty staging folder in a personal host folder spelled in another case',
   () => {
-    const { cwd, scope, base, stage } =
+    const { cwd, home, scope, base, stage } =
       interruptedPersonalInstall('.Claude/Skills')
 
     const doctor = run(cwd, 'doctor', ...scope).stdout
 
     expect(doctor).toContain(
-      "belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops this record and removes this empty folder.",
+      `belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync --scope user --home ${shellArgument(home)} drops this record and removes this empty folder.`,
     )
 
     expect(doctor).not.toContain('Its path leads through a link')
@@ -268,7 +268,7 @@ function expectKeptLinkedStaging(link: string) {
   const doctor = run(cwd, 'doctor', ...scope).stdout
 
   expect(doctor).toContain(
-    `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${linkedAdvice}`,
+    `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync --scope user --home ${shellArgument(home)} drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${linkedAdvice}`,
   )
 
   expect(doctor).not.toContain('To delete')
