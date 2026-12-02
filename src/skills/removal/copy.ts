@@ -7,7 +7,7 @@ import {
   type PathValue,
   stat,
   fileIdentity,
-  physicalPath,
+  pathLinkStatus,
   createFile,
   replaceFile,
 } from '../../files/index.ts'
@@ -200,7 +200,7 @@ export function removableStaging(path: string): boolean {
 export function unprovenStaging(
   path: string,
 ): 'absent' | 'linked' | 'unreadable' | 'empty' | 'other' {
-  const parent = parentRoute(path)
+  const parent = pathLinkStatus(dirname(path))
 
   try {
     if (!stat(path)) return 'absent'
@@ -224,36 +224,6 @@ export function unprovenStagingAdvice(path: string): OutputPart[] | undefined {
 
   if (found === 'linked') return linkedStagingAdvice
   if (found === 'unreadable') return unreadableStagingAdvice
-}
-
-// Whether a folder above path leads through a link. A link at path itself
-// gets the command that deletes only that link. When Atlas cannot resolve
-// the folders above it, a link it can still see among them, such as one to a
-// folder it may not search, makes the path linked. Anything else is
-// unreadable, because it may lead anywhere.
-function parentRoute(path: string): 'plain' | 'linked' | 'unreadable' {
-  const parent = dirname(path)
-
-  try {
-    if (visibleLink(parent)) return 'linked'
-
-    // Resolution can fail even when no entry was found to be a link.
-    physicalPath(parent)
-  } catch {
-    return 'unreadable'
-  }
-
-  return 'plain'
-}
-
-// Whether a folder along path, from the top, is a link, read without
-// following links until Atlas cannot read the next one.
-function visibleLink(path: string): boolean {
-  const parent = dirname(path)
-
-  if (parent !== path && visibleLink(parent)) return true
-
-  return stat(path)?.isSymbolicLink() === true
 }
 
 // The advice for such a staging folder when a folder above it leads

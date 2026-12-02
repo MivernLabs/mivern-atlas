@@ -4,6 +4,7 @@ export {
   isAccessDenied,
   inside,
   physicalPath,
+  pathLinkStatus,
   tryPhysicalPath,
   leadsThroughLink,
   pathValue,

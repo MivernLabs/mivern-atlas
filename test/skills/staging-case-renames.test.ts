@@ -183,12 +183,14 @@ test.skipIf(!ignoresCase)(
   },
 )
 
-function interruptedPersonalInstall() {
+function interruptedPersonalInstall(folder = '.claude/skills') {
   const cwd = fixture()
   const home = homeFixture()
   const scope = ['--scope', 'user', '--home', home]
   localSkill(cwd)
   expect(run(cwd, 'init', ...scope).code).toBe(0)
+  const base = join(home, folder)
+  mkdirSync(base, { recursive: true })
 
   interrupt(
     cwd,
@@ -196,13 +198,32 @@ function interruptedPersonalInstall() {
     home,
   )
 
-  const base = join(home, '.claude/skills')
   const [stage] = readdirSync(base).filter((name) => name.startsWith(prefix))
 
   if (stage === undefined) throw new Error('Expected an interrupted install')
 
   return { cwd, home, scope, base, stage }
 }
+
+test.skipIf(!ignoresCase)(
+  'doctor says sync removes an empty staging folder in a personal host folder spelled in another case',
+  () => {
+    const { cwd, scope, base, stage } =
+      interruptedPersonalInstall('.Claude/Skills')
+
+    const doctor = run(cwd, 'doctor', ...scope).stdout
+
+    expect(doctor).toContain(
+      "belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops this record and removes this empty folder.",
+    )
+
+    expect(doctor).not.toContain('Its path leads through a link')
+
+    const sync = run(cwd, 'sync', ...scope)
+    expect(sync.code).toBe(0)
+    expect(existsSync(join(base, stage))).toBe(false)
+  },
+)
 
 test.skipIf(!ignoresCase)(
   'sync removes only the recorded empty staging folder after a host folder rename in case',
@@ -232,22 +253,44 @@ test.skipIf(!ignoresCase)(
   },
 )
 
-test('sync keeps a user folder that a host link puts at the recorded staging path', () => {
+function expectKeptLinkedStaging(link: string) {
   const { cwd, home, scope, base, stage } = interruptedPersonalInstall()
   const original = join(home, 'skills-aside')
   const replacement = join(home, 'other-skills')
   const unrelated = join(replacement, stage)
   renameSync(base, original)
   mkdirSync(unrelated, { recursive: true })
-  symlinkSync(replacement, base, 'dir')
+  symlinkSync(replacement, join(home, link), 'dir')
+
+  const linkedAdvice =
+    'Its path leads through a link, so Atlas gives no command that deletes it.'
+
+  const doctor = run(cwd, 'doctor', ...scope).stdout
+
+  expect(doctor).toContain(
+    `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n${linkedAdvice}`,
+  )
+
+  expect(doctor).not.toContain('To delete')
 
   const sync = run(cwd, 'sync', ...scope)
   expect(sync.code).toBe(0)
-  expect(sync.stderr).toContain('Its path leads through a link')
+  expect(sync.stderr).toContain(linkedAdvice)
   expect(sync.stderr).not.toContain('To delete')
   expect(readdirSync(unrelated)).toEqual([])
   expect(readdirSync(join(home, '.atlas/skill-transactions'))).toEqual([])
+}
+
+test('sync keeps a user folder that a host link puts at the recorded staging path', () => {
+  expectKeptLinkedStaging('.claude/skills')
 })
+
+test.skipIf(!ignoresCase)(
+  'sync keeps a user folder at the recorded staging path when the host link uses another case',
+  () => {
+    expectKeptLinkedStaging('.claude/SKILLS')
+  },
+)
 
 // On a disk that reads case, the user renamed the staging folder in case,
 // and two hard links to one file, named in both cases, sit beside it. They
