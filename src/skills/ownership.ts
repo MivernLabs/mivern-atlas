@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { isUtf8 } from 'node:buffer'
 import { AtlasError } from '../errors/index.ts'
@@ -158,14 +158,6 @@ function readable<T>(path: string, read: () => T): T {
   }
 }
 
-// Whether target holds an ownership file in the form Atlas writes, whatever
-// pin it names.
-export function atlasMarker(target: string, user: boolean): boolean {
-  const installed = ownershipAt(target, user)
-
-  return installed ? writtenMarker(target, installed) : false
-}
-
 export function verifiedCopy(
   target: string,
   sha256: string | undefined,
@@ -234,15 +226,42 @@ export function matchingMarker(
   home?: PathValue,
   options: MarkerCheck = {},
 ): boolean {
+  return markerStatus(target, pin, home, options) === 'matching'
+}
+
+// A marker for another source confers no ownership. Without a pin, only the
+// file's form shows whether it differs from what Atlas writes.
+export function markerStatus(
+  target: string,
+  pin: CopyPin | undefined,
+  home?: PathValue,
+  options: MarkerCheck = {},
+): 'unavailable' | 'foreign' | 'edited' | 'matching' {
   const installed = ownershipAt(target, home !== undefined)
 
-  if (
-    !installed ||
-    installed.revision !== pin.revision ||
-    installed.sha256 !== pin.sha256
-  )
-    return false
+  if (installed === undefined) return 'unavailable'
+  if (installed === null) return 'edited'
 
+  if (pin) {
+    if (!matchesMarkerSource(installed, pin, home, options)) return 'foreign'
+
+    if (
+      installed.revision !== pin.revision ||
+      installed.sha256 !== pin.sha256
+    ) {
+      return 'edited'
+    }
+  }
+
+  return writtenMarker(target, installed) ? 'matching' : 'edited'
+}
+
+function matchesMarkerSource(
+  installed: InstalledPin,
+  pin: CopyPin,
+  home: PathValue | undefined,
+  options: MarkerCheck,
+): boolean {
   const source =
     home === undefined
       ? installed.source
@@ -254,14 +273,9 @@ export function matchingMarker(
     personalSkillSource(home, installed.source, options.catalogRoot)
 
   return (
-    (source === pin.source ||
-      legacyCatalog === pin.source ||
-      installed.source === options.legacySource) &&
-    writtenMarker(target, {
-      source: installed.source,
-      revision: installed.revision,
-      sha256: pin.sha256,
-    })
+    source === pin.source ||
+    legacyCatalog === pin.source ||
+    installed.source === options.legacySource
   )
 }
 
@@ -285,9 +299,7 @@ export function checkObsolete(
 }
 
 // Whether target is the folder a record names, with the files of pin, and an
-// ownership file whose bytes differ from the ones Atlas writes. The record
-// keeps the folder's identity, and Atlas neither updates nor removes the
-// copy until the file is restored.
+// ownership file whose bytes differ from the ones Atlas writes.
 export function editedMarker(
   target: string,
   pin: CopyPin,
@@ -298,22 +310,25 @@ export function editedMarker(
   return (
     identity !== undefined &&
     fileIdentity(target) === identity &&
-    stat(join(target, marker))?.isFile() === true &&
+    markerStatus(target, pin, home, options) === 'edited' &&
     verifiedCopy(
       target,
       pin.sha256,
       home !== undefined,
       () => pinnedFiles(options.root ?? home, pin),
       options.onMissingBundle,
-    ) &&
-    !matchingMarker(target, pin, home, options)
+    )
   )
 }
 
-// Callers pass the scope flags of the run, which the sync step repeats.
+export function editedMarkerNotice(markerPath: string, dryRun = false): string {
+  return `The ${basename(markerPath)} file of the skill copy at ${portablePath(dirname(markerPath))} differs from the file Atlas writes for this copy. Atlas ${dryRun ? 'would keep' : 'keeps'} the copy.`
+}
+
+// A selected copy keeps its install record, so restoring the marker works.
 export function editedMarkerMessage(
   target: string,
   flags: string | undefined,
 ): string {
-  return `The ${marker} file of the skill copy at ${portablePath(target)} differs from the file Atlas writes, so Atlas does not update or remove the copy. Restore the file, or delete the copy and run ${scopedCommand('atlas sync', flags)} to install it again.`
+  return `${editedMarkerNotice(join(target, marker))} Restore the file, or delete the copy and run ${scopedCommand('atlas sync', flags)} to install it again.`
 }

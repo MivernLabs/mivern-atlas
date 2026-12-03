@@ -13,7 +13,12 @@ import {
   type SkillScope,
   type SkillHost,
 } from '../state/index.ts'
-import { type CopyPin, checkObsolete } from '../ownership.ts'
+import {
+  type CopyPin,
+  checkObsolete,
+  editedMarker,
+  markerStatus,
+} from '../ownership.ts'
 import {
   copyPathDeleteAdvice,
   deleteAdvice,
@@ -32,6 +37,8 @@ export type ObsoleteCopy = SkillRoute & {
   name: string
   adopted?: boolean
   removable: boolean
+  editedMarker?: boolean
+  foreignMarker?: boolean
   skip?: string
   nonFolder?: 'file' | 'entry'
   keepRecord?: boolean
@@ -230,14 +237,22 @@ export function planRetirement(options: {
     }
   }
 
-  const removable = checkObsolete(
-    existing,
-    pin,
-    scope === 'user' ? root : undefined,
-    options,
-  )
+  const home = scope === 'user' ? root : undefined
 
-  return removable
-    ? { ...route, removable, pin }
-    : { ...route, removable, pin, advice }
+  if (checkObsolete(existing, pin, home, options)) {
+    return { ...route, removable: true, pin }
+  }
+
+  const foreignMarker = markerStatus(existing, pin, home, options) === 'foreign'
+
+  return {
+    ...route,
+    removable: false,
+    editedMarker:
+      !foreignMarker &&
+      editedMarker(existing, pin, route.identity, home, options),
+    foreignMarker,
+    pin,
+    advice,
+  }
 }

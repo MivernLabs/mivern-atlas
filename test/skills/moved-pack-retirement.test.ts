@@ -17,10 +17,13 @@ import {
 const { test } = homesSupport
 const { fixture } = skillsSupport
 
-const { success, successWithWarnings } = skillsSupport
+const { expectNoOutput, success, successWithWarnings } = skillsSupport
 
 const skillText = (version: string) =>
   `---\nname: council\ndescription: Council ${version}.\n---\n\nCouncil ${version} body.\n`
+
+const deleteStep = (copy: string) =>
+  `\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`
 
 // A project that installed council 1.0.0 from skills/council for Claude,
 // then took a lock for 1.1.0, whose skill lives at skills-1.1.0/council, from
@@ -83,9 +86,13 @@ test('sync retirement keeps a copy of an earlier version whose folder moved', ()
   selected.skills.council.hosts = ['codex']
   writeFileSync(selections, JSON.stringify(selected))
 
-  expect(successWithWarnings(cwd, 'sync').stderr).toContain(
-    `Left obsolete skill copy at ${shownPath(copy)} because it has local edits or its ownership could not be verified.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
+  const sync = successWithWarnings(cwd, 'sync')
+
+  expect(sync.stderr).toContain(
+    `Left obsolete skill copy at ${shownPath(copy)} because it has local edits or its ownership could not be verified.${deleteStep(copy)}`,
   )
+
+  expectNoOutput(sync, 'differs from the file Atlas writes')
 
   expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(skillText('1.0.0'))
 })
@@ -93,11 +100,13 @@ test('sync retirement keeps a copy of an earlier version whose folder moved', ()
 test('skill remove keeps a copy of an earlier version whose folder moved', () => {
   const { cwd, copy } = movedProject()
 
-  expect(
-    successWithWarnings(cwd, 'skill', 'remove', 'council').stderr,
-  ).toContain(
-    `Kept skill copy at ${shownPath(copy)} because Atlas could not verify its ownership. Left its .atlas-skill.json file because it differs from the file Atlas writes.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
+  const removal = successWithWarnings(cwd, 'skill', 'remove', 'council')
+
+  expect(removal.stderr).toContain(
+    `Kept skill copy at ${shownPath(copy)} because Atlas could not verify its ownership.${deleteStep(copy)}`,
   )
+
+  expectNoOutput(removal, 'differs from the file Atlas writes')
 
   expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(skillText('1.0.0'))
 })

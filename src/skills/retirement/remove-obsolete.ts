@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   mark,
   toned,
@@ -12,7 +13,8 @@ import {
   tryPhysicalPath,
 } from '../../files/index.ts'
 import { checkSkillRoute } from '../routes.ts'
-import { checkObsolete, pinnedFiles } from '../ownership.ts'
+import { checkObsolete, editedMarkerNotice, pinnedFiles } from '../ownership.ts'
+import { marker } from '../resources.ts'
 import { copyPathDeleteAdvice } from '../kept-copy.ts'
 import { type InstallPlan } from '../install/index.ts'
 import {
@@ -55,6 +57,13 @@ export function obsoleteMessage(
       'Left recorded skill copy at ',
       path,
       ` because ${copy.skip}.`,
+      ...advice,
+    ])
+  }
+
+  if (copy.editedMarker) {
+    return toned('warning', [
+      editedMarkerNotice(join(copy.destination, marker), dryRun),
       ...advice,
     ])
   }
