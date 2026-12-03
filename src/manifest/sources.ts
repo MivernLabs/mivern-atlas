@@ -96,7 +96,7 @@ export function locateDirectPack(root: PathValue, path: string, cwd: string) {
 
   if (!entry?.isFile()) {
     throw new Error(
-      `Pack descriptor "${portablePath(path)}" must be a regular file.`,
+      `Pack descriptor "${portablePath(path)}" must be a regular file. Replace it with the descriptor file.`,
     )
   }
 

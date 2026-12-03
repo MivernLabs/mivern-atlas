@@ -22,7 +22,8 @@ import {
   locateSource,
   sourceFolder,
 } from '../sources.ts'
-import { skillName, digest } from '../resources.ts'
+import { digest } from '../resources.ts'
+import { skillName } from '../metadata.ts'
 import { planRecovery } from '../recovery/index.ts'
 import { selectedReaders } from '../readers.ts'
 import { selectedSources } from '../kept-copy.ts'

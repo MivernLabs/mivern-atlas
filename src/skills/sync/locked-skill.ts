@@ -14,7 +14,8 @@ import {
 } from '../state/index.ts'
 import { selectionRoot } from '../routes.ts'
 import { sameSkillSource, locateSource } from '../sources.ts'
-import { digest, skillName } from '../resources.ts'
+import { digest } from '../resources.ts'
+import { skillName } from '../metadata.ts'
 
 // Loads the skill a lock entry pins, from the verified cache or its source,
 // and checks that it is the locked skill.

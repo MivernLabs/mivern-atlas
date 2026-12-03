@@ -158,7 +158,7 @@ homeTest(
         level: 'warn',
         file: '~/.codex/skills/broken/SKILL.md',
         message:
-          'Malformed skill metadata. SKILL.md must start with YAML frontmatter.',
+          'Malformed skill metadata. SKILL.md must start with YAML front matter.',
       },
       {
         ok: true,

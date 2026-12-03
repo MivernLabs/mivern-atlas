@@ -9,7 +9,12 @@ export type SkillHost = HostId
 
 export type SkillScope = Scope
 
-export type SkillFile = { path: string; bytes: Uint8Array; executable: boolean }
+export type SkillFile = {
+  path: string
+  bytes: Uint8Array
+  executable: boolean
+  label?: string
+}
 
 export type Skill = { files: SkillFile[]; source: string; revision?: string }
 
