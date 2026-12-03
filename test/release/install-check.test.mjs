@@ -3,26 +3,38 @@ import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 
 const cleanup = new URL(
-  '../../scripts/release/install-cleanup.mjs',
+  '../../scripts/release/temporary-folder.mjs',
   import.meta.url,
 )
 
 const folder = 'atlas-npm-install-fixture'
 const removalFailure = 'simulated removal failure'
-const warning = `Could not remove temporary npm install folder ${folder} (${removalFailure}).`
+const warning = `Could not remove temporary folder ${folder} (${removalFailure}).`
 
-function runCleanup({ windows, code, checkFails = false }) {
+// Runs the helper in a child process. The removal fails with `code` until
+// attempt `succeedOn`, and each call prints its options on stdout.
+function runCleanup({ windows, code, succeedOn = 0, checkFails = false }) {
   const script = `
-    import { cleanInstallFolder } from ${JSON.stringify(cleanup.href)}
+    import { removeTemporaryFolder } from ${JSON.stringify(cleanup.href)}
+
+    let calls = 0
 
     try {
       if (${checkFails}) throw new Error('smoke check failed')
     } finally {
-      cleanInstallFolder(${JSON.stringify(folder)}, ${windows}, (path, options) => {
-        process.stdout.write(JSON.stringify({ path, options }))
-        throw Object.assign(new Error(${JSON.stringify(removalFailure)}), {
-          code: ${JSON.stringify(code)},
-        })
+      removeTemporaryFolder(${JSON.stringify(folder)}, {
+        windows: ${windows},
+        sleep: () => {},
+        remove: (path, options) => {
+          calls += 1
+          process.stdout.write(JSON.stringify({ path, options }) + '\\n')
+
+          if (calls === ${succeedOn}) return
+
+          throw Object.assign(new Error(${JSON.stringify(removalFailure)}), {
+            code: ${JSON.stringify(code)},
+          })
+        },
       })
     }
   `
@@ -35,30 +47,35 @@ function runCleanup({ windows, code, checkFails = false }) {
 
   if (result.error) throw result.error
 
-  return result
+  const calls = result.stdout.trim().split('\n').filter(Boolean)
+
+  return { ...result, calls: calls.map((line) => JSON.parse(line)) }
 }
 
 test('Windows warns on every lock code instead of failing a passing check', () => {
-  for (const code of ['EPERM', 'ENOTEMPTY']) {
+  for (const code of ['EBUSY', 'EPERM', 'ENOTEMPTY']) {
     const result = runCleanup({ windows: true, code })
 
     assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.calls.length, 10)
     assert.equal(result.stderr.trim(), warning)
   }
 })
 
-test('Windows passes retry options, warns on a persistent lock and keeps the check result', () => {
-  const passed = runCleanup({ windows: true, code: 'EBUSY' })
+test('Windows retries a lock until removal succeeds', () => {
+  const result = runCleanup({ windows: true, code: 'EBUSY', succeedOn: 3 })
 
-  assert.equal(passed.status, 0, passed.stderr)
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.calls.length, 3)
+  assert.equal(result.stderr, '')
 
-  assert.deepEqual(JSON.parse(passed.stdout), {
+  assert.deepEqual(result.calls[0], {
     path: folder,
-    options: { recursive: true, force: true, maxRetries: 10, retryDelay: 200 },
+    options: { recursive: true, force: true },
   })
+})
 
-  assert.equal(passed.stderr.trim(), warning)
-
+test('a persistent lock keeps the check result', () => {
   const failed = runCleanup({ windows: true, code: 'EBUSY', checkFails: true })
 
   assert.equal(failed.status, 1, failed.stderr)
@@ -71,17 +88,13 @@ test('cleanup propagates non-lock errors on Windows and every error elsewhere', 
   const otherPlatform = runCleanup({ windows: false, code: 'EBUSY' })
 
   assert.equal(windows.status, 1, windows.stderr)
+  assert.equal(windows.calls.length, 1)
   assert.match(windows.stderr, /^error: simulated removal failure$/im)
   assert.match(windows.stderr, /code: ['"]EIO['"]/)
   assert.ok(!windows.stderr.includes(warning))
 
   assert.equal(otherPlatform.status, 1, otherPlatform.stderr)
-
-  assert.deepEqual(JSON.parse(otherPlatform.stdout), {
-    path: folder,
-    options: { recursive: true, force: true },
-  })
-
+  assert.equal(otherPlatform.calls.length, 1)
   assert.match(otherPlatform.stderr, /^error: simulated removal failure$/im)
   assert.match(otherPlatform.stderr, /code: ['"]EBUSY['"]/)
   assert.ok(!otherPlatform.stderr.includes(warning))

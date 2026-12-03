@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { version } from '../package.json'
+import { removeTemporaryFolder } from './release/temporary-folder.mjs'
 
 const temporary = mkdtempSync(join(tmpdir(), 'atlas-binary-'))
 
@@ -175,5 +176,5 @@ try {
   console.error(error instanceof Error ? error.message : String(error))
   process.exitCode = 1
 } finally {
-  rmSync(temporary, { recursive: true, force: true })
+  removeTemporaryFolder(temporary, { windows: process.platform === 'win32' })
 }
