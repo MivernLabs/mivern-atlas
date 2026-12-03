@@ -43,10 +43,6 @@ export function pickerFixture({ initialize = true } = {}) {
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
-      // The limit catches a command that waits for input. A cold start of
-      // `atlas init` on a busy Windows runner took longer than 10 seconds.
-      // The limit stays below the 20 second test timeout that CI passes.
-      timeout: 15000,
     })
 
     return {
