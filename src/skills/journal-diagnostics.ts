@@ -85,7 +85,8 @@ export function scanSkillJournals(options: {
 } {
   const { root, command, label, state, readers, loading } = options
   const { scope } = command
-  const scanned = transactionRecords(root).map((entry) => scan(entry))
+
+  const scanned = transactionRecords(root).flatMap((entry) => scan(entry) ?? [])
 
   // Sync plans the staging folder of every journal that passes the checks
   // before recovery, in record order, and stops on one that overlaps an
@@ -225,17 +226,24 @@ export function scanSkillJournals(options: {
     diagnostics,
   }
 
-  function scan(entry: { record: string; kind: JournalKind }): Scanned {
+  function scan(entry: {
+    record: string
+    kind: JournalKind
+  }): Scanned | undefined {
     const { record, kind } = entry
     let transaction: SkillTransaction | undefined
 
     try {
       transaction = readTransaction(record)
+
+      if (transaction === undefined) return
     } catch {
       // openJournal reports the failure with sync's message.
     }
 
     const checked = beforeRecovery(entry, transaction)
+
+    if (checked === undefined) return
 
     if (transaction === undefined)
       return { ...entry, unreadable: checked.stopped }
@@ -266,11 +274,15 @@ export function scanSkillJournals(options: {
   function beforeRecovery(
     entry: { record: string; kind: JournalKind },
     transaction: SkillTransaction | undefined,
-  ): { copied: boolean; stopped?: JournalStop; opened?: OpenedJournal } {
+  ):
+    | { copied: boolean; stopped?: JournalStop; opened?: OpenedJournal }
+    | undefined {
     let opened: OpenedJournal | undefined
 
     try {
       opened = openJournal(root, scope, entry, transaction)
+
+      if (opened === undefined) return
 
       return { ...checkBeforeRecovery(root, command, opened, state), opened }
     } catch (error) {

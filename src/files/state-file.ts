@@ -20,7 +20,7 @@ export function checkStateReadAccess(path: string, kind: ReadKind = 'file') {
   const entry = statForRead(path, kind)
 
   if (kind === 'directory' && entry?.isDirectory()) {
-    readStateDirectory(path)
+    if (readStateDirectory(path) === undefined) return
   }
 
   if (kind === 'file' && entry?.isFile()) {
@@ -37,13 +37,15 @@ export function checkStateReadAccess(path: string, kind: ReadKind = 'file') {
   return entry
 }
 
-export function readStateDirectory(path: string): string[] {
+export function readStateDirectory(path: string): string[] | undefined {
   try {
     // Listing needs read access. Looking up the listed entries needs search.
     accessSync(path, constants.X_OK)
 
     return readdirSync(path)
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+
     stateReadFailure(path, 'directory', error)
   }
 }
@@ -54,6 +56,8 @@ export function readStateBytes(path: string): Buffer | undefined {
   try {
     return readRegularBytes(path, entry)
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+
     stateReadFailure(path, 'file', error)
   }
 }

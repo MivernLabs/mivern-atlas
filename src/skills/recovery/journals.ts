@@ -1,6 +1,11 @@
 import { join, basename } from 'node:path'
 import { type CommandScope } from '../../output/index.ts'
-import { portablePath, type PathValue } from '../../files/index.ts'
+import {
+  isAccessDenied,
+  portablePath,
+  stat,
+  type PathValue,
+} from '../../files/index.ts'
 import {
   type JournalKind,
   type SkillTransaction,
@@ -49,6 +54,9 @@ export function readJournals(
     if (only !== undefined && own === undefined) continue
 
     const journal = openJournal(root, scope, entry, own)
+
+    if (journal === undefined) continue
+
     const { copied } = checkBeforeRecovery(root, command, journal, state)
 
     journals.push({ ...journal, copied })
@@ -67,16 +75,25 @@ export function openJournal(
   scope: SkillScope,
   entry: { record: string; kind: JournalKind },
   transaction?: SkillTransaction,
-): OpenedJournal {
+): OpenedJournal | undefined {
   const { record, kind } = entry
   const id = basename(record, '.json')
 
-  if (!transactionId.test(id))
+  if (!transactionId.test(id)) {
+    try {
+      if (stat(record) === undefined) return
+    } catch (error) {
+      if (!isAccessDenied(error)) throw error
+    }
+
     throw new Error(
       `Invalid skill transaction name ${portablePath(record)}. Inspect it before running Atlas.`,
     )
+  }
 
   const read = transaction ?? readTransaction(record)
+
+  if (read === undefined) return
 
   if ((read.removal === true) !== (kind === 'removal'))
     throw new Error(
@@ -103,7 +120,7 @@ function ownTransaction({ record }: { record: string }, name: string) {
   try {
     const transaction = readTransaction(record)
 
-    return transaction.name === name ? transaction : undefined
+    return transaction?.name === name ? transaction : undefined
   } catch {
     return undefined
   }

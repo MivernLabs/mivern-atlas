@@ -95,7 +95,9 @@ function transactionDirectory(root: PathValue, kind: JournalKind) {
   const path = join(state, skillJournalFolders[kind])
   writePath(root, path, false)
 
-  if (stat(path) && !stat(path)?.isDirectory())
+  const entry = stat(path)
+
+  if (entry && !entry.isDirectory())
     throw new Error(`${portablePath(path)} must be a real directory.`)
 
   return path
@@ -122,8 +124,12 @@ export function transactionPaths(
   }
 }
 
-export function readTransaction(file: string): SkillTransaction {
-  const data = JSON.parse(readStateText(file) ?? 'null')
+export function readTransaction(file: string): SkillTransaction | undefined {
+  const text = readStateText(file)
+
+  if (text === undefined) return
+
+  const data = JSON.parse(text)
 
   if (
     !data ||
@@ -212,7 +218,7 @@ export function transactionRecords(
 
     if (!stat(directory)) return []
 
-    return readStateDirectory(directory)
+    return (readStateDirectory(directory) ?? [])
       .filter((name) => name.endsWith('.json'))
       .map((name) => ({ record: join(directory, name), kind }))
   })
@@ -233,7 +239,9 @@ export function checkJournal(
 ): string {
   const path = writePath(root, record, false)
 
-  if (JSON.stringify(readTransaction(path)) !== JSON.stringify(transaction)) {
+  const current = readTransaction(path)
+
+  if (JSON.stringify(current) !== JSON.stringify(transaction)) {
     throw new Error(
       `Skill transaction ${portablePath(record)} changed. Inspect it before running Atlas.`,
     )
