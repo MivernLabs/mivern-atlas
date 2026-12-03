@@ -1,11 +1,6 @@
 import { join } from 'node:path'
 import { readdirSync } from 'node:fs'
-import {
-  portablePath,
-  stat,
-  fileIdentity,
-  readBytes,
-} from '../../files/index.ts'
+import { stat, fileIdentity, readBytes } from '../../files/index.ts'
 import {
   type Tree,
   matchesTree,
@@ -13,6 +8,7 @@ import {
   matchCopyTree,
   readCopyTree,
 } from '../transaction-tree.ts'
+import { unexpectedTransactionContent } from '../transactions.ts'
 import { marker } from '../resources.ts'
 import { markerText, pinnedFiles, verifiedCopy } from '../ownership.ts'
 import { inspectRemoval, copiedStaging } from '../removal/index.ts'
@@ -24,13 +20,10 @@ import { unfinishedStaging } from './unfinished.ts'
 // and reports what recovery must still do. Throws for anything unexpected so
 // that it stays for manual recovery.
 export function inspectTransaction(entry: Recovery, user: boolean): Recovery {
-  const { record, transaction, staging, route } = entry
+  const { transaction, staging, route } = entry
   const { destination } = route
 
-  const fail = () =>
-    new Error(
-      `Unexpected or modified content in skill transaction ${portablePath(record)}. Inspect ${portablePath(staging)} and ${portablePath(destination)} for manual recovery.`,
-    )
+  const fail = () => unexpectedTransactionContent(entry)
 
   if (transaction.removal) {
     inspectRemoval(entry)

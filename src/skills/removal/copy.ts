@@ -24,6 +24,7 @@ import {
   type SkillTransaction,
   type RemovalOwnership,
   transactionPaths,
+  unexpectedTransactionContent as removalChanged,
 } from '../transactions.ts'
 import {
   snapshot,
@@ -177,15 +178,7 @@ export function copiedStaging({
   )
 }
 
-export function removalChanged({
-  record,
-  staging,
-  route,
-}: RemovalJournal): Error {
-  return new Error(
-    `Unexpected or modified content in skill transaction ${portablePath(record)}. Inspect ${portablePath(staging)} and ${portablePath(route.destination)} for manual recovery.`,
-  )
-}
+export { removalChanged }
 
 // A real, empty folder. Atlas creates each staging folder empty before it
 // records the folder's identity in the journal.
