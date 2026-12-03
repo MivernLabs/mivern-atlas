@@ -6,10 +6,11 @@ import {
 } from '../../output/index.ts'
 import { portablePath } from '../../files/index.ts'
 import { marker } from '../resources.ts'
+import { unprovenStaging } from '../unproven-staging.ts'
 import { type KeptCopy } from './copy-plan.ts'
 import { type RemovalPlan, type planRemoval } from './plan.ts'
 import { type RemovalStep } from './step.ts'
-import { type RemovalJournal, removableStaging } from './copy.ts'
+import { type RemovalJournal } from './copy.ts'
 
 // Why recovery drops a journal that a copied project or profile carried.
 export const copiedReason =
@@ -71,20 +72,28 @@ export function removalMessage(
   ])
 }
 
-// What recovery says when it drops a journal without a staging identity.
-// advice is set when the folder at the staging path holds anything, so
-// Atlas leaves it. An empty folder there is removed. The check is the one
-// cleanup makes, so it never reads a path that cleanup leaves alone.
+// Recovery keeps any entry it cannot remove with rmdir.
 export function discardMessage(
   record: OutputPart[],
   { staging, advice }: { staging: string; advice?: OutputPart[] },
   dryRun: boolean,
 ): OutputLine {
+  const found = unprovenStaging(staging)
+
   const discarded = [
     `${dryRun ? 'Would discard' : 'Discarded'} `,
     ...record,
     '.',
   ]
+
+  if (found === 'file' || found === 'link' || found === 'entry') {
+    return toned('warning', [
+      ...discarded,
+      ` ${dryRun ? 'Would leave' : 'Left'} the ${found} at `,
+      mark('path', portablePath(staging)),
+      ' in place.',
+    ])
+  }
 
   if (advice !== undefined)
     return toned('warning', [
@@ -97,7 +106,7 @@ export function discardMessage(
 
   return toned('info', [
     ...discarded,
-    removableStaging(staging)
+    found === 'empty'
       ? ` ${dryRun ? 'Would remove' : 'Removed'} its empty staging folder.`
       : '',
   ])

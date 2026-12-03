@@ -1,15 +1,12 @@
 import { lstatSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  type PathValue,
   lineBreakReason,
   pathLinkStatus,
   portablePath,
 } from '../files/index.ts'
 import { moveCommand } from '../git/index.ts'
 import { mark, type OutputPart } from '../output/index.ts'
-import { deleteAdvice } from './kept-copy.ts'
-import { type SkillScope } from './state/index.ts'
 import { type Tree, treeContent } from './transaction-tree.ts'
 
 export const previousCopyAdvice: OutputPart[] = [
@@ -30,23 +27,21 @@ function unlinkedFolder(path: string): boolean {
 }
 
 // A copied staging folder can hold the only copy from before an interrupted
-// install or removal. A non-empty previous folder gets no delete command.
-// Restore advice needs the whole recorded tree at a path without links.
-export function keptStagingAdvice(
-  root: PathValue,
-  scope: SkillScope,
-  journal: {
-    staging: string
-    destination: string
-    removal: boolean
-    restorable: boolean
-    // The copy's entries as the journal recorded them before it moved it.
-    tree: Tree | undefined
-    // The advice in place of the delete command, for a folder that stays.
-    deletion?: OutputPart[] | undefined
-  },
-): OutputPart[] {
-  const { staging, destination, removal, restorable, tree, deletion } = journal
+// install or removal. Restore advice needs the whole recorded tree at a
+// path without links.
+export function keptStagingAdvice(journal: {
+  staging: string
+  destination: string
+  removal: boolean
+  restorable: boolean
+  // The copy's entries as the journal recorded them before it moved it.
+  tree: Tree | undefined
+  // Doctor's additional advice for a folder that another journal may need.
+  protection?: OutputPart[] | undefined
+}): OutputPart[] {
+  const { staging, destination, removal, restorable, tree, protection } =
+    journal
+
   const previous = join(staging, 'previous')
 
   const content =
@@ -55,18 +50,18 @@ export function keptStagingAdvice(
       : 'absent'
 
   if (content === 'absent') {
-    return deletion ?? deleteAdvice(root, scope, staging)
+    return protection ?? ['\nAtlas prints no delete command for it.']
   }
 
   if (content === 'unreadable') {
     return (
-      deletion ?? [
+      protection ?? [
         '\nAtlas cannot read what it holds, so Atlas gives no command that deletes it.',
       ]
     )
   }
 
-  if (content === 'none') return deletion ?? previousCopyAdvice
+  if (content === 'none') return protection ?? previousCopyAdvice
 
   const copy = mark('path', portablePath(destination))
 
@@ -75,7 +70,7 @@ export function keptStagingAdvice(
       '\nIts "previous" folder may hold part of the skill copy that was at ',
       copy,
       '. Atlas prints no command to move it back or delete the staging folder.',
-      ...(deletion ?? []),
+      ...(protection ?? []),
     ]
   }
 
@@ -103,7 +98,7 @@ export function keptStagingAdvice(
     copy,
     ` before the interrupted ${removal ? 'removal' : 'install'}.`,
     ...restore,
-    ...(deletion ?? []),
+    ...(protection ?? []),
   ]
 }
 

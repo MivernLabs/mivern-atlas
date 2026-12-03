@@ -7,19 +7,20 @@ import {
   type JournalStaging,
   type UnreadableRecord,
 } from '../journal-records.ts'
+import { type UnprovenStaging } from '../unproven-staging.ts'
 import { failedSkillNote, syncEffect } from '../sync-advice.ts'
 
 // The doctor warning message for a scanned staging folder.
 export function stagingMessage(options: {
   unread: UnreadableRecord | undefined
   journal: JournalStaging | undefined
-  empty: boolean
+  found: UnprovenStaging
   advice: OutputPart[]
   syncStops: boolean
   flags: string | undefined
   label: (file: string) => string
 }): OutputPart[] {
-  const { unread, journal, empty, advice, syncStops, flags, label } = options
+  const { unread, journal, found, advice, syncStops, flags, label } = options
 
   if (unread !== undefined) {
     return [
@@ -35,7 +36,7 @@ export function stagingMessage(options: {
   }
 
   if (journal.action !== 'recover')
-    return droppedMessage({ journal, empty, advice, syncStops, flags })
+    return droppedMessage({ journal, found, advice, syncStops, flags })
 
   if (journal.stopped !== undefined) {
     return [
@@ -67,23 +68,39 @@ export function stagingMessage(options: {
 // repeats.
 export function droppedMessage(options: {
   journal: JournalStaging
-  empty: boolean
+  found: UnprovenStaging
   advice: OutputPart[]
   syncStops: boolean
   flags: string | undefined
 }): OutputPart[] {
-  const { journal, empty, advice, syncStops, flags } = options
+  const { journal, found, advice, syncStops, flags } = options
   const { kind, action } = journal
 
-  const reason =
-    action === 'copied'
-      ? 'this machine did not start, as in a copied project or profile.'
-      : "stopped before it recorded this folder's identity."
+  const entry =
+    found === 'file' || found === 'link' || found === 'entry' ? found : 'folder'
 
-  const effect = empty ? 'removes this empty folder.' : 'leaves this folder.'
+  const copied = action === 'copied'
+  const folder = entry === 'folder'
+
+  const identity = folder
+    ? "this folder's identity"
+    : "its staging folder's identity"
+
+  const reason = copied
+    ? 'this machine did not start, as in a copied project or profile.'
+    : `stopped before it recorded ${identity}.`
+
+  const empty = found === 'empty'
+  const effect = empty ? 'removes this empty folder.' : `leaves this ${entry}.`
+
+  const subject = entry === 'entry' ? 'Another entry' : `A ${entry}`
+
+  const staging = folder
+    ? 'Skill staging directory belongs to'
+    : `${subject} occupies the staging path of`
 
   return [
-    `Skill staging directory belongs to a recorded ${kind} that ${reason} `,
+    `${staging} a recorded ${kind} that ${reason} `,
     ...syncEffect(`drops this record and ${effect}`, syncStops, flags),
     ...(empty ? [] : advice),
   ]

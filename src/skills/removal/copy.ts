@@ -1,13 +1,11 @@
 import { join, dirname, basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs'
-import { type OutputPart } from '../../output/index.ts'
 import {
   portablePath,
   type PathValue,
   stat,
   fileIdentity,
-  pathLinkStatus,
   createFile,
   replaceFile,
 } from '../../files/index.ts'
@@ -194,55 +192,3 @@ export function removalChanged({
 export function emptyFolder(path: string): boolean {
   return stat(path)?.isDirectory() === true && readdirSync(path).length === 0
 }
-
-// Whether recovery removes the folder at the staging path of a journal
-// whose staging folder it cannot show it created. rmdir removes only an
-// empty folder, and a folder above the staging path that leads through a
-// link may lead to a folder of the user's, so such a folder stays.
-export function removableStaging(path: string): boolean {
-  return unprovenStaging(path) === 'empty'
-}
-
-// What sits at the staging path of a journal whose staging folder Atlas
-// cannot show it created. linked means a folder above the path leads through
-// a link, which Atlas checks before it lists the folder. unreadable means
-// Atlas cannot resolve the folders above the path, read the entry or list
-// the folder, which may then hold anything.
-export function unprovenStaging(
-  path: string,
-): 'absent' | 'linked' | 'unreadable' | 'empty' | 'other' {
-  const parent = pathLinkStatus(dirname(path))
-
-  try {
-    if (!stat(path)) return 'absent'
-  } catch {
-    return parent === 'linked' ? 'linked' : 'unreadable'
-  }
-
-  if (parent !== 'plain') return parent
-
-  try {
-    return emptyFolder(path) ? 'empty' : 'other'
-  } catch {
-    return 'unreadable'
-  }
-}
-
-// The advice for such a folder that Atlas leaves without a command, or
-// undefined when it gives the usual advice.
-export function unprovenStagingAdvice(path: string): OutputPart[] | undefined {
-  const found = unprovenStaging(path)
-
-  if (found === 'linked') return linkedStagingAdvice
-  if (found === 'unreadable') return unreadableStagingAdvice
-}
-
-// The advice for such a staging folder when a folder above it leads
-// through a link.
-export const linkedStagingAdvice: OutputPart[] = [
-  '\nIts path leads through a link, so Atlas gives no command that deletes it.',
-]
-
-export const unreadableStagingAdvice: OutputPart[] = [
-  '\nAtlas cannot read what it holds, so Atlas gives no command that deletes it.',
-]

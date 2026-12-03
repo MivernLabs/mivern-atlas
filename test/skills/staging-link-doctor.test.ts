@@ -28,7 +28,7 @@ function reason(layout: 'personal' | 'project', home: string) {
       ? `atlas sync --scope user --home ${shellArgument(home)}`
       : 'atlas sync'
 
-  return `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. ${sync} drops this record and leaves this folder.`
+  return `A link occupies the staging path of a recorded removal that stopped before it recorded its staging folder's identity. ${sync} drops this record and leaves this link.`
 }
 
 // Sets up a Claude removal that stopped before it recorded its staging
@@ -89,8 +89,7 @@ function linkedStaging(layout: 'personal' | 'project', files: boolean) {
 }
 
 // Doctor never resolves a link at a journal's staging path. It gives the
-// advice sync gives, the command that deletes only the link, and never a
-// command that deletes the folder the link leads to.
+// same advice as sync. Both leave the link in place without a command.
 test.each([
   ['personal', true],
   ['personal', false],
@@ -104,7 +103,7 @@ test.each([
 
     const doctor = run(cwd, 'doctor', ...scope).stdout
     expect(doctor).toContain(reason(layout, home))
-    expect(doctor).toContain(link)
+    expect(doctor).not.toContain(link)
 
     // The personal target reaches doctor only through a linked host folder.
     // The project target is a staging-named folder that no record names, and
@@ -116,7 +115,8 @@ test.each([
 
     const sync = run(cwd, 'sync', ...scope)
     expect(sync.code).toBe(0)
-    expect(sync.stderr).toContain(link)
+    expect(sync.stderr).toContain('Left the link at')
+    expect(sync.stderr).not.toContain(link)
     expect(sync.stdout + sync.stderr).not.toContain(folderDeleteCommand(target))
     expect(existsSync(target)).toBe(true)
 

@@ -19,11 +19,8 @@ import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { remainingTree, removeTree } from '../transaction-tree.ts'
 import { moveInPlace } from '../install/index.ts'
 import { type Readers } from '../readers.ts'
-import {
-  applyRemoval,
-  type RemovalStep,
-  removableStaging,
-} from '../removal/index.ts'
+import { applyRemoval, type RemovalStep } from '../removal/index.ts'
+import { removableStaging } from '../unproven-staging.ts'
 import { removeUnfinished } from './unfinished.ts'
 import { inspectTransaction } from './inspect.ts'
 import { checkRecoveryRoute } from './route.ts'
@@ -36,7 +33,7 @@ export type Recovery = Journal & {
   published?: boolean
   // An in-place update that moved some files. Recovery moves the rest.
   resume?: boolean
-  // The command that deletes a folder recovery leaves, as a sentence.
+  // Advice for an entry that stays when recovery drops its journal.
   advice?: OutputPart[]
   // For a removal, the folders that hosts still selected for each skill read.
   readers?: Readers

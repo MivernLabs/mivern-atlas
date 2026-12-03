@@ -2,16 +2,13 @@ import { join, dirname, basename } from 'node:path'
 import {
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   renameSync,
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import {
-  folderDeleteCommand,
-  homesSupport,
-  skillsSupport,
-} from '../support/index.ts'
+import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -202,13 +199,10 @@ for (const [name, layout] of renamed)
     },
   )
 
-// An update that stopped before it recorded its staging folder's identity,
-// with a file added to that folder and the folder renamed only in letter
-// case. Sync drops the record. No link lies along the recorded staging path,
-// so doctor gives the delete command that sync prints and never says that a
-// record's staging path links to the folder.
+// Sync drops the record after the staging folder's case-only rename.
+// Doctor reports that outcome, keeps the notes and prints no delete command.
 test.skipIf(!ignoresCase)(
-  'doctor and sync give the delete command for a staging folder renamed only in case',
+  'doctor and sync withhold the delete command for an unproven staging folder renamed only in case',
   () => {
     const prefix = '.atlas-staging-'
     let renamed = ''
@@ -230,17 +224,16 @@ test.skipIf(!ignoresCase)(
       },
     })
 
-    // On Windows, Atlas can spell the command in the record's letter case,
-    // not the disk's, and Windows reads either spelling as the same folder.
-    const spelled = (text: string) =>
-      process.platform === 'win32' ? text.toLowerCase() : text
-
-    const command = folderDeleteCommand(renamed)
-    const doctor = run(cwd, 'doctor', ...scope).stdout
-    expect(spelled(doctor)).toContain(spelled(command))
-    expect(doctor).not.toContain("A record's staging path links to")
+    const doctor = run(cwd, 'doctor', ...scope)
+    expect(doctor.code).toBe(0)
+    expect(doctor.stdout).toContain('drops this record and leaves this folder.')
+    expect(doctor.stdout).not.toMatch(/rm -r|Remove-Item/)
+    expect(doctor.stdout).not.toContain("A record's staging path links to")
 
     const sync = run(cwd, 'sync', ...scope)
-    expect(spelled(sync.stdout + sync.stderr)).toContain(spelled(command))
+    expect(sync.code).toBe(0)
+    expect(sync.stderr).toContain('Left the folder')
+    expect(sync.stdout + sync.stderr).not.toMatch(/rm -r|Remove-Item/)
+    expect(readFileSync(join(renamed, 'notes.md'), 'utf8')).toBe('Notes.\n')
   },
 )

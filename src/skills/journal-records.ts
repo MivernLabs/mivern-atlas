@@ -33,8 +33,8 @@ export type UnreadableRecord = { record: string; kind: JournalKind }
 
 // Which of two journals that name one staging folder decides its advice. A
 // journal that stops sync keeps the folder, and one that sync recovers
-// needs it, so each wins over one that sync drops, whose advice can delete
-// the folder. The earlier journal wins a tie.
+// needs it, so each wins over one that sync drops. The earlier journal
+// wins a tie.
 export function decidingJournal(
   earlier: JournalStaging,
   later: JournalStaging,

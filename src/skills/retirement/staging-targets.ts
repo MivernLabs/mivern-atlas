@@ -4,10 +4,10 @@ import { stat, tryPhysicalPath } from '../../files/index.ts'
 
 // The folders that journals' staging paths lead to through a link, at the
 // staging path or in a folder above it below the scope folder. Sync stops on
-// such a link or deletes only a link at the staging path, and leaves the
-// folder it leads to, which may be the staging folder that the journal
-// needs. So that folder, and a staging folder that holds it, get no delete
-// command. Doctor resolves these paths only to find that folder, never to
+// such a link or drops the journal and leaves the link in place. The
+// folder it leads to may be the staging folder that the journal needs.
+// That folder and any staging folder that holds it get no delete command.
+// Doctor resolves these paths only to find that folder, never to
 // give advice for it as the journal's staging folder. A path without a link
 // along it names no such folder, even when its physical path differs in
 // letter case, as on a case-insensitive disk.

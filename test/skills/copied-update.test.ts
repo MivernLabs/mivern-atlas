@@ -272,7 +272,9 @@ test.each(['changed', 'partial', 'extra file', 'empty'] as const)(
     expect(readdirSync(previous)).toEqual(contents)
 
     if (kind === 'empty') {
-      expect(syncAdvice).toContain(folderDeleteCommand(staging))
+      expect(syncAdvice).toContain('Atlas prints no delete command for it.')
+
+      expect(syncAdvice).not.toContain(folderDeleteCommand(staging))
 
       return
     }
