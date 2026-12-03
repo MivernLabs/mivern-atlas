@@ -11,7 +11,7 @@ export type LockedPack = {
 
 export type Lockfile = PackGroups<LockedPack> & { schema: 1 }
 
-const label = 'atlas.lock.json'
+const defaultLabel = 'atlas.lock.json'
 
 const segment = '[a-z][a-z0-9-]*'
 
@@ -60,7 +60,7 @@ function findDuplicateKey(raw: string): string | undefined {
   return undefined
 }
 
-function validatePin(where: string, value: unknown): LockedPack {
+function validatePin(label: string, where: string, value: unknown): LockedPack {
   if (!record(value))
     throw new Error(
       `Invalid ${label}: ${where} must be an object with version, sha256 and source.`,
@@ -119,7 +119,7 @@ function validatePin(where: string, value: unknown): LockedPack {
   }
 }
 
-function validateLock(value: unknown): Lockfile {
+function validateLock(value: unknown, label: string): Lockfile {
   if (!record(value))
     throw new Error(
       `Invalid ${label}: expected a JSON object with schema and packs.`,
@@ -141,7 +141,7 @@ function validateLock(value: unknown): Lockfile {
     )
   }
 
-  const packs = validatePacks(value.packs, 'packs')
+  const packs = validatePacks(label, value.packs, 'packs')
   let scopes: Lockfile['scopes']
 
   if (Object.hasOwn(value, 'scopes')) {
@@ -150,7 +150,7 @@ function validateLock(value: unknown): Lockfile {
 
     scopes = Object.fromEntries(
       Object.entries(value.scopes).map(([path, scope]) => {
-        validateScopePath(path)
+        validateScopePath(path, label)
         const where = `scopes[${JSON.stringify(path)}]`
 
         if (
@@ -163,7 +163,10 @@ function validateLock(value: unknown): Lockfile {
           )
         }
 
-        return [path, { packs: validatePacks(scope.packs, `${where}.packs`) }]
+        return [
+          path,
+          { packs: validatePacks(label, scope.packs, `${where}.packs`) },
+        ]
       }),
     )
   }
@@ -171,7 +174,7 @@ function validateLock(value: unknown): Lockfile {
   return { schema: 1, packs, ...(scopes === undefined ? {} : { scopes }) }
 }
 
-function validatePacks(value: unknown, where: string) {
+function validatePacks(label: string, value: unknown, where: string) {
   if (!record(value))
     throw new Error(`Invalid ${label}: ${where} must be an object.`)
 
@@ -183,12 +186,13 @@ function validatePacks(value: unknown, where: string) {
         )
       }
 
-      return [name, validatePin(`${where}.${name}`, pin)]
+      return [name, validatePin(label, `${where}.${name}`, pin)]
     }),
   )
 }
 
 export function invalidLockJson(
+  label: string,
   flags: string | undefined,
   cause?: unknown,
 ): Error {
@@ -200,14 +204,15 @@ export function invalidLockJson(
 
 export function parseLockfile(
   raw: string,
-  options?: { flags: string | undefined },
+  options: { label: string; flags: string | undefined },
 ): Lockfile {
+  const { label } = options
   let value: unknown
 
   try {
     value = JSON.parse(raw)
   } catch (cause) {
-    throw invalidLockJson(options ? options.flags : '', cause)
+    throw invalidLockJson(label, options.flags, cause)
   }
 
   const duplicate = findDuplicateKey(raw)
@@ -218,12 +223,12 @@ export function parseLockfile(
     )
   }
 
-  return validateLock(value)
+  return validateLock(value, label)
 }
 
 /** Canonical form: validated, packs sorted by code point, fixed field order, two-space indent, trailing newline. */
 export function serializeLockfile(lock: Lockfile): string {
-  const valid = validateLock(lock)
+  const valid = validateLock(lock, defaultLabel)
 
   const sortedPacks = (packs: Lockfile['packs']) =>
     Object.fromEntries(

@@ -127,7 +127,7 @@ export function removalContext(
 ) {
   const user = options.scope === 'user'
   const raw = ledger.read()
-  const manifest = user ? personalManifest(scope) : undefined
+  const manifest = user ? personalManifest(scope).manifest : undefined
 
   const active = user
     ? (manifest?.hosts ??

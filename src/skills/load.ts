@@ -4,6 +4,7 @@ import {
   statForRead,
   anchorRoute,
   portablePath,
+  samePlace,
   readStateText,
 } from '../files/index.ts'
 import {
@@ -38,6 +39,7 @@ export type Options = {
   ref?: string
   path?: string
   home?: string
+  projectRoot?: string
   onProgress?: OnProgress | undefined
 }
 
@@ -66,31 +68,43 @@ export function selectResource<T extends { path: string }>(
   return match
 }
 
-function readProjectManifest(root: string) {
-  const candidates = [
-    join(root, 'atlas.json'),
-    join(root, '.atlas', 'atlas.json'),
-  ].flatMap((path) => {
-    const entry = statForRead(path)
+function readProjectManifest(root: string, projectRoot = root) {
+  const current = samePlace(root, projectRoot)
 
-    return entry === undefined ? [] : [{ path, entry }]
+  const candidates = ['atlas.json', '.atlas/atlas.json'].map((route) => {
+    const path = join(root, route)
+
+    return { path, label: current ? route : portablePath(path) }
   })
 
-  const file = candidates[0]
+  const files = candidates.flatMap(({ path, label }) => {
+    const entry = statForRead(path)
 
-  if (candidates.length > 1)
+    return entry === undefined ? [] : [{ path, label, entry }]
+  })
+
+  const [file, legacy] = files
+
+  if (file && legacy)
     throw new Error(
-      'Reconcile root and legacy atlas.json before selecting a skill.',
+      `Both ${file.label} and ${legacy.label} exist. Reconcile the files before selecting a skill.`,
     )
-  if (!file) return undefined
-  if (!file.entry.isFile())
-    throw new Error('atlas.json must be a regular file.')
+  if (!file) return { manifest: undefined, label: candidates[0]!.label }
 
-  const text = readStateText(file.path, (cause) =>
-    invalidManifestJson('atlas.json', cause),
+  const { label, path } = file
+
+  if (!file.entry.isFile()) throw new Error(`${label} must be a regular file.`)
+
+  const text = readStateText(
+    path,
+    (cause) => invalidManifestJson(label, cause),
+    label,
   )
 
-  return text === undefined ? undefined : parseManifest(text, 'atlas.json')
+  return {
+    manifest: text === undefined ? undefined : parseManifest(text, label),
+    label,
+  }
 }
 
 // The folder of a sourced pack in a local catalog, which holds the source
@@ -109,12 +123,12 @@ export function localPackFolder(
 
   const personal = home !== undefined && isHome(home, root) ? home : undefined
 
-  const manifest = personal
+  const { manifest, label } = personal
     ? personalManifest(personal)
     : readProjectManifest(root)
 
   if (!alias || !manifest?.sources || !Object.hasOwn(manifest.sources, alias))
-    throw new Error(`Configure the source for "${name}" in atlas.json.`)
+    throw new Error(`Configure the source for "${name}" in ${label}.`)
 
   const source = skillSources(manifest.sources)![alias]!
 
@@ -176,9 +190,9 @@ export async function loadSkill(
       ? home
       : undefined
 
-  const manifest = personal
+  const { manifest, label } = personal
     ? personalManifest(personal)
-    : readProjectManifest(root)
+    : readProjectManifest(root, options.projectRoot)
 
   const pinned =
     manifest && Object.hasOwn(manifest.packs, name)
@@ -217,7 +231,7 @@ export async function loadSkill(
     !manifest?.sources ||
     !Object.hasOwn(manifest.sources, alias)
   ) {
-    throw new Error(`Configure the source for "${name}" in atlas.json.`)
+    throw new Error(`Configure the source for "${name}" in ${label}.`)
   }
 
   // Skills read the skills route of a split source.

@@ -38,7 +38,9 @@ export async function prepareInstall(
   ledger: SkillState,
 ) {
   const home = options.scope === 'user' ? scope : undefined
-  const manifest = home === undefined ? undefined : personalManifest(home)
+
+  const manifest =
+    home === undefined ? undefined : personalManifest(home).manifest
 
   const machineHosts =
     home === undefined

@@ -40,7 +40,7 @@ export function applyRemoval(
 ): RemovalStep {
   const { scope } = command
 
-  checkJournal(root, entry)
+  checkJournal(root, scope, entry)
   inspectRemoval(entry)
 
   const { transaction, staging, route } = entry
@@ -58,13 +58,13 @@ export function applyRemoval(
   if (step.action === 'discard') {
     if (removableStaging(staging)) rmdirSync(staging)
 
-    removeJournal(root, entry)
+    removeJournal(root, scope, entry)
 
     return step
   }
 
   if (step.action === 'disown') {
-    removeJournal(root, entry)
+    removeJournal(root, scope, entry)
 
     if (removableStaging(staging)) rmdirSync(staging)
 
@@ -80,7 +80,7 @@ export function applyRemoval(
   if (step.action === 'restore-source') return step
 
   if (step.action === 'drop') {
-    removeJournal(root, entry)
+    removeJournal(root, scope, entry)
 
     return step
   }
@@ -102,7 +102,7 @@ export function applyRemoval(
 
   if (stat(staging)) rmdirSync(staging)
 
-  removeJournal(root, entry)
+  removeJournal(root, scope, entry)
 
   return step
 }
@@ -128,7 +128,7 @@ function recordTree(
   const tree = snapshot(route.destination, caches)
 
   if (JSON.stringify(tree) !== JSON.stringify(transaction.previous)) {
-    const path = checkJournal(root, entry)
+    const path = checkJournal(root, scope, entry)
     transaction.previous = tree
     replaceFile(path, JSON.stringify(transaction) + '\n')
   }
@@ -157,7 +157,7 @@ function keepCopy(
     renameDirectoryNoReplace(backup, route.destination)
   }
 
-  removeJournal(root, entry)
+  removeJournal(root, scope, entry)
 
   if (stat(staging)) rmdirSync(staging)
 

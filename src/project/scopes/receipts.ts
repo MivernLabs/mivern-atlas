@@ -1,5 +1,5 @@
 import { type SectionInsertion } from '../../guidance/index.ts'
-import { portablePath, readStateText } from '../../files/index.ts'
+import { readStateText } from '../../files/index.ts'
 
 type ScopeReceipt = {
   identity: string
@@ -9,15 +9,18 @@ type ScopeReceipt = {
 
 export type ScopeReceipts = Record<string, ScopeReceipt>
 
-export function readScopeReceipts(path?: string): ScopeReceipts {
+export function readScopeReceipts(
+  path: string | undefined,
+  label: string,
+): ScopeReceipts {
   if (path === undefined) return Object.create(null)
 
   const invalid = (cause?: unknown) =>
-    new Error(`Invalid scope ownership records in ${portablePath(path)}.`, {
+    new Error(`Invalid scope ownership records in ${label}.`, {
       cause,
     })
 
-  const raw = readStateText(path, invalid)
+  const raw = readStateText(path, invalid, label)
   let parsed: unknown
 
   try {
@@ -37,9 +40,7 @@ export function readScopeReceipts(path?: string): ScopeReceipts {
       !/^[a-f0-9]{64}$/.test(receipt.identity) ||
       typeof receipt.created !== 'boolean'
     ) {
-      throw new Error(
-        `Invalid scope ownership record in ${portablePath(path)}.`,
-      )
+      throw new Error(`Invalid scope ownership record in ${label}.`)
     }
 
     const { insertion } = receipt
@@ -51,9 +52,7 @@ export function readScopeReceipts(path?: string): ScopeReceipts {
         !/^(?:\r?\n){0,2}$/.test(insertion.gap) ||
         !/^(?:\r?\n)$/.test(insertion.newline))
     ) {
-      throw new Error(
-        `Invalid scope insertion record in ${portablePath(path)}.`,
-      )
+      throw new Error(`Invalid scope insertion record in ${label}.`)
     }
   }
 

@@ -14,7 +14,7 @@ test('keeps unscoped lock bytes and records independent scope versions', () => {
 }
 `
 
-  const unscoped = parseLockfile(old)
+  const unscoped = parseLockfile(old, { label: 'atlas.lock.json', flags: '' })
   expect(serializeLockfile(unscoped)).toBe(old)
   expect(serializeLockfile({ ...unscoped, scopes: {} })).toBe(old)
 
@@ -45,7 +45,11 @@ test('keeps unscoped lock bytes and records independent scope versions', () => {
 }
 `
 
-  const parsed = parseLockfile(canonical)
+  const parsed = parseLockfile(canonical, {
+    label: 'atlas.lock.json',
+    flags: '',
+  })
+
   expect(parsed.scopes?.['server']?.packs['team/check']?.version).toBe('2.0.0')
 
   expect(parsed.scopes?.['a/frontend']?.packs['team/check']?.version).toBe(
@@ -65,6 +69,7 @@ test('keeps unscoped lock bytes and records independent scope versions', () => {
   expect(() =>
     parseLockfile(
       '{"schema":1,"packs":{},"scopes":{"server":{"packs":{}},"server":{"packs":{}}}}',
+      { label: 'atlas.lock.json', flags: '' },
     ),
   ).toThrow('duplicate key "server"')
 })

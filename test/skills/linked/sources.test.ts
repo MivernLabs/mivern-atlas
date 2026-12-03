@@ -3,11 +3,14 @@ import { join, dirname, relative, sep } from 'node:path'
 import {
   writeFileSync,
   rmSync,
+  renameSync,
   mkdirSync,
   symlinkSync,
   existsSync,
 } from 'node:fs'
 import { afterEach, test, expect } from 'bun:test'
+import { portablePath } from '../../../src/files/index.ts'
+import { terminalSymbols } from '../../../src/terminal/index.ts'
 import { homesSupport, linkedHomeSupport } from '../../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
@@ -317,4 +320,53 @@ test('a catalog skill installs from a pack whose guidance resource is missing', 
   expect(existsSync(join(project, '.agents/skills/notes-check/SKILL.md'))).toBe(
     true,
   )
+})
+
+test('personal sync names the project manifest for an uncached catalog skill', () => {
+  const home = directory('atlas-home-')
+  const project = directory('atlas-catalog-project-')
+  const elsewhere = directory('atlas-other-project-')
+  const manifest = join(project, '.atlas/atlas.json')
+  const catalog = join(project, 'catalog')
+  const scope = ['--scope', 'user', '--home', home]
+  profile(home, ['codex'])
+  mkdirSync(dirname(manifest))
+
+  writeFileSync(
+    manifest,
+    '{"schema":2,"packs":{},"sources":{"team":"catalog"}}',
+  )
+
+  catalogPack(catalog, 'notes', '1.0.0', [
+    { kind: 'skill', path: 'review-check' },
+  ])
+
+  skill(join(catalog, 'notes'))
+
+  expect(
+    runner(project)(
+      'skill',
+      'add',
+      'team/notes@1.0.0',
+      ...scope,
+      '--host',
+      'codex',
+    ).code,
+  ).toBe(0)
+
+  renameSync(join(home, '.atlas/skill-cache'), join(home, 'saved-skill-cache'))
+  writeFileSync(manifest, '{')
+
+  for (const [cwd, label] of [
+    [elsewhere, portablePath(manifest)],
+    [project, '.atlas/atlas.json'],
+  ] as const) {
+    const result = runner(cwd)('sync', ...scope)
+
+    expect(result.code).toBe(1)
+
+    expect(result.stderr.trimEnd().split('\n')).toContain(
+      `${terminalSymbols().fail} Skill "review-check" did not sync. ${label} is not valid JSON.`,
+    )
+  }
 })

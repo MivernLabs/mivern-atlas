@@ -5,6 +5,8 @@ description: Interpret doctor diagnostics and restore guidance, pins and install
 
 Run `atlas doctor` from the project root or `atlas doctor --scope user` for a personal profile. Read the path and message together. A failure produces exit code 1. Warnings and information can appear in a successful run.
 
+When you pass `--home`, `~/` in Atlas messages refers to the home you selected.
+
 If an unexpected error includes a version and an issue link, rerun the command with `ATLAS_DEBUG=1` to get the stack trace. Include the command, version and error when you report the issue.
 
 ## Search by message

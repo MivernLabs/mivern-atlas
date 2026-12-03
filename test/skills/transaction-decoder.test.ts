@@ -1,7 +1,7 @@
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import { expect, spyOn } from 'bun:test'
-import { pathValue, portablePath } from '../../src/files/index.ts'
+import { pathValue } from '../../src/files/index.ts'
 import { scanSkillJournals } from '../../src/skills/journal-diagnostics.ts'
 import { readJournals } from '../../src/skills/recovery/journals.ts'
 import {
@@ -137,11 +137,11 @@ test.each<[string, Partial<SkillTransaction>]>([
   const transaction = { ...base, ...fields }
 
   fs.writeFileSync(file, JSON.stringify(transaction))
-  expect(readTransaction(file)).toEqual(transaction)
+  expect(readTransaction(file, 'record.json')).toEqual(transaction)
 
   delete transaction.updating
   fs.writeFileSync(file, JSON.stringify(transaction))
-  expect(readTransaction(file)).toEqual(transaction)
+  expect(readTransaction(file, 'record.json')).toEqual(transaction)
 })
 
 test.each<[string, Record<string, unknown>]>([
@@ -166,7 +166,7 @@ test.each<[string, Record<string, unknown>]>([
 
   fs.writeFileSync(file, JSON.stringify({ ...base, ...fields }))
 
-  expect(() => readTransaction(file)).toThrow(
+  expect(() => readTransaction(file, 'record.json')).toThrow(
     'Cannot verify skill transaction record',
   )
 })
@@ -200,8 +200,8 @@ test.each<[string, Record<string, unknown>]>([
   const file = join(fixture(), 'record.json')
   fs.writeFileSync(file, JSON.stringify({ ...base, ...fields }))
 
-  expect(() => readTransaction(file)).toThrow(
-    `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
+  expect(() => readTransaction(file, 'record.json')).toThrow(
+    'Cannot verify skill transaction record record.json. Inspect it before running Atlas.',
   )
 })
 
@@ -215,8 +215,8 @@ test.each([
   const file = join(fixture(), 'record.json')
   fs.writeFileSync(file, content)
 
-  expect(() => readTransaction(file)).toThrow(
-    `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
+  expect(() => readTransaction(file, 'record.json')).toThrow(
+    'Cannot verify skill transaction record record.json. Inspect it before running Atlas.',
   )
 })
 
@@ -227,8 +227,8 @@ test('rejects an invalid UTF-8 byte in a journal identity', () => {
   bytes[bytes.indexOf('!')] = 0xff
   fs.writeFileSync(file, bytes)
 
-  expect(() => readTransaction(file)).toThrow(
-    `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
+  expect(() => readTransaction(file, 'record.json')).toThrow(
+    'Cannot verify skill transaction record record.json. Inspect it before running Atlas.',
   )
 })
 
@@ -326,7 +326,8 @@ test.each(journalScans)(
 )
 
 function expectInvalidName(root: Root, file: string): void {
-  const message = `Invalid skill transaction name ${portablePath(file)}. Inspect it before running Atlas.`
+  const message =
+    'Invalid skill transaction name .atlas/skill-transactions/extra.json. Inspect it before running Atlas.'
 
   expect(() => readJournals(root, command, state)).toThrow(message)
 
@@ -363,7 +364,7 @@ test('journal cleanup refuses a listed record removed before it can reread it', 
   const folder = journalFolder(root)
   const file = join(folder, journalName)
   fs.writeFileSync(file, JSON.stringify(base))
-  const [entry] = transactionRecords(root)
+  const [entry] = transactionRecords(root, 'project')
   expect(entry?.record).toBe(file)
 
   if (entry === undefined) throw new Error('Expected a listed journal.')
@@ -374,8 +375,10 @@ test('journal cleanup refuses a listed record removed before it can reread it', 
   const remove = spyOn(fs, 'rmSync')
 
   try {
-    expect(() => removeJournal(root, { record, transaction: base })).toThrow(
-      `Skill transaction ${portablePath(record)} changed. Inspect it before running Atlas.`,
+    expect(() =>
+      removeJournal(root, 'project', { record, transaction: base }),
+    ).toThrow(
+      `Skill transaction .atlas/skill-transactions/${journalName} changed. Inspect it before running Atlas.`,
     )
 
     expect(remove).not.toHaveBeenCalled()

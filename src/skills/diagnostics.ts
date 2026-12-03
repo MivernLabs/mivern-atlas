@@ -1,18 +1,14 @@
 import { dirname, join } from 'node:path'
 import { type CommandScope, scopedCommand } from '../output/index.ts'
 import { type Diagnostic } from '../project/index.ts'
-import {
-  displayPath,
-  stat,
-  staleLock,
-  staleLockMessage,
-} from '../files/index.ts'
+import { stat, staleLock, staleLockMessage } from '../files/index.ts'
 import { legacyCodexSkillDirs, copilotHome } from '../hosts/index.ts'
 import {
   type SkillHost,
   SkillState,
   matchingPin,
   migrateSkillState,
+  skillStateLabel,
 } from './state/index.ts'
 import { scopeDirectory, requestedBases } from './routes.ts'
 import { personalManifest } from './sources.ts'
@@ -47,8 +43,7 @@ export function skillDiagnostics(
   const ledger = new SkillState(root, scope)
   const diagnostics: Diagnostic[] = []
 
-  const label = (file: string) =>
-    displayPath(root, file, scope === 'user' ? '~/' : '')
+  const label = (file: string) => skillStateLabel(root, scope, file)
 
   // The next command takes over a lock whose process stopped here.
   if (stat(ledger.writeLock)) {
@@ -71,7 +66,7 @@ export function skillDiagnostics(
   }
 
   const raw = ledger.read()
-  const profile = scope === 'user' ? personalManifest(root) : undefined
+  const profile = scope === 'user' ? personalManifest(root).manifest : undefined
 
   const state = migrateSkillState(
     raw,

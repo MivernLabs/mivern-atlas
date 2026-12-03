@@ -305,7 +305,7 @@ function journalCopies(
       if (fileIdentity(journal.staging) === journal.transaction.identity)
         rmdirSync(journal.staging)
 
-      removeJournal(scope, journal)
+      removeJournal(scope, scopeType, journal)
     }
 
     throw error

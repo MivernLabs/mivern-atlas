@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 import { expect } from 'bun:test'
-import { portablePath } from '../../src/files/index.ts'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
@@ -37,18 +36,18 @@ for (const args of commands) {
         run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
       ).toBe(0)
 
-      const folder = join(
-        cwd,
+      const label = posix.join(
         '.atlas',
         kind === 'install' ? 'skill-transactions' : 'skill-removals',
+        '00000000-0000-4000-8000-000000000000.json',
       )
 
-      const path = join(folder, '00000000-0000-4000-8000-000000000000.json')
-      mkdirSync(folder, { recursive: true })
+      const path = join(cwd, label)
+      mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, content)
 
       const result = run(cwd, ...args)
-      const message = `Cannot verify skill transaction record ${portablePath(path)}. Inspect it before running Atlas.`
+      const message = `Cannot verify skill transaction record ${label}. Inspect it before running Atlas.`
 
       expect(result.code).toBe(1)
 

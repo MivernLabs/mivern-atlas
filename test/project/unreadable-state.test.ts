@@ -287,7 +287,7 @@ test.skipIf(skipPermissions)(
     const root = pathValue(cwd)
 
     withMode(path, 0o444, () => {
-      expect(() => transactionRecords(root)).toThrow(
+      expect(() => transactionRecords(root, 'project')).toThrow(
         deniedRead(path, 'directory'),
       )
     })

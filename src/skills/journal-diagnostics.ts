@@ -91,7 +91,9 @@ export function scanSkillJournals(options: {
   const { root, command, label, state, readers, loading } = options
   const { scope } = command
 
-  const scanned = transactionRecords(root).flatMap((entry) => scan(entry) ?? [])
+  const scanned = transactionRecords(root, scope).flatMap(
+    (entry) => scan(entry) ?? [],
+  )
 
   // Sync plans the staging folder of every journal that passes the checks
   // before recovery, in record order, and stops on one that overlaps an
@@ -267,7 +269,7 @@ export function scanSkillJournals(options: {
     let transaction: SkillTransaction | undefined
 
     try {
-      transaction = readTransaction(record)
+      transaction = readTransaction(record, label(record))
 
       if (transaction === undefined) return
     } catch {
