@@ -12,7 +12,7 @@ import {
   isUnresolvable,
   isAccessDenied,
 } from '../files/index.ts'
-import { type Diagnostic } from '../project/index.ts'
+import { type Diagnostic } from '../output/index.ts'
 import {
   hosts,
   type RegisteredHost,
@@ -48,6 +48,7 @@ export function duplicateSkillDiagnostics(options: {
   denied?: ReadonlySet<string>
   deniedIdentities?: ReadonlySet<string>
   stopped?: ReadonlySet<string>
+  loadStop?: readonly string[]
   retirement?: RetirementCheck
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   home?: string | undefined
@@ -61,6 +62,7 @@ export function duplicateSkillDiagnostics(options: {
     denied,
     deniedIdentities,
     stopped,
+    loadStop,
     retirement,
     skillFiles,
     home,
@@ -134,6 +136,7 @@ export function duplicateSkillDiagnostics(options: {
             denied,
             deniedIdentities,
             stopped,
+            loadStop,
             retirement,
             skillFiles,
             label,
@@ -174,6 +177,7 @@ export function duplicateSkillDiagnostics(options: {
           denied,
           deniedIdentities,
           stopped,
+          loadStop,
           retirement,
           skillFiles,
           label,

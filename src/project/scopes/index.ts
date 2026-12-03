@@ -1,5 +1,9 @@
 export { findScopedSections } from './output.ts'
-export { type ScopeReceipts, readScopeReceipts } from './receipts.ts'
+export {
+  type ScopeReceipts,
+  ScopeReceiptsError,
+  readScopeReceipts,
+} from './receipts.ts'
 export {
   scopeTarget,
   listScopes,

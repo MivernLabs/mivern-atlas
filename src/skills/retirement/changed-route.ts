@@ -3,19 +3,24 @@ import { portablePath, type PathValue } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { unpinnedSourceAdvice } from '../unpinned-sources.ts'
-import { blockedRetirementAdvice, syncEffect } from '../sync-advice.ts'
+import {
+  blockedRetirementAdvice,
+  conditionalTargetAdvice,
+  syncEffect,
+} from '../sync-advice.ts'
 import { type RetirementCheck } from './check.ts'
 import { formatTargetError } from './target-errors.ts'
 
-// What doctor says about a recorded route that sync no longer installs and
-// whose path changed, as when the user put a link in place of the copy.
+// What doctor says about a recorded route whose path changed, whether sync
+// still installs the skill on the live route or retires this copy.
 // When sync skips the copy, doctor warns that sync drops this record and
 // gives any delete command for a link.
 // When another target blocks a skipped route first, doctor warns that sync
 // stops before it drops this record.
 // When retirement planning fails, doctor fails with sync's error, after any
 // advice for another target that blocks sync first.
-// undefined means the route still holds, so the leftover check reports the copy.
+// Returns undefined when the route still holds, when retirement cannot plan
+// or has nothing to retire, or when sync does not skip the copy.
 export function changedRouteOutcome(options: {
   root: PathValue
   scope: SkillScope
@@ -23,9 +28,21 @@ export function changedRouteOutcome(options: {
   route: SkillRoute
   retirement: RetirementCheck
   syncStops: boolean
+  loadStop?: readonly string[]
   flags: string | undefined
+  liveDestination?: string | undefined
 }): { level: 'warn' | 'fail'; message: OutputLine } | undefined {
-  const { root, scope, name, route, retirement, syncStops, flags } = options
+  const {
+    root,
+    scope,
+    name,
+    route,
+    retirement,
+    syncStops,
+    loadStop,
+    flags,
+    liveDestination,
+  } = options
 
   try {
     checkSkillRoute(root, scope, route)
@@ -35,38 +52,57 @@ export function changedRouteOutcome(options: {
     // The route changed. Sync's retirement decides what happens to it.
   }
 
-  const retired = retirement.retire(name, route.destination)
+  const retired = retirement.retire(name, route.destination, route.requested)
 
   if (retired === undefined || retired === 'failed') return undefined
 
-  const recorded = [
-    'The skill is no longer selected for the recorded copy at ',
-    mark('path', portablePath(route.destination)),
-    '. ',
-  ]
+  const recorded =
+    liveDestination !== undefined
+      ? [
+          'The selected host path for skill "',
+          mark('skill', name),
+          '" now resolves to ',
+          mark('path', portablePath(liveDestination)),
+          ' instead of the recorded copy at ',
+          mark('path', portablePath(route.destination)),
+          '. ',
+        ]
+      : [
+          'The skill is no longer selected for the recorded copy at ',
+          mark('path', portablePath(route.destination)),
+          '. ',
+        ]
 
   if ('error' in retired) {
     const failure = formatTargetError(
       name,
       { destination: route.destination, error: retired.error },
-      syncStops,
+      syncStops || Boolean(loadStop?.length),
     )
 
     if (retired.blocked !== undefined) {
       return {
-        level: 'fail',
+        level: loadStop?.length ? 'warn' : 'fail',
         message: [
           ...recorded,
           ...blockedRetirementAdvice({
             effect: 'plans this retirement',
             reason: retired.blocked,
             syncStops,
+            loadStop,
             flags,
           }),
           ' The next ',
           mark('command', 'atlas sync'),
           ` then fails here. ${failure}`,
         ],
+      }
+    }
+
+    if (loadStop?.length) {
+      return {
+        level: 'warn',
+        message: conditionalTargetAdvice(failure, loadStop),
       }
     }
 
@@ -86,6 +122,7 @@ export function changedRouteOutcome(options: {
           effect: unpinned.length ? 'checks the old copy' : 'drops this record',
           reason: retired.blocked,
           syncStops,
+          loadStop,
           flags,
           next: unpinned.length
             ? unpinnedSourceAdvice(unpinned, flags, { oldCopy: true })
@@ -109,11 +146,12 @@ export function changedRouteOutcome(options: {
     level: 'warn',
     message: [
       ...recorded,
-      ...syncEffect(
-        `drops this record and leaves what is at that path because ${retired.copy.skip}.`,
+      ...syncEffect({
+        effect: `drops this record and leaves what is at that path because ${retired.copy.skip}.`,
         syncStops,
+        loadStop,
         flags,
-      ),
+      }),
       ...(retired.copy.advice ?? []),
     ],
   }

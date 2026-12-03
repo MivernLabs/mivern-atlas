@@ -1,7 +1,8 @@
 import { join } from 'node:path'
-import { type Diagnostic } from '../project/index.ts'
+import { type Diagnostic } from '../output/index.ts'
 import { type PathValue, tryPhysicalPath } from '../files/index.ts'
 import { BlockedSkillCopy } from './copy-obstruction.ts'
+import { conditionalTargetAdvice } from './sync-advice.ts'
 import {
   type RetirementCheck,
   formatTargetError,
@@ -20,6 +21,7 @@ export function unrecordedTargetDiagnostics(options: {
   stoppedCopies: ReadonlySet<string>
   pending: ReadonlySet<string>
   syncStops: boolean
+  loadStop?: readonly string[]
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   label: (file: string) => string
   retirement: RetirementCheck
@@ -34,6 +36,7 @@ export function unrecordedTargetDiagnostics(options: {
     stoppedCopies,
     pending,
     syncStops,
+    loadStop,
     skillFiles,
     label,
     retirement,
@@ -48,7 +51,8 @@ export function unrecordedTargetDiagnostics(options: {
 
     if (
       checkedRequested.has(requested) ||
-      checkedDestinations.has(resolved) ||
+      (checkedDestinations.has(resolved) &&
+        retirement.overlapError(requested) === undefined) ||
       stoppedCopies.has(resolved)
     )
       continue
@@ -66,12 +70,25 @@ export function unrecordedTargetDiagnostics(options: {
 
     const file = targetErrorFile(requested, checked.destination, checked.error)
 
-    diagnostics.push({
-      ok: false,
-      level: 'fail',
-      file: label(file),
-      message: formatTargetError(name, checked, syncStops),
-    })
+    if (checked.error === retirement.overlapError(requested))
+      retirement.markOverlapReported()
+
+    const message = formatTargetError(
+      name,
+      checked,
+      syncStops || Boolean(loadStop?.length),
+    )
+
+    diagnostics.push(
+      loadStop?.length
+        ? {
+            ok: true,
+            level: 'warn',
+            file: label(file),
+            message: conditionalTargetAdvice(message, loadStop),
+          }
+        : { ok: false, level: 'fail', file: label(file), message },
+    )
 
     markDenied(requested)
     markDenied(checked.destination)

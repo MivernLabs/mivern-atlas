@@ -1,7 +1,6 @@
 import { join, basename } from 'node:path'
-import { type Diagnostic } from '../project/index.ts'
 import { type PathValue, DestinationPlan } from '../files/index.ts'
-import { type CommandScope } from '../output/index.ts'
+import { type CommandScope, type Diagnostic } from '../output/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { stagedRemovalAdvice } from './removal/index.ts'
 import { syncEffect } from './sync-advice.ts'
@@ -238,11 +237,12 @@ export function scanSkillJournals(options: {
             ? 'Recorded skill transaction needs manual review if sync cannot recover it.'
             : [
                 `Recorded skill ${kind} ${dropped} `,
-                ...syncEffect(
-                  'drops this record and leaves the skill copy as it is.',
+                ...syncEffect({
+                  effect:
+                    'drops this record and leaves the skill copy as it is.',
                   syncStops,
-                  command.flags,
-                ),
+                  flags: command.flags,
+                }),
               ],
     }
   })

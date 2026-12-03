@@ -9,7 +9,7 @@ import {
 } from '../host-targets.ts'
 import { codexConfig } from '../../guidance/index.ts'
 import { readBytes } from '../../files/index.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
+import { type Diagnostic, diagnostic } from '../../output/index.ts'
 
 export function checkUserHosts(
   context: ProjectContext,

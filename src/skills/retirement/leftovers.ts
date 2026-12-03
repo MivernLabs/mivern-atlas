@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { type Diagnostic } from '../../project/index.ts'
+import { type Diagnostic } from '../../output/index.ts'
 import {
   type PathValue,
   stat,
@@ -18,7 +18,7 @@ import { type RetirementCheck } from './check.ts'
 import { type HostFolders } from './host-folders.ts'
 import { leftoverDiagnostic, unreadableLeftover } from './leftover-access.ts'
 import { recordedCopy } from './recorded-copy.ts'
-import { hasDeniedIdentity, tryIdentity } from './targets.ts'
+import { hasDeniedIdentity, tryIdentity } from './folder-match.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
 // skill folders. Atlas deletes neither, so each finding gives the command
@@ -39,6 +39,7 @@ export function leftoverCopies(options: {
   pending: ReadonlySet<string>
   reportedCopies: ReadonlySet<string>
   syncStops: boolean
+  loadStop?: readonly string[]
   flags: string | undefined
   denied: ReadonlySet<string>
   deniedIdentities?: ReadonlySet<string>
@@ -60,6 +61,7 @@ export function leftoverCopies(options: {
     pending,
     reportedCopies,
     syncStops,
+    loadStop,
     flags,
     denied,
     deniedIdentities,
@@ -146,6 +148,7 @@ export function leftoverCopies(options: {
           unreadCopy,
           pending: pending.has(copy),
           syncStops,
+          loadStop,
           flags,
           sources,
           target,
@@ -223,6 +226,7 @@ export function leftoverCopies(options: {
         hasRecord: recorded !== undefined,
         markerIssue: nonFileMarkerMessage(copy, markerEntry),
         syncStops,
+        loadStop,
         flags,
         retired,
         sources,

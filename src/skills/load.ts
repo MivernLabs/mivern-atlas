@@ -31,10 +31,18 @@ import { collectGithub, collectLocal } from './resources.ts'
 import { personalManifest, isLocalRequest, isHome } from './sources.ts'
 import { type SkillScope, type SkillHost, type Skill } from './state/index.ts'
 
+export class OfflineSkillError extends Error {
+  constructor(message = 'Skill requires network access.') {
+    super(message)
+    this.name = 'OfflineSkillError'
+  }
+}
+
 export type Options = {
   scope: SkillScope
   hosts?: SkillHost[] | 'all'
   dryRun?: boolean
+  offline?: boolean
   name?: string
   ref?: string
   path?: string
@@ -144,6 +152,8 @@ export async function loadSkill(
   home?: PathValue,
 ): Promise<Skill> {
   if (request.startsWith('https://')) {
+    if (options.offline) throw new OfflineSkillError()
+
     if (!options.ref || !options.path || !isResourcePath(options.path)) {
       throw new Error(
         'For a GitHub skill, provide --ref and --path to its skill directory.',
@@ -237,6 +247,10 @@ export async function loadSkill(
   // Skills read the skills route of a split source.
   const sources = skillSources(manifest.sources)!
   const source = sources[alias]!
+
+  if (typeof source !== 'string' && options.offline)
+    throw new OfflineSkillError()
+
   const pinnedVersion = typeof pinned === 'string' ? pinned : pinned?.version
   // Both manifest schemas resolve personal skill catalogs from the real home.
   const sourceRoot = personal?.resolved ?? root

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { escapeHidden } from '../../guidance/index.ts'
 import { guidanceLimits } from '../../hosts/index.ts'
-import { mark } from '../../output/index.ts'
+import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
 import {
   type ProjectContext,
   label,
@@ -20,7 +20,6 @@ import {
 } from '../../guidance/index.ts'
 import { readBytes, stat, readOptional } from '../../files/index.ts'
 import { hostDestination, claudeFiles } from '../host-targets.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
 
 export function checkTarget(
   context: ProjectContext,

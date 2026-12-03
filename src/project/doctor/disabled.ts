@@ -7,7 +7,7 @@ import {
   unsafeRemovalProblem,
   unsafeRemovals,
 } from '../toggles/index.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
+import { type Diagnostic, diagnostic } from '../../output/index.ts'
 
 // One check for the root, each resolved scope and the profile that disable
 // sections. A stale entry warns: Atlas renders its sections, so the guidance

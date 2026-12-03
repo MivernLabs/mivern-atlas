@@ -23,4 +23,4 @@ export {
   personalSelection,
 } from './personal.ts'
 export { skillStateLabel } from './label.ts'
-export { SkillState } from './store.ts'
+export { SkillState, skillWriteLockMessage } from './store.ts'

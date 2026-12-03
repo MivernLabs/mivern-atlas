@@ -1,10 +1,6 @@
 export { type RetirementCheck, retirementCheck } from './check.ts'
-export {
-  type SyncTargetMatch,
-  type TargetCheckResult,
-  hasDeniedIdentity,
-  tryIdentity,
-} from './targets.ts'
+export { type SyncTargetMatch, type TargetCheckResult } from './targets.ts'
+export { hasDeniedIdentity, tryIdentity } from './folder-match.ts'
 export { leftoverCopies } from './leftovers.ts'
 export { leftoverStaging } from './leftover-staging.ts'
 export { folderCaseKey } from './staging-keys.ts'

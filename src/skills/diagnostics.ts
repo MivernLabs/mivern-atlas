@@ -1,12 +1,14 @@
 import { dirname, join } from 'node:path'
-import { type CommandScope, scopedCommand } from '../output/index.ts'
-import { type Diagnostic } from '../project/index.ts'
-import { stat, staleLock, staleLockMessage } from '../files/index.ts'
+import {
+  type CommandScope,
+  type Diagnostic,
+  scopedCommand,
+} from '../output/index.ts'
+import { checkGithubInterrupt } from '../github/index.ts'
 import { legacyCodexSkillDirs, copilotHome } from '../hosts/index.ts'
 import {
   type SkillHost,
   SkillState,
-  matchingPin,
   migrateSkillState,
   skillStateLabel,
 } from './state/index.ts'
@@ -23,15 +25,27 @@ import { scanSkillJournals } from './journal-diagnostics.ts'
 import { selectedReaders } from './readers.ts'
 import { selectedSources } from './kept-copy.ts'
 import { selectionDiagnostics } from './selection-diagnostics.ts'
+import { scanRecordedRoutes } from './recorded-route-diagnostics.ts'
+import {
+  type SkillSyncPlan,
+  cachedSkillFiles,
+  overlapDiagnostic,
+  runDoctorSyncPlan,
+} from './doctor-plan.ts'
 import { unpinnedCopyPaths } from './sync/index.ts'
-import { recordedRouteDiagnostics } from './recorded-route-diagnostics.ts'
 
-export function skillDiagnostics(
+export { type SkillSyncPlan } from './doctor-plan.ts'
+
+export async function skillDiagnostics(
   directory: string,
   command: CommandScope,
   selected: SkillHost[],
   home?: string,
-): Diagnostic[] {
+  cwd = directory,
+  syncPlan: SkillSyncPlan = { kind: 'unprofiled' },
+): Promise<Diagnostic[]> {
+  checkGithubInterrupt()
+
   const { scope, flags } = command
 
   const root = scopeDirectory(
@@ -44,27 +58,6 @@ export function skillDiagnostics(
   const diagnostics: Diagnostic[] = []
 
   const label = (file: string) => skillStateLabel(root, scope, file)
-
-  // The next command takes over a lock whose process stopped here.
-  if (stat(ledger.writeLock)) {
-    diagnostics.push(
-      staleLock(ledger.writeLock)
-        ? {
-            ok: true,
-            level: 'warn',
-            file: label(ledger.writeLock),
-            message: staleLockMessage(),
-          }
-        : {
-            ok: false,
-            level: 'fail',
-            file: label(ledger.writeLock),
-            message:
-              'Atlas has a skill write lock. Confirm no Atlas process is writing before removing the lock.',
-          },
-    )
-  }
-
   const raw = ledger.read()
   const profile = scope === 'user' ? personalManifest(root).manifest : undefined
 
@@ -193,23 +186,28 @@ export function skillDiagnostics(
     })
   }
 
-  const skillFiles = (name: string) => {
-    const selection = Object.hasOwn(state.selections, name)
-      ? state.selections[name]!
-      : undefined
+  const skillFiles = cachedSkillFiles(ledger, state)
 
-    if (!selection) return undefined
+  const {
+    overlap: syncOverlap,
+    loadStop,
+    diagnostics: planDiagnostics,
+  } = await runDoctorSyncPlan({
+    cwd,
+    root,
+    command,
+    home,
+    state,
+    selected,
+    profile: profile !== undefined,
+    lockLabel: label(ledger.lock),
+    manifestLabel: label(ledger.manifest),
+    syncPlan,
+    syncStops,
+  })
 
-    const pin = matchingPin(state, name, selection)
-
-    if (!pin) return undefined
-
-    try {
-      return ledger.cached(pin)?.files
-    } catch {
-      return undefined
-    }
-  }
+  checkGithubInterrupt()
+  diagnostics.push(...planDiagnostics)
 
   const retirement = retirementCheck({
     root,
@@ -218,8 +216,21 @@ export function skillDiagnostics(
     legacyPins: raw.pins,
     active: scope === 'user' ? selected : undefined,
     profile: profile !== undefined,
+    overlap: syncOverlap,
     skillFiles,
   })
+
+  const scannedRoutes = scanRecordedRoutes({
+    root,
+    scope,
+    checksGuidance: scope === 'project' || profile !== undefined,
+    active: scope === 'user' ? selected : undefined,
+    state,
+    stoppedRoutes,
+    label,
+  })
+
+  const planStops = syncStops || scannedRoutes.stopsSync
 
   const selectedCopies = selectionDiagnostics({
     directory,
@@ -237,7 +248,8 @@ export function skillDiagnostics(
     restoringCopies,
     stoppedRoutes,
     stoppedCopies,
-    syncStops,
+    syncStops: planStops,
+    loadStop,
     flags,
     skillFiles,
     retirement,
@@ -245,25 +257,27 @@ export function skillDiagnostics(
 
   diagnostics.push(...selectedCopies.diagnostics)
 
-  const recordedRoutes = recordedRouteDiagnostics({
-    root,
-    scope,
-    state,
-    stoppedRoutes,
-    reportedCopies: selectedCopies.deniedCopies,
-    label,
-  })
+  const extraOverlap =
+    syncOverlap !== undefined && !retirement.overlapReported()
+      ? overlapDiagnostic(syncOverlap, label)
+      : undefined
+
+  if (extraOverlap !== undefined) diagnostics.push(extraOverlap.diagnostic)
+
+  const recordedRoutes = scannedRoutes.report(selectedCopies.reportedRoutes)
 
   diagnostics.push(...recordedRoutes.diagnostics)
 
   const denied = new Set([
     ...selectedCopies.deniedCopies,
     ...recordedRoutes.failedCopies,
+    ...(extraOverlap?.deniedCopies ?? []),
   ])
 
   const deniedIdentities = new Set([
     ...selectedCopies.deniedIdentities,
     ...recordedRoutes.failedIdentities,
+    ...(extraOverlap?.deniedIdentities ?? []),
   ])
 
   const leftovers = leftoverCopies({
@@ -274,10 +288,14 @@ export function skillDiagnostics(
     state,
     pending,
     reportedCopies,
-    syncStops,
+    syncStops: planStops,
+    loadStop,
     flags,
-    denied,
-    deniedIdentities,
+    denied: new Set([...denied, ...selectedCopies.reportedLeftovers]),
+    deniedIdentities: new Set([
+      ...deniedIdentities,
+      ...selectedCopies.reportedLeftoverIdentities,
+    ]),
     skillFiles,
     sources,
     label,
@@ -304,6 +322,7 @@ export function skillDiagnostics(
     denied: duplicateDenied,
     deniedIdentities: duplicateDeniedIdentities,
     stopped: stoppedCopies,
+    loadStop,
     retirement,
     skillFiles,
     home,

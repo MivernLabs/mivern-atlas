@@ -6,7 +6,7 @@ import {
 } from '../state/index.ts'
 import { unprovenCopy } from '../kept-copy.ts'
 import { decodeRoute } from '../routes.ts'
-import { tryIdentity } from './targets.ts'
+import { tryIdentity } from './folder-match.ts'
 
 // Match the folder to a local install record. Prefer a record that proves
 // Atlas created the folder. A replacement can match only its own recorded

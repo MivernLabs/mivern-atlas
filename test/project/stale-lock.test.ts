@@ -190,9 +190,8 @@ test.each([
       ),
   ],
 ])('doctor fails for a stale write lock that holds %s', (_, add) => {
-  const cwd = project()
-
   for (const lock of locks) {
+    const cwd = project()
     const folder = join(cwd, '.atlas', lock)
     mkdirSync(folder)
 
@@ -206,15 +205,18 @@ test.each([
     )
 
     add(folder)
-  }
 
-  const doctor = run(cwd, 'doctor')
-  expect(doctor.stdout).not.toContain('takes it over')
-
-  for (const lock of locks)
+    const doctor = run(cwd, 'doctor')
+    expect(doctor.stdout).not.toContain('takes it over')
     expect(doctor.stdout).toMatch(diagnosticRow('fail', `.atlas/${lock}`))
 
-  const sync = run(cwd, 'sync')
-  expect(sync.code).toBe(1)
-  expect(sync.stderr).toContain('Atlas has a write lock.')
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(1)
+
+    expect(sync.stderr).toContain(
+      lock === '.write-lock'
+        ? 'Atlas has a write lock.'
+        : 'Atlas has a skill write lock.',
+    )
+  }
 })

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { type Diagnostic } from '../../project/index.ts'
+import { type Diagnostic } from '../../output/index.ts'
 import { type PathValue } from '../../files/index.ts'
 import {
   type InstallPath,
@@ -9,6 +9,7 @@ import {
 import { marker } from '../resources.ts'
 import { readRefusedError } from '../ownership.ts'
 import { unresolvedMessage } from '../path-forms.ts'
+import { conditionalTargetAdvice } from '../sync-advice.ts'
 import { type RetirementCheck } from './check.ts'
 import { type SyncTargetMatch } from './targets.ts'
 import { recordedCopy } from './recorded-copy.ts'
@@ -34,6 +35,7 @@ export function leftoverDiagnostic(options: {
   hasRecord?: boolean
   markerIssue?: string | undefined
   syncStops: boolean
+  loadStop?: readonly string[]
   flags: string | undefined
   retired: ReturnType<RetirementCheck['retire']>
   sources?: ReadonlySet<string>
@@ -52,6 +54,7 @@ export function leftoverDiagnostic(options: {
     hasRecord,
     markerIssue,
     syncStops,
+    loadStop,
     flags,
     retired,
     sources,
@@ -65,17 +68,28 @@ export function leftoverDiagnostic(options: {
     'error' in retired &&
     retired.blocked === undefined
   ) {
-    return {
-      diagnostic: retirementErrorDiagnostic({
-        name,
-        requested: join(requested, entryName),
-        copy,
-        error: retired.error,
-        fallbackFile,
-        label,
-      }),
-      failed: true,
+    const failure = retirementErrorDiagnostic({
+      name,
+      requested: join(requested, entryName),
+      copy,
+      error: retired.error,
+      fallbackFile,
+      label,
+    })
+
+    if (loadStop?.length) {
+      return {
+        diagnostic: {
+          ok: true,
+          level: 'warn',
+          file: failure.file,
+          message: conditionalTargetAdvice(failure.message, loadStop),
+        },
+        failed: true,
+      }
     }
+
+    return { diagnostic: failure, failed: true }
   }
 
   return {
@@ -93,6 +107,7 @@ export function leftoverDiagnostic(options: {
         hasRecord,
         markerIssue,
         syncStops,
+        loadStop,
         flags,
         retired,
         sources,
@@ -120,6 +135,7 @@ export function unreadableLeftover(options: {
   unreadCopy: boolean
   pending: boolean
   syncStops: boolean
+  loadStop?: readonly string[]
   flags: string | undefined
   sources?: ReadonlySet<string>
   target: SyncTargetMatch | undefined
@@ -140,6 +156,7 @@ export function unreadableLeftover(options: {
     unreadCopy,
     pending,
     syncStops,
+    loadStop,
     flags,
     sources,
     target,
@@ -185,6 +202,7 @@ export function unreadableLeftover(options: {
           pending: false,
           replaced: recorded?.replaced,
           syncStops,
+          loadStop,
           flags,
           retired,
           sources,
@@ -202,7 +220,7 @@ export function unreadableLeftover(options: {
 
     const message =
       checked.error !== undefined
-        ? formatTargetError(target.name, checked)
+        ? formatTargetError(target.name, checked, Boolean(loadStop?.length))
         : unreadCopy && !unsearchable
           ? didNotSyncMessage(target.name, error)
           : syncTargetFailure({
@@ -224,6 +242,18 @@ export function unreadableLeftover(options: {
         ? target.requested
         : join(target.requested, marker),
     )
+
+    if (loadStop?.length) {
+      return {
+        diagnostic: {
+          ok: true,
+          level: 'warn',
+          file: label(file),
+          message: conditionalTargetAdvice(message, loadStop),
+        },
+        failed: true,
+      }
+    }
 
     return {
       diagnostic: { ok: false, level: 'fail', file: label(file), message },

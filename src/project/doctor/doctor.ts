@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { mark } from '../../output/index.ts'
+import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
 import { targetHosts, projectHostWarnings, targets } from '../host-targets.ts'
 import { allHosts } from '../../hosts/index.ts'
 import {
@@ -9,26 +9,24 @@ import {
   scopeFlags,
   scopedStep,
 } from '../context.ts'
-import { validateState, lockError, hasDirectory } from '../write-lock.ts'
-import { manifestLocation, readManifest } from '../manifest-file.ts'
+import { validateState, hasDirectory } from '../write-lock.ts'
+import {
+  type ManifestLocation,
+  manifestLocation,
+  readManifest,
+} from '../manifest-file.ts'
 import { readLock } from '../lockfile.ts'
 import { AtlasError, errorMessage } from '../../errors/index.ts'
-import {
-  unprintablePathReason,
-  portablePath,
-  pathValue,
-  stat,
-  staleLock,
-  staleLockMessage,
-  keptLeftovers,
-} from '../../files/index.ts'
-import { deleteAdvice } from '../../skills/index.ts'
+import { checkGithubInterrupt } from '../../github/index.ts'
+import { unprintablePathReason, portablePath, stat } from '../../files/index.ts'
 import { type Lockfile, serializeLockfile } from '../../lock/index.ts'
 import {
+  type Manifest,
   type PackGroups,
   type Selection,
   isSplitSource,
 } from '../../manifest/index.ts'
+import { type SkillSyncPlan } from '../../skills/index.ts'
 import {
   guidanceRoute,
   generated,
@@ -43,30 +41,26 @@ import { type ToggleGroup, toggleGroup } from '../toggles/index.ts'
 import { findScopedSections } from '../scopes/index.ts'
 import { checkPackOverlap, checkScope, checkRemovedScopes } from './scopes.ts'
 import { checkSkills } from './skills.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkProjectFiles } from './guidance.ts'
 import { checkUserHosts } from './hosts.ts'
 import { checkDisabledSections } from './disabled.ts'
-
-const leftoverLockMessages = {
-  entry:
-    'Atlas cannot remove this leftover lock path, so it leaves it. Confirm that no Atlas command is running, then delete it.',
-  unreadable:
-    'Atlas cannot read or remove this leftover lock folder, so it leaves it. Confirm that no Atlas command is running, then delete it.',
-  foreign:
-    'This leftover lock folder came from another machine. Confirm that no Atlas command is running on any machine that shares this folder, then delete it.',
-  unverified:
-    'Atlas cannot identify the machine that wrote this leftover lock folder. Confirm that no Atlas command is running on any machine that shares this folder, then delete it.',
-}
+import {
+  applyGuidanceResult,
+  checkDoctorLocks,
+  planGuidanceDestinations,
+} from './sync-gate.ts'
 
 export async function doctorProject(
   context: ProjectContext,
   platform: NodeJS.Platform = process.platform,
 ): Promise<Diagnostic[]> {
+  checkGithubInterrupt()
+
   const diagnostics: Diagnostic[] = []
   let file = label(context, context.directory)
   let selected = context.scope === 'project' ? allHosts : []
   let projectSection: string | undefined
+  let syncPlan: SkillSyncPlan = { kind: 'stopped' }
 
   try {
     if (context.scope === 'user')
@@ -75,29 +69,29 @@ export async function doctorProject(
       )
 
     validateState(context)
-    const writeLock = join(context.directory, '.write-lock')
 
-    // The next command takes over a lock whose process stopped here.
-    if (stat(writeLock))
-      diagnostics.push(
-        staleLock(writeLock)
-          ? diagnostic('warn', label(context, writeLock), staleLockMessage())
-          : diagnostic(
-              'fail',
-              label(context, writeLock),
-              lockError(context).diagnosticMessage,
-            ),
-      )
+    let projectManifest:
+      { location: ManifestLocation; manifest: Manifest } | undefined
 
-    // Name leftovers that cleanup cannot read or remove and give the manual
-    // step once Atlas is no longer running.
-    for (const { path, reason } of keptLeftovers(context.directory))
-      diagnostics.push(
-        diagnostic('warn', label(context, path), [
-          leftoverLockMessages[reason],
-          ...deleteAdvice(pathValue(context.root), context.scope, path),
-        ]),
-      )
+    // Project sync validates atlas.json before taking either write lock.
+    if (context.scope === 'project') {
+      if (!hasDirectory(context))
+        throw new Error(
+          `Missing .atlas directory. Run ${initCommand(context)}.`,
+        )
+
+      file = label(context, context.manifest)
+      const projectLocation = manifestLocation(context)
+      file = projectLocation.label
+
+      projectManifest = {
+        location: projectLocation,
+        manifest: readManifest(context, projectLocation),
+      }
+    }
+
+    const locks = checkDoctorLocks(context)
+    diagnostics.push(...locks.diagnostics)
 
     if (context.scope === 'user' && !stat(context.manifest)) {
       diagnostics.push(
@@ -117,14 +111,22 @@ export async function doctorProject(
         ),
       )
 
-      return [...diagnostics, ...checkSkills(context, selected)]
+      const skills = await checkSkills(
+        context,
+        selected,
+        locks.heldLock ? { kind: 'stopped' } : { kind: 'unprofiled' },
+      )
+
+      checkGithubInterrupt()
+
+      return [...diagnostics, ...skills]
     }
 
-    if (!hasDirectory(context))
+    if (context.scope === 'user' && !hasDirectory(context))
       throw new Error(`Missing .atlas directory. Run ${initCommand(context)}.`)
 
     file = label(context, context.manifest)
-    const location = manifestLocation(context)
+    const location = projectManifest?.location ?? manifestLocation(context)
     const lockFile = label(context, context.lockfile)
     file = lockFile
     let lock: Lockfile | undefined
@@ -138,7 +140,10 @@ export async function doctorProject(
     }
 
     file = location.label
-    const manifest = readManifest(context, location)
+
+    const manifest =
+      projectManifest?.manifest ?? readManifest(context, location)
+
     const hosts = targetHosts(context, manifest)
 
     if (context.scope === 'user') selected = hosts.map(({ id }) => id)
@@ -228,11 +233,14 @@ export async function doctorProject(
           offline: true,
         })
 
+        checkGithubInterrupt()
+
         scoped[folder] = { packs }
 
         group = toggleGroup(packs, manifest.scopes?.[folder]?.disabled, folder)
         groups.push(group)
       } catch (error) {
+        checkGithubInterrupt()
         diagnostics.push(diagnostic('fail', folder, doctorMessage(error)))
       }
 
@@ -244,6 +252,7 @@ export async function doctorProject(
           }),
         )
       } catch (error) {
+        checkGithubInterrupt()
         diagnostics.push(diagnostic('fail', folder, doctorMessage(error)))
       }
     }
@@ -254,6 +263,7 @@ export async function doctorProject(
       )
 
     const packs = await resolvePacks(context, manifest, { lock, offline: true })
+    checkGithubInterrupt()
 
     const root = toggleGroup(packs, manifest.disabled)
 
@@ -321,7 +331,17 @@ export async function doctorProject(
 
       diagnostics.push(...checkUserHosts(context, hosts))
     }
+
+    if (locks.heldLock) {
+      syncPlan = { kind: 'stopped' }
+    } else if (!invalidLock && Object.keys(scoped).length === folders.length) {
+      syncPlan = planGuidanceDestinations(context, location, manifest, {
+        packs,
+        scopes: scoped,
+      })
+    }
   } catch (error) {
+    checkGithubInterrupt()
     diagnostics.push(diagnostic('fail', file, doctorMessage(error)))
   }
 
@@ -334,7 +354,12 @@ export async function doctorProject(
     )
   }
 
-  return [...diagnostics, ...checkSkills(context, selected)]
+  applyGuidanceResult(diagnostics, syncPlan)
+
+  const skills = await checkSkills(context, selected, syncPlan)
+  checkGithubInterrupt()
+
+  return [...diagnostics, ...skills]
 }
 
 function doctorMessage(error: unknown): string {

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { sameDiskFolder } from '../../src/skills/retirement/targets.ts'
+import { sameDiskFolder } from '../../src/skills/retirement/folder-match.ts'
 import {
   homesSupport,
   shownPath,

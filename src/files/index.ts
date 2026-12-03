@@ -67,6 +67,7 @@ export {
   skillJournalFolders,
   validateAtlasState,
   planStateIgnore,
+  DestinationOverlap,
   DestinationPlan,
   hostWritePath,
 } from './destinations.ts'

@@ -119,7 +119,11 @@ export function droppedMessage(options: {
 
   return [
     `${staging} a recorded ${kind} that ${reason} `,
-    ...syncEffect(`drops this record and ${effect}`, syncStops, flags),
+    ...syncEffect({
+      effect: `drops this record and ${effect}`,
+      syncStops,
+      flags,
+    }),
     ...(empty ? [] : advice),
   ]
 }
