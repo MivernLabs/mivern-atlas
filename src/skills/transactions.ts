@@ -129,10 +129,17 @@ export function readTransaction(file: string): SkillTransaction | undefined {
 
   if (text === undefined) return
 
-  const data = JSON.parse(text)
+  let data: unknown
+
+  try {
+    data = JSON.parse(text)
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    // A syntax error leaves data undefined so the shape check below names the file.
+  }
 
   if (
-    !data ||
+    !isRecord(data) ||
     typeof data.name !== 'string' ||
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(data.name) ||
     !installPath(data.route) ||
@@ -152,7 +159,8 @@ export function readTransaction(file: string): SkillTransaction | undefined {
         data.publication === undefined ||
         !validTree(data.previous))) ||
     (data.deleting !== undefined &&
-      (!Number.isSafeInteger(data.deleting) ||
+      (typeof data.deleting !== 'number' ||
+        !Number.isSafeInteger(data.deleting) ||
         data.deleting < 0 ||
         data.inPlace !== true)) ||
     (data.cleaning !== undefined && data.cleaning !== true) ||
@@ -167,9 +175,10 @@ export function readTransaction(file: string): SkillTransaction | undefined {
     [data.publication, data.adoption].some(
       (copy) =>
         copy !== undefined &&
-        (!copy ||
+        (!isRecord(copy) ||
           !validTree(copy.tree) ||
           typeof copy.source !== 'string' ||
+          typeof copy.sha256 !== 'string' ||
           !/^[a-f0-9]{64}$/.test(copy.sha256)),
     )
   ) {
@@ -178,7 +187,7 @@ export function readTransaction(file: string): SkillTransaction | undefined {
     )
   }
 
-  return data
+  return data as SkillTransaction
 }
 
 function plannedFiles(value: unknown): value is string[] {

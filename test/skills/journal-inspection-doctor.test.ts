@@ -110,7 +110,7 @@ test.skipIf(skipPermissions)(
       const doctor = run(cwd, 'doctor')
       expect(doctor.code).toBe(1)
       expect(doctor.stdout).toContain(renamed)
-      expect(doctor.stdout).toContain('Atlas cannot read that record.')
+      expect(doctor.stdout).toContain('Atlas cannot verify that record.')
       expect(doctor.stdout).not.toContain('rm -r')
     } finally {
       chmodSync(journal, 0o644)

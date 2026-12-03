@@ -75,7 +75,7 @@ function expectNoDeletion(doctor: string) {
 
 // The staging folder holds the only copy in previous, and its name ends in
 // the id that the record's file name gives.
-test('doctor prints no delete command for the staging folder of a record it cannot read', () => {
+test('doctor prints no delete command for the staging folder of a record it cannot verify', () => {
   const { cwd, staging } = interruptedUpdate()
   expect(existsSync(join(staging, 'previous/SKILL.md'))).toBe(true)
   const journal = onlyJournal(join(cwd, '.atlas/skill-transactions'))
@@ -90,7 +90,7 @@ test('doctor prints no delete command for the staging folder of a record it cann
   expect(doctor.code).toBe(1)
 
   expect(doctor.stdout).toContain(
-    `This staging folder belongs to skill install record .atlas/skill-transactions/${journal.name}. Atlas cannot read that record. The folder may hold the skill copy. Atlas prints no command to delete the folder.`,
+    `This staging folder belongs to skill install record .atlas/skill-transactions/${journal.name}. Atlas cannot verify that record. The folder may hold the skill copy. Atlas prints no command to delete the folder.`,
   )
 
   expectNoDeletion(doctor.stdout)

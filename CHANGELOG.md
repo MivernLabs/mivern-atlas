@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sync, `atlas skill add`, `atlas skill remove` and doctor name the journal file and ask you to inspect it when its JSON is invalid.
 - Atlas no longer stops with a raw file error when a state file or folder disappears while it reads it. Sync, `atlas skill add`, `atlas skill remove` and doctor skip a skill journal that disappears after they list it.
 - Name the file that replaces a selected skill folder. Sync, its dry run, `atlas skill remove` and doctor say to move the file aside and give the sync command with the same scope and home options. A blocked `atlas skill add` asks you to move the file aside and rerun the add command.
 - Every command that renders guidance names unreadable rule files and asks you to restore read access. Sync and remove check personal, project and scoped rule files before taking a write lock or changing guidance. Atlas also names unreadable folders when it scans nested scope rules or checks for a starter rule file during init.

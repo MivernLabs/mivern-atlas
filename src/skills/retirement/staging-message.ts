@@ -23,7 +23,7 @@ export function stagingMessage(options: {
 
   if (unread !== undefined) {
     return [
-      `This staging folder belongs to skill ${unread.kind} record ${label(unread.record)}. Atlas cannot read that record. The folder may hold the skill copy. Atlas prints no command to delete the folder.`,
+      `This staging folder belongs to skill ${unread.kind} record ${label(unread.record)}. Atlas cannot verify that record. The folder may hold the skill copy. Atlas prints no command to delete the folder.`,
     ]
   }
 
@@ -113,7 +113,7 @@ export function protectedRecordAdvice(options: {
 
   if (unread !== undefined) {
     return [
-      `\nThis folder's name ends in the id of skill ${unread.kind} record ${label(unread.record)}. Atlas cannot read that record. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
+      `\nThis folder's name ends in the id of skill ${unread.kind} record ${label(unread.record)}. Atlas cannot verify that record. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
     ]
   }
 
