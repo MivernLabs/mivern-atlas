@@ -2,23 +2,20 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 
-const cleanup = new URL(
-  '../../scripts/release/install-cleanup.mjs',
-  import.meta.url,
-)
+const cleanup = new URL('../../scripts/temporary-folder.mjs', import.meta.url)
 
 const folder = 'atlas-npm-install-fixture'
 const removalFailure = 'simulated removal failure'
-const warning = `Could not remove temporary npm install folder ${folder} (${removalFailure}).`
+const warning = `Could not remove temporary folder ${folder} (${removalFailure}).`
 
 function runCleanup({ windows, code, checkFails = false }) {
   const script = `
-    import { cleanInstallFolder } from ${JSON.stringify(cleanup.href)}
+    import { removeTemporaryFolder } from ${JSON.stringify(cleanup.href)}
 
     try {
       if (${checkFails}) throw new Error('smoke check failed')
     } finally {
-      cleanInstallFolder(${JSON.stringify(folder)}, ${windows}, (path, options) => {
+      removeTemporaryFolder(${JSON.stringify(folder)}, ${windows}, (path, options) => {
         process.stdout.write(JSON.stringify({ path, options }))
         throw Object.assign(new Error(${JSON.stringify(removalFailure)}), {
           code: ${JSON.stringify(code)},

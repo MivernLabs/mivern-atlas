@@ -1,6 +1,8 @@
 import { rmSync } from 'node:fs'
 
-export function cleanInstallFolder(temporary, windows, remove = rmSync) {
+// Windows can hold a lock on a folder for a moment after a process that ran
+// from it exits. Removal retries there, then warns instead of failing.
+export function removeTemporaryFolder(temporary, windows, remove = rmSync) {
   try {
     remove(temporary, {
       recursive: true,
@@ -12,7 +14,7 @@ export function cleanInstallFolder(temporary, windows, remove = rmSync) {
       throw error
 
     process.stderr.write(
-      `Could not remove temporary npm install folder ${temporary} (${error.message}).\n`,
+      `Could not remove temporary folder ${temporary} (${error.message}).\n`,
     )
   }
 }
