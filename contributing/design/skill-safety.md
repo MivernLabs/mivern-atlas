@@ -77,6 +77,7 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 - Doctor reports a leftover only after it compares the physical paths of the host folders sync installs into. It promises a move or removal only when sync's install checks pass.
 - Doctor names each host folder or subfolder it cannot list or search once, with the scans that skipped it. It still checks every recorded route and needed copy there.
 - Without the pinned skill bundle, doctor fails a copy that ships Python bytecode when it cannot tell shipped bytecode from generated caches. Sync verifies that copy from the loaded skill, and the next sync stores the bundle.
+- One limit is known. Doctor and the dry run check folder permissions before recovery deletes staging entries, but they cannot see an access control list, an immutable flag, another user's file in a sticky folder or a Windows file lock. When one of those blocks a delete, sync stops and names the entry, and doctor reports the cleanup as unfinished.
 
 ## Printed commands
 

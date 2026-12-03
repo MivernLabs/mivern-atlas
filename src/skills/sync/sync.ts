@@ -294,7 +294,7 @@ export async function prepareSkillSync(
       return ledger.withWrite(flags, warned, action)
     },
     validate,
-    // afterRemove lets tests interrupt the retirement of a copy.
+    // afterRemove lets tests interrupt deletion during recovery or retirement.
     apply(
       prepared: ReturnType<typeof validate>,
       hooks: { afterRemove?: (file: string) => void } = {},

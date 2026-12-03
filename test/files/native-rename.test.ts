@@ -23,6 +23,7 @@ test('a failed POSIX rename maps errno to its outcome', () => {
 
   expect(posixOutcome({ errno: EACCES })).toEqual({
     error: `The system reported errno ${EACCES}.`,
+    code: 'EACCES',
   })
 })
 

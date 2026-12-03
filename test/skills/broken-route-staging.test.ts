@@ -130,7 +130,7 @@ test.skipIf(root)(
     withoutAccess(base, () =>
       expectStop(
         cwd,
-        `Atlas cannot read the staging folder ${shownPath(join(base, stage!))} from an interrupted install. That folder may hold the skill copy from before the install. Atlas keeps the record and stops on every rerun. Give Atlas access to every folder along that path. Then run atlas sync.`,
+        `Atlas cannot read the staging folder ${shownPath(join(base, stage!))} from an interrupted install. That folder may hold the skill copy from before the install. Atlas keeps the journal and stops on every rerun. Give Atlas access to every folder along that path. Then run atlas sync.`,
         false,
       ),
     )

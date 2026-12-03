@@ -149,6 +149,7 @@ test.each<[string, Record<string, unknown>]>([
   ['a string update flag', { ...staged, updating: 'true' }],
   ['a null update flag', { ...staged, updating: null }],
   ['an update flag on a removal', { ...removal, updating: false }],
+  ['a cleanup flag on a removal', { ...removal, cleaning: true }],
   ['an update with an adoption', { updating: true, adoption }],
   [
     'an update publication without a previous tree',

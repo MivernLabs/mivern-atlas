@@ -230,12 +230,20 @@ test.each([
   expect(readdirSync(join(cwd, '.atlas/skill-removals')).length).toBe(2)
   const doctor = run(cwd, 'doctor')
 
+  const preview = run(cwd, 'sync', '--dry-run')
+  const finish = `Would finish interrupted removal of skill copy at ${shownPath(join(cwd, '.agents/skills/review-check'))}.`
+  expect(preview.stdout).toContain(finish)
+
   expect(doctor.stdout).toContain(
-    'Recorded skill transaction needs manual review',
+    hook === 'afterWrite'
+      ? finish
+      : 'Recorded skill removal has unfinished cleanup. atlas sync finishes cleanup or names the entry that blocks it.',
   )
 
-  const preview = run(cwd, 'sync', '--dry-run')
-  expect(preview.stdout).toContain('Would finish interrupted removal')
+  if (hook === 'afterWrite') {
+    expect(doctor.stdout).toContain('\natlas sync changes no skill while')
+  }
+
   const sync = run(cwd, 'sync')
   expect(sync.stderr).toBe('')
   expect(sync.code).toBe(0)
@@ -263,8 +271,14 @@ test('sync keeps the copies of a removal interrupted after the first journal', (
   expect(readdirSync(join(cwd, '.atlas/skill-removals')).length).toBe(1)
   const preview = run(cwd, 'sync', '--dry-run')
 
-  expect(preview.stderr).toContain(
-    'from an interrupted removal because other selected hosts read it.',
+  const keep = `Would keep skill copy at ${shownPath(join(cwd, '.agents/skills/review-check'))} from an interrupted removal because other selected hosts read it.`
+  expect(preview.stderr).toContain(keep)
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.stdout).toContain(keep)
+
+  expect(doctor.stdout).toContain(
+    'Recorded skill removal has unfinished cleanup. atlas sync finishes cleanup or names the entry that blocks it.',
   )
 
   const sync = run(cwd, 'sync')
@@ -305,6 +319,9 @@ test('an interrupted removal keeps a copy that gained a hard link before it move
 
   const preview = run(cwd, 'sync', '--dry-run')
   expect(preview.stderr).toContain(message('Would keep'))
+
+  const doctor = run(cwd, 'doctor')
+  expect(doctor.stdout).toContain(`${message('Would keep')}\n`)
 
   const sync = run(cwd, 'sync')
   expect(sync.code).toBe(0)

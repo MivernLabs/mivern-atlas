@@ -215,7 +215,7 @@ test.skipIf(root)(
       }
 
       expect(run(cwd, 'sync', ...scope).stderr).toContain(
-        `Atlas cannot read the staging folder ${shownPath(join(agents, 'skills', stage!))} from an interrupted install. That folder may hold the skill copy from before the install. Atlas keeps the record and stops on every rerun. Give Atlas access to every folder along that path. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
+        `Atlas cannot read the staging folder ${shownPath(join(agents, 'skills', stage!))} from an interrupted install. That folder may hold the skill copy from before the install. Atlas keeps the journal and stops on every rerun. Give Atlas access to every folder along that path. Then run atlas sync --scope user --home ${shellArgument(home)}.`,
       )
     })
 

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
-import { readdirSync, rmdirSync, rmSync } from 'node:fs'
+import { readdirSync, unlinkSync } from 'node:fs'
 import { stat } from '../../files/index.ts'
+import { cleanStagingEntry, removeStagingFolder } from '../staging-cleanup.ts'
 import { type SkillTransaction } from '../transactions/index.ts'
 
 // An install journal records the files it plans to stage with the staging
@@ -45,18 +46,19 @@ export function unfinishedStaging(
 // folders above them.
 export function removeUnfinished(
   path: string,
+  flags: string | undefined,
   afterRemove?: (file: string) => void,
 ): void {
   for (const entry of readdirSync(path, { withFileTypes: true })) {
     const child = join(path, entry.name)
 
-    if (entry.isDirectory()) removeUnfinished(child, afterRemove)
+    if (entry.isDirectory()) removeUnfinished(child, flags, afterRemove)
     else {
-      rmSync(child)
+      cleanStagingEntry(child, flags, () => unlinkSync(child))
       afterRemove?.(child)
     }
   }
 
-  rmdirSync(path)
+  removeStagingFolder(path, flags)
   afterRemove?.(path)
 }

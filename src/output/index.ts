@@ -8,6 +8,7 @@ export {
 export { type Diagnostic, diagnostic } from './diagnostic.ts'
 export {
   mark,
+  outputParts,
   quantity,
   symbol,
   toned,

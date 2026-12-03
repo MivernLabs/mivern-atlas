@@ -2,6 +2,7 @@ import {
   type OutputLine,
   type OutputPart,
   mark,
+  outputParts,
   scopedCommandParts,
 } from '../output/index.ts'
 
@@ -9,9 +10,9 @@ import {
 // fails to load or to plan its install. Doctor qualifies the advice it gives
 // about changes sync would make, including when an uncached GitHub skill
 // cannot be loaded offline.
-export function failedSkillNote(): OutputPart[] {
+export function failedSkillNote(separator = ' '): OutputPart[] {
   return [
-    ' ',
+    separator,
     mark('command', 'atlas sync'),
     ' changes no skill while a selected skill fails to load or to plan its install.',
   ]
@@ -46,18 +47,11 @@ export function conditionalTargetAdvice(
   message: OutputLine,
   loadStop: readonly string[],
 ): OutputPart[] {
-  const parts =
-    typeof message === 'string'
-      ? [message]
-      : 'parts' in message
-        ? message.parts
-        : message
-
   return [
     ...afterLoadStop(loadStop),
     mark('command', 'atlas sync'),
     ' stops here. ',
-    ...parts,
+    ...outputParts(message),
   ]
 }
 

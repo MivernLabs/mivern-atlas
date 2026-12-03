@@ -21,6 +21,13 @@ export type OutputLine =
   | readonly OutputPart[]
   | { readonly parts: readonly OutputPart[]; readonly tone: Tone }
 
+export function outputParts(line: OutputLine): readonly OutputPart[] {
+  if (typeof line === 'string') return [line]
+  if ('parts' in line) return line.parts
+
+  return line
+}
+
 export function mark(kind: MarkedPart['kind'], text: string): MarkedPart {
   return { kind, text }
 }

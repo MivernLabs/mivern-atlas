@@ -5,7 +5,7 @@ import {
   readFileSync,
   readSync,
   rmdirSync,
-  rmSync,
+  unlinkSync,
 } from 'node:fs'
 import { join, posix } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -13,6 +13,7 @@ import { portablePath, stat, fileIdentity } from '../../files/index.ts'
 import { record } from '../../json/index.ts'
 import { isPythonBytecode, pythonCacheDirectory } from '../python-cache.ts'
 import { maxFiles, maxBytes, statePath } from '../state/index.ts'
+import { cleanStagingEntry } from '../staging-cleanup.ts'
 
 type TreeEntry = {
   path: string
@@ -232,7 +233,10 @@ export function validTree(tree: unknown): tree is Tree {
 export function removeTree(
   path: string,
   tree: Tree,
-  afterRemove?: (file: string) => void,
+  cleanup?: {
+    flags: string | undefined
+    afterRemove?: ((file: string) => void) | undefined
+  },
 ): void {
   // Remove only entries listed in the record. A concurrent addition prevents
   // rmdir from succeeding and remains available for manual recovery.
@@ -249,10 +253,16 @@ export function removeTree(
       throw new Error(
         `Skill transaction entry ${portablePath(file)} changed. Inspect it for manual recovery.`,
       )
-    if (entry.digest === undefined) rmdirSync(file)
-    else rmSync(file)
 
-    afterRemove?.(file)
+    const remove = () => {
+      if (entry.digest === undefined) rmdirSync(file)
+      else unlinkSync(file)
+    }
+
+    if (cleanup) cleanStagingEntry(file, cleanup.flags, remove)
+    else remove()
+
+    cleanup?.afterRemove?.(file)
   }
 }
 

@@ -21,7 +21,9 @@ export function atomicNoReplaceAvailable(): boolean {
 }
 
 // A rename that refused an existing destination.
-export class DestinationExists extends Error {}
+export class DestinationExists extends Error {
+  readonly code = 'EEXIST'
+}
 
 function failure(
   operation: string,
@@ -34,8 +36,11 @@ function failure(
       `Skill destination ${portablePath(second)} already exists. Kept the existing destination.`,
     )
 
-  return new Error(
-    `Cannot ${operation} skill directories ${portablePath(first)} and ${portablePath(second)}. ${outcome.error}`,
+  return Object.assign(
+    new Error(
+      `Cannot ${operation} skill directories ${portablePath(first)} and ${portablePath(second)}. ${outcome.error}`,
+    ),
+    { code: outcome.code },
   )
 }
 
