@@ -4,7 +4,7 @@ import {
   type OnProgress,
   type OutputLine,
 } from '../../output/index.ts'
-import { DestinationPlan, stat } from '../../files/index.ts'
+import { DestinationPlan, UnsafeDestination, stat } from '../../files/index.ts'
 import { detectHosts } from '../../hosts/index.ts'
 import { checkGithubInterrupt } from '../../github/index.ts'
 import {
@@ -30,12 +30,12 @@ import {
 import { MissingSkillCatalog } from '../local-catalog.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { movedPackSources } from '../moved-sources.ts'
+import { errorCode, unresolvedMessage } from '../path-forms.ts'
 import { type ReadSkillPaths } from '../protected-paths.ts'
 import { applySkillSync } from './apply.ts'
 import { loadLockedSkill } from './locked-skill.ts'
 import {
   type SkillFailure,
-  SkillSyncFailure,
   explainUnpinnedSources,
   planSkill,
 } from './failure.ts'
@@ -192,25 +192,44 @@ export async function prepareSkillSync(
       { state, loading },
     )
 
+    const unreadablePaths = new Map<string, string>()
+
     for (const { routes } of skipped) {
-      for (const route of routes) {
-        if (stat(route.destination))
-          destinations.add(route.requested, route.destination)
+      for (const { requested, destination } of routes) {
+        let entry: ReturnType<typeof stat>
+
+        try {
+          entry = stat(destination)
+        } catch (error) {
+          const code = errorCode(error)
+
+          if (code === undefined) throw error
+
+          const message = unresolvedMessage(destination, code)
+
+          if (failures.length === 0) {
+            throw new UnsafeDestination(message, { cause: error })
+          }
+
+          unreadablePaths.set(destination, message)
+
+          continue
+        }
+
+        if (entry) destinations.add(requested, destination)
       }
     }
 
-    // A failed load ends planning after recovery's checks, so a journal that
-    // recovery refuses still stops the whole command. Planning writes nothing.
+    // Recovery and skipped destination checks can still stop the whole command.
     if (failures.length > 0) {
-      throw new SkillSyncFailure(
-        explainUnpinnedSources(failures, {
-          root: scope,
-          command,
-          state,
-          sources: loading,
-          recoveries,
-        }),
-      )
+      throw explainUnpinnedSources(failures, {
+        root: scope,
+        command,
+        state,
+        sources: loading,
+        recoveries,
+        unreadablePaths,
+      })
     }
 
     const copies = installs.map((item) => ({

@@ -225,7 +225,7 @@ test('scope paths starting with a dash use --path= in printed commands', () => {
       context,
       [{ name: 'council', error: new Error('Missing lock.') }],
       { name: 'core', folder: '-web app', manifest: 'atlas.json' },
-      'win32',
+      { platform: 'win32' },
     ),
   )
 

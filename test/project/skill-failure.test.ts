@@ -121,7 +121,7 @@ test('a removed pack folder quotes with the same shell rules as scope options', 
       user,
       [{ name: 'council', error: new Error('Missing lock.') }],
       removed,
-      'win32',
+      { platform: 'win32' },
     ),
   )
 
@@ -142,7 +142,7 @@ test('a removed pack folder quotes with the same shell rules as scope options', 
       createProject('/work/app', 'user', "/work/it's"),
       [{ name: 'council', error: new Error('Missing lock.') }],
       removed,
-      'linux',
+      { platform: 'linux' },
     ),
   )
 

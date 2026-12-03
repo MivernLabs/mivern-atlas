@@ -1,10 +1,6 @@
 import { join, dirname } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
-import {
-  type PathValue,
-  isAccessDenied,
-  tryPhysicalPath,
-} from '../files/index.ts'
+import { type PathValue, isAccessDenied } from '../files/index.ts'
 import { coverSkillDirs } from '../hosts/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import {
@@ -30,6 +26,7 @@ import {
   tryIdentity,
 } from './retirement/index.ts'
 import { marker } from './resources.ts'
+import { physicalIfReadable } from './path-forms.ts'
 import { routeDiagnostics } from './route-diagnostics.ts'
 import { unrecordedTargetDiagnostics } from './unrecorded-targets.ts'
 import { unpinnedLockMessage, type unpinnedCopyPaths } from './sync/index.ts'
@@ -94,7 +91,7 @@ export function selectionDiagnostics(options: {
 
   const markDenied = (path: string) => {
     deniedCopies.add(path)
-    deniedCopies.add(tryPhysicalPath(path) ?? path)
+    deniedCopies.add(physicalIfReadable(path))
 
     const identity = tryIdentity(path)
 
@@ -175,9 +172,7 @@ export function selectionDiagnostics(options: {
       checkedRequested.add(route.requested)
       checkedDestinations.add(route.destination)
 
-      checkedDestinations.add(
-        tryPhysicalPath(route.destination) ?? route.destination,
-      )
+      checkedDestinations.add(physicalIfReadable(route.destination))
 
       const file = join(route.destination, 'SKILL.md')
 
@@ -273,7 +268,7 @@ export function selectionDiagnostics(options: {
     }
 
     function sharedTarget(destination: string): string | undefined {
-      const place = tryPhysicalPath(destination) ?? destination
+      const place = physicalIfReadable(destination)
 
       if (!retirement.targets(name).has(place)) return undefined
 
