@@ -43,6 +43,7 @@ import {
 } from '../marker-messages.ts'
 import { hasForeignMarker } from '../marker-source.ts'
 import { movedPackSources } from '../moved-sources.ts'
+import { statOptionalSkillPath } from '../link-limits.ts'
 import { type RemovalOwnership } from '../transactions/index.ts'
 import { remainingReaderReason } from './reader-reason.ts'
 import { type Copy, copyCandidates, editedCopy } from './candidates.ts'
@@ -218,7 +219,7 @@ export function planCopyRemoval(options: {
   for (const copy of candidates) {
     const place = location(copy.destination)
 
-    const entry = stat(copy.destination)
+    const entry = statOptionalSkillPath(copy.destination)
 
     if (!entry || seen.has(place)) continue
 

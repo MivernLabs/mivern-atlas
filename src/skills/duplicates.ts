@@ -36,6 +36,7 @@ import {
   isUnsearchableFolder,
 } from './retirement/index.ts'
 import { unreadableDuplicateDiagnostic } from './duplicate-unreadable.ts'
+import { errorCode } from './link-walk.ts'
 
 // folders names each host folder that the scan cannot list or search, once
 // for all of doctor's scans.
@@ -102,6 +103,12 @@ export function duplicateSkillDiagnostics(options: {
       // reading its attributes.
       accessSync(physical, constants.X_OK)
     } catch (error) {
+      if (errorCode(error) === 'ENAMETOOLONG') {
+        folders.unresolvable(path, 'ENAMETOOLONG')
+
+        return []
+      }
+
       if (isAccessDenied(error)) folders.skip(path, 'duplicate skills')
       if (isUnresolvable(error)) return []
 

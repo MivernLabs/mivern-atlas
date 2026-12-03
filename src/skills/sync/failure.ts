@@ -12,12 +12,9 @@ import {
   type CommandScope,
   type OutputPart,
 } from '../../output/index.ts'
-import {
-  errorCode,
-  isBrokenPathCode,
-  pathForms,
-  unresolvedMessage,
-} from '../path-forms.ts'
+import { unresolvedMessage, walkPathForms } from '../path-forms.ts'
+import { errorCode, isBrokenPathCode } from '../link-walk.ts'
+import { checkKernelLinkLimit } from '../link-limits.ts'
 import { BlockedSkillCopy } from '../copy-obstruction.ts'
 import { recordedSkillEntries } from '../protected-paths.ts'
 import { decodeRoute, type SkillRoute } from '../routes.ts'
@@ -187,7 +184,7 @@ export function unpinnedCopyPaths(options: {
 
   function canResolve(path: string): boolean {
     try {
-      pathForms(path)
+      checkKernelLinkLimit(path, walkPathForms(path))
 
       return true
     } catch (error) {

@@ -66,10 +66,10 @@ test('doctor matches sync when retirement planning hits a file replacing the old
 
   expect(sync.code).toBe(1)
 
-  const message = syncFailure(sync)
+  const message = `Atlas cannot resolve skill path ${shownPath(copy)} (ENOTDIR). Check each link and folder along that path, then rerun.`
 
+  expect(syncFailure(sync)).toBe(message)
   expect(syncFailure(dry)).toBe(message)
-  expect(message).toContain('Skill "review-check" did not sync.')
 
   expect(doctor.stdout).toMatch(
     diagnosticRow(

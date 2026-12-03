@@ -4,7 +4,7 @@ import {
   type OnProgress,
   type OutputLine,
 } from '../../output/index.ts'
-import { DestinationPlan, UnsafeDestination, stat } from '../../files/index.ts'
+import { DestinationPlan, UnsafeDestination } from '../../files/index.ts'
 import { detectHosts } from '../../hosts/index.ts'
 import { checkGithubInterrupt } from '../../github/index.ts'
 import {
@@ -30,7 +30,7 @@ import {
 import { MissingSkillCatalog } from '../local-catalog.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { movedPackSources } from '../moved-sources.ts'
-import { errorCode, unresolvedMessage } from '../path-forms.ts'
+import { statOptionalSkillPath } from '../link-limits.ts'
 import { type ReadSkillPaths } from '../protected-paths.ts'
 import { applySkillSync } from './apply.ts'
 import { loadLockedSkill } from './locked-skill.ts'
@@ -196,22 +196,15 @@ export async function prepareSkillSync(
 
     for (const { routes } of skipped) {
       for (const { requested, destination } of routes) {
-        let entry: ReturnType<typeof stat>
+        let entry: ReturnType<typeof statOptionalSkillPath>
 
         try {
-          entry = stat(destination)
+          entry = statOptionalSkillPath(destination)
         } catch (error) {
-          const code = errorCode(error)
+          if (!(error instanceof UnsafeDestination) || failures.length === 0)
+            throw error
 
-          if (code === undefined) throw error
-
-          const message = unresolvedMessage(destination, code)
-
-          if (failures.length === 0) {
-            throw new UnsafeDestination(message, { cause: error })
-          }
-
-          unreadablePaths.set(destination, message)
+          unreadablePaths.set(destination, error.message)
 
           continue
         }

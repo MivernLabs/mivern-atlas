@@ -35,6 +35,9 @@ import {
   type UnpinnedSource,
 } from '../unpinned-sources.ts'
 import { type Recovery } from '../recovery/index.ts'
+import { unresolvedMessage } from '../path-forms.ts'
+import { errorCode, isBrokenPathCode } from '../link-walk.ts'
+import { statOptionalSkillPath, statRetiringSkillPath } from '../link-limits.ts'
 
 export type ObsoleteCopy = SkillRoute & {
   name: string
@@ -84,11 +87,15 @@ function obsoleteRouteAvailable(
       skillRoute(root, scope, route.requested).destination === route.destination
     )
   } catch (error) {
-    if (
-      error instanceof UnsafeDestination ||
-      (error as NodeJS.ErrnoException).code === 'ENOTDIR'
-    )
-      return false
+    const code = errorCode(error)
+
+    if (error instanceof UnsafeDestination || code === 'ENOTDIR') return false
+
+    if (code !== undefined && !isBrokenPathCode(code)) {
+      throw new UnsafeDestination(unresolvedMessage(route.requested, code), {
+        cause: error,
+      })
+    }
 
     throw error
   }
@@ -155,7 +162,7 @@ export function planRetirement(options: {
 
   if (machineHosts && !hostUsesRoute(root, route, machineHosts)) {
     // Copies for other machines confer no cleanup authority here.
-    if (stat(route.destination))
+    if (statOptionalSkillPath(route.destination))
       destinations.add(route.requested, route.destination)
 
     return {
@@ -167,7 +174,7 @@ export function planRetirement(options: {
   }
 
   if (!obsoleteRouteAvailable(root, scope, route)) {
-    const linked = stat(route.destination)?.isSymbolicLink()
+    const linked = statRetiringSkillPath(route.destination)?.isSymbolicLink()
     const unpinned = linked ? unpinnedSourceAt(route.destination, sources) : []
     let advice: OutputPart[] | undefined
 
@@ -189,7 +196,7 @@ export function planRetirement(options: {
   destinations.add(route.requested, route.destination)
 
   const existing = backup ?? route.destination
-  const entry = stat(existing)
+  const entry = statRetiringSkillPath(existing)
 
   if (!entry) return
 
