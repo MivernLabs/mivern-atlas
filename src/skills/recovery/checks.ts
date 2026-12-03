@@ -9,7 +9,7 @@ import {
 } from '../../files/index.ts'
 import { type SkillRoute, skillDestination } from '../routes.ts'
 import { type State } from '../state/index.ts'
-import { isBrokenPathCode } from '../path-forms.ts'
+import { isBrokenPathCode } from '../link-walk.ts'
 import {
   type Journal,
   unexpectedTransactionContent,

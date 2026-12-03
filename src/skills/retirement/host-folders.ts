@@ -2,12 +2,15 @@ import { type Dirent, accessSync, constants, readdirSync } from 'node:fs'
 import { type Diagnostic } from '../../output/index.ts'
 import {
   type PathValue,
+  inside,
   stat,
   writePath,
   isAccessDenied,
   UnsafeDestination,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
+import { unresolvedMessage } from '../path-forms.ts'
+import { errorCode } from '../link-walk.ts'
 
 // The scans that read host skill folders, in the order doctor names them.
 const scans = [
@@ -34,8 +37,16 @@ export type HostFolders = {
   // a host skill folder. folder is the resolved folder when the caller knows
   // it, so two spellings that reach one folder get one warning.
   skip: (requested: string, scan: FolderScan, folder?: string) => void
-  // One warning for each folder that the scans skipped as unreadable.
-  unreadable: (label: (file: string) => string) => Diagnostic[]
+  // Records a host skill folder that Atlas cannot resolve by path, such as
+  // a link whose target is too long, so doctor warns once when no route
+  // diagnostic already explains that folder.
+  unresolvable: (requested: string, code: string) => void
+  // One warning for each folder that the scans skipped as unreadable or
+  // unresolvable.
+  unreadable: (
+    label: (file: string) => string,
+    explained?: ReadonlySet<string>,
+  ) => Diagnostic[]
 }
 
 export function hostFolders(root: PathValue, scope: SkillScope): HostFolders {
@@ -52,6 +63,7 @@ export function hostFolders(root: PathValue, scope: SkillScope): HostFolders {
 
   // The folder that each unreadable spelling reaches, by that spelling.
   const deniedFolders = new Map<string, string>()
+  const unresolvableFolders = new Map<string, string>()
 
   function deny(requested: string, folder: string, scan: FolderScan) {
     const known = denied.get(folder) ?? { requested, skipped: new Set() }
@@ -78,6 +90,12 @@ export function hostFolders(root: PathValue, scope: SkillScope): HostFolders {
 
       return { base, entries }
     } catch (error) {
+      if (errorCode(error) === 'ENAMETOOLONG') {
+        unresolvableFolders.set(requested, 'ENAMETOOLONG')
+
+        return undefined
+      }
+
       if (!isAccessDenied(error)) throw error
 
       deniedFolders.set(requested, base ?? requested)
@@ -105,13 +123,32 @@ export function hostFolders(root: PathValue, scope: SkillScope): HostFolders {
       )
     },
 
-    unreadable: (label) =>
-      [...denied.values()].map(({ requested, skipped }) => ({
+    unresolvable(requested, code) {
+      if (!unresolvableFolders.has(requested))
+        unresolvableFolders.set(requested, code)
+    },
+
+    unreadable: (label, explained) => [
+      ...[...denied.values()].map(({ requested, skipped }) => ({
         ok: true,
-        level: 'warn',
+        level: 'warn' as const,
         file: label(requested),
         message: `Atlas cannot list or search this folder. Doctor skipped it while scanning for ${listed(scans.filter((scan) => skipped.has(scan)))}.`,
       })),
+      ...[...unresolvableFolders.entries()]
+        .filter(
+          ([requested]) =>
+            !deniedFolders.has(requested) &&
+            (!explained ||
+              ![...explained].some((path) => inside(requested, path))),
+        )
+        .map(([requested, code]) => ({
+          ok: true,
+          level: 'warn' as const,
+          file: label(requested),
+          message: unresolvedMessage(requested, code),
+        })),
+    ],
   }
 
   // The path Atlas writes for a folder that a scan could not read, as
@@ -164,10 +201,7 @@ function hostFolder(
     if (error instanceof UnsafeDestination && isAccessDenied(error.cause))
       throw error.cause
 
-    if (
-      error instanceof UnsafeDestination ||
-      (error as NodeJS.ErrnoException).code === 'ENOTDIR'
-    )
+    if (error instanceof UnsafeDestination || errorCode(error) === 'ENOTDIR')
       return undefined
 
     throw error

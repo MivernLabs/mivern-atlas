@@ -15,6 +15,7 @@ import {
   type ReadSkillPaths,
   readProtectedSkillPaths,
 } from '../protected-paths.ts'
+import { statOptionalSkillPath } from '../link-limits.ts'
 import {
   type SkillScope,
   type State,
@@ -275,9 +276,8 @@ export class SkillState {
       .filter(
         ({ requested, destination }) =>
           !records?.some((record) => record.requested === requested) &&
-          lstatSync(join(this.#root.resolved, destination), {
-            throwIfNoEntry: false,
-          }),
+          statOptionalSkillPath(join(this.#root.resolved, destination)) !==
+            undefined,
       )
       .map(({ requested, destination }) => ({ requested, destination }))
   }

@@ -8,10 +8,10 @@ import {
 import {
   portablePath,
   type PathValue,
-  stat,
   fileIdentity,
   tryPhysicalPath,
 } from '../../files/index.ts'
+import { statOptionalSkillPath } from '../link-limits.ts'
 import { checkSkillRoute } from '../routes.ts'
 import { checkObsolete, pinnedFiles } from '../ownership.ts'
 import { editedMarkerNotice } from '../marker-messages.ts'
@@ -120,7 +120,7 @@ export function removeObsolete(
 
     checkSkillRoute(root, scope, copy)
 
-    if (!stat(copy.destination)) return []
+    if (!statOptionalSkillPath(copy.destination)) return []
 
     if (!copy.removable) return [obsoleteMessage(copy, false)]
 

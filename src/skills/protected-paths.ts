@@ -11,7 +11,8 @@ import {
 import { type SkillRoute, decodeRoute, scopeDirectory } from './routes.ts'
 import { type CheckedJournal, readJournals } from './recovery/journals.ts'
 import { stageRoute } from './recovery/checks.ts'
-import { fallbackForms, pathForms } from './path-forms.ts'
+import { fallbackForms, pathForms, walkPathForms } from './path-forms.ts'
+import { checkKernelLinkLimit } from './link-limits.ts'
 import { marker } from './resources.ts'
 
 // The skill paths of a scope that guidance must never reach: every recorded
@@ -82,7 +83,13 @@ export function recordedSkillEntries(state: {
 // Resolves both forms of a recorded skill route, as sync's guidance check
 // requires before it writes.
 export function recordedRouteForms(route: SkillRoute): string[] {
-  return [...pathForms(route.requested), ...pathForms(route.destination)]
+  const requested = walkPathForms(route.requested)
+  const destination = walkPathForms(route.destination)
+
+  checkKernelLinkLimit(route.requested, requested)
+  checkKernelLinkLimit(route.destination, destination)
+
+  return [...requested.forms, ...destination.forms]
 }
 
 // Reads the records and journals again, so the caller holds the skill lock

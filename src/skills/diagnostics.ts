@@ -328,5 +328,18 @@ export async function skillDiagnostics(
     home,
   })
 
-  return [...diagnostics, ...folders.unreadable(label), ...duplicates]
+  const explainedFolders = new Set([
+    ...duplicateDenied,
+    ...[...selectedCopies.reportedRoutes].flatMap((key) => key.split('\0')),
+    ...stoppedRoutes.flatMap(({ requested, destination }) => [
+      requested,
+      destination,
+    ]),
+  ])
+
+  return [
+    ...diagnostics,
+    ...folders.unreadable(label, explainedFolders),
+    ...duplicates,
+  ]
 }

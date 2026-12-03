@@ -10,7 +10,8 @@ import {
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { installRecords, type State } from '../state/index.ts'
 import { type SkillTransaction } from '../transactions/index.ts'
-import { isBrokenPathCode, unresolvedMessage } from '../path-forms.ts'
+import { unresolvedMessage } from '../path-forms.ts'
+import { isBrokenPathCode } from '../link-walk.ts'
 import {
   hostTargetAdvice,
   linkedFileBlock,
