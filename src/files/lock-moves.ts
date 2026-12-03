@@ -81,9 +81,10 @@ export function warnLeftLockFolder(
 }
 
 // Identifies a lock folder across path spellings, such as a symlinked root
-// and its resolved form. Each lock folder carries a random UUID, so the
-// resolved parent path and folder name stay stable even when Atlas cannot
-// read the entry's file identity.
+// and its resolved form. Each lock folder name carries a random UUID, so the
+// resolved parent path plus the name identifies one folder. When Atlas cannot
+// resolve the parent, the key is the absolute path. If the parent resolves for
+// one lock and not the other, the warning prints twice, which is harmless.
 function leftoverKey(folder: string): string {
   try {
     return join(realpathSync(dirname(folder)), basename(folder))
