@@ -46,8 +46,8 @@ function editMarker(folder: string) {
 const markerNotice = (folder: string, dryRun = false) =>
   `The ${marker} file of the skill copy at ${shownPath(folder)} differs from the file Atlas writes for this copy. Atlas ${dryRun ? 'would keep' : 'keeps'} the copy.`
 
-const edited = (folder: string) =>
-  `${markerNotice(folder)} Restore the file, or delete the copy and run atlas sync to install it again.`
+const edited = (folder: string, dryRun = false) =>
+  `${markerNotice(folder, dryRun)} Restore the file, or delete the copy and run atlas sync to install it again.`
 
 test('sync keeps the record of a copy whose marker was edited and reports the edit', () => {
   const cwd = fixture()
@@ -58,6 +58,17 @@ test('sync keeps the record of a copy whose marker was edited and reports the ed
   const { identity } = record(cwd)
   expect(identity).toBeString()
   const written = editMarker(folder)
+
+  for (const args of [
+    ['sync', '--dry-run'],
+    [...add, '--dry-run'],
+  ]) {
+    const dryRun = successWithWarnings(cwd, ...args)
+
+    expect(dryRun.stderr).toContain(markerNotice(folder, true))
+    expectNoOutput(dryRun, 'Atlas keeps the copy.')
+    expect(record(cwd).identity).toBe(identity)
+  }
 
   const sync = successWithWarnings(cwd, 'sync')
   expect(sync.stdout).toContain('current:')
@@ -191,7 +202,11 @@ test.each(['retirement', 'skill remove'])(
     if (operation === 'retirement') {
       selectProjectHosts(cwd, ['claude'])
       const doctor = success(cwd, 'doctor')
-      expect(doctor.stdout).toContain('its ownership could not be verified.')
+
+      expect(doctor.stdout).toContain(
+        'atlas sync keeps it because its marker names a different skill source.',
+      )
+
       expectNoOutput(doctor, 'differs from the file Atlas writes')
     }
 
@@ -200,8 +215,8 @@ test.each(['retirement', 'skill remove'])(
         ? successWithWarnings(cwd, 'sync')
         : successWithWarnings(cwd, 'skill', 'remove', 'review-check')
 
-    expect(result.stderr).toMatch(
-      /could not verify its ownership|its ownership could not be verified/,
+    expect(result.stderr).toContain(
+      'because its marker names a different skill source.',
     )
 
     expectNoOutput(result, 'differs from the file Atlas writes')
@@ -298,7 +313,11 @@ test.each(malformedMarkers)(
     for (const args of [['sync', '--dry-run'], ['sync'], add]) {
       const result = successWithWarnings(cwd, ...args)
       expect(result.stdout).toContain('current:')
-      expect(result.stderr).toContain(edited(folder))
+
+      expect(result.stderr).toContain(
+        edited(folder, args.includes('--dry-run')),
+      )
+
       expect(record(cwd)).toEqual(before)
       expectKept()
     }

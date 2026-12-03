@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
@@ -5,6 +6,7 @@ import {
   type DestinationPlan,
   stat,
   fileIdentity,
+  isAccessDenied,
 } from '../../files/index.ts'
 import { type SkillRoute, skillRoute, hostUsesRoute } from '../routes.ts'
 import {
@@ -13,12 +15,13 @@ import {
   type SkillScope,
   type SkillHost,
 } from '../state/index.ts'
+import { type CopyPin, checkObsolete, editedMarker } from '../ownership.ts'
+import { marker } from '../resources.ts'
 import {
-  type CopyPin,
-  checkObsolete,
-  editedMarker,
-  markerStatus,
-} from '../ownership.ts'
+  foreignMarkerReason,
+  nonFileMarkerMessage,
+} from '../marker-messages.ts'
+import { hasForeignMarker } from '../marker-source.ts'
 import {
   copyPathDeleteAdvice,
   deleteAdvice,
@@ -38,9 +41,9 @@ export type ObsoleteCopy = SkillRoute & {
   adopted?: boolean
   removable: boolean
   editedMarker?: boolean
-  foreignMarker?: boolean
   skip?: string
   nonFolder?: 'file' | 'entry'
+  markerIssue?: string | undefined
   keepRecord?: boolean
   pin?: CopyPin
   identity?: string
@@ -132,6 +135,7 @@ export function planRetirement(options: {
   legacySource?: string
   catalogRoot?: string
   onMissingBundle?: () => void
+  moved?: ReadonlyMap<string, string> | undefined
 }): ObsoleteCopy | undefined {
   const {
     root,
@@ -226,33 +230,47 @@ export function planRetirement(options: {
   const advice = deleteAdvice(root, scope, route.destination)
   const unproven = unprovenCopy(local ? route : undefined, identity)
 
+  const home = scope === 'user' ? root : undefined
+  const removable = !unproven && checkObsolete(existing, pin, home, options)
+
+  if (removable) return { ...route, removable, pin }
+
+  let markerIssue: string | undefined
+
+  try {
+    markerIssue = nonFileMarkerMessage(
+      route.destination,
+      stat(join(existing, marker)),
+    )
+  } catch (error) {
+    // A copy we already know to keep needs no access to its marker.
+    if (!unproven || !isAccessDenied(error)) throw error
+  }
+
   if (unproven) {
     return {
       ...route,
-      removable: false,
+      removable,
       keepRecord: unproven === 'adopted' && sameDirectory,
       skip:
         unproven === 'adopted' ? 'it was adopted' : unprovenReasons[unproven],
+      markerIssue,
       advice,
     }
   }
 
-  const home = scope === 'user' ? root : undefined
-
-  if (checkObsolete(existing, pin, home, options)) {
-    return { ...route, removable: true, pin }
+  if (!markerIssue && hasForeignMarker(existing, pin.source, home, options)) {
+    return { ...route, removable, skip: foreignMarkerReason, advice }
   }
-
-  const foreignMarker = markerStatus(existing, pin, home, options) === 'foreign'
 
   return {
     ...route,
-    removable: false,
+    removable,
     editedMarker:
-      !foreignMarker &&
+      !markerIssue &&
       editedMarker(existing, pin, route.identity, home, options),
-    foreignMarker,
     pin,
     advice,
+    markerIssue,
   }
 }

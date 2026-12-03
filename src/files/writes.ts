@@ -67,7 +67,9 @@ export function writePath(
 
       if (stat(current)?.isSymbolicLink()) {
         throw new UnsafeDestination(
-          `Project destination ${portablePath(path)} uses symlink ${portablePath(current)}. Replace the link before running Atlas.`,
+          relative(current, path) === ''
+            ? `Project destination ${portablePath(path)} is a symlink. Replace the link before running Atlas.`
+            : `Project destination ${portablePath(path)} uses symlink ${portablePath(current)}. Replace the link before running Atlas.`,
         )
       }
     }

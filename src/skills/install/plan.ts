@@ -24,7 +24,6 @@ import {
   type CopyPin,
   checkObsolete,
   editedMarker,
-  editedMarkerMessage,
   withPinFiles,
 } from '../ownership.ts'
 import {
@@ -35,6 +34,7 @@ import {
   type SkillPin,
 } from '../state/index.ts'
 import { type Recovery, stageRoute } from '../recovery/index.ts'
+import { editedMarkerMessage } from '../marker-messages.ts'
 import { transactionPaths } from '../transactions.ts'
 import { planTarget } from './target.ts'
 
@@ -68,6 +68,7 @@ export function planInstall(options: {
   flags: string | undefined
   selected: SkillHost[]
   rerunAdd?: boolean
+  dryRun?: boolean
   name: string
   skill: Skill
   sha256: string
@@ -109,6 +110,7 @@ export function planInstall(options: {
 
   const recordedDestinations = recorded.map(({ destination }) => destination)
   const items: InstallItem[] = []
+  const summary: OutputLine[] = []
   const resources = skillResources(skill.files)
 
   for (const dir of coverSkillDirs(selected, scope)) {
@@ -118,11 +120,14 @@ export function planInstall(options: {
     })
 
     destinations.add(route.requested, route.destination)
-    skillDestination(root, scope, route, resources)
 
     const recovery = recoveries.find(
       (entry) => entry.route.destination === route.destination,
     )
+
+    skillDestination(root, scope, route, resources, {
+      inspectMarker: recovery?.backup === undefined && !recovery?.resume,
+    })
 
     const existing = recovery?.backup ?? route.destination
     const identity = fileIdentity(existing)
@@ -176,6 +181,8 @@ export function planInstall(options: {
           previous,
           recorded: recordedCopy,
           flags: options.flags,
+          rerunAdd: options.rerunAdd,
+          dryRun: options.dryRun,
           home: user ? root : undefined,
           restored: recovery?.backup,
           settled,
@@ -221,7 +228,16 @@ export function planInstall(options: {
       )
 
     if (action === 'update' && edited)
-      throw new Error(editedMarkerMessage(route.destination, options.flags))
+      throw new Error(
+        editedMarkerMessage({
+          target: route.destination,
+          flags: options.flags,
+          existing,
+          step: 'update',
+          dryRun: options.dryRun,
+          rerunAdd: options.rerunAdd,
+        }),
+      )
 
     if (action === 'update' && !authorized) {
       throw new Error(
@@ -264,12 +280,10 @@ export function planInstall(options: {
     } else {
       items.push(item)
     }
-  }
 
-  const { obsolete, paths } = planRetirements(options, { recorded, items })
+    const { requested, destination } = route
 
-  const summary = items.flatMap<OutputLine>(
-    ({ requested, destination, action, editedMarker }) => [
+    summary.push(
       toned('success', [
         mark('verb', action),
         ': ',
@@ -278,11 +292,24 @@ export function planInstall(options: {
           : [mark('path', portablePath(requested)), ' -> ']),
         mark('path', portablePath(destination)),
       ]),
-      ...(editedMarker
-        ? [toned('warning', editedMarkerMessage(destination, options.flags))]
-        : []),
-    ],
-  )
+    )
+
+    if (edited) {
+      summary.push(
+        toned(
+          'warning',
+          editedMarkerMessage({
+            target: destination,
+            flags: options.flags,
+            existing,
+            dryRun: options.dryRun,
+          }),
+        ),
+      )
+    }
+  }
+
+  const { obsolete, paths } = planRetirements(options, { recorded, items })
 
   return {
     items,

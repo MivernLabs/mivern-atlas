@@ -22,7 +22,8 @@ import {
 } from './routes.ts'
 import { movedPackSources } from './moved-sources.ts'
 import { syncHosts } from './sync-hosts.ts'
-import { editedMarker, editedMarkerMessage } from './ownership.ts'
+import { editedMarker } from './ownership.ts'
+import { editedMarkerMessage } from './marker-messages.ts'
 import {
   type RetirementCheck,
   copyPin,
@@ -266,7 +267,7 @@ export function selectionDiagnostics(options: {
           ok: true,
           level: 'warn',
           file: label(join(route.destination, marker)),
-          message: editedMarkerMessage(route.destination, flags),
+          message: editedMarkerMessage({ target: route.destination, flags }),
         })
       }
     }

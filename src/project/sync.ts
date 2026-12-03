@@ -106,7 +106,7 @@ export async function reconcileProject(
 
   const skills = await prepareSkillSync(
     context.cwd,
-    { scope: context.scope, flags: scopeFlags(context) },
+    { scope: context.scope, flags: scopeFlags(context), dryRun },
     context.homeOverride,
     offline,
     context.onProgress,

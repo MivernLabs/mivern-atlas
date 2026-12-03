@@ -13,7 +13,8 @@ import {
   tryPhysicalPath,
 } from '../../files/index.ts'
 import { checkSkillRoute } from '../routes.ts'
-import { checkObsolete, editedMarkerNotice, pinnedFiles } from '../ownership.ts'
+import { checkObsolete, pinnedFiles } from '../ownership.ts'
+import { editedMarkerNotice } from '../marker-messages.ts'
 import { marker } from '../resources.ts'
 import { copyPathDeleteAdvice } from '../kept-copy.ts'
 import { type InstallPlan } from '../install/index.ts'
@@ -35,6 +36,7 @@ export function obsoleteMessage(
 ): OutputLine {
   const path = mark('path', portablePath(copy.destination))
   const advice = copy.advice ?? []
+  const markerIssue = copy.markerIssue ? [' ', copy.markerIssue] : []
 
   if (copy.nonFolder) {
     return toned(
@@ -57,6 +59,7 @@ export function obsoleteMessage(
       'Left recorded skill copy at ',
       path,
       ` because ${copy.skip}.`,
+      ...markerIssue,
       ...advice,
     ])
   }
@@ -73,6 +76,7 @@ export function obsoleteMessage(
       'Left obsolete skill copy at ',
       path,
       ' because it has local edits or its ownership could not be verified.',
+      ...markerIssue,
       ...advice,
     ])
   }

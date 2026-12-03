@@ -181,6 +181,7 @@ export async function prepareInstall(
       sha256,
       previous: oldPin,
       rerunAdd: true,
+      dryRun: options.dryRun,
       installs: installRecords(state, name),
       recoveries,
       sources,

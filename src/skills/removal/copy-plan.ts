@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
@@ -35,6 +36,13 @@ import {
 } from '../kept-copy.ts'
 import { unpinnedSourceAdvice } from '../unpinned-sources.ts'
 import { hostLocations } from '../readers.ts'
+import { marker } from '../resources.ts'
+import {
+  foreignMarkerReason,
+  nonFileMarkerMessage,
+} from '../marker-messages.ts'
+import { hasForeignMarker } from '../marker-source.ts'
+import { movedPackSources } from '../moved-sources.ts'
 import { type RemovalOwnership } from '../transactions.ts'
 import { remainingReaderReason } from './reader-reason.ts'
 import { type Copy, copyCandidates, editedCopy } from './candidates.ts'
@@ -42,6 +50,7 @@ import { type Copy, copyCandidates, editedCopy } from './candidates.ts'
 // A copy removal keeps. unmark authorizes removing an exact marker.
 // editedMarker means the marker edit kept the copy. leftEditedMarker means
 // the copy stays for another reason and removal leaves its edited marker.
+// markerIssue describes a non-file replacement.
 // advice tells the user what to do with the folder.
 export type KeptCopy = {
   copy: Copy
@@ -49,6 +58,7 @@ export type KeptCopy = {
   unmark: boolean
   editedMarker?: boolean
   leftEditedMarker?: boolean
+  markerIssue?: string | undefined
   advice?: OutputPart[]
 }
 
@@ -122,6 +132,17 @@ export function planCopyRemoval(options: {
 
   const home = user ? scope : undefined
 
+  const moved =
+    pin &&
+    selection &&
+    movedPackSources({
+      root: checks.catalogRoot ?? root,
+      selection,
+      skill: pin,
+      records: installRecords(state, name),
+      home,
+    })
+
   // Only this machine's install record can show that Atlas created a copy.
   // The record must say Atlas created it rather than adopted it and name
   // this same folder, and the copy must still match the pin.
@@ -136,8 +157,8 @@ export function planCopyRemoval(options: {
     )
   }
 
-  // Whether the copy's ownership file holds the bytes Atlas writes. Without a
-  // pin, only the form of the file shows that.
+  // The state of the copy's marker. Without a pin, only the file's form
+  // shows whether it differs from the file Atlas writes.
   const copyMarkerStatus = (copy: Copy) =>
     markerStatus(copy.destination, pinFor(copy), home, checks)
 
@@ -171,14 +192,19 @@ export function planCopyRemoval(options: {
     reason: string | undefined,
     { advise = true, verified = true } = {},
   ): KeptCopy => {
+    const linked = stat(copy.destination)?.isSymbolicLink() === true
     const status = copyMarkerStatus(copy)
-    const unmark = verified && status === 'matching'
+    const unmark = !linked && verified && status === 'matching'
+
+    const entry =
+      !linked && !unmark ? stat(join(copy.destination, marker)) : undefined
 
     return {
       copy,
       reason,
       unmark,
       leftEditedMarker: status === 'edited',
+      markerIssue: nonFileMarkerMessage(copy.destination, entry),
       advice: advise
         ? copyPathDeleteAdvice(scope, scopeType, copy.destination)
         : undefined,
@@ -273,8 +299,28 @@ export function planCopyRemoval(options: {
 
     const expected = pinFor(copy)
 
+    if (expected === undefined) {
+      kept.push(keep(copy, unverified, { verified: false }))
+      continue
+    }
+
     if (
-      expected !== undefined &&
+      hasForeignMarker(copy.destination, expected.source, home, {
+        ...checks,
+        moved,
+      })
+    ) {
+      kept.push(keep(copy, foreignMarkerReason, { verified: false }))
+      continue
+    }
+
+    const markerIssue = nonFileMarkerMessage(
+      copy.destination,
+      stat(join(copy.destination, marker)),
+    )
+
+    if (
+      !markerIssue &&
       editedMarker(
         copy.destination,
         expected,
@@ -294,7 +340,6 @@ export function planCopyRemoval(options: {
     }
 
     if (
-      copyMarkerStatus(copy) !== 'foreign' &&
       editedCopy(copy.destination, user, () => pinnedFiles(scope, expected))
     ) {
       throw new Error(localEditsMessage(copy.destination, 'removing the skill'))

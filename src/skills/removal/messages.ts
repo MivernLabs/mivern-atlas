@@ -7,7 +7,7 @@ import {
   type OutputPart,
 } from '../../output/index.ts'
 import { portablePath } from '../../files/index.ts'
-import { editedMarkerNotice } from '../ownership.ts'
+import { editedMarkerNotice } from '../marker-messages.ts'
 import { marker } from '../resources.ts'
 import { unprovenStaging } from '../unproven-staging.ts'
 import {
@@ -190,7 +190,15 @@ export function absentMessages(name: string, absent: string[]): OutputLine[] {
 }
 
 export function keptMessage(
-  { copy, reason, unmark, editedMarker, leftEditedMarker, advice }: KeptCopy,
+  {
+    copy,
+    reason,
+    unmark,
+    editedMarker,
+    leftEditedMarker,
+    markerIssue,
+    advice,
+  }: KeptCopy,
   dryRun: boolean,
 ): OutputLine {
   if (editedMarker) {
@@ -210,6 +218,7 @@ export function keptMessage(
     `${dryRun ? 'Would keep' : 'Kept'} skill copy at `,
     mark('path', portablePath(copy.destination)),
     `${reason === undefined ? '.' : ` because ${reason}.`}${ownership}`,
+    ...(markerIssue ? [' ', markerIssue] : []),
     ...(advice ?? []),
   ])
 }

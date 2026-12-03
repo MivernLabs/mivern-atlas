@@ -31,6 +31,8 @@ export function leftoverDiagnostic(options: {
   copy: string
   pending: boolean
   replaced?: boolean
+  hasRecord?: boolean
+  markerIssue?: string | undefined
   syncStops: boolean
   flags: string | undefined
   retired: ReturnType<RetirementCheck['retire']>
@@ -47,6 +49,8 @@ export function leftoverDiagnostic(options: {
     copy,
     pending,
     replaced,
+    hasRecord,
+    markerIssue,
     syncStops,
     flags,
     retired,
@@ -86,6 +90,8 @@ export function leftoverDiagnostic(options: {
         copy,
         pending,
         replaced,
+        hasRecord,
+        markerIssue,
         syncStops,
         flags,
         retired,
