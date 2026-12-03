@@ -1,5 +1,5 @@
 import { hostname } from 'node:os'
-import { stat, readBytes, NotRegularFile } from './writes.ts'
+import { readBytes, NotRegularFile } from './writes.ts'
 import { machineIdentity } from './machine.ts'
 import { decodeStateText } from './state-file.ts'
 
@@ -7,11 +7,6 @@ import { decodeStateText } from './state-file.ts'
 // stale: a process of this machine that no longer runs.
 export const ownerFile = 'owner.json'
 export const claimName = /^claim-([1-9]\d{0,8})\.json$/
-
-// A temporary owner or claim file without a readable owner is left by a
-// crash between creating and writing it. A running command writes it right
-// away, so after this long the file counts as abandoned.
-const unwritten = 60_000
 
 // machine is the hash of this machine's identity, or null when Atlas could
 // not read it. A lock of an Atlas build before machine identities has only
@@ -83,19 +78,24 @@ export function parseOwner(bytes: Buffer, file: string): LockOwner | undefined {
 }
 
 export function stale(owner: LockOwner): boolean {
-  return local(owner) && !running(owner.pid)
+  return lockOwnerState(owner) === 'stale'
 }
 
-// Whether the owner is a process of this machine. An owner with a machine
-// identity matches only this machine's identity, so an unknown identity on
-// either side is never local. An owner without one, from a build before
-// machine identities, matches by host name.
-function local(owner: LockOwner): boolean {
-  if (owner.machine === undefined) return owner.host === hostname()
+// A legacy owner names its machine by host name. An owner with a machine
+// identity must match this machine's identity.
+export function lockOwnerState(
+  owner: LockOwner,
+): 'live' | 'stale' | 'foreign' | 'unverified' {
+  if (owner.machine === undefined) {
+    if (owner.host !== hostname()) return 'foreign'
+  } else {
+    const here = machineIdentity()
 
-  const here = machineIdentity()
+    if (owner.machine === null || here === undefined) return 'unverified'
+    if (owner.machine !== here) return 'foreign'
+  }
 
-  return here !== undefined && owner.machine === here
+  return running(owner.pid) ? 'live' : 'stale'
 }
 
 // process.kill with signal 0 only checks the process. ESRCH means no such
@@ -109,20 +109,6 @@ function running(pid: number): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'ESRCH'
   }
-}
-
-// Whether no running command holds an owner or claim file in a folder that
-// is not the lock: its process stopped, or it never got an owner and is old
-// enough that no command is still writing one. A claim in the lock folder
-// always has its owner, so takeover reads it without this grace period.
-export function abandoned(file: string): boolean {
-  const owner = lockOwner(file)
-
-  if (owner) return stale(owner)
-
-  const info = stat(file)
-
-  return info !== undefined && Date.now() - info.mtimeMs > unwritten
 }
 
 // The claim numbers in a lock folder, or undefined when it holds anything

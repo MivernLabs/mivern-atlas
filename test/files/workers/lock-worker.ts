@@ -34,6 +34,7 @@ const {
   mkdirSync,
   rmSync,
   rmdirSync,
+  unlinkSync,
   writeFileSync,
   linkSync,
   lstatSync,
@@ -64,6 +65,7 @@ const busyMode = [
   'busy-probe',
   'busy-source',
   'busy-old-owner',
+  'busy-leftover-delete',
 ].includes(mode)
 
 const failedStat = ['busy-leftover', 'busy-lock', 'busy-probe'].includes(mode)
@@ -81,8 +83,16 @@ const failedRead =
         ? ''
         : undefined
 
+const failedDelete =
+  mode === 'denied-leftover-delete' || mode === 'busy-leftover-delete'
+
+const vanishingEntry = mode === 'vanished-leftover-entry'
+
 const busyTarget =
-  (busyMode && mode !== 'busy-source') || failedRead !== undefined
+  (busyMode && mode !== 'busy-source') ||
+  failedRead !== undefined ||
+  failedDelete ||
+  vanishingEntry
     ? fs.readFileSync(join(signals, 'busy-target'), 'utf8')
     : undefined
 
@@ -124,6 +134,7 @@ let owners = 0
 // still shows. The deletion completes right before this command's rmdir.
 let deleting: string | undefined
 let deleted = false
+let entryVanished = false
 
 mock.module('node:fs', () => ({
   ...fs,
@@ -230,8 +241,19 @@ mock.module('node:fs', () => ({
 
     return (rmdirSync as (...args: unknown[]) => unknown)(path, ...rest)
   },
+  unlinkSync(path: string) {
+    if (failedDelete && path === busyTarget)
+      throw refused('EPERM', 'unlink', path)
+
+    unlinkSync(path)
+  },
   lstatSync(path: string, ...rest: unknown[]) {
     if (failedStat && path === busyTarget) throw refused('EPERM', 'lstat', path)
+
+    if (vanishingEntry && !entryVanished && path === busyTarget) {
+      unlinkSync(path)
+      entryVanished = true
+    }
 
     return (lstatSync as (...args: unknown[]) => unknown)(path, ...rest)
   },

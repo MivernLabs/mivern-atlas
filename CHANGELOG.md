@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Doctor names leftover write lock folders that cleanup cannot remove and explains when and how to delete them. It skips locks held by a running process on this machine. If cleanup tries to delete a leftover and the deletion fails, it reports the error code and when to delete the leftover by hand.
 - Atlas names local pack files with invalid UTF-8 and asks you to save them as UTF-8. If an earlier Atlas pinned a local pack from a file that is not UTF-8, save the file as UTF-8, then run `atlas remove <pack>` and `atlas add <pack>`.
 - During removal and retirement, sync, its dry run, doctor and `atlas skill remove` name the edited `.atlas-skill.json` file when Atlas keeps the copy because of the edit, and give the command to delete the copy by hand.
 - Doctor, sync and skill removal no longer print a delete command for a folder that may hold the source of a selected skill without a matching pin. They say to leave the folder in place and restore the pin before syncing. When the stale pin names a different source, add the pinned source, remove the skill, then add it from the selected source before running sync. When the skill's pin matches, sync puts a complete staged copy that holds a selected skill's source back at its recorded destination. Otherwise Atlas asks you to move it back. Atlas keeps a partial copy and its journal and explains how to restore the missing files before syncing.
