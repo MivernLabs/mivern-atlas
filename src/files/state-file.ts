@@ -50,11 +50,14 @@ export function readStateDirectory(path: string): string[] | undefined {
   }
 }
 
-export function readStateBytes(path: string): Buffer | undefined {
+export function readStateBytes(
+  path: string,
+  label?: string,
+): Buffer | undefined {
   const entry = statForRead(path)
 
   try {
-    return readRegularBytes(path, entry)
+    return readRegularBytes(path, entry, label)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
 
@@ -66,6 +69,7 @@ export function decodeStateText(
   bytes: Uint8Array,
   path: string,
   invalid?: (cause: unknown) => Error,
+  label = portablePath(path),
 ): string {
   try {
     // Preserve the leading BOM so each caller handles it as before.
@@ -76,7 +80,7 @@ export function decodeStateText(
     throw (
       invalid?.(cause) ??
       new Error(
-        `Cannot read ${portablePath(path)}. It is not valid UTF-8. Save it as UTF-8, then rerun the command.`,
+        `Cannot read ${label}. It is not valid UTF-8. Save it as UTF-8, then rerun the command.`,
         { cause },
       )
     )
@@ -86,8 +90,11 @@ export function decodeStateText(
 export function readStateText(
   path: string,
   invalid?: (cause: unknown) => Error,
+  label?: string,
 ): string | undefined {
-  const bytes = readStateBytes(path)
+  const bytes = readStateBytes(path, label)
 
-  return bytes === undefined ? undefined : decodeStateText(bytes, path, invalid)
+  return bytes === undefined
+    ? undefined
+    : decodeStateText(bytes, path, invalid, label)
 }

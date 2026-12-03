@@ -5,7 +5,7 @@ import {
   type PackGroups,
 } from '../manifest/index.ts'
 import { type Lockfile } from '../lock/index.ts'
-import { type ProjectContext, scopeFlags } from './context.ts'
+import { type ProjectContext, label, scopeFlags } from './context.ts'
 import { sourceRoot } from './sources.ts'
 
 export function lockedPackNames(lock: Lockfile | undefined): string[] {
@@ -68,7 +68,7 @@ export async function selectPinnedPack(
     locked.sha256 !== current.lock.sha256
   ) {
     throw new Error(
-      `Checksum for ${name}@${current.lock.version} differs from atlas.lock.json${folder === undefined ? '' : ` for scope ${folder}`}. Restore the locked content.`,
+      `Checksum for ${name}@${current.lock.version} differs from ${label(context, context.lockfile)}${folder === undefined ? '' : ` for scope ${folder}`}. Restore the locked content.`,
     )
   }
 

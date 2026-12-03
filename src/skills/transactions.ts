@@ -18,6 +18,7 @@ import {
   installPath,
   statePath,
   maxFiles,
+  skillStateLabel,
 } from './state/index.ts'
 import { type Tree, validTree } from './transaction-tree.ts'
 import { type SkillRoute } from './routes.ts'
@@ -100,7 +101,11 @@ export function unexpectedTransactionContent({
 // removal for an install and drop it.
 export type JournalKind = 'install' | 'removal'
 
-function transactionDirectory(root: PathValue, kind: JournalKind) {
+function transactionDirectory(
+  root: PathValue,
+  scope: SkillScope,
+  kind: JournalKind,
+) {
   const state = atlasDirectory(root.resolved)
   const path = join(state, skillJournalFolders[kind])
   writePath(root, path, false)
@@ -108,7 +113,9 @@ function transactionDirectory(root: PathValue, kind: JournalKind) {
   const entry = stat(path)
 
   if (entry && !entry.isDirectory())
-    throw new Error(`${portablePath(path)} must be a real directory.`)
+    throw new Error(
+      `${skillStateLabel(root, scope, path)} must be a real directory.`,
+    )
 
   return path
 }
@@ -120,7 +127,7 @@ export function transactionPaths(
   id: string,
   kind: JournalKind = 'install',
 ) {
-  const directory = transactionDirectory(root, kind)
+  const directory = transactionDirectory(root, scope, kind)
 
   const staging = join(
     dirname(route.destination),
@@ -134,15 +141,22 @@ export function transactionPaths(
   }
 }
 
-function invalidTransaction(file: string, cause?: unknown) {
+function invalidTransaction(label: string, cause?: unknown) {
   return new Error(
-    `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
+    `Cannot verify skill transaction record ${label}. Inspect it before running Atlas.`,
     { cause },
   )
 }
 
-export function readTransaction(file: string): SkillTransaction | undefined {
-  const text = readStateText(file, (cause) => invalidTransaction(file, cause))
+export function readTransaction(
+  file: string,
+  label: string,
+): SkillTransaction | undefined {
+  const text = readStateText(
+    file,
+    (cause) => invalidTransaction(label, cause),
+    label,
+  )
 
   if (text === undefined) return
 
@@ -196,7 +210,7 @@ export function readTransaction(file: string): SkillTransaction | undefined {
     (data.adoption !== undefined &&
       (!isRecord(data.adoption) || !validCopy(data.adoption)))
   ) {
-    throw invalidTransaction(file)
+    throw invalidTransaction(label)
   }
 
   return data as SkillTransaction
@@ -244,9 +258,10 @@ function removalOwnership(value: unknown): value is RemovalOwnership {
 // Every journal of a scope, install journals first.
 export function transactionRecords(
   root: PathValue,
+  scope: SkillScope,
 ): { record: string; kind: JournalKind }[] {
   return (['install', 'removal'] as const).flatMap((kind) => {
-    const directory = transactionDirectory(root, kind)
+    const directory = transactionDirectory(root, scope, kind)
 
     if (!stat(directory)) return []
 
@@ -258,8 +273,11 @@ export function transactionRecords(
 
 // Refuse an unreadable record before sync takes locks. Recovery reads and
 // checks each record again under the locks before it changes anything.
-export function checkJournalReadAccess(root: PathValue): void {
-  for (const { record } of transactionRecords(root)) {
+export function checkJournalReadAccess(
+  root: PathValue,
+  scope: SkillScope,
+): void {
+  for (const { record } of transactionRecords(root, scope)) {
     if (transactionId.test(basename(record, '.json')))
       checkStateReadAccess(record)
   }
@@ -267,27 +285,34 @@ export function checkJournalReadAccess(root: PathValue): void {
 
 export function checkJournal(
   root: PathValue,
+  scope: SkillScope,
   { record, transaction }: Journal,
 ): string {
   const path = writePath(root, record, false)
 
-  const current = readTransaction(path)
+  const label = skillStateLabel(root, scope, path)
+  const current = readTransaction(path, label)
 
   if (JSON.stringify(current) !== JSON.stringify(transaction)) {
     throw new Error(
-      `Skill transaction ${portablePath(record)} changed. Inspect it before running Atlas.`,
+      `Skill transaction ${label} changed. Inspect it before running Atlas.`,
     )
   }
 
   return path
 }
 
-export function removeJournal(root: PathValue, entry: Journal): void {
-  rmSync(checkJournal(root, entry))
+export function removeJournal(
+  root: PathValue,
+  scope: SkillScope,
+  entry: Journal,
+): void {
+  rmSync(checkJournal(root, scope, entry))
 }
 
 export function finishTransactions(
   root: PathValue,
+  scope: SkillScope,
   completed: Journal[],
   recoveries: Recovery[],
 ): void {
@@ -295,5 +320,5 @@ export function finishTransactions(
     if (entry.published || entry.adopted) completed.push(entry)
   }
 
-  for (const journal of completed) removeJournal(root, journal)
+  for (const journal of completed) removeJournal(root, scope, journal)
 }

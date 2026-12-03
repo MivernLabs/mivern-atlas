@@ -22,4 +22,5 @@ export {
   personalSkillSource,
   personalSelection,
 } from './personal.ts'
+export { skillStateLabel } from './label.ts'
 export { SkillState } from './store.ts'

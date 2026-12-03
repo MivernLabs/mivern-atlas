@@ -8,7 +8,6 @@ import {
 import { join, dirname } from 'node:path'
 import {
   type PathValue,
-  displayPath,
   stat,
   isUnresolvable,
   isAccessDenied,
@@ -26,6 +25,7 @@ import {
   type SkillScope,
   type SkillHost,
   type SkillState,
+  skillStateLabel,
 } from './state/index.ts'
 import { stagingPrefix } from './transactions.ts'
 import { declaredSkillName } from './resources.ts'
@@ -70,8 +70,7 @@ export function duplicateSkillDiagnostics(options: {
   const scanned = new Map<string, { name: string; file: string }[]>()
   const duplicates = new Map<string, { hosts: string[]; files: Set<string> }>()
 
-  const label = (file: string) =>
-    displayPath(root, file, scope === 'user' ? '~/' : '')
+  const label = (file: string) => skillStateLabel(root, scope, file)
 
   // A host folder that Atlas cannot resolve, list or search, such as a link
   // to a folder it may not search, holds no skills doctor can compare.

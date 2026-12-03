@@ -65,6 +65,7 @@ export async function loadLockedSkill(options: {
       selection.request,
       {
         scope: scopeType,
+        projectRoot: root,
         hosts: selection.hosts,
         name: selection.name,
         ref: selection.ref,

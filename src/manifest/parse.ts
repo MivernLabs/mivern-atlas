@@ -174,13 +174,13 @@ export function parseManifest(
 
     scopes = Object.fromEntries(
       Object.entries(value.scopes).map(([path, scope]) => {
-        validateScopePath(path)
+        validateScopePath(path, label)
         const key = path.toLowerCase()
         const previous = canonical.get(key)
 
         if (previous !== undefined)
           throw new Error(
-            `Scope "${path}" differs only in case from "${previous}". Use one spelling.`,
+            `Scope "${path}" differs only in case from "${previous}" in ${label}. Use one spelling.`,
           )
 
         canonical.set(key, path)

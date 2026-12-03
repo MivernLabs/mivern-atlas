@@ -59,7 +59,10 @@ test.each([
   })
 
   expect(() => parseManifest(raw, 'atlas.json')).toThrow('Invalid scope path')
-  expect(() => parseLockfile(raw)).toThrow('Invalid scope path')
+
+  expect(() =>
+    parseLockfile(raw, { label: 'atlas.lock.json', flags: '' }),
+  ).toThrow('Invalid scope path')
 })
 
 test('rejects malformed scope groups and pins', () => {

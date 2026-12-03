@@ -28,12 +28,11 @@ export function readBytes(path: string): Buffer | undefined {
 export function readRegularBytes(
   path: string,
   entry: ReturnType<typeof stat>,
+  label = portablePath(path),
 ): Buffer | undefined {
   if (!entry) return undefined
   if (!entry.isFile())
-    throw new NotRegularFile(
-      `Expected a regular file at ${portablePath(path)}.`,
-    )
+    throw new NotRegularFile(`Expected a regular file at ${label}.`)
 
   return readFileSync(path)
 }

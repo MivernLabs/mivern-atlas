@@ -43,6 +43,17 @@ test('state text preserves a leading byte-order mark', () => {
   expect(readStateText(path)).toBe('\uFEFF{}')
 })
 
+test('a supplied label identifies invalid UTF-8 in state text', () => {
+  const path = join(directory('atlas-state-'), 'atlas.json')
+  fs.writeFileSync(path, Buffer.from([0xff]))
+
+  expect(() => readStateText(path, undefined, 'atlas.json')).toThrow(
+    new Error(
+      'Cannot read atlas.json. It is not valid UTF-8. Save it as UTF-8, then rerun the command.',
+    ),
+  )
+})
+
 test('invalid rule text tells the user to save the file as UTF-8', () => {
   const folder = directory('atlas-rules-')
   const path = join(folder, 'project.md')

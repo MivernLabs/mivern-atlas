@@ -29,6 +29,7 @@ import {
   type SkillSelection,
 } from './records.ts'
 import { encodeBundle, writeBundle, readBundle } from './bundle-cache.ts'
+import { skillStateLabel } from './label.ts'
 import { mergeInstallRoutes } from './install-routes.ts'
 
 // What a write saves. pins[name].paths gives the project lock its routes, and
@@ -40,7 +41,7 @@ export type StateWrite = Pick<
 
 function writeJson(
   path: string,
-  key: string,
+  { label, key }: { label: string; key: string },
   items: Record<string, unknown>,
   beforeRename: () => void,
 ) {
@@ -52,8 +53,10 @@ function writeJson(
 
   const next = JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + '\n'
 
-  const current = readStateText(path, (cause) =>
-    invalidSkillStateJson(path, cause),
+  const current = readStateText(
+    path,
+    (cause) => invalidSkillStateJson(label, cause),
+    label,
   )
 
   if (current !== next) replaceFile(path, next, beforeRename)
@@ -92,15 +95,27 @@ export class SkillState {
         `The skill manifest and lock resolve to the same file at ${portablePath(manifest)}.`,
       )
 
-    const selections = readMap(manifest, 'skills', selection)
+    const selections = readMap(
+      manifest,
+      {
+        label: skillStateLabel(this.#root, this.#scope, manifest),
+        key: 'skills',
+      },
+      selection,
+    )
 
-    const pins = readMap(lock, 'skills', (value): value is SkillPin =>
-      pin(value, this.#scope === 'user'),
+    const pins = readMap(
+      lock,
+      { label: skillStateLabel(this.#root, this.#scope, lock), key: 'skills' },
+      (value): value is SkillPin => pin(value, this.#scope === 'user'),
     )
 
     const routes = readMap(
       this.#routes,
-      'skills',
+      {
+        label: skillStateLabel(this.#root, this.#scope, this.#routes),
+        key: 'skills',
+      },
       (value): value is InstallPath[] =>
         Array.isArray(value) && value.every(installPath),
     )
@@ -152,7 +167,7 @@ export class SkillState {
       this.writeLock,
       () =>
         new Error(
-          'Atlas has a skill write lock. If the install was interrupted, confirm no Atlas process is writing before removing .atlas/.skill-write-lock.',
+          `Atlas has a skill write lock. If the install was interrupted, confirm no Atlas process is writing before removing ${skillStateLabel(this.#root, this.#scope, this.writeLock)}.`,
         ),
     )
 
@@ -187,7 +202,15 @@ export class SkillState {
       Object.keys(local).length > 0 ||
       lstatSync(this.#routes, { throwIfNoEntry: false })
     )
-      writeJson(this.#routes, 'skills', local, this.#validatePaths)
+      writeJson(
+        this.#routes,
+        {
+          label: skillStateLabel(this.#root, this.#scope, this.#routes),
+          key: 'skills',
+        },
+        local,
+        this.#validatePaths,
+      )
 
     const portable = Object.fromEntries(
       Object.entries(pins).map(([name, { paths, ...pin }]) => {
@@ -218,7 +241,12 @@ export class SkillState {
       }),
     )
 
-    writeJson(lock, 'skills', portable, this.#validatePaths)
+    writeJson(
+      lock,
+      { label: skillStateLabel(this.#root, this.#scope, lock), key: 'skills' },
+      portable,
+      this.#validatePaths,
+    )
   }
 
   // A personal lock from a version before 0.2.0 lists the routes it installed.
@@ -267,7 +295,15 @@ export class SkillState {
       this.#scope === 'user',
     )
 
-    writeJson(manifest, 'skills', selections, this.#validatePaths)
+    writeJson(
+      manifest,
+      {
+        label: skillStateLabel(this.#root, this.#scope, manifest),
+        key: 'skills',
+      },
+      selections,
+      this.#validatePaths,
+    )
   }
 
   encode(skill: Skill, sha256: string, selection: SkillSelection) {

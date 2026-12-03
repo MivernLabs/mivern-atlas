@@ -357,7 +357,7 @@ export function applyInstall(options: {
         )
           rmdirSync(staging)
 
-        removeJournal(root, { record, transaction })
+        removeJournal(root, scope, { record, transaction })
       }
     }
   }

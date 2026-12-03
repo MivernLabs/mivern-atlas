@@ -35,7 +35,7 @@ export function manifestLocation(context: ProjectContext): ManifestLocation {
       )
     }
 
-    return { path: legacy, label: '.atlas/atlas.json' }
+    return { path: legacy, label: label(context, legacy) }
   }
 
   return { path: context.manifest, label: label(context, context.manifest) }
@@ -45,8 +45,10 @@ export function rawManifest(
   context: ProjectContext,
   location: ManifestLocation,
 ): Manifest {
-  const raw = readStateText(destination(context, location.path), (cause) =>
-    invalidManifestJson(location.label, cause),
+  const raw = readStateText(
+    destination(context, location.path),
+    (cause) => invalidManifestJson(location.label, cause),
+    location.label,
   )
 
   if (raw === undefined)
@@ -98,7 +100,7 @@ export function snapshotPickerManifest(
   command: 'atlas update -i' | 'atlas rules -i',
 ): { snapshot: string | undefined; assertManifestUnchanged: () => void } {
   const path = destination(context, location.path)
-  const initial = readStateBytes(path)
+  const initial = readStateBytes(path, location.label)
 
   const snapshot =
     initial === undefined
@@ -117,7 +119,10 @@ export function snapshotPickerManifest(
   return {
     snapshot,
     assertManifestUnchanged() {
-      const current = readStateBytes(destination(context, location.path))
+      const current = readStateBytes(
+        destination(context, location.path),
+        location.label,
+      )
 
       if (
         current === undefined ||
@@ -126,7 +131,7 @@ export function snapshotPickerManifest(
       ) {
         throw new AtlasError(
           'picker-manifest-changed',
-          `atlas.json changed while the picker was open. Run ${command} again.`,
+          `${location.label} changed while the picker was open. Run ${command} again.`,
         )
       }
     },

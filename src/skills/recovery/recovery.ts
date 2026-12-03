@@ -87,7 +87,7 @@ export function cleanTransaction(
 
   if (!planned) writePath(root, entry.staging, false)
 
-  checkJournal(root, entry)
+  checkJournal(root, scope, entry)
 
   // Cleanup trusts its own inspection over the plan, including whether the
   // staging folder came with a copy.
@@ -117,7 +117,7 @@ export function cleanTransaction(
   // rmdir removes only an empty folder, so this keeps a copied staging
   // folder that holds anything.
   if (verified.copied) {
-    removeJournal(root, entry)
+    removeJournal(root, scope, entry)
 
     if (removableStaging(staging)) rmdirSync(staging)
 
@@ -184,7 +184,8 @@ export function cleanTransaction(
   // A published or adopted journal stays until the command saves the skill
   // state. When the plan expected a dropped journal, the next sync finds the
   // publication and removes the journal.
-  if (!verified.published && !verified.adopted) removeJournal(root, entry)
+  if (!verified.published && !verified.adopted)
+    removeJournal(root, scope, entry)
 
   return verified
 }

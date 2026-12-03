@@ -133,11 +133,12 @@ export function writePlan(
   const knownScopes =
     removeFolder === undefined ? folders : [...folders, removeFolder]
 
-  const receiptsPath = knownScopes.length
-    ? destination(context, join(context.directory, 'scope-installs.json'))
-    : undefined
+  const receiptsPath = join(context.directory, 'scope-installs.json')
 
-  const receipts = readScopeReceipts(receiptsPath)
+  const receipts = readScopeReceipts(
+    knownScopes.length ? destination(context, receiptsPath) : undefined,
+    label(context, receiptsPath),
+  )
 
   const scopedTargets = folders.map((folder) =>
     scopeTarget(context, folder, groups.scopes.get(folder), knownScopes),
@@ -198,8 +199,12 @@ export function writePlan(
     ? planCachedPackRemoval(context.cache, retired)
     : undefined
 
-  const currentLock = readStateText(lockPath, (cause) =>
-    invalidLockJson(scopeFlags(context), cause),
+  const lockLabel = label(context, context.lockfile)
+
+  const currentLock = readStateText(
+    lockPath,
+    (cause) => invalidLockJson(lockLabel, scopeFlags(context), cause),
+    lockLabel,
   )
 
   const lockChanged = currentLock !== nextLock
@@ -213,8 +218,10 @@ export function writePlan(
   const serialized =
     JSON.stringify(orderedDisabled(manifest, groups), null, 2) + '\n'
 
-  const currentManifest = readStateText(manifestPath, (cause) =>
-    invalidManifestJson(location.label, cause),
+  const currentManifest = readStateText(
+    manifestPath,
+    (cause) => invalidManifestJson(location.label, cause),
+    location.label,
   )
 
   const onDisk =
@@ -236,7 +243,7 @@ export function writePlan(
 
   if (options.listFiles) {
     files.push({ path: location.label, changed: manifestChanged === true })
-    files.push({ path: label(context, context.lockfile), changed: lockChanged })
+    files.push({ path: lockLabel, changed: lockChanged })
   }
 
   if (legacy)

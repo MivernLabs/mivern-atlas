@@ -1,11 +1,6 @@
 import { join, basename } from 'node:path'
 import { type CommandScope } from '../../output/index.ts'
-import {
-  isAccessDenied,
-  portablePath,
-  stat,
-  type PathValue,
-} from '../../files/index.ts'
+import { isAccessDenied, stat, type PathValue } from '../../files/index.ts'
 import {
   type JournalKind,
   type SkillTransaction,
@@ -15,7 +10,7 @@ import {
   transactionPaths,
 } from '../transactions.ts'
 import { type SkillRoute, decodeRoute } from '../routes.ts'
-import { type SkillScope, type State } from '../state/index.ts'
+import { type SkillScope, type State, skillStateLabel } from '../state/index.ts'
 import { checkBeforeRecovery } from './checks.ts'
 
 // A journal record whose name, folder, route and paths passed sync's
@@ -48,8 +43,11 @@ export function readJournals(
   const { only } = options
   const journals: CheckedJournal[] = []
 
-  for (const entry of transactionRecords(root)) {
-    const own = only === undefined ? undefined : ownTransaction(entry, only)
+  for (const entry of transactionRecords(root, scope)) {
+    const label = skillStateLabel(root, scope, entry.record)
+
+    const own =
+      only === undefined ? undefined : ownTransaction(entry.record, label, only)
 
     if (only !== undefined && own === undefined) continue
 
@@ -78,6 +76,7 @@ export function openJournal(
 ): OpenedJournal | undefined {
   const { record, kind } = entry
   const id = basename(record, '.json')
+  const label = skillStateLabel(root, scope, record)
 
   if (!transactionId.test(id)) {
     try {
@@ -87,17 +86,17 @@ export function openJournal(
     }
 
     throw new Error(
-      `Invalid skill transaction name ${portablePath(record)}. Inspect it before running Atlas.`,
+      `Invalid skill transaction name ${label}. Inspect it before running Atlas.`,
     )
   }
 
-  const read = transaction ?? readTransaction(record)
+  const read = transaction ?? readTransaction(record, label)
 
   if (read === undefined) return
 
   if ((read.removal === true) !== (kind === 'removal'))
     throw new Error(
-      `Skill transaction ${portablePath(record)} is in the wrong folder. Inspect it before running Atlas.`,
+      `Skill transaction ${label} is in the wrong folder. Inspect it before running Atlas.`,
     )
 
   const route = decodeRoute(root, scope, read.name, read.route)
@@ -108,7 +107,7 @@ export function openJournal(
     join(root.resolved, read.backup) !== backup
   ) {
     throw new Error(
-      `Unexpected paths in skill transaction ${portablePath(record)}. Inspect it before running Atlas.`,
+      `Unexpected paths in skill transaction ${label}. Inspect it before running Atlas.`,
     )
   }
 
@@ -116,9 +115,9 @@ export function openJournal(
 }
 
 // The record when it is a readable journal of the named skill.
-function ownTransaction({ record }: { record: string }, name: string) {
+function ownTransaction(record: string, label: string, name: string) {
   try {
-    const transaction = readTransaction(record)
+    const transaction = readTransaction(record, label)
 
     return transaction?.name === name ? transaction : undefined
   } catch {

@@ -104,6 +104,7 @@ export async function installSkillLines(
 
       finishTransactions(
         scope,
+        options.scope,
         completed,
         recoveries.filter((entry) => entry.transaction.name === name),
       )

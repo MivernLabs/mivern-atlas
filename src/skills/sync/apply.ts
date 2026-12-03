@@ -115,6 +115,7 @@ export function applySkillSync(options: {
 
   finishTransactions(
     scope,
+    scopeType,
     completed,
     prepared.recoveries.filter(
       ({ transaction, adopted }) =>

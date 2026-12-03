@@ -21,7 +21,8 @@ export const reservedScopeFolders: ReadonlySet<string> = new Set([
   'node_modules',
 ])
 
-export function validateScopePath(path: string): void {
+export function validateScopePath(path: string, label?: string): void {
+  const location = label === undefined ? '' : ` in ${label}`
   const components = path.toLowerCase().split('/')
 
   const invalidPart = components.some(
@@ -42,7 +43,7 @@ export function validateScopePath(path: string): void {
     )
   ) {
     throw new Error(
-      `Invalid scope path ${JSON.stringify(portablePath(path))}. Choose a directory outside host skill directories.`,
+      `Invalid scope path ${JSON.stringify(portablePath(path))}${location}. Choose a directory outside host skill directories.`,
     )
   }
 
@@ -52,7 +53,7 @@ export function validateScopePath(path: string): void {
     /[\\\x00-\x1f\x7f\u2028\u2029]/.test(path)
   ) {
     throw new Error(
-      `Invalid scope path ${JSON.stringify(portablePath(path))}. Use a normalized project-relative directory outside .atlas, .agents, .claude, .git and node_modules.`,
+      `Invalid scope path ${JSON.stringify(portablePath(path))}${location}. Use a normalized project-relative directory outside .atlas, .agents, .claude, .git and node_modules.`,
     )
   }
 }

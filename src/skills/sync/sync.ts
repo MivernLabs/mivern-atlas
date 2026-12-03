@@ -52,9 +52,9 @@ export async function prepareSkillSync(
   const ledger = new SkillState(scope, scopeType)
   const raw = ledger.read()
   const user = scopeType === 'user'
-  const manifest = user ? personalManifest(scope) : undefined
+  const manifest = user ? personalManifest(scope).manifest : undefined
 
-  checkJournalReadAccess(scope)
+  checkJournalReadAccess(scope, scopeType)
 
   const active = user
     ? (manifest?.hosts ??

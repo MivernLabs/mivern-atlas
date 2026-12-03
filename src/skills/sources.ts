@@ -22,22 +22,32 @@ import {
   type SkillHost,
   type Skill,
   SkillState,
+  skillStateLabel,
   type SkillScope,
 } from './state/index.ts'
 import { loadSkill, type Options } from './load.ts'
 import { selectionRoot, scopeDirectory } from './routes.ts'
 
-export function personalManifest(home: PathValue): Manifest | undefined {
+export function personalManifest(home: PathValue): {
+  manifest: Manifest | undefined
+  label: string
+} {
   validateAtlasState(home.resolved, true)
   const file = writePath(home, join(home.resolved, '.atlas/atlas.json'), true)
 
-  const text = readStateText(file, (cause) =>
-    invalidManifestJson('~/.atlas/atlas.json', cause),
+  const label = skillStateLabel(home, 'user', file)
+
+  const text = readStateText(
+    file,
+    (cause) => invalidManifestJson(label, cause),
+    label,
   )
 
-  return text === undefined
-    ? undefined
-    : parseManifest(text, '~/.atlas/atlas.json', 'user')
+  return {
+    manifest:
+      text === undefined ? undefined : parseManifest(text, label, 'user'),
+    label,
+  }
 }
 
 export function isLocalRequest(request: string): boolean {
@@ -144,7 +154,7 @@ export async function recordedSpelling(
     const reached = await loadSkill(
       home ? selectionRoot(home, kept) : root,
       request,
-      options.options,
+      { ...options.options, projectRoot: root },
       home,
     )
 

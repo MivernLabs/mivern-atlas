@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { portablePath } from '../../src/files/index.ts'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
@@ -52,7 +51,7 @@ test.each([
     expect(result.code).toBe(1)
 
     expect(result.stderr).toContain(
-      `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
+      `Cannot verify skill transaction record .atlas/skill-transactions/${names[0]}. Inspect it before running Atlas.`,
     )
 
     expect(readFileSync(file)).toEqual(bytes)

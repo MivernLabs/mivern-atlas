@@ -12,6 +12,8 @@ const { removeFixtures, commit, failure } = lockSupport
 
 afterEach(removeFixtures)
 
+const projectLock = { label: 'atlas.lock.json', flags: '' }
+
 const digestA = 'a'.repeat(64)
 
 const digestB = 'b'.repeat(64)
@@ -63,10 +65,15 @@ describe('lockfile codec', () => {
 
   test('round-trips losslessly in both directions', () => {
     const text = serializeLockfile(sample)
-    expect(parseLockfile(text)).toEqual(sample)
-    expect(serializeLockfile(parseLockfile(text))).toBe(text)
+    expect(parseLockfile(text, projectLock)).toEqual(sample)
+    expect(serializeLockfile(parseLockfile(text, projectLock))).toBe(text)
 
-    expect(parseLockfile(serializeLockfile({ schema: 1, packs: {} }))).toEqual({
+    expect(
+      parseLockfile(serializeLockfile({ schema: 1, packs: {} }), {
+        label: 'atlas.lock.json',
+        flags: '',
+      }),
+    ).toEqual({
       schema: 1,
       packs: {},
     })
@@ -77,6 +84,7 @@ describe('lockfile codec', () => {
 
     const parsed = parseLockfile(
       lockJson({ react: { version: '1.0.0', sha256: digestA, source } }),
+      projectLock,
     )
 
     expect(parsed.packs.react).toEqual({
@@ -98,6 +106,7 @@ describe('lockfile codec', () => {
             commit: sha256Commit,
           },
         }),
+        projectLock,
       ).packs.react!.commit,
     ).toBe(sha256Commit)
   })
@@ -107,6 +116,7 @@ describe('lockfile codec', () => {
       '{"packs":{"core":{"source":"atlas","sha256":"' +
         digestA +
         '","version":"1.0.0"}},"schema":1}',
+      projectLock,
     )
 
     expect(parsed).toEqual({
@@ -115,40 +125,75 @@ describe('lockfile codec', () => {
     })
 
     const input = structuredClone(sample)
-    const output = parseLockfile(serializeLockfile(input))
+
+    const output = parseLockfile(serializeLockfile(input), {
+      label: 'atlas.lock.json',
+      flags: '',
+    })
+
     output.packs.core!.version = '9.9.9'
     expect(input.packs.core!.version).toBe('1.0.0')
   })
 
   test('rejects malformed JSON and a wrong document shape with an actionable message', () => {
-    expect(failure(() => parseLockfile('{'))).toContain('not valid JSON')
-    expect(failure(() => parseLockfile(''))).toContain('not valid JSON')
-
-    expect(failure(() => parseLockfile('﻿' + lockJson({})))).toContain(
+    expect(failure(() => parseLockfile('{', projectLock))).toContain(
       'not valid JSON',
     )
 
-    expect(failure(() => parseLockfile('[]'))).toContain('JSON object')
-    expect(failure(() => parseLockfile('null'))).toContain('JSON object')
+    expect(failure(() => parseLockfile('', projectLock))).toContain(
+      'not valid JSON',
+    )
 
     expect(
-      failure(() => parseLockfile(JSON.stringify({ schema: 2, packs: {} }))),
+      failure(() => parseLockfile('﻿' + lockJson({}), projectLock)),
+    ).toContain('not valid JSON')
+
+    expect(failure(() => parseLockfile('[]', projectLock))).toContain(
+      'JSON object',
+    )
+
+    expect(failure(() => parseLockfile('null', projectLock))).toContain(
+      'JSON object',
+    )
+
+    expect(
+      failure(() =>
+        parseLockfile(JSON.stringify({ schema: 2, packs: {} }), {
+          label: 'atlas.lock.json',
+          flags: '',
+        }),
+      ),
     ).toContain('unsupported schema 2')
 
     expect(
-      failure(() => parseLockfile(JSON.stringify({ packs: {} }))),
+      failure(() =>
+        parseLockfile(JSON.stringify({ packs: {} }), {
+          label: 'atlas.lock.json',
+          flags: '',
+        }),
+      ),
     ).toContain('unsupported schema')
 
     expect(
-      failure(() => parseLockfile(JSON.stringify({ schema: 1 }))),
+      failure(() =>
+        parseLockfile(JSON.stringify({ schema: 1 }), {
+          label: 'atlas.lock.json',
+          flags: '',
+        }),
+      ),
     ).toContain('packs must be an object')
 
-    expect(failure(() => parseLockfile(lockJson([])))).toContain(
+    expect(failure(() => parseLockfile(lockJson([]), projectLock))).toContain(
       'packs must be an object',
     )
 
     expect(
-      failure(() => parseLockfile(lockJson({}, { extra: true }))),
+      failure(() =>
+        parseLockfile(lockJson({}, { extra: true }), {
+          label: 'atlas.lock.json',
+          flags: '',
+        }),
+      ),
     ).toContain('unsupported field "extra"')
   })
 
@@ -157,18 +202,27 @@ describe('lockfile codec', () => {
 
     expect(
       failure(() =>
-        parseLockfile(`{"schema":1,"packs":{"core":${pin},"core":${pin}}}`),
+        parseLockfile(`{"schema":1,"packs":{"core":${pin},"core":${pin}}}`, {
+          label: 'atlas.lock.json',
+          flags: '',
+        }),
       ),
     ).toContain('duplicate key "core"')
 
     expect(
-      failure(() => parseLockfile(`{"schema":1,"schema":1,"packs":{}}`)),
+      failure(() =>
+        parseLockfile(`{"schema":1,"schema":1,"packs":{}}`, {
+          label: 'atlas.lock.json',
+          flags: '',
+        }),
+      ),
     ).toContain('duplicate key "schema"')
 
     expect(
       failure(() =>
         parseLockfile(
           `{"schema":1,"packs":{"core":{"version":"1.0.0","version":"2.0.0","sha256":"${digestA}","source":"a"}}}`,
+          projectLock,
         ),
       ),
     ).toContain('duplicate key "version"')
@@ -178,8 +232,10 @@ describe('lockfile codec', () => {
 
     expect(
       Object.keys(
-        parseLockfile(`{"schema":1,"packs":{"core":${pin},"react":${second}}}`)
-          .packs,
+        parseLockfile(
+          `{"schema":1,"packs":{"core":${pin},"react":${second}}}`,
+          projectLock,
+        ).packs,
       ),
     ).toEqual(['core', 'react'])
   })
@@ -209,12 +265,17 @@ describe('lockfile codec', () => {
         packs: JSON.parse(`{${JSON.stringify(name)}:${JSON.stringify(pin)}}`),
       })
 
-      expect(failure(() => parseLockfile(text))).toContain('is not allowed')
+      expect(failure(() => parseLockfile(text, projectLock))).toContain(
+        'is not allowed',
+      )
     }
 
     expect(
       Object.keys(
-        parseLockfile(lockJson({ 'a-1': pin, 'team/a-1': pin })).packs,
+        parseLockfile(lockJson({ 'a-1': pin, 'team/a-1': pin }), {
+          label: 'atlas.lock.json',
+          flags: '',
+        }).packs,
       ),
     ).toEqual(['a-1', 'team/a-1'])
   })
@@ -249,9 +310,9 @@ describe('lockfile codec', () => {
     ]
 
     for (const [pin, expected] of cases) {
-      expect(failure(() => parseLockfile(lockJson({ core: pin })))).toContain(
-        expected,
-      )
+      expect(
+        failure(() => parseLockfile(lockJson({ core: pin }), projectLock)),
+      ).toContain(expected)
     }
   })
 
