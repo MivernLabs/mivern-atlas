@@ -19,6 +19,7 @@ import {
 } from '../transactions/index.ts'
 import { matchingMarker, pinnedFiles } from '../ownership.ts'
 import { type Readers } from '../readers.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import { marker, matchingCopy } from '../resources.ts'
 import { removableStaging } from '../unproven-staging.ts'
 import { type RemovalStep, removalStep } from './step.ts'
@@ -34,7 +35,7 @@ export function applyRemoval(
   entry: RemovalJournal,
   options: {
     readers: Readers
-    loading?: ReadonlySet<string>
+    loading?: SourceFolders
     planned?: RemovalStep
     afterRemove?: (file: string) => void
   },

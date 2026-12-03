@@ -6,6 +6,7 @@ import { stagedRemovalAdvice } from './removal/index.ts'
 import { syncEffect } from './sync-advice.ts'
 import { type State } from './state/index.ts'
 import { type Readers } from './readers.ts'
+import { type SourceFolders } from './source-holders.ts'
 import { type SkillRoute, decodeRoute, checkSkillRoute } from './routes.ts'
 import {
   type JournalKind,
@@ -59,7 +60,7 @@ export function scanSkillJournals(options: {
   // The folders and source folders that recovery of a removal keeps, as
   // sync passes them to planRecovery.
   readers: Readers
-  loading: ReadonlySet<string>
+  loading: SourceFolders
 }): {
   // Each staging folder a journal names, by the path it recorded, and for a
   // journal whose checks stop sync, also by the path Atlas derives for it.

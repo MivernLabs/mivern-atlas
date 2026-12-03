@@ -267,7 +267,7 @@ test.each(['move', 'copy'])(
       expect(existsSync(join(aside, 'catalog/notes/1.0.0.json'))).toBe(true)
     }
 
-    successWithWarnings(
+    const added = successWithWarnings(
       cwd,
       'skill',
       'add',
@@ -275,6 +275,14 @@ test.each(['move', 'copy'])(
       '--host',
       'codex',
     )
+
+    expect(added.stderr).toContain(
+      `Kept skill copy at ${shownPath(copy)} from an interrupted removal. Removed the .atlas-skill.json file that Atlas added to it. This folder holds the source of the selected skill "notes-check". Leave it in place.`,
+    )
+
+    expectNoOutput(added, 'To delete')
+    expectNoOutput(added, 'rm -r')
+    expectNoOutput(added, 'Remove-Item')
 
     expect(run(cwd, 'sync').code).toBe(0)
     expect(run(cwd, 'doctor').code).toBe(0)
@@ -345,7 +353,15 @@ test('sync puts a complete staged catalog back at its recorded destination', () 
   expectNoOutput(doctor, 'Move the previous folder back')
 
   const sync = successWithWarnings(cwd, 'sync')
+
+  expect(sync.stderr).toContain(
+    `Kept skill copy at ${shownPath(copy)} from an interrupted removal. Removed the .atlas-skill.json file that Atlas added to it. This folder holds the source of the selected skill "notes-check". Leave it in place.`,
+  )
+
   expectNoOutput(sync, 'Move the previous folder back')
+  expectNoOutput(sync, 'To delete')
+  expectNoOutput(sync, 'rm -r')
+  expectNoOutput(sync, 'Remove-Item')
 
   expect(
     existsSync(join(copy, 'catalog/notes/skills/notes-check/SKILL.md')),
@@ -481,3 +497,45 @@ test.each(['selected', 'pinned'])(
     }
   },
 )
+
+test('skill add prints no delete command for an unmoved copy holding a local catalog source', () => {
+  const { cwd, copy } = unpinnedCatalog('afterWrite')
+
+  const preview = successWithWarnings(
+    cwd,
+    'skill',
+    'add',
+    'team/notes@1.0.0',
+    '--host',
+    'codex',
+    '--dry-run',
+  )
+
+  expect(preview.stderr).toContain(
+    `Would keep skill copy at ${shownPath(copy)} from an interrupted removal. Would remove the .atlas-skill.json file that Atlas added to it. This folder holds the source of the selected skill "notes-check". Leave it in place.`,
+  )
+
+  expectNoOutput(preview, 'To delete')
+  expectNoOutput(preview, 'rm -r')
+  expectNoOutput(preview, 'Remove-Item')
+
+  const added = successWithWarnings(
+    cwd,
+    'skill',
+    'add',
+    'team/notes@1.0.0',
+    '--host',
+    'codex',
+  )
+
+  expect(added.stderr).toContain(
+    `Kept skill copy at ${shownPath(copy)} from an interrupted removal. Removed the .atlas-skill.json file that Atlas added to it. This folder holds the source of the selected skill "notes-check". Leave it in place.`,
+  )
+
+  expectNoOutput(added, 'To delete')
+  expectNoOutput(added, 'rm -r')
+  expectNoOutput(added, 'Remove-Item')
+  expect(existsSync(join(copy, 'catalog/notes/1.0.0.json'))).toBe(true)
+  expect(run(cwd, 'sync').code).toBe(0)
+  expect(run(cwd, 'doctor').code).toBe(0)
+})

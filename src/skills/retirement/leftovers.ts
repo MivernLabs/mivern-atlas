@@ -14,6 +14,7 @@ import {
 } from '../state/index.ts'
 import { nonFileMarkerMessage } from '../marker-messages.ts'
 import { marker } from '../resources.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import { type RetirementCheck } from './check.ts'
 import { type HostFolders } from './host-folders.ts'
 import { leftoverDiagnostic, unreadableLeftover } from './leftover-access.ts'
@@ -44,7 +45,7 @@ export function leftoverCopies(options: {
   denied: ReadonlySet<string>
   deniedIdentities?: ReadonlySet<string>
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
-  sources?: ReadonlySet<string>
+  sources?: SourceFolders
   label: (file: string) => string
   retirement: RetirementCheck
 }): {

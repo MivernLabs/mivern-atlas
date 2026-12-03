@@ -36,6 +36,7 @@ import {
 import { type Recovery, stageRoute } from '../recovery/index.ts'
 import { editedMarkerMessage } from '../marker-messages.ts'
 import { transactionPaths } from '../transactions/index.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import { planTarget } from './target.ts'
 
 export type InstallItem = SkillRoute & {
@@ -59,7 +60,7 @@ export type InstallPlan = {
   moved?: ReadonlyMap<string, string>
   // The source folders of the other skills the scope selects or the command
   // loads. Retirement keeps a copy that is or holds one.
-  sources?: ReadonlySet<string>
+  sources?: SourceFolders
 }
 
 export function planInstall(options: {
@@ -80,7 +81,7 @@ export function planInstall(options: {
   legacySource?: string
   catalogRoot?: string
   adoptRecorded?: boolean
-  sources?: ReadonlySet<string>
+  sources?: SourceFolders
   // The sources of earlier versions of this pack skill whose folder moved.
   // Only an update reads them. Retirement keeps such a copy.
   moved?: ReadonlyMap<string, string>

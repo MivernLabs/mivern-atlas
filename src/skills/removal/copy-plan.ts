@@ -34,6 +34,7 @@ import {
   unprovenCopy,
   unprovenReasons,
 } from '../kept-copy.ts'
+import { type SourceFolders, knownSourceHoldText } from '../source-holders.ts'
 import { unpinnedSourceAdvice } from '../unpinned-sources.ts'
 import { hostLocations } from '../readers.ts'
 import { marker } from '../resources.ts'
@@ -83,7 +84,7 @@ export function planCopyRemoval(options: {
   owned: (copy: Copy) => boolean
   markerOwned: (copy: Copy) => boolean
   ownership: (copy: Copy) => RemovalOwnership
-  others: ReadonlySet<string>
+  others: SourceFolders
 } {
   const {
     root,
@@ -251,15 +252,19 @@ export function planCopyRemoval(options: {
       })
     }
 
-    const held = heldSource(place, source, others)
+    const held = heldSource(copy.destination, source, others)
 
     if (held) {
       if (held.kind === 'unpinned') {
         const keptCopy = keep(copy, undefined, { advise: false })
         keptCopy.advice = [' ', ...unpinnedSourceAdvice(held.sources, flags)]
         kept.push(keptCopy)
+      } else if (held.kind === 'selected') {
+        const keptCopy = keep(copy, undefined, { advise: false })
+        keptCopy.advice = [' ', knownSourceHoldText(held.match)]
+        kept.push(keptCopy)
       } else {
-        kept.push(keep(copy, held.reason, { advise: held.advise }))
+        kept.push(keep(copy, held.reason, { advise: false }))
       }
 
       continue

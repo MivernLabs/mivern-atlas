@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, spyOn } from 'bun:test'
 import { pathValue } from '../../src/files/index.ts'
 import { scanSkillJournals } from '../../src/skills/journal-diagnostics.ts'
+import { SourceFolders } from '../../src/skills/source-holders.ts'
 import { readJournals } from '../../src/skills/recovery/journals.ts'
 import {
   type SkillTransaction,
@@ -282,7 +283,7 @@ function scanForDoctor(root: Root) {
     label: (path) => path,
     state,
     readers: () => new Set(),
-    loading: new Set(),
+    loading: new SourceFolders(),
   })
 }
 

@@ -24,6 +24,7 @@ import {
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { moveInPlace } from '../install/index.ts'
 import { type Readers } from '../readers.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import { applyRemoval, type RemovalStep } from '../removal/index.ts'
 import { removableStaging } from '../unproven-staging.ts'
 import { removeUnfinished } from './unfinished.ts'
@@ -44,7 +45,7 @@ export type Recovery = Journal & {
   readers?: Readers
   // For a removal, the source folders of the skills the scope selects or the
   // command loads.
-  loading?: ReadonlySet<string>
+  loading?: SourceFolders
   adopted?: boolean
   // An install journal whose staging folder came with a copied project or
   // profile. Recovery drops it.

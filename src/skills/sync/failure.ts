@@ -22,11 +22,11 @@ import { type Recovery } from '../recovery/index.ts'
 import { type State } from '../state/index.ts'
 import { MissingSkillCatalog } from '../local-catalog.ts'
 import { findStagedSource, stagedRemovalSource } from '../staged-source.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import {
   stagedSourceRestore,
   unpinnedSourceAdvice,
   unpinnedSourceAt,
-  type SourceFolders,
   type StagedSource,
   type UnpinnedSource,
 } from '../unpinned-sources.ts'

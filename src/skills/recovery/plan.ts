@@ -7,6 +7,7 @@ import {
   stat,
 } from '../../files/index.ts'
 import { type Readers } from '../readers.ts'
+import { SourceFolders } from '../source-holders.ts'
 import { type State } from '../state/index.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import { removalStep } from '../removal/index.ts'
@@ -31,10 +32,10 @@ export function planRecovery(
   options: {
     state: Pick<State, 'installs' | 'pins'>
     only?: string
-    loading?: ReadonlySet<string>
+    loading?: SourceFolders
   },
 ): Recovery[] {
-  const { state, only, loading = new Set<string>() } = options
+  const { state, only, loading = new SourceFolders() } = options
   const recoveries: Recovery[] = []
 
   // Sync checks every record before it inspects any, so a record that fails
@@ -63,7 +64,7 @@ export function journalRecovery(
   root: PathValue,
   command: CommandScope,
   journal: OpenedJournal,
-  options: { readers: Readers; loading: ReadonlySet<string> },
+  options: { readers: Readers; loading: SourceFolders },
 ): Recovery {
   const { scope } = command
   const { record, transaction, route, staging } = journal

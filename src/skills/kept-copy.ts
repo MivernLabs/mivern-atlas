@@ -2,11 +2,9 @@ import { dirname, parse } from 'node:path'
 import { mark, type OutputPart } from '../output/index.ts'
 import {
   type PathValue,
-  inside,
   pathLinkStatus,
   stat,
   lineBreakReason,
-  tryPhysicalPath,
 } from '../files/index.ts'
 import { deleteCommand } from '../git/index.ts'
 import {
@@ -19,16 +17,18 @@ import { sourceFolder, locateSource, isLocalRequest } from './sources.ts'
 import { localPackFolder } from './load.ts'
 import { selectionRoot } from './routes.ts'
 import {
+  type KnownSourceMatch,
   SourceFolders,
-  type UnpinnedSource,
-  unpinnedSourceAt,
-} from './unpinned-sources.ts'
+  deleteBreaksSource,
+  knownSourceAt,
+} from './source-holders.ts'
+import { type UnpinnedSource, unpinnedSourceAt } from './unpinned-sources.ts'
 
 // Atlas deletes only a copy it created here that still matches the install
 // record and pin, has no selected readers and holds no selected or loaded
-// source. It gives no delete command for a skill's own source or a possible
-// unpinned source. Atlas never runs git from the project, or from the
-// folder that holds a personal copy.
+// source. It gives no delete command for a copy that is or holds a skill's
+// source or a possible unpinned source. Atlas never runs git from the
+// project, or from the folder that holds a personal copy.
 
 // The advice starts on a new line. Each command stands on its own line with
 // nothing after it, so a user can paste the whole line into a shell, and
@@ -124,42 +124,52 @@ export const unprovenReasons = {
   replaced: 'it is not the folder this machine recorded',
 } as const
 
-type HeldSource =
-  | { kind: 'unpinned'; advise: false; sources: UnpinnedSource[] }
-  | { kind: 'known'; reason: string; advise: boolean }
+export type HeldSource =
+  | { kind: 'unpinned'; sources: UnpinnedSource[] }
+  | { kind: 'own'; reason: string }
+  | { kind: 'selected'; match: KnownSourceMatch }
 
-// Removal, retirement and recovery share the source protection check. Own
-// names the skill's own source, which never gets a delete command. Others
+// Removal, retirement and recovery share the source protection check. None of
+// these states get a delete command. Own names the skill's own source. Others
 // holds the sources of the other skills the scope selects or the command
-// loads. A possible unpinned source takes priority over known sources.
+// loads. A possible unpinned source takes priority over known sources, and any
+// definite match takes priority over an uncertain walk on own.
 export function heldSource(
   place: string,
   own: string | undefined,
-  others: ReadonlySet<string>,
+  others: SourceFolders,
 ): HeldSource | undefined {
   const unpinned = unpinnedSourceAt(place, others)
 
   if (unpinned.length > 0) {
-    return { kind: 'unpinned', advise: false, sources: unpinned }
+    return { kind: 'unpinned', sources: unpinned }
   }
 
-  const physical = (path: string) => tryPhysicalPath(path) ?? path
-  const holds = (folder: string) => inside(physical(place), physical(folder))
+  const ownBreak =
+    own !== undefined ? deleteBreaksSource(place, own) : undefined
 
-  if (own !== undefined && holds(own)) {
+  if (ownBreak === 'definite') {
     return {
-      kind: 'known',
+      kind: 'own',
       reason: "it is the skill's source folder",
-      advise: false,
     }
   }
 
-  if ([...others].some(holds)) {
+  const selected = knownSourceAt(place, others)
+
+  if (selected?.definite) {
+    return { kind: 'selected', match: selected }
+  }
+
+  if (ownBreak === 'uncertain') {
     return {
-      kind: 'known',
-      reason: 'it is or holds the source folder of another skill',
-      advise: true,
+      kind: 'own',
+      reason: "it may be the skill's source folder",
     }
+  }
+
+  if (selected !== undefined) {
+    return { kind: 'selected', match: selected }
   }
 }
 
@@ -191,7 +201,7 @@ export function selectedSources(
     const matching = matchingPin({ pins }, name, selection)
     const { request } = selection
 
-    if (folder !== undefined) folders.add(folder)
+    if (folder !== undefined) folders.add(folder, name)
 
     // A restored lock can pin an older folder than the one the selection
     // names, so Atlas keeps both.
@@ -199,7 +209,7 @@ export function selectedSources(
       const local = locate(request.replace(/^\.\//, '') || '.')
 
       if (matching) {
-        folders.add(local)
+        folders.add(local, name)
       } else {
         folders.regions.set(name, { folder: local, exact: true, older: folder })
       }

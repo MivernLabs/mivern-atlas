@@ -31,7 +31,7 @@ import {
   unpinnedLockMessage,
   type unpinnedCopyPaths,
 } from './sync/index.ts'
-import { type SourceFolders } from './unpinned-sources.ts'
+import { type SourceFolders } from './source-holders.ts'
 
 type State = ReturnType<SkillState['read']>
 
