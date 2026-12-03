@@ -12,15 +12,9 @@ import { type Tree, matchesTree, snapshot } from '../transaction-tree.ts'
 import { checkObsolete, matchingMarker, pinnedFiles } from '../ownership.ts'
 import { matchingCopy } from '../resources.ts'
 import { copyPathDeleteAdvice, deleteAdvice, heldSource } from '../kept-copy.ts'
-import { keptStagingAdvice } from '../kept-staging-advice.ts'
+import { droppedStaging } from '../dropped-staging.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
-import {
-  type RemovalJournal,
-  removalChanged,
-  copiedStaging,
-  unprovenStaging,
-  unprovenStagingAdvice,
-} from './copy.ts'
+import { type RemovalJournal, removalChanged, copiedStaging } from './copy.ts'
 
 // What recovery does with a journaled removal. A journal without a staging
 // identity never moved the copy, so recovery only discards it. leaves marks
@@ -71,17 +65,11 @@ export function removalStep(
   if (copiedStaging(journal))
     return {
       action: 'disown',
-      advice:
-        unprovenStagingAdvice(staging) ??
-        (unprovenStaging(staging) === 'empty'
-          ? undefined
-          : keptStagingAdvice(root, scope, {
-              staging,
-              destination: route.destination,
-              removal: true,
-              restorable: true,
-              tree: transaction.previous,
-            })),
+      advice: droppedStaging({
+        transaction,
+        staging,
+        destination: route.destination,
+      }).advice,
     }
 
   const present = stat(route.destination) !== undefined

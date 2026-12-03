@@ -239,9 +239,8 @@ test('doctor prints no move or delete command for an unscanned copied staging fo
   expectNoDelete(doctor.stdout, second.staging)
 })
 
-// A dropped record without any stopping or recovering record sharing its id
-// still keeps its delete command.
-test('doctor keeps delete advice for a standalone unstarted record', () => {
+// A dropped record alone gives no ownership proof for a non-empty folder.
+test('doctor gives no delete command for a standalone unstarted record', () => {
   const { cwd, source } = installed()
   writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
 
@@ -255,7 +254,7 @@ test('doctor keeps delete advice for a standalone unstarted record', () => {
 
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(0)
-  expect(doctor.stdout).toContain(folderDeleteCommand(staging))
+  expectNoDelete(doctor.stdout, staging)
   expect(doctor.stdout).not.toContain('The folder may hold the skill copy.')
 })
 

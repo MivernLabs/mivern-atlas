@@ -145,9 +145,7 @@ test('recovery leaves a folder with content at a staging path it has no identity
   const sync = successWithWarnings(cwd, 'sync')
   expect(sync.stderr).toContain(leftFolder)
 
-  expect(sync.stderr).toContain(
-    `To delete it, run:\n  ${folderDeleteCommand(folder)}`,
-  )
+  expect(sync.stderr).not.toContain(folderDeleteCommand(folder))
 
   expect(transactions(cwd)).toEqual([])
   expect(fileIdentity(folder)).toBe(identity)

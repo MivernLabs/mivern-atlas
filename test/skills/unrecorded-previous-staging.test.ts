@@ -4,6 +4,7 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   renameSync,
   symlinkSync,
@@ -171,9 +172,7 @@ test('doctor keeps the delete command for an empty unrecorded staging folder', (
   expect(doctor.stdout).not.toContain(previousAdvice)
 })
 
-// A staging folder holding only staged and at most an empty previous keeps its
-// delete command.
-test('doctor keeps the delete command for an unrecorded staging folder with only staged or an empty previous', () => {
+test('doctor withholds the delete command for unrecorded staging folders with staged contents', () => {
   const { cwd } = installed()
   const base = join(cwd, '.agents/skills')
 
@@ -196,10 +195,58 @@ test('doctor keeps the delete command for an unrecorded staging folder with only
 
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(0)
-  expect(doctor.stdout).toContain(folderDeleteCommand(stagedOnly))
-  expect(doctor.stdout).toContain(folderDeleteCommand(emptyPrevious))
-  expect(doctor.stdout).not.toContain(previousAdvice)
+  expectNoDelete(doctor.stdout, stagedOnly)
+  expectNoDelete(doctor.stdout, emptyPrevious)
+  expect(doctor.stdout).toContain(previousAdvice)
 })
+
+test.each(['staged', 'previous'] as const)(
+  'doctor and sync withhold delete advice for an unproven folder holding only %s',
+  (layout) => {
+    const { cwd } = installed()
+    interruptRemoval(cwd, 'afterStaging')
+    const staging = onlyStaging(join(cwd, '.agents/skills'))
+    const child = join(staging, layout)
+    const records = join(cwd, '.atlas/skill-removals')
+    mkdirSync(child)
+
+    if (layout === 'staged')
+      writeFileSync(join(child, 'SKILL.md'), instructions)
+
+    const doctor = run(cwd, 'doctor')
+    expect(doctor.code).toBe(0)
+
+    expect(doctor.stdout).toContain(
+      'atlas sync drops this record and leaves this folder.',
+    )
+
+    expectNoDelete(doctor.stdout, staging)
+
+    const preview = run(cwd, 'sync', '--dry-run')
+    expect(preview.code).toBe(0)
+    expect(preview.stderr).toContain('Would leave the folder')
+    expectNoDelete(preview.stdout + preview.stderr, staging)
+    expect(readdirSync(records)).toHaveLength(1)
+
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(0)
+    expect(sync.stderr).toContain('Left the folder')
+    expectNoDelete(sync.stdout + sync.stderr, staging)
+    expect(readdirSync(records)).toEqual([])
+
+    const nextDoctor = run(cwd, 'doctor')
+    expect(nextDoctor.code).toBe(0)
+    expect(nextDoctor.stdout).toContain(`${left}\n${previousAdvice}`)
+    expectNoDelete(nextDoctor.stdout, staging)
+    expect(readdirSync(staging)).toEqual([layout])
+
+    if (layout === 'staged') {
+      expect(readFileSync(join(child, 'SKILL.md'), 'utf8')).toBe(instructions)
+    } else {
+      expect(readdirSync(child)).toEqual([])
+    }
+  },
+)
 
 // On a case-sensitive disk, a previous folder renamed to Previous still holds
 // a copy, so doctor withholds the delete command.

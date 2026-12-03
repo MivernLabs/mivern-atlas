@@ -89,17 +89,22 @@ test.each(['an empty folder', 'a folder with notes', 'a regular file'])(
       `Recorded skill removal stopped before it recorded its staging folder's identity. ${afterStop} drops this record and leaves the skill copy as it is. ${loadNote}`,
     )
 
-    const action =
-      kind === 'an empty folder'
-        ? 'removes this empty folder'
-        : 'leaves this folder'
+    if (kind === 'a regular file') {
+      expect(doctor.stdout).toContain(
+        `A file occupies the staging path of a recorded removal that stopped before it recorded its staging folder's identity. ${afterStop} drops this record and leaves this file. ${loadNote}`,
+      )
+    } else {
+      const action =
+        kind === 'an empty folder'
+          ? 'removes this empty folder'
+          : 'leaves this folder'
 
-    expect(doctor.stdout).toContain(
-      `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. ${afterStop} drops this record and ${action}. ${loadNote}`,
-    )
+      expect(doctor.stdout).toContain(
+        `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. ${afterStop} drops this record and ${action}. ${loadNote}`,
+      )
+    }
 
-    if (kind === 'a folder with notes')
-      expect(doctor.stdout).toContain(folderDeleteCommand(staging))
+    expect(doctor.stdout).not.toContain(folderDeleteCommand(staging))
 
     rmSync(record)
     expect(run(cwd, 'sync').code).toBe(0)

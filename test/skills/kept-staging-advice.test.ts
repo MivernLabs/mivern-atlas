@@ -16,7 +16,6 @@ import {
   folderDeleteCommand,
   folderMoveCommand,
   homesSupport,
-  linkDeleteCommand,
   shellArgument,
   shownPath,
   skillsSupport,
@@ -24,78 +23,8 @@ import {
 
 const { test } = homesSupport
 
-const {
-  fixture,
-  homeFixture,
-  localSkill,
-  run,
-  interrupt,
-  interruptRemoval,
-  instructions,
-} = skillsSupport
-
-// A removal that stopped before it recorded its staging folder leaves a
-// journal without a staging identity, and the copy where it was. Sync drops
-// that journal and gives advice for whatever sits at the staging path. A
-// journal that never moved the copy gets no restore advice, so sync never
-// fails on a file there and never names a folder that a link leads to.
-function interruptedRemoval() {
-  const cwd = fixture()
-  localSkill(cwd)
-  expect(run(cwd, 'init').code).toBe(0)
-
-  expect(
-    run(cwd, 'skill', 'add', './review-check', '--host', 'codex').code,
-  ).toBe(0)
-
-  interruptRemoval(cwd, 'afterStaging')
-  const base = join(cwd, '.agents/skills')
-
-  const [stage] = readdirSync(base).filter((name) =>
-    name.startsWith('.atlas-staging-'),
-  )
-
-  expect(stage).toBeDefined()
-
-  return { cwd, staging: join(base, stage!) }
-}
-
-test('sync gives delete advice for a file at the staging path of a dropped journal', () => {
-  const { cwd, staging } = interruptedRemoval()
-  rmSync(staging, { recursive: true })
-  writeFileSync(staging, 'A file now.\n')
-
-  const sync = run(cwd, 'sync')
-  expect(sync.code).toBe(0)
-
-  expect(sync.stderr).toContain(
-    `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
-  )
-
-  expect(sync.stderr).not.toContain('previous')
-  expect(existsSync(staging)).toBe(true)
-  expect(run(cwd, 'sync').code).toBe(0)
-})
-
-test('sync names no folder that a link at the staging path leads to', () => {
-  const { cwd, staging } = interruptedRemoval()
-  const mine = join(cwd, 'mine')
-  mkdirSync(join(mine, 'previous'), { recursive: true })
-  writeFileSync(join(mine, 'previous/SKILL.md'), instructions)
-  rmSync(staging, { recursive: true })
-  symlinkSync(mine, staging, 'dir')
-
-  const sync = run(cwd, 'sync')
-  expect(sync.code).toBe(0)
-  expect(sync.stderr).not.toContain('previous')
-  expect(sync.stderr).not.toContain(shownPath(mine))
-
-  expect(sync.stderr).toContain(
-    `To delete the link, run:\n  ${linkDeleteCommand(staging)}`,
-  )
-
-  expect(existsSync(join(mine, 'previous/SKILL.md'))).toBe(true)
-})
+const { fixture, homeFixture, localSkill, run, interrupt, interruptRemoval } =
+  skillsSupport
 
 // The host folder became a link to a folder of the user's that holds a
 // folder with the staging folder's name and an unrelated previous folder.

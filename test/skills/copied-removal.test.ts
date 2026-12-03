@@ -263,7 +263,7 @@ test.each([
     expect(doctor.stdout).toContain(
       empty
         ? `${syncCommand} drops this record and removes this empty folder.`
-        : `${syncCommand} drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
+        : `${syncCommand} drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nAtlas prints no delete command for it.`,
     )
 
     const sync = successWithWarnings(copiedCwd, 'sync', ...scope(copied))
@@ -277,12 +277,14 @@ test.each([
       expect(existsSync(staging)).toBe(false)
     } else {
       expect(sync.stderr).toContain(
-        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
+        `Left the folder ${shownPath(staging)} because Atlas cannot show that it created it.\nAtlas prints no delete command for it.`,
       )
 
       expect(existsSync(staging)).toBe(true)
     }
 
+    expect(doctor.stdout).not.toContain(folderDeleteCommand(staging))
+    expect(sync.stderr).not.toContain(folderDeleteCommand(staging))
     expect(readdirSync(join(copied, '.atlas/skill-transactions'))).toEqual([])
     success(copiedCwd, 'sync', ...scope(copied))
 

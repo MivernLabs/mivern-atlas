@@ -77,7 +77,7 @@ export function journalRecovery(
   // advice covers whatever sits at its staging path.
   const { advice } =
     transaction.identity === undefined || found.copied
-      ? droppedStaging(root, scope, {
+      ? droppedStaging({
           transaction,
           staging,
           destination: route.destination,

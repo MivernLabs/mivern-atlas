@@ -159,9 +159,9 @@ test('doctor prints no delete command for a staging folder whose name ends in a 
   expectNoDelete(doctor.stdout, renamed)
 })
 
-// Matching by id withholds the delete command only for folders ending in a
-// record's id, not for unrelated leftover staging folders.
-test('doctor still prints a delete command for a staging folder with another id beside a readable record', () => {
+// Matching by id ties only folders ending in a record's id to that record.
+// An unrelated leftover staging folder gets the unrecorded-folder advice.
+test('doctor treats a staging folder with another id beside a readable record as unrecorded', () => {
   const { cwd, staging } = interruptedUpdate()
 
   const other = join(
@@ -173,7 +173,13 @@ test('doctor still prints a delete command for a staging folder with another id 
   writeFileSync(join(other, 'staged/notes.md'), 'Notes.\n')
 
   const doctor = run(cwd, 'doctor')
-  expect(doctor.stdout).toContain(folderDeleteCommand(other))
+
+  expect(doctor.stdout).toContain(
+    'This folder may hold a skill copy. Atlas prints no command to delete this folder.',
+  )
+
+  expect(doctor.stdout).not.toContain("This folder's name ends in the id")
+  expectNoDelete(doctor.stdout, other)
 })
 
 // An empty staging folder holds no skill copy, so doctor keeps its delete

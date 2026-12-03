@@ -2,11 +2,6 @@ export {
   inspectRemoval,
   copiedStaging,
   emptyFolder,
-  removableStaging,
-  unprovenStaging,
-  unprovenStagingAdvice,
-  linkedStagingAdvice,
-  unreadableStagingAdvice,
   journalRemoval,
 } from './copy.ts'
 export { applyRemoval } from './finish.ts'

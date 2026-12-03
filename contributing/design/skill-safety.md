@@ -83,6 +83,7 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 - A printed step clears the stop it describes. Its rerun command repeats the scope options of the command that printed it, including `--home`.
 - A delete command deletes the whole folder and nothing outside it. For a link, it deletes only the link.
 - Atlas prints no delete command for an entry at a skill copy path that is neither a folder nor a link.
+- Atlas prints no delete command for a non-empty staging folder that no journal identity proves Atlas created.
 - Each command stands alone on its line, so pasting the whole line runs only that command.
 - Atlas prints no delete command for a folder that a link or an unreadable folder along its path may make the user's.
 - Atlas prints `git rm -r` only when Git would delete every entry of the folder.

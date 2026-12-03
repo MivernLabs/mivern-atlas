@@ -18,13 +18,9 @@ import {
 import { matchingMarker, pinnedFiles } from '../ownership.ts'
 import { type Readers } from '../readers.ts'
 import { marker, matchingCopy } from '../resources.ts'
+import { removableStaging } from '../unproven-staging.ts'
 import { type RemovalStep, removalStep } from './step.ts'
-import {
-  type RemovalJournal,
-  inspectRemoval,
-  removalChanged,
-  removableStaging,
-} from './copy.ts'
+import { type RemovalJournal, inspectRemoval, removalChanged } from './copy.ts'
 
 // Finishes a journaled removal from any step it reached, or puts a copy that
 // recovery keeps back in place. planned is the step recovery planned to take.

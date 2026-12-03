@@ -42,7 +42,7 @@ function stagingIn(base: string) {
 
 // A removal stopped before it recorded its staging folder, and the folder
 // then gained a file. Sync drops such a journal and leaves the folder with
-// its delete command, so doctor says that instead of saying sync recovers it.
+// no delete command, so doctor says that instead of saying sync recovers it.
 test('doctor says sync drops a removal journal without a staging identity', () => {
   const cwd = fixture()
   localSkill(cwd)
@@ -59,7 +59,7 @@ test('doctor says sync drops a removal journal without a staging identity', () =
   const doctor = run(cwd, 'doctor').stdout
 
   expect(doctor).toContain(
-    `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nTo delete it, run:\n  ${folderDeleteCommand(staging)}`,
+    `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nAtlas prints no delete command for it.`,
   )
 
   expect(doctor).toContain(
@@ -75,7 +75,8 @@ test('doctor says sync drops a removal journal without a staging identity', () =
     'Discarded the record of an interrupted removal that had not started',
   )
 
-  expect(sync.stderr).toContain(folderDeleteCommand(staging))
+  expect(doctor).not.toContain(folderDeleteCommand(staging))
+  expect(sync.stderr).not.toContain(folderDeleteCommand(staging))
   expect(readFileSync(join(staging, 'notes.md'), 'utf8')).toBe('My notes.\n')
 })
 

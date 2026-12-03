@@ -230,7 +230,7 @@ test('doctor withholds delete and sync drops both records while leaving intact p
     'Discarded the record of an interrupted install',
   )
 
-  expect(sync.stderr).toContain(folderDeleteCommand(second.staging))
+  expect(sync.stderr).not.toContain(folderDeleteCommand(second.staging))
 
   expect(sync.stderr).not.toContain(
     'Dropped the record of an interrupted removal',

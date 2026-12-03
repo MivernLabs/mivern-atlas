@@ -2,13 +2,10 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { type OutputPart } from '../../output/index.ts'
 import { stat } from '../../files/index.ts'
-import { unreadableStagingAdvice } from '../removal/index.ts'
+import { unreadableStagingAdvice } from '../unproven-staging.ts'
 import { previousCopyAdvice } from '../kept-staging-advice.ts'
 
-// Advice for an unrecorded staging folder based on what it holds. Doctor keeps
-// the delete command only when the folder holds nothing but a staged folder
-// and, at most, an empty previous folder. Any other entry, link or unreadable
-// entry withholds the delete command.
+// Inspect the staging layout for unreadable entries or a possible copy.
 export function previousAdvice(folder: string): OutputPart[] | undefined {
   let entries: string[]
 

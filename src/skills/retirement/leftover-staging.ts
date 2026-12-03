@@ -15,12 +15,13 @@ import {
   decidingJournal,
 } from '../journal-records.ts'
 import { deleteAdvice } from '../kept-copy.ts'
+import { previousCopyAdvice } from '../kept-staging-advice.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import {
   linkedStagingAdvice,
   unprovenStaging,
   unprovenStagingAdvice,
-} from '../removal/index.ts'
+} from '../unproven-staging.ts'
 import { type HostFolders } from './host-folders.ts'
 import {
   linkTarget,
@@ -149,11 +150,10 @@ export function leftoverStaging(options: {
 
   const targets = linkTargets(root.resolved, journals.keys())
 
-  // Sync drops such a journal and gives its own advice for whatever sits at
-  // the staging path, such as the command that deletes only a link there, so
-  // doctor gives the same advice. A folder there that another journal's
-  // staging path leads to, or into, or whose id belongs to a record that
-  // stops sync or needs recovery, gets no delete command, as a scanned one.
+  // Doctor gives sync's advice for whatever sits at the staging path of a
+  // journal that sync drops. A folder there that another journal's
+  // staging path leads to, or whose id matches a record that stops sync or
+  // needs recovery, also gets no restore command.
   for (const [recorded, journal] of unviewed) {
     const isFolder = realFolder(recorded)
 
@@ -161,16 +161,16 @@ export function leftoverStaging(options: {
       ? linkTarget(targets, tryPhysicalPath(recorded) ?? recorded, key)
       : undefined
 
-    const { found, advice = [] } = droppedStaging(root, scope, {
+    const { found, advice = [] } = droppedStaging({
       ...journal,
       staging: recorded,
-      deletion: targetDeletion(target),
+      protection: targetDeletion(target),
     })
 
     if (found === 'absent') continue
 
     const protectedById =
-      isFolder && found === 'other'
+      isFolder && found === 'nonempty'
         ? protectedRecordAdvice({
             id: recordId(recorded),
             records,
@@ -184,7 +184,7 @@ export function leftoverStaging(options: {
     // counts among the folders that staging paths lead to or matches another
     // record by id.
     const shown =
-      found === 'other'
+      found === 'nonempty'
         ? (targetAdvice(target) ?? protectedById ?? advice)
         : advice
 
@@ -194,7 +194,7 @@ export function leftoverStaging(options: {
       file: label(join(root.written, relative(root.resolved, recorded))),
       message: droppedMessage({
         journal,
-        empty: found === 'empty',
+        found,
         advice: shown,
         syncStops,
         flags,
@@ -226,14 +226,13 @@ export function leftoverStaging(options: {
     // staging path it recorded, which names a previous folder that holds the
     // copy, so doctor gives that advice too. Moving that previous folder out
     // leaves another journal's staging folder elsewhere in this folder in
-    // place, so a folder that holds one keeps that advice and loses only its
-    // delete command.
+    // place, so a folder that holds one keeps its restore advice.
     const kept =
       journal !== undefined && journal.action !== 'recover' && !linked
-        ? droppedStaging(root, scope, {
+        ? droppedStaging({
             ...journal,
             staging,
-            deletion: targetDeletion(target),
+            protection: targetDeletion(target),
           })
         : undefined
 
@@ -256,7 +255,7 @@ export function leftoverStaging(options: {
     const protectedById =
       journal !== undefined &&
       journal.action !== 'recover' &&
-      unproven === 'other'
+      unproven === 'nonempty'
         ? protectedRecordAdvice({ id, records, unreadable, label })
         : undefined
 
@@ -266,12 +265,14 @@ export function leftoverStaging(options: {
         protectedById ??
         kept?.advice ??
         targetDeletion(target) ??
-        unprovenStagingAdvice(folder) ??
+        unprovenStagingAdvice(unproven) ??
         (matched ? matchedRecordAdvice(matched, label) : undefined) ??
-        (journal === undefined && unproven !== 'empty'
-          ? previousAdvice(folder)
+        (journal === undefined && unproven === 'nonempty'
+          ? (previousAdvice(folder) ?? previousCopyAdvice)
           : undefined) ??
-        deleteAdvice(root, scope, folder))
+        (journal === undefined && unproven === 'empty'
+          ? deleteAdvice(root, scope, folder)
+          : []))
 
     diagnostics.push({
       ok: true,
@@ -280,7 +281,7 @@ export function leftoverStaging(options: {
       message: stagingMessage({
         unread,
         journal,
-        empty: unproven === 'empty',
+        found: unproven,
         advice,
         syncStops,
         flags,

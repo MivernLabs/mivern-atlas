@@ -7,11 +7,11 @@ import {
   symlinkSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { discardMessage } from '../../src/skills/removal/index.ts'
 import {
-  discardMessage,
   unprovenStaging,
   unprovenStagingAdvice,
-} from '../../src/skills/removal/index.ts'
+} from '../../src/skills/unproven-staging.ts'
 import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
 
 const { test } = homesSupport
@@ -142,10 +142,8 @@ test.skipIf(root || process.platform === 'win32')(
     const staging = join(agents, 'skills/.atlas-staging-review-check.id')
     mkdirSync(staging, { recursive: true })
 
-    const [found, advice] = withoutAccess(agents, () => [
-      unprovenStaging(staging),
-      unprovenStagingAdvice(staging),
-    ])
+    const found = withoutAccess(agents, () => unprovenStaging(staging))
+    const advice = unprovenStagingAdvice(found)
 
     expect(found).toBe('unreadable')
 
