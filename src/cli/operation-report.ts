@@ -29,8 +29,7 @@ export function writeProjectReport(
   writeStderrLine(`${mark} done in ${elapsed.toFixed(elapsed < 1 ? 2 : 1)} s`)
 }
 
-// A run in which a skill failed prints the failure on stderr and exits
-// with 1.
+// A command that reports a failure exits with 1.
 export function writeReportFailure(report: ProjectReport): boolean {
   if (report.failure === undefined) return false
 
