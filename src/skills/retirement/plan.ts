@@ -1,9 +1,11 @@
+import { type CommandScope } from '../../output/index.ts'
 import { type PathValue, type DestinationPlan } from '../../files/index.ts'
 import { type SkillRoute, recordRoute } from '../routes.ts'
 import { type CopyPin, withPinFiles } from '../ownership.ts'
 import {
   type InstallPath,
   type SkillScope,
+  type SkillSelection,
   type SkillHost,
   type SkillPin,
   type Skill,
@@ -24,6 +26,7 @@ export function planRetirements(
     root: PathValue
     scope: SkillScope
     name: string
+    flags: string | undefined
     previous: SkillPin | undefined
     sha256: string
     skill: Skill
@@ -44,6 +47,7 @@ export function planRetirements(
     root,
     scope,
     name,
+    flags,
     previous,
     recoveries,
     destinations,
@@ -101,6 +105,7 @@ export function planRetirements(
       root,
       scope,
       name,
+      flags,
       route,
       pin,
       destinations,
@@ -131,4 +136,48 @@ export function planRetirements(
   }
 
   return { obsolete, paths }
+}
+
+// An interrupted publication can leave a copy for a skill the user has since
+// deselected. Apply the same retirement checks as for recorded installs.
+export function planRetiredPublications(options: {
+  root: PathValue
+  command: CommandScope
+  recoveries: Recovery[]
+  selections: Record<string, SkillSelection>
+  destinations: DestinationPlan
+  machineHosts?: SkillHost[]
+  sources: ReadonlySet<string>
+}): ObsoleteCopy[] {
+  const {
+    root,
+    command,
+    recoveries,
+    selections,
+    destinations,
+    machineHosts,
+    sources,
+  } = options
+
+  return recoveries.flatMap((entry) => {
+    const { name } = entry.transaction
+
+    if (Object.hasOwn(selections, name)) return []
+
+    const candidate = publicationCandidate(entry)
+
+    if (!candidate) return []
+
+    const retired = planRetirement({
+      root,
+      ...command,
+      name,
+      ...candidate,
+      destinations,
+      machineHosts,
+      sources,
+    })
+
+    return retired ? [retired] : []
+  })
 }

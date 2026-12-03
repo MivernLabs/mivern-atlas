@@ -19,7 +19,7 @@ export function recoveryMessage(
 ): OutputLine {
   const { transaction, staging, route, backup, published } = entry
 
-  if (entry.removal) return removalMessage(entry, entry.removal, dryRun)
+  if (entry.removal) return removalMessage(entry, entry.removal, dryRun, flags)
 
   const copy = mark('path', portablePath(route.destination))
 

@@ -24,17 +24,22 @@ export function skippedSkillLines(
   platform: NodeJS.Platform = process.platform,
 ): OutputLine[] {
   return [
-    ...failures.flatMap(({ name, error }) =>
-      errorLines(
-        error instanceof BlockedSkillCopy
-          ? ''
-          : `Skill "${name}" did not sync. `,
-        error,
-      ),
+    ...failures.flatMap(({ name, error, message }) =>
+      message
+        ? [toned('error', [`Skill "${name}" did not sync. `, ...message])]
+        : errorLines(
+            error instanceof BlockedSkillCopy
+              ? ''
+              : `Skill "${name}" did not sync. `,
+            error,
+          ),
     ),
     note('Atlas changed no skill in this run.'),
     ...removedLines(context, removed, platform),
-    ...(failures.some(({ error }) => !(error instanceof BlockedSkillCopy))
+    ...(failures.some(
+      ({ error, message }) =>
+        message === undefined && !(error instanceof BlockedSkillCopy),
+    )
       ? [
           next([
             'Fix the skill, then run ',

@@ -13,13 +13,8 @@ export {
   hostFolders,
   isUnsearchableFolder,
 } from './host-folders.ts'
-export { planRetirements } from './plan.ts'
-export {
-  type ObsoleteCopy,
-  copyPin,
-  publicationCandidate,
-  planRetirement,
-} from './retire.ts'
+export { planRetirements, planRetiredPublications } from './plan.ts'
+export { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
 export { changedRouteOutcome } from './changed-route.ts'
 export {
   didNotSyncMessage,

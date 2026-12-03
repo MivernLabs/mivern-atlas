@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { type OutputPart } from '../../output/index.ts'
+import { type CommandScope, type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
   stat,
@@ -12,9 +12,13 @@ import { type Tree, matchesTree, snapshot } from '../transaction-tree.ts'
 import { checkObsolete, matchingMarker, pinnedFiles } from '../ownership.ts'
 import { matchingCopy } from '../resources.ts'
 import { copyPathDeleteAdvice, deleteAdvice, heldSource } from '../kept-copy.ts'
+import {
+  type UnpinnedSource,
+  unpinnedSourceAdvice,
+} from '../unpinned-sources.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
-import { type RemovalJournal, removalChanged, copiedStaging } from './copy.ts'
+import { type RemovalJournal, copiedStaging } from './copy.ts'
 
 // What recovery does with a journaled removal. A journal without a staging
 // identity never moved the copy, so recovery only discards it. leaves marks
@@ -26,7 +30,12 @@ export type RemovalStep =
   | { action: 'disown'; advice?: OutputPart[] }
   | { action: 'finish'; leaves?: true }
   | { action: 'drop' }
-  | { action: 'keep'; reason: string; unmark: boolean; advice?: OutputPart[] }
+  | {
+      action: 'restore-source'
+      sources: UnpinnedSource[]
+      destinationPresent: boolean
+    }
+  | { action: 'keep'; reason?: string; unmark: boolean; advice?: OutputPart[] }
 
 // Decides how recovery ends a journaled removal that inspectRemoval
 // accepted. Skill remove journals a copy only after this machine's install
@@ -39,22 +48,20 @@ export type RemovalStep =
 // the interruption, or when it no longer matches the recorded pin. reading
 // holds the physical folders those hosts read.
 //
-// Once Atlas moved the copy into its staging folder, the staged files are
-// Atlas's own. Recovery deletes them whatever happened between commands and
-// leaves whatever now sits at the copy's path. Only a staged copy that holds
-// the skill's source folder goes back.
-//
+// A staged source that needs manual restoration keeps its folder and journal.
+// A verified source that recovery can put back follows the recorded route.
+
 // loading holds the source folders of the other skills that the scope
 // selects or the current command loads. Recovery never deletes a copy that is
-// or holds one of them, as for the skill's own source folder, and gives the
-// command that deletes it, as a fresh removal does.
+// or holds one of them. It uses the same advice as a fresh removal.
 export function removalStep(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   journal: RemovalJournal,
   reading: ReadonlySet<string>,
   loading: ReadonlySet<string> = new Set(),
 ): RemovalStep {
+  const { scope, flags } = command
   const { transaction, staging, route } = journal
 
   if (transaction.identity === undefined) return { action: 'discard' }
@@ -110,7 +117,34 @@ export function removalStep(
     locateSource(root.written, root, user, path),
   )
 
-  const held = heldSource(place, source, loading)
+  const heldInPlace = heldSource(place, source, loading)
+
+  const heldAtDestination = moved
+    ? heldSource(route.destination, source, loading)
+    : undefined
+
+  const held = heldAtDestination ?? heldInPlace
+
+  if (moved && !whole && held) {
+    // The source may still be needed through the route it had before Atlas
+    // moved the copy. A partial backup needs the user's missing files.
+    const unpinned = new Map<string, UnpinnedSource>()
+
+    for (const match of [heldAtDestination, heldInPlace]) {
+      if (match?.kind !== 'unpinned') continue
+
+      for (const skill of match.sources) {
+        unpinned.set(skill.name, skill)
+      }
+    }
+
+    return {
+      action: 'restore-source',
+      sources: [...unpinned.values()],
+      destinationPresent: present,
+    }
+  }
+
   const read = reading.has(physical(route.destination))
 
   // Atlas never deletes a source folder. A staged copy that holds one goes
@@ -118,8 +152,6 @@ export function removalStep(
   // marker only through the path it recorded, and never from a copy that a
   // host still selected for the skill reads.
   if (held) {
-    if (moved && !whole) throw removalChanged(journal)
-
     if (read)
       return {
         action: 'keep',
@@ -127,14 +159,19 @@ export function removalStep(
         unmark: false,
       }
 
+    let advice: OutputPart[] | undefined
+
+    if (held.kind === 'unpinned') {
+      advice = [' ', ...unpinnedSourceAdvice(held.sources, flags)]
+    } else if (held.advise && routed && entry.isDirectory()) {
+      advice = deleteAdvice(root, scope, route.destination)
+    }
+
     return {
       action: 'keep',
-      reason: held.reason,
+      reason: held.kind === 'known' ? held.reason : undefined,
       unmark: routed && matchingMarker(place, ownership, home, ownership),
-      advice:
-        held.advise && routed && entry.isDirectory()
-          ? deleteAdvice(root, scope, route.destination)
-          : undefined,
+      advice,
     }
   }
 

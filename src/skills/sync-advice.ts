@@ -22,16 +22,18 @@ export function blockedRetirementAdvice(options: {
   reason: string
   syncStops: boolean
   flags: string | undefined
+  next?: OutputPart[]
 }): OutputPart[] {
-  const { effect, reason, syncStops, flags } = options
+  const { effect, reason, syncStops, flags, next } = options
   const sentence = reason.endsWith('.') ? reason : `${reason}.`
 
   return [
     ...afterRecordStop(syncStops),
     mark('command', 'atlas sync'),
-    ` stops before it ${effect}. ${sentence} Then run `,
-    ...scopedCommandParts('atlas sync', flags),
-    '.',
+    ` stops before it ${effect}. ${sentence}`,
+    ...(next
+      ? [' ', ...next]
+      : [' Then run ', ...scopedCommandParts('atlas sync', flags), '.']),
     ...failedSkillNote(),
   ]
 }
@@ -51,6 +53,6 @@ export function syncEffect(
   ]
 }
 
-function afterRecordStop(syncStops: boolean): OutputPart[] {
+export function afterRecordStop(syncStops: boolean): OutputPart[] {
   return syncStops ? [...recordStopNote(), ' After you fix that record, '] : []
 }

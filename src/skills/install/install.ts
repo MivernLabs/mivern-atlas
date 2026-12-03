@@ -85,7 +85,7 @@ export async function installSkillLines(
         hooks,
       })
 
-      const obsolete = removeObsolete(scope, options.scope, install)
+      const obsolete = removeObsolete(scope, options, install)
 
       ledger.write({
         selections: {

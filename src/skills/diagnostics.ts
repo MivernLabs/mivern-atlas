@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { type CommandScope, scopedCommand } from '../output/index.ts'
 import { type Diagnostic } from '../project/index.ts'
 import {
@@ -27,6 +27,7 @@ import { scanSkillJournals } from './journal-diagnostics.ts'
 import { selectedReaders } from './readers.ts'
 import { selectedSources } from './kept-copy.ts'
 import { selectionDiagnostics } from './selection-diagnostics.ts'
+import { unpinnedCopyPaths } from './sync/index.ts'
 import { recordedRouteDiagnostics } from './recorded-route-diagnostics.ts'
 
 export function skillDiagnostics(
@@ -106,10 +107,43 @@ export function skillDiagnostics(
     unreadable,
     pending,
     restoringCopies,
+    recoveries,
     stoppedRoutes,
     stoppedCopies,
     syncStops,
   } = scannedJournals
+
+  const holders = unpinnedCopyPaths({
+    root,
+    command,
+    state,
+    sources,
+    recoveries,
+  })
+
+  const sourceRemovals = new Map<string, 'lock' | 'removal'>()
+  const reportedCopies = new Set(stoppedCopies)
+
+  for (const holder of holders.values()) {
+    if (holder.removal !== undefined) {
+      sourceRemovals.set(dirname(holder.path), 'lock')
+
+      if (holder.removal.destinationPresent)
+        reportedCopies.add(holder.removal.destination)
+    }
+  }
+
+  for (const recovery of recoveries) {
+    if (
+      recovery.removal?.action === 'restore-source' &&
+      recovery.removal.sources.length === 0
+    ) {
+      sourceRemovals.set(recovery.staging, 'removal')
+
+      if (recovery.removal.destinationPresent)
+        reportedCopies.add(recovery.route.destination)
+    }
+  }
 
   diagnostics.push(...scannedJournals.diagnostics)
 
@@ -136,6 +170,7 @@ export function skillDiagnostics(
       journals,
       records,
       unreadable,
+      sourceRemovals,
       syncStops,
       flags,
       label,
@@ -200,6 +235,8 @@ export function skillDiagnostics(
     state,
     legacyPins: raw.pins,
     lockLabel: label(ledger.lock),
+    sources,
+    holders,
     label,
     pending,
     restoringCopies,
@@ -241,7 +278,7 @@ export function skillDiagnostics(
     folders,
     state,
     pending,
-    stopped: stoppedCopies,
+    reportedCopies,
     syncStops,
     flags,
     denied,

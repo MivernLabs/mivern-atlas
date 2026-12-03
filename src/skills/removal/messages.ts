@@ -1,5 +1,7 @@
+import { join } from 'node:path'
 import {
   mark,
+  scopedCommandParts,
   toned,
   type OutputLine,
   type OutputPart,
@@ -7,6 +9,10 @@ import {
 import { portablePath } from '../../files/index.ts'
 import { marker } from '../resources.ts'
 import { unprovenStaging } from '../unproven-staging.ts'
+import {
+  stagedSourceRestore,
+  unpinnedSourceAdvice,
+} from '../unpinned-sources.ts'
 import { type KeptCopy } from './copy-plan.ts'
 import { type RemovalPlan, type planRemoval } from './plan.ts'
 import { type RemovalStep } from './step.ts'
@@ -16,13 +22,45 @@ import { type RemovalJournal } from './copy.ts'
 export const copiedReason =
   'its staging folder is not the one this machine created, as in a copied project or profile'
 
+export function stagedRemovalAdvice(
+  { route, staging }: Pick<RemovalJournal, 'route' | 'staging'>,
+  step: Extract<RemovalStep, { action: 'restore-source' }>,
+  flags: string | undefined,
+  syncStops = false,
+): OutputPart[] {
+  const removal = {
+    previous: join(staging, 'previous'),
+    destination: route.destination,
+    destinationPresent: step.destinationPresent,
+  }
+
+  if (step.sources.length > 0) {
+    return unpinnedSourceAdvice(step.sources, flags, { removal, syncStops })
+  }
+
+  return [
+    ...stagedSourceRestore(removal, syncStops),
+    'Then run ',
+    ...scopedCommandParts('atlas sync', flags),
+    '.',
+  ]
+}
+
 // What recovery and skill remove say about a journaled removal.
 export function removalMessage(
   { route, staging, advice }: RemovalJournal & { advice?: OutputPart[] },
   step: RemovalStep,
   dryRun: boolean,
+  flags: string | undefined,
 ): OutputLine {
   const copy = mark('path', portablePath(route.destination))
+
+  if (step.action === 'restore-source') {
+    return toned(
+      'warning',
+      stagedRemovalAdvice({ route, staging }, step, flags),
+    )
+  }
 
   if (step.action === 'discard')
     return discardMessage(
@@ -50,7 +88,7 @@ export function removalMessage(
     return toned('warning', [
       `${dryRun ? 'Would keep' : 'Kept'} skill copy at `,
       copy,
-      ` from an interrupted removal because ${step.reason}.${unmarked}`,
+      ` from an interrupted removal${step.reason === undefined ? '.' : ` because ${step.reason}.`}${unmarked}`,
       ...(step.advice ?? []),
     ])
   }
@@ -163,7 +201,7 @@ export function keptMessage(
   return toned('warning', [
     `${dryRun ? 'Would keep' : 'Kept'} skill copy at `,
     mark('path', portablePath(copy.destination)),
-    ` because ${reason}.${ownership}`,
+    `${reason === undefined ? '.' : ` because ${reason}.`}${ownership}`,
     ...(advice ?? []),
   ])
 }

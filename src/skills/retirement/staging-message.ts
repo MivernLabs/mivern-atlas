@@ -16,11 +16,21 @@ export function stagingMessage(options: {
   journal: JournalStaging | undefined
   found: UnprovenStaging
   advice: OutputPart[]
+  restoreSource?: 'lock' | 'removal'
   syncStops: boolean
   flags: string | undefined
   label: (file: string) => string
 }): OutputPart[] {
-  const { unread, journal, found, advice, syncStops, flags, label } = options
+  const {
+    unread,
+    journal,
+    found,
+    advice,
+    restoreSource,
+    syncStops,
+    flags,
+    label,
+  } = options
 
   if (unread !== undefined) {
     return [
@@ -53,6 +63,14 @@ export function stagingMessage(options: {
       `Skill staging directory belongs to a recorded ${journal.kind}. `,
       mark('command', 'atlas sync'),
       ' stops on another record before it recovers this one.',
+    ]
+  }
+
+  if (restoreSource) {
+    return [
+      `This staging folder holds a skill source that an interrupted removal moved. Follow the restore steps on the ${restoreSource === 'lock' ? 'skill lock' : 'recorded removal'} line before running `,
+      ...scopedCommandParts('atlas sync', flags),
+      '.',
     ]
   }
 

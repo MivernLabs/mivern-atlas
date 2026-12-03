@@ -2,6 +2,7 @@ import { mark, type OutputLine } from '../../output/index.ts'
 import { portablePath, type PathValue } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
+import { unpinnedSourceAdvice } from '../unpinned-sources.ts'
 import { blockedRetirementAdvice, syncEffect } from '../sync-advice.ts'
 import { type RetirementCheck } from './check.ts'
 import { formatTargetError } from './target-errors.ts'
@@ -74,17 +75,32 @@ export function changedRouteOutcome(options: {
 
   if (!retired.copy.skip) return undefined
 
+  const unpinned = retired.copy.unpinnedSources ?? []
+
   if (retired.blocked) {
     return {
       level: 'warn',
       message: [
         ...recorded,
         ...blockedRetirementAdvice({
-          effect: 'drops this record',
+          effect: unpinned.length ? 'checks the old copy' : 'drops this record',
           reason: retired.blocked,
           syncStops,
           flags,
+          next: unpinned.length
+            ? unpinnedSourceAdvice(unpinned, flags, { oldCopy: true })
+            : undefined,
         }),
+      ],
+    }
+  }
+
+  if (unpinned.length > 0) {
+    return {
+      level: 'warn',
+      message: [
+        ...recorded,
+        ...unpinnedSourceAdvice(unpinned, flags, { syncStops }),
       ],
     }
   }

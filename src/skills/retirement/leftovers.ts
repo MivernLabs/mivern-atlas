@@ -24,8 +24,8 @@ import { hasDeniedIdentity, tryIdentity } from './targets.ts'
 // that deletes it by hand.
 
 // Skill copies that still hold an Atlas ownership file in a host folder the
-// skill is no longer selected for. stopped holds the copy paths of journals
-// that stop sync, so such a copy gets no line and the journal reports the stop.
+// skill is no longer selected for. Skip paths whose recovery advice already
+// appears on the journal or lock line.
 export function leftoverCopies(options: {
   root: PathValue
   scope: SkillScope
@@ -36,7 +36,7 @@ export function leftoverCopies(options: {
     installs?: Record<string, InstallPath[]>
   }
   pending: ReadonlySet<string>
-  stopped: ReadonlySet<string>
+  reportedCopies: ReadonlySet<string>
   syncStops: boolean
   flags: string | undefined
   denied: ReadonlySet<string>
@@ -57,7 +57,7 @@ export function leftoverCopies(options: {
     folders,
     state,
     pending,
-    stopped,
+    reportedCopies,
     syncStops,
     flags,
     denied,
@@ -94,7 +94,7 @@ export function leftoverCopies(options: {
         !entry.isDirectory() ||
         entry.name.startsWith('.') ||
         seen.has(copy) ||
-        stopped.has(copy)
+        reportedCopies.has(copy)
       )
         continue
 
@@ -107,6 +107,7 @@ export function leftoverCopies(options: {
       if (
         denied.has(copy) ||
         denied.has(physicalCopy) ||
+        reportedCopies.has(physicalCopy) ||
         hasDeniedIdentity(copy, deniedIdentities)
       )
         continue
