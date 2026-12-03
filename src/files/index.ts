@@ -55,6 +55,7 @@ export {
 } from './writes.ts'
 export {
   checkStateReadAccess,
+  decodeStateText,
   readStateBytes,
   readStateDirectory,
   readStateText,

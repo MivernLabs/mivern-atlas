@@ -2,12 +2,14 @@ import { join } from 'node:path'
 import { AtlasError } from '../errors/index.ts'
 import {
   stat,
+  decodeStateText,
   readStateBytes,
   readStateText,
   pathValue,
 } from '../files/index.ts'
 import {
   parseManifest,
+  invalidManifestJson,
   type Manifest,
   manifestRoutes,
   planUpgrade,
@@ -43,7 +45,9 @@ export function rawManifest(
   context: ProjectContext,
   location: ManifestLocation,
 ): Manifest {
-  const raw = readStateText(destination(context, location.path))
+  const raw = readStateText(destination(context, location.path), (cause) =>
+    invalidManifestJson(location.label, cause),
+  )
 
   if (raw === undefined)
     throw new Error(`Missing ${location.label}. Run ${initCommand(context)}.`)
@@ -93,7 +97,15 @@ export function snapshotPickerManifest(
   location: ManifestLocation,
   command: 'atlas update -i' | 'atlas rules -i',
 ): { snapshot: string | undefined; assertManifestUnchanged: () => void } {
-  const initial = readStateBytes(destination(context, location.path))
+  const path = destination(context, location.path)
+  const initial = readStateBytes(path)
+
+  const snapshot =
+    initial === undefined
+      ? undefined
+      : decodeStateText(initial, path, (cause) =>
+          invalidManifestJson(location.label, cause),
+        )
 
   const alternate =
     context.scope === 'project'
@@ -103,7 +115,7 @@ export function snapshotPickerManifest(
       : undefined
 
   return {
-    snapshot: initial?.toString('utf8'),
+    snapshot,
     assertManifestUnchanged() {
       const current = readStateBytes(destination(context, location.path))
 

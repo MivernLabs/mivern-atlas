@@ -76,7 +76,9 @@ export function validateAtlasState(root: string, user: boolean): void {
 export function planStateIgnore(root: string, user: boolean) {
   const path = join(atlasDirectory(root), '.gitignore')
   const current = readStateBytes(path)
-  const lines = new Set(current?.toString('utf8').split(/\r?\n/))
+
+  // Atlas's entries are ASCII. Keep the authored bytes when appending them.
+  const lines = new Set(current?.toString('latin1').split(/\r?\n/))
 
   const missing = machineEntries
     .map((entry) => `/${entry}`)

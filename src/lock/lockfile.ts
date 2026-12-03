@@ -188,6 +188,16 @@ function validatePacks(value: unknown, where: string) {
   )
 }
 
+export function invalidLockJson(
+  flags: string | undefined,
+  cause?: unknown,
+): Error {
+  return new Error(
+    `${label} is not valid JSON. Restore it from version control or remove it and run ${scopedCommand('atlas sync', flags)} to resolve the pins again.`,
+    { cause },
+  )
+}
+
 export function parseLockfile(
   raw: string,
   options?: { flags: string | undefined },
@@ -196,12 +206,8 @@ export function parseLockfile(
 
   try {
     value = JSON.parse(raw)
-  } catch {
-    const flags = options ? options.flags : ''
-
-    throw new Error(
-      `${label} is not valid JSON. Restore it from version control or remove it and run ${scopedCommand('atlas sync', flags)} to resolve the pins again.`,
-    )
+  } catch (cause) {
+    throw invalidLockJson(options ? options.flags : '', cause)
   }
 
   const duplicate = findDuplicateKey(raw)

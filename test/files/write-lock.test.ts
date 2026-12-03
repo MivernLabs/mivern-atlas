@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -52,6 +53,50 @@ function staleLock(lock: string) {
     }),
   )
 }
+
+test('a write lock with an invalid UTF-8 owner stays in place', () => {
+  const lock = join(directory('atlas-lock-'), '.write-lock')
+  staleLock(lock)
+  const file = join(lock, 'owner.json')
+  const owner = JSON.parse(readFileSync(file, 'utf8'))
+  const bytes = Buffer.from(JSON.stringify({ ...owner, started: 'ab!cd' }))
+  bytes[bytes.indexOf('!')] = 0xff
+  writeFileSync(file, bytes)
+
+  const held = new Error('Lock held.')
+
+  expect(() => takeLock(lock, () => held)).toThrow(held)
+
+  expect(readFileSync(file)).toEqual(bytes)
+})
+
+test('a write lock with a directory at owner.json stays held', () => {
+  const lock = join(directory('atlas-lock-'), '.write-lock')
+  const file = join(lock, 'owner.json')
+  mkdirSync(file, { recursive: true })
+  const held = new Error('Lock held.')
+
+  expect(() => takeLock(lock, () => held)).toThrow(held)
+  expect(readdirSync(lock)).toEqual(['owner.json'])
+  expect(readdirSync(file)).toEqual([])
+})
+
+test.skipIf(process.platform === 'win32')(
+  'a write lock with a link at owner.json stays held',
+  () => {
+    const root = directory('atlas-lock-')
+    const lock = join(root, '.write-lock')
+    const target = join(root, 'owner-target.json')
+    writeFileSync(target, '{}')
+    mkdirSync(lock)
+    symlinkSync(target, join(lock, 'owner.json'))
+    const held = new Error('Lock held.')
+
+    expect(() => takeLock(lock, () => held)).toThrow(held)
+    expect(readdirSync(lock)).toEqual(['owner.json'])
+    expect(readFileSync(target, 'utf8')).toBe('{}')
+  },
+)
 
 const leftInUse =
   /^Warning: Atlas left the lock folder .+, because Windows reports it in use\. The next Atlas command deletes it\.$/
@@ -383,6 +428,31 @@ test('a leftover lock folder whose owner file fails to read without a code stays
   )
 
   expect(existsSync(owner)).toBe(true)
+})
+
+test('sync keeps a leftover lock with an invalid UTF-8 owner and doctor names it', () => {
+  const cwd = fixture()
+  expect(run(cwd, 'init').code).toBe(0)
+
+  const name = '.atlas/.atlas-write-lock-00000000-0000-4000-8000-000000000000'
+  const leftover = join(cwd, name)
+  mkdirSync(leftover)
+  const owner = join(leftover, 'owner.json')
+  const bytes = Buffer.from([0xff])
+  writeFileSync(owner, bytes)
+  const old = new Date(Date.now() - 120_000)
+  utimesSync(owner, old, old)
+
+  expect(run(cwd, 'sync').code).toBe(0)
+  expect(readFileSync(owner)).toEqual(bytes)
+
+  expect(run(cwd, 'doctor').stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      name,
+      `Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.\nTo delete it, run:\n  ${folderDeleteCommand(leftover)}`,
+    ),
+  )
 })
 
 // On POSIX, an owner file that nobody may read stays with its folder, sync

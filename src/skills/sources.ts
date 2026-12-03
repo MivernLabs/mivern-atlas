@@ -10,7 +10,12 @@ import {
   anchorPath,
   samePlace,
 } from '../files/index.ts'
-import { parseManifest, packRequest, type Manifest } from '../manifest/index.ts'
+import {
+  parseManifest,
+  invalidManifestJson,
+  packRequest,
+  type Manifest,
+} from '../manifest/index.ts'
 import { checkGithubInterrupt } from '../github/index.ts'
 import {
   type SkillSelection,
@@ -25,7 +30,10 @@ import { selectionRoot, scopeDirectory } from './routes.ts'
 export function personalManifest(home: PathValue): Manifest | undefined {
   validateAtlasState(home.resolved, true)
   const file = writePath(home, join(home.resolved, '.atlas/atlas.json'), true)
-  const text = readStateText(file)
+
+  const text = readStateText(file, (cause) =>
+    invalidManifestJson('~/.atlas/atlas.json', cause),
+  )
 
   return text === undefined
     ? undefined

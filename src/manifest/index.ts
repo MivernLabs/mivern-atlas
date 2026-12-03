@@ -16,6 +16,7 @@ export {
   type Manifest,
   manifestSchema,
   parseManifest,
+  invalidManifestJson,
 } from './parse.ts'
 export { type DisabledSection, type DisabledSections } from './disabled.ts'
 export { packRequest, isSourceAlias } from './pack-name.ts'

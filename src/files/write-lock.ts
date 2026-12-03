@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { linkSync, readdirSync, rmSync } from 'node:fs'
-import { stat, readBytes } from './writes.ts'
+import { stat, readBytes, NotRegularFile } from './writes.ts'
 import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import {
@@ -12,6 +12,7 @@ import {
 } from './directory-exchange.ts'
 import {
   ownerFile,
+  type LockOwner,
   readableOwner,
   parseOwner,
   stale,
@@ -145,8 +146,27 @@ export function staleLock(path: string): boolean {
 // removes every claim, so a claim file that holds anything else keeps the
 // lock held and stays as it is.
 function takeover(path: string): { owner: Buffer; newest: number } | undefined {
-  const owner = readBytes(join(path, ownerFile))
-  const found = owner && parseOwner(owner)
+  const file = join(path, ownerFile)
+  let owner: Buffer | undefined
+
+  try {
+    owner = readBytes(file)
+  } catch (error) {
+    if (error instanceof NotRegularFile) return
+
+    throw error
+  }
+
+  if (owner === undefined) return
+
+  let found: LockOwner | undefined
+
+  try {
+    found = parseOwner(owner, file)
+  } catch {
+    // An owner that fails decoding cannot prove the lock stale.
+    return
+  }
 
   if (!found || !stale(found)) return
 

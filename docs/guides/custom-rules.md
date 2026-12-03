@@ -11,7 +11,7 @@ Choose where the rule applies.
 | A selected project directory | `.atlas/scopes/<path>/*.md` | The project root |
 | Your personal profile | `~/.atlas/rules/*.md` | Any directory |
 
-Use a regular Markdown file in the immediate rule directory. Atlas sorts filenames by character code. For example, `Z.md` comes before `a.md`. Keep root project and personal rule directories flat. Use the [monorepo guide](https://docs.mivern.ai/atlas/guides/monorepo) to configure per-path rules.
+Use a regular Markdown file in the immediate rule directory. Save rule files as UTF-8. Atlas sorts filenames by character code. For example, `Z.md` comes before `a.md`. Keep root project and personal rule directories flat. Use the [monorepo guide](https://docs.mivern.ai/atlas/guides/monorepo) to configure per-path rules.
 
 Write a condition and the action you want the agent to take. If a rule replaces a pack rule, name the pack rule and spell out the replacement. For example, if the pack's standard test instruction conflicts with your repository's workflow, give the exact command for the files the agent changes.
 

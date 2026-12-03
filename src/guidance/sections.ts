@@ -6,7 +6,7 @@ import {
   scopedCommand,
   scopedCommandParts,
 } from '../output/index.ts'
-import { portablePath } from '../files/index.ts'
+import { decodeStateText, portablePath } from '../files/index.ts'
 import { rulesLabel } from './rules.ts'
 
 const oldHeader = /^<!-- atlas-generated: sha256=([a-f0-9]{64}) -->\n/
@@ -28,14 +28,18 @@ export function normalize(text: string): string {
   return text.replaceAll('\r\n', '\n')
 }
 
-export function assertLegacyGuidance(markdown: string): void {
-  const current = normalize(markdown)
+export function assertLegacyGuidance(bytes: Uint8Array, path: string): void {
+  const invalid = (cause?: unknown) =>
+    new Error(
+      '.atlas/AGENTS.md has local edits or is unmanaged. Move it to a backup path, copy any intended instructions to your root AGENTS.md, then run atlas sync.',
+      { cause },
+    )
+
+  const current = normalize(decodeStateText(bytes, path, invalid))
   const match = oldHeader.exec(current)
 
   if (match === null || sha256(current.slice(match[0].length)) !== match[1]) {
-    throw new Error(
-      '.atlas/AGENTS.md has local edits or is unmanaged. Move it to a backup path, copy any intended instructions to your root AGENTS.md, then run atlas sync.',
-    )
+    throw invalid()
   }
 }
 
