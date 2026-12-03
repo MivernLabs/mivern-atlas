@@ -38,6 +38,7 @@ export {
   statLocalPackPath,
   resolveLocalPackPath,
   packDescriptorNotFile,
+  missingListedResource,
   localPackFolders,
 } from './pack-files.ts'
 export { missingLocalPackError } from './pack-refusals.ts'

@@ -233,7 +233,7 @@ export function preparePack(
       const base = resolveLocalPackPath(directory, 'directory')
 
       const pack = materializeDescriptor(descriptor, (path) =>
-        readLocalPackResource(base, path),
+        readLocalPackResource(base, descriptorPath, path),
       )
 
       return finish(pack, skillPaths)

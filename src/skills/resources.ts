@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { createHash } from 'node:crypto'
 import {
   type GithubSource,
@@ -123,6 +123,7 @@ export function collectLocal(
       files.push({
         path,
         bytes: read(location, 'file', () => readFileSync(location)),
+        ...(path === 'SKILL.md' ? { label: location } : {}),
         executable: process.platform !== 'win32' && (info.mode & 0o111) !== 0,
       })
     }
@@ -144,10 +145,22 @@ export function collectLocal(
     }
   }
 
-  if (!read(directory, 'directory', () => stat(directory))?.isDirectory())
+  let entry
+
+  try {
+    entry = read(directory, 'directory', () => stat(directory))
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    const blocked = code === 'ENOTDIR' || code === 'ELOOP'
+
+    if (mode !== 'source' || !blocked) throw error
+  }
+
+  if (!entry?.isDirectory()) {
     throw new Error(
       `Skill directory "${portablePath(directory)}" must be a real directory.`,
     )
+  }
 
   visit(directory)
 
@@ -195,7 +208,18 @@ export async function collectGithub(
 
         if (bytes > maxBytes) throw new Error(skillLimitMessage)
 
-        files.push({ path, bytes: content, executable: false })
+        const fullPath = posix.join(source.path ?? '', location)
+
+        files.push({
+          path,
+          bytes: content,
+          executable: false,
+          ...(path === 'SKILL.md'
+            ? {
+                label: `${fullPath} in ${source.repo} at commit ${commit}`,
+              }
+            : {}),
+        })
       } else {
         throw new Error(
           `GitHub skill resource "${path}" must be a regular file or directory. Links are unsupported.`,
@@ -207,45 +231,6 @@ export async function collectGithub(
   await visit(directory)
 
   return files
-}
-
-export function skillName(files: SkillFile[]): string {
-  const root = files.find((file) => file.path === 'SKILL.md')
-
-  if (!root) throw new Error('The skill directory is missing SKILL.md.')
-
-  return declaredSkillName(root.bytes)
-}
-
-export function declaredSkillName(bytes: Uint8Array): string {
-  const text = new TextDecoder('utf-8', { fatal: true })
-    .decode(bytes)
-    .replaceAll('\r\n', '\n')
-
-  const frontmatter = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text)?.[1]
-
-  if (frontmatter === undefined)
-    throw new Error('SKILL.md must start with YAML frontmatter.')
-
-  const value = Bun.YAML.parse(frontmatter)
-
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('name' in value) ||
-    !('description' in value) ||
-    typeof value.name !== 'string' ||
-    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.name) ||
-    value.name.length > 64 ||
-    typeof value.description !== 'string' ||
-    !value.description.trim()
-  ) {
-    throw new Error(
-      'SKILL.md needs a lowercase skill name and a nonempty description.',
-    )
-  }
-
-  return value.name
 }
 
 export function digest(files: SkillFile[]): string {

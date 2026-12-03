@@ -4,12 +4,14 @@ import { AtlasError } from '../errors/index.ts'
 import {
   anchorRoute,
   isAccessDenied,
+  isUnresolvable,
   portablePath,
   readLookupMessage,
   type PathValue,
 } from '../files/index.ts'
 import {
   missingLocalPackError,
+  missingListedResource,
   packDescriptorNotFile,
   readLocalPackText,
   resolveLocalPackPath,
@@ -92,7 +94,7 @@ export function readLocalSkillDescriptor(
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
 
-    if (code === 'EISDIR') throw packDescriptorNotFile(path)
+    if (code === 'EISDIR' || code === 'ELOOP') throw packDescriptorNotFile(path)
 
     if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error
 
@@ -117,7 +119,11 @@ export function loadLocalCatalogSkill(options: {
   const pack = resolveLocalPackPath(dirname(path), 'directory')
   const directory = join(pack, skillPath)
 
-  const local = resolveLocalSkillFolder(directory, path)
+  const local = resolveLocalSkillFolder({
+    directory,
+    descriptor: path,
+    skillPath,
+  })
 
   const route = relative(pack, local)
 
@@ -129,23 +135,29 @@ export function loadLocalCatalogSkill(options: {
     home === undefined ? catalog.route : anchorRoute(home, catalog.folder)
 
   return {
-    files: collectLocal(directory),
+    // Name SKILL.md under the catalog path as written, like the other errors.
+    files: collectLocal(directory).map((file) =>
+      file.path === 'SKILL.md'
+        ? { ...file, label: join(dirname(path), skillPath, 'SKILL.md') }
+        : file,
+    ),
     source: `catalog:${source}:${basename(dirname(descriptor))}/${skillPath}`,
     revision: version,
   }
 }
 
-function resolveLocalSkillFolder(folder: string, descriptor: string): string {
+function resolveLocalSkillFolder(options: {
+  directory: string
+  descriptor: string
+  skillPath: string
+}): string {
+  const { directory, descriptor, skillPath } = options
+
   try {
-    return resolveLocalPackPath(folder, 'directory')
+    return resolveLocalPackPath(directory, 'directory')
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
+    if (!isUnresolvable(error)) throw error
 
-    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error
-
-    throw new Error(
-      `Cannot find the skill folder "${portablePath(folder)}" listed in pack descriptor "${portablePath(descriptor)}".`,
-      { cause: error },
-    )
+    throw missingListedResource(skillPath, descriptor, 'directory', error)
   }
 }

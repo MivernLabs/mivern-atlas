@@ -28,7 +28,7 @@ import {
   skillStateLabel,
 } from './state/index.ts'
 import { stagingPrefix } from './transactions.ts'
-import { declaredSkillName } from './resources.ts'
+import { declaredSkillName } from './metadata.ts'
 import { checkObsolete } from './ownership.ts'
 import {
   type HostFolders,
@@ -186,7 +186,7 @@ export function duplicateSkillDiagnostics(options: {
 
       try {
         found.push({
-          name: declaredSkillName(bytes),
+          name: declaredSkillName(bytes, label(file)),
           file: physicalFile,
         })
       } catch (error) {
