@@ -85,6 +85,16 @@ export type SkillTransaction = {
 
 export type Journal = { record: string; transaction: SkillTransaction }
 
+export function unexpectedTransactionContent({
+  record,
+  staging,
+  route,
+}: Pick<Journal, 'record'> & { staging: string; route: SkillRoute }): Error {
+  return new Error(
+    `Unexpected or modified content in skill transaction ${portablePath(record)}. Atlas keeps the journal. Inspect ${portablePath(staging)} and ${portablePath(route.destination)} for manual recovery.`,
+  )
+}
+
 // Install journals live in skill-transactions. Removal journals live in
 // skill-removals, which Atlas 0.2.0 does not read, so its sync cannot take a
 // removal for an install and drop it.
