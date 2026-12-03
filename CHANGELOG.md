@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Report sync's planning error in `atlas doctor` when a host skill folder is a regular file or links to one. Before, doctor said the destination changed during reconciliation and asked you to rerun.
 - Sync, `atlas skill add`, `atlas skill remove` and doctor name the journal file and ask you to inspect it when its JSON is invalid.
 - Atlas no longer stops with a raw file error when a state file or folder disappears while it reads it. Sync, `atlas skill add`, `atlas skill remove` and doctor skip a skill journal that disappears after they list it.
 - Name the file that replaces a selected skill folder. Sync, its dry run, `atlas skill remove` and doctor say to move the file aside and give the sync command with the same scope and home options. A blocked `atlas skill add` asks you to move the file aside and rerun the add command.

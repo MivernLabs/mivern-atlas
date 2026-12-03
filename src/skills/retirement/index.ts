@@ -22,7 +22,7 @@ export {
   publicationCandidate,
   planRetirement,
 } from './retire.ts'
-export { changedRouteMessage } from './changed-route.ts'
+export { changedRouteOutcome } from './changed-route.ts'
 export {
   didNotSyncMessage,
   formatTargetError,

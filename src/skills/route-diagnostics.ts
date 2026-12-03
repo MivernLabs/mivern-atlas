@@ -10,18 +10,14 @@ import {
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
-import {
-  BlockedSkillCopy,
-  copyFileAdvice,
-  copyFileObstruction,
-} from './copy-obstruction.ts'
+import { copyFileAdvice, copyFileObstruction } from './copy-obstruction.ts'
 import { failedSkillNote, recordStopNote } from './sync-advice.ts'
 import { localEditsMessage } from './ownership.ts'
 import { unresolvedMessage } from './path-forms.ts'
 import { recordedRouteForms } from './protected-paths.ts'
 import {
   type RetirementCheck,
-  changedRouteMessage,
+  changedRouteOutcome,
   formatTargetError,
   isUnsearchableFolder,
   obsoleteMessage,
@@ -84,42 +80,43 @@ export function routeDiagnostics(options: {
     { ok: false, level: 'fail', file: label, message },
   ]
 
+  const recordedRouteFailure = () => {
+    try {
+      recordedRouteForms(route)
+    } catch (routeError) {
+      return {
+        lines: fail(errorMessage(routeError)),
+        readable: false,
+        denied: true,
+      }
+    }
+  }
+
   try {
     checkSkillRoute(root, scope, route)
   } catch (error) {
     if (reported) return { lines: [], readable: false, denied: true }
 
-    // A case-only host rename can give the live route a different spelling.
-    // Report the file that stops planning on that route.
+    // Sync plans installs on the live route, which can fail when the host
+    // folder resolves to a file or changes spelling.
     if (selectedRequest !== undefined && !stopped) {
       const checked = retirement.checkTarget(name, selectedRequest, files)
 
-      if (
-        checked.error instanceof BlockedSkillCopy ||
-        checked.error instanceof UnsafeDestination
-      ) {
+      if (checked.error !== undefined) {
         // Sync resolves the recorded path before it checks the selected target.
-        try {
-          recordedRouteForms(route)
-        } catch (routeError) {
-          return {
-            lines: fail(errorMessage(routeError)),
+        return (
+          recordedRouteFailure() ?? {
+            lines: fail(formatTargetError(name, checked, syncStops)),
             readable: false,
             denied: true,
           }
-        }
-
-        return {
-          lines: fail(formatTargetError(name, checked, syncStops)),
-          readable: false,
-          denied: true,
-        }
+        )
       }
     }
 
     const changed = installed
       ? undefined
-      : changedRouteMessage({
+      : changedRouteOutcome({
           root,
           scope,
           name,
@@ -129,35 +126,37 @@ export function routeDiagnostics(options: {
           flags,
         })
 
-    if (changed !== undefined) {
+    if (changed?.level === 'warn') {
       const line: Diagnostic = {
         ok: true,
         level: 'warn',
         file: label,
-        message: changed,
+        message: changed.message,
       }
 
       return { lines: [line], readable: false, denied: false }
     }
 
-    const deniedCode = accessDeniedCause(error)
-
-    if (deniedCode !== undefined) {
-      try {
-        recordedRouteForms(route)
-      } catch (routeError) {
-        return {
-          lines: fail(errorMessage(routeError)),
+    if (changed?.level === 'fail' && !stopped) {
+      return (
+        recordedRouteFailure() ?? {
+          lines: fail(changed.message),
           readable: false,
           denied: true,
         }
-      }
+      )
+    }
 
-      return {
-        lines: fail(unresolvedMessage(route.destination, deniedCode)),
-        readable: false,
-        denied: true,
-      }
+    const deniedCode = accessDeniedCause(error)
+
+    if (deniedCode !== undefined) {
+      return (
+        recordedRouteFailure() ?? {
+          lines: fail(unresolvedMessage(route.destination, deniedCode)),
+          readable: false,
+          denied: true,
+        }
+      )
     }
 
     return { lines: fail(errorMessage(error)), readable: false, denied: true }
@@ -207,37 +206,29 @@ export function routeDiagnostics(options: {
   } catch (error) {
     if (isAccessDenied(error)) {
       const unsearchable = isUnsearchableFolder(route.destination)
+      const routeFailure = unsearchable ? recordedRouteFailure() : undefined
 
-      if (unsearchable) {
-        try {
-          recordedRouteForms(route)
-        } catch (routeError) {
-          return {
-            lines: fail(errorMessage(routeError)),
-            readable: false,
-            denied: true,
-          }
+      if (!installed)
+        return routeFailure ?? { lines: [], readable: false, denied: false }
+
+      return (
+        routeFailure ?? {
+          lines: fail(
+            syncTargetFailure({
+              root,
+              scope,
+              name,
+              requested: route.requested,
+              copy: route.destination,
+              files,
+              unsearchable,
+              markerError: error,
+            }),
+          ),
+          readable: false,
+          denied: true,
         }
-      }
-
-      if (!installed) return { lines: [], readable: false, denied: false }
-
-      return {
-        lines: fail(
-          syncTargetFailure({
-            root,
-            scope,
-            name,
-            requested: route.requested,
-            copy: route.destination,
-            files,
-            unsearchable,
-            markerError: error,
-          }),
-        ),
-        readable: false,
-        denied: true,
-      }
+      )
     }
 
     return { lines: fail(errorMessage(error)), readable: false, denied: false }
