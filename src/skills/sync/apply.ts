@@ -72,15 +72,19 @@ export function applySkillSync(options: {
   )
 
   const obsolete = prepared.copies.flatMap(({ plan }) =>
-    removeObsolete(scope, scopeType, plan, hooks.afterRemove),
+    removeObsolete(scope, { scope: scopeType, flags }, plan, hooks.afterRemove),
   )
 
   obsolete.push(
-    ...removeObsolete(scope, scopeType, {
-      items: [],
-      obsolete: prepared.retiredPublications,
-      sources: prepared.sources,
-    }),
+    ...removeObsolete(
+      scope,
+      { scope: scopeType, flags },
+      {
+        items: [],
+        obsolete: prepared.retiredPublications,
+        sources: prepared.sources,
+      },
+    ),
   )
 
   const pins = { ...state.pins }

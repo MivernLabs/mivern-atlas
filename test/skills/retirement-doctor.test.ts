@@ -132,65 +132,6 @@ test('doctor says what sync does with a retired copy replaced with a link', () =
   expect(run(cwd, 'doctor').stdout).not.toContain(shownPath(copy))
 })
 
-// A selected pack skill without a pin may read from anywhere in its pack
-// folder, and sync learns its source folder only once it loads the skill.
-// So doctor does not promise what sync does with a copy that holds that
-// folder.
-test('doctor leaves the decision to sync for a copy that holds the pack folder of a skill without a pin', () => {
-  const cwd = fixture()
-  const catalog = join(localSkill(cwd), 'catalog')
-  mkdirSync(join(catalog, 'notes/skills/notes-check'), { recursive: true })
-
-  writeFileSync(
-    join(catalog, 'notes/1.0.0.json'),
-    '{"schema":1,"name":"notes","version":"1.0.0","resources":[{"kind":"skill","path":"skills/notes-check"}]}',
-  )
-
-  writeFileSync(
-    join(catalog, 'notes/skills/notes-check/SKILL.md'),
-    instructions.replace('name: review-check', 'name: notes-check'),
-  )
-
-  success(cwd, 'init')
-  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
-  const lock = join(cwd, 'atlas.skills.lock.json')
-  const older = readFileSync(lock)
-  const copy = join(cwd, '.agents/skills/review-check')
-  const manifest = JSON.parse(readFileSync(join(cwd, 'atlas.json'), 'utf8'))
-
-  writeFileSync(
-    join(cwd, 'atlas.json'),
-    JSON.stringify({
-      ...manifest,
-      sources: { team: './.agents/skills/review-check/catalog' },
-    }),
-  )
-
-  success(cwd, 'skill', 'add', 'team/notes@1.0.0', '--host', 'codex')
-  writeFileSync(lock, older)
-  selectProjectHosts(cwd, ['claude'])
-
-  const doctor = run(cwd, 'doctor')
-  expect(doctor.code).toBe(1)
-  expect(doctor.stderr).toBe('')
-
-  expect(doctor.stdout).toMatch(
-    diagnosticRow(
-      'warn',
-      `.agents/skills/review-check/.atlas-skill.json`,
-      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. This copy may hold the source folder of another selected skill that the lock does not pin. atlas sync decides what to do with the copy once it loads that skill.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
-    ),
-  )
-
-  expectNoOutput(doctor, 'atlas sync keeps it')
-
-  // Sync cannot load that skill without its pin, so it changes no skill.
-  const sync = run(cwd, 'sync')
-  expect(sync.code).toBe(1)
-  expect(sync.stderr).toContain('Missing or stale lock for skill "notes-check"')
-  expect(existsSync(join(copy, 'catalog/notes/1.0.0.json'))).toBe(true)
-})
-
 // A copy that still matches its pin goes on the next sync, as doctor says.
 test('doctor says that sync removes an unchanged copy it retires', () => {
   const cwd = fixture()

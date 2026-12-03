@@ -4,7 +4,7 @@ import {
   type OnProgress,
   type OutputLine,
 } from '../../output/index.ts'
-import { DestinationPlan, stat, UnsafeDestination } from '../../files/index.ts'
+import { DestinationPlan, stat } from '../../files/index.ts'
 import { detectHosts } from '../../hosts/index.ts'
 import { checkGithubInterrupt } from '../../github/index.ts'
 import {
@@ -24,8 +24,7 @@ import { selectedReaders } from '../readers.ts'
 import { recoveryMessage, planRecovery } from '../recovery/index.ts'
 import { planInstall, reserveRecoveryTargets } from '../install/index.ts'
 import {
-  publicationCandidate,
-  planRetirement,
+  planRetiredPublications,
   obsoleteMessage,
 } from '../retirement/index.ts'
 import { selectedSources } from '../kept-copy.ts'
@@ -33,7 +32,12 @@ import { movedPackSources } from '../moved-sources.ts'
 import { type ReadSkillPaths } from '../protected-paths.ts'
 import { applySkillSync } from './apply.ts'
 import { loadLockedSkill } from './locked-skill.ts'
-import { type SkillFailure, SkillSyncFailure } from './failure.ts'
+import {
+  type SkillFailure,
+  SkillSyncFailure,
+  explainUnpinnedSources,
+  planSkill,
+} from './failure.ts'
 
 export async function prepareSkillSync(
   root: string,
@@ -194,7 +198,17 @@ export async function prepareSkillSync(
 
     // A failed load ends planning after recovery's checks, so a journal that
     // recovery refuses still stops the whole command. Planning writes nothing.
-    if (failures.length > 0) throw new SkillSyncFailure(failures)
+    if (failures.length > 0) {
+      throw new SkillSyncFailure(
+        explainUnpinnedSources(failures, {
+          root: scope,
+          command,
+          state,
+          sources: loading,
+          recoveries,
+        }),
+      )
+    }
 
     const copies = installs.map((item) => ({
       ...item,
@@ -221,24 +235,14 @@ export async function prepareSkillSync(
       ),
     }))
 
-    const retiredPublications = recoveries.flatMap((entry) => {
-      if (Object.hasOwn(state.selections, entry.transaction.name)) return []
-
-      const candidate = publicationCandidate(entry)
-
-      if (!candidate) return []
-
-      const retired = planRetirement({
-        root: scope,
-        scope: scopeType,
-        name: entry.transaction.name,
-        ...candidate,
-        destinations,
-        machineHosts: active,
-        sources: loading,
-      })
-
-      return retired ? [retired] : []
+    const retiredPublications = planRetiredPublications({
+      root: scope,
+      command,
+      recoveries,
+      selections: state.selections,
+      destinations,
+      machineHosts: active,
+      sources: loading,
     })
 
     reserveRecoveryTargets(
@@ -289,17 +293,5 @@ export async function prepareSkillSync(
         skipped,
       })
     },
-  }
-}
-
-// A skill plan that fails ends skill planning. An unsafe destination still
-// stops the whole command, because guidance may lead into that path.
-function planSkill<T>(name: string, plan: () => T): T {
-  try {
-    return plan()
-  } catch (error) {
-    if (error instanceof UnsafeDestination) throw error
-
-    throw new SkillSyncFailure([{ name, error }])
   }
 }

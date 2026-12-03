@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Doctor, sync and skill removal no longer print a delete command for a folder that may hold the source of a selected skill without a matching pin. They say to leave the folder in place and restore the pin before syncing. When the stale pin names a different source, add the pinned source, remove the skill, then add it from the selected source before running sync. When the skill's pin matches, sync puts a complete staged copy that holds a selected skill's source back at its recorded destination. Otherwise Atlas asks you to move it back. Atlas keeps a partial copy and its journal and explains how to restore the missing files before syncing.
 - Sync, its dry run, `atlas skill add` and doctor no longer stop with a raw JSON error when a skill copy's `.atlas-skill.json` file is cut short or malformed. They report it as an edited marker, name the file and leave the copy in place.
 - Atlas rejects invalid UTF-8 in its state files and rule files and names the file. Save rule files as UTF-8. Atlas keeps a skill journal it cannot decode for inspection.
 - Atlas names `.atlas/scope-installs.json` when it is empty, starts with a byte-order mark or is not valid JSON.

@@ -34,6 +34,7 @@ import {
   unprovenCopy,
   unprovenReasons,
 } from '../kept-copy.ts'
+import { unpinnedSourceAdvice } from '../unpinned-sources.ts'
 import { hostLocations } from '../readers.ts'
 import { marker } from '../resources.ts'
 import { type RemovalOwnership } from '../transactions.ts'
@@ -43,10 +44,10 @@ import { type Copy, copyCandidates, editedCopy } from './candidates.ts'
 // A copy that removal keeps. unmark says that removal also deletes the
 // ownership file, whose bytes are the ones Atlas writes. editedMarker says
 // that the copy holds an ownership file Atlas did not write in that form, so
-// removal leaves it. advice gives the command that deletes the copy by hand.
+// removal leaves it. advice tells the user what to do with the folder.
 export type KeptCopy = {
   copy: Copy
-  reason: string
+  reason?: string
   unmark: boolean
   editedMarker?: boolean
   advice?: OutputPart[]
@@ -171,7 +172,7 @@ export function planCopyRemoval(options: {
   // writes, unless Atlas cannot verify the copy at all.
   const keep = (
     copy: Copy,
-    reason: string,
+    reason: string | undefined,
     { advise = true, verified = true } = {},
   ): KeptCopy => {
     const linked = stat(copy.destination)?.isSymbolicLink() === true
@@ -233,7 +234,13 @@ export function planCopyRemoval(options: {
     const held = heldSource(place, source, others)
 
     if (held) {
-      kept.push(keep(copy, held.reason, { advise: held.advise }))
+      if (held.kind === 'unpinned') {
+        const keptCopy = keep(copy, undefined, { advise: false })
+        keptCopy.advice = [' ', ...unpinnedSourceAdvice(held.sources, flags)]
+        kept.push(keptCopy)
+      } else {
+        kept.push(keep(copy, held.reason, { advise: held.advise }))
+      }
 
       continue
     }

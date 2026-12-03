@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { rmdirSync, rmSync } from 'node:fs'
+import { type CommandScope } from '../../output/index.ts'
 import {
   type PathValue,
   stat,
@@ -28,7 +29,7 @@ import { type RemovalJournal, inspectRemoval, removalChanged } from './copy.ts'
 // which Atlas reads again right before it deletes anything.
 export function applyRemoval(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   entry: RemovalJournal,
   options: {
     readers: Readers
@@ -37,6 +38,8 @@ export function applyRemoval(
     afterRemove?: (file: string) => void
   },
 ): RemovalStep {
+  const { scope } = command
+
   checkJournal(root, entry)
   inspectRemoval(entry)
 
@@ -44,7 +47,7 @@ export function applyRemoval(
   let tree = transaction.previous!
   const backup = join(staging, 'previous')
   const reading = options.readers(transaction.name)
-  const step = removalStep(root, scope, entry, reading, options.loading)
+  const step = removalStep(root, command, entry, reading, options.loading)
 
   if (options.planned && options.planned.action !== step.action)
     throw removalChanged(entry)
@@ -73,6 +76,8 @@ export function applyRemoval(
 
     return step
   }
+
+  if (step.action === 'restore-source') return step
 
   if (step.action === 'drop') {
     removeJournal(root, entry)

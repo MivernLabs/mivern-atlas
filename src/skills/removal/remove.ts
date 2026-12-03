@@ -103,6 +103,15 @@ export async function removeSkill(
       recoveryMessage(entry, true, options.flags),
     )
 
+    if (
+      recoveries.some(
+        ({ transaction, removal }) =>
+          transaction.name === name && removal?.action === 'restore-source',
+      )
+    ) {
+      return messages
+    }
+
     const plan = planRemoval(root, scope, ledger, name, options)
 
     if (plan.kind !== 'plan')
@@ -130,6 +139,16 @@ export async function removeSkill(
       checkInterruptedInstall(name, recoveries, options.flags)
 
       const recovered = recoverSkills(scope, options, recoveries)
+
+      if (
+        recoveries.some(
+          ({ transaction, removal }) =>
+            transaction.name === name && removal?.action === 'restore-source',
+        )
+      ) {
+        return recovered
+      }
+
       const plan = planRemoval(root, scope, ledger, name, options)
 
       if (plan.kind !== 'plan')
@@ -153,7 +172,7 @@ export async function removeSkill(
       const readers = removalReaders(root, scope, ledger, options)
 
       const removed = journals.map<OutputLine>((journal) => {
-        const step = applyRemoval(scope, options.scope, journal, {
+        const step = applyRemoval(scope, options, journal, {
           readers,
           loading: plan.others,
           afterRemove: hooks.afterRemove,
@@ -165,7 +184,7 @@ export async function removeSkill(
               mark('path', portablePath(journal.route.destination)),
               '.',
             ])
-          : removalMessage(journal, step, false)
+          : removalMessage(journal, step, false, options.flags)
       })
 
       return [

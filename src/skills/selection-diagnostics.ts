@@ -31,6 +31,8 @@ import {
 import { marker } from './resources.ts'
 import { routeDiagnostics } from './route-diagnostics.ts'
 import { unrecordedTargetDiagnostics } from './unrecorded-targets.ts'
+import { unpinnedLockMessage, type unpinnedCopyPaths } from './sync/index.ts'
+import { type SourceFolders } from './unpinned-sources.ts'
 
 type State = ReturnType<SkillState['read']>
 
@@ -45,6 +47,8 @@ export function selectionDiagnostics(options: {
   state: State
   legacyPins: State['pins']
   lockLabel: string
+  sources: SourceFolders
+  holders: ReturnType<typeof unpinnedCopyPaths>
   label: (file: string) => string
   // The copy paths of journals that sync still recovers, and of those that
   // stop sync, with the routes whose failed check stops it.
@@ -70,6 +74,8 @@ export function selectionDiagnostics(options: {
     state,
     legacyPins,
     lockLabel,
+    sources,
+    holders,
     label,
     pending,
     restoringCopies,
@@ -104,7 +110,13 @@ export function selectionDiagnostics(options: {
         ok: false,
         level: 'fail',
         file: lockLabel,
-        message: errorMessage(error),
+        message:
+          unpinnedLockMessage(name, {
+            command: { scope, flags },
+            sources,
+            holders,
+            syncStops,
+          }) ?? errorMessage(error),
       })
 
       continue

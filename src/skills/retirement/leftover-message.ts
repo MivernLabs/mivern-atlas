@@ -5,12 +5,8 @@ import {
 } from '../../output/index.ts'
 import { type PathValue } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
-import {
-  deleteAdvice,
-  heldSource,
-  unpinnedSourceReason,
-  unprovenReasons,
-} from '../kept-copy.ts'
+import { deleteAdvice, heldSource, unprovenReasons } from '../kept-copy.ts'
+import { unpinnedSourceAdvice, unpinnedSourceAt } from '../unpinned-sources.ts'
 import {
   blockedRetirementAdvice,
   failedSkillNote,
@@ -65,6 +61,38 @@ export function leftoverMessage(options: {
     ...named,
     ' holds an Atlas ownership file, but the skill is not selected for this folder.',
   ]
+
+  const retiring =
+    retired && retired !== 'failed' && 'copy' in retired
+      ? retired.copy
+      : undefined
+
+  const unpinned = retiring?.unpinnedSources?.length
+    ? retiring.unpinnedSources
+    : unpinnedSourceAt(copy, sources ?? new Set())
+
+  if (unpinned.length > 0) {
+    const prefix = retiring ? [...recorded, '. '] : [...unselected, ' ']
+
+    if (retired !== 'failed' && retired?.blocked) {
+      return [
+        ...prefix,
+        ...blockedRetirementAdvice({
+          effect: 'checks the old copy',
+          reason: retired.blocked,
+          syncStops,
+          flags,
+          next: unpinnedSourceAdvice(unpinned, flags, { oldCopy: true }),
+        }),
+      ]
+    }
+
+    return [
+      ...prefix,
+      ...(pending ? ['This copy has a recorded removal. '] : []),
+      ...unpinnedSourceAdvice(unpinned, flags, { syncStops }),
+    ]
+  }
 
   if (pending) {
     return [
@@ -131,16 +159,6 @@ export function leftoverMessage(options: {
         ...syncEffect('moves or removes it.', syncStops, flags),
       ]
 
-    if (retired.copy.skip === unpinnedSourceReason) {
-      return [
-        ...recorded,
-        '. This copy may hold the source folder of another selected skill that the lock does not pin. ',
-        sync,
-        ' decides what to do with the copy once it loads that skill.',
-        ...(retired.copy.advice ?? []),
-      ]
-    }
-
     if (!retired.copy.skip && retired.missingBundle)
       return [
         ...recorded,
@@ -161,7 +179,7 @@ export function leftoverMessage(options: {
 
   const held = sources && heldSource(copy, undefined, sources)
 
-  if (held)
+  if (held?.kind === 'known')
     return [...unselected, ` Atlas did not delete it because ${held.reason}.`]
 
   return [

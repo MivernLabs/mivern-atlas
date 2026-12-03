@@ -51,7 +51,7 @@ export function retirementCheck(
     skillFiles?: (name: string) => readonly { path: string }[] | undefined
   } & CommandScope,
 ): RetirementCheck {
-  const { root, scope, state, legacyPins, skillFiles } = options
+  const { root, scope, flags, state, legacyPins, skillFiles } = options
   const user = scope === 'user'
   const sources = selectedSources(root, user, state.pins, state.selections)
   const checker = targetChecker(options)
@@ -106,6 +106,7 @@ export function retirementCheck(
           root,
           scope,
           name,
+          flags,
           route,
           pin: copyPin(pin, path),
           destinations: new DestinationPlan(root),

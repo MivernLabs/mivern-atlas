@@ -73,7 +73,7 @@ export function cleanTransaction(
   const { scope } = command
 
   if (entry.transaction.removal) {
-    applyRemoval(root, scope, entry, {
+    applyRemoval(root, command, entry, {
       readers: entry.readers ?? (() => new Set()),
       loading: entry.loading,
       planned: entry.removal,

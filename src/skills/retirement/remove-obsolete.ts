@@ -1,4 +1,9 @@
-import { mark, toned, type OutputLine } from '../../output/index.ts'
+import {
+  mark,
+  toned,
+  type CommandScope,
+  type OutputLine,
+} from '../../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -7,11 +12,14 @@ import {
   tryPhysicalPath,
 } from '../../files/index.ts'
 import { checkSkillRoute } from '../routes.ts'
-import { type SkillScope } from '../state/index.ts'
 import { checkObsolete, pinnedFiles } from '../ownership.ts'
 import { copyPathDeleteAdvice } from '../kept-copy.ts'
 import { type InstallPlan } from '../install/index.ts'
-import { journalRemoval, applyRemoval } from '../removal/index.ts'
+import {
+  journalRemoval,
+  applyRemoval,
+  removalMessage,
+} from '../removal/index.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { retiredEntryMessage } from './retired-entry.ts'
 
@@ -31,6 +39,15 @@ export function obsoleteMessage(
       'warning',
       retiredEntryMessage(copy, dryRun ? 'preview' : 'past'),
     )
+  }
+
+  if (copy.unpinnedSources?.length) {
+    return toned('warning', [
+      dryRun ? 'Would leave skill copy at ' : 'Left skill copy at ',
+      path,
+      '.',
+      ...advice,
+    ])
   }
 
   if (copy.skip) {
@@ -66,13 +83,15 @@ export function obsoleteMessage(
 // afterRemove lets tests interrupt the deletion.
 export function removeObsolete(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   plan: Pick<
     InstallPlan,
     'items' | 'obsolete' | 'legacySource' | 'catalogRoot' | 'sources'
   >,
   afterRemove?: (file: string) => void,
 ): OutputLine[] {
+  const { scope } = command
+
   for (const item of plan.items) checkSkillRoute(root, scope, item)
 
   const home = scope === 'user' ? root : undefined
@@ -83,7 +102,8 @@ export function removeObsolete(
     new Set(plan.items.map(({ destination }) => physical(destination)))
 
   return plan.obsolete.flatMap((copy) => {
-    if (copy.skip || copy.nonFolder) return [obsoleteMessage(copy, false)]
+    if (copy.skip || copy.nonFolder || copy.unpinnedSources?.length)
+      return [obsoleteMessage(copy, false)]
 
     checkSkillRoute(root, scope, copy)
 
@@ -126,11 +146,15 @@ export function removeObsolete(
 
     // Recovery's checks run again right before Atlas moves the copy,
     // including the source folders of the other skills.
-    const step = applyRemoval(root, scope, journal, {
+    const step = applyRemoval(root, command, journal, {
       readers,
       loading: plan.sources,
       afterRemove,
     })
+
+    if (step.action === 'restore-source') {
+      return [removalMessage(journal, step, false, command.flags)]
+    }
 
     if (step.action !== 'keep') return [obsoleteMessage(copy, false)]
 
@@ -138,7 +162,7 @@ export function removeObsolete(
       toned('warning', [
         'Left obsolete skill copy at ',
         mark('path', portablePath(copy.destination)),
-        ` because ${step.reason}.`,
+        `${step.reason === undefined ? '.' : ` because ${step.reason}.`}`,
         ...(step.advice ?? []),
       ]),
     ]

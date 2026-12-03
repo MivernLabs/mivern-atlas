@@ -21,6 +21,11 @@ import {
   unprovenCopy,
   unprovenReasons,
 } from '../kept-copy.ts'
+import {
+  unpinnedSourceAdvice,
+  unpinnedSourceAt,
+  type UnpinnedSource,
+} from '../unpinned-sources.ts'
 import { type Recovery } from '../recovery/index.ts'
 
 export type ObsoleteCopy = SkillRoute & {
@@ -32,7 +37,9 @@ export type ObsoleteCopy = SkillRoute & {
   keepRecord?: boolean
   pin?: CopyPin
   identity?: string
-  // The command that deletes a copy Atlas keeps, as a sentence.
+  // Selected skills without a matching pin whose sources the copy may hold.
+  unpinnedSources?: UnpinnedSource[]
+  // Guidance for a copy Atlas keeps.
   advice?: OutputPart[]
 }
 
@@ -100,6 +107,7 @@ export function planRetirement(options: {
   root: PathValue
   scope: SkillScope
   name: string
+  flags: string | undefined
   route: SkillRoute & { adopted?: boolean; identity?: string }
   pin: CopyPin
   destinations: DestinationPlan
@@ -122,12 +130,14 @@ export function planRetirement(options: {
     root,
     scope,
     name,
+    flags,
     pin,
     destinations,
     machineHosts,
     local = true,
     source,
     backup,
+    sources = new Set(),
   } = options
 
   const route = { ...options.route, name }
@@ -147,15 +157,20 @@ export function planRetirement(options: {
 
   if (!obsoleteRouteAvailable(root, scope, route)) {
     const linked = stat(route.destination)?.isSymbolicLink()
+    const unpinned = linked ? unpinnedSourceAt(route.destination, sources) : []
+    let advice: OutputPart[] | undefined
 
-    const advice = linked
-      ? copyPathDeleteAdvice(root, scope, route.destination)
-      : undefined
+    if (unpinned.length > 0) {
+      advice = [' ', ...unpinnedSourceAdvice(unpinned, flags)]
+    } else if (linked) {
+      advice = copyPathDeleteAdvice(root, scope, route.destination)
+    }
 
     return {
       ...route,
       removable: false,
       skip: 'its recorded route changed',
+      unpinnedSources: unpinned,
       advice,
     }
   }
@@ -179,19 +194,29 @@ export function planRetirement(options: {
   const sameDirectory =
     route.identity !== undefined && route.identity === identity
 
-  const advice = deleteAdvice(root, scope, route.destination)
+  const held = heldSource(existing, source, sources)
 
-  const held = heldSource(existing, source, options.sources ?? new Set())
+  if (held?.kind === 'unpinned') {
+    return {
+      ...route,
+      removable: false,
+      unpinnedSources: held.sources,
+      advice: [' ', ...unpinnedSourceAdvice(held.sources, flags)],
+    }
+  }
 
-  if (held) {
+  if (held?.kind === 'known') {
     return {
       ...route,
       removable: false,
       skip: held.reason,
-      advice: held.advise ? advice : undefined,
+      advice: held.advise
+        ? deleteAdvice(root, scope, route.destination)
+        : undefined,
     }
   }
 
+  const advice = deleteAdvice(root, scope, route.destination)
   const unproven = unprovenCopy(local ? route : undefined, identity)
 
   if (unproven) {

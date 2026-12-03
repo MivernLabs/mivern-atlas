@@ -123,22 +123,29 @@ function removalRecovery(
   entry: Recovery,
   readers: Readers,
 ): Recovery {
-  const { scope } = command
   const reading = readers(entry.transaction.name)
-  const removal = removalStep(root, scope, entry, reading, entry.loading)
+  const removal = removalStep(root, command, entry, reading, entry.loading)
   const backup = join(entry.staging, 'previous')
 
-  if (removal.action !== 'keep' || !stat(backup))
+  if (
+    (removal.action !== 'keep' && removal.action !== 'restore-source') ||
+    !stat(backup)
+  )
     return { ...entry, removal, readers }
 
   const { route } = entry
 
   checkRecoveryRoute(root, command, entry)
 
-  if (stat(route.destination))
+  if (removal.action === 'keep' && stat(route.destination))
     throw new Error(
       `Skill destination "${portablePath(route.requested)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back. ${syncStep(command.flags)}`,
     )
 
-  return { ...entry, removal, readers, backup }
+  return {
+    ...entry,
+    removal,
+    readers,
+    backup: removal.action === 'keep' ? backup : undefined,
+  }
 }

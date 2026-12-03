@@ -3,6 +3,7 @@ import { type Diagnostic } from '../project/index.ts'
 import { type PathValue, DestinationPlan } from '../files/index.ts'
 import { type CommandScope } from '../output/index.ts'
 import { errorMessage } from '../errors/index.ts'
+import { stagedRemovalAdvice } from './removal/index.ts'
 import { syncEffect } from './sync-advice.ts'
 import { type State } from './state/index.ts'
 import { type Readers } from './readers.ts'
@@ -71,6 +72,8 @@ export function scanSkillJournals(options: {
   pending: Set<string>
   // Copies that a removal journal puts back from staging.
   restoringCopies: Set<string>
+  // Recovery plans that passed the journal checks.
+  recoveries: readonly Recovery[]
   // The routes whose failed check stops sync on a journal. The journal's
   // line already reports that failure.
   stoppedRoutes: SkillRoute[]
@@ -183,6 +186,8 @@ export function scanSkillJournals(options: {
   // line alone reports the failure.
   const syncStops = scanned.some((each) => stopOf(each) !== undefined)
 
+  const planned = new Map(prior.map((entry) => [entry.record, entry]))
+
   const diagnostics = scanned.map((each): Diagnostic => {
     const { record, kind, found } = each
     const stopped = stopOf(each)
@@ -193,6 +198,25 @@ export function scanSkillJournals(options: {
         : found?.action === 'unstarted'
           ? "stopped before it recorded its staging folder's identity."
           : undefined
+
+    const recovery = planned.get(record)
+
+    if (
+      recovery?.removal?.action === 'restore-source' &&
+      recovery.removal.sources.length === 0
+    ) {
+      return {
+        ok: true,
+        level: 'warn',
+        file: label(record),
+        message: stagedRemovalAdvice(
+          recovery,
+          recovery.removal,
+          command.flags,
+          syncStops,
+        ),
+      }
+    }
 
     return {
       ok: stopped === undefined,
@@ -220,6 +244,7 @@ export function scanSkillJournals(options: {
     unreadable,
     pending,
     restoringCopies,
+    recoveries: prior,
     stoppedRoutes,
     stoppedCopies,
     syncStops,

@@ -58,6 +58,7 @@ export function leftoverStaging(options: {
   journals: ReadonlyMap<string, JournalStaging>
   records: ReadonlyMap<string, JournalStaging>
   unreadable: ReadonlyMap<string, UnreadableRecord>
+  sourceRemovals?: ReadonlyMap<string, 'lock' | 'removal'>
   syncStops: boolean
   flags: string | undefined
   label: (file: string) => string
@@ -71,6 +72,7 @@ export function leftoverStaging(options: {
     journals,
     records,
     unreadable,
+    sourceRemovals,
     label,
     syncStops,
     flags,
@@ -283,6 +285,7 @@ export function leftoverStaging(options: {
         journal,
         found: unproven,
         advice,
+        restoreSource: sourceRemovals?.get(staging),
         syncStops,
         flags,
         label,

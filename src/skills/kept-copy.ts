@@ -9,18 +9,27 @@ import {
   tryPhysicalPath,
 } from '../files/index.ts'
 import { deleteCommand } from '../git/index.ts'
-import { type SkillScope, type SkillSelection } from './state/index.ts'
+import {
+  type SkillPin,
+  type SkillScope,
+  type SkillSelection,
+  matchingPin,
+} from './state/index.ts'
 import { sourceFolder, locateSource, isLocalRequest } from './sources.ts'
 import { localPackFolder } from './load.ts'
 import { selectionRoot } from './routes.ts'
+import {
+  SourceFolders,
+  type UnpinnedSource,
+  unpinnedSourceAt,
+} from './unpinned-sources.ts'
 
-// Atlas deletes a skill copy only when this machine's install records show
-// that it created that folder there, the folder is still the recorded one,
-// its files match the pin, no remaining host reads it and it is not a source
-// folder. It keeps every other copy and gives the command that deletes it by
-// hand. Atlas never runs git from the project, or from the folder that holds
-// a personal copy.
-//
+// Atlas deletes only a copy it created here that still matches the install
+// record and pin, has no selected readers and holds no selected or loaded
+// source. It gives no delete command for a skill's own source or a possible
+// unpinned source. Atlas never runs git from the project, or from the
+// folder that holds a personal copy.
+
 // The advice starts on a new line. Each command stands on its own line with
 // nothing after it, so a user can paste the whole line into a shell, and
 // each note takes a line of its own.
@@ -115,57 +124,43 @@ export const unprovenReasons = {
   replaced: 'it is not the folder this machine recorded',
 } as const
 
-// The source folders of the skills a scope selects or a command loads.
-// regions holds, for each selected skill whose source folder Atlas cannot
-// find, a folder that its source may lie in. A copy that overlaps a region
-// may hold that source, so Atlas keeps it.
-export class SourceFolders extends Set<string> {
-  readonly regions = new Map<string, string>()
+type HeldSource =
+  | { kind: 'unpinned'; advise: false; sources: UnpinnedSource[] }
+  | { kind: 'known'; reason: string; advise: boolean }
 
-  // Records the source folder that a command loaded for the skill name.
-  found(name: string, folder: string | undefined): void {
-    this.regions.delete(name)
-
-    if (folder !== undefined) this.add(folder)
-  }
-}
-
-// Why Atlas keeps a copy that overlaps the folder a selected skill without
-// a pin may read from. Sync learns that skill's source folder only once it
-// loads the skill.
-export const unpinnedSourceReason =
-  'it may hold the source folder of another selected skill that the lock does not pin'
-
-// Why Atlas keeps a copy at place because it is or holds a source folder, or
-// undefined when it holds none. Removal, retirement and recovery share this
-// rule. own is the skill's own source folder, which Atlas keeps without a
-// delete command. others holds the source folders of the other skills that
-// the scope selects or the command loads. Deleting such a copy would delete
-// that skill's source, so Atlas keeps it and gives the delete command.
+// Removal, retirement and recovery share the source protection check. Own
+// names the skill's own source, which never gets a delete command. Others
+// holds the sources of the other skills the scope selects or the command
+// loads. A possible unpinned source takes priority over known sources.
 export function heldSource(
   place: string,
   own: string | undefined,
   others: ReadonlySet<string>,
-): { reason: string; advise: boolean } | undefined {
+): HeldSource | undefined {
+  const unpinned = unpinnedSourceAt(place, others)
+
+  if (unpinned.length > 0) {
+    return { kind: 'unpinned', advise: false, sources: unpinned }
+  }
+
   const physical = (path: string) => tryPhysicalPath(path) ?? path
   const holds = (folder: string) => inside(physical(place), physical(folder))
 
-  if (own !== undefined && holds(own))
-    return { reason: "it is the skill's source folder", advise: false }
-
-  if ([...others].some(holds))
+  if (own !== undefined && holds(own)) {
     return {
+      kind: 'known',
+      reason: "it is the skill's source folder",
+      advise: false,
+    }
+  }
+
+  if ([...others].some(holds)) {
+    return {
+      kind: 'known',
       reason: 'it is or holds the source folder of another skill',
       advise: true,
     }
-
-  const regions = others instanceof SourceFolders ? others.regions : new Map()
-
-  const overlaps = (region: string) =>
-    holds(region) || inside(physical(region), physical(place))
-
-  if ([...regions.values()].some(overlaps))
-    return { reason: unpinnedSourceReason, advise: true }
+  }
 }
 
 // The local source folders of the skills a scope selects, other than
@@ -179,7 +174,7 @@ export function heldSource(
 export function selectedSources(
   scope: PathValue,
   user: boolean,
-  pins: Record<string, { source: string }>,
+  pins: Record<string, SkillPin>,
   selections: Record<string, SkillSelection>,
   except?: string,
 ): SourceFolders {
@@ -193,25 +188,40 @@ export function selectedSources(
 
     const pin = Object.hasOwn(pins, name) ? pins[name] : undefined
     const folder = pin && sourceFolder(pin.source, locate)
+    const matching = matchingPin({ pins }, name, selection)
     const { request } = selection
 
     if (folder !== undefined) folders.add(folder)
 
     // A restored lock can pin an older folder than the one the selection
     // names, so Atlas keeps both.
-    if (isLocalRequest(request))
-      folders.add(locate(request.replace(/^\.\//, '') || '.'))
+    if (isLocalRequest(request)) {
+      const local = locate(request.replace(/^\.\//, '') || '.')
 
-    if (pin || isLocalRequest(request) || request.startsWith('https://'))
+      if (matching) {
+        folders.add(local)
+      } else {
+        folders.regions.set(name, { folder: local, exact: true, older: folder })
+      }
+    }
+
+    if (matching || isLocalRequest(request) || request.startsWith('https://'))
       continue
 
     try {
       const root = user ? selectionRoot(scope, selection) : scope.written
       const region = localPackFolder(root, request, user ? scope : undefined)
 
-      if (region !== undefined) folders.regions.set(name, region)
+      if (region !== undefined) {
+        folders.regions.set(name, { folder: region, older: folder })
+      } else if (folder !== undefined) {
+        folders.regions.set(name, { folder, exact: true })
+      }
     } catch {
-      folders.regions.set(name, parse(scope.resolved).root)
+      folders.regions.set(name, {
+        folder: parse(scope.resolved).root,
+        unresolved: true,
+      })
     }
   }
 
