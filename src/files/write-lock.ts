@@ -49,7 +49,11 @@ export type HeldLock = { release: () => void }
 // Takes the lock at path. A stale lock of this machine is taken over. A lock
 // of a running process, of another machine or without an owner file throws
 // the error held returns.
-export function takeLock(path: string, held: () => Error): HeldLock {
+export function takeLock(
+  path: string,
+  held: () => Error,
+  warned: Set<string> = new Set(),
+): HeldLock {
   const folder = dirname(path)
 
   // The folder this command built when Windows last reported it busy and no
@@ -67,7 +71,7 @@ export function takeLock(path: string, held: () => Error): HeldLock {
     try {
       renameDirectoryNoReplace(built, path)
     } catch (error) {
-      removeOwned(built)
+      removeOwned(built, warned)
 
       const refused = error instanceof DestinationExists
 
@@ -86,7 +90,7 @@ export function takeLock(path: string, held: () => Error): HeldLock {
       // there, so the command treats the rename as refused.
       busySource = undefined
 
-      if (clearStaleLock(path)) continue
+      if (clearStaleLock(path, warned)) continue
 
       throw held()
     }
@@ -100,11 +104,11 @@ export function takeLock(path: string, held: () => Error): HeldLock {
       const aside = join(folder, `${asidePrefix}${randomUUID()}`)
       const moved = moveLockFolder(path, aside, identity)
 
-      if (moved === 'moved') removeOwned(aside)
-      else if (moved === 'other') restoreLock(aside, path)
+      if (moved === 'moved') removeOwned(aside, warned)
+      else if (moved === 'other') restoreLock(aside, path, warned)
     }
 
-    removeLeftovers(folder)
+    removeLeftovers(folder, warned)
 
     return { release }
   }
@@ -189,9 +193,9 @@ function takeover(path: string): { owner: Buffer; newest: number } | undefined {
 // Windows reports EPERM, EACCES or EBUSY for an entry of the lock that
 // another command is deleting or holds open, so the lock counts as held and
 // a rerun takes it. Atlas never counts such an entry as missing.
-function clearStaleLock(path: string): boolean {
+function clearStaleLock(path: string, warned: Set<string>): boolean {
   try {
-    return claimStaleLock(path)
+    return claimStaleLock(path, warned)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true
     if (busy(error)) return false
@@ -210,7 +214,7 @@ function clearStaleLock(path: string): boolean {
 // one has another owner, so the command removes its claim and treats the
 // lock as held. The claim holder then moves the folder aside and checks that
 // the moved folder holds its claim before it deletes anything.
-function claimStaleLock(path: string): boolean {
+function claimStaleLock(path: string, warned: Set<string>): boolean {
   const identity = fileIdentity(path)
   const found = takeover(path)
 
@@ -220,7 +224,7 @@ function claimStaleLock(path: string): boolean {
   const name = `claim-${newest + 1}.json`
   const claim = join(path, name)
 
-  if (!publishClaim({ lock: path, name, identity })) return false
+  if (!publishClaim({ lock: path, name, identity, warned })) return false
 
   const claimed = fileIdentity(claim)
 
@@ -246,12 +250,12 @@ function claimStaleLock(path: string): boolean {
   if (moved === 'changed') return !stat(path)
 
   if (moved === 'other' || !holds(aside)) {
-    restoreLock(aside, path)
+    restoreLock(aside, path, warned)
 
     return false
   }
 
-  removeOwned(aside)
+  removeOwned(aside, warned)
 
   return true
 }
@@ -259,13 +263,14 @@ function claimStaleLock(path: string): boolean {
 // Puts a lock folder that another command placed at the lock path back
 // there. When the path is taken again, the folder stays aside, unchanged,
 // and Atlas says so.
-function restoreLock(aside: string, path: string): void {
+function restoreLock(aside: string, path: string, warned: Set<string>): void {
   try {
     renameDirectoryNoReplace(aside, path)
   } catch {
     warnLeftLockFolder(
       aside,
       'it is not the lock this command held and the lock path is taken again. Confirm that no Atlas process is running, then delete it',
+      warned,
     )
   }
 }
@@ -282,10 +287,12 @@ function publishClaim({
   lock,
   name,
   identity,
+  warned,
 }: {
   lock: string
   name: string
   identity: string
+  warned: Set<string>
 }): boolean {
   const claim = join(lock, name)
   const built = buildLock(dirname(lock))
@@ -323,6 +330,6 @@ function publishClaim({
       throw error
     }
   } finally {
-    removeOwned(built)
+    removeOwned(built, warned)
   }
 }

@@ -154,8 +154,8 @@ export async function removeSkill(
     ]
   }
 
-  return withManifestLock(scope, options.scope === 'user', () =>
-    ledger.withWrite(options.flags, async () => {
+  return withManifestLock(scope, options.scope === 'user', (warned) =>
+    ledger.withWrite(options.flags, warned, async () => {
       const recoveries = recover()
 
       if (!recoveries) return [unknown]

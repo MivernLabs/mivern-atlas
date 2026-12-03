@@ -168,7 +168,9 @@ test('revalidates a prepared skill plan against the ledger under the lock', asyn
   writeFileSync(ledger, changed)
 
   await expect(
-    prepared.withWrite(async () => prepared.apply(prepared.validate())),
+    prepared.withWrite(new Set(), async () =>
+      prepared.apply(prepared.validate()),
+    ),
   ).rejects.toThrow('Skill selections changed during sync. Rerun the command.')
 
   expect(readFileSync(ledger, 'utf8')).toBe(changed)

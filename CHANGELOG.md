@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Atlas prints the warning for each leftover write lock folder at most once per command. Commands that take both the manifest lock and the skill lock still clean leftovers on each lock.
 - Atlas uses project-relative or personal profile paths when it names state files in errors. This covers invalid state files, held write locks, checksum mismatches, the skill picker, unknown sources and legacy manifests, including personal locks and skill journals.
 - Atlas rejects skill journals with a missing or invalid publication adoption flag, an invalid revision or an invalid file digest. It names the journal and asks you to inspect it.
 - After sync drops an interrupted skill record, doctor names the copy path and gives manual restore steps for a leftover `previous` folder.
