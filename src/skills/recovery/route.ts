@@ -9,7 +9,7 @@ import {
 } from '../../files/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { installRecords, type State } from '../state/index.ts'
-import { type SkillTransaction } from '../transactions.ts'
+import { type SkillTransaction } from '../transactions/index.ts'
 import { isBrokenPathCode, unresolvedMessage } from '../path-forms.ts'
 import {
   hostTargetAdvice,

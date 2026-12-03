@@ -10,7 +10,10 @@ import {
 import { type SkillRoute, skillDestination } from '../routes.ts'
 import { type State } from '../state/index.ts'
 import { isBrokenPathCode } from '../path-forms.ts'
-import { type Journal, unexpectedTransactionContent } from '../transactions.ts'
+import {
+  type Journal,
+  unexpectedTransactionContent,
+} from '../transactions/index.ts'
 import { copiedStaging } from '../removal/index.ts'
 import { onlyDropped } from './recovery.ts'
 import { links } from './route-walk.ts'

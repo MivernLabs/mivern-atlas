@@ -27,7 +27,7 @@ import {
   type SkillState,
   skillStateLabel,
 } from './state/index.ts'
-import { stagingPrefix } from './transactions.ts'
+import { stagingPrefix } from './transactions/index.ts'
 import { declaredSkillName } from './metadata.ts'
 import { checkObsolete } from './ownership.ts'
 import {

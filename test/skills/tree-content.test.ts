@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { snapshot, treeContent } from '../../src/skills/transaction-tree.ts'
+import { snapshot, treeContent } from '../../src/skills/transactions/index.ts'
 import { homesSupport } from '../support/index.ts'
 
 const { test, directory } = homesSupport

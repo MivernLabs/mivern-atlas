@@ -9,13 +9,14 @@ import {
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
-import { checkJournal, removeJournal } from '../transactions.ts'
 import {
+  checkJournal,
+  removeJournal,
   type Tree,
   remainingTree,
   removeTree,
   snapshot,
-} from '../transaction-tree.ts'
+} from '../transactions/index.ts'
 import { matchingMarker, pinnedFiles } from '../ownership.ts'
 import { type Readers } from '../readers.ts'
 import { marker, matchingCopy } from '../resources.ts'

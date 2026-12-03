@@ -9,7 +9,7 @@ import {
   readTransaction,
   removeJournal,
   transactionRecords,
-} from '../../src/skills/transactions.ts'
+} from '../../src/skills/transactions/index.ts'
 import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
 
 const { test } = homesSupport

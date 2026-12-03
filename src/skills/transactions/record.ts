@@ -1,13 +1,13 @@
-import { readStateText } from '../files/index.ts'
-import { record as isRecord } from '../json/index.ts'
+import { readStateText } from '../../files/index.ts'
+import { record as isRecord } from '../../json/index.ts'
 import {
   installPath,
   maxFiles,
   statePath,
   type InstallPath,
-} from './state/index.ts'
-import { marker } from './resources.ts'
-import { type Tree, validTree } from './transaction-tree.ts'
+} from '../state/index.ts'
+import { marker } from '../resources.ts'
+import { type Tree, validTree } from './tree.ts'
 
 // What a removal journal records about the copy it names, so that recovery
 // repeats the checks skill remove made.

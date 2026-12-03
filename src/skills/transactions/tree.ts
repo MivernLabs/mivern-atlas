@@ -9,10 +9,10 @@ import {
 } from 'node:fs'
 import { join, posix } from 'node:path'
 import { createHash } from 'node:crypto'
-import { portablePath, stat, fileIdentity } from '../files/index.ts'
-import { record } from '../json/index.ts'
-import { isPythonBytecode, pythonCacheDirectory } from './python-cache.ts'
-import { maxFiles, maxBytes, statePath } from './state/index.ts'
+import { portablePath, stat, fileIdentity } from '../../files/index.ts'
+import { record } from '../../json/index.ts'
+import { isPythonBytecode, pythonCacheDirectory } from '../python-cache.ts'
+import { maxFiles, maxBytes, statePath } from '../state/index.ts'
 
 type TreeEntry = {
   path: string

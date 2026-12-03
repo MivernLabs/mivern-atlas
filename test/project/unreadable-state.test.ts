@@ -26,7 +26,7 @@ import { writePlan } from '../../src/project/write-plan.ts'
 import { localPackFolder } from '../../src/skills/load.ts'
 import { ProtectedSkillPaths } from '../../src/skills/protected-paths.ts'
 import { SkillState } from '../../src/skills/state/index.ts'
-import { transactionRecords } from '../../src/skills/transactions.ts'
+import { transactionRecords } from '../../src/skills/transactions/index.ts'
 import {
   childEnvironment,
   homesSupport,

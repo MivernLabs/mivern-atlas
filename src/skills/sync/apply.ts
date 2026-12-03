@@ -9,7 +9,7 @@ import {
 } from '../state/index.ts'
 import { type ObsoleteCopy, removeObsolete } from '../retirement/index.ts'
 import { applyInstall, type InstallPlan } from '../install/index.ts'
-import { finishTransactions } from '../transactions.ts'
+import { finishTransactions } from '../transactions/index.ts'
 import { type Recovery, recoverSkills } from '../recovery/index.ts'
 
 export function applySkillSync(options: {

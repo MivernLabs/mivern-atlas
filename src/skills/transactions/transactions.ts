@@ -9,17 +9,11 @@ import {
   stat,
   readStateDirectory,
   checkStateReadAccess,
-} from '../files/index.ts'
-import { type SkillScope, skillStateLabel } from './state/index.ts'
-import { readTransaction, type SkillTransaction } from './transaction-record.ts'
-import { type SkillRoute } from './routes.ts'
-import { type Recovery } from './recovery/index.ts'
-
-export {
-  readTransaction,
-  type SkillTransaction,
-  type RemovalOwnership,
-} from './transaction-record.ts'
+} from '../../files/index.ts'
+import { type SkillScope, skillStateLabel } from '../state/index.ts'
+import { type SkillRoute } from '../routes.ts'
+import { type Recovery } from '../recovery/index.ts'
+import { readTransaction, type SkillTransaction } from './record.ts'
 
 export const stagingPrefix = '.atlas-staging-'
 
