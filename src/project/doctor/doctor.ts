@@ -20,7 +20,7 @@ import {
   stat,
   staleLock,
   staleLockMessage,
-  unreadableLeftovers,
+  keptLeftovers,
 } from '../../files/index.ts'
 import { deleteAdvice } from '../../skills/index.ts'
 import { type Lockfile, serializeLockfile } from '../../lock/index.ts'
@@ -47,6 +47,17 @@ import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkProjectFiles } from './guidance.ts'
 import { checkUserHosts } from './hosts.ts'
 import { checkDisabledSections } from './disabled.ts'
+
+const leftoverLockMessages = {
+  entry:
+    'Atlas cannot remove this leftover lock path, so it leaves it. Confirm that no Atlas command is running, then delete it.',
+  unreadable:
+    'Atlas cannot read or remove this leftover lock folder, so it leaves it. Confirm that no Atlas command is running, then delete it.',
+  foreign:
+    'This leftover lock folder came from another machine. Confirm that no Atlas command is running on any machine that shares this folder, then delete it.',
+  unverified:
+    'Atlas cannot identify the machine that wrote this leftover lock folder. Confirm that no Atlas command is running on any machine that shares this folder, then delete it.',
+}
 
 export async function doctorProject(
   context: ProjectContext,
@@ -78,13 +89,13 @@ export async function doctorProject(
             ),
       )
 
-    // Lock cleanup leaves a leftover lock folder that it cannot read, so a
-    // live owner file is never deleted.
-    for (const leftover of unreadableLeftovers(context.directory))
+    // Name leftovers that cleanup cannot read or remove and give the manual
+    // step once Atlas is no longer running.
+    for (const { path, reason } of keptLeftovers(context.directory))
       diagnostics.push(
-        diagnostic('warn', label(context, leftover), [
-          'Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.',
-          ...deleteAdvice(pathValue(context.root), context.scope, leftover),
+        diagnostic('warn', label(context, path), [
+          leftoverLockMessages[reason],
+          ...deleteAdvice(pathValue(context.root), context.scope, path),
         ]),
       )
 

@@ -1,10 +1,13 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
+  accessSync,
+  constants,
   mkdirSync,
   readdirSync,
   rmdirSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { stat } from './writes.ts'
@@ -13,8 +16,8 @@ import {
   ownerFile,
   claimName,
   ownerText,
-  abandoned,
-  claims,
+  lockOwner,
+  lockOwnerState,
 } from './lock-owner.ts'
 
 // Temporary, released and replaced locks, and the folders that claims take
@@ -115,14 +118,11 @@ export function removeOwned(folder: string): void {
   }
 }
 
-// Removes the temporary and replaced lock folders that crashed commands
-// left, including the folders that claims take shape in. A folder goes only
-// when it is empty, or when it holds only owner and claim files that no
-// running command holds. The command holds the lock while it does this. A
-// folder that another command just built and has not yet given its owner
-// file is empty, so it goes too, and buildLock then builds another. A folder
-// whose entries Atlas cannot read stays, so a live owner file is never
-// deleted, and the command goes on.
+// While holding the lock, remove empty leftover folders and folders with
+// only abandoned owner and claim entries. On POSIX this includes old links,
+// which cleanup unlinks without following. Extra entries and Windows links
+// stay. Cleanup can remove a newly built folder before its owner is written.
+// When that happens, buildLock builds another one.
 export function removeLeftovers(folder: string): void {
   for (const name of readdirSync(folder)) {
     if (!asideName.test(name)) continue
@@ -133,48 +133,123 @@ export function removeLeftovers(folder: string): void {
     if (found.state !== 'abandoned') continue
 
     try {
-      for (const entry of found.names) rmSync(join(leftover, entry))
+      for (const entry of found.names) {
+        try {
+          unlinkSync(join(leftover, entry))
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        }
+      }
 
       rmdirSync(leftover)
-    } catch {
-      // Another command removed it first, or it changed. It stays.
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+
+      if (code === 'ENOENT' || code === 'ENOTEMPTY' || code === 'EEXIST')
+        continue
+
+      const failure = `deleting it failed with ${code ?? 'an unknown error'}`
+
+      const advice = busy(error)
+        ? 'Windows reports the folder is in use or access was denied. If this warning repeats, confirm that no Atlas command is running, then delete it'
+        : 'Confirm that no Atlas command is running, then delete it'
+
+      warnLeftLockFolder(leftover, `${failure}. ${advice}`)
     }
   }
 }
 
-// The leftover lock folders in folder that Atlas cannot read, which cleanup
-// leaves for the user. Doctor names them.
-export function unreadableLeftovers(folder: string): string[] {
+type LeftoverReason = 'unreadable' | 'foreign' | 'unverified' | 'entry'
+
+type Leftover =
+  | { state: 'abandoned'; names: string[] }
+  | { state: 'gone' | 'live' | LeftoverReason }
+
+// Doctor names the leftover paths that cleanup cannot read or remove.
+// A live local owner or claim still holds the folder.
+export function keptLeftovers(
+  folder: string,
+): { path: string; reason: LeftoverReason }[] {
   if (!stat(folder)?.isDirectory()) return []
 
-  return readdirSync(folder)
-    .filter((name) => asideName.test(name))
-    .map((name) => join(folder, name))
-    .filter((leftover) => inspectLeftover(leftover).state === 'unreadable')
+  const kept: { path: string; reason: LeftoverReason }[] = []
+
+  for (const name of readdirSync(folder)) {
+    if (!asideName.test(name)) continue
+
+    const path = join(folder, name)
+    const { state } = inspectLeftover(path)
+
+    if (state === 'abandoned' || state === 'live' || state === 'gone') continue
+
+    kept.push({ path, reason: state })
+  }
+
+  return kept
 }
 
-// What cleanup does with a leftover folder. Windows reports EPERM, EACCES or
-// EBUSY for an entry that another command is deleting or holds open, and
-// such a folder stays for this run without a report. A folder or file that
-// Atlas cannot read for another reason stays as unreadable.
-function inspectLeftover(
-  leftover: string,
-): { state: 'abandoned'; names: string[] } | { state: 'kept' | 'unreadable' } {
+// Check every entry before deciding whether to report a folder. A live local
+// owner or claim takes precedence, then an owner that may still be active
+// on another machine. Cleanup checks write and search access before removing
+// any entries. Doctor does not attempt deletion, so only cleanup can report
+// a delete that fails after this check.
+function inspectLeftover(leftover: string): Leftover {
   try {
-    if (!stat(leftover)?.isDirectory()) return { state: 'kept' }
+    const entry = stat(leftover)
+
+    if (entry === undefined) return { state: 'gone' }
+    if (!entry.isDirectory()) return { state: 'entry' }
 
     const names = readdirSync(leftover)
 
-    const left =
-      claims(names) !== undefined &&
-      names.every((entry) => abandoned(join(leftover, entry)))
+    const states = new Set(
+      names.map((name) => inspectLeftoverEntry(leftover, name)),
+    )
 
-    return left ? { state: 'abandoned', names } : { state: 'kept' }
+    if (states.has('live')) return { state: 'live' }
+    if (states.has('foreign')) return { state: 'foreign' }
+    if (states.has('unverified')) return { state: 'unverified' }
+    if (states.has('unreadable')) return { state: 'unreadable' }
+
+    accessSync(dirname(leftover), constants.W_OK | constants.X_OK)
+
+    if (names.length > 0) accessSync(leftover, constants.W_OK | constants.X_OK)
+
+    return { state: 'abandoned', names }
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
 
-    if (code === 'ENOENT' || busy(error)) return { state: 'kept' }
+    return { state: code === 'ENOENT' ? 'gone' : 'unreadable' }
+  }
+}
 
-    return { state: 'unreadable' }
+// A recent owner or claim with no valid owner may still be getting written.
+const unwritten = 60_000
+
+function inspectLeftoverEntry(
+  leftover: string,
+  name: string,
+): 'stale' | 'live' | Exclude<LeftoverReason, 'entry'> {
+  try {
+    const file = join(leftover, name)
+    const entry = stat(file)
+
+    if (entry === undefined) return 'stale'
+    if (name !== ownerFile && !claimName.test(name)) return 'unreadable'
+
+    if (entry.isFile()) {
+      const owner = lockOwner(file)
+
+      if (owner !== undefined) return lockOwnerState(owner)
+    } else if (!entry.isSymbolicLink() || process.platform === 'win32') {
+      // Windows links can be junctions. Leave them for link-only removal.
+      return 'unreadable'
+    }
+
+    return Date.now() - entry.mtimeMs > unwritten ? 'stale' : 'unreadable'
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT'
+      ? 'stale'
+      : 'unreadable'
   }
 }

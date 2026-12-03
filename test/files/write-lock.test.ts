@@ -19,7 +19,11 @@ import {
   homesSupport,
   skillsSupport,
 } from '../support/index.ts'
-import { machineIdentity, takeLock } from '../../src/files/index.ts'
+import {
+  machineIdentity,
+  portablePath,
+  takeLock,
+} from '../../src/files/index.ts'
 
 const { test, directory } = homesSupport
 const { fixture, run } = skillsSupport
@@ -99,7 +103,7 @@ test.skipIf(process.platform === 'win32')(
 )
 
 const leftInUse =
-  /^Warning: Atlas left the lock folder .+, because Windows reports it in use\. The next Atlas command deletes it\.$/
+  /^Warning: Atlas left the lock folder .+, because (?:Windows reports it in use\. The next Atlas command deletes it|deleting it failed with (?:EPERM|EACCES|EBUSY)\. Windows reports the folder is in use or access was denied\. If this warning repeats, confirm that no Atlas command is running, then delete it)\.$/
 
 function start(mode: string, lock: string, signals: string) {
   return Bun.spawn([process.execPath, worker, mode, lock, signals], {
@@ -450,9 +454,61 @@ test('sync keeps a leftover lock with an invalid UTF-8 owner and doctor names it
     diagnosticRow(
       'warn',
       name,
-      `Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.\nTo delete it, run:\n  ${folderDeleteCommand(leftover)}`,
+      `Atlas cannot read or remove this leftover lock folder, so it leaves it. Confirm that no Atlas command is running, then delete it.\nTo delete it, run:\n  ${folderDeleteCommand(leftover)}`,
     ),
   )
+})
+
+test.each(['denied-leftover-delete', 'busy-leftover-delete'])(
+  'cleanup advises what to do when unlink fails after inspection in %s',
+  async (mode) => {
+    const folder = directory('atlas-lock-')
+    const signals = join(folder, 'signals')
+    mkdirSync(signals)
+    const lock = join(folder, '.write-lock')
+
+    const leftover = join(
+      folder,
+      '.atlas-write-lock-00000000-0000-4000-8000-000000000000',
+    )
+
+    staleLock(leftover)
+    const owner = join(leftover, 'owner.json')
+    writeFileSync(join(signals, 'busy-target'), owner)
+
+    const child = start(mode, lock, signals)
+    expect(await output(child)).toBe('acquired')
+    expect(existsSync(owner)).toBe(true)
+
+    const advice =
+      process.platform === 'win32' || mode === 'busy-leftover-delete'
+        ? 'Windows reports the folder is in use or access was denied. If this warning repeats, confirm that no Atlas command is running, then delete it.'
+        : 'Confirm that no Atlas command is running, then delete it.'
+
+    expect((await new Response(child.stderr).text()).trimEnd()).toBe(
+      `Warning: Atlas left the lock folder ${portablePath(leftover)}, because deleting it failed with EPERM. ${advice}`,
+    )
+  },
+)
+
+test('cleanup removes the leftover folder even if an entry vanishes before lstat', async () => {
+  const folder = directory('atlas-lock-')
+  const signals = join(folder, 'signals')
+  mkdirSync(signals)
+  const lock = join(folder, '.write-lock')
+
+  const leftover = join(
+    folder,
+    '.atlas-write-lock-00000000-0000-4000-8000-000000000000',
+  )
+
+  staleLock(leftover)
+  writeFileSync(join(signals, 'busy-target'), join(leftover, 'owner.json'))
+
+  const child = start('vanished-leftover-entry', lock, signals)
+  expect(await output(child)).toBe('acquired')
+  expect(await new Response(child.stderr).text()).toBe('')
+  expect(existsSync(leftover)).toBe(false)
 })
 
 // On POSIX, an owner file that nobody may read stays with its folder, sync
@@ -486,7 +542,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
         diagnosticRow(
           'warn',
           `.atlas/.atlas-write-lock-00000000-0000-4000-8000-000000000000`,
-          `Atlas cannot read this leftover lock folder, so it leaves it. Confirm that no Atlas process is running, then delete it.\nTo delete it, run:\n  ${folderDeleteCommand(leftover)}`,
+          `Atlas cannot read or remove this leftover lock folder, so it leaves it. Confirm that no Atlas command is running, then delete it.\nTo delete it, run:\n  ${folderDeleteCommand(leftover)}`,
         ),
       )
     } finally {
