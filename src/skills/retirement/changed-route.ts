@@ -2,13 +2,13 @@ import { mark, type OutputLine } from '../../output/index.ts'
 import { portablePath, type PathValue } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
-import { unpinnedSourceAdvice } from '../unpinned-sources.ts'
 import {
   blockedRetirementAdvice,
   conditionalTargetAdvice,
   syncEffect,
 } from '../sync-advice.ts'
 import { type RetirementCheck } from './check.ts'
+import { heldSourceAdvice } from './held-source-message.ts'
 import { formatTargetError } from './target-errors.ts'
 
 // What doctor says about a recorded route whose path changed, whether sync
@@ -111,7 +111,34 @@ export function changedRouteOutcome(options: {
 
   if (!retired.copy.skip) return undefined
 
-  const unpinned = retired.copy.unpinnedSources ?? []
+  const held = retired.copy.held
+
+  if (held?.kind === 'unpinned' || held?.kind === 'selected') {
+    if (retired.blocked) {
+      return {
+        level: 'warn',
+        message: [
+          ...recorded,
+          ...blockedRetirementAdvice({
+            effect: 'checks the old copy',
+            reason: retired.blocked,
+            syncStops,
+            loadStop,
+            flags,
+            next: heldSourceAdvice(held, { flags, syncStops, oldCopy: true }),
+          }),
+        ],
+      }
+    }
+
+    return {
+      level: 'warn',
+      message: [
+        ...recorded,
+        ...heldSourceAdvice(held, { flags, syncStops, oldCopy: false }),
+      ],
+    }
+  }
 
   if (retired.blocked) {
     return {
@@ -119,25 +146,12 @@ export function changedRouteOutcome(options: {
       message: [
         ...recorded,
         ...blockedRetirementAdvice({
-          effect: unpinned.length ? 'checks the old copy' : 'drops this record',
+          effect: 'drops this record',
           reason: retired.blocked,
           syncStops,
           loadStop,
           flags,
-          next: unpinned.length
-            ? unpinnedSourceAdvice(unpinned, flags, { oldCopy: true })
-            : undefined,
         }),
-      ],
-    }
-  }
-
-  if (unpinned.length > 0) {
-    return {
-      level: 'warn',
-      message: [
-        ...recorded,
-        ...unpinnedSourceAdvice(unpinned, flags, { syncStops }),
       ],
     }
   }

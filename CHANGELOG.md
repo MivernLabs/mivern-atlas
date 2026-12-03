@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `atlas skill add`, `atlas sync`, `atlas skill remove` and `atlas doctor` no longer print a delete command for a kept skill copy that holds another selected skill's source or contains a folder or link that a selected skill's recorded route passes through. They name the selected skill and tell you to leave the folder in place. A retiring link that no selected skill's recorded route uses still prints the link-only delete command.
 - `atlas remove` saves the removal when other local pins have changed. Atlas lists each remaining changed selection and tells you to remove them before adding them back.
 - Sync treats a skipped skill destination under a file or a proven link cycle as absent, matching doctor and leaving the file in place. Sync stops with a named error on a link chain past the operating system's link limit or Atlas's 40-link limit and leaves the lock unchanged. Sync and doctor also use the named path error for overlong, unreadable or broken active retiring routes and distinguish link loops from long chains. Doctor warns once when an overlong host folder link has no route diagnostic.
 - Atlas asks you to inspect a skill journal if it has an empty source or identity, records both adoption and publication, or lacks the ownership marker in its in-place publication tree.

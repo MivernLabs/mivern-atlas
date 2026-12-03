@@ -11,7 +11,8 @@ import { checkSkillRoute } from '../routes.ts'
 import { type Tree, matchesTree, snapshot } from '../transactions/index.ts'
 import { checkObsolete, matchingMarker, pinnedFiles } from '../ownership.ts'
 import { matchingCopy } from '../resources.ts'
-import { copyPathDeleteAdvice, deleteAdvice, heldSource } from '../kept-copy.ts'
+import { copyPathDeleteAdvice, heldSource } from '../kept-copy.ts'
+import { SourceFolders, knownSourceHoldText } from '../source-holders.ts'
 import {
   type UnpinnedSource,
   unpinnedSourceAdvice,
@@ -59,7 +60,7 @@ export function removalStep(
   command: CommandScope,
   journal: RemovalJournal,
   reading: ReadonlySet<string>,
-  loading: ReadonlySet<string> = new Set(),
+  loading: SourceFolders = new SourceFolders(),
 ): RemovalStep {
   const { scope, flags } = command
   const { transaction, staging, route } = journal
@@ -163,13 +164,13 @@ export function removalStep(
 
     if (held.kind === 'unpinned') {
       advice = [' ', ...unpinnedSourceAdvice(held.sources, flags)]
-    } else if (held.advise && routed && entry.isDirectory()) {
-      advice = deleteAdvice(root, scope, route.destination)
+    } else if (held.kind === 'selected') {
+      advice = [' ', knownSourceHoldText(held.match)]
     }
 
     return {
       action: 'keep',
-      reason: held.kind === 'known' ? held.reason : undefined,
+      reason: held.kind === 'own' ? held.reason : undefined,
       unmark: routed && matchingMarker(place, ownership, home, ownership),
       advice,
     }

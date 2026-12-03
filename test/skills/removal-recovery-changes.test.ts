@@ -244,8 +244,12 @@ test('recovery keeps an unmoved copy that holds the source skill add loads', () 
   )
 
   expect(added.stderr).toContain(
-    `Kept skill copy at ${shownPath(copy)} from an interrupted removal because it is or holds the source folder of another skill. Removed the .atlas-skill.json file that Atlas added to it.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
+    `Kept skill copy at ${shownPath(copy)} from an interrupted removal. Removed the .atlas-skill.json file that Atlas added to it. This folder holds the source of the selected skill "nested-check". Leave it in place.`,
   )
+
+  skillsSupport.expectNoOutput(added, 'To delete')
+  skillsSupport.expectNoOutput(added, 'rm -r')
+  skillsSupport.expectNoOutput(added, 'Remove-Item')
 
   expect(existsSync(join(copy, 'nested/SKILL.md'))).toBe(true)
 

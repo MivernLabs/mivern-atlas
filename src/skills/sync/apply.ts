@@ -11,6 +11,7 @@ import { type ObsoleteCopy, removeObsolete } from '../retirement/index.ts'
 import { applyInstall, type InstallPlan } from '../install/index.ts'
 import { finishTransactions } from '../transactions/index.ts'
 import { type Recovery, recoverSkills } from '../recovery/index.ts'
+import { type SourceFolders } from '../source-holders.ts'
 
 export function applySkillSync(options: {
   scope: PathValue
@@ -30,7 +31,7 @@ export function applySkillSync(options: {
       text: string
     }[]
     retiredPublications: ObsoleteCopy[]
-    sources: ReadonlySet<string>
+    sources: SourceFolders
   }
   hooks: { afterRemove?: (file: string) => void }
   migrationMessage: OutputLine

@@ -10,6 +10,7 @@ import { marker } from '../resources.ts'
 import { readRefusedError } from '../ownership.ts'
 import { unresolvedMessage } from '../path-forms.ts'
 import { conditionalTargetAdvice } from '../sync-advice.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import { type RetirementCheck } from './check.ts'
 import { type SyncTargetMatch } from './targets.ts'
 import { recordedCopy } from './recorded-copy.ts'
@@ -38,7 +39,7 @@ export function leftoverDiagnostic(options: {
   loadStop?: readonly string[]
   flags: string | undefined
   retired: ReturnType<RetirementCheck['retire']>
-  sources?: ReadonlySet<string>
+  sources?: SourceFolders
   fallbackFile?: string
   label: (file: string) => string
 }): { diagnostic: Diagnostic; failed: boolean } {
@@ -137,7 +138,7 @@ export function unreadableLeftover(options: {
   syncStops: boolean
   loadStop?: readonly string[]
   flags: string | undefined
-  sources?: ReadonlySet<string>
+  sources?: SourceFolders
   target: SyncTargetMatch | undefined
   retirement: RetirementCheck
   files: readonly { path: string }[] | undefined

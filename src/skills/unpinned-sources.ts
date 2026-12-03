@@ -6,6 +6,13 @@ import {
   type OutputPart,
 } from '../output/index.ts'
 import { afterRecordStop } from './sync-advice.ts'
+import {
+  type SourceFolders,
+  deleteBreaksRegion,
+  deleteBreaksSource,
+  namedSkills,
+  sourceHoldText,
+} from './source-holders.ts'
 
 export type UnpinnedSource = {
   name: string
@@ -16,44 +23,28 @@ export type UnpinnedSource = {
   olderOnly?: boolean
 }
 
-// The source folders of the skills a scope selects or a command loads.
-// A catalog region can overlap the copy in either direction. An exact
-// region names a local source folder, which the copy must contain.
-// Older is the source named by a stale pin, which Atlas also keeps.
-export class SourceFolders extends Set<string> {
-  readonly regions = new Map<
-    string,
-    { folder: string; exact?: true; unresolved?: true; older?: string }
-  >()
-
-  // Records the source folder that a command loaded for the skill name.
-  found(name: string, folder: string | undefined): void {
-    this.regions.delete(name)
-
-    if (folder !== undefined) this.add(folder)
-  }
-}
-
 // Find every selected skill without a matching pin that may use the copy.
 export function unpinnedSourceAt(
   place: string,
-  sources: ReadonlySet<string>,
+  sources: SourceFolders,
 ): UnpinnedSource[] {
-  if (!(sources instanceof SourceFolders) || sources.regions.size === 0)
-    return []
+  if (sources.regions.size === 0) return []
 
-  const copy = tryPhysicalPath(place) ?? place
   const found: UnpinnedSource[] = []
 
-  for (const [name, { folder, exact, unresolved, older }] of sources.regions) {
-    const source = tryPhysicalPath(folder) ?? folder
+  for (const [name, region] of sources.regions) {
+    const { folder, exact, unresolved, older } = region
+    const selected = deleteBreaksRegion(place, region)
 
-    const pinned =
-      older === undefined ? undefined : (tryPhysicalPath(older) ?? older)
+    const holdsOlder =
+      older !== undefined && deleteBreaksSource(place, older) !== undefined
 
-    const selected = inside(copy, source) || (!exact && inside(source, copy))
+    if (selected || holdsOlder) {
+      const source = tryPhysicalPath(folder) ?? folder
 
-    if (selected || (pinned !== undefined && inside(copy, pinned))) {
+      const pinned =
+        older === undefined ? undefined : (tryPhysicalPath(older) ?? older)
+
       const differentSource =
         pinned !== undefined &&
         (exact ? source !== pinned : !inside(source, pinned))
@@ -65,11 +56,8 @@ export function unpinnedSourceAt(
   return found
 }
 
-function namedSkills(sources: readonly UnpinnedSource[]): string {
-  const names = sources.map(({ name }) => `"${name}"`)
-  const last = names.pop()
-
-  return names.length === 0 ? (last ?? '') : `${names.join(', ')} and ${last}`
+function skillNames(sources: readonly UnpinnedSource[]): string[] {
+  return sources.map(({ name }) => name)
 }
 
 export type StagedSource = {
@@ -131,9 +119,6 @@ export function unpinnedSourceAdvice(
   const unresolved = sources.filter((source) => source.unresolved)
   const different = sources.filter((source) => source.differentSource)
   const restore = sources.filter((source) => !source.differentSource)
-  const skills = sources.length === 1 ? 'skill' : 'skills'
-  const subject = oldCopy ? 'The old copy' : 'This folder'
-  const leave = oldCopy ? 'Leave the old copy in place.' : 'Leave it in place.'
 
   const steps: OutputPart[] = []
 
@@ -143,7 +128,7 @@ export function unpinnedSourceAdvice(
     steps.push(
       unresolved.length === sources.length && !oldCopy
         ? 'Leave possible source folders in place. '
-        : `${subject} may hold the source of the selected ${skills} ${namedSkills(sources)}. ${leave} `,
+        : `${sourceHoldText(skillNames(sources), { uncertain: true, oldCopy })} `,
       ...(syncStops ? afterRecordStop() : []),
     )
   }
@@ -156,7 +141,7 @@ export function unpinnedSourceAdvice(
 
     steps.push(
       syncStops ? 'check' : 'Check',
-      ` the ${catalog} for the selected ${selected} ${namedSkills(unresolved)} in atlas.json and fix ${unresolved.length === 1 ? 'its' : 'their'} configuration. `,
+      ` the ${catalog} for the selected ${selected} ${namedSkills(skillNames(unresolved))} in atlas.json and fix ${unresolved.length === 1 ? 'its' : 'their'} configuration. `,
     )
   }
 
@@ -165,7 +150,9 @@ export function unpinnedSourceAdvice(
 
   if (restore.length > 0) {
     if (restore.length > 1 || different.length > 0) {
-      const names = different.length > 0 ? namedSkills(restore) : 'each skill'
+      const names =
+        different.length > 0 ? namedSkills(skillNames(restore)) : 'each skill'
+
       steps.push(lower ? 'for ' : 'For ', names, ', rerun ')
     } else {
       steps.push(lower ? 'rerun ' : 'Rerun ')
@@ -193,7 +180,11 @@ export function unpinnedSourceAdvice(
   }
 
   if (different.length > 1 || restore.length > 0) {
-    steps.push(lower ? 'for ' : 'For ', namedSkills(different), ', rerun ')
+    steps.push(
+      lower ? 'for ' : 'For ',
+      namedSkills(skillNames(different)),
+      ', rerun ',
+    )
   } else {
     steps.push(lower ? 'rerun ' : 'Rerun ')
   }

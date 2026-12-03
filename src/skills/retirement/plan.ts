@@ -12,6 +12,7 @@ import {
 } from '../state/index.ts'
 import { type Recovery } from '../recovery/index.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import {
   type ObsoleteCopy,
   copyPin,
@@ -37,7 +38,7 @@ export function planRetirements(
     legacySource?: string
     catalogRoot?: string
     moved?: ReadonlyMap<string, string> | undefined
-    sources?: ReadonlySet<string>
+    sources?: SourceFolders
   },
   planned: {
     recorded: (SkillRoute & InstallPath)[]
@@ -149,7 +150,7 @@ export function planRetiredPublications(options: {
   selections: Record<string, SkillSelection>
   destinations: DestinationPlan
   machineHosts?: SkillHost[]
-  sources: ReadonlySet<string>
+  sources: SourceFolders
 }): ObsoleteCopy[] {
   const {
     root,

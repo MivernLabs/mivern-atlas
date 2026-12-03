@@ -6,8 +6,8 @@ import {
 } from '../../output/index.ts'
 import { type PathValue } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
-import { deleteAdvice, heldSource, unprovenReasons } from '../kept-copy.ts'
-import { unpinnedSourceAdvice, unpinnedSourceAt } from '../unpinned-sources.ts'
+import { deleteAdvice, unprovenReasons } from '../kept-copy.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import {
   afterLoadStop,
   blockedRetirementAdvice,
@@ -21,6 +21,10 @@ import { missingBundleMessage, pinnedFiles } from '../ownership.ts'
 import { editedMarkerNotice } from '../marker-messages.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
+import {
+  retiringHeldSourceMessage,
+  unselectedHeldSourceMessage,
+} from './held-source-message.ts'
 
 // The doctor warning message for a leftover skill copy, describing whether
 // sync removes, moves, or keeps it and giving a delete command when Atlas
@@ -38,7 +42,7 @@ export function leftoverMessage(options: {
   loadStop?: readonly string[]
   flags: string | undefined
   retired: ReturnType<RetirementCheck['retire']>
-  sources?: ReadonlySet<string>
+  sources?: SourceFolders
 }): OutputPart[] {
   const {
     root,
@@ -88,37 +92,20 @@ export function leftoverMessage(options: {
     retirement?.skip === unprovenReasons.unrecorded ||
     (markerIssue !== undefined && !hasRecord)
 
-  const unpinned = retirement?.unpinnedSources?.length
-    ? retirement.unpinnedSources
-    : unpinnedSourceAt(copy, sources ?? new Set())
+  const heldRetiring = retiringHeldSourceMessage({
+    copy,
+    retirement,
+    sources,
+    prefix: retirement && !unproven ? [...recorded, '.'] : unselected,
+    issue,
+    pending,
+    blocked: retired !== 'failed' ? retired?.blocked : undefined,
+    syncStops,
+    loadStop,
+    flags,
+  })
 
-  if (unpinned.length > 0) {
-    const prefix = retirement && !unproven ? [...recorded, '.'] : unselected
-
-    if (retired !== 'failed' && retired?.blocked) {
-      return [
-        ...prefix,
-        ...issue,
-        ' ',
-        ...blockedRetirementAdvice({
-          effect: 'checks the old copy',
-          reason: retired.blocked,
-          syncStops,
-          loadStop,
-          flags,
-          next: unpinnedSourceAdvice(unpinned, flags, { oldCopy: true }),
-        }),
-      ]
-    }
-
-    return [
-      ...prefix,
-      ...issue,
-      ' ',
-      ...(pending ? ['This copy has a recorded removal. '] : []),
-      ...unpinnedSourceAdvice(unpinned, flags, { syncStops }),
-    ]
-  }
+  if (heldRetiring !== undefined) return heldRetiring
 
   if (pending) {
     return [
@@ -247,14 +234,14 @@ export function leftoverMessage(options: {
     ]
   }
 
-  const held = sources && heldSource(copy, undefined, sources)
+  const heldUnselected = unselectedHeldSourceMessage({
+    copy,
+    sources,
+    unselected,
+    issue,
+  })
 
-  if (held?.kind === 'known')
-    return [
-      ...unselected,
-      ...issue,
-      ` Atlas did not delete it because ${held.reason}.`,
-    ]
+  if (heldUnselected !== undefined) return heldUnselected
 
   return [
     ...unselected,

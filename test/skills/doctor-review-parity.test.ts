@@ -139,7 +139,10 @@ test('doctor prints no delete command for a leftover copy holding another select
     '.agents/skills/review-check/.atlas-skill.json',
   )
 
-  expect(doctor.stdout).toContain('source folder of another skill')
+  expect(doctor.stdout).toContain(
+    'This folder holds the source of the selected skill "inner-skill". Leave it in place.',
+  )
+
   expect(doctor.stdout).not.toContain('rm -r')
   expect(doctor.stdout).not.toContain('Remove-Item')
 })

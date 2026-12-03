@@ -30,6 +30,10 @@ function physical(path: string) {
   return tryPhysicalPath(path) ?? path
 }
 
+function holdsOtherSource(copy: ObsoleteCopy): boolean {
+  return copy.held?.kind === 'unpinned' || copy.held?.kind === 'selected'
+}
+
 export function obsoleteMessage(
   copy: ObsoleteCopy,
   dryRun: boolean,
@@ -45,7 +49,7 @@ export function obsoleteMessage(
     )
   }
 
-  if (copy.unpinnedSources?.length) {
+  if (holdsOtherSource(copy)) {
     return toned('warning', [
       dryRun ? 'Would leave skill copy at ' : 'Left skill copy at ',
       path,
@@ -115,7 +119,7 @@ export function removeObsolete(
     new Set(plan.items.map(({ destination }) => physical(destination)))
 
   return plan.obsolete.flatMap((copy) => {
-    if (copy.skip || copy.nonFolder || copy.unpinnedSources?.length)
+    if (copy.skip || copy.nonFolder || holdsOtherSource(copy))
       return [obsoleteMessage(copy, false)]
 
     checkSkillRoute(root, scope, copy)

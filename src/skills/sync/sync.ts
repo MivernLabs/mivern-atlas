@@ -174,8 +174,8 @@ export async function prepareSkillSync(
       loading.found(name, folder)
     }
 
-    for (const { error } of failures) {
-      if (error instanceof MissingSkillCatalog) loading.add(error.folder)
+    for (const { name, error } of failures) {
+      if (error instanceof MissingSkillCatalog) loading.add(error.folder, name)
     }
 
     const recoveries = planRecovery(

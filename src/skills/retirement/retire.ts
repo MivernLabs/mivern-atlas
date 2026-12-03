@@ -23,17 +23,15 @@ import {
 } from '../marker-messages.ts'
 import { hasForeignMarker } from '../marker-source.ts'
 import {
+  type HeldSource,
   copyPathDeleteAdvice,
   deleteAdvice,
   heldSource,
   unprovenCopy,
   unprovenReasons,
 } from '../kept-copy.ts'
-import {
-  unpinnedSourceAdvice,
-  unpinnedSourceAt,
-  type UnpinnedSource,
-} from '../unpinned-sources.ts'
+import { SourceFolders, knownSourceHoldText } from '../source-holders.ts'
+import { unpinnedSourceAdvice } from '../unpinned-sources.ts'
 import { type Recovery } from '../recovery/index.ts'
 import { unresolvedMessage } from '../path-forms.ts'
 import { errorCode, isBrokenPathCode } from '../link-walk.ts'
@@ -50,8 +48,8 @@ export type ObsoleteCopy = SkillRoute & {
   keepRecord?: boolean
   pin?: CopyPin
   identity?: string
-  // Selected skills without a matching pin whose sources the copy may hold.
-  unpinnedSources?: UnpinnedSource[]
+  // Source protection reason when the copy holds a skill's source or route.
+  held?: HeldSource
   // Guidance for a copy Atlas keeps.
   advice?: OutputPart[]
 }
@@ -137,7 +135,7 @@ export function planRetirement(options: {
   source?: string
   // The source folders of the other skills the scope selects or the command
   // loads, which Atlas never deletes either.
-  sources?: ReadonlySet<string>
+  sources?: SourceFolders
   backup?: string
   legacySource?: string
   catalogRoot?: string
@@ -155,7 +153,7 @@ export function planRetirement(options: {
     local = true,
     source,
     backup,
-    sources = new Set(),
+    sources = new SourceFolders(),
   } = options
 
   const route = { ...options.route, name }
@@ -175,11 +173,15 @@ export function planRetirement(options: {
 
   if (!obsoleteRouteAvailable(root, scope, route)) {
     const linked = statRetiringSkillPath(route.destination)?.isSymbolicLink()
-    const unpinned = linked ? unpinnedSourceAt(route.destination, sources) : []
+
+    const held = linked
+      ? heldSource(route.destination, source, sources)
+      : undefined
+
     let advice: OutputPart[] | undefined
 
-    if (unpinned.length > 0) {
-      advice = [' ', ...unpinnedSourceAdvice(unpinned, flags)]
+    if (held) {
+      advice = heldAdvice(held, flags)
     } else if (linked) {
       advice = copyPathDeleteAdvice(root, scope, route.destination)
     }
@@ -187,8 +189,8 @@ export function planRetirement(options: {
     return {
       ...route,
       removable: false,
-      skip: 'its recorded route changed',
-      unpinnedSources: unpinned,
+      skip: held?.kind === 'own' ? held.reason : 'its recorded route changed',
+      held,
       advice,
     }
   }
@@ -215,23 +217,13 @@ export function planRetirement(options: {
 
   const held = heldSource(existing, source, sources)
 
-  if (held?.kind === 'unpinned') {
+  if (held) {
     return {
       ...route,
       removable: false,
-      unpinnedSources: held.sources,
-      advice: [' ', ...unpinnedSourceAdvice(held.sources, flags)],
-    }
-  }
-
-  if (held?.kind === 'known') {
-    return {
-      ...route,
-      removable: false,
-      skip: held.reason,
-      advice: held.advise
-        ? deleteAdvice(root, scope, route.destination)
-        : undefined,
+      skip: held.kind === 'own' ? held.reason : undefined,
+      held,
+      advice: heldAdvice(held, flags),
     }
   }
 
@@ -280,5 +272,19 @@ export function planRetirement(options: {
     pin,
     advice,
     markerIssue,
+  }
+}
+
+function heldAdvice(
+  held: HeldSource,
+  flags: string | undefined,
+): OutputPart[] | undefined {
+  switch (held.kind) {
+    case 'unpinned':
+      return [' ', ...unpinnedSourceAdvice(held.sources, flags)]
+    case 'selected':
+      return [' ', knownSourceHoldText(held.match)]
+    case 'own':
+      return undefined
   }
 }
