@@ -154,7 +154,13 @@ export function routeDiagnostics(options: {
       )
     }
 
-    return { lines: fail(errorMessage(error)), readable: false, denied: true }
+    return (
+      recordedRouteFailure() ?? {
+        lines: fail(errorMessage(error)),
+        readable: false,
+        denied: true,
+      }
+    )
   }
 
   let skillFile

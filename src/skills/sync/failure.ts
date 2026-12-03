@@ -1,6 +1,5 @@
 import { errorMessage } from '../../errors/index.ts'
 import {
-  isUnresolvable,
   UnsafeDestination,
   portablePath,
   stat,
@@ -13,8 +12,14 @@ import {
   type CommandScope,
   type OutputPart,
 } from '../../output/index.ts'
+import {
+  errorCode,
+  isBrokenPathCode,
+  pathForms,
+  unresolvedMessage,
+} from '../path-forms.ts'
 import { recordedSkillEntries } from '../protected-paths.ts'
-import { decodeRoute } from '../routes.ts'
+import { decodeRoute, type SkillRoute } from '../routes.ts'
 import { type Recovery } from '../recovery/index.ts'
 import { type State } from '../state/index.ts'
 import { MissingSkillCatalog } from '../local-catalog.ts'
@@ -37,7 +42,10 @@ export type SkillFailure = {
 // A failed skill leaves the set of sources that recovery and retirement
 // protect incomplete, so sync changes no skill.
 export class SkillSyncFailure extends Error {
-  constructor(readonly failures: readonly SkillFailure[]) {
+  constructor(
+    readonly failures: readonly SkillFailure[],
+    readonly unreadablePaths: ReadonlyMap<string, string> = new Map(),
+  ) {
     const first = failures[0]
 
     super(
@@ -61,26 +69,30 @@ export function unpinnedCopyPaths(options: {
   state: State
   sources: SourceFolders
   recoveries: readonly Recovery[]
+  unreadablePaths?: Map<string, string>
 }): ReadonlyMap<string, SourceHolder> {
-  const { root, command, state, sources, recoveries } = options
+  const { root, command, state, sources, recoveries, unreadablePaths } = options
   const holders = new Map<string, SourceHolder>()
 
-  if (sources.regions.size === 0) return holders
+  if (sources.regions.size === 0 && unreadablePaths === undefined)
+    return holders
 
   const checked = new Set<string>()
 
   for (const { name, record } of recordedSkillEntries(state)) {
-    let destination: string
+    let route: SkillRoute
 
     try {
-      destination = decodeRoute(root, command.scope, name, record).destination
+      route = decodeRoute(root, command.scope, name, record)
     } catch {
       // The recorded route check reports an invalid route.
       continue
     }
 
-    check(destination)
+    check(route.destination, { requested: route.requested })
   }
+
+  if (sources.regions.size === 0) return holders
 
   for (const recovery of recoveries) {
     const { route } = recovery
@@ -90,17 +102,31 @@ export function unpinnedCopyPaths(options: {
     check(route.destination)
 
     if (backup !== undefined) {
-      check(route.destination, backup, stagedSource)
-      check(backup, backup, stagedSource)
+      check(route.destination, { copy: backup, removal: stagedSource })
+      check(backup, { removal: stagedSource })
     }
   }
 
   return holders
 
-  function check(path: string, copy = path, removal?: StagedSource): void {
-    if (path === copy && checked.has(path)) return
+  function check(
+    path: string,
+    options: {
+      copy?: string
+      requested?: string
+      removal?: StagedSource | undefined
+    } = {},
+  ): void {
+    const { copy = path, requested = copy, removal } = options
+    const key = `${requested}\0${copy}`
 
-    if (path === copy) checked.add(path)
+    if (path === copy && checked.has(key)) return
+
+    if (path === copy) checked.add(key)
+
+    if (!canResolve(requested) || (requested !== copy && !canResolve(copy)))
+      return
+    if (sources.regions.size === 0) return
 
     try {
       const entry = stat(copy)
@@ -127,7 +153,27 @@ export function unpinnedCopyPaths(options: {
         }
       }
     } catch (error) {
-      if (!isUnresolvable(error)) throw error
+      const code = errorCode(error)
+
+      if (code === undefined) throw error
+      if (isBrokenPathCode(code)) return
+
+      const failedPath = (error as NodeJS.ErrnoException).path ?? copy
+      unreadablePaths?.set(failedPath, unresolvedMessage(failedPath, code))
+    }
+  }
+
+  function canResolve(path: string): boolean {
+    try {
+      pathForms(path)
+
+      return true
+    } catch (error) {
+      if (!(error instanceof UnsafeDestination)) throw error
+
+      unreadablePaths?.set(path, error.message)
+
+      return false
     }
   }
 }
@@ -137,7 +183,7 @@ export function unpinnedLockMessage(
   options: {
     command: CommandScope
     sources: SourceFolders
-    holders: ReturnType<typeof unpinnedCopyPaths>
+    holders: ReadonlyMap<string, SourceHolder>
     syncStops?: boolean
   },
 ): OutputPart[] | undefined {
@@ -167,11 +213,13 @@ export function unpinnedLockMessage(
 
 export function explainUnpinnedSources(
   failures: readonly SkillFailure[],
-  options: Parameters<typeof unpinnedCopyPaths>[0],
-): readonly SkillFailure[] {
+  options: Parameters<typeof unpinnedCopyPaths>[0] & {
+    unreadablePaths: Map<string, string>
+  },
+): SkillSyncFailure {
   const holders = unpinnedCopyPaths(options)
 
-  return failures.map((failure) => {
+  const explained = failures.map((failure) => {
     if (failure.error instanceof MissingSkillCatalog) {
       const removal = findStagedSource(failure.error.folder, options.recoveries)
 
@@ -194,6 +242,8 @@ export function explainUnpinnedSources(
 
     return message ? { ...failure, message } : failure
   })
+
+  return new SkillSyncFailure(explained, options.unreadablePaths)
 }
 
 // A skill plan that fails ends skill planning. An unsafe destination still

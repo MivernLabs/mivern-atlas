@@ -51,6 +51,21 @@ export function pathForms(path: string): string[] {
   }
 }
 
+// Optional alias lookups leave path failures to the recorded route checks.
+export function tryPhysicalAlias(path: string): string | undefined {
+  try {
+    return physicalPath(path)
+  } catch (error) {
+    if (errorCode(error) === undefined) throw error
+
+    return undefined
+  }
+}
+
+export function physicalIfReadable(path: string): string {
+  return tryPhysicalAlias(path) ?? path
+}
+
 // The recorded form and the forms of the deepest folder above the path that
 // resolves, for a path whose own resolution may fail for any reason.
 export function fallbackForms(path: string): string[] {
@@ -284,7 +299,7 @@ function deepestForm(path: string): string[] {
   }
 }
 
-function errorCode(error: unknown): string | undefined {
+export function errorCode(error: unknown): string | undefined {
   return (error as NodeJS.ErrnoException)?.code
 }
 

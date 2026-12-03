@@ -1,7 +1,6 @@
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import {
   type ReadSkillPaths,
-  type SkillFailure,
   prepareSkillSync,
   SkillSyncFailure,
 } from '../skills/index.ts'
@@ -205,13 +204,15 @@ export async function reconcileProject(
 
     const planned = validateSkills(() => skills.validate(destinations))
 
-    if (planned.failures) {
+    if (planned.failure) {
       if (!dryRun) applyGuidance?.()
 
       return {
         counts,
         lines: guidance,
-        failure: skippedSkillLines(context, planned.failures, removed),
+        failure: skippedSkillLines(context, planned.failure.failures, removed, {
+          unreadablePaths: planned.failure.unreadablePaths.values(),
+        }),
       }
     }
 
@@ -247,12 +248,12 @@ export async function reconcileProject(
 // failure stops the whole command.
 function validateSkills<T>(
   validate: () => T,
-): { value: T; failures?: undefined } | { failures: readonly SkillFailure[] } {
+): { value: T; failure?: undefined } | { failure: SkillSyncFailure } {
   try {
     return { value: validate() }
   } catch (error) {
     if (!(error instanceof SkillSyncFailure)) throw error
 
-    return { failures: error.failures }
+    return { failure: error }
   }
 }

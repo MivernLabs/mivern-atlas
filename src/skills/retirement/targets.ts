@@ -4,7 +4,6 @@ import {
   type PathValue,
   diskCase,
   fileIdentity,
-  tryPhysicalPath,
   windowsSpelling,
 } from '../../files/index.ts'
 import { type CommandScope } from '../../output/index.ts'
@@ -28,13 +27,16 @@ import {
 import { syncHosts } from '../sync-hosts.ts'
 import { planTarget } from '../install/index.ts'
 import { movedPackSources } from '../moved-sources.ts'
+import { tryPhysicalAlias } from '../path-forms.ts'
 import { copyPin } from './retire.ts'
 import { isUnsearchableFolder } from './host-folders.ts'
 
 export function physical(path: string): string {
+  const parent = dirname(path)
+
   return (
-    tryPhysicalPath(path) ??
-    join(tryPhysicalPath(dirname(path)) ?? dirname(path), basename(path))
+    tryPhysicalAlias(path) ??
+    join(tryPhysicalAlias(parent) ?? parent, basename(path))
   )
 }
 

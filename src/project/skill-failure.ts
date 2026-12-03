@@ -25,8 +25,13 @@ export function skippedSkillLines(
   context: ProjectContext,
   failures: readonly SkillFailure[],
   removed: RemovedPack | undefined,
-  platform: NodeJS.Platform = process.platform,
+  options: {
+    platform?: NodeJS.Platform
+    unreadablePaths?: Iterable<string>
+  } = {},
 ): OutputLine[] {
+  const { platform = process.platform, unreadablePaths = [] } = options
+
   return [
     ...failures.flatMap(({ name, error, message }) =>
       message
@@ -38,6 +43,7 @@ export function skippedSkillLines(
             error,
           ),
     ),
+    ...Array.from(unreadablePaths, (message) => toned('error', message)),
     note('Atlas changed no skill in this run.'),
     ...removedLines(context, removed, platform),
     ...(failures.some(

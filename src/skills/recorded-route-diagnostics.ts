@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path'
 import { type Diagnostic } from '../project/index.ts'
-import { type PathValue, tryPhysicalPath } from '../files/index.ts'
+import { type PathValue } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import {
   type InstallPath,
@@ -9,6 +9,7 @@ import {
 } from './state/index.ts'
 import { type SkillRoute, decodeRoute } from './routes.ts'
 import { recordedRouteForms, recordedSkillEntries } from './protected-paths.ts'
+import { physicalIfReadable } from './path-forms.ts'
 import { tryIdentity } from './retirement/index.ts'
 
 // Runs the same route decoding and resolution that sync's guidance check runs
@@ -39,8 +40,7 @@ export function recordedRouteDiagnostics(options: {
   const seenRoutes = new Set<string>()
 
   const isReported = (route: SkillRoute) => {
-    const physicalDestination =
-      tryPhysicalPath(route.destination) ?? route.destination
+    const physicalDestination = physicalIfReadable(route.destination)
 
     return (
       reportedCopies.has(route.destination) ||
@@ -96,9 +96,7 @@ export function recordedRouteDiagnostics(options: {
         failedCopies.add(path)
         const parent = dirname(path)
 
-        failedCopies.add(
-          join(tryPhysicalPath(parent) ?? parent, basename(path)),
-        )
+        failedCopies.add(join(physicalIfReadable(parent), basename(path)))
 
         const identity = tryIdentity(path)
 
