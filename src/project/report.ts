@@ -5,8 +5,7 @@ export type ProjectCounts = { readonly packs: number; readonly hosts: number }
 export type ProjectReport = {
   readonly counts: ProjectCounts
   readonly lines: readonly OutputLine[]
-  // Error lines for a skill that failed while the run went on with guidance.
-  // The command exits with 1 when they are present.
+  // Error lines when the command saved part of its work. These set exit code 1.
   readonly failure?: readonly OutputLine[]
 }
 

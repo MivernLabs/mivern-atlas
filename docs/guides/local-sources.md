@@ -14,6 +14,8 @@ Keep the folder available at the resulting relative path. To share a project, co
 
 If an earlier Atlas pinned a local pack from a file that is not UTF-8, save the file as UTF-8. To accept the current contents, run `atlas remove <pack>`, then `atlas add <pack>@<version>` with the version already pinned. Sync and doctor print both commands with the options for that selection. Removing clears the pack's disabled sections. Adding it again moves the pack to the end of the pack order.
 
+If several local selections changed, including the same pack in several scopes, run all the printed remove commands before running the add commands. A remove saves the selection change even when other changed pins block sync. Atlas lists those pins, leaves guidance and skills as they were, and exits with code 1. After you add the packs back, run `atlas sync`.
+
 If the file changed by mistake, restore its pinned contents. Publish intended edits under a new version file.
 
 To add a local descriptor without naming a source first, use its path. Atlas assigns a `local-…` alias. Use one method per pack to avoid selecting the same rules twice.

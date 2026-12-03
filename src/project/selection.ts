@@ -110,9 +110,10 @@ export async function resolvePacks(
     folder?: string
     overrides?: ReadonlyMap<string, Selection>
     beforeRemote?: () => Promise<void>
+    onLocalPackChanged?: (error: AtlasError) => void
   },
 ): Promise<Record<string, Selection>> {
-  const { folder, overrides } = options
+  const { folder, overrides, onLocalPackChanged } = options
 
   const packs =
     folder === undefined ? manifest.packs : manifest.scopes![folder]!.packs
@@ -120,11 +121,23 @@ export async function resolvePacks(
   const result: [string, Selection][] = []
 
   for (const name of Object.keys(packs)) {
-    result.push([
-      name,
-      overrides?.get(name) ??
-        (await selectPinnedPack(context, manifest, name, options)),
-    ])
+    try {
+      const selection =
+        overrides?.get(name) ??
+        (await selectPinnedPack(context, manifest, name, options))
+
+      result.push([name, selection])
+    } catch (error) {
+      if (
+        !onLocalPackChanged ||
+        !(error instanceof AtlasError) ||
+        error.code !== 'local-pack-changed'
+      ) {
+        throw error
+      }
+
+      onLocalPackChanged(error)
+    }
   }
 
   return Object.fromEntries(result)
@@ -139,14 +152,17 @@ export async function resolveSelections(
     overrides?: ReadonlyMap<string, Selection>
     beforeRemote?: () => Promise<void>
     folder?: string
+    onLocalPackChanged?: (error: AtlasError) => void
   } = {},
 ): Promise<PackGroups<Selection>> {
-  const { offline, overrides, folder, beforeRemote } = options
+  const { offline, overrides, folder, beforeRemote, onLocalPackChanged } =
+    options
 
   const packs = await resolvePacks(context, manifest, {
     lock,
     offline,
     beforeRemote,
+    onLocalPackChanged,
     overrides: folder === undefined ? overrides : undefined,
   })
 
@@ -159,6 +175,7 @@ export async function resolveSelections(
         lock,
         offline,
         beforeRemote,
+        onLocalPackChanged,
         folder: path,
         overrides: folder === path ? overrides : undefined,
       }),

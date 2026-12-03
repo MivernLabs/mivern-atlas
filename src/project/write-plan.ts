@@ -12,7 +12,6 @@ import {
 import {
   DestinationPlan,
   planStateIgnore,
-  portablePath,
   readStateBytes,
   readStateText,
   stat,
@@ -21,7 +20,6 @@ import {
   type LockedPack,
   serializeLockfile,
   invalidLockJson,
-  planCachedPackRemoval,
   readCachedPack,
   type Lockfile,
 } from '../lock/index.ts'
@@ -35,6 +33,7 @@ import {
   scopeFlags,
 } from './context.ts'
 import { type ManifestLocation } from './manifest-file.ts'
+import { guidanceStatePaths, retirePackCache } from './lockfile.ts'
 import { validateState } from './write-lock.ts'
 import { legacyGuidance } from './legacy-guidance.ts'
 import { type Scaffold } from './init.ts'
@@ -177,7 +176,7 @@ export function writePlan(
 
   destinations.refuse(options.skillPaths)
 
-  const lockPath = destination(context, context.lockfile)
+  const { lockPath, manifestPath } = guidanceStatePaths(context, location)
   const nextPins = lockSelections(resolved)
   const nextLock = serializeLockfile(nextPins)
 
@@ -186,18 +185,7 @@ export function writePlan(
     ...Object.values(nextPins.scopes ?? {}).map(({ packs }) => packs),
   ]
 
-  const retired = options.retiredPack
-
-  const retireCache =
-    retired &&
-    retired.source !== 'atlas' &&
-    !packGroups.some((packs) =>
-      Object.values(packs).some(({ sha256 }) => sha256 === retired.sha256),
-    )
-
-  const removeCached = retireCache
-    ? planCachedPackRemoval(context.cache, retired)
-    : undefined
+  const removeCached = retirePackCache(context, options.retiredPack, nextPins)
 
   const lockLabel = label(context, context.lockfile)
 
@@ -208,12 +196,6 @@ export function writePlan(
   )
 
   const lockChanged = currentLock !== nextLock
-  const manifestPath = destination(context, location.path)
-
-  if (manifestPath === lockPath)
-    throw new Error(
-      `The manifest and guidance lock resolve to the same file at ${portablePath(manifestPath)}.`,
-    )
 
   const serialized =
     JSON.stringify(orderedDisabled(manifest, groups), null, 2) + '\n'

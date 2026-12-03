@@ -1,3 +1,4 @@
+import { type AtlasError } from '../errors/index.ts'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import {
   type ReadSkillPaths,
@@ -11,7 +12,6 @@ import {
   planStateIgnore,
 } from '../files/index.ts'
 import { rootRules, scopeRules } from '../guidance/index.ts'
-import { type LockedPack } from '../lock/index.ts'
 import { type ProjectContext, scopeFlags, scopedStep } from './context.ts'
 import {
   validateState,
@@ -27,6 +27,7 @@ import {
   readManifest,
 } from './manifest-file.ts'
 import { readLock } from './lockfile.ts'
+import { removeSelection, saveBlockedRemoval } from './remove-selection.ts'
 import { unsupported, targetHosts } from './host-targets.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { resolveSelections } from './selection.ts'
@@ -136,70 +137,57 @@ export async function reconcileProject(
         : readManifest(context, location)
 
       const lock = readLock(context)
-      let status: OutputLine
-      let retiredPack: LockedPack | undefined
 
-      if (remove) {
-        const { name, folder } = remove
+      const removal =
+        remove && removeSelection(manifest, lock, location, remove)
 
-        const group =
-          folder === undefined ? manifest : manifest.scopes?.[folder]
+      removed = removal?.removed
 
-        const label = folder === undefined ? '' : ` from ${folder}`
+      const changedPins: AtlasError[] = []
 
-        if (!group || !Object.hasOwn(group.packs, name))
-          throw new Error(`Pack "${name}" is not selected${label}.`)
+      const resolved = await resolveSelections(context, manifest, lock, {
+        offline,
+        ...(removal && {
+          onLocalPackChanged: (error) => changedPins.push(error),
+        }),
+      })
 
-        delete group.packs[name]
+      if (removal && changedPins.length > 0)
+        return saveBlockedRemoval(
+          context,
+          location,
+          manifest,
+          lock,
+          removal,
+          changedPins,
+        )
 
-        // The same write drops the pack's disabled sections.
-        if (group.disabled && Object.hasOwn(group.disabled, name)) {
-          delete group.disabled[name]
-
-          if (Object.keys(group.disabled).length === 0) delete group.disabled
-        }
-
-        const locked =
-          folder === undefined ? lock?.packs : lock?.scopes?.[folder]?.packs
-
-        if (locked && Object.hasOwn(locked, name)) retiredPack = locked[name]
-
-        removed = { name, folder, manifest: location.label }
-
-        status = toned('success', [
-          mark('verb', 'Removed'),
-          ' ',
-          mark('pack', name),
-          ...(folder === undefined ? [] : [' from ', mark('path', folder)]),
-          ' and synced guidance.',
-        ])
-      } else {
-        status = dryRun
+      const status = removal
+        ? toned('success', [...removal.status, ' and synced guidance.'])
+        : dryRun
           ? toned('info', 'Would sync guidance from pinned packs.')
           : toned('success', [
               mark('verb', 'Synced'),
               ' guidance from pinned packs.',
             ])
-      }
-
-      const resolved = await resolveSelections(context, manifest, lock, {
-        offline,
-      })
 
       const plan = writePlan(context, location, manifest, resolved, {
         dryRun,
         listFiles: remove === undefined && !dryRun,
         destinations,
         writeManifest: remove !== undefined,
-        retiredPack,
+        retiredPack: removal?.retiredPack,
         skillPaths: skillPaths(),
       })
 
-      if (!plan.changed) status = toned('info', 'Guidance is up to date.')
-
       applyGuidance = () => plan.apply(context.beforeGuidanceRename)
       counts = plan.counts
-      guidance = [status, ...fileResultLines(plan.files), ...plan.messages]
+
+      guidance = [
+        plan.changed ? status : toned('info', 'Guidance is up to date.'),
+        ...fileResultLines(plan.files),
+        ...plan.messages,
+      ]
     }
 
     const planned = validateSkills(() => skills.validate(destinations))
