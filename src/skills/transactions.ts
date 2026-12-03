@@ -129,7 +129,13 @@ export function readTransaction(file: string): SkillTransaction | undefined {
 
   if (text === undefined) return
 
-  const data = JSON.parse(text)
+  let data
+
+  try {
+    data = JSON.parse(text)
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+  }
 
   if (
     !data ||
