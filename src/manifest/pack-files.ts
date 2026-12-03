@@ -1,8 +1,14 @@
-import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync, realpathSync, type Stats } from 'node:fs'
+import { isAbsolute, join, relative, sep } from 'node:path'
+import {
+  isAccessDenied,
+  portablePath,
+  readLookupMessage,
+  type ReadKind,
+} from '../files/index.ts'
 import { type GithubSource } from '../github/index.ts'
 import { identifier, versionPattern } from './pack-name.ts'
-import { sourceStat } from './sources.ts'
+import { readLocalPackText, sourceStat } from './sources.ts'
 
 export function packFileVersions(files: readonly string[]): string[] {
   const versions = files
@@ -50,6 +56,63 @@ export function localPackFiles(directory: string): string[] {
         /\.(json|md)$/.test(file.name),
     )
     .map((file) => file.name)
+}
+
+export function readLocalPackFiles(directory: string): string[] {
+  try {
+    return localPackFiles(directory)
+  } catch (error) {
+    if (!isAccessDenied(error)) throw error
+
+    throw new Error(readLookupMessage(directory, 'directory'), { cause: error })
+  }
+}
+
+export function statLocalPackPath(
+  path: string,
+  kind: ReadKind,
+): Stats | undefined {
+  try {
+    return sourceStat(path)
+  } catch (error) {
+    if (!isAccessDenied(error)) throw error
+
+    throw new Error(readLookupMessage(path, kind), { cause: error })
+  }
+}
+
+export function resolveLocalPackPath(path: string, kind: ReadKind): string {
+  try {
+    return realpathSync(path)
+  } catch (error) {
+    if (!isAccessDenied(error)) throw error
+
+    throw new Error(readLookupMessage(path, kind), { cause: error })
+  }
+}
+
+export function readLocalPackResource(directory: string, path: string): string {
+  const file = resolveLocalPackPath(join(directory, path), 'file')
+  const route = relative(directory, file)
+
+  if (
+    route === '..' ||
+    route.startsWith(`..${sep}`) ||
+    isAbsolute(route) ||
+    !statLocalPackPath(file, 'file')?.isFile()
+  ) {
+    throw new Error(
+      `Pack resource "${portablePath(path)}" must be a regular file inside its pack directory.`,
+    )
+  }
+
+  return readLocalPackText(file)
+}
+
+export function packDescriptorNotFile(path: string): Error {
+  return new Error(
+    `Pack descriptor "${portablePath(path)}" must be a regular file.`,
+  )
 }
 
 export function githubPackLocation(source: GithubSource): string {

@@ -7,6 +7,8 @@ import {
   type PathValue,
   anchorRoute,
   decodeStateText,
+  isAccessDenied,
+  readLookupMessage,
 } from '../files/index.ts'
 import { parseDescriptor } from '../catalog/index.ts'
 
@@ -67,16 +69,36 @@ export function isGithubSubdir(path: string): boolean {
 
 // Unlike readStateText, this follows links, because a local pack file can be a link to a regular file.
 export function readLocalPackText(path: string): string {
-  return decodeStateText(readFileSync(path), path)
+  let bytes: Uint8Array
+
+  try {
+    bytes = readFileSync(path)
+  } catch (error) {
+    if (!isAccessDenied(error)) throw error
+
+    throw new Error(readLookupMessage(path, 'file'), { cause: error })
+  }
+
+  return decodeStateText(bytes, path)
 }
 
 export function locateDirectPack(root: PathValue, path: string, cwd: string) {
   const file = resolve(cwd, path)
+  let entry: Stats | undefined
 
-  if (!sourceStat(file)?.isFile())
+  try {
+    entry = sourceStat(file)
+  } catch (error) {
+    if (!isAccessDenied(error)) throw error
+
+    throw new Error(readLookupMessage(file, 'file'), { cause: error })
+  }
+
+  if (!entry?.isFile()) {
     throw new Error(
       `Pack descriptor "${portablePath(path)}" must be a regular file.`,
     )
+  }
 
   const descriptor = parseDescriptor(
     readLocalPackText(file),

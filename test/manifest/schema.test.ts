@@ -7,6 +7,7 @@ import {
   schemaSupport,
   withoutAccess,
   deniedError,
+  shownPath,
 } from '../support/index.ts'
 
 const { removeFixtures, directory } = homesSupport
@@ -108,7 +109,14 @@ test.skipIf(root)(
     withoutAccess(join(base, 'links/deeper/x'), () => {
       const refused = run('sync', ...scope)
       expect(refused.code).toBe(1)
-      expect(refused.stderr).toContain(deniedError.code)
+      expect(refused.stderr).toContain('Atlas cannot read ')
+      expect(refused.stderr).toContain(shownPath(join(base, 'links/deeper/x')))
+
+      expect(refused.stderr).toContain(
+        'Give your account read and search access to it, then rerun the command.',
+      )
+
+      expect(refused.stderr).not.toContain(deniedError.code)
     })
   },
 )

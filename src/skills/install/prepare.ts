@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path'
+import { AtlasError } from '../../errors/index.ts'
 import {
   type PathValue,
   DestinationPlan,
@@ -6,6 +7,7 @@ import {
 } from '../../files/index.ts'
 import { type CommandScope, scopedCommand } from '../../output/index.ts'
 import { detectHosts, allHosts } from '../../hosts/index.ts'
+import { MissingSkillCatalog } from '../local-catalog.ts'
 import { loadSkill, type Options } from '../load.ts'
 import {
   type SkillState,
@@ -25,6 +27,7 @@ import { planRecovery } from '../recovery/index.ts'
 import { selectedReaders } from '../readers.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { movedPackSources } from '../moved-sources.ts'
+import { stagedCatalogAdvice } from './catalog-advice.ts'
 import { planInstall, reserveRecoveryTargets } from './plan.ts'
 
 export async function prepareInstall(
@@ -61,7 +64,26 @@ export async function prepareInstall(
     Object.hasOwn(manifest.sources, request.split('/')[0]!)
 
   const sourceRoot = catalog ? home!.written : root
-  const skill = await loadSkill(sourceRoot, request, options, home)
+
+  const skill = await loadSkill(sourceRoot, request, options, home).catch(
+    (error: unknown) => {
+      if (!(error instanceof MissingSkillCatalog)) throw error
+
+      const advice = stagedCatalogAdvice({
+        folder: error.folder,
+        root: scope,
+        command: options,
+        state: migrateSkillState(ledger.read(), home, manifest !== undefined),
+        machineHosts,
+        profile: manifest !== undefined,
+      })
+
+      if (advice === undefined) throw error
+
+      throw new AtlasError(error.code, error.what, { next: [advice] })
+    },
+  )
+
   const name = skillName(skill.files)
   const sha256 = digest(skill.files)
 

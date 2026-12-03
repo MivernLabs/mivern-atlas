@@ -60,7 +60,7 @@ export {
   readStateDirectory,
   readStateText,
 } from './state-file.ts'
-export { statForRead } from './read-access.ts'
+export { statForRead, readLookupMessage, type ReadKind } from './read-access.ts'
 export { type StagedChange, type StagedFile, stageFile } from './staged-file.ts'
 export {
   atlasDirectory,

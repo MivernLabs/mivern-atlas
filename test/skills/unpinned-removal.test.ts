@@ -9,8 +9,13 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { selectionDigest } from '../../src/skills/state/index.ts'
 import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
-import { unpinnedCatalog, sourceAdvice } from '../support/unpinned-catalog.ts'
+import {
+  unpinnedCatalog,
+  sourceAdvice,
+  editState,
+} from '../support/unpinned-catalog.ts'
 
 const { test } = homesSupport
 
@@ -193,6 +198,38 @@ test.each(['move', 'copy'])(
       }
     }
 
+    for (const flags of [['--dry-run'], []]) {
+      const result = run(
+        cwd,
+        'skill',
+        'add',
+        'team/notes@1.0.0',
+        '--host',
+        'codex',
+        ...flags,
+      )
+
+      expect(result.code).toBe(1)
+
+      expect(result.stderr).toContain(
+        `The configured source folder "${shownPath(join(copy, 'catalog'))}" for "team/notes" is missing.`,
+      )
+
+      expect(result.stderr).toContain(
+        `An interrupted removal moved the source-holding folder to "${shownPath(previous)}" and may have deleted part of it. ${restored}`,
+      )
+
+      expect(result.stderr).toContain(
+        'Rerun atlas skill add with the same source and hosts to restore its pin, then run atlas sync.',
+      )
+
+      expectNoOutput(result, 'ENOENT')
+      expectNoOutput(result, 'Report this error')
+      expect(readFileSync(journal)).toEqual(saved)
+      expect(existsSync(previous)).toBe(true)
+      expect(existsSync(copy)).toBe(false)
+    }
+
     const removed = 'catalog/notes/skills/notes-check/SKILL.md'
     expect(existsSync(join(previous, removed))).toBe(false)
 
@@ -318,3 +355,129 @@ test('sync puts a complete staged catalog back at its recorded destination', () 
   expect(readdirSync(records)).toEqual([])
   expect(run(cwd, 'doctor').code).toBe(0)
 })
+
+function stagedPrevious(cwd: string) {
+  const skills = join(cwd, '.agents/skills')
+
+  const staging = readdirSync(skills).find((name) =>
+    name.startsWith('.atlas-staging-review-check.'),
+  )!
+
+  return join(skills, staging, 'previous')
+}
+
+test.each([
+  ['sync', []],
+  ['sync --dry-run', ['--dry-run']],
+] as const)(
+  '%s with a matching pin and no cache prints the staged source restore step',
+  (_, flags) => {
+    const { cwd, copy, notesPin } = unpinnedCatalog('afterRemove')
+    restoreNotesPin(cwd, notesPin)
+    renameSync(join(cwd, '.atlas/skill-cache'), join(cwd, 'cache-aside'))
+    const result = run(cwd, 'sync', ...flags)
+
+    expect(result.code).toBe(1)
+
+    expect(result.stderr).toContain(
+      `Move the previous folder back to "${shownPath(copy)}" and restore any missing files. Then run atlas sync.`,
+    )
+
+    expectNoOutput(result, 'Check sources.team')
+    expectNoOutput(result, 'Rerun atlas skill add')
+  },
+)
+
+test('skill add uses the same restore qualifier as doctor when another journal stops sync', () => {
+  const { cwd, copy } = unpinnedCatalog('afterRemove')
+  const folder = join(cwd, '.atlas/skill-transactions')
+  const journal = join(folder, '9712a000-fbf2-4982-a009-8db8c551cb17.json')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(journal, '{}')
+
+  const advice = `atlas sync stops on another record. After you fix that record, move the previous folder back to "${shownPath(copy)}" and restore any missing files.`
+
+  expect(run(cwd, 'doctor').stdout).toContain(advice)
+
+  expect(
+    run(cwd, 'skill', 'add', 'team/notes@1.0.0', '--host', 'codex').stderr,
+  ).toContain(advice)
+})
+
+test.each(['clear', 'occupied'])(
+  'skill add reports recovery of a complete staged catalog when the destination is %s',
+  (destination) => {
+    const { cwd, copy } = unpinnedCatalog('afterWrite')
+    const previous = stagedPrevious(cwd)
+
+    renameSync(copy, previous)
+
+    if (destination === 'occupied') mkdirSync(copy)
+
+    const advice =
+      destination === 'clear'
+        ? `An interrupted removal moved the source-holding folder to "${shownPath(previous)}". Move the previous folder back to "${shownPath(copy)}".`
+        : `Skill destination "${shownPath(copy)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back.`
+
+    for (const args of [
+      ['doctor'],
+      ['sync'],
+      ['skill', 'add', 'team/notes@1.0.0', '--host', 'codex'],
+    ]) {
+      const result = run(cwd, ...args)
+
+      expect(result.code).toBe(1)
+      expect(result.stdout + result.stderr).toContain(advice)
+    }
+  },
+)
+
+test.each(['selected', 'pinned'])(
+  'skill add shares the stale pin recovery steps when the %s catalog is staged',
+  (staged) => {
+    const { cwd, copy, notesPin } = unpinnedCatalog('afterRemove')
+    const previous = stagedPrevious(cwd)
+    const other = join(cwd, 'other-catalog')
+
+    cpSync(join(previous, 'catalog'), other, { recursive: true })
+
+    writeFileSync(
+      join(other, 'notes/skills/notes-check/SKILL.md'),
+      instructions.replace('review-check', 'notes-check'),
+    )
+
+    editState(cwd, 'atlas.json', ({ sources }) => {
+      sources.other = './other-catalog'
+    })
+
+    const stagedRequest = 'team/notes@1.0.0'
+    const otherRequest = 'other/notes@1.0.0'
+
+    if (staged === 'selected') {
+      restoreNotesPin(cwd, {
+        ...notesPin,
+        source: 'catalog:./other-catalog:notes/skills/notes-check',
+        selection: selectionDigest({ request: otherRequest, hosts: ['codex'] }),
+      })
+    } else {
+      restoreNotesPin(cwd, notesPin)
+
+      editState(cwd, 'atlas.skills.json', ({ skills }) => {
+        skills['notes-check']!.request = otherRequest
+      })
+    }
+
+    const advice = `Move the previous folder back to "${shownPath(copy)}" and restore any missing files. Rerun atlas skill add with its pinned source and hosts. Then run atlas skill remove notes-check and atlas skill add with the selected source and hosts, then run atlas sync. Run sync only after the final add.`
+
+    for (const args of [
+      ['doctor'],
+      ['sync'],
+      ['skill', 'add', stagedRequest, '--host', 'codex'],
+    ]) {
+      const result = run(cwd, ...args)
+
+      expect(result.code).toBe(1)
+      expect(result.stdout + result.stderr).toContain(advice)
+    }
+  },
+)

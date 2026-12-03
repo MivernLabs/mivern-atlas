@@ -35,5 +35,9 @@ export {
   latestPackVersion,
   packFileVersions,
   localPackFiles,
+  statLocalPackPath,
+  resolveLocalPackPath,
+  packDescriptorNotFile,
   localPackFolders,
 } from './pack-files.ts'
+export { missingLocalPackError } from './pack-refusals.ts'

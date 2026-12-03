@@ -20,6 +20,7 @@ import {
   type OpenedJournal,
   type Recovery,
   BrokenRoute,
+  BlockedRemovalRestore,
   openJournal,
   checkBeforeRecovery,
   stageRoute,
@@ -81,6 +82,7 @@ export function scanSkillJournals(options: {
   // recovers, installs or retires a copy there, so doctor tells the user to
   // run sync for none of them, and the journal's line reports the stop.
   stoppedCopies: Set<string>
+  blockedRestores: ReadonlyMap<string, BlockedRemovalRestore>
   // Whether any record stops sync. Sync plans every record before it
   // recovers any, so it then recovers none.
   syncStops: boolean
@@ -100,6 +102,7 @@ export function scanSkillJournals(options: {
   const destinations = new DestinationPlan(root)
   const prior: Recovery[] = []
   const restoringCopies = new Set<string>()
+  const blockedRestores = new Map<string, BlockedRemovalRestore>()
 
   for (const each of scanned) {
     const { found, opened } = each
@@ -125,6 +128,10 @@ export function scanSkillJournals(options: {
       if (recovery.backup !== undefined && recovery.removal?.action === 'keep')
         restoringCopies.add(recovery.route.destination)
     } catch (error) {
+      if (error instanceof BlockedRemovalRestore) {
+        blockedRestores.set(opened.route.destination, error)
+      }
+
       // A removal that puts back its copy checks the copy's route here.
       each.found = {
         ...found,
@@ -247,6 +254,7 @@ export function scanSkillJournals(options: {
     recoveries: prior,
     stoppedRoutes,
     stoppedCopies,
+    blockedRestores,
     syncStops,
     diagnostics,
   }
