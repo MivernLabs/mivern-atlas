@@ -8,11 +8,13 @@ import {
   cpSync,
   symlinkSync,
   readdirSync,
+  renameSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { renderLines } from '../../src/output/index.ts'
 import { installSkillLines } from '../../src/skills/index.ts'
 import {
+  folderDeleteCommand,
   homesSupport,
   linkDeleteCommand,
   shownPath,
@@ -249,10 +251,44 @@ test('sync reports and drops a linked obsolete route while preserving its target
   expect(run(cwd, 'sync').stderr).not.toContain('its recorded route changed')
 })
 
-// A link the user put in place of a copy leads to a folder Atlas never
-// checked. Sync's retirement leaves it and drops the record, so it prints
-// the command that deletes only the link first.
-test('sync retirement gives the link command for a copy replaced with a link', () => {
+test.each(['an edit', 'a replacement folder'])(
+  'retirement gives delete advice when the planned folder has %s before removal',
+  async (change) => {
+    const cwd = fixture()
+    localSkill(cwd)
+    const copy = join(cwd, '.agents/skills/review-check')
+    const note = join(copy, 'notes.md')
+
+    await installSkillLines(cwd, './review-check', {
+      scope: 'project',
+      flags: undefined,
+      hosts: ['opencode'],
+    })
+
+    const lines = await installSkillLines(
+      cwd,
+      './review-check',
+      {
+        scope: 'project',
+        flags: undefined,
+        hosts: ['claude'],
+      },
+      () => {
+        if (change === 'a replacement folder') {
+          renameSync(copy, join(cwd, 'copy-aside'))
+          mkdirSync(copy)
+        }
+
+        writeFileSync(note, 'Mine.\n')
+      },
+    )
+
+    expect(renderLines(lines)).toContain(folderDeleteCommand(copy))
+    expect(readFileSync(note, 'utf8')).toBe('Mine.\n')
+  },
+)
+
+test('sync and its dry run give a command that deletes only a replacement link', () => {
   const cwd = fixture()
   localSkill(cwd)
   const mine = join(cwd, 'mine')
@@ -269,11 +305,77 @@ test('sync retirement gives the link command for a copy replaced with a link', (
   symlinkSync(mine, copy, 'dir')
   selectProjectHosts(cwd, ['codex'])
 
-  const sync = run(cwd, 'sync')
+  for (const args of [['sync', '--dry-run'], ['sync']]) {
+    const result = run(cwd, ...args)
+    expect(result.code).toBe(0)
 
-  expect(sync.stderr).toContain(
-    `Left recorded skill copy at ${shownPath(copy)} because its recorded route changed.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
-  )
+    expect(result.stderr).toContain(
+      `To delete the link, run:\n  ${linkDeleteCommand(copy)}`,
+    )
+  }
 
   expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toContain('Mine.')
 })
+
+test('sync, its dry run and doctor give delete advice for a replacement folder', () => {
+  const { cwd, root, copy } = skillsSupport.installedCopy('project')
+  renameSync(copy, join(root, 'copy-aside'))
+  cpSync(join(root, 'copy-aside'), copy, { recursive: true })
+  selectProjectHosts(cwd, ['codex'])
+
+  const doctor = skillsSupport.success(cwd, 'doctor')
+  const preview = skillsSupport.successWithWarnings(cwd, 'sync', '--dry-run')
+  const sync = skillsSupport.successWithWarnings(cwd, 'sync')
+
+  for (const result of [doctor, preview, sync]) {
+    expect(result.stdout + result.stderr).toContain(
+      'it is not the folder this machine recorded.',
+    )
+
+    expect(result.stdout + result.stderr).toContain(folderDeleteCommand(copy))
+  }
+
+  expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(instructions)
+})
+
+test.each(['case rename', 'missing lock entry'])(
+  'doctor identifies a replacement folder after a %s',
+  (kind) => {
+    const { cwd, root, copy, records } = skillsSupport.installedCopy('project')
+    const saved = join(root, 'copy-aside')
+    renameSync(copy, saved)
+
+    const replacement =
+      kind === 'case rename' ? join(copy, '..', 'Review-Check') : copy
+
+    cpSync(saved, replacement, { recursive: true })
+
+    if (kind === 'case rename' && !existsSync(copy)) return
+
+    selectProjectHosts(cwd, ['codex'])
+
+    if (kind === 'missing lock entry') {
+      writeFileSync(records[1]!, '{"schema":1,"skills":{}}')
+    }
+
+    const doctor = run(cwd, 'doctor')
+
+    expect(doctor.stdout).not.toContain(
+      'install record shows that Atlas created it',
+    )
+
+    if (kind === 'missing lock entry') {
+      expect(doctor.code).toBe(1)
+      expect(doctor.stdout).toContain('The folder differs from this machine')
+      skillsSupport.expectNoOutput(doctor, 'To delete')
+    } else {
+      expect(doctor.code).toBe(0)
+
+      expect(doctor.stdout).toContain(
+        'it is not the folder this machine recorded',
+      )
+
+      expect(doctor.stdout).toContain('To delete it, run')
+    }
+  },
+)

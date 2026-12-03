@@ -1,0 +1,146 @@
+import { mark, toned, type OutputLine } from '../../output/index.ts'
+import {
+  portablePath,
+  type PathValue,
+  stat,
+  fileIdentity,
+  tryPhysicalPath,
+} from '../../files/index.ts'
+import { checkSkillRoute } from '../routes.ts'
+import { type SkillScope } from '../state/index.ts'
+import { checkObsolete, pinnedFiles } from '../ownership.ts'
+import { copyPathDeleteAdvice } from '../kept-copy.ts'
+import { type InstallPlan } from '../install/index.ts'
+import { journalRemoval, applyRemoval } from '../removal/index.ts'
+import { type ObsoleteCopy } from './retire.ts'
+import { retiredEntryMessage } from './retired-entry.ts'
+
+function physical(path: string) {
+  return tryPhysicalPath(path) ?? path
+}
+
+export function obsoleteMessage(
+  copy: ObsoleteCopy,
+  dryRun: boolean,
+): OutputLine {
+  const path = mark('path', portablePath(copy.destination))
+  const advice = copy.advice ?? []
+
+  if (copy.nonFolder) {
+    return toned(
+      'warning',
+      retiredEntryMessage(copy, dryRun ? 'preview' : 'past'),
+    )
+  }
+
+  if (copy.skip) {
+    return toned('warning', [
+      'Left recorded skill copy at ',
+      path,
+      ` because ${copy.skip}.`,
+      ...advice,
+    ])
+  }
+
+  if (!copy.removable) {
+    return toned('warning', [
+      'Left obsolete skill copy at ',
+      path,
+      ' because it has local edits or its ownership could not be verified.',
+      ...advice,
+    ])
+  }
+
+  return toned('success', [
+    dryRun
+      ? 'Would remove obsolete skill copy at '
+      : 'Removed obsolete skill copy at ',
+    path,
+    '.',
+  ])
+}
+
+// Retires the copies a plan no longer uses. Each removable copy gets a
+// removal journal before Atlas moves it, as skill remove does, so the next
+// sync finishes a retirement that stopped partway with the same checks.
+// afterRemove lets tests interrupt the deletion.
+export function removeObsolete(
+  root: PathValue,
+  scope: SkillScope,
+  plan: Pick<
+    InstallPlan,
+    'items' | 'obsolete' | 'legacySource' | 'catalogRoot' | 'sources'
+  >,
+  afterRemove?: (file: string) => void,
+): OutputLine[] {
+  for (const item of plan.items) checkSkillRoute(root, scope, item)
+
+  const home = scope === 'user' ? root : undefined
+
+  // The copies this plan installs, the folders selectedReaders gives for
+  // recovery. Atlas resolves them again right before it deletes a copy.
+  const readers = () =>
+    new Set(plan.items.map(({ destination }) => physical(destination)))
+
+  return plan.obsolete.flatMap((copy) => {
+    if (copy.skip || copy.nonFolder) return [obsoleteMessage(copy, false)]
+
+    checkSkillRoute(root, scope, copy)
+
+    if (!stat(copy.destination)) return []
+
+    if (!copy.removable) return [obsoleteMessage(copy, false)]
+
+    const sameFolder = () =>
+      copy.identity !== undefined &&
+      copy.identity === fileIdentity(copy.destination)
+
+    const owned = () =>
+      sameFolder() &&
+      checkObsolete(copy.destination, copy.pin!, home, { ...plan, root })
+
+    if (!owned()) {
+      const advice = copyPathDeleteAdvice(root, scope, copy.destination)
+
+      return [obsoleteMessage({ ...copy, removable: false, advice }, false)]
+    }
+
+    const { source, revision, sha256, cache } = copy.pin!
+
+    const journal = journalRemoval({
+      root,
+      scope,
+      name: copy.name,
+      route: copy,
+      ownership: {
+        source,
+        revision,
+        sha256,
+        cache,
+        legacySource: plan.legacySource,
+        catalogRoot: plan.catalogRoot,
+      },
+      owned,
+      pinned: pinnedFiles(root, copy.pin),
+    })
+
+    // Recovery's checks run again right before Atlas moves the copy,
+    // including the source folders of the other skills.
+    const step = applyRemoval(root, scope, journal, {
+      readers,
+      loading: plan.sources,
+      afterRemove,
+    })
+
+    if (step.action !== 'keep') return [obsoleteMessage(copy, false)]
+
+    return [
+      toned('warning', [
+        'Left obsolete skill copy at ',
+        mark('path', portablePath(copy.destination)),
+        ` because ${step.reason}.`,
+        ...(step.advice ?? []),
+      ]),
+    ]
+  })
+}

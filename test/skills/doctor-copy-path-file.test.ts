@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -25,7 +26,8 @@ const {
   interrupt,
   run,
   selectProjectHosts,
-  successWithWarnings,
+  success,
+  expectNoOutput,
 } = skillsSupport
 
 const content = 'Keep this file.\n'
@@ -49,25 +51,128 @@ test('doctor checks the selected host at a physical path recorded for another ho
   expect(readFileSync(copy, 'utf8')).toBe(content)
 })
 
-test('doctor warns with the sync retirement note for a file at a retiring copy', () => {
-  const { cwd, root, copy } = installedCopy('project')
-  selectProjectHosts(cwd, ['codex'])
+test.each([
+  ['sync', ['sync'], 'Dropped', 'left'],
+  ['sync dry run', ['sync', '--dry-run'], 'Would drop', 'leave'],
+  ['doctor', ['doctor'], 'atlas sync drops', 'leaves'],
+] as const)(
+  '%s leaves a file at a retired copy path without a delete command',
+  (name, args, drop, leave) => {
+    const { cwd, root, copy, records } = installedCopy('project')
+
+    success(
+      cwd,
+      'skill',
+      'add',
+      './review-check',
+      '--host',
+      'claude',
+      '--host',
+      'codex',
+    )
+
+    selectProjectHosts(cwd, ['codex'])
+    renameSync(copy, join(root, 'copy-aside'))
+    writeFileSync(copy, content)
+
+    const installs = records[2]!
+    const before = readFileSync(installs, 'utf8')
+    const result = run(cwd, ...args)
+
+    expect(result.code).toBe(0)
+    expectNoOutput(result, 'To delete')
+    expectNoOutput(result, 'rm -r')
+    expectNoOutput(result, 'Remove-Item')
+
+    expect(result.stdout + result.stderr).toContain(
+      `${drop} the retired skill install record and ${leave} the file at ${shownPath(copy)} in place.`,
+    )
+
+    expect(readFileSync(copy, 'utf8')).toBe(content)
+
+    expect(
+      readFileSync(join(root, '.agents/skills/review-check/SKILL.md'), 'utf8'),
+    ).toBe(instructions)
+
+    const after = readFileSync(installs, 'utf8')
+
+    if (name === 'sync') {
+      expect(JSON.parse(after).skills['review-check']).toEqual([
+        expect.objectContaining({ requested: '.agents/skills/review-check' }),
+      ])
+    } else {
+      expect(after).toBe(before)
+    }
+  },
+)
+
+function expectNoRetiredEntryDelete(
+  cwd: string,
+  copy: string,
+  kind: 'file' | 'entry',
+  flags: string[] = [],
+) {
+  for (const args of [['doctor'], ['sync', '--dry-run'], ['sync']]) {
+    const result = run(cwd, ...args, ...flags)
+    expect(result.code).toBe(0)
+    expectNoOutput(result, 'To delete')
+
+    expect(result.stdout + result.stderr).toContain(
+      `the ${kind} at ${shownPath(copy)} in place.`,
+    )
+  }
+}
+
+test('sync, its dry run and doctor give no delete command for a retired user file', () => {
+  const { cwd, root, flags, copy, records } = installedCopy('user')
+  const profile = join(root, '.atlas/atlas.json')
+  const config = JSON.parse(readFileSync(profile, 'utf8'))
+
+  writeFileSync(
+    profile,
+    JSON.stringify({ ...config, hosts: ['claude', 'codex'] }),
+  )
+
+  success(cwd, 'sync', ...flags)
+
+  const selection = records[0]!
+  const manifest = JSON.parse(readFileSync(selection, 'utf8'))
+  manifest.skills['review-check'].hosts = ['codex']
+  writeFileSync(selection, JSON.stringify(manifest))
   renameSync(copy, join(root, 'copy-aside'))
   writeFileSync(copy, content)
 
-  const doctor = run(cwd, 'doctor')
-  const sync = successWithWarnings(cwd, 'sync')
-
-  const note = sync.stderr
-    .trim()
-    .split('\n', 1)[0]!
-    .replace(/^\S+\s+/, '')
-
-  expect(note).toStartWith(`Left recorded skill copy at ${shownPath(copy)}`)
-  expect(doctor.code).toBe(0)
-  expect(doctor.stdout).toContain(note)
+  expectNoRetiredEntryDelete(cwd, copy, 'file', flags)
   expect(readFileSync(copy, 'utf8')).toBe(content)
 })
+
+test.skipIf(process.platform === 'win32' || !Bun.which('mkfifo'))(
+  'sync, its dry run and doctor give no delete command for a retired FIFO',
+  () => {
+    const { cwd, root, copy } = installedCopy('project')
+    selectProjectHosts(cwd, ['codex'])
+    renameSync(copy, join(root, 'copy-aside'))
+    expect(Bun.spawnSync(['mkfifo', copy]).exitCode).toBe(0)
+    expect(lstatSync(copy).isFIFO()).toBe(true)
+
+    const target = join(root, '.agents/skills/review-check')
+    mkdirSync(join(target, '..'), { recursive: true })
+    writeFileSync(target, content)
+
+    const blocked = run(cwd, 'doctor')
+    expect(blocked.code).toBe(1)
+
+    expect(blocked.stdout).toContain(
+      `An entry occupies the retired skill copy path ${shownPath(copy)}.`,
+    )
+
+    expectNoOutput(blocked, 'To delete')
+    renameSync(target, join(root, 'target-aside'))
+
+    expectNoRetiredEntryDelete(cwd, copy, 'entry')
+    expect(lstatSync(copy).isFIFO()).toBe(true)
+  },
+)
 
 test('doctor omits the retry for new and respelled destinations when another journal stops sync', () => {
   const { cwd, root, flags, base, host, copy, records, transactions } =

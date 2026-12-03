@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sync leaves files and other entries that are neither folders nor links at retired skill copy paths and drops the install record. The dry run and doctor describe that result. Skill removal and recovery print no delete command for those entries. Recovery also withholds delete commands when a parent folder on the copy path is a link. Doctor gives the same advice as sync for a replacement folder, including after a case-only rename on a disk that ignores case.
 - Report sync's planning error in `atlas doctor` when a host skill folder is a regular file or links to one. Before, doctor said the destination changed during reconciliation and asked you to rerun.
 - Sync, `atlas skill add`, `atlas skill remove` and doctor name the journal file and ask you to inspect it when its JSON is invalid.
 - Atlas no longer stops with a raw file error when a state file or folder disappears while it reads it. Sync, `atlas skill add`, `atlas skill remove` and doctor skip a skill journal that disappears after they list it.

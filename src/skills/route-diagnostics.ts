@@ -20,7 +20,7 @@ import {
   changedRouteOutcome,
   formatTargetError,
   isUnsearchableFolder,
-  obsoleteMessage,
+  retiredEntryDoctorMessage,
   syncTargetFailure,
 } from './retirement/index.ts'
 
@@ -171,24 +171,12 @@ export function routeDiagnostics(options: {
       if (reported) return { lines: [], readable: false, denied: true }
 
       if (selectedRequest === undefined && !stopped) {
-        const retired = syncStops
-          ? undefined
-          : retirement.retire(name, route.destination)
+        const retired = retirement.retire(name, route.destination)
+        const message = retiredEntryDoctorMessage(retired, syncStops, flags)
 
-        const lines: Diagnostic[] =
-          retired &&
-          retired !== 'failed' &&
-          'copy' in retired &&
-          !retired.blocked
-            ? [
-                {
-                  ok: true,
-                  level: 'warn',
-                  file: label,
-                  message: obsoleteMessage(retired.copy, false),
-                },
-              ]
-            : []
+        const lines: Diagnostic[] = message
+          ? [{ ok: true, level: 'warn', file: label, message }]
+          : []
 
         return { lines, readable: false, denied: true }
       }

@@ -11,11 +11,13 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import {
   diagnosticRow,
   folderDeleteCommand,
   homesSupport,
   linkDeleteCommand,
+  shellArgument,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
@@ -156,6 +158,79 @@ test.each([false, true])(
 
 // Before this rule, sync in a clone recorded a listed copy as created, so a
 // host change deleted it.
+test.skipIf(!Bun.which('git'))(
+  'a clone gets the same git rm advice from sync, its dry run and doctor',
+  () => {
+    const cwd = fixture()
+    localSkill(cwd)
+    success(cwd, 'init')
+
+    success(
+      cwd,
+      'skill',
+      'add',
+      './review-check',
+      '--host',
+      'codex',
+      '--host',
+      'claude',
+    )
+
+    const copied = clone(cwd)
+
+    cpSync(join(cwd, '.atlas/rules'), join(copied, '.atlas/rules'), {
+      recursive: true,
+    })
+
+    const relative = '.agents/skills/review-check'
+
+    const git = (...args: string[]) => {
+      const result = Bun.spawnSync(
+        [
+          'git',
+          '-c',
+          'user.name=Atlas Test',
+          '-c',
+          'user.email=atlas@example.invalid',
+          '-c',
+          'commit.gpgsign=false',
+          ...args,
+        ],
+        { cwd: copied },
+      )
+
+      expect(result.stderr.toString(), args.join(' ')).not.toContain('fatal:')
+      expect(result.exitCode).toBe(0)
+    }
+
+    git('init')
+    git('add', '--', relative)
+    git('commit', '-m', 'Commit the skill copy')
+    selectProjectHosts(copied, ['claude'])
+
+    for (const args of [['doctor'], ['sync', '--dry-run'], ['sync']]) {
+      const result = Bun.spawnSync(
+        [process.execPath, skillsSupport.cli, ...args],
+        {
+          cwd: copied,
+          env: childEnvironment({ CODEX_HOME: '', COPILOT_HOME: '' }),
+        },
+      )
+
+      expect(
+        result.exitCode,
+        result.stdout.toString() + result.stderr.toString(),
+      ).toBe(0)
+
+      expect(result.stdout.toString() + result.stderr.toString()).toContain(
+        `To delete it, run:\n  git rm -r ${shellArgument(join(copied, relative))}`,
+      )
+    }
+
+    expect(existsSync(join(copied, relative, 'SKILL.md'))).toBe(true)
+  },
+)
+
 test('a host change after a clone keeps the committed copy and prints its delete command', () => {
   const cwd = fixture()
   localSkill(cwd)
@@ -263,9 +338,9 @@ test.each([false, true])(
       : 'it is not the folder this machine recorded'
 
     // The marker holds the bytes Atlas writes, so removal deletes it.
-    expect(removed.stderr).toContain(
-      `because ${reason}. ${unmarked}${command(folder)}`,
-    )
+    expect(removed.stderr).toContain(`because ${reason}. ${unmarked}`)
+
+    expect(removed.stderr).toContain(command(folder))
 
     expect(readdirSync(folder)).toEqual(['SKILL.md'])
   },
@@ -461,29 +536,41 @@ test.each([false, true])(
 // The user replaced the copy Atlas recorded with a link to a folder of their
 // own and moved the skill to Claude. The advice deletes only the link, so
 // pasting it keeps that folder.
-test('skill remove gives a command that deletes only a link at the copy path', () => {
-  const cwd = fixture()
-  localSkill(cwd)
-  success(cwd, 'init')
-  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
-  const folder = join(cwd, '.agents/skills/review-check')
-  renameSync(folder, join(cwd, 'previous'))
-  const mine = join(cwd, 'mine')
-  mkdirSync(mine)
-  writeFileSync(join(mine, 'notes.md'), 'Mine.\n')
-  symlinkSync(mine, folder, 'dir')
-  selectProjectHosts(cwd, ['claude'])
+test.each(['recorded', 'unrecorded'])(
+  'skill remove gives a command that deletes only a link at a %s copy path',
+  (record) => {
+    const cwd = fixture()
+    localSkill(cwd)
+    success(cwd, 'init')
+    success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+    const folder = join(cwd, '.agents/skills/review-check')
+    renameSync(folder, join(cwd, 'previous'))
+    const mine = join(cwd, 'mine')
+    mkdirSync(mine)
+    writeFileSync(join(mine, 'notes.md'), 'Mine.\n')
+    symlinkSync(mine, folder, 'dir')
+    selectProjectHosts(cwd, ['claude'])
 
-  const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
+    if (record === 'unrecorded') {
+      rmSync(join(cwd, '.atlas/skill-installs.json'))
+    }
 
-  expect(removed.stderr).toContain(
-    `Kept skill copy at ${shownPath(folder)} because it is not the folder this machine recorded.\nTo delete the link, run:\n  ${linkDeleteCommand(folder)}`,
-  )
+    const reason =
+      record === 'recorded'
+        ? 'it is not the folder this machine recorded'
+        : 'this machine has no record that Atlas created it'
 
-  if (process.platform === 'win32') return
+    const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
 
-  const command = removed.stderr.match(/run:\n {2}(rm [^\n]+)/)![1]!
-  expect(Bun.spawnSync(['/bin/sh', '-c', command], { cwd }).exitCode).toBe(0)
-  expect(existsSync(folder)).toBe(false)
-  expect(readFileSync(join(mine, 'notes.md'), 'utf8')).toBe('Mine.\n')
-})
+    expect(removed.stderr).toContain(
+      `Kept skill copy at ${shownPath(folder)} because ${reason}.\nTo delete the link, run:\n  ${linkDeleteCommand(folder)}`,
+    )
+
+    if (process.platform === 'win32') return
+
+    const command = removed.stderr.match(/run:\n {2}(rm [^\n]+)/)![1]!
+    expect(Bun.spawnSync(['/bin/sh', '-c', command], { cwd }).exitCode).toBe(0)
+    expect(existsSync(folder)).toBe(false)
+    expect(readFileSync(join(mine, 'notes.md'), 'utf8')).toBe('Mine.\n')
+  },
+)

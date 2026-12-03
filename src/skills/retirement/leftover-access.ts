@@ -5,60 +5,22 @@ import {
   type InstallPath,
   type SkillScope,
   type SkillSelection,
-  installRecords,
 } from '../state/index.ts'
-import { unprovenCopy } from '../kept-copy.ts'
-import { decodeRoute } from '../routes.ts'
 import { marker } from '../resources.ts'
 import { readRefusedError } from '../ownership.ts'
 import { unresolvedMessage } from '../path-forms.ts'
 import { type RetirementCheck } from './check.ts'
-import { type SyncTargetMatch, tryIdentity } from './targets.ts'
+import { type SyncTargetMatch } from './targets.ts'
+import { recordedCopy } from './recorded-copy.ts'
 import { type HostFolders, isUnsearchableFolder } from './host-folders.ts'
 import {
   didNotSyncMessage,
   formatTargetError,
-  leftoverMessage,
   retirementErrorDiagnostic,
   syncTargetFailure,
   targetErrorFile,
-} from './leftover-message.ts'
-
-// The skill name whose install record on this machine shows that Atlas created
-// copy: the record leads to copy on disk, the folder is still the recorded one,
-// and Atlas did not adopt it. Checks preferredName first, then all installs.
-export function recordedSkillName(
-  root: PathValue,
-  scope: SkillScope,
-  preferredName: string,
-  copy: string,
-  state: { installs?: Record<string, InstallPath[]> },
-  sameFolder: (first: string, second: string) => boolean,
-): string | undefined {
-  const identity = tryIdentity(copy)
-
-  if (identity === undefined) return undefined
-
-  const matches = (name: string) =>
-    (installRecords(state, name) ?? []).some((record) => {
-      if (unprovenCopy(record, identity) !== undefined) return false
-
-      try {
-        return sameFolder(
-          decodeRoute(root, scope, name, record).destination,
-          copy,
-        )
-      } catch {
-        return false
-      }
-    })
-
-  if (matches(preferredName)) return preferredName
-
-  for (const name of Object.keys(state.installs ?? {})) {
-    if (name !== preferredName && matches(name)) return name
-  }
-}
+} from './target-errors.ts'
+import { leftoverMessage } from './leftover-message.ts'
 
 export function leftoverDiagnostic(options: {
   root: PathValue
@@ -68,6 +30,7 @@ export function leftoverDiagnostic(options: {
   requested: string
   copy: string
   pending: boolean
+  replaced?: boolean
   syncStops: boolean
   flags: string | undefined
   retired: ReturnType<RetirementCheck['retire']>
@@ -83,6 +46,7 @@ export function leftoverDiagnostic(options: {
     requested,
     copy,
     pending,
+    replaced,
     syncStops,
     flags,
     retired,
@@ -121,6 +85,7 @@ export function leftoverDiagnostic(options: {
         name,
         copy,
         pending,
+        replaced,
         syncStops,
         flags,
         retired,
@@ -183,7 +148,7 @@ export function unreadableLeftover(options: {
   const unsearchable = isUnsearchableFolder(copy)
 
   if (target === undefined && !pending && !unreadCopy) {
-    const recordedName = recordedSkillName(
+    const recorded = recordedCopy(
       root,
       scope,
       name,
@@ -191,6 +156,8 @@ export function unreadableLeftover(options: {
       state,
       retirement.sameFolder,
     )
+
+    const recordedName = recorded?.name
 
     const selection =
       recordedName !== undefined &&
@@ -210,6 +177,7 @@ export function unreadableLeftover(options: {
           requested,
           copy,
           pending: false,
+          replaced: recorded?.replaced,
           syncStops,
           flags,
           retired,

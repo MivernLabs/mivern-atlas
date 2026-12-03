@@ -16,9 +16,7 @@ export {
 export { planRetirements } from './plan.ts'
 export {
   type ObsoleteCopy,
-  removeObsolete,
   copyPin,
-  obsoleteMessage,
   publicationCandidate,
   planRetirement,
 } from './retire.ts'
@@ -28,4 +26,7 @@ export {
   formatTargetError,
   syncTargetFailure,
   targetErrorFile,
-} from './leftover-message.ts'
+} from './target-errors.ts'
+
+export { obsoleteMessage, removeObsolete } from './remove-obsolete.ts'
+export { retiredEntryDoctorMessage } from './retired-entry.ts'

@@ -8,10 +8,10 @@ import {
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
-import { matchesTree, snapshot } from '../transaction-tree.ts'
+import { type Tree, matchesTree, snapshot } from '../transaction-tree.ts'
 import { checkObsolete, matchingMarker, pinnedFiles } from '../ownership.ts'
 import { matchingCopy } from '../resources.ts'
-import { deleteAdvice, heldSource } from '../kept-copy.ts'
+import { copyPathDeleteAdvice, deleteAdvice, heldSource } from '../kept-copy.ts'
 import { keptStagingAdvice } from '../kept-staging-advice.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import {
@@ -57,18 +57,18 @@ export type RemovalStep =
 export function removalStep(
   root: PathValue,
   scope: SkillScope,
-  entry: RemovalJournal,
+  journal: RemovalJournal,
   reading: ReadonlySet<string>,
   loading: ReadonlySet<string> = new Set(),
 ): RemovalStep {
-  const { transaction, staging, route } = entry
+  const { transaction, staging, route } = journal
 
   if (transaction.identity === undefined) return { action: 'discard' }
 
   // The staging folder came with a copy of the project or profile. Recovery
   // drops the journal, removes the folder while it is empty and leaves the
   // copy's path as it is.
-  if (copiedStaging(entry))
+  if (copiedStaging(journal))
     return {
       action: 'disown',
       advice:
@@ -89,10 +89,13 @@ export function removalStep(
   if (!stat(staging)) return present ? { action: 'drop' } : { action: 'finish' }
 
   const backup = join(staging, 'previous')
-  const moved = stat(backup) !== undefined
+  const backupEntry = stat(backup)
+  const moved = backupEntry !== undefined
   const place = moved ? backup : route.destination
 
-  if (!stat(place)) return { action: 'finish' }
+  const entry = backupEntry ?? stat(place)
+
+  if (!entry) return { action: 'finish' }
 
   const user = scope === 'user'
   const home = user ? root : undefined
@@ -104,9 +107,13 @@ export function removalStep(
   // one and its files match the pin. A file that an editor replaced with the
   // same content is then no change, as for a fresh retirement in the same
   // sync, and recovery records the copy's entries again before it moves it.
+  const sameFolder =
+    entry.isDirectory() && recordedFolder(place, transaction.previous)
+
   const whole = moved
     ? unchangedTree(place, transaction.previous)
-    : unchangedCopy(place, transaction.previous, ownership, root, user)
+    : sameFolder &&
+      unchangedCopy(place, transaction.previous, ownership, root, user)
 
   const physical = (path: string) => tryPhysicalPath(path) ?? path
   const routed = routeHolds(root, scope, route)
@@ -123,7 +130,7 @@ export function removalStep(
   // marker only through the path it recorded, and never from a copy that a
   // host still selected for the skill reads.
   if (held) {
-    if (moved && !whole) throw removalChanged(entry)
+    if (moved && !whole) throw removalChanged(journal)
 
     if (read)
       return {
@@ -136,9 +143,10 @@ export function removalStep(
       action: 'keep',
       reason: held.reason,
       unmark: routed && matchingMarker(place, ownership, home, ownership),
-      advice: held.advise
-        ? deleteAdvice(root, scope, route.destination)
-        : undefined,
+      advice:
+        held.advise && routed && entry.isDirectory()
+          ? deleteAdvice(root, scope, route.destination)
+          : undefined,
     }
   }
 
@@ -154,38 +162,43 @@ export function removalStep(
       unmark: false,
     }
 
-  const advice = deleteAdvice(root, scope, route.destination)
-
   // Atlas moves a copy only through the path it recorded. The user linked
   // the copy or a folder above it elsewhere after the interruption.
-  if (!routed)
+  if (!routed) {
     return {
       action: 'keep',
       reason: 'its path now leads through a link',
       unmark: false,
-      advice,
+      advice: entry.isSymbolicLink()
+        ? copyPathDeleteAdvice(root, scope, route.destination)
+        : undefined,
     }
+  }
 
-  if (!whole)
+  const advice = copyPathDeleteAdvice(root, scope, route.destination)
+
+  if (!whole) {
     return {
       action: 'keep',
       reason: 'it changed after the removal was interrupted',
       unmark: false,
       advice,
     }
+  }
 
   if (
     !checkObsolete(place, { ...ownership, tree: transaction.previous }, home, {
       ...ownership,
       root,
     })
-  )
+  ) {
     return {
       action: 'keep',
       reason: 'Atlas could not verify its ownership',
       unmark: false,
       advice,
     }
+  }
 
   return { action: 'finish' }
 }
@@ -206,7 +219,17 @@ function routeHolds(
   }
 }
 
-// Whether path is still the recorded folder and holds the files of the pin.
+function recordedFolder(path: string, tree: Tree | undefined): boolean {
+  const identity = tree?.[0]?.identity
+
+  try {
+    return identity !== undefined && fileIdentity(path) === identity
+  } catch {
+    return false
+  }
+}
+
+// Whether the recorded folder still holds the files of the pin.
 // A link, a hard-linked file or another entry Atlas does not copy, added
 // after the interruption, is a change, as is a folder Atlas cannot read.
 // The snapshot applies the rules that recovery's own snapshot of the copy
@@ -219,8 +242,6 @@ function unchangedCopy(
   user: boolean,
 ): boolean {
   try {
-    if (fileIdentity(path) !== tree?.[0]?.identity) return false
-
     const caches = matchingCopy(path, pin.sha256, 'installed', user, () =>
       pinnedFiles(root, { ...pin, tree }),
     )
