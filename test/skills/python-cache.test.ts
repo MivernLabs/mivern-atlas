@@ -263,25 +263,38 @@ test('sync keeps ownership with mixed bytecode and no bundle', () => {
   expect(existsSync(copy)).toBe(false)
 })
 
-test('sync preserves the record of an edited marker with mixed bytecode and no bundle', () => {
-  const { cwd, copy } = installed(false, true)
-  const record = join(cwd, '.atlas/skill-installs.json')
-  const before = readFileSync(record, 'utf8')
-  const marker = join(copy, '.atlas-skill.json')
-  const edited = ' ' + readFileSync(marker, 'utf8')
-  writeFileSync(marker, edited)
-  write(copy, tagged)
-  rmSync(join(cwd, '.atlas/skill-cache'), { recursive: true })
+test.each(['pretty-printed', 'truncated'])(
+  'sync preserves the record for a %s marker with mixed bytecode and no bundle',
+  (format) => {
+    const { cwd, copy } = installed(false, true)
+    const record = join(cwd, '.atlas/skill-installs.json')
+    const before = readFileSync(record, 'utf8')
+    const marker = join(copy, '.atlas-skill.json')
 
-  const sync = successWithWarnings(cwd, 'sync')
+    const edited =
+      format === 'truncated' ? '{' : ' ' + readFileSync(marker, 'utf8')
 
-  expect(sync.stdout + sync.stderr).toContain(
-    'differs from the file Atlas writes',
-  )
+    writeFileSync(marker, edited)
+    write(copy, tagged)
+    rmSync(join(cwd, '.atlas/skill-cache'), { recursive: true })
 
-  expect(readFileSync(record, 'utf8')).toBe(before)
-  expect(readFileSync(marker, 'utf8')).toBe(edited)
-})
+    const doctor = run(cwd, 'doctor')
+    expect(doctor.code).toBe(1)
+
+    expect(doctor.stdout).toContain(
+      'Doctor cannot verify its contents without the pinned skill bundle.',
+    )
+
+    const sync = successWithWarnings(cwd, 'sync')
+
+    expect(sync.stdout + sync.stderr).toContain(
+      'differs from the file Atlas writes',
+    )
+
+    expect(readFileSync(record, 'utf8')).toBe(before)
+    expect(readFileSync(marker, 'utf8')).toBe(edited)
+  },
+)
 
 test('sync retires mixed bytecode with no stored bundle', () => {
   const { cwd, copy } = installed(false, true)

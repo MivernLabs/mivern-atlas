@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sync, its dry run, `atlas skill add` and doctor no longer stop with a raw JSON error when a skill copy's `.atlas-skill.json` file is cut short or malformed. They report it as an edited marker, name the file and leave the copy in place.
 - Atlas rejects invalid UTF-8 in its state files and rule files and names the file. Save rule files as UTF-8. Atlas keeps a skill journal it cannot decode for inspection.
 - Atlas names `.atlas/scope-installs.json` when it is empty, starts with a byte-order mark or is not valid JSON.
 - A write lock whose owner file is not valid UTF-8, is a folder or is a link stays held, and doctor reports it. Lock cleanup keeps a leftover lock folder whose owner file is not valid UTF-8, and doctor names that folder.

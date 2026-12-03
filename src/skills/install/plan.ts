@@ -139,22 +139,6 @@ export function planInstall(options: {
       ? recovery.transaction.publication
       : undefined
 
-    const action = removing
-      ? 'install'
-      : planTarget({
-          target: route.destination,
-          skill,
-          sha256,
-          root,
-          previous,
-          home: user ? root : undefined,
-          restored: recovery?.backup,
-          settled,
-          legacySource,
-          catalogRoot,
-          moved,
-        })
-
     const sameRoute = (copy: SkillRoute) =>
       copy.requested === route.requested &&
       copy.destination === route.destination
@@ -172,10 +156,33 @@ export function planInstall(options: {
         ? recovery.transaction.adoption
         : undefined
 
-    const lockedCopy =
+    const recordedCopy =
       receipt?.identity === undefined
         ? undefined
-        : withPinFiles(copyPin(previous!, receipt, moved), options)
+        : {
+            pin: withPinFiles(copyPin(previous!, receipt, moved), options),
+            identity: receipt.identity,
+          }
+
+    const lockedCopy = recordedCopy?.pin
+
+    const action = removing
+      ? 'install'
+      : planTarget({
+          target: route.destination,
+          skill,
+          sha256,
+          root,
+          previous,
+          recorded: recordedCopy,
+          flags: options.flags,
+          home: user ? root : undefined,
+          restored: recovery?.backup,
+          settled,
+          legacySource,
+          catalogRoot,
+          moved,
+        })
 
     // Sync takes over a verified copy that has no install record of this
     // machine for this folder, as in a fresh clone or a copied profile, at a

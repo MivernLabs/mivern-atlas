@@ -22,11 +22,13 @@ import {
   skillDestination,
   skillResources,
   skillRoute,
+  recordRoute,
   skillInstallRoute,
 } from '../routes.ts'
 import { syncHosts } from '../sync-hosts.ts'
 import { planTarget } from '../install/index.ts'
 import { movedPackSources } from '../moved-sources.ts'
+import { copyPin } from './retire.ts'
 import { isUnsearchableFolder } from './host-folders.ts'
 
 export function physical(path: string): string {
@@ -224,25 +226,41 @@ export function targetChecker(
   const planTargetAt = (
     name: string,
     pin: SkillPin,
-    destination: string,
+    route: SkillRoute,
     files?: readonly { path: string }[],
   ) => {
     const selection = state.selections[name]!
+
+    const { requested, destination } = recordRoute(root, route)
+    const records = installRecords(state, name)
+
+    const receipt = records?.find(
+      (copy) =>
+        copy.requested === requested && copy.destination === destination,
+    )
 
     const moved = movedPackSources({
       root: user ? selectionRoot(root, selection) : root.written,
       selection,
       skill: pin,
-      records: installRecords(state, name),
+      records,
       home: user ? root : undefined,
     })
 
     planTarget({
-      target: destination,
+      target: route.destination,
       skill: { source: pin.source, revision: pin.revision, files: [] },
       sha256: pin.sha256,
       root,
       previous: pin,
+      recorded:
+        receipt?.identity === undefined
+          ? undefined
+          : {
+              pin: { ...copyPin(pin, receipt, moved), files },
+              identity: receipt.identity,
+            },
+      flags: options.flags,
       files,
       diagnoseMissingBundle: true,
       home: user ? root : undefined,
@@ -301,7 +319,7 @@ export function targetChecker(
 
     try {
       skillDestination(root, scope, route, skillResources(files ?? []))
-      planTargetAt(name, pin, destination, files)
+      planTargetAt(name, pin, route, files)
 
       return { destination }
     } catch (error) {
