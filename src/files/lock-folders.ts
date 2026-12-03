@@ -76,7 +76,7 @@ function removeBuilt(built: string): 'removed' | 'gone' {
 // or file that another command reads at that moment stays too, and Atlas
 // says so. The folder sits aside, and removeLeftovers deletes it once no
 // running command holds what it contains.
-export function removeOwned(folder: string): void {
+export function removeOwned(folder: string, warned: Set<string>): void {
   const inUse = 'Windows reports it in use. The next Atlas command deletes it'
 
   let names: string[]
@@ -87,7 +87,7 @@ export function removeOwned(folder: string): void {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
     if (!busy(error)) throw error
 
-    warnLeftLockFolder(folder, inUse)
+    warnLeftLockFolder(folder, inUse, warned)
 
     return
   }
@@ -100,7 +100,7 @@ export function removeOwned(folder: string): void {
     } catch (error) {
       if (!busy(error)) throw error
 
-      warnLeftLockFolder(folder, inUse)
+      warnLeftLockFolder(folder, inUse, warned)
 
       return
     }
@@ -114,7 +114,7 @@ export function removeOwned(folder: string): void {
     if (code === 'ENOTEMPTY' || code === 'EEXIST' || code === 'ENOENT') return
     if (!busy(error)) throw error
 
-    warnLeftLockFolder(folder, inUse)
+    warnLeftLockFolder(folder, inUse, warned)
   }
 }
 
@@ -123,7 +123,7 @@ export function removeOwned(folder: string): void {
 // which cleanup unlinks without following. Extra entries and Windows links
 // stay. Cleanup can remove a newly built folder before its owner is written.
 // When that happens, buildLock builds another one.
-export function removeLeftovers(folder: string): void {
+export function removeLeftovers(folder: string, warned: Set<string>): void {
   for (const name of readdirSync(folder)) {
     if (!asideName.test(name)) continue
 
@@ -154,7 +154,7 @@ export function removeLeftovers(folder: string): void {
         ? 'Windows reports the folder is in use or access was denied. If this warning repeats, confirm that no Atlas command is running, then delete it'
         : 'Confirm that no Atlas command is running, then delete it'
 
-      warnLeftLockFolder(leftover, `${failure}. ${advice}`)
+      warnLeftLockFolder(leftover, `${failure}. ${advice}`, warned)
     }
   }
 }

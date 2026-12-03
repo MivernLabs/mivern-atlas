@@ -54,8 +54,8 @@ export async function installSkillLines(
   // Read atlas.json and load the skill under the manifest lock and then the
   // skill lock, the order every writer uses, so an upgrade cannot change a
   // source between this read and the publish.
-  return withManifestLock(scope, options.scope === 'user', () =>
-    ledger.withWrite(options.flags, async () => {
+  return withManifestLock(scope, options.scope === 'user', (warned) =>
+    ledger.withWrite(options.flags, warned, async () => {
       const { plan, home, name, sha256 } = await prepareInstall(
         root,
         request,
@@ -122,7 +122,7 @@ export async function installSkillLines(
 export async function withManifestLock<T>(
   scope: PathValue,
   user: boolean,
-  action: () => Promise<T>,
+  action: (warned: Set<string>) => Promise<T>,
 ) {
   validateAtlasState(scope.resolved, user)
   const directory = atlasDirectory(scope.resolved)
@@ -130,11 +130,12 @@ export async function withManifestLock<T>(
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const lock = join(directory, '.write-lock')
   const label = user ? '~/.atlas/.write-lock' : '.atlas/.write-lock'
+  const warned = new Set<string>()
 
-  const held = takeLock(lock, () => heldLockError(label))
+  const held = takeLock(lock, () => heldLockError(label), warned)
 
   try {
-    return await action()
+    return await action(warned)
   } finally {
     if (stat(directory)?.isDirectory()) held.release()
     // A refused install leaves no state folder behind when it made one only for its locks.
@@ -150,14 +151,17 @@ export async function withManifestLock<T>(
 // Hold the skill write lock for a scope, as skill add and sync do.
 export function withSkillWriteLock<T>(
   root: string,
-  command: CommandScope,
-  home: string | undefined,
+  options: CommandScope & {
+    home?: string | undefined
+    warned: Set<string>
+  },
   action: (skillPaths: ReadSkillPaths) => Promise<T>,
 ): Promise<T> {
-  const { scope, flags } = command
+  const { scope, flags, home, warned } = options
 
   return new SkillState(scopeDirectory(root, scope, home), scope).withWrite(
     flags,
+    warned,
     action,
   )
 }

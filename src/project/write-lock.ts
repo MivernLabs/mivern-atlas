@@ -42,13 +42,17 @@ export function withUpgradeLock<T>(
   action: (skillPaths: ReadSkillPaths) => Promise<T>,
   beforeRead?: () => void,
 ): Promise<T> {
-  return withWriteLock(context, () => {
+  return withWriteLock(context, (warned) => {
     beforeRead?.()
 
     return withSkillWriteLock(
       context.cwd,
-      { scope: context.scope, flags: scopeFlags(context) },
-      context.homeOverride,
+      {
+        scope: context.scope,
+        flags: scopeFlags(context),
+        home: context.homeOverride,
+        warned,
+      },
       action,
     )
   })
@@ -66,16 +70,16 @@ export function previewSkillPaths(context: ProjectContext) {
 
 export async function withWriteLock<T>(
   context: ProjectContext,
-  action: () => Promise<T>,
+  action: (warned: Set<string>) => Promise<T>,
 ): Promise<T> {
   requireAtlasState(context)
 
   const lock = join(destination(context, context.directory), '.write-lock')
-
-  const held = takeLock(lock, () => lockError(context))
+  const warned = new Set<string>()
+  const held = takeLock(lock, () => lockError(context), warned)
 
   try {
-    return await action()
+    return await action(warned)
   } finally {
     if (stat(context.directory)?.isDirectory()) held.release()
   }

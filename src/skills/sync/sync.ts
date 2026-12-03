@@ -275,8 +275,11 @@ export async function prepareSkillSync(
         ),
       ].filter(Boolean)
     },
-    withWrite<T>(action: (skillPaths: ReadSkillPaths) => Promise<T>) {
-      return ledger.withWrite(flags, action)
+    withWrite<T>(
+      warned: Set<string>,
+      action: (skillPaths: ReadSkillPaths) => Promise<T>,
+    ) {
+      return ledger.withWrite(flags, warned, action)
     },
     validate,
     // afterRemove lets tests interrupt the retirement of a copy.

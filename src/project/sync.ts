@@ -240,7 +240,7 @@ export async function reconcileProject(
 
   return dryRun
     ? operation(() => previewSkillPaths(context))
-    : withWriteLock(context, () => skills.withWrite(operation))
+    : withWriteLock(context, (warned) => skills.withWrite(warned, operation))
 }
 
 // A skill that failed to load or plan leaves guidance to write. Any other

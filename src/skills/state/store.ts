@@ -158,6 +158,7 @@ export class SkillState {
   // flags, which the steps of recovery's messages repeat.
   async withWrite<T>(
     flags: string | undefined,
+    warned: Set<string>,
     action: (skillPaths: ReadSkillPaths) => T | Promise<T>,
   ): Promise<T> {
     this.#validatePaths()
@@ -169,6 +170,7 @@ export class SkillState {
         new Error(
           `Atlas has a skill write lock. If the install was interrupted, confirm no Atlas process is writing before removing ${skillStateLabel(this.#root, this.#scope, this.writeLock)}.`,
         ),
+      warned,
     )
 
     try {
