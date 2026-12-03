@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { type CommandScope } from '../../output/index.ts'
 import {
   portablePath,
@@ -11,6 +11,8 @@ import { SourceFolders } from '../source-holders.ts'
 import { type State } from '../state/index.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import { removalStep } from '../removal/index.ts'
+import { checkStagingRemoval } from '../staging-cleanup.ts'
+import { removableStaging } from '../unproven-staging.ts'
 import { inspectTransaction } from './inspect.ts'
 import { type Recovery } from './recovery.ts'
 import { stageRoute } from './checks.ts'
@@ -87,14 +89,28 @@ export function journalRecovery(
 
   const inspected = { ...found, advice }
 
-  return transaction.removal
-    ? removalRecovery(
-        root,
-        command,
-        { ...inspected, loading: options.loading },
-        options.readers,
-      )
-    : inspected
+  if (transaction.removal) {
+    return removalRecovery(
+      root,
+      command,
+      { ...inspected, loading: options.loading },
+      options.readers,
+    )
+  }
+
+  if (!found.copied && transaction.identity !== undefined && stat(staging)) {
+    for (const name of ['staged', 'previous']) {
+      const path = join(staging, name)
+
+      if (stat(path)) checkStagingRemoval(staging, command.flags, path)
+    }
+
+    checkStagingRemoval(dirname(staging), command.flags, staging)
+  } else if (removableStaging(staging)) {
+    checkStagingRemoval(dirname(staging), command.flags, staging)
+  }
+
+  return inspected
 }
 
 // Sync restores at most one backup of a copy, so it stops on a journal that
@@ -130,25 +146,60 @@ function removalRecovery(
   const removal = removalStep(root, command, entry, reading, entry.loading)
   const backup = join(entry.staging, 'previous')
 
-  if (
-    (removal.action !== 'keep' && removal.action !== 'restore-source') ||
-    !stat(backup)
-  )
+  const dropsJournal =
+    removal.action === 'discard' ||
+    removal.action === 'disown' ||
+    removal.action === 'drop'
+
+  if (dropsJournal) {
+    if (removal.action !== 'drop' && removableStaging(entry.staging)) {
+      checkStagingRemoval(dirname(entry.staging), command.flags, entry.staging)
+    }
+
     return { ...entry, removal, readers }
-
-  const { route } = entry
-
-  checkRecoveryRoute(root, command, entry)
-
-  if (removal.action === 'keep' && stat(route.destination))
-    throw new BlockedRemovalRestore(
-      `Skill destination "${portablePath(route.requested)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back. ${syncStep(command.flags)}`,
-    )
-
-  return {
-    ...entry,
-    removal,
-    readers,
-    backup: removal.action === 'keep' ? backup : undefined,
   }
+
+  const moved = stat(backup) !== undefined
+
+  if (
+    moved &&
+    (removal.action === 'keep' || removal.action === 'restore-source')
+  ) {
+    const { route } = entry
+
+    checkRecoveryRoute(root, command, entry)
+
+    if (removal.action === 'keep' && stat(route.destination)) {
+      throw new BlockedRemovalRestore(
+        `Skill destination "${portablePath(route.requested)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back. ${syncStep(command.flags)}`,
+      )
+    }
+  }
+
+  const planned = { ...entry, removal, readers }
+
+  if (removal.action === 'restore-source') return planned
+
+  if (stat(entry.staging)) {
+    const destinationPresent = stat(entry.route.destination) !== undefined
+
+    if (moved) {
+      checkStagingRemoval(entry.staging, command.flags, backup)
+    } else if (removal.action === 'finish' && destinationPresent) {
+      checkStagingRemoval(entry.staging, command.flags)
+    }
+
+    checkStagingRemoval(dirname(entry.staging), command.flags, entry.staging)
+
+    const cleanupOnly =
+      removal.action === 'finish'
+        ? moved || !destinationPresent
+        : destinationPresent && !moved && !removal.unmark
+
+    if (cleanupOnly) return { ...planned, stagingCleanupOnly: true }
+  }
+
+  if (removal.action === 'keep' && moved) return { ...planned, backup }
+
+  return planned
 }

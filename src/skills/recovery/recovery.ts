@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { rmdirSync } from 'node:fs'
 import {
   type CommandScope,
   type OutputLine,
@@ -11,12 +10,12 @@ import {
   stat,
   fileIdentity,
   writePath,
-  renameDirectoryNoReplace,
   replaceFile,
 } from '../../files/index.ts'
 import {
   type Journal,
   checkJournal,
+  forgetCopiedStaging,
   removeJournal,
   remainingTree,
   removeTree,
@@ -27,6 +26,7 @@ import { type Readers } from '../readers.ts'
 import { type SourceFolders } from '../source-holders.ts'
 import { applyRemoval, type RemovalStep } from '../removal/index.ts'
 import { removableStaging } from '../unproven-staging.ts'
+import { moveStagingEntry, removeStagingFolder } from '../staging-cleanup.ts'
 import { removeUnfinished } from './unfinished.ts'
 import { inspectTransaction } from './inspect.ts'
 import { checkRecoveryRoute } from './route.ts'
@@ -51,6 +51,7 @@ export type Recovery = Journal & {
   // profile. Recovery drops it.
   copied?: boolean
   removal?: RemovalStep
+  stagingCleanupOnly?: true
 }
 
 // Whether recovery only drops an install journal: one that never recorded
@@ -76,7 +77,7 @@ export function cleanTransaction(
   entry: Recovery,
   afterRemove?: (file: string) => void,
 ): Recovery | undefined {
-  const { scope } = command
+  const { scope, flags } = command
 
   if (entry.transaction.removal) {
     applyRemoval(root, command, entry, {
@@ -123,9 +124,14 @@ export function cleanTransaction(
   // rmdir removes only an empty folder, so this keeps a copied staging
   // folder that holds anything.
   if (verified.copied) {
-    removeJournal(root, scope, entry)
+    let journal: Journal = entry
 
-    if (removableStaging(staging)) rmdirSync(staging)
+    if (removableStaging(staging)) {
+      journal = forgetCopiedStaging(root, scope, journal)
+      removeStagingFolder(staging, flags)
+    }
+
+    removeJournal(root, scope, journal)
 
     return verified
   }
@@ -138,7 +144,12 @@ export function cleanTransaction(
         `${portablePath(route.destination)} appeared during skill recovery. Rerun the command.`,
       )
 
-    renameDirectoryNoReplace(verified.backup, route.destination)
+    moveStagingEntry({
+      from: verified.backup,
+      to: route.destination,
+      stagingEntry: verified.backup,
+      flags,
+    })
   }
 
   if (verified.resume) {
@@ -168,24 +179,31 @@ export function cleanTransaction(
 
     // inspectTransaction verified what remains, including after an
     // interrupted cleanup, so removal skips entries already gone.
-    if (stat(staged) && stagedTree === undefined)
-      removeUnfinished(staged, afterRemove)
-    else if (stat(staged))
-      removeTree(staged, remainingTree(staged, stagedTree!), afterRemove)
-    if (verified.published && stat(backup))
-      removeTree(
-        backup,
-        remainingTree(backup, transaction.previous!),
-        afterRemove,
-      )
+    if (stat(staged)) {
+      if (stagedTree === undefined) removeUnfinished(staged, flags, afterRemove)
+      else {
+        removeTree(staged, remainingTree(staged, stagedTree), {
+          flags,
+          afterRemove,
+        })
+      }
+    }
 
-    rmdirSync(staging)
+    if (verified.published && stat(backup)) {
+      removeTree(backup, remainingTree(backup, transaction.previous!), {
+        flags,
+        afterRemove,
+      })
+    }
+
+    removeStagingFolder(staging, flags)
   }
 
   // rmdir removes only an empty folder, so this keeps anything else at the
   // staging path of a journal without a staging identity.
-  if (transaction.identity === undefined && removableStaging(staging))
-    rmdirSync(staging)
+  if (transaction.identity === undefined && removableStaging(staging)) {
+    removeStagingFolder(staging, flags)
+  }
 
   // A published or adopted journal stays until the command saves the skill
   // state. When the plan expected a dropped journal, the next sync finds the
@@ -200,6 +218,7 @@ export function recoverSkills(
   root: PathValue,
   command: CommandScope,
   recoveries: Recovery[],
+  afterRemove?: (file: string) => void,
 ): OutputLine[] {
   const { scope } = command
 
@@ -213,7 +232,7 @@ export function recoverSkills(
 
     // The message describes the staging folder as recovery found it.
     const message = recoveryMessage(entry, false, command.flags)
-    const verified = cleanTransaction(root, command, entry)
+    const verified = cleanTransaction(root, command, entry, afterRemove)
 
     // When cleanup's inspection found that the staging folder changed since
     // planning, the message says what cleanup did instead, without the

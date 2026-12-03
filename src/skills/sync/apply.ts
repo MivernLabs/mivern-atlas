@@ -50,10 +50,13 @@ export function applySkillSync(options: {
     skipped,
   } = options
 
+  const command = { scope: scopeType, flags }
+
   const recovered = recoverSkills(
     scope,
-    { scope: scopeType, flags },
+    command,
     prepared.recoveries,
+    hooks.afterRemove,
   )
 
   const completed = prepared.copies.flatMap(
@@ -73,19 +76,15 @@ export function applySkillSync(options: {
   )
 
   const obsolete = prepared.copies.flatMap(({ plan }) =>
-    removeObsolete(scope, { scope: scopeType, flags }, plan, hooks.afterRemove),
+    removeObsolete(scope, command, plan, hooks.afterRemove),
   )
 
   obsolete.push(
-    ...removeObsolete(
-      scope,
-      { scope: scopeType, flags },
-      {
-        items: [],
-        obsolete: prepared.retiredPublications,
-        sources: prepared.sources,
-      },
-    ),
+    ...removeObsolete(scope, command, {
+      items: [],
+      obsolete: prepared.retiredPublications,
+      sources: prepared.sources,
+    }),
   )
 
   const pins = { ...state.pins }

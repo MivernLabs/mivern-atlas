@@ -1,16 +1,12 @@
 import { join } from 'node:path'
-import { rmdirSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { type CommandScope } from '../../output/index.ts'
-import {
-  type PathValue,
-  stat,
-  renameDirectoryNoReplace,
-  replaceFile,
-} from '../../files/index.ts'
+import { type PathValue, stat, replaceFile } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
 import {
   checkJournal,
+  forgetCopiedStaging,
   removeJournal,
   type Tree,
   remainingTree,
@@ -22,6 +18,7 @@ import { type Readers } from '../readers.ts'
 import { type SourceFolders } from '../source-holders.ts'
 import { marker, matchingCopy } from '../resources.ts'
 import { removableStaging } from '../unproven-staging.ts'
+import { moveStagingEntry, removeStagingFolder } from '../staging-cleanup.ts'
 import { type RemovalStep, removalStep } from './step.ts'
 import { type RemovalJournal, inspectRemoval, removalChanged } from './copy.ts'
 
@@ -40,7 +37,7 @@ export function applyRemoval(
     afterRemove?: (file: string) => void
   },
 ): RemovalStep {
-  const { scope } = command
+  const { scope, flags } = command
 
   checkJournal(root, scope, entry)
   inspectRemoval(entry)
@@ -57,24 +54,24 @@ export function applyRemoval(
   // Without a staging identity, Atlas cannot show that it created the folder
   // at the staging path. rmdir removes only an empty folder, so Atlas removes
   // it while it is empty and leaves anything else there.
-  if (step.action === 'discard') {
-    if (removableStaging(staging)) rmdirSync(staging)
+  if (step.action === 'discard' || step.action === 'disown') {
+    let journal = entry
 
-    removeJournal(root, scope, entry)
+    if (removableStaging(staging)) {
+      if (step.action === 'disown') {
+        journal = { ...entry, ...forgetCopiedStaging(root, scope, entry) }
+      }
 
-    return step
-  }
+      removeStagingFolder(staging, flags)
+    }
 
-  if (step.action === 'disown') {
-    removeJournal(root, scope, entry)
-
-    if (removableStaging(staging)) rmdirSync(staging)
+    removeJournal(root, scope, journal)
 
     return step
   }
 
   if (step.action === 'keep') {
-    keepCopy(root, scope, entry, step.unmark)
+    keepCopy(root, command, entry, step.unmark)
 
     return step
   }
@@ -96,13 +93,23 @@ export function applyRemoval(
   if (!step.leaves && !stat(backup) && stat(route.destination)) {
     checkSkillRoute(root, scope, route)
     tree = recordTree(root, scope, entry)
-    renameDirectoryNoReplace(route.destination, backup)
+
+    moveStagingEntry({
+      from: route.destination,
+      to: backup,
+      stagingEntry: backup,
+      flags,
+    })
   }
 
-  if (stat(backup))
-    removeTree(backup, remainingTree(backup, tree), options.afterRemove)
+  if (stat(backup)) {
+    removeTree(backup, remainingTree(backup, tree), {
+      flags,
+      afterRemove: options.afterRemove,
+    })
+  }
 
-  if (stat(staging)) rmdirSync(staging)
+  if (stat(staging)) removeStagingFolder(staging, flags)
 
   removeJournal(root, scope, entry)
 
@@ -143,10 +150,11 @@ function recordTree(
 // removes the marker only while its bytes are still the ones Atlas wrote.
 function keepCopy(
   root: PathValue,
-  scope: SkillScope,
+  command: CommandScope,
   entry: RemovalJournal,
   unmark: boolean,
 ): void {
+  const { scope, flags } = command
   const { staging, route, transaction } = entry
   const ownership = transaction.ownership!
   const home = scope === 'user' ? root : undefined
@@ -156,12 +164,18 @@ function keepCopy(
     if (stat(route.destination)) throw removalChanged(entry)
 
     checkSkillRoute(root, scope, route)
-    renameDirectoryNoReplace(backup, route.destination)
+
+    moveStagingEntry({
+      from: backup,
+      to: route.destination,
+      stagingEntry: backup,
+      flags,
+    })
   }
 
-  removeJournal(root, scope, entry)
+  if (stat(staging)) removeStagingFolder(staging, flags)
 
-  if (stat(staging)) rmdirSync(staging)
+  removeJournal(root, scope, entry)
 
   if (unmark && matchingMarker(route.destination, ownership, home, ownership))
     rmSync(join(route.destination, marker))

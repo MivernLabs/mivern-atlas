@@ -6,6 +6,7 @@ import {
   atlasDirectory,
   skillJournalFolders,
   writePath,
+  replaceFile,
   stat,
   readStateDirectory,
   checkStateReadAccess,
@@ -134,6 +135,29 @@ export function checkJournal(
   }
 
   return path
+}
+
+// Once an empty copied folder is gone, its identity can no longer show
+// that the journal came from a copy. Drop its ownership claim before rmdir
+// so an interruption still leaves a journal that only discards staging.
+export function forgetCopiedStaging(
+  root: PathValue,
+  scope: SkillScope,
+  entry: Journal,
+): Journal {
+  const { record, transaction } = entry
+  const { name, route, staging, backup } = transaction
+
+  const unstarted: SkillTransaction = transaction.removal
+    ? { ...transaction, identity: undefined }
+    : { name, route, staging, backup, updating: false }
+
+  replaceFile(
+    checkJournal(root, scope, entry),
+    JSON.stringify(unstarted) + '\n',
+  )
+
+  return { record, transaction: unstarted }
 }
 
 export function removeJournal(

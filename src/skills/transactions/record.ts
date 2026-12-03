@@ -113,7 +113,8 @@ export function readTransaction(
         !removalOwnership(data.ownership) ||
         data.publication !== undefined ||
         data.adoption !== undefined ||
-        data.updating !== undefined)) ||
+        data.updating !== undefined ||
+        data.cleaning !== undefined)) ||
     (data.removal === undefined && data.ownership !== undefined) ||
     (data.publication !== undefined &&
       (!isRecord(data.publication) ||

@@ -6,7 +6,7 @@ import { dlopen, read, type Pointer } from 'bun:ffi'
 // What a flagged rename did. "unsupported" means the platform or file system
 // lacks the flag, so the caller must choose a safe fallback.
 export type RenameOutcome =
-  'renamed' | 'unsupported' | 'exists' | { error: string }
+  'renamed' | 'unsupported' | 'exists' | { error: string; code?: string }
 
 export type NativeRenames = {
   // Absent where the platform has no atomic exchange, as on Windows.
@@ -43,7 +43,12 @@ export function posixOutcome(status: RenameStatus): RenameOutcome {
     return 'unsupported'
   if (errno === EEXIST || errno === ENOTEMPTY) return 'exists'
 
-  return { error: `The system reported errno ${errno}.` }
+  const code =
+    Object.entries(constants.errno).find(
+      ([, number]) => number === errno,
+    )?.[0] ?? `ERRNO_${errno}`
+
+  return { error: `The system reported errno ${errno}.`, code }
 }
 
 function posixRenames(
@@ -183,7 +188,9 @@ function windowsRenames(): NativeRenames {
         (code === windowsErrors.accessDenied &&
           lstatSync(second, { throwIfNoEntry: false }) !== undefined)
 
-      return exists ? 'exists' : { error: windowsRenameError(code) }
+      return exists
+        ? 'exists'
+        : { error: windowsRenameError(code), code: `WIN32_${code}` }
     },
   }
 }

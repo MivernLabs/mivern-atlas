@@ -92,8 +92,14 @@ test('doctor says sync removes the empty staging folder of a journal without a s
   interruptRemoval(cwd, 'afterStaging')
   const staging = stagingIn(join(cwd, '.agents/skills'))
 
-  expect(run(cwd, 'doctor').stdout).toContain(
+  const doctor = run(cwd, 'doctor')
+
+  expect(doctor.stdout).toContain(
     "Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync drops this record and removes this empty folder.",
+  )
+
+  expect(doctor.stdout).not.toContain(
+    'Cleanup of the empty staging folder is unfinished.',
   )
 
   expect(run(cwd, 'sync').code).toBe(0)

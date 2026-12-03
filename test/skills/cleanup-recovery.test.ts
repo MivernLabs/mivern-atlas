@@ -1,14 +1,21 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  chmodSync,
+  lstatSync,
   writeFileSync,
   readdirSync,
   existsSync,
   readFileSync,
   rmSync,
+  mkdirSync,
+  renameSync,
+  symlinkSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { prepareSkillSync } from '../../src/skills/index.ts'
+import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
+import { interruptedRecovery } from '../support/staging-recovery.ts'
 
 const { test } = homesSupport
 const { fixture, localSkill, run, instructions } = skillsSupport
@@ -90,6 +97,13 @@ for (const { swap, former, hook } of swaps) {
       JSON.parse(readFileSync(join(records, record[0]!), 'utf8')).cleaning,
     ).toBe(true)
 
+    const doctor = run(cwd, 'doctor')
+    expect(doctor.code).toBe(0)
+
+    expect(doctor.stdout).toContain(
+      'Recorded skill install has unfinished cleanup. atlas sync finishes cleanup or names the entry that blocks it.',
+    )
+
     const preview = run(cwd, 'sync', '--dry-run')
     expect(preview.code).toBe(0)
     expect(preview.stdout).toContain('Would recover recorded skill publication')
@@ -125,3 +139,174 @@ for (const { swap, former, hook } of swaps) {
     },
   )
 }
+
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'sync keeps a cleaning journal when access changes after planning',
+  async () => {
+    const { cwd, staging } = interruptCleanup('exchange: () => false,')
+    const previous = join(staging, 'previous')
+    const records = join(cwd, '.atlas/skill-transactions')
+    const mode = lstatSync(staging).mode
+    const sync = await prepareSkillSync(cwd, { scope: 'project', flags: '' })
+    const stop = `Atlas cannot remove the staging entry ${shownPath(previous)} (EACCES). Atlas keeps the journal. Restore access to the entry and its parent folder. Then run atlas sync.`
+
+    expect(run(cwd, 'sync', '--dry-run').code).toBe(0)
+
+    try {
+      await expect(
+        sync.withWrite(new Set(), async () =>
+          sync.apply(sync.validate(), {
+            afterRemove: () => chmodSync(staging, 0o500),
+          }),
+        ),
+      ).rejects.toThrow(stop)
+
+      const [record] = readdirSync(records)
+      expect(record).toBeDefined()
+
+      expect(
+        JSON.parse(readFileSync(join(records, record!), 'utf8')).cleaning,
+      ).toBe(true)
+
+      const doctor = run(cwd, 'doctor')
+      expect(doctor.code).toBe(1)
+
+      expect(doctor.stdout).toContain(
+        `Recorded skill install stops atlas sync. ${stop}`,
+      )
+    } finally {
+      chmodSync(staging, mode & 0o7777)
+    }
+
+    const doctor = run(cwd, 'doctor')
+
+    expect(doctor.stdout).toContain(
+      'Recorded skill install has unfinished cleanup. atlas sync finishes cleanup or names the entry that blocks it.',
+    )
+
+    expect(run(cwd, 'sync').code).toBe(0)
+    expect(readdirSync(records)).toEqual([])
+  },
+)
+
+for (const { kind, replacement } of [
+  { kind: 'install', replacement: false },
+  { kind: 'removal', replacement: false },
+  { kind: 'removal', replacement: true },
+] as const) {
+  test.skipIf(process.platform !== 'darwin')(
+    `an immutable staging entry leaves ${kind} cleanup unfinished${replacement ? ' with a replacement at the destination' : ''}`,
+    () => {
+      const { cwd, journal, stage } = interruptedRecovery({
+        kind,
+        layout: 'project',
+        phase: 'cleanup',
+      })
+
+      const entry = join(stage, 'previous', '.atlas-skill.json')
+      const destination = join(dirname(stage), 'review-check')
+      const userFile = join(destination, 'notes.txt')
+
+      if (replacement) {
+        mkdirSync(destination)
+        writeFileSync(userFile, 'Keep this file.')
+      }
+
+      expect(Bun.spawnSync(['/usr/bin/chflags', 'uchg', entry]).exitCode).toBe(
+        0,
+      )
+
+      try {
+        const preview = run(cwd, 'sync', '--dry-run')
+        expect(preview.code).toBe(0)
+
+        const leaves = 'Would leave what now sits at that path as it is.'
+
+        if (replacement) expect(preview.stderr).toContain(leaves)
+
+        const sync = run(cwd, 'sync')
+        expect(sync.code).toBe(1)
+
+        expect(sync.stderr).toContain(
+          `Atlas cannot remove the staging entry ${shownPath(entry)} (EPERM). Atlas keeps the journal.`,
+        )
+
+        expect(existsSync(journal)).toBe(true)
+
+        const doctor = run(cwd, 'doctor')
+        expect(doctor.code).toBe(0)
+
+        expect(doctor.stdout).toContain(
+          `Recorded skill ${kind} has unfinished cleanup. atlas sync finishes cleanup or names the entry that blocks it.`,
+        )
+
+        if (replacement) expect(doctor.stdout).toContain(leaves)
+      } finally {
+        if (existsSync(entry)) {
+          expect(
+            Bun.spawnSync(['/usr/bin/chflags', 'nouchg', entry]).exitCode,
+          ).toBe(0)
+        }
+      }
+
+      expect(run(cwd, 'sync').code).toBe(0)
+      expect(existsSync(journal)).toBe(false)
+
+      if (replacement)
+        expect(readFileSync(userFile, 'utf8')).toBe('Keep this file.')
+    },
+  )
+}
+
+test.skipIf(process.platform !== 'darwin')(
+  'doctor reports unfinished cleanup for a kept removal under a linked host folder',
+  () => {
+    const { cwd, journal, stage } = interruptedRecovery({
+      kind: 'removal',
+      layout: 'project',
+      phase: 'afterWrite',
+    })
+
+    const host = dirname(stage)
+    const moved = join(cwd, 'moved-skills')
+    renameSync(host, moved)
+    symlinkSync(moved, host, 'dir')
+
+    expect(Bun.spawnSync(['/usr/bin/chflags', 'uchg', stage]).exitCode).toBe(0)
+
+    try {
+      const preview = run(cwd, 'sync', '--dry-run')
+      expect(preview.code).toBe(0)
+
+      expect(preview.stderr).toContain(
+        'because its path now leads through a link.',
+      )
+
+      const sync = run(cwd, 'sync')
+      expect(sync.code).toBe(1)
+
+      expect(sync.stderr).toContain(
+        `Atlas cannot remove the staging entry ${shownPath(stage)} (EPERM). Atlas keeps the journal.`,
+      )
+
+      expect(existsSync(journal)).toBe(true)
+
+      const doctor = run(cwd, 'doctor')
+      expect(doctor.code).toBe(0)
+
+      expect(doctor.stdout).toContain(
+        'Recorded skill removal has unfinished cleanup. atlas sync finishes cleanup or names the entry that blocks it.',
+      )
+    } finally {
+      if (existsSync(stage)) {
+        expect(
+          Bun.spawnSync(['/usr/bin/chflags', 'nouchg', stage]).exitCode,
+        ).toBe(0)
+      }
+    }
+
+    expect(run(cwd, 'sync').code).toBe(0)
+    expect(existsSync(journal)).toBe(false)
+    expect(existsSync(join(moved, 'review-check', 'SKILL.md'))).toBe(true)
+  },
+)

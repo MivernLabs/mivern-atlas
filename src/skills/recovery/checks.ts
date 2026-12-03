@@ -1,4 +1,11 @@
-import { accessSync, constants, statSync } from 'node:fs'
+import {
+  accessSync,
+  closeSync,
+  constants,
+  openSync,
+  readdirSync,
+  statSync,
+} from 'node:fs'
 import { join, dirname, basename } from 'node:path'
 import { type CommandScope } from '../../output/index.ts'
 import {
@@ -15,6 +22,7 @@ import {
   unexpectedTransactionContent,
 } from '../transactions/index.ts'
 import { copiedStaging } from '../removal/index.ts'
+import { checkStagingRemoval } from '../staging-cleanup.ts'
 import { onlyDropped } from './recovery.ts'
 import { links } from './route-walk.ts'
 import {
@@ -67,11 +75,20 @@ export function checkBeforeRecovery(
   // journal without a staging identity and no adoption, or one whose
   // staging folder came with a copy, is only dropped and touches nothing
   // through its route, so the route checks do not stop it either.
-  if (transaction.removal || onlyDropped(transaction, copied)) return { copied }
+  if (transaction.removal) {
+    if (transaction.identity !== undefined && !copied) {
+      checkStagingFolder(command, journal)
+      checkStagingChildren(command, journal, ['previous'])
+    }
+
+    return { copied }
+  }
+
+  if (onlyDropped(transaction, copied)) return { copied }
 
   checkRecoveryRoute(root, command, journal)
-
-  checkInstallStaging(command, journal)
+  checkStagingFolder(command, journal)
+  checkStagingChildren(command, journal, ['staged', 'previous'])
 
   skillDestination(root, command.scope, stageRoute(route, staging), [
     'staged/SKILL.md',
@@ -84,7 +101,7 @@ export function checkBeforeRecovery(
 // A missing entry can be left by cleanup. An existing entry must lead to a
 // readable, searchable folder. A link to such a folder still goes through
 // the staging resource checks for link advice.
-function checkInstallStaging(
+function checkStagingFolder(
   command: CommandScope,
   journal: RecoveryJournal,
 ): void {
@@ -98,19 +115,70 @@ function checkInstallStaging(
     const target = entry.isSymbolicLink() ? statSync(staging) : entry
 
     if (target.isDirectory()) {
-      accessSync(staging, constants.R_OK | constants.X_OK)
+      if (process.platform === 'win32') readdirSync(staging)
+      else accessSync(staging, constants.R_OK | constants.X_OK)
 
       return
     }
   } catch (error) {
     if (isAccessDenied(error)) {
-      throw unreadableStagingError(command, journal, error)
+      throw unreadableStagingError(command, journal, staging, error)
     }
 
     if (!isBrokenPathCode((error as NodeJS.ErrnoException).code)) throw error
   }
 
   throw unexpectedTransactionContent(journal)
+}
+
+// Check permissions before a resource lookup or tree inspection reads
+// content or compares modes. Leave link and entry kinds to those checks.
+function checkStagingChildren(
+  command: CommandScope,
+  journal: RecoveryJournal,
+  children: string[],
+): void {
+  if (!stat(journal.staging)?.isDirectory()) return
+
+  for (const child of children) {
+    visit(join(journal.staging, child))
+  }
+
+  function visit(path: string): void {
+    let names: string[]
+    let kind: 'folder' | 'file' = 'folder'
+
+    try {
+      const entry = stat(path)
+
+      if (entry?.isFile()) {
+        kind = 'file'
+
+        if (process.platform === 'win32') closeSync(openSync(path, 'r'))
+        else accessSync(path, constants.R_OK)
+
+        return
+      }
+
+      if (!entry?.isDirectory()) return
+
+      if (process.platform !== 'win32') {
+        accessSync(path, constants.R_OK | constants.X_OK)
+      }
+
+      names = readdirSync(path).sort()
+    } catch (error) {
+      if (!isAccessDenied(error)) throw error
+
+      throw unreadableStagingError(command, journal, path, error, kind)
+    }
+
+    if (names.length > 0) checkStagingRemoval(path, command.flags)
+
+    for (const name of names) {
+      visit(join(path, name))
+    }
+  }
 }
 
 // A missing host folder, dangling link or file can hide a staged copy.
@@ -207,19 +275,31 @@ function readStaging(
     if (linked !== undefined) throw new BrokenRoute(linked, { cause: error })
     if (!denied) throw error
 
-    throw unreadableStagingError(command, journal, error)
+    throw unreadableStagingError(command, journal, staging, error)
   }
 }
 
 function unreadableStagingError(
   command: CommandScope,
-  { staging, transaction }: RecoveryJournal,
+  { transaction }: RecoveryJournal,
+  path: string,
   cause: unknown,
+  entry: 'folder' | 'file' = 'folder',
 ): Error {
   const kind = transaction.removal ? 'removal' : 'install'
 
+  const contents =
+    entry === 'folder'
+      ? `That folder may hold the skill copy from before the ${kind}.`
+      : `That file may belong to the skill copy from before the ${kind}.`
+
+  const access =
+    entry === 'file'
+      ? 'Give Atlas access to the file and every folder along its path.'
+      : 'Give Atlas access to every folder along that path.'
+
   return new Error(
-    `Atlas cannot read the staging folder ${portablePath(staging)} from an interrupted ${kind}. That folder may hold the skill copy from before the ${kind}. Atlas keeps the record and stops on every rerun. Give Atlas access to every folder along that path. ${syncStep(command.flags)}`,
+    `Atlas cannot read the staging ${entry} ${portablePath(path)} from an interrupted ${kind}. ${contents} Atlas keeps the journal and stops on every rerun. ${access} ${syncStep(command.flags)}`,
     { cause },
   )
 }

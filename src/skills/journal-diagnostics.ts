@@ -4,6 +4,10 @@ import { type CommandScope, type Diagnostic } from '../output/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { stagedRemovalAdvice } from './removal/index.ts'
 import { syncEffect } from './sync-advice.ts'
+import {
+  removalJournalMessage,
+  unfinishedCleanup,
+} from './removal-journal-message.ts'
 import { type State } from './state/index.ts'
 import { type Readers } from './readers.ts'
 import { type SourceFolders } from './source-holders.ts'
@@ -227,24 +231,34 @@ export function scanSkillJournals(options: {
       }
     }
 
+    let message: Diagnostic['message'] =
+      'Recorded skill transaction needs manual review if sync cannot recover it.'
+
+    if (stopped !== undefined) {
+      message = `Recorded skill ${kind} stops atlas sync. ${stopped.message}`
+    } else if (dropped !== undefined) {
+      message = [
+        `Recorded skill ${kind} ${dropped} `,
+        ...syncEffect({
+          effect: 'drops this record and leaves the skill copy as it is.',
+          syncStops,
+          flags: command.flags,
+        }),
+      ]
+    } else if (
+      recovery?.removal !== undefined &&
+      recovery.removal.action !== 'restore-source'
+    ) {
+      message = removalJournalMessage(recovery, command.flags, syncStops)
+    } else if (found?.transaction.cleaning) {
+      message = unfinishedCleanup('install', command.flags, syncStops)
+    }
+
     return {
       ok: stopped === undefined,
       level: stopped === undefined ? 'warn' : 'fail',
       file: label(record),
-      message:
-        stopped !== undefined
-          ? `Recorded skill ${kind} stops atlas sync. ${stopped.message}`
-          : dropped === undefined
-            ? 'Recorded skill transaction needs manual review if sync cannot recover it.'
-            : [
-                `Recorded skill ${kind} ${dropped} `,
-                ...syncEffect({
-                  effect:
-                    'drops this record and leaves the skill copy as it is.',
-                  syncStops,
-                  flags: command.flags,
-                }),
-              ],
+      message,
     }
   })
 
