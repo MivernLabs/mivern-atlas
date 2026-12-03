@@ -10,6 +10,7 @@ import {
 import { join, posix } from 'node:path'
 import { createHash } from 'node:crypto'
 import { portablePath, stat, fileIdentity } from '../files/index.ts'
+import { record } from '../json/index.ts'
 import { isPythonBytecode, pythonCacheDirectory } from './python-cache.ts'
 import { maxFiles, maxBytes, statePath } from './state/index.ts'
 
@@ -214,12 +215,14 @@ export function validTree(tree: unknown): tree is Tree {
     tree.length > 0 &&
     tree.every(
       (entry, index) =>
-        entry &&
+        record(entry) &&
         (index === 0 ? entry.path === '' : statePath(entry.path)) &&
         typeof entry.identity === 'string' &&
         Number.isInteger(entry.mode) &&
         (entry.cache === undefined || entry.cache === true) &&
-        (entry.digest === undefined || /^[a-f0-9]{64}$/.test(entry.digest)),
+        (entry.digest === undefined ||
+          (typeof entry.digest === 'string' &&
+            /^[a-f0-9]{64}$/.test(entry.digest))),
     )
   )
 }

@@ -189,20 +189,31 @@ export function readTransaction(file: string): SkillTransaction | undefined {
         data.adoption !== undefined ||
         data.updating !== undefined)) ||
     (data.removal === undefined && data.ownership !== undefined) ||
-    [data.publication, data.adoption].some(
-      (copy) =>
-        copy !== undefined &&
-        (!isRecord(copy) ||
-          !validTree(copy.tree) ||
-          typeof copy.source !== 'string' ||
-          typeof copy.sha256 !== 'string' ||
-          !/^[a-f0-9]{64}$/.test(copy.sha256)),
-    )
+    (data.publication !== undefined &&
+      (!isRecord(data.publication) ||
+        typeof data.publication.adopted !== 'boolean' ||
+        !validCopy(data.publication))) ||
+    (data.adoption !== undefined &&
+      (!isRecord(data.adoption) || !validCopy(data.adoption)))
   ) {
     throw invalidTransaction(file)
   }
 
   return data as SkillTransaction
+}
+
+function validCopy(copy: Record<string, unknown>): boolean {
+  return (
+    validTree(copy.tree) &&
+    typeof copy.source === 'string' &&
+    typeof copy.sha256 === 'string' &&
+    /^[a-f0-9]{64}$/.test(copy.sha256) &&
+    optionalText(copy.revision)
+  )
+}
+
+function optionalText(value: unknown): boolean {
+  return value === undefined || (typeof value === 'string' && value.length > 0)
 }
 
 function plannedFiles(value: unknown): value is string[] {
@@ -215,9 +226,6 @@ function plannedFiles(value: unknown): value is string[] {
 }
 
 function removalOwnership(value: unknown): value is RemovalOwnership {
-  const text = (field: unknown) =>
-    field === undefined || (typeof field === 'string' && field.length > 0)
-
   return (
     isRecord(value) &&
     typeof value.source === 'string' &&
@@ -227,9 +235,9 @@ function removalOwnership(value: unknown): value is RemovalOwnership {
     (value.cache === undefined ||
       (typeof value.cache === 'string' &&
         /^[a-f0-9]{64}$/.test(value.cache))) &&
-    text(value.revision) &&
-    text(value.legacySource) &&
-    text(value.catalogRoot)
+    optionalText(value.revision) &&
+    optionalText(value.legacySource) &&
+    optionalText(value.catalogRoot)
   )
 }
 
