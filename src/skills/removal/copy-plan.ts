@@ -43,7 +43,7 @@ import {
 } from '../marker-messages.ts'
 import { hasForeignMarker } from '../marker-source.ts'
 import { movedPackSources } from '../moved-sources.ts'
-import { type RemovalOwnership } from '../transactions.ts'
+import { type RemovalOwnership } from '../transactions/index.ts'
 import { remainingReaderReason } from './reader-reason.ts'
 import { type Copy, copyCandidates, editedCopy } from './candidates.ts'
 

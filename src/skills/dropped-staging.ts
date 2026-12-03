@@ -1,5 +1,5 @@
 import { type OutputPart } from '../output/index.ts'
-import { type SkillTransaction } from './transactions.ts'
+import { type SkillTransaction } from './transactions/index.ts'
 import { keptStagingAdvice } from './kept-staging-advice.ts'
 import {
   type UnprovenStaging,

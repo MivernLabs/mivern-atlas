@@ -28,7 +28,7 @@ import {
   recoverSkills,
   planRecovery,
 } from '../recovery/index.ts'
-import { removeJournal } from '../transactions.ts'
+import { removeJournal } from '../transactions/index.ts'
 import { marker } from '../resources.ts'
 import { withManifestLock } from '../install/index.ts'
 import { selectedSources } from '../kept-copy.ts'

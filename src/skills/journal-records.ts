@@ -5,7 +5,7 @@ import {
   type SkillTransaction,
   recordId,
   transactionId,
-} from './transactions.ts'
+} from './transactions/index.ts'
 
 // What sync does with the staging folder that a journal names. recover
 // finishes or undoes the journal, and stopped holds the message that stops

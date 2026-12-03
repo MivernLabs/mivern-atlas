@@ -8,7 +8,7 @@ import {
   transactionId,
   readTransaction,
   transactionPaths,
-} from '../transactions.ts'
+} from '../transactions/index.ts'
 import { type SkillRoute, decodeRoute } from '../routes.ts'
 import { type SkillScope, type State, skillStateLabel } from '../state/index.ts'
 import { checkBeforeRecovery } from './checks.ts'

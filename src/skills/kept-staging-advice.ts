@@ -7,7 +7,7 @@ import {
 } from '../files/index.ts'
 import { moveCommand } from '../git/index.ts'
 import { mark, type OutputPart } from '../output/index.ts'
-import { type Tree, treeContent } from './transaction-tree.ts'
+import { type Tree, treeContent } from './transactions/index.ts'
 
 export const previousCopyAdvice: OutputPart[] = [
   '\nThis folder may hold a skill copy. Atlas prints no command to delete this folder.',

@@ -8,7 +8,7 @@ import {
   diskCase,
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
-import { recordId } from '../transactions.ts'
+import { recordId } from '../transactions/index.ts'
 import {
   type JournalStaging,
   type UnreadableRecord,

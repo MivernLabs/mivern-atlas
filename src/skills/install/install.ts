@@ -16,7 +16,7 @@ import { SkillState } from '../state/index.ts'
 import { type ReadSkillPaths } from '../protected-paths.ts'
 import { recoveryMessage, recoverSkills } from '../recovery/index.ts'
 import { obsoleteMessage, removeObsolete } from '../retirement/index.ts'
-import { finishTransactions } from '../transactions.ts'
+import { finishTransactions } from '../transactions/index.ts'
 import { prepareInstall } from './prepare.ts'
 import {
   type BeforeSkillPublish,

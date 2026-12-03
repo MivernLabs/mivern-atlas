@@ -8,7 +8,7 @@ import {
 } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
-import { type Tree, matchesTree, snapshot } from '../transaction-tree.ts'
+import { type Tree, matchesTree, snapshot } from '../transactions/index.ts'
 import { checkObsolete, matchingMarker, pinnedFiles } from '../ownership.ts'
 import { matchingCopy } from '../resources.ts'
 import { copyPathDeleteAdvice, deleteAdvice, heldSource } from '../kept-copy.ts'

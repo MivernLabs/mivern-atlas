@@ -16,7 +16,7 @@ import {
   type SkillPin,
   type SkillHost,
 } from '../state/index.ts'
-import { checkJournalReadAccess } from '../transactions.ts'
+import { checkJournalReadAccess } from '../transactions/index.ts'
 import { scopeDirectory, type SkillRoute, decodeRoute } from '../routes.ts'
 import { personalManifest, locateSource, sourceFolder } from '../sources.ts'
 import { syncHosts } from '../sync-hosts.ts'

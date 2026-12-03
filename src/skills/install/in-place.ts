@@ -8,13 +8,13 @@ import {
   replaceFile,
 } from '../../files/index.ts'
 import {
+  type Journal,
   type Tree,
   snapshot,
   readCopyTree,
   removeTree,
-} from '../transaction-tree.ts'
+} from '../transactions/index.ts'
 import { marker } from '../resources.ts'
-import { type Journal } from '../transactions.ts'
 
 // An update of a copy Atlas adopted keeps the user's folder. Atlas stages
 // the new files, records the staged tree and the folder's tree, then moves

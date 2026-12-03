@@ -7,8 +7,8 @@ import {
   matchesRemainingTree,
   matchCopyTree,
   readCopyTree,
-} from '../transaction-tree.ts'
-import { unexpectedTransactionContent } from '../transactions.ts'
+  unexpectedTransactionContent,
+} from '../transactions/index.ts'
 import { marker } from '../resources.ts'
 import { markerText, pinnedFiles, verifiedCopy } from '../ownership.ts'
 import { inspectRemoval, copiedStaging } from '../removal/index.ts'

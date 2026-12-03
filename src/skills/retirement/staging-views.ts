@@ -1,6 +1,6 @@
 import { join, dirname, relative } from 'node:path'
 import { type PathValue } from '../../files/index.ts'
-import { stagingPrefix, legacyStagingPrefix } from '../transactions.ts'
+import { stagingPrefix, legacyStagingPrefix } from '../transactions/index.ts'
 import { type HostFolders } from './host-folders.ts'
 import { linkAlong } from './staging-targets.ts'
 

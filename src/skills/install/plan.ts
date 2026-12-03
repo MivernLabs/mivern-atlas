@@ -35,7 +35,7 @@ import {
 } from '../state/index.ts'
 import { type Recovery, stageRoute } from '../recovery/index.ts'
 import { editedMarkerMessage } from '../marker-messages.ts'
-import { transactionPaths } from '../transactions.ts'
+import { transactionPaths } from '../transactions/index.ts'
 import { planTarget } from './target.ts'
 
 export type InstallItem = SkillRoute & {

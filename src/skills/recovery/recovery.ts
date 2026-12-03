@@ -14,9 +14,14 @@ import {
   renameDirectoryNoReplace,
   replaceFile,
 } from '../../files/index.ts'
-import { type Journal, checkJournal, removeJournal } from '../transactions.ts'
+import {
+  type Journal,
+  checkJournal,
+  removeJournal,
+  remainingTree,
+  removeTree,
+} from '../transactions/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
-import { remainingTree, removeTree } from '../transaction-tree.ts'
 import { moveInPlace } from '../install/index.ts'
 import { type Readers } from '../readers.ts'
 import { applyRemoval, type RemovalStep } from '../removal/index.ts'

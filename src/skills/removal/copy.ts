@@ -25,12 +25,10 @@ import {
   type RemovalOwnership,
   transactionPaths,
   unexpectedTransactionContent as removalChanged,
-} from '../transactions.ts'
-import {
   snapshot,
   matchesTree,
   matchesRemainingTree,
-} from '../transaction-tree.ts'
+} from '../transactions/index.ts'
 
 // A skill copy removal runs in three steps. Each copy first gets a journal
 // in .atlas/skill-removals with its verified tree, the pin it matched and an

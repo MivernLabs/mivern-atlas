@@ -25,9 +25,11 @@ import {
   transactionPaths,
   type SkillTransaction,
   removeJournal,
-} from '../transactions.ts'
+  snapshot,
+  matchesTree,
+  matchCopyTree,
+} from '../transactions/index.ts'
 import { recordRoute, checkSkillRoute, relativePath } from '../routes.ts'
-import { snapshot, matchesTree, matchCopyTree } from '../transaction-tree.ts'
 import {
   collectLocal,
   digest,

@@ -14,7 +14,7 @@ import {
   transactionRecords,
   readTransaction,
   transactionPaths,
-} from './transactions.ts'
+} from './transactions/index.ts'
 import {
   type OpenedJournal,
   type Recovery,

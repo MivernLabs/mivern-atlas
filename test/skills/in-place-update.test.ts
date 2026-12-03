@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { fileIdentity } from '../../src/files/index.ts'
-import { snapshot } from '../../src/skills/transaction-tree.ts'
+import { snapshot } from '../../src/skills/transactions/index.ts'
 import { checkInPlace } from '../../src/skills/install/index.ts'
 import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
 

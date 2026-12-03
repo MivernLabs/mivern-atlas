@@ -3,7 +3,11 @@ import { basename, dirname, join } from 'node:path'
 import { mark, type OutputPart } from '../../output/index.ts'
 import { portablePath, stat } from '../../files/index.ts'
 import { previousCopyAdvice } from '../kept-staging-advice.ts'
-import { recordId, stagingPrefix, transactionId } from '../transactions.ts'
+import {
+  recordId,
+  stagingPrefix,
+  transactionId,
+} from '../transactions/index.ts'
 import { unreadableStagingAdvice } from '../unproven-staging.ts'
 
 // Without a journal, the layout only tells us where to look for a copy.
