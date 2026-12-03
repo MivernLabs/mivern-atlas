@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
@@ -22,10 +21,10 @@ import { copyPin } from '../retirement/index.ts'
 import {
   type CopyPin,
   checkObsolete,
-  matchingMarker,
+  markerStatus,
   localEditsMessage,
   pinnedFiles,
-  atlasMarker,
+  editedMarker,
 } from '../ownership.ts'
 import {
   copyPathDeleteAdvice,
@@ -36,20 +35,20 @@ import {
 } from '../kept-copy.ts'
 import { unpinnedSourceAdvice } from '../unpinned-sources.ts'
 import { hostLocations } from '../readers.ts'
-import { marker } from '../resources.ts'
 import { type RemovalOwnership } from '../transactions.ts'
 import { remainingReaderReason } from './reader-reason.ts'
 import { type Copy, copyCandidates, editedCopy } from './candidates.ts'
 
-// A copy that removal keeps. unmark says that removal also deletes the
-// ownership file, whose bytes are the ones Atlas writes. editedMarker says
-// that the copy holds an ownership file Atlas did not write in that form, so
-// removal leaves it. advice tells the user what to do with the folder.
+// A copy removal keeps. unmark authorizes removing an exact marker.
+// editedMarker means the marker edit kept the copy. leftEditedMarker means
+// the copy stays for another reason and removal leaves its edited marker.
+// advice tells the user what to do with the folder.
 export type KeptCopy = {
   copy: Copy
   reason?: string
   unmark: boolean
   editedMarker?: boolean
+  leftEditedMarker?: boolean
   advice?: OutputPart[]
 }
 
@@ -139,13 +138,10 @@ export function planCopyRemoval(options: {
 
   // Whether the copy's ownership file holds the bytes Atlas writes. Without a
   // pin, only the form of the file shows that.
-  const markerOwned = (copy: Copy) => {
-    const expected = pinFor(copy)
+  const copyMarkerStatus = (copy: Copy) =>
+    markerStatus(copy.destination, pinFor(copy), home, checks)
 
-    return expected === undefined
-      ? atlasMarker(copy.destination, user)
-      : matchingMarker(copy.destination, expected, home, checks)
-  }
+  const markerOwned = (copy: Copy) => copyMarkerStatus(copy) === 'matching'
 
   const ownership = (copy: Copy): RemovalOwnership => {
     const { source, revision, sha256, cache } = pinFor(copy)!
@@ -175,17 +171,14 @@ export function planCopyRemoval(options: {
     reason: string | undefined,
     { advise = true, verified = true } = {},
   ): KeptCopy => {
-    const linked = stat(copy.destination)?.isSymbolicLink() === true
-    const unmark = !linked && verified && markerOwned(copy)
+    const status = copyMarkerStatus(copy)
+    const unmark = verified && status === 'matching'
 
     return {
       copy,
       reason,
       unmark,
-      editedMarker:
-        !linked &&
-        !unmark &&
-        stat(join(copy.destination, marker)) !== undefined,
+      leftEditedMarker: status === 'edited',
       advice: advise
         ? copyPathDeleteAdvice(scope, scopeType, copy.destination)
         : undefined,
@@ -278,10 +271,34 @@ export function planCopyRemoval(options: {
       continue
     }
 
+    const expected = pinFor(copy)
+
     if (
-      editedCopy(copy.destination, user, () => pinnedFiles(scope, pinFor(copy)))
-    )
+      expected !== undefined &&
+      editedMarker(
+        copy.destination,
+        expected,
+        copy.machine?.identity,
+        home,
+        checks,
+      )
+    ) {
+      kept.push({
+        copy,
+        unmark: false,
+        editedMarker: true,
+        advice: copyPathDeleteAdvice(scope, scopeType, copy.destination),
+      })
+
+      continue
+    }
+
+    if (
+      copyMarkerStatus(copy) !== 'foreign' &&
+      editedCopy(copy.destination, user, () => pinnedFiles(scope, expected))
+    ) {
       throw new Error(localEditsMessage(copy.destination, 'removing the skill'))
+    }
 
     kept.push(keep(copy, unverified, { verified: false }))
   }

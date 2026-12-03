@@ -80,6 +80,22 @@ test('skill remove keeps a copy that holds another skill source', () => {
   expect(existsSync(source)).toBe(true)
 })
 
+test('skill remove leaves the edited marker of a copy holding another skill source', () => {
+  const { cwd, copy, source } = nestedSource()
+  const marker = join(copy, '.atlas-skill.json')
+  const edited = ' ' + readFileSync(marker, 'utf8')
+  writeFileSync(marker, edited)
+
+  const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
+
+  expect(removed.stderr).toContain(
+    `Kept skill copy at ${shownPath(copy)} because ${reason}. Left its .atlas-skill.json file because it differs from the file Atlas writes for this copy.${advice(copy)}`,
+  )
+
+  expect(readFileSync(marker, 'utf8')).toBe(edited)
+  expect(existsSync(source)).toBe(true)
+})
+
 // The user restores the selection after a removal stopped before it moved
 // the copy. codex reads the copy again, so recovery keeps its marker and
 // sync keeps managing it.

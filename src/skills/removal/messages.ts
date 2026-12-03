@@ -7,6 +7,7 @@ import {
   type OutputPart,
 } from '../../output/index.ts'
 import { portablePath } from '../../files/index.ts'
+import { editedMarkerNotice } from '../ownership.ts'
 import { marker } from '../resources.ts'
 import { unprovenStaging } from '../unproven-staging.ts'
 import {
@@ -189,13 +190,20 @@ export function absentMessages(name: string, absent: string[]): OutputLine[] {
 }
 
 export function keptMessage(
-  { copy, reason, unmark, editedMarker, advice }: KeptCopy,
+  { copy, reason, unmark, editedMarker, leftEditedMarker, advice }: KeptCopy,
   dryRun: boolean,
 ): OutputLine {
+  if (editedMarker) {
+    return toned('warning', [
+      editedMarkerNotice(join(copy.destination, marker), dryRun),
+      ...(advice ?? []),
+    ])
+  }
+
   const ownership = unmark
     ? ` ${dryRun ? 'Would remove' : 'Removed'} the ${marker} file that Atlas added to it.`
-    : editedMarker
-      ? ` ${dryRun ? 'Would leave' : 'Left'} its ${marker} file because it differs from the file Atlas writes.`
+    : leftEditedMarker
+      ? ` ${dryRun ? 'Would leave' : 'Left'} its ${marker} file because it differs from the file Atlas writes for this copy.`
       : ''
 
   return toned('warning', [

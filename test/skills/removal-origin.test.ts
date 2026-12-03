@@ -489,7 +489,7 @@ test('skill remove leaves a marker whose bytes differ from the file Atlas writes
   const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
 
   expect(removed.stderr).toContain(
-    `Kept skill copy at ${shownPath(folder)} because Atlas could not verify its ownership. Left its ${marker} file because it differs from the file Atlas writes.${command(folder)}`,
+    `The ${marker} file of the skill copy at ${shownPath(folder)} differs from the file Atlas writes for this copy. Atlas keeps the copy.${command(folder)}`,
   )
 
   expect(readFileSync(join(folder, marker), 'utf8')).toBe(edited)
@@ -525,7 +525,9 @@ test.each([false, true])(
     const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
 
     expect(removed.stderr).toContain(
-      `Left its ${marker} file because it differs from the file Atlas writes.`,
+      adopted
+        ? `because it existed before Atlas adopted it. Left its ${marker} file because it differs from the file Atlas writes for this copy.`
+        : `differs from the file Atlas writes for this copy.`,
     )
 
     expect(readFileSync(file).equals(edited)).toBe(true)

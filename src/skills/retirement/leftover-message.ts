@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   mark,
   scopedCommandParts,
@@ -14,7 +15,12 @@ import {
   syncEffect,
 } from '../sync-advice.ts'
 import { editedCopy } from '../removal/candidates.ts'
-import { missingBundleMessage, pinnedFiles } from '../ownership.ts'
+import { marker } from '../resources.ts'
+import {
+  editedMarkerNotice,
+  missingBundleMessage,
+  pinnedFiles,
+} from '../ownership.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
 
@@ -125,6 +131,8 @@ export function leftoverMessage(options: {
       ? retired.copy
       : undefined
 
+  const editedMarker = retired && 'copy' in retired && retired.copy.editedMarker
+
   if (replacement && !retired?.blocked) {
     return [
       ...unselected,
@@ -143,15 +151,28 @@ export function leftoverMessage(options: {
       ...recorded,
       '. ',
       ...blockedRetirementAdvice({
-        effect: replaced ? 'drops the install record' : 'moves or removes it',
+        effect:
+          replaced || editedMarker
+            ? 'drops the install record'
+            : 'moves or removes it',
         reason: retired.blocked,
         syncStops,
         flags,
       }),
+      ...(editedMarker
+        ? [' ', editedMarkerNotice(join(retired.copy.destination, marker))]
+        : []),
     ]
   }
 
   if (retired && 'copy' in retired) {
+    if (retired.copy.editedMarker) {
+      return [
+        editedMarkerNotice(join(retired.copy.destination, marker)),
+        ...(retired.copy.advice ?? []),
+      ]
+    }
+
     if (retired.copy.removable)
       return [
         ...recorded,
@@ -197,6 +218,7 @@ function keptReason(
   scope: SkillScope,
 ): string {
   if (retired.skip) return retired.skip
+  if (retired.foreignMarker) return 'its ownership could not be verified'
 
   return editedCopy(copy, scope === 'user', () =>
     pinnedFiles(root, retired.pin),
