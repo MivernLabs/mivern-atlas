@@ -12,7 +12,9 @@ atlas add team/review
 
 Keep the folder available at the resulting relative path. To share a project, commit an in-repository catalog or ensure other contributors have the same relative layout for a catalog outside the repository. A local rule-only pack can also use a file such as `team-packs/review/1.0.0.md` without a descriptor. If both files exist at the same version, Atlas uses the JSON descriptor. Use a descriptor when you distribute skills. Pack descriptors and Markdown files must be UTF-8.
 
-If an earlier Atlas pinned a local pack from a file that is not UTF-8, save the file as UTF-8, then run `atlas remove <pack>` and `atlas add <pack>`.
+If an earlier Atlas pinned a local pack from a file that is not UTF-8, save the file as UTF-8. To accept the current contents, run `atlas remove <pack>`, then `atlas add <pack>@<version>` with the version already pinned. Sync and doctor print both commands with the options for that selection. Removing clears the pack's disabled sections. Adding it again moves the pack to the end of the pack order.
+
+If the file changed by mistake, restore its pinned contents. Publish intended edits under a new version file.
 
 To add a local descriptor without naming a source first, use its path. Atlas assigns a `local-…` alias. Use one method per pack to avoid selecting the same rules twice.
 

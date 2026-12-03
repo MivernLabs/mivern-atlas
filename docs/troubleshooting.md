@@ -51,7 +51,7 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | Lock is missing or stale | Run sync in the same scope to rebuild the guidance lock from verified selections. |
 | Unknown pack, unavailable version or missing local directory | Check the selected name, the source alias and its path. Restore the required version or use an Atlas build that includes the bundled pin. |
 | No verified cached copy | Run an online sync. Check that the GitHub commit and catalog path still exist and that your token can read them. |
-| Pack checksum differs or a version changed in place | Restore the original content. Publish the change under a new version and select it deliberately. |
+| Pack checksum differs or a version changed in place | If the change was a mistake, restore the pinned contents. Publish intended edits under a new version and select it deliberately. To keep the current contents of a local pack, use the printed remove and add commands to select the same version again. |
 | The source resolves outside the personal profile | Move or copy the catalog into the profile if it should travel with a clone. Keep the same content for existing pins. |
 | The source reads guidance and skills from different folders | This is informational. Keep both paths available for any selections that use them. |
 | Two generated aliases name the same pack folder | Keep one selection and remove the redundant alias-qualified pack using the command shown. |

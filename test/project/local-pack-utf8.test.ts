@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect } from 'bun:test'
 import { portablePath } from '../../src/files/index.ts'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, shellArgument, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 const { fixture, homeFixture, run, success } = skillsSupport
@@ -93,6 +93,103 @@ test.each([
     )
 
     expect(readFileSync(guidance)).toEqual(installed)
+  },
+)
+
+test.each(['project root', 'project folder', 'personal profile'] as const)(
+  'accepts a UTF-8 resave without advancing the pin in a %s',
+  (scope) => {
+    const cwd = fixture()
+    const personal = scope === 'personal profile'
+    const root = personal ? homeFixture() : cwd
+    const flags = personal ? ['--scope', 'user', '--home', root] : []
+    const folder = 'review app'
+    const scoped = scope === 'project folder'
+    const selectionFlags = scoped ? ['--path', folder] : flags
+
+    const commandFlags = {
+      'project root': '',
+      'project folder': ` --path ${shellArgument(folder)}`,
+      'personal profile': ` --scope user --home ${shellArgument(root)}`,
+    }[scope]
+
+    const catalog = join(root, '.atlas/catalog')
+    const pack = join(catalog, 'review')
+    const path = join(pack, '1.0.0.md')
+
+    if (personal) mkdirSync(join(root, '.codex'))
+    if (scoped) mkdirSync(join(cwd, folder))
+
+    success(cwd, 'init', ...flags)
+    mkdirSync(pack, { recursive: true })
+
+    success(
+      cwd,
+      'source',
+      'add',
+      'team',
+      personal ? catalog : './.atlas/catalog',
+      ...flags,
+    )
+
+    // Match the pin Atlas 0.3.0 generated from the Latin-1 file.
+    writeFileSync(path, Buffer.from(instructions, 'latin1').toString('utf8'))
+    success(cwd, 'add', 'team/review', ...selectionFlags)
+    writeFileSync(path, instructions)
+    writeFileSync(join(pack, '2.0.0.md'), '# New version\n')
+
+    const sync = run(cwd, 'sync', ...flags)
+    expect(sync.code).toBe(1)
+
+    const message = sync.stderr
+      .trim()
+      .split('\n')
+      .map((line) => line.trim().replace(/^\S+ /, ''))
+      .join(' ')
+
+    const doctor = run(cwd, 'doctor', '--json', ...flags)
+    expect(doctor.code).toBe(1)
+
+    expect(JSON.parse(doctor.stdout)).toContainEqual(
+      expect.objectContaining({ level: 'fail', message }),
+    )
+
+    const addPack = /then atlas add (team\/review(?:@\d+\.\d+\.\d+)?)/.exec(
+      message,
+    )?.[1]
+
+    expect(addPack).toBeDefined()
+    success(cwd, 'remove', 'team/review', ...selectionFlags)
+    success(cwd, 'add', addPack!, ...selectionFlags)
+    success(cwd, 'sync', ...flags)
+    success(cwd, 'doctor', '--json', ...flags)
+
+    const manifest = JSON.parse(
+      readFileSync(
+        join(root, personal ? '.atlas/atlas.json' : 'atlas.json'),
+        'utf8',
+      ),
+    )
+
+    const group = scoped ? manifest.scopes[folder] : manifest
+    expect(group.packs['team/review'].version).toBe('1.0.0')
+
+    const guidance = join(
+      scoped ? join(cwd, folder) : root,
+      personal ? '.codex/AGENTS.md' : 'AGENTS.md',
+    )
+
+    const rendered = readFileSync(guidance, 'utf8')
+    expect(rendered).toContain(instructions.trim())
+    expect(rendered).not.toContain('�')
+
+    expect(sync.stderr).toMatch(/\n  (?:→|->) To accept the current contents/)
+
+    expect(message).toBe(
+      'Local pack team/review@1.0.0 changed. If the change was a mistake, restore the pinned contents. Publish intended edits under a new version file. ' +
+        `To accept the current contents, such as a UTF-8 resave, run atlas remove team/review${commandFlags}, then atlas add team/review@1.0.0${commandFlags}. ` +
+        "Removing clears the pack's disabled sections, and adding moves the pack to the end of the pack order.",
+    )
   },
 )
 
