@@ -12,11 +12,24 @@ export type ScopeReceipts = Record<string, ScopeReceipt>
 export function readScopeReceipts(path?: string): ScopeReceipts {
   if (path === undefined) return Object.create(null)
 
-  const raw = readStateText(path)
-  const parsed = raw === undefined ? {} : JSON.parse(raw)
+  const invalid = (cause?: unknown) =>
+    new Error(`Invalid scope ownership records in ${portablePath(path)}.`, {
+      cause,
+    })
+
+  const raw = readStateText(path, invalid)
+  let parsed: unknown
+
+  try {
+    parsed = raw === undefined ? {} : JSON.parse(raw)
+  } catch (cause) {
+    if (!(cause instanceof SyntaxError)) throw cause
+
+    throw invalid(cause)
+  }
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-    throw new Error(`Invalid scope ownership records in ${portablePath(path)}.`)
+    throw invalid()
 
   for (const receipt of Object.values(parsed) as ScopeReceipt[]) {
     if (

@@ -19,6 +19,7 @@ import {
   type SkillScope,
   type State,
   readMap,
+  invalidSkillStateJson,
   selection,
   type SkillPin,
   pin,
@@ -51,7 +52,11 @@ function writeJson(
 
   const next = JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + '\n'
 
-  if (readStateText(path) !== next) replaceFile(path, next, beforeRename)
+  const current = readStateText(path, (cause) =>
+    invalidSkillStateJson(path, cause),
+  )
+
+  if (current !== next) replaceFile(path, next, beforeRename)
 }
 
 export class SkillState {

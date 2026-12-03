@@ -178,6 +178,18 @@ test.each([
   )
 })
 
+test('rejects an invalid UTF-8 byte in a journal identity', () => {
+  const file = join(fixture(), 'record.json')
+  const text = JSON.stringify({ ...base, identity: 'ab!cd' })
+  const bytes = Buffer.from(text)
+  bytes[bytes.indexOf('!')] = 0xff
+  fs.writeFileSync(file, bytes)
+
+  expect(() => readTransaction(file)).toThrow(
+    `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
+  )
+})
+
 const command = { scope: 'project', flags: '' } as const
 const state = { pins: {} }
 const journalName = '00000000-0000-4000-8000-000000000000.json'

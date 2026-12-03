@@ -5,7 +5,7 @@ import {
   openSync,
   readdirSync,
 } from 'node:fs'
-import { isAccessDenied } from './paths.ts'
+import { isAccessDenied, portablePath } from './paths.ts'
 import { deniedReadMessage, type ReadKind, statForRead } from './read-access.ts'
 import { readRegularBytes } from './writes.ts'
 
@@ -62,6 +62,32 @@ export function readStateBytes(path: string): Buffer | undefined {
   }
 }
 
-export function readStateText(path: string): string | undefined {
-  return readStateBytes(path)?.toString('utf8')
+export function decodeStateText(
+  bytes: Uint8Array,
+  path: string,
+  invalid?: (cause: unknown) => Error,
+): string {
+  try {
+    // Preserve the leading BOM so each caller handles it as before.
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    )
+  } catch (cause) {
+    throw (
+      invalid?.(cause) ??
+      new Error(
+        `Cannot read ${portablePath(path)}. It is not valid UTF-8. Save it as UTF-8, then rerun the command.`,
+        { cause },
+      )
+    )
+  }
+}
+
+export function readStateText(
+  path: string,
+  invalid?: (cause: unknown) => Error,
+): string | undefined {
+  const bytes = readStateBytes(path)
+
+  return bytes === undefined ? undefined : decodeStateText(bytes, path, invalid)
 }

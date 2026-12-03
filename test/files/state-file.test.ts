@@ -1,7 +1,12 @@
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import { expect, spyOn } from 'bun:test'
-import { checkStateReadAccess, readStateBytes } from '../../src/files/index.ts'
+import {
+  checkStateReadAccess,
+  portablePath,
+  readStateBytes,
+  readStateText,
+} from '../../src/files/index.ts'
 import { readRules } from '../../src/guidance/rules.ts'
 import { homesSupport } from '../support/index.ts'
 
@@ -29,6 +34,23 @@ test('a state file removed before the read counts as absent', () => {
   }
 
   expect(readStateBytes(path)).toBeUndefined()
+})
+
+test('state text preserves a leading byte-order mark', () => {
+  const path = join(directory('atlas-state-'), 'atlas.json')
+  fs.writeFileSync(path, '\uFEFF{}')
+
+  expect(readStateText(path)).toBe('\uFEFF{}')
+})
+
+test('invalid rule text tells the user to save the file as UTF-8', () => {
+  const folder = directory('atlas-rules-')
+  const path = join(folder, 'project.md')
+  fs.writeFileSync(path, Buffer.from([0xff]))
+
+  expect(() => readRules(folder, '.atlas/rules')).toThrow(
+    `Cannot read ${portablePath(path)}. It is not valid UTF-8. Save it as UTF-8, then rerun the command.`,
+  )
 })
 
 test('a disk error while reading state still reaches the caller', () => {

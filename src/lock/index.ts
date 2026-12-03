@@ -2,6 +2,7 @@ export {
   type LockedPack,
   type Lockfile,
   parseLockfile,
+  invalidLockJson,
   serializeLockfile,
 } from './lockfile.ts'
 export { guidanceDigest } from './cache-file.ts'

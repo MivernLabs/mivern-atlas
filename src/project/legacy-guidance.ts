@@ -15,7 +15,7 @@ export function legacyGuidance(
 
   if (current === undefined) return undefined
 
-  assertLegacyGuidance(current.toString('utf8'))
+  assertLegacyGuidance(current, path)
 
   return { path, current }
 }

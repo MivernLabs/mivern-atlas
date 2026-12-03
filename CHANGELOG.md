@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Atlas rejects invalid UTF-8 in its state files and rule files and names the file. Save rule files as UTF-8. Atlas keeps a skill journal it cannot decode for inspection.
+- Atlas names `.atlas/scope-installs.json` when it is empty, starts with a byte-order mark or is not valid JSON.
+- A write lock whose owner file is not valid UTF-8, is a folder or is a link stays held, and doctor reports it. Lock cleanup keeps a leftover lock folder whose owner file is not valid UTF-8, and doctor names that folder.
 - When an interrupted install's staging path holds a file, a FIFO or a link that does not lead to a folder, Atlas keeps the journal and names the path to inspect for manual recovery. If permissions block access, Atlas asks you to restore access and run sync again.
 - When sync drops an interrupted skill record, it leaves files, links and non-empty staging folders in place without a delete command. Its dry run and doctor describe the same result.
 - Sync leaves files and other entries that are neither folders nor links at retired skill copy paths and drops the install record. The dry run and doctor describe that result. Skill removal and recovery print no delete command for those entries. Recovery also withholds delete commands when a parent folder on the copy path is a link. Doctor gives the same advice as sync for a replacement folder, including after a case-only rename on a disk that ignores case.

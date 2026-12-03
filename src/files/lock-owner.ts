@@ -1,6 +1,7 @@
 import { hostname } from 'node:os'
 import { stat, readBytes, NotRegularFile } from './writes.ts'
 import { machineIdentity } from './machine.ts'
+import { decodeStateText } from './state-file.ts'
 
 // The owner file of a write lock and its claims, and what makes an owner
 // stale: a process of this machine that no longer runs.
@@ -57,12 +58,14 @@ export function lockOwner(file: string): LockOwner | undefined {
     throw error
   }
 
-  return bytes && parseOwner(bytes)
+  return bytes && parseOwner(bytes, file)
 }
 
-export function parseOwner(bytes: Buffer): LockOwner | undefined {
+export function parseOwner(bytes: Buffer, file: string): LockOwner | undefined {
+  const text = decodeStateText(bytes, file)
+
   try {
-    const data = JSON.parse(bytes.toString('utf8'))
+    const data = JSON.parse(text)
 
     return data &&
       Number.isSafeInteger(data.pid) &&

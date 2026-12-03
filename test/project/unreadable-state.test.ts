@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  writeFileSync,
   symlinkSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -16,6 +17,11 @@ import {
   syncProject,
   type Diagnostic,
 } from '../../src/project/index.ts'
+import {
+  manifestLocation,
+  rawManifest,
+  snapshotPickerManifest,
+} from '../../src/project/manifest-file.ts'
 import { writePlan } from '../../src/project/write-plan.ts'
 import { localPackFolder } from '../../src/skills/load.ts'
 import { ProtectedSkillPaths } from '../../src/skills/protected-paths.ts'
@@ -181,6 +187,29 @@ for (const file of ['atlas.json', 'atlas.lock.json']) {
     },
   )
 }
+
+test.each(['normal', 'picker'] as const)(
+  'the %s manifest read rejects an invalid UTF-8 byte in an atlas.json source path',
+  (mode) => {
+    const cwd = directory('atlas-project-')
+    const context = createProject(cwd)
+    const location = manifestLocation(context)
+
+    const bytes = Buffer.from(
+      '{"schema":2,"packs":{},"sources":{"local":"./ab!cd"}}',
+    )
+
+    bytes[bytes.indexOf('!')] = 0xff
+    writeFileSync(context.manifest, bytes)
+
+    const read =
+      mode === 'normal'
+        ? () => rawManifest(context, location)
+        : () => snapshotPickerManifest(context, location, 'atlas update -i')
+
+    expect(read).toThrow('atlas.json is not valid JSON.')
+  },
+)
 
 test.skipIf(skipPermissions)(
   'packs lists the catalog when the project lockfile is unreadable',

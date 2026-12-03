@@ -71,6 +71,10 @@ const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const sha = /^[a-f0-9]{64}$/
 
+export function invalidSkillStateJson(path: string, cause?: unknown): Error {
+  return new Error(`${portablePath(path)} is not valid JSON.`, { cause })
+}
+
 export function readMap<T>(
   path: string,
   key: string,
@@ -79,7 +83,7 @@ export function readMap<T>(
   let text: string | undefined
 
   try {
-    text = readStateText(path)
+    text = readStateText(path, (cause) => invalidSkillStateJson(path, cause))
   } catch (error) {
     if (!(error instanceof NotRegularFile)) throw error
 
@@ -92,8 +96,8 @@ export function readMap<T>(
 
   try {
     data = JSON.parse(text)
-  } catch {
-    throw new Error(`${portablePath(path)} is not valid JSON.`)
+  } catch (cause) {
+    throw invalidSkillStateJson(path, cause)
   }
 
   if (

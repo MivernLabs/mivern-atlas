@@ -6,6 +6,7 @@ import {
   type PackGroups,
   type Selection,
   parseManifest,
+  invalidManifestJson,
   manifestSchema,
 } from '../manifest/index.ts'
 import {
@@ -19,6 +20,7 @@ import {
 import {
   type LockedPack,
   serializeLockfile,
+  invalidLockJson,
   planCachedPackRemoval,
   readCachedPack,
   type Lockfile,
@@ -26,7 +28,12 @@ import {
 import { renderGuidance } from '../guidance/index.ts'
 import { type ProtectedSkillPaths } from '../skills/index.ts'
 import { type FileResult } from './report.ts'
-import { type ProjectContext, destination, label } from './context.ts'
+import {
+  type ProjectContext,
+  destination,
+  label,
+  scopeFlags,
+} from './context.ts'
 import { type ManifestLocation } from './manifest-file.ts'
 import { validateState } from './write-lock.ts'
 import { legacyGuidance } from './legacy-guidance.ts'
@@ -191,7 +198,11 @@ export function writePlan(
     ? planCachedPackRemoval(context.cache, retired)
     : undefined
 
-  const lockChanged = readStateText(lockPath) !== nextLock
+  const currentLock = readStateText(lockPath, (cause) =>
+    invalidLockJson(scopeFlags(context), cause),
+  )
+
+  const lockChanged = currentLock !== nextLock
   const manifestPath = destination(context, location.path)
 
   if (manifestPath === lockPath)
@@ -202,7 +213,9 @@ export function writePlan(
   const serialized =
     JSON.stringify(orderedDisabled(manifest, groups), null, 2) + '\n'
 
-  const currentManifest = readStateText(manifestPath)
+  const currentManifest = readStateText(manifestPath, (cause) =>
+    invalidManifestJson(location.label, cause),
+  )
 
   const onDisk =
     currentManifest === undefined

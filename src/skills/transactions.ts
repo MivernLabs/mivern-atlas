@@ -134,8 +134,15 @@ export function transactionPaths(
   }
 }
 
+function invalidTransaction(file: string, cause?: unknown) {
+  return new Error(
+    `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
+    { cause },
+  )
+}
+
 export function readTransaction(file: string): SkillTransaction | undefined {
-  const text = readStateText(file)
+  const text = readStateText(file, (cause) => invalidTransaction(file, cause))
 
   if (text === undefined) return
 
@@ -192,9 +199,7 @@ export function readTransaction(file: string): SkillTransaction | undefined {
           !/^[a-f0-9]{64}$/.test(copy.sha256)),
     )
   ) {
-    throw new Error(
-      `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
-    )
+    throw invalidTransaction(file)
   }
 
   return data as SkillTransaction

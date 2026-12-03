@@ -43,6 +43,10 @@ const commitPattern = /^[a-f0-9]{40}$/
 const githubRepo =
   /^(?:https:\/\/github\.com\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 
+export function invalidManifestJson(label: string, cause?: unknown): Error {
+  return new Error(`${label} is not valid JSON.`, { cause })
+}
+
 export function parseManifest(
   raw: string,
   label: string,
@@ -52,8 +56,8 @@ export function parseManifest(
 
   try {
     value = JSON.parse(raw)
-  } catch {
-    throw new Error(`${label} is not valid JSON.`)
+  } catch (cause) {
+    throw invalidManifestJson(label, cause)
   }
 
   if (

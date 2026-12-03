@@ -17,6 +17,7 @@ import { resolveGithubCommit, readGithubText } from '../github/index.ts'
 import { type OnProgress } from '../output/index.ts'
 import {
   parseManifest,
+  invalidManifestJson,
   packRequest,
   skillSources,
   selectPack,
@@ -81,7 +82,9 @@ function readProjectManifest(root: string) {
   if (!file.entry.isFile())
     throw new Error('atlas.json must be a regular file.')
 
-  const text = readStateText(file.path)
+  const text = readStateText(file.path, (cause) =>
+    invalidManifestJson('atlas.json', cause),
+  )
 
   return text === undefined ? undefined : parseManifest(text, 'atlas.json')
 }
