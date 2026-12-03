@@ -1,4 +1,4 @@
-import { realpathSync, readFileSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { join, relative, sep, isAbsolute, resolve } from 'node:path'
 import { quantity, scopedCommand, type OnProgress } from '../output/index.ts'
 import {
@@ -21,7 +21,12 @@ import {
   type GithubSource,
   type GithubProgress,
 } from '../github/index.ts'
-import { type SourcePaths, isSplitSource, sourceStat } from './sources.ts'
+import {
+  type SourcePaths,
+  isSplitSource,
+  readLocalPackText,
+  sourceStat,
+} from './sources.ts'
 import { type Pin } from './parse.ts'
 import { identifier, qualified } from './pack-name.ts'
 import {
@@ -85,7 +90,7 @@ function readResource(directory: string, path: string) {
     )
   }
 
-  return readFileSync(file, 'utf8')
+  return readLocalPackText(file)
 }
 
 export type Selection = {
@@ -231,7 +236,7 @@ export function preparePack(
         )
 
       const descriptor = packDescriptor(
-        readFileSync(descriptorPath, 'utf8'),
+        readLocalPackText(descriptorPath),
         `${name}/${version}.json`,
         packName,
         version,
@@ -258,7 +263,7 @@ export function preparePack(
       )
     }
 
-    return finish({ name, version, markdown: readFileSync(path, 'utf8') })
+    return finish({ name, version, markdown: readLocalPackText(path) })
   }
 
   const { ref } = source

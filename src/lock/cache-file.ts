@@ -8,7 +8,11 @@ import {
   readFileSync,
   closeSync,
 } from 'node:fs'
-import { portablePath, WindowsFileIdError } from '../files/index.ts'
+import {
+  decodeStateText,
+  portablePath,
+  WindowsFileIdError,
+} from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { record } from '../json/index.ts'
 
@@ -153,17 +157,15 @@ export function readCacheFile<T>(
       )
     }
 
-    let text: string
-
-    try {
-      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-        bytes,
-      )
-    } catch {
-      throw new Error(
-        `${unexpected}: it is not valid UTF-8. Move it aside, then rerun your command to fetch the ${kind} again.`,
-      )
-    }
+    const text = decodeStateText(
+      bytes,
+      path,
+      (cause) =>
+        new Error(
+          `${unexpected}: it is not valid UTF-8. Move it aside, then rerun your command to fetch the ${kind} again.`,
+          { cause },
+        ),
+    )
 
     return decode(text, unexpected, before)
   } finally {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type PathValue } from '../files/index.ts'
+import { decodeStateText, type PathValue } from '../files/index.ts'
 import { parseDescriptor } from '../catalog/index.ts'
 import { packRequest } from '../manifest/index.ts'
 import { localPackFolder, selectResource } from './load.ts'
@@ -16,9 +16,9 @@ import {
 // A pack in a local catalog keeps its earlier descriptors, so the descriptor
 // of a recorded version names the folder Atlas installed from. The source
 // keeps the spelling of the loaded skill's catalog, so it compares with a
-// copy's marker as the loaded source does. A version whose descriptor
-// cannot be read, and every GitHub catalog, has no entry, and Atlas then
-// treats the copy as one from a different source.
+// copy's marker as the loaded source does. Missing or unreadable descriptors
+// and GitHub catalogs have no entry. A local descriptor with invalid UTF-8
+// stops the command and names the file to fix.
 export function movedPackSources(options: {
   root: string
   selection: Pick<SkillSelection, 'request' | 'name'>
@@ -72,19 +72,30 @@ function earlierSkillPath(
   selection: Pick<SkillSelection, 'name'>,
   home?: PathValue,
 ): string | undefined {
+  let packName: string
+  let version: string
+  let path: string
+  let bytes: Buffer
+
   try {
-    const { name, version } = packRequest(request)
+    const requested = packRequest(request)
     const folder = localPackFolder(root, request, home)
 
-    if (folder === undefined || version === undefined) return undefined
+    if (folder === undefined || requested.version === undefined)
+      return undefined
 
-    const packName = name.split('/')[1]!
-    const file = `${packName}/${version}.json`
+    packName = requested.name.split('/')[1]!
+    version = requested.version
+    path = join(folder, `${version}.json`)
+    bytes = readFileSync(path)
+  } catch {
+    return undefined
+  }
 
-    const descriptor = parseDescriptor(
-      readFileSync(join(folder, `${version}.json`), 'utf8'),
-      file,
-    )
+  const text = decodeStateText(bytes, path)
+
+  try {
+    const descriptor = parseDescriptor(text, path)
 
     if (descriptor.name !== packName || descriptor.version !== version)
       return undefined

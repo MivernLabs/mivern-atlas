@@ -7,6 +7,7 @@ export {
   storedRoute,
   isGithubSubdir,
   locateDirectPack,
+  readLocalPackText,
   sourceStat,
 } from './sources.ts'
 export {
