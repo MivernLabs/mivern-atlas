@@ -15,11 +15,8 @@ import {
 import { marker } from '../resources.ts'
 import { type RetirementCheck } from './check.ts'
 import { type HostFolders } from './host-folders.ts'
-import {
-  leftoverDiagnostic,
-  recordedSkillName,
-  unreadableLeftover,
-} from './leftover-access.ts'
+import { leftoverDiagnostic, unreadableLeftover } from './leftover-access.ts'
+import { recordedCopy } from './recorded-copy.ts'
 import { hasDeniedIdentity, tryIdentity } from './targets.ts'
 
 // Doctor's report of what interrupted runs and kept copies leave in host
@@ -181,8 +178,8 @@ export function leftoverCopies(options: {
 
       // Match the copy to whichever selected skill's install record leads to
       // this folder on disk, including a case-only rename of a retiring copy.
-      const recordedName = !pending.has(copy)
-        ? recordedSkillName(
+      const recorded = !pending.has(copy)
+        ? recordedCopy(
             root,
             scope,
             entry.name,
@@ -192,15 +189,15 @@ export function leftoverCopies(options: {
           )
         : undefined
 
-      const skillName = recordedName ?? entry.name
+      const skillName = recorded?.name ?? entry.name
 
       const selection = Object.hasOwn(state.selections, skillName)
         ? state.selections[skillName]
         : undefined
 
       const retired =
-        recordedName !== undefined && selection !== undefined
-          ? retirement.retire(recordedName, copy)
+        recorded !== undefined && selection !== undefined
+          ? retirement.retire(recorded.name, copy)
           : undefined
 
       const result = leftoverDiagnostic({
@@ -211,6 +208,7 @@ export function leftoverCopies(options: {
         requested,
         copy,
         pending: pending.has(copy),
+        replaced: recorded?.replaced,
         syncStops,
         flags,
         retired,

@@ -157,6 +157,40 @@ test('recovery keeps a copy that gained a link before the move', () => {
   expect(journals(setup.home)).toEqual([])
 })
 
+test('recovery leaves a file that replaced an unmoved copy without a delete command', () => {
+  const setup = installed(false)
+  removeStopped(setup, 'afterWrite')
+  renameSync(setup.copy, join(setup.home, 'copy-aside'))
+  writeFileSync(setup.copy, 'Mine.\n')
+
+  const result = rerunsSucceed(setup)
+
+  expect(result.stderr).toContain(
+    `Kept skill copy at ${shownPath(setup.copy)} from an interrupted removal because it changed after the removal was interrupted.`,
+  )
+
+  skillsSupport.expectNoOutput(result, 'To delete')
+  expect(readFileSync(setup.copy, 'utf8')).toBe('Mine.\n')
+  expect(journals(setup.home)).toEqual([])
+})
+
+test('recovery gives a command that deletes only a link at an unmoved copy path', () => {
+  const setup = installed(false)
+  removeStopped(setup, 'afterWrite')
+  const mine = userFolder(setup.home)
+  renameSync(setup.copy, join(setup.home, 'copy-aside'))
+  symlinkSync(mine, setup.copy, 'dir')
+
+  const sync = rerunsSucceed(setup)
+
+  expect(sync.stderr).toContain(
+    `To delete the link, run:\n  ${linkDeleteCommand(setup.copy)}`,
+  )
+
+  expect(lstatSync(setup.copy).isSymbolicLink()).toBe(true)
+  expect(readFileSync(join(mine, 'notes.md'), 'utf8')).toBe('Mine.\n')
+})
+
 // The removal stopped before it moved the copy. The user then linked the
 // copy's host folder to the folder that holds it. Atlas does not move a copy
 // through a link, so recovery keeps it.
@@ -168,9 +202,13 @@ test('recovery keeps an unmoved copy whose host folder became a link', () => {
   renameSync(skills, saved)
   symlinkSync(saved, skills, 'dir')
 
-  expect(rerunsSucceed(setup).stderr).toContain(
+  const first = rerunsSucceed(setup)
+
+  expect(first.stderr).toContain(
     `Kept skill copy at ${shownPath(setup.copy)} from an interrupted removal because its path now leads through a link.`,
   )
+
+  skillsSupport.expectNoOutput(first, 'To delete')
 
   expect(readFileSync(join(saved, 'review-check/SKILL.md'), 'utf8')).toBe(
     instructions,

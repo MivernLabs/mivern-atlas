@@ -3,6 +3,8 @@ import { mark, type OutputPart } from '../output/index.ts'
 import {
   type PathValue,
   inside,
+  pathLinkStatus,
+  stat,
   lineBreakReason,
   tryPhysicalPath,
 } from '../files/index.ts'
@@ -74,6 +76,21 @@ export function deleteAdvice(
       return lines(
         `${lineBreakReason} Delete ${subject.name} with your file manager.`,
       )
+  }
+}
+
+// A copy path can name a replacement entry or lead through a new parent link.
+export function copyPathDeleteAdvice(
+  root: PathValue,
+  scope: SkillScope,
+  path: string,
+): OutputPart[] | undefined {
+  if (pathLinkStatus(dirname(path)) !== 'plain') return
+
+  const entry = stat(path)
+
+  if (entry?.isDirectory() || entry?.isSymbolicLink()) {
+    return deleteAdvice(root, scope, path)
   }
 }
 

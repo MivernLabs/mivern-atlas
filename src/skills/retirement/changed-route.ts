@@ -4,7 +4,7 @@ import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import { blockedRetirementAdvice, syncEffect } from '../sync-advice.ts'
 import { type RetirementCheck } from './check.ts'
-import { formatTargetError } from './leftover-message.ts'
+import { formatTargetError } from './target-errors.ts'
 
 // What doctor says about a recorded route that sync no longer installs and
 // whose path changed, as when the user put a link in place of the copy.

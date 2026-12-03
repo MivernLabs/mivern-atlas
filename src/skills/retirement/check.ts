@@ -15,7 +15,7 @@ import {
   type TargetCheckResult,
   targetChecker,
 } from './targets.ts'
-import { formatTargetError } from './leftover-message.ts'
+import { formatTargetError } from './target-errors.ts'
 
 // Sync checks for doctor: targets and targetOf match scanned folders to
 // selected sync routes, checkTarget runs sync's route, destination, and

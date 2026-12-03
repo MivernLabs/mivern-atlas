@@ -34,7 +34,7 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 
 - Every deletion of a copy goes through a removal journal, so a rerun finishes an interrupted removal or retirement.
 - Atlas moves or deletes a copy only through the path it recorded.
-- Before recovery moves a copy, it repeats the checks of a fresh removal. It keeps a copy the user changed after the interruption, with the command that deletes it. Generated Python caches do not count as a change. Recovery records them in the journal before it moves the copy.
+- Before recovery moves a copy, it repeats the checks of a fresh removal. It keeps a copy the user changed after the interruption. It prints the command that deletes the copy when the rules under Printed commands allow one. Generated Python caches do not count as a change. Recovery records them in the journal before it moves the copy.
 - Once a copy sits in its staging folder, recovery deletes the staged files that still match the journal and leaves whatever now sits at the copy's path. Staged files that do not match stay for manual review.
 - Recovery puts back a staged copy that is or holds a source folder, only through the recorded path. Until that path leads where it did, sync, skill add, skill remove and doctor stop.
 - A journal without a recorded staging identity, or whose staging folder came with a copied project or profile, proves nothing. Recovery drops it, leaves the copy's path alone and removes the staging folder only with `rmdir`.
@@ -82,6 +82,7 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 
 - A printed step clears the stop it describes. Its rerun command repeats the scope options of the command that printed it, including `--home`.
 - A delete command deletes the whole folder and nothing outside it. For a link, it deletes only the link.
+- Atlas prints no delete command for an entry at a skill copy path that is neither a folder nor a link.
 - Each command stands alone on its line, so pasting the whole line runs only that command.
 - Atlas prints no delete command for a folder that a link or an unreadable folder along its path may make the user's.
 - Atlas prints `git rm -r` only when Git would delete every entry of the folder.

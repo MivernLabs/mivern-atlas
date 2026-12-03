@@ -2,16 +2,10 @@ import { join } from 'node:path'
 import { type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
-  portablePath,
   stat,
   tryPhysicalPath,
   fileIdentity,
 } from '../../files/index.ts'
-import {
-  hosts as registry,
-  skillDirs,
-  coverSkillDirs,
-} from '../../hosts/index.ts'
 import {
   type SkillState,
   type SkillScope,
@@ -34,7 +28,7 @@ import {
   atlasMarker,
 } from '../ownership.ts'
 import {
-  deleteAdvice,
+  copyPathDeleteAdvice,
   heldSource,
   selectedSources,
   unprovenCopy,
@@ -43,6 +37,7 @@ import {
 import { hostLocations } from '../readers.ts'
 import { marker } from '../resources.ts'
 import { type RemovalOwnership } from '../transactions.ts'
+import { remainingReaderReason } from './reader-reason.ts'
 import { type Copy, copyCandidates, editedCopy } from './candidates.ts'
 
 // A copy that removal keeps. unmark says that removal also deletes the
@@ -179,46 +174,21 @@ export function planCopyRemoval(options: {
     reason: string,
     { advise = true, verified = true } = {},
   ): KeptCopy => {
-    const unmark = verified && markerOwned(copy)
+    const linked = stat(copy.destination)?.isSymbolicLink() === true
+    const unmark = !linked && verified && markerOwned(copy)
 
     return {
       copy,
       reason,
       unmark,
       editedMarker:
-        !unmark && stat(join(copy.destination, marker)) !== undefined,
+        !linked &&
+        !unmark &&
+        stat(join(copy.destination, marker)) !== undefined,
       advice: advise
-        ? deleteAdvice(scope, scopeType, copy.destination)
+        ? copyPathDeleteAdvice(scope, scopeType, copy.destination)
         : undefined,
     }
-  }
-
-  // A remaining host that reads the copy but whose covering folder is
-  // another one gets its copy there on the next sync, which then retires
-  // this one. OpenCode reads .claude/skills and .agents/skills, for example,
-  // and takes .agents/skills once Claude goes.
-  const covering = coverSkillDirs(remaining ?? [], scopeType)
-
-  const readerReason = (copy: Copy, place: string) => {
-    if (covering.includes(copy.dir)) return 'other selected hosts read it'
-
-    const readers = registry.filter(
-      ({ id }) =>
-        remaining?.includes(id) &&
-        hostLocations(scope, scopeType, name, [id]).has(place),
-    )
-
-    const target = covering.find((dir) =>
-      readers.some((host) => skillDirs(host, scopeType).includes(dir)),
-    )
-
-    const moved = target && join(scope.written, target, name)
-
-    // Through a link, the covering folder can be this same folder.
-    if (!moved || location(moved) === place)
-      return 'other selected hosts read it'
-
-    return `${readers.map((host) => host.name).join(' and ')} ${readers.length > 1 ? 'read' : 'reads'} it until atlas sync moves the copy to ${portablePath(moved)}`
   }
 
   const copies: Copy[] = []
@@ -235,8 +205,20 @@ export function planCopyRemoval(options: {
     seen.add(place)
 
     if (keptLocations.has(place)) {
-      if (removedLocations.has(place))
-        kept.push({ copy, reason: readerReason(copy, place), unmark: false })
+      if (removedLocations.has(place)) {
+        kept.push({
+          copy,
+          reason: remainingReaderReason({
+            scope,
+            scopeType,
+            name,
+            remaining,
+            dir: copy.dir,
+            place,
+          }),
+          unmark: false,
+        })
+      }
 
       continue
     }
@@ -270,6 +252,17 @@ export function planCopyRemoval(options: {
 
     if (unproven) {
       kept.push(keep(copy, unprovenReasons[unproven]))
+      continue
+    }
+
+    if (entry.isSymbolicLink()) {
+      kept.push({
+        copy,
+        reason: unprovenReasons.replaced,
+        unmark: false,
+        advice: copyPathDeleteAdvice(scope, scopeType, copy.destination),
+      })
+
       continue
     }
 

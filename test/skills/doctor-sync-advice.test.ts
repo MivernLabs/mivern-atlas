@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -14,6 +15,7 @@ import {
   homesSupport,
   linkDeleteCommand,
   shownPath,
+  shellArgument,
   skillsSupport,
 } from '../support/index.ts'
 
@@ -186,6 +188,72 @@ test.each(['an unchanged copy', 'a changed route'])(
     expect(existsSync(copy)).toBe(kind === 'a changed route')
   },
 )
+
+test.each(['a stopped journal', 'a blocked target'])(
+  'doctor defers retirement of a file when sync hits %s',
+  (blocker) => {
+    const cwd = installed()
+    const copy = join(cwd, '.agents/skills/review-check')
+    renameSync(copy, join(cwd, 'copy-aside'))
+    writeFileSync(copy, 'Mine.\n')
+    selectProjectHosts(cwd, ['claude'])
+
+    if (blocker === 'a stopped journal') {
+      stopRecord(cwd)
+    } else {
+      const target = join(cwd, '.claude/skills/review-check')
+      mkdirSync(join(target, '..'), { recursive: true })
+      writeFileSync(target, 'Also mine.\n')
+    }
+
+    expect(run(cwd, 'sync').code).toBe(1)
+    const doctor = run(cwd, 'doctor')
+    expect(doctor.code).toBe(1)
+    skillsSupport.expectNoOutput(doctor, 'To delete')
+
+    const advice =
+      blocker === 'a stopped journal'
+        ? `${afterStop} drops the retired skill install record and leaves the file at ${shownPath(copy)} in place.`
+        : `A file occupies the retired skill copy path ${shownPath(copy)}. atlas sync stops before it drops the install record.`
+
+    expect(doctor.stdout).toContain(advice)
+    expect(doctor.stdout).toContain(loadNote)
+    expect(readFileSync(copy, 'utf8')).toBe('Mine.\n')
+  },
+)
+
+test('doctor keeps the scope and home when a journal defers retirement of a user file', () => {
+  const { cwd, root, flags, copy, records } =
+    skillsSupport.installedCopy('user')
+
+  const profile = join(root, '.atlas/atlas.json')
+  const config = JSON.parse(readFileSync(profile, 'utf8'))
+
+  writeFileSync(
+    profile,
+    JSON.stringify({ ...config, hosts: ['claude', 'codex'] }),
+  )
+
+  success(cwd, 'sync', ...flags)
+
+  const selection = records[0]!
+  const manifest = JSON.parse(readFileSync(selection, 'utf8'))
+  manifest.skills['review-check'].hosts = ['codex']
+  writeFileSync(selection, JSON.stringify(manifest))
+  renameSync(copy, join(root, 'copy-aside'))
+  writeFileSync(copy, 'Mine.\n')
+  stopRecord(root)
+
+  const doctor = run(cwd, 'doctor', ...flags)
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
+    `${afterStop} --scope user --home ${shellArgument(root)} drops the retired skill install record and leaves the file at ${shownPath(copy)} in place. ${loadNote}`,
+  )
+
+  skillsSupport.expectNoOutput(doctor, 'To delete')
+  expect(readFileSync(copy, 'utf8')).toBe('Mine.\n')
+})
 
 test('doctor qualifies the drop while a selected skill fails to load', () => {
   const cwd = installed()
