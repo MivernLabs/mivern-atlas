@@ -15,7 +15,6 @@ import {
   decidingJournal,
 } from '../journal-records.ts'
 import { deleteAdvice } from '../kept-copy.ts'
-import { previousCopyAdvice } from '../kept-staging-advice.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import {
   linkedStagingAdvice,
@@ -35,7 +34,7 @@ import {
   throughLink,
 } from './staging-views.ts'
 import { folderCaseKey } from './staging-keys.ts'
-import { previousAdvice } from './staging-contents.ts'
+import { unrecordedStagingAdvice } from './staging-contents.ts'
 import {
   droppedMessage,
   matchedRecordAdvice,
@@ -270,7 +269,7 @@ export function leftoverStaging(options: {
         unprovenStagingAdvice(unproven) ??
         (matched ? matchedRecordAdvice(matched, label) : undefined) ??
         (journal === undefined && unproven === 'nonempty'
-          ? (previousAdvice(folder) ?? previousCopyAdvice)
+          ? unrecordedStagingAdvice(folder)
           : undefined) ??
         (journal === undefined && unproven === 'empty'
           ? deleteAdvice(root, scope, folder)

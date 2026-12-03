@@ -13,8 +13,10 @@ import {
 import { expect } from 'bun:test'
 import {
   folderDeleteCommand,
+  folderMoveCommand,
   homesSupport,
   keptRemovalSupport,
+  shownPath,
   skillsSupport,
 } from '../support/index.ts'
 
@@ -78,7 +80,7 @@ function installed() {
 // Reproduces #153 for a copied update. Sync drops the copied update record
 // after printing restore advice, leaving an unrecorded staging folder whose
 // previous folder still holds the old skill copy.
-test('doctor prints no delete command for an unrecorded copied update staging folder holding previous', () => {
+test('doctor gives manual restore advice for an unrecorded copied update staging folder holding previous', () => {
   const { cwd, source } = installed()
   writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
 
@@ -91,16 +93,32 @@ test('doctor prints no delete command for an unrecorded copied update staging fo
   cpSync(cwd, copied, { recursive: true, verbatimSymlinks: true })
   writeFileSync(join(copied, 'review-check/SKILL.md'), instructions)
   const staging = onlyStaging(join(copied, '.agents/skills'))
-  expect(existsSync(join(staging, 'previous/SKILL.md'))).toBe(true)
+  const previous = join(staging, 'previous')
+  const copy = join(copied, '.agents/skills/review-check')
+  const restore = folderMoveCommand(previous, copy)
+  expect(existsSync(join(previous, 'SKILL.md'))).toBe(true)
+
+  expect(run(copied, 'doctor').stdout).toContain(restore)
 
   const sync = run(copied, 'sync')
   expect(sync.code).toBe(0)
+  expect(sync.stderr).toContain(restore)
   expect(readdirSync(join(copied, '.atlas/skill-transactions'))).toEqual([])
-  expect(existsSync(join(staging, 'previous/SKILL.md'))).toBe(true)
+  expect(existsSync(join(previous, 'SKILL.md'))).toBe(true)
 
   const doctor = run(copied, 'doctor')
   expect(doctor.code).toBe(0)
   expect(doctor.stdout).toContain(`${left}\n${previousAdvice}`)
+
+  expect(doctor.stdout).toContain(
+    'The "previous" folder may hold only part of the copy.',
+  )
+
+  expect(doctor.stdout).toContain(
+    `If "previous" holds the skill copy you want, move the entry at ${shownPath(copy)} aside, then move "previous" to ${shownPath(copy)}.`,
+  )
+
+  expect(doctor.stdout).not.toContain(restore)
   expectNoDelete(doctor.stdout, staging)
 })
 

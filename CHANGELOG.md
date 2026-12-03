@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- After sync drops an interrupted skill record, doctor names the copy path and gives manual restore steps for a leftover `previous` folder.
 - `atlas skill add` and sync name missing or unreadable local catalogs and explain how to restore access. When an interrupted removal staged the copy that held the catalog, they give the applicable restore steps. `atlas add` names an unreadable pack descriptor, instructions file or Markdown pack instead of printing a raw permission error.
 - Sync, skill removal and doctor name a directory or symlink that replaces a skill copy's marker. Sync and doctor explain how to reinstall the marker or the copy. Doctor no longer adds an edited-marker warning beside a foreign-source conflict. The project destination link error names the path once.
 - Doctor names leftover write lock folders that cleanup cannot remove and explains when and how to delete them. It skips locks held by a running process on this machine. If cleanup tries to delete a leftover and the deletion fails, it reports the error code and when to delete the leftover by hand.

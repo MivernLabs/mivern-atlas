@@ -1,52 +1,60 @@
 import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { type OutputPart } from '../../output/index.ts'
-import { stat } from '../../files/index.ts'
-import { unreadableStagingAdvice } from '../unproven-staging.ts'
+import { basename, dirname, join } from 'node:path'
+import { mark, type OutputPart } from '../../output/index.ts'
+import { portablePath, stat } from '../../files/index.ts'
 import { previousCopyAdvice } from '../kept-staging-advice.ts'
+import { recordId, stagingPrefix, transactionId } from '../transactions.ts'
+import { unreadableStagingAdvice } from '../unproven-staging.ts'
 
-// Inspect the staging layout for unreadable entries or a possible copy.
-export function previousAdvice(folder: string): OutputPart[] | undefined {
-  let entries: string[]
+// Without a journal, the layout only tells us where to look for a copy.
+export function unrecordedStagingAdvice(folder: string): OutputPart[] {
+  const previous = join(folder, 'previous')
 
   try {
-    entries = readdirSync(folder)
+    if (!stat(previous)?.isDirectory() || readdirSync(previous).length === 0)
+      return previousCopyAdvice
+
+    const copyName = stagingCopyName(folder)
+
+    if (copyName === undefined) return previousCopyAdvice
+
+    return [
+      ...previousCopyAdvice,
+      '\nThe "previous" folder may hold only part of the copy.',
+      ...manualRestoreAdvice(join(dirname(folder), copyName)),
+    ]
   } catch {
     return unreadableStagingAdvice
   }
-
-  let unreadable = false
-
-  for (const name of entries) {
-    if (name !== 'staged' && name !== 'previous') return previousCopyAdvice
-
-    const result = checkAllowedEntry(join(folder, name), name === 'previous')
-
-    if (result === 'keep') return previousCopyAdvice
-    if (result === 'unreadable') unreadable = true
-  }
-
-  return unreadable ? unreadableStagingAdvice : undefined
 }
 
-function checkAllowedEntry(
-  path: string,
-  mustBeEmpty: boolean,
-): 'ok' | 'keep' | 'unreadable' {
-  let entry: ReturnType<typeof stat>
+function stagingCopyName(folder: string): string | undefined {
+  const name = basename(folder)
 
-  try {
-    entry = stat(path)
-  } catch {
-    return 'unreadable'
+  if (!name.startsWith(stagingPrefix) || !transactionId.test(recordId(name)))
+    return
+
+  const copyName = name.slice(stagingPrefix.length, name.lastIndexOf('.'))
+
+  if (copyName === '' || copyName === '.' || copyName === '..') return
+
+  return copyName.toLowerCase()
+}
+
+function manualRestoreAdvice(destination: string): OutputPart[] {
+  const copy = mark('path', portablePath(destination))
+  const condition = '\nIf "previous" holds the skill copy you want, '
+
+  if (stat(destination) !== undefined) {
+    return [
+      condition,
+      'move the entry at ',
+      copy,
+      ' aside, then move "previous" to ',
+      copy,
+      '.',
+    ]
   }
 
-  if (entry?.isDirectory() !== true) return 'keep'
-  if (!mustBeEmpty) return 'ok'
-
-  try {
-    return readdirSync(path).length === 0 ? 'ok' : 'keep'
-  } catch {
-    return 'unreadable'
-  }
+  return [condition, 'move it back to ', copy, ' once that path is vacant.']
 }
