@@ -1,4 +1,5 @@
 import { join, resolve } from 'node:path'
+import { AtlasError } from '../errors/index.ts'
 import { quantity, scopedCommand, type OnProgress } from '../output/index.ts'
 import {
   type PackDescriptor,
@@ -172,8 +173,15 @@ export function preparePack(
     const sha256 = guidanceDigest(markdown)
 
     if (pin && pin.sha256 !== sha256) {
+      if (typeof source === 'string') {
+        throw new AtlasError(
+          'local-pack-changed',
+          `Local pack ${name}@${version} changed. If the change was a mistake, restore the pinned contents. Publish intended edits under a new version file.`,
+        )
+      }
+
       throw new Error(
-        `${commit ? 'GitHub' : 'Local'} pack ${name}@${version} changed. Restore its contents and publish changes under a new version file.`,
+        `GitHub pack ${name}@${version} changed. Restore its contents and publish changes under a new version file.`,
       )
     }
 

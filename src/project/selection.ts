@@ -1,3 +1,4 @@
+import { AtlasError } from '../errors/index.ts'
 import {
   type Manifest,
   selectPack,
@@ -5,7 +6,12 @@ import {
   type PackGroups,
 } from '../manifest/index.ts'
 import { type Lockfile } from '../lock/index.ts'
-import { type ProjectContext, label, scopeFlags } from './context.ts'
+import {
+  type ProjectContext,
+  label,
+  scopeFlags,
+  scopedStep,
+} from './context.ts'
 import { sourceRoot } from './sources.ts'
 
 export function lockedPackNames(lock: Lockfile | undefined): string[] {
@@ -59,7 +65,27 @@ export async function selectPinnedPack(
       onProgress: context.onProgress,
       beforeRemote,
     },
-  )
+  ).catch((error: unknown) => {
+    if (
+      !(error instanceof AtlasError) ||
+      error.code !== 'local-pack-changed' ||
+      typeof pin === 'string'
+    ) {
+      throw error
+    }
+
+    throw new AtlasError(error.code, error.what, {
+      next: [
+        [
+          'To accept the current contents, such as a UTF-8 resave, run ',
+          ...scopedStep(context, `atlas remove ${name}`, folder),
+          ', then ',
+          ...scopedStep(context, `atlas add ${name}@${pin.version}`, folder),
+          ". Removing clears the pack's disabled sections, and adding moves the pack to the end of the pack order.",
+        ],
+      ],
+    })
+  })
 
   if (
     locked?.version === current.lock.version &&

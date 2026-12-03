@@ -132,6 +132,27 @@ function githubCatalog(
   }
 }
 
+test('a changed GitHub pack keeps the existing recovery advice', () => {
+  const { invoke, manifest } = githubCatalog({
+    'review/1.0.0.json': descriptor('review', '1.0.0'),
+    'review/rules.md': '# Changed rules',
+  })
+
+  const state = JSON.parse(readFileSync(manifest, 'utf8'))
+  state.packs['team/review'] = { version: '1.0.0', sha256: 'a'.repeat(64) }
+  writeFileSync(manifest, JSON.stringify(state))
+
+  const sync = invoke(['sync'])
+  expect(sync.code).toBe(1)
+
+  expect(sync.stderr).toContain(
+    'GitHub pack team/review@1.0.0 changed. Restore its contents and publish changes under a new version file.',
+  )
+
+  expect(sync.stderr).not.toContain('atlas remove team/review')
+  expect(sync.stderr).not.toContain('atlas add team/review')
+})
+
 test.each([1, 5, 20])(
   'lists %i packs in three requests cold and zero warm with identical JSON',
   (count) => {
