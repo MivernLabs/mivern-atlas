@@ -318,7 +318,10 @@ export function targetChecker(
     }
 
     try {
-      skillDestination(root, scope, route, skillResources(files ?? []))
+      skillDestination(root, scope, route, skillResources(files ?? []), {
+        inspectMarker: true,
+      })
+
       planTargetAt(name, pin, route, files)
 
       return { destination }

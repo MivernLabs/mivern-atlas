@@ -1,8 +1,8 @@
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { isUtf8 } from 'node:buffer'
 import { AtlasError } from '../errors/index.ts'
-import { mark, scopedCommand } from '../output/index.ts'
+import { mark } from '../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -212,8 +212,8 @@ export function hasLocalEdits(
 }
 
 type MarkerCheck = {
-  legacySource?: string
-  catalogRoot?: string
+  legacySource?: string | undefined
+  catalogRoot?: string | undefined
   root?: PathValue
   onMissingBundle?: () => void
 }
@@ -243,7 +243,15 @@ export function markerStatus(
   if (installed === null) return 'edited'
 
   if (pin) {
-    if (!matchesMarkerSource(installed, pin, home, options)) return 'foreign'
+    const { legacySource, catalogRoot } = options
+
+    if (
+      !markerSourceMatches(installed, pin.source, home, {
+        legacySource,
+        catalogRoot,
+      })
+    )
+      return 'foreign'
 
     if (
       installed.revision !== pin.revision ||
@@ -256,26 +264,37 @@ export function markerStatus(
   return writtenMarker(target, installed) ? 'matching' : 'edited'
 }
 
-function matchesMarkerSource(
+export function markerSourceMatches(
   installed: InstalledPin,
-  pin: CopyPin,
+  source: string,
   home: PathValue | undefined,
-  options: MarkerCheck,
+  {
+    legacySource,
+    catalogRoot,
+    moved,
+  }: MarkerCheck & { moved?: ReadonlyMap<string, string> | undefined },
 ): boolean {
-  const source =
+  const normalized =
     home === undefined
       ? installed.source
       : personalSkillSource(home, installed.source)
 
   const legacyCatalog =
     home &&
-    options.catalogRoot &&
-    personalSkillSource(home, installed.source, options.catalogRoot)
+    catalogRoot &&
+    personalSkillSource(home, installed.source, catalogRoot)
+
+  const movedSource =
+    installed.revision === undefined
+      ? undefined
+      : moved?.get(installed.revision)
 
   return (
-    source === pin.source ||
-    legacyCatalog === pin.source ||
-    installed.source === options.legacySource
+    normalized === source ||
+    legacyCatalog === source ||
+    installed.source === legacySource ||
+    normalized === legacySource ||
+    normalized === movedSource
   )
 }
 
@@ -298,8 +317,9 @@ export function checkObsolete(
   )
 }
 
-// Whether target is the folder a record names, with the files of pin, and an
-// ownership file whose bytes differ from the ones Atlas writes.
+// Whether target is the folder a record names, with the files of pin and a
+// marker entry that differs from the file Atlas writes. A marker for another
+// source is not an edit.
 export function editedMarker(
   target: string,
   pin: CopyPin,
@@ -307,28 +327,22 @@ export function editedMarker(
   home?: PathValue,
   options: MarkerCheck = {},
 ): boolean {
-  return (
-    identity !== undefined &&
-    fileIdentity(target) === identity &&
-    markerStatus(target, pin, home, options) === 'edited' &&
-    verifiedCopy(
-      target,
-      pin.sha256,
-      home !== undefined,
-      () => pinnedFiles(options.root ?? home, pin),
-      options.onMissingBundle,
-    )
+  if (identity === undefined || fileIdentity(target) !== identity) return false
+
+  const entry = stat(join(target, marker))
+
+  if (!entry) return false
+
+  const status = markerStatus(target, pin, home, options)
+  const replaced = status === 'unavailable' && !entry.isFile()
+
+  if (status !== 'edited' && !replaced) return false
+
+  return verifiedCopy(
+    target,
+    pin.sha256,
+    home !== undefined,
+    () => pinnedFiles(options.root ?? home, pin),
+    options.onMissingBundle,
   )
-}
-
-export function editedMarkerNotice(markerPath: string, dryRun = false): string {
-  return `The ${basename(markerPath)} file of the skill copy at ${portablePath(dirname(markerPath))} differs from the file Atlas writes for this copy. Atlas ${dryRun ? 'would keep' : 'keeps'} the copy.`
-}
-
-// A selected copy keeps its install record, so restoring the marker works.
-export function editedMarkerMessage(
-  target: string,
-  flags: string | undefined,
-): string {
-  return `${editedMarkerNotice(join(target, marker))} Restore the file, or delete the copy and run ${scopedCommand('atlas sync', flags)} to install it again.`
 }

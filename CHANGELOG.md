@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sync, skill removal and doctor name a directory or symlink that replaces a skill copy's marker. Sync and doctor explain how to reinstall the marker or the copy. Doctor no longer adds an edited-marker warning beside a foreign-source conflict. The project destination link error names the path once.
 - Doctor names leftover write lock folders that cleanup cannot remove and explains when and how to delete them. It skips locks held by a running process on this machine. If cleanup tries to delete a leftover and the deletion fails, it reports the error code and when to delete the leftover by hand.
 - Atlas names local pack files with invalid UTF-8 and asks you to save them as UTF-8. If an earlier Atlas pinned a local pack from a file that is not UTF-8, save the file as UTF-8, then run `atlas remove <pack>` and `atlas add <pack>`.
 - During removal and retirement, sync, its dry run, doctor and `atlas skill remove` name the edited `.atlas-skill.json` file when Atlas keeps the copy because of the edit, and give the command to delete the copy by hand.

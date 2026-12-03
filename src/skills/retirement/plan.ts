@@ -36,6 +36,7 @@ export function planRetirements(
     machineHosts?: SkillHost[]
     legacySource?: string
     catalogRoot?: string
+    moved?: ReadonlyMap<string, string> | undefined
     sources?: ReadonlySet<string>
   },
   planned: {
@@ -118,6 +119,7 @@ export function planRetirements(
       backup,
       legacySource,
       catalogRoot,
+      moved: options.moved,
     })
 
     if (!retired) continue

@@ -6,7 +6,11 @@ import {
   type OutputPart,
 } from '../output/index.ts'
 import { AtlasError, errorMessage } from '../errors/index.ts'
-import { BlockedSkillCopy, type SkillFailure } from '../skills/index.ts'
+import {
+  BlockedSkillCopy,
+  SkillMarkerStop,
+  type SkillFailure,
+} from '../skills/index.ts'
 import { type ProjectContext, pathFlag, scopeFlags } from './context.ts'
 
 export type RemovedPack = {
@@ -38,7 +42,10 @@ export function skippedSkillLines(
     ...removedLines(context, removed, platform),
     ...(failures.some(
       ({ error, message }) =>
-        message === undefined && !(error instanceof BlockedSkillCopy),
+        message === undefined &&
+        !(
+          error instanceof BlockedSkillCopy || error instanceof SkillMarkerStop
+        ),
     )
       ? [
           next([

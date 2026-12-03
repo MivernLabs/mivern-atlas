@@ -6,6 +6,7 @@ import {
   installRecords,
   matchingPin,
 } from '../state/index.ts'
+import { movedPackSources } from '../moved-sources.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { type SkillRoute, decodeRoute, selectionRoot } from '../routes.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
@@ -123,6 +124,13 @@ export function retirementCheck(
           sources,
           legacySource: legacyPins[name]?.source,
           catalogRoot: user ? selectionRoot(root, selection) : undefined,
+          moved: movedPackSources({
+            root: user ? selectionRoot(root, selection) : root.written,
+            selection,
+            skill: pin,
+            records: installs,
+            home: user ? root : undefined,
+          }),
           onMissingBundle: () => {
             missingBundle = true
           },

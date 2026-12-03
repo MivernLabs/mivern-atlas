@@ -1,13 +1,8 @@
 import { join } from 'node:path'
 import { mark, scopedCommandParts, type OutputLine } from '../output/index.ts'
 import { type Diagnostic } from '../project/index.ts'
-import {
-  type PathValue,
-  UnsafeDestination,
-  stat,
-  isAccessDenied,
-} from '../files/index.ts'
-import { AtlasError, errorMessage } from '../errors/index.ts'
+import { type PathValue, stat, isAccessDenied } from '../files/index.ts'
+import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { copyFileAdvice, copyFileObstruction } from './copy-obstruction.ts'
@@ -257,16 +252,9 @@ export function routeDiagnostics(options: {
         }
       }
 
-      const blockedRead =
-        checked.uncachedUnsearchable === true ||
-        isAccessDenied(checked.error) ||
-        (checked.error instanceof AtlasError &&
-          checked.error.code === 'read-refused') ||
-        checked.error instanceof UnsafeDestination
-
       return {
         lines: fail(formatTargetError(name, checked, syncStops)),
-        readable: !blockedRead,
+        readable: false,
         denied: true,
       }
     }

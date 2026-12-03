@@ -12,6 +12,7 @@ import {
   type SkillScope,
   type SkillSelection,
 } from '../state/index.ts'
+import { nonFileMarkerMessage } from '../marker-messages.ts'
 import { marker } from '../resources.ts'
 import { type RetirementCheck } from './check.ts'
 import { type HostFolders } from './host-folders.ts'
@@ -23,9 +24,9 @@ import { hasDeniedIdentity, tryIdentity } from './targets.ts'
 // skill folders. Atlas deletes neither, so each finding gives the command
 // that deletes it by hand.
 
-// Skill copies that still hold an Atlas ownership file in a host folder the
-// skill is no longer selected for. Skip paths whose recovery advice already
-// appears on the journal or lock line.
+// Copies that still hold a marker entry in a host folder the skill is no
+// longer selected for. Skip paths whose recovery advice already appears on
+// the journal or lock line.
 export function leftoverCopies(options: {
   root: PathValue
   scope: SkillScope
@@ -112,7 +113,7 @@ export function leftoverCopies(options: {
       )
         continue
 
-      let marked: boolean
+      let markerEntry
       let unreadCopy = false
 
       try {
@@ -123,7 +124,7 @@ export function leftoverCopies(options: {
           throw error
         }
 
-        marked = stat(join(copy, marker))?.isFile() === true
+        markerEntry = stat(join(copy, marker))
       } catch (error) {
         if (!isAccessDenied(error)) throw error
 
@@ -161,7 +162,7 @@ export function leftoverCopies(options: {
         continue
       }
 
-      if (!marked) continue
+      if (!markerEntry) continue
 
       const ownSelection = Object.hasOwn(state.selections, entry.name)
         ? state.selections[entry.name]!
@@ -197,9 +198,18 @@ export function leftoverCopies(options: {
         : undefined
 
       const retired =
-        recorded !== undefined && selection !== undefined
-          ? retirement.retire(recorded.name, copy)
+        selection !== undefined &&
+        (recorded !== undefined || !markerEntry.isFile())
+          ? retirement.retire(skillName, copy)
           : undefined
+
+      // A non-file entry alone does not show that this is an Atlas copy.
+      if (
+        !markerEntry.isFile() &&
+        (retired === undefined ||
+          (retired === 'failed' && recorded === undefined))
+      )
+        continue
 
       const result = leftoverDiagnostic({
         root,
@@ -210,6 +220,8 @@ export function leftoverCopies(options: {
         copy,
         pending: pending.has(copy),
         replaced: recorded?.replaced,
+        hasRecord: recorded !== undefined,
+        markerIssue: nonFileMarkerMessage(copy, markerEntry),
         syncStops,
         flags,
         retired,

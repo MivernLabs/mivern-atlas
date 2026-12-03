@@ -41,7 +41,7 @@ import {
 
 export async function prepareSkillSync(
   root: string,
-  command: CommandScope,
+  command: CommandScope & { dryRun?: boolean },
   home?: string,
   offline = false,
   onProgress?: OnProgress,
@@ -230,6 +230,7 @@ export async function prepareSkillSync(
           catalogRoot: item.catalogRoot,
           moved: item.moved,
           adoptRecorded: true,
+          dryRun: command.dryRun,
           sources: loading,
         }),
       ),

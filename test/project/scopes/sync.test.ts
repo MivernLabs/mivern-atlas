@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import { terminalSymbols } from '../../../src/terminal/index.ts'
 import { createProject, syncProject } from '../../../src/project/index.ts'
-import { diagnosticRow, scopesSupport } from '../../support/index.ts'
+import { diagnosticRow, scopesSupport, shownPath } from '../../support/index.ts'
 
 const { removeFixtures, fixture, put, success, read, run } = scopesSupport
 
@@ -160,12 +160,20 @@ test('rejects subdirectories in flat rules and links in scoped rules or guidance
   expect(run(cwd, 'sync').stderr).toContain('Hard links are unsupported.')
   rmSync(rules, { recursive: true })
   symlinkSync(outside, rules, 'dir')
-  expect(run(cwd, 'sync').stderr).toContain('uses symlink')
+
+  expect(run(cwd, 'sync').stderr).toContain(
+    `Project destination ${shownPath(rules)} is a symlink. Replace the link before running Atlas.`,
+  )
+
   rmSync(rules)
 
   rmSync(join(cwd, 'frontend'), { recursive: true })
   symlinkSync(outside, join(cwd, 'frontend'), 'dir')
-  expect(run(cwd, 'sync').stderr).toContain('uses symlink')
+
+  expect(run(cwd, 'sync').stderr).toContain(
+    `Project destination ${shownPath(join(cwd, 'frontend'))} is a symlink. Replace the link before running Atlas.`,
+  )
+
   expect(existsSync(join(outside, 'AGENTS.md'))).toBe(false)
   expect(existsSync(join(cwd, 'AGENTS.md'))).toBe(false)
 })

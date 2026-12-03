@@ -1,7 +1,7 @@
 import { join, basename } from 'node:path'
 import { portablePath, type PathValue, stat } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
-import { type Skill, personalSkillSource } from '../state/index.ts'
+import { type Skill } from '../state/index.ts'
 import {
   marker,
   matchingCopy,
@@ -11,13 +11,18 @@ import {
 import {
   type CopyPin,
   editedMarker,
-  editedMarkerMessage,
   type InstalledPin,
   readMarker,
   localEditsMessage,
   missingBundleMessage,
+  markerSourceMatches,
   pinnedFiles,
 } from '../ownership.ts'
+import {
+  editedMarkerMessage,
+  foreignMarkerStop,
+  SkillMarkerStop,
+} from '../marker-messages.ts'
 import { type InstallItem } from './plan.ts'
 
 // What an install does at a skill destination: install where nothing is,
@@ -33,6 +38,8 @@ export function planTarget(options: {
   previous?: CopyPin
   recorded?: { pin: CopyPin; identity: string }
   flags?: string
+  rerunAdd?: boolean
+  dryRun?: boolean
   files?: readonly { path: string }[]
   diagnoseMissingBundle?: boolean
   restored?: string
@@ -74,8 +81,8 @@ export function planTarget(options: {
     ? stat(join(existing, marker))
     : undefined
 
-  if (!ownership?.isFile()) {
-    if (entry.isDirectory() && !ownership) {
+  if (!ownership) {
+    if (entry.isDirectory()) {
       try {
         if (
           matchingCopy(existing, sha256, 'adopt', user, () =>
@@ -100,12 +107,14 @@ export function planTarget(options: {
     )
   }
 
-  if (user && ownership.nlink > 1)
+  if (user && ownership.isFile() && ownership.nlink > 1)
     throw new Error(
       `Skill ownership file at "${portablePath(target)}" has multiple hard links. Replace it with a standalone file.`,
     )
 
-  const installed = readMarker(join(existing, marker))
+  const installed = ownership.isFile()
+    ? readMarker(join(existing, marker))
+    : null
 
   const onMissingBundle = options.diagnoseMissingBundle
     ? () => {
@@ -114,20 +123,36 @@ export function planTarget(options: {
     : undefined
 
   if (installed === null) {
-    const { recorded, skill, flags } = options
+    const { recorded, skill, flags, rerunAdd, dryRun } = options
+    const nonFile = !ownership.isFile()
+
+    const samePin =
+      recorded?.pin.sha256 === sha256 &&
+      recorded.pin.revision === skill.revision
 
     // Only the recorded folder with unchanged skill files can stay current.
-    if (
-      recorded?.pin.sha256 === sha256 &&
-      recorded.pin.revision === skill.revision &&
+    const verified =
+      recorded !== undefined &&
+      (samePin || nonFile) &&
       editedMarker(existing, recorded.pin, recorded.identity, home, {
         ...options,
         onMissingBundle,
       })
-    )
-      return 'current'
 
-    throw new Error(editedMarkerMessage(target, flags))
+    if (samePin && verified) return 'current'
+
+    const message = editedMarkerMessage({
+      target,
+      flags,
+      existing,
+      step: verified ? 'update' : 'blocked',
+      dryRun,
+      rerunAdd,
+    })
+
+    if (nonFile) throw new SkillMarkerStop(message)
+
+    throw new Error(message)
   }
 
   checkInstalledSource(installed, options)
@@ -153,32 +178,10 @@ function checkInstalledSource(
   installed: InstalledPin,
   options: Parameters<typeof planTarget>[0],
 ): void {
-  const { target, skill, home, legacySource, catalogRoot, moved } = options
+  const { target, skill, home, flags, rerunAdd } = options
 
-  const installedSource =
-    home === undefined
-      ? installed.source
-      : personalSkillSource(home, installed.source)
-
-  const legacyCatalog =
-    home &&
-    catalogRoot &&
-    personalSkillSource(home, installed.source, catalogRoot)
-
-  const movedSource =
-    installed.revision === undefined
-      ? undefined
-      : moved?.get(installed.revision)
-
-  if (
-    installedSource !== skill.source &&
-    legacyCatalog !== skill.source &&
-    (legacySource === undefined || installedSource !== legacySource) &&
-    (movedSource === undefined || installedSource !== movedSource)
-  )
-    throw new Error(
-      `"${portablePath(target)}" belongs to a different skill source.`,
-    )
+  if (!markerSourceMatches(installed, skill.source, home, options))
+    throw foreignMarkerStop(target, flags, rerunAdd)
 }
 
 function versionAction(

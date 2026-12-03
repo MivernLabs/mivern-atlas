@@ -16,11 +16,8 @@ import {
 } from '../sync-advice.ts'
 import { editedCopy } from '../removal/candidates.ts'
 import { marker } from '../resources.ts'
-import {
-  editedMarkerNotice,
-  missingBundleMessage,
-  pinnedFiles,
-} from '../ownership.ts'
+import { missingBundleMessage, pinnedFiles } from '../ownership.ts'
+import { editedMarkerNotice } from '../marker-messages.ts'
 import { type ObsoleteCopy } from './retire.ts'
 import { type RetirementCheck } from './check.ts'
 
@@ -34,6 +31,8 @@ export function leftoverMessage(options: {
   copy: string
   pending: boolean
   replaced?: boolean
+  hasRecord?: boolean
+  markerIssue?: string | undefined
   syncStops: boolean
   flags: string | undefined
   retired: ReturnType<RetirementCheck['retire']>
@@ -46,6 +45,8 @@ export function leftoverMessage(options: {
     copy,
     pending,
     replaced,
+    hasRecord,
+    markerIssue,
     syncStops,
     flags,
     retired,
@@ -63,26 +64,39 @@ export function leftoverMessage(options: {
 
   const sync = mark('command', 'atlas sync')
 
+  const markerEntry = markerIssue
+    ? 'a .atlas-skill.json entry'
+    : 'an Atlas ownership file'
+
   const unselected = [
     ...named,
-    ' holds an Atlas ownership file, but the skill is not selected for this folder.',
+    ` holds ${markerEntry}, but the skill is not selected for this folder.`,
   ]
 
-  const retiring =
+  const issue = markerIssue ? [' ', markerIssue] : []
+
+  const retirement =
     retired && retired !== 'failed' && 'copy' in retired
       ? retired.copy
       : undefined
 
-  const unpinned = retiring?.unpinnedSources?.length
-    ? retiring.unpinnedSources
+  const unproven =
+    retirement?.adopted === true ||
+    retirement?.skip === unprovenReasons.unrecorded ||
+    (markerIssue !== undefined && !hasRecord)
+
+  const unpinned = retirement?.unpinnedSources?.length
+    ? retirement.unpinnedSources
     : unpinnedSourceAt(copy, sources ?? new Set())
 
   if (unpinned.length > 0) {
-    const prefix = retiring ? [...recorded, '. '] : [...unselected, ' ']
+    const prefix = retirement && !unproven ? [...recorded, '.'] : unselected
 
     if (retired !== 'failed' && retired?.blocked) {
       return [
         ...prefix,
+        ...issue,
+        ' ',
         ...blockedRetirementAdvice({
           effect: 'checks the old copy',
           reason: retired.blocked,
@@ -95,6 +109,8 @@ export function leftoverMessage(options: {
 
     return [
       ...prefix,
+      ...issue,
+      ' ',
       ...(pending ? ['This copy has a recorded removal. '] : []),
       ...unpinnedSourceAdvice(unpinned, flags, { syncStops }),
     ]
@@ -103,6 +119,7 @@ export function leftoverMessage(options: {
   if (pending) {
     return [
       ...unselected,
+      ...issue,
       ' ',
       ...(syncStops
         ? recordStopNote(" before it finishes this copy's recorded removal")
@@ -121,6 +138,7 @@ export function leftoverMessage(options: {
       '. ',
       sync,
       ' handles it once the failure above is fixed.',
+      ...issue,
     ]
   }
 
@@ -136,6 +154,7 @@ export function leftoverMessage(options: {
   if (replacement && !retired?.blocked) {
     return [
       ...unselected,
+      ...issue,
       ' ',
       ...syncEffect(
         `drops the install record and leaves the folder in place because ${replacement.skip}.`,
@@ -147,14 +166,26 @@ export function leftoverMessage(options: {
   }
 
   if (retired?.blocked) {
+    const knownKept = unproven || markerIssue !== undefined
+
+    const effect =
+      replaced || editedMarker
+        ? 'drops the install record'
+        : 'moves or removes it'
+
     return [
-      ...recorded,
-      '. ',
+      ...(knownKept ? unselected : [...recorded, '.']),
+      ...issue,
+      ...(knownKept && retirement
+        ? [
+            ' After the stop is fixed, ',
+            sync,
+            ` keeps the copy because ${keptReason(retirement, copy, root, scope)}.`,
+          ]
+        : []),
+      ' ',
       ...blockedRetirementAdvice({
-        effect:
-          replaced || editedMarker
-            ? 'drops the install record'
-            : 'moves or removes it',
+        effect: knownKept ? 'checks this copy for retirement' : effect,
         reason: retired.blocked,
         syncStops,
         flags,
@@ -190,10 +221,10 @@ export function leftoverMessage(options: {
       ]
 
     return [
-      ...recorded,
-      ', but ',
+      ...(unproven ? [...unselected, ' '] : [...recorded, ', but ']),
       sync,
       ` keeps it because ${keptReason(retired.copy, copy, root, scope)}.`,
+      ...issue,
       ...(retired.copy.advice ?? []),
     ]
   }
@@ -201,10 +232,15 @@ export function leftoverMessage(options: {
   const held = sources && heldSource(copy, undefined, sources)
 
   if (held?.kind === 'known')
-    return [...unselected, ` Atlas did not delete it because ${held.reason}.`]
+    return [
+      ...unselected,
+      ...issue,
+      ` Atlas did not delete it because ${held.reason}.`,
+    ]
 
   return [
     ...unselected,
+    ...issue,
     ' Atlas did not delete it because it cannot show that it created it on this machine.',
     ...deleteAdvice(root, scope, copy),
   ]
@@ -218,7 +254,6 @@ function keptReason(
   scope: SkillScope,
 ): string {
   if (retired.skip) return retired.skip
-  if (retired.foreignMarker) return 'its ownership could not be verified'
 
   return editedCopy(copy, scope === 'user', () =>
     pinnedFiles(root, retired.pin),

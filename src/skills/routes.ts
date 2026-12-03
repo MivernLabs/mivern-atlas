@@ -219,11 +219,17 @@ export function skillDestination(
   scope: SkillScope,
   route: SkillRoute,
   files: string[],
+  options: { inspectMarker?: boolean } = {},
 ): void {
   const user = scope === 'user'
 
   for (const file of files) {
     const below = entriesBelow(route.destination, file)
+
+    // The install plan reads the marker entry without following the link.
+    // It can keep that copy or stop, and never writes through the link.
+    if (options.inspectMarker && file === marker && below.link) continue
+
     // Nothing exists below a file, and a new version may turn the file into
     // a folder, so Atlas checks the path up to that file.
     const checked = below.file ?? file
