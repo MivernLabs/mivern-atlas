@@ -296,7 +296,7 @@ homeTest('doctor fails like sync when the skill lock is moved aside', () => {
     const doctor = run(cwd, 'doctor', '--json', ...args)
     expect(doctor.code).toBe(1)
 
-    const message = `Missing or stale lock for skill "review-check". Rerun atlas skill add${flags} with its pinned source and hosts.`
+    const message = `Skill "review-check" did not sync. Missing or stale lock for skill "review-check". Rerun atlas skill add${flags} with its pinned source and hosts.`
 
     expect(JSON.parse(doctor.stdout)).toContainEqual({
       ok: false,

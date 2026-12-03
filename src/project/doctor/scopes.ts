@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { guidanceLimits } from '../../hosts/index.ts'
-import { mark } from '../../output/index.ts'
+import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
 import { type ProjectContext, scopeRemoveCommand } from '../context.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type Selection, type Manifest } from '../../manifest/index.ts'
@@ -12,7 +12,6 @@ import {
 import { scopeTarget } from '../scopes/index.ts'
 import { unprintablePathReason } from '../../files/index.ts'
 import { codexGuidanceChain, totalGuidanceBytes } from '../guidance-budgets.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
 import { checkTarget, checkClaude } from './guidance.ts'
 
 export function checkScope(

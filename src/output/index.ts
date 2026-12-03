@@ -5,6 +5,7 @@ export {
   scopedCommandWith,
   scopedCommandWithParts,
 } from './command-scope.ts'
+export { type Diagnostic, diagnostic } from './diagnostic.ts'
 export {
   mark,
   quantity,

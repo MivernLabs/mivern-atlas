@@ -9,6 +9,7 @@ import { type SkillScope } from '../state/index.ts'
 import { deleteAdvice, heldSource, unprovenReasons } from '../kept-copy.ts'
 import { unpinnedSourceAdvice, unpinnedSourceAt } from '../unpinned-sources.ts'
 import {
+  afterLoadStop,
   blockedRetirementAdvice,
   failedSkillNote,
   recordStopNote,
@@ -34,6 +35,7 @@ export function leftoverMessage(options: {
   hasRecord?: boolean
   markerIssue?: string | undefined
   syncStops: boolean
+  loadStop?: readonly string[]
   flags: string | undefined
   retired: ReturnType<RetirementCheck['retire']>
   sources?: ReadonlySet<string>
@@ -48,6 +50,7 @@ export function leftoverMessage(options: {
     hasRecord,
     markerIssue,
     syncStops,
+    loadStop,
     flags,
     retired,
     sources,
@@ -101,6 +104,7 @@ export function leftoverMessage(options: {
           effect: 'checks the old copy',
           reason: retired.blocked,
           syncStops,
+          loadStop,
           flags,
           next: unpinnedSourceAdvice(unpinned, flags, { oldCopy: true }),
         }),
@@ -123,12 +127,19 @@ export function leftoverMessage(options: {
       ' ',
       ...(syncStops
         ? recordStopNote(" before it finishes this copy's recorded removal")
-        : [
-            'Run ',
-            ...scopedCommandParts('atlas sync', flags),
-            ' to finish its recorded removal.',
-            ...failedSkillNote(),
-          ]),
+        : loadStop?.length
+          ? [
+              ...afterLoadStop(loadStop),
+              ...scopedCommandParts('atlas sync', flags),
+              " finishes this copy's recorded removal.",
+              ...failedSkillNote(),
+            ]
+          : [
+              'Run ',
+              ...scopedCommandParts('atlas sync', flags),
+              ' to finish its recorded removal.',
+              ...failedSkillNote(),
+            ]),
     ]
   }
 
@@ -156,11 +167,12 @@ export function leftoverMessage(options: {
       ...unselected,
       ...issue,
       ' ',
-      ...syncEffect(
-        `drops the install record and leaves the folder in place because ${replacement.skip}.`,
+      ...syncEffect({
+        effect: `drops the install record and leaves the folder in place because ${replacement.skip}.`,
         syncStops,
+        loadStop,
         flags,
-      ),
+      }),
       ...(syncStops ? [] : (replacement.advice ?? [])),
     ]
   }
@@ -188,6 +200,7 @@ export function leftoverMessage(options: {
         effect: knownKept ? 'checks this copy for retirement' : effect,
         reason: retired.blocked,
         syncStops,
+        loadStop,
         flags,
       }),
       ...(editedMarker
@@ -208,7 +221,12 @@ export function leftoverMessage(options: {
       return [
         ...recorded,
         '. ',
-        ...syncEffect('moves or removes it.', syncStops, flags),
+        ...syncEffect({
+          effect: 'moves or removes it.',
+          syncStops,
+          loadStop,
+          flags,
+        }),
       ]
 
     if (!retired.copy.skip && retired.missingBundle)

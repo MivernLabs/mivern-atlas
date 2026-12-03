@@ -1,23 +1,35 @@
 import { join } from 'node:path'
-import { mark, scopedCommandParts, type OutputLine } from '../output/index.ts'
-import { type Diagnostic } from '../project/index.ts'
-import { type PathValue, stat, isAccessDenied } from '../files/index.ts'
+import { type Diagnostic, mark, scopedCommandParts } from '../output/index.ts'
+import {
+  type PathValue,
+  portablePath,
+  stat,
+  isAccessDenied,
+} from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { copyFileAdvice, copyFileObstruction } from './copy-obstruction.ts'
-import { failedSkillNote, recordStopNote } from './sync-advice.ts'
+import {
+  conditionalTargetAdvice,
+  failedSkillNote,
+  recordStopNote,
+  syncEffect,
+} from './sync-advice.ts'
 import { localEditsMessage } from './ownership.ts'
-import { unresolvedMessage } from './path-forms.ts'
-import { recordedRouteForms } from './protected-paths.ts'
 import {
   type RetirementCheck,
-  changedRouteOutcome,
   formatTargetError,
   isUnsearchableFolder,
   retiredEntryDoctorMessage,
   syncTargetFailure,
 } from './retirement/index.ts'
+import {
+  type CheckedRouteTargets,
+  changedRouteDiagnostics,
+  failLine,
+  recordedRouteFailure,
+} from './changed-route-diagnostics.ts'
 
 // What doctor says about a route the lock records for a skill. Sync installs
 // a route its hosts still use, so a missing or edited copy there stops it.
@@ -42,28 +54,38 @@ export function routeDiagnostics(options: {
   name: string
   route: SkillRoute
   label: string
+  routeLabel: string
   selectedRequest: string | undefined
   pending: boolean
   reported: boolean
   stopped: boolean
   restoring: boolean
   syncStops: boolean
+  loadStop?: readonly string[]
   flags: string | undefined
   files?: readonly { path: string }[] | undefined
   retirement: RetirementCheck
-}): { lines: Diagnostic[]; readable: boolean; denied: boolean } {
+}): {
+  lines: Diagnostic[]
+  readable: boolean
+  denied: boolean
+  skipLeftover?: boolean
+  checkedTargets?: CheckedRouteTargets
+} {
   const {
     root,
     scope,
     name,
     route,
     label,
+    routeLabel,
     selectedRequest,
     pending,
     reported,
     stopped,
     restoring,
     syncStops,
+    loadStop,
     flags,
     files,
     retirement,
@@ -71,96 +93,64 @@ export function routeDiagnostics(options: {
 
   const installed = selectedRequest !== undefined && !pending
 
-  const fail = (message: OutputLine): Diagnostic[] => [
-    { ok: false, level: 'fail', file: label, message },
-  ]
+  const fail = (message: Parameters<typeof failLine>[1]) =>
+    failLine(label, message)
 
-  const recordedRouteFailure = () => {
-    try {
-      recordedRouteForms(route)
-    } catch (routeError) {
-      return {
-        lines: fail(errorMessage(routeError)),
-        readable: false,
-        denied: true,
-      }
-    }
-  }
+  const targetLine = (message: Parameters<typeof failLine>[1]): Diagnostic[] =>
+    loadStop?.length
+      ? [
+          {
+            ok: true,
+            level: 'warn',
+            file: label,
+            message: conditionalTargetAdvice(message, loadStop),
+          },
+        ]
+      : fail(message)
+
+  let sharedMatch = false
+  let checkedTargets: CheckedRouteTargets | undefined
 
   try {
     checkSkillRoute(root, scope, route)
   } catch (error) {
-    if (reported) return { lines: [], readable: false, denied: true }
+    const outcome = changedRouteDiagnostics({
+      root,
+      scope,
+      name,
+      route,
+      label,
+      routeLabel,
+      selectedRequest,
+      reported,
+      stopped,
+      syncStops,
+      loadStop,
+      flags,
+      files,
+      retirement,
+      error,
+    })
 
-    // Sync plans installs on the live route, which can fail when the host
-    // folder resolves to a file or changes spelling.
-    if (selectedRequest !== undefined && !stopped) {
-      const checked = retirement.checkTarget(name, selectedRequest, files)
+    if (!outcome.shared) return outcome
 
-      if (checked.error !== undefined) {
-        // Sync resolves the recorded path before it checks the selected target.
-        return (
-          recordedRouteFailure() ?? {
-            lines: fail(formatTargetError(name, checked, syncStops)),
-            readable: false,
-            denied: true,
-          }
-        )
-      }
-    }
+    sharedMatch = true
+    checkedTargets = outcome.checkedTargets
+  }
 
-    const changed = installed
-      ? undefined
-      : changedRouteOutcome({
-          root,
-          scope,
-          name,
-          route,
-          retirement,
-          syncStops,
-          flags,
-        })
+  if (selectedRequest === undefined && !stopped && !reported) {
+    const overlap = retirement.routeOverlapError(route)
 
-    if (changed?.level === 'warn') {
-      const line: Diagnostic = {
-        ok: true,
-        level: 'warn',
-        file: label,
-        message: changed.message,
-      }
+    if (overlap !== undefined) {
+      retirement.markOverlapReported()
 
-      return { lines: [line], readable: false, denied: false }
-    }
-
-    if (changed?.level === 'fail' && !stopped) {
-      return (
-        recordedRouteFailure() ?? {
-          lines: fail(changed.message),
-          readable: false,
-          denied: true,
-        }
-      )
-    }
-
-    const deniedCode = accessDeniedCause(error)
-
-    if (deniedCode !== undefined) {
-      return (
-        recordedRouteFailure() ?? {
-          lines: fail(unresolvedMessage(route.destination, deniedCode)),
-          readable: false,
-          denied: true,
-        }
-      )
-    }
-
-    return (
-      recordedRouteFailure() ?? {
-        lines: fail(errorMessage(error)),
+      return {
+        lines: fail(errorMessage(overlap)),
         readable: false,
         denied: true,
+        checkedTargets,
       }
-    )
+    }
   }
 
   let skillFile
@@ -173,7 +163,13 @@ export function routeDiagnostics(options: {
 
       if (selectedRequest === undefined && !stopped) {
         const retired = retirement.retire(name, route.destination)
-        const message = retiredEntryDoctorMessage(retired, syncStops, flags)
+
+        const message = retiredEntryDoctorMessage(
+          retired,
+          syncStops,
+          flags,
+          loadStop,
+        )
 
         const lines: Diagnostic[] = message
           ? [{ ok: true, level: 'warn', file: label, message }]
@@ -184,25 +180,29 @@ export function routeDiagnostics(options: {
 
       const obstruction = copyFileObstruction(route.destination, true)
 
-      const message = syncStops
-        ? obstruction
-        : copyFileAdvice(obstruction, flags)
+      const message =
+        syncStops || loadStop?.length
+          ? obstruction
+          : copyFileAdvice(obstruction, flags)
 
-      return { lines: fail(message), readable: false, denied: true }
+      return { lines: targetLine(message), readable: false, denied: true }
     }
 
     skillFile = entry && stat(join(route.destination, 'SKILL.md'))
   } catch (error) {
     if (isAccessDenied(error)) {
       const unsearchable = isUnsearchableFolder(route.destination)
-      const routeFailure = unsearchable ? recordedRouteFailure() : undefined
+
+      const routeFailure = unsearchable
+        ? recordedRouteFailure(route, label)
+        : undefined
 
       if (!installed)
         return routeFailure ?? { lines: [], readable: false, denied: false }
 
       return (
         routeFailure ?? {
-          lines: fail(
+          lines: targetLine(
             syncTargetFailure({
               root,
               scope,
@@ -225,7 +225,56 @@ export function routeDiagnostics(options: {
 
   if (!skillFile?.isFile()) {
     if (stopped || restoring)
-      return { lines: [], readable: false, denied: false }
+      return { lines: [], readable: false, denied: false, checkedTargets }
+
+    if (installed && !sharedMatch) {
+      const overlap = retirement.overlapError(selectedRequest)
+
+      if (overlap !== undefined) {
+        retirement.markOverlapReported()
+
+        return {
+          lines: fail(
+            formatTargetError(
+              name,
+              { destination: route.destination, error: overlap },
+              syncStops,
+            ),
+          ),
+          readable: false,
+          denied: true,
+          checkedTargets,
+        }
+      }
+    }
+
+    if (sharedMatch) {
+      return {
+        lines: [
+          {
+            ok: true,
+            level: 'warn',
+            file: label,
+            message: [
+              'Skill "',
+              mark('skill', name),
+              '" is missing from ',
+              mark('path', portablePath(route.destination)),
+              '. ',
+              ...syncEffect({
+                effect: 'reinstalls it there.',
+                syncStops,
+                loadStop,
+                flags,
+              }),
+            ],
+          },
+        ],
+        readable: false,
+        denied: false,
+        checkedTargets,
+      }
+    }
 
     const missing = fail([
       'Skill "',
@@ -241,10 +290,10 @@ export function routeDiagnostics(options: {
           ]),
     ])
 
-    return { lines: missing, readable: false, denied: false }
+    return { lines: missing, readable: false, denied: false, checkedTargets }
   }
 
-  if (installed) {
+  if (installed && !sharedMatch) {
     const checked = retirement.checkTarget(name, selectedRequest, files)
 
     if (checked.error !== undefined) {
@@ -252,29 +301,28 @@ export function routeDiagnostics(options: {
 
       if (errorMessage(checked.error) === localEdits) {
         return {
-          lines: fail(localEdits),
+          lines: targetLine(localEdits),
           readable: true,
           denied: false,
         }
       }
 
+      if (checked.error === retirement.overlapError(selectedRequest))
+        retirement.markOverlapReported()
+
       return {
-        lines: fail(formatTargetError(name, checked, syncStops)),
+        lines: targetLine(
+          formatTargetError(
+            name,
+            checked,
+            syncStops || Boolean(loadStop?.length),
+          ),
+        ),
         readable: false,
         denied: true,
       }
     }
   }
 
-  return { lines: [], readable: true, denied: false }
-}
-
-function accessDeniedCause(error: unknown): string | undefined {
-  let current: unknown = error
-
-  for (let depth = 0; depth < 5 && current !== undefined; depth++) {
-    if (isAccessDenied(current)) return (current as NodeJS.ErrnoException).code
-
-    current = current instanceof Error ? current.cause : undefined
-  }
+  return { lines: [], readable: true, denied: false, checkedTargets }
 }

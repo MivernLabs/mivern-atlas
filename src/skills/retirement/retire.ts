@@ -187,6 +187,7 @@ export function planRetirement(options: {
   }
 
   destinations.add(route.requested, route.destination)
+
   const existing = backup ?? route.destination
   const entry = stat(existing)
 

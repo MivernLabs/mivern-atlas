@@ -91,7 +91,7 @@ export function stagedSourceRestore(
     'An interrupted removal moved the source-holding folder to "',
     backup,
     complete ? '". ' : '" and may have deleted part of it. ',
-    ...afterRecordStop(syncStops),
+    ...(syncStops ? afterRecordStop() : []),
   ]
 
   if (destinationPresent) {
@@ -144,7 +144,7 @@ export function unpinnedSourceAdvice(
       unresolved.length === sources.length && !oldCopy
         ? 'Leave possible source folders in place. '
         : `${subject} may hold the source of the selected ${skills} ${namedSkills(sources)}. ${leave} `,
-      ...afterRecordStop(syncStops === true),
+      ...(syncStops ? afterRecordStop() : []),
     )
   }
 

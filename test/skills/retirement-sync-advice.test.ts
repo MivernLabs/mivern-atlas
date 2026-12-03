@@ -14,6 +14,7 @@ import {
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
+import { failedRows, syncFailure } from './changed-selected-route/helpers.ts'
 
 const { test } = homesSupport
 
@@ -34,9 +35,13 @@ function installed() {
   return cwd
 }
 
-function removeSourceAndCache(cwd: string): void {
-  rmSync(join(cwd, 'review-check'), { recursive: true })
+function hideSourceAndCache(cwd: string): () => void {
+  const source = join(cwd, 'review-check')
+  const aside = join(cwd, 'review-check-aside')
+  renameSync(source, aside)
   rmSync(join(cwd, '.atlas/skill-cache'), { recursive: true })
+
+  return () => renameSync(aside, source)
 }
 
 function stopRecord(cwd: string): void {
@@ -67,10 +72,12 @@ test.each([
     mkdirSync(target, { recursive: true })
     writeFileSync(join(target, 'SKILL.md'), `${instructions}Authored.\n`)
 
+    let restore: (() => void) | undefined
+
     if (stopped) {
       stopRecord(cwd)
     } else {
-      removeSourceAndCache(cwd)
+      restore = hideSourceAndCache(cwd)
     }
 
     const sync = run(cwd, 'sync')
@@ -93,9 +100,15 @@ test.each([
       : `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it.`
 
     const effect = changed ? 'drops this record' : 'moves or removes it'
+    const unmanaged = `Skill "review-check" did not sync. An unmanaged skill exists at "${shownPath(target)}". Move it aside before installing with Atlas.`
 
-    const deferred = stopped ? `${stop} After you fix that record, ` : ''
-    const advice = `${deferred}atlas sync stops before it ${effect}. Skill "review-check" did not sync. An unmanaged skill exists at "${shownPath(target)}". Move it aside before installing with Atlas. Then run atlas sync. ${loadNote}`
+    const deferred = stopped
+      ? `${stop} After you fix that record, `
+      : 'After you fix skill "review-check", '
+
+    const advice = `${deferred}atlas sync stops before it ${effect}. ${unmanaged} Then run atlas sync. ${loadNote}`
+
+    expect(doctor.code).toBe(1)
 
     expect(doctor.stdout).toMatch(
       diagnosticRow(
@@ -104,27 +117,74 @@ test.each([
         `${prefix} ${advice}\n`,
       ),
     )
+
+    if (!stopped) {
+      const loadMessage = syncFailure(sync)
+
+      expect(doctor.stdout).toMatch(
+        diagnosticRow('fail', 'atlas.skills.json', `${loadMessage}\n`),
+      )
+
+      expect(failedRows(doctor.stdout)).toHaveLength(1)
+      expect(doctor.stdout).not.toContain('fix that record')
+
+      expect(doctor.stdout).toMatch(
+        diagnosticRow(
+          'warn',
+          '.claude/skills/review-check',
+          `After you fix skill "review-check", atlas sync stops here. ${unmanaged}\n`,
+        ),
+      )
+
+      restore!()
+
+      const restoredSync = run(cwd, 'sync')
+      const restoredDoctor = run(cwd, 'doctor')
+
+      expect(restoredSync.code).toBe(1)
+      expect(restoredDoctor.code).toBe(1)
+      expect(syncFailure(restoredSync)).toBe(unmanaged)
+      expect(failedRows(restoredDoctor.stdout)).toHaveLength(1)
+
+      expect(restoredDoctor.stdout).toMatch(
+        diagnosticRow('fail', '.claude/skills/review-check', `${unmanaged}\n`),
+      )
+    }
   },
 )
 
-test('doctor qualifies an otherwise possible retirement while a selected skill fails to load', () => {
+test('doctor defers an otherwise possible retirement while a selected skill fails to load', () => {
   const cwd = installed()
   selectProjectHosts(cwd, ['claude'])
-  removeSourceAndCache(cwd)
+  const restore = hideSourceAndCache(cwd)
 
   const sync = run(cwd, 'sync')
   expect(sync.code).toBe(1)
-  expect(sync.stderr).toContain('Skill "review-check" did not sync.')
+
+  const loadMessage = syncFailure(sync)
+  expect(loadMessage).toContain('Skill "review-check" did not sync.')
   expect(sync.stderr).toContain('Atlas changed no skill in this run.')
   expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(true)
 
   const doctor = run(cwd, 'doctor')
 
+  expect(doctor.code).toBe(1)
+  expect(failedRows(doctor.stdout)).toHaveLength(1)
+  expect(doctor.stdout).not.toContain('fix that record')
+
+  expect(doctor.stdout).toMatch(
+    diagnosticRow('fail', 'atlas.skills.json', `${loadMessage}\n`),
+  )
+
   expect(doctor.stdout).toMatch(
     diagnosticRow(
       'warn',
       '.agents/skills/review-check/.atlas-skill.json',
-      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync moves or removes it. ${loadNote}\n`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. After you fix skill "review-check", atlas sync moves or removes it. ${loadNote}\n`,
     ),
   )
+
+  restore()
+  expect(run(cwd, 'sync').code).toBe(0)
+  expect(existsSync(join(cwd, '.agents/skills/review-check'))).toBe(false)
 })

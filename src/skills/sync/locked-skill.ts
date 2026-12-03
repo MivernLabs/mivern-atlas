@@ -4,7 +4,7 @@ import {
   type OnProgress,
 } from '../../output/index.ts'
 import { type PathValue } from '../../files/index.ts'
-import { loadSkill } from '../load.ts'
+import { OfflineSkillError, loadSkill } from '../load.ts'
 import {
   type SkillState,
   type SkillScope,
@@ -51,30 +51,41 @@ export async function loadLockedSkill(options: {
   const user = scopeType === 'user'
   const cached = ledger.cached(pin)
 
-  if (!cached && offline && pin.source.startsWith('github:')) {
-    throw new Error(
+  const offlineError = () =>
+    new OfflineSkillError(
       `No verified cached copy of skill "${name}". Run ${scopedCommand('atlas sync', flags)} online first.`,
     )
-  }
+
+  if (!cached && offline && pin.source.startsWith('github:'))
+    throw offlineError()
 
   const sourceRoot = user ? selectionRoot(scope, selection) : root
 
-  const loaded =
-    cached ??
-    (await loadSkill(
-      sourceRoot,
-      selection.request,
-      {
-        scope: scopeType,
-        projectRoot: root,
-        hosts: selection.hosts,
-        name: selection.name,
-        ref: selection.ref,
-        path: selection.path,
-        onProgress: options.onProgress,
-      },
-      user ? scope : undefined,
-    ))
+  let loaded
+
+  try {
+    loaded =
+      cached ??
+      (await loadSkill(
+        sourceRoot,
+        selection.request,
+        {
+          scope: scopeType,
+          projectRoot: root,
+          hosts: selection.hosts,
+          offline,
+          name: selection.name,
+          ref: selection.ref,
+          path: selection.path,
+          onProgress: options.onProgress,
+        },
+        user ? scope : undefined,
+      ))
+  } catch (error) {
+    if (error instanceof OfflineSkillError) throw offlineError()
+
+    throw error
+  }
 
   // A source recorded under another spelling of the same place is the same source. Keep the recorded spelling.
   const skill =

@@ -62,6 +62,10 @@ function writeJson(
   if (current !== next) replaceFile(path, next, beforeRename)
 }
 
+export function skillWriteLockMessage(lockLabel: string): string {
+  return `Atlas has a skill write lock. If the install was interrupted, confirm no Atlas process is writing before removing ${lockLabel}.`
+}
+
 export class SkillState {
   #root: PathValue
   #scope: SkillScope
@@ -145,6 +149,10 @@ export class SkillState {
     return join(this.#directory, 'skill-installs.json')
   }
 
+  get manifest() {
+    return this.#manifest
+  }
+
   get lock() {
     return this.#lock
   }
@@ -168,7 +176,9 @@ export class SkillState {
       this.writeLock,
       () =>
         new Error(
-          `Atlas has a skill write lock. If the install was interrupted, confirm no Atlas process is writing before removing ${skillStateLabel(this.#root, this.#scope, this.writeLock)}.`,
+          skillWriteLockMessage(
+            skillStateLabel(this.#root, this.#scope, this.writeLock),
+          ),
         ),
       warned,
     )

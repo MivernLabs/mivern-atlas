@@ -5,10 +5,16 @@ export {
   prepareSkillSync,
   type SkillFailure,
   SkillSyncFailure,
+  formatSkillFailure,
+  skillFailurePrefix,
 } from './sync/index.ts'
-export { skillDiagnostics } from './diagnostics.ts'
+export { type SkillSyncPlan, skillDiagnostics } from './diagnostics.ts'
 export { deleteAdvice } from './kept-copy.ts'
-export { type SkillHost, type SkillScope } from './state/index.ts'
+export {
+  type SkillHost,
+  type SkillScope,
+  skillWriteLockMessage,
+} from './state/index.ts'
 export {
   type ProtectedSkillPaths,
   type ReadSkillPaths,

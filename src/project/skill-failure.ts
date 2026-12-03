@@ -9,6 +9,8 @@ import { AtlasError, errorMessage } from '../errors/index.ts'
 import {
   BlockedSkillCopy,
   SkillMarkerStop,
+  formatSkillFailure,
+  skillFailurePrefix,
   type SkillFailure,
 } from '../skills/index.ts'
 import { type ProjectContext, pathFlag, scopeFlags } from './context.ts'
@@ -33,15 +35,10 @@ export function skippedSkillLines(
   const { platform = process.platform, unreadablePaths = [] } = options
 
   return [
-    ...failures.flatMap(({ name, error, message }) =>
-      message
-        ? [toned('error', [`Skill "${name}" did not sync. `, ...message])]
-        : errorLines(
-            error instanceof BlockedSkillCopy
-              ? ''
-              : `Skill "${name}" did not sync. `,
-            error,
-          ),
+    ...failures.flatMap((failure) =>
+      failure.message
+        ? [toned('error', formatSkillFailure(failure))]
+        : errorLines(skillFailurePrefix(failure), failure.error),
     ),
     ...Array.from(unreadablePaths, (message) => toned('error', message)),
     note('Atlas changed no skill in this run.'),

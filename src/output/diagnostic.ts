@@ -1,4 +1,4 @@
-import { type OutputLine, type OutputPart } from '../../output/index.ts'
+import { type OutputLine, type OutputPart } from './line.ts'
 
 export type Diagnostic = {
   ok: boolean

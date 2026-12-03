@@ -1,4 +1,4 @@
-import { errorMessage } from '../../errors/index.ts'
+import { AtlasError, errorMessage } from '../../errors/index.ts'
 import {
   UnsafeDestination,
   portablePath,
@@ -18,6 +18,7 @@ import {
   pathForms,
   unresolvedMessage,
 } from '../path-forms.ts'
+import { BlockedSkillCopy } from '../copy-obstruction.ts'
 import { recordedSkillEntries } from '../protected-paths.ts'
 import { decodeRoute, type SkillRoute } from '../routes.ts'
 import { type Recovery } from '../recovery/index.ts'
@@ -39,12 +40,33 @@ export type SkillFailure = {
   readonly message?: OutputPart[]
 }
 
+export function skillFailurePrefix(failure: SkillFailure): string {
+  return failure.message === undefined &&
+    failure.error instanceof BlockedSkillCopy
+    ? ''
+    : `Skill "${failure.name}" did not sync. `
+}
+
+export function formatSkillFailure(failure: SkillFailure): OutputPart[] {
+  const prefix = skillFailurePrefix(failure)
+
+  if (failure.message !== undefined) return [prefix, ...failure.message]
+
+  const cause =
+    failure.error instanceof AtlasError
+      ? failure.error.diagnosticMessage
+      : errorMessage(failure.error)
+
+  return [prefix + cause]
+}
+
 // A failed skill leaves the set of sources that recovery and retirement
 // protect incomplete, so sync changes no skill.
 export class SkillSyncFailure extends Error {
   constructor(
     readonly failures: readonly SkillFailure[],
     readonly unreadablePaths: ReadonlyMap<string, string> = new Map(),
+    readonly phase: 'load' | 'plan' = 'load',
   ) {
     const first = failures[0]
 
@@ -254,6 +276,6 @@ export function planSkill<T>(name: string, plan: () => T): T {
   } catch (error) {
     if (error instanceof UnsafeDestination) throw error
 
-    throw new SkillSyncFailure([{ name, error }])
+    throw new SkillSyncFailure([{ name, error }], new Map(), 'plan')
   }
 }

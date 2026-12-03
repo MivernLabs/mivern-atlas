@@ -132,6 +132,17 @@ const reservedFiles = [
   '.github/copilot-instructions.md',
 ]
 
+export class DestinationOverlap extends UnsafeDestination {
+  constructor(
+    readonly requested: string,
+    readonly destination: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'DestinationOverlap'
+  }
+}
+
 export class DestinationPlan {
   readonly #state: string[]
   readonly #paths: string[] = []
@@ -197,7 +208,7 @@ export class DestinationPlan {
     if (reachesState) throw stateOverlap(requested, destination)
 
     if (this.#paths.some((path) => this.#overlaps(path, destination)))
-      throw repeatedDestination(destination)
+      throw repeatedDestination(requested, destination)
   }
 
   #refuseSpelledOverlaps(
@@ -212,7 +223,7 @@ export class DestinationPlan {
       (path) => path !== undefined && this.#overlaps(path, spelled),
     )
 
-    if (repeats) throw repeatedDestination(destination)
+    if (repeats) throw repeatedDestination(requested, destination)
   }
 
   #keep(requested: string, destination: string, spelled: string | undefined) {
@@ -263,7 +274,9 @@ export class DestinationPlan {
 
       if (reached === undefined) continue
 
-      throw new UnsafeDestination(
+      throw new DestinationOverlap(
+        requested,
+        destination,
         `Destination ${portablePath(requested)} -> ${portablePath(destination)} overlaps skill path ${portablePath(reached)}. Give the host file its own path outside skill folders.`,
       )
     }
@@ -277,7 +290,9 @@ export class DestinationPlan {
 
       const requested = this.#requested[index]!
 
-      throw new UnsafeDestination(
+      throw new DestinationOverlap(
+        requested,
+        destination,
         `Destination ${portablePath(requested)} -> ${portablePath(destination)} lies in skill copy ${portablePath(copy)}, which holds ${skillPaths.marker}. Give the host file its own path outside skill folders. If Atlas did not install that folder, delete ${portablePath(join(copy, skillPaths.marker))}.`,
       )
     }
@@ -291,13 +306,17 @@ function stateRoots(base: string): string[] {
 }
 
 function stateOverlap(requested: string, destination: string) {
-  return new UnsafeDestination(
+  return new DestinationOverlap(
+    requested,
+    destination,
     `Destination ${portablePath(requested)} -> ${portablePath(destination)} overlaps Atlas state. Give the host its own path.`,
   )
 }
 
-function repeatedDestination(destination: string) {
-  return new UnsafeDestination(
+function repeatedDestination(requested: string, destination: string) {
+  return new DestinationOverlap(
+    requested,
+    destination,
     `Multiple planned destinations overlap at ${portablePath(destination)}. Give each host destination its own path.`,
   )
 }

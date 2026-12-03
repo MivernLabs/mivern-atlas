@@ -1,5 +1,9 @@
 import { type CommandScope } from '../../output/index.ts'
-import { type PathValue, DestinationPlan } from '../../files/index.ts'
+import {
+  type DestinationOverlap,
+  type PathValue,
+  DestinationPlan,
+} from '../../files/index.ts'
 import {
   type SkillHost,
   type migrateSkillState,
@@ -26,6 +30,10 @@ import { formatTargetError } from './target-errors.ts'
 export type RetirementCheck = {
   targets: (name: string) => ReadonlySet<string>
   targetOf: (copy: string) => SyncTargetMatch | undefined
+  overlapError: (requested: string) => unknown
+  routeOverlapError: (route: SkillRoute) => unknown
+  markOverlapReported: () => void
+  overlapReported: () => boolean
   checkTarget: (
     name: string,
     requested: string,
@@ -35,6 +43,7 @@ export type RetirementCheck = {
   retire: (
     name: string,
     copy: string,
+    requested?: string,
   ) =>
     | { copy: ObsoleteCopy; blocked?: string; missingBundle?: boolean }
     | { error: unknown; blocked?: string }
@@ -49,6 +58,7 @@ export function retirementCheck(
     legacyPins: Record<string, { source: string } | undefined>
     active?: SkillHost[]
     profile: boolean
+    overlap?: DestinationOverlap
     skillFiles?: (name: string) => readonly { path: string }[] | undefined
   } & CommandScope,
 ): RetirementCheck {
@@ -56,9 +66,18 @@ export function retirementCheck(
   const user = scope === 'user'
   const sources = selectedSources(root, user, state.pins, state.selections)
   const checker = targetChecker(options)
+  let reportedOverlap = false
 
-  const { hosts, requests, targets, targetOf, checkTarget, sameFolder } =
-    checker
+  const {
+    hosts,
+    requests,
+    targets,
+    targetOf,
+    overlapError,
+    routeOverlapError,
+    checkTarget,
+    sameFolder,
+  } = checker
 
   // The message of the first install check that stops sync at any of the
   // skill's new folders, formatted the same way as the failing target line.
@@ -73,7 +92,7 @@ export function retirementCheck(
     }
   }
 
-  const retire = (name: string, copy: string) => {
+  const retire = (name: string, copy: string, requested?: string) => {
     const selection = state.selections[name]!
     const pin = matchingPin(state, name, selection)
 
@@ -96,9 +115,18 @@ export function retirementCheck(
 
       const route = { ...path, ...decoded }
 
-      if (!sameFolder(route.destination, copy)) continue
+      const matches =
+        requested !== undefined
+          ? route.requested === requested && route.destination === copy
+          : sameFolder(route.destination, copy)
+
+      if (!matches) continue
 
       const stop = blocked(name)
+
+      const overlap = routeOverlapError(route)
+
+      if (overlap !== undefined) return { error: overlap, blocked: stop }
 
       let missingBundle = false
 
@@ -143,5 +171,17 @@ export function retirementCheck(
     }
   }
 
-  return { targets, targetOf, checkTarget, sameFolder, retire }
+  return {
+    targets,
+    targetOf,
+    overlapError,
+    routeOverlapError,
+    markOverlapReported: () => {
+      reportedOverlap = true
+    },
+    overlapReported: () => reportedOverlap,
+    checkTarget,
+    sameFolder,
+    retire,
+  }
 }

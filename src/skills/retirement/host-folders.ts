@@ -1,5 +1,5 @@
 import { type Dirent, accessSync, constants, readdirSync } from 'node:fs'
-import { type Diagnostic } from '../../project/index.ts'
+import { type Diagnostic } from '../../output/index.ts'
 import {
   type PathValue,
   stat,

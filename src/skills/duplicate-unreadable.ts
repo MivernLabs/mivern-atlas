@@ -1,4 +1,4 @@
-import { type Diagnostic } from '../project/index.ts'
+import { type Diagnostic } from '../output/index.ts'
 import {
   type SkillPin,
   type SkillSelection,
@@ -10,6 +10,7 @@ import {
   formatTargetError,
   hasDeniedIdentity,
 } from './retirement/index.ts'
+import { conditionalTargetAdvice } from './sync-advice.ts'
 
 // Diagnostic for an unreadable SKILL.md inside a searchable subfolder during
 // the duplicate scan. Returns undefined when an earlier check already reported
@@ -27,6 +28,7 @@ export function unreadableDuplicateDiagnostic(options: {
   denied?: ReadonlySet<string>
   deniedIdentities?: ReadonlySet<string>
   stopped?: ReadonlySet<string>
+  loadStop?: readonly string[]
   retirement?: RetirementCheck
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   label: (file: string) => string
@@ -40,6 +42,7 @@ export function unreadableDuplicateDiagnostic(options: {
     denied,
     deniedIdentities,
     stopped,
+    loadStop,
     retirement,
     skillFiles,
     label,
@@ -74,8 +77,17 @@ export function unreadableDuplicateDiagnostic(options: {
 
       const message =
         checked.error !== undefined
-          ? formatTargetError(target.name, checked)
+          ? formatTargetError(target.name, checked, Boolean(loadStop?.length))
           : didNotSyncMessage(target.name, error)
+
+      if (loadStop?.length) {
+        return {
+          ok: true,
+          level: 'warn',
+          file: label(file),
+          message: conditionalTargetAdvice(message, loadStop),
+        }
+      }
 
       return { ok: false, level: 'fail', file: label(file), message }
     }

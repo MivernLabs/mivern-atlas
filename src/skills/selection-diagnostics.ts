@@ -1,5 +1,5 @@
 import { join, dirname } from 'node:path'
-import { type Diagnostic } from '../project/index.ts'
+import { type Diagnostic } from '../output/index.ts'
 import { type PathValue, isAccessDenied } from '../files/index.ts'
 import { coverSkillDirs } from '../hosts/index.ts'
 import { errorMessage } from '../errors/index.ts'
@@ -20,16 +20,17 @@ import { movedPackSources } from './moved-sources.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { editedMarker } from './ownership.ts'
 import { editedMarkerMessage } from './marker-messages.ts'
-import {
-  type RetirementCheck,
-  copyPin,
-  tryIdentity,
-} from './retirement/index.ts'
+import { type RetirementCheck, copyPin } from './retirement/index.ts'
 import { marker } from './resources.ts'
 import { physicalIfReadable } from './path-forms.ts'
 import { routeDiagnostics } from './route-diagnostics.ts'
+import { selectionTracker, targetTracker } from './selection-tracking.ts'
 import { unrecordedTargetDiagnostics } from './unrecorded-targets.ts'
-import { unpinnedLockMessage, type unpinnedCopyPaths } from './sync/index.ts'
+import {
+  formatSkillFailure,
+  unpinnedLockMessage,
+  type unpinnedCopyPaths,
+} from './sync/index.ts'
 import { type SourceFolders } from './unpinned-sources.ts'
 
 type State = ReturnType<SkillState['read']>
@@ -55,6 +56,7 @@ export function selectionDiagnostics(options: {
   stoppedRoutes: readonly SkillRoute[]
   stoppedCopies: ReadonlySet<string>
   syncStops: boolean
+  loadStop?: readonly string[]
   flags: string | undefined
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   retirement: RetirementCheck
@@ -62,6 +64,9 @@ export function selectionDiagnostics(options: {
   diagnostics: Diagnostic[]
   deniedCopies: Set<string>
   deniedIdentities: Set<string>
+  reportedRoutes: Set<string>
+  reportedLeftovers: Set<string>
+  reportedLeftoverIdentities: Set<string>
 } {
   const {
     directory,
@@ -80,23 +85,14 @@ export function selectionDiagnostics(options: {
     stoppedRoutes,
     stoppedCopies,
     syncStops,
+    loadStop,
     flags,
     skillFiles,
     retirement,
   } = options
 
   const diagnostics: Diagnostic[] = []
-  const deniedCopies = new Set<string>()
-  const deniedIdentities = new Set<string>()
-
-  const markDenied = (path: string) => {
-    deniedCopies.add(path)
-    deniedCopies.add(physicalIfReadable(path))
-
-    const identity = tryIdentity(path)
-
-    if (identity !== undefined) deniedIdentities.add(identity)
-  }
+  const tracker = selectionTracker()
 
   for (const [name, selection] of Object.entries(state.selections)) {
     let pin
@@ -104,17 +100,18 @@ export function selectionDiagnostics(options: {
     try {
       pin = lockedPin(state, name, selection, flags)
     } catch (error) {
+      const message = unpinnedLockMessage(name, {
+        command: { scope, flags },
+        sources,
+        holders,
+        syncStops,
+      })
+
       diagnostics.push({
         ok: false,
         level: 'fail',
         file: lockLabel,
-        message:
-          unpinnedLockMessage(name, {
-            command: { scope, flags },
-            sources,
-            holders,
-            syncStops,
-          }) ?? errorMessage(error),
+        message: formatSkillFailure({ name, error, message }),
       })
 
       continue
@@ -149,8 +146,7 @@ export function selectionDiagnostics(options: {
       home: scope === 'user' ? root : undefined,
     })
 
-    const checkedRequested = new Set<string>()
-    const checkedDestinations = new Set<string>()
+    const targets = targetTracker()
 
     for (const path of pin.paths ?? []) {
       if (
@@ -169,11 +165,6 @@ export function selectionDiagnostics(options: {
         continue
       }
 
-      checkedRequested.add(route.requested)
-      checkedDestinations.add(route.destination)
-
-      checkedDestinations.add(physicalIfReadable(route.destination))
-
       const file = join(route.destination, 'SKILL.md')
 
       const target = installDirs.includes(dirname(path.requested))
@@ -185,6 +176,23 @@ export function selectionDiagnostics(options: {
         target === undefined &&
         !hostUsesRoute(root, route, machineHosts)
       ) {
+        const overlap = retirement.routeOverlapError(route)
+
+        if (overlap !== undefined) {
+          retirement.markOverlapReported()
+
+          diagnostics.push({
+            ok: false,
+            level: 'fail',
+            file: label(file),
+            message: errorMessage(overlap),
+          })
+
+          tracker.recordOutcome(route, { reported: false, denied: true })
+
+          continue
+        }
+
         diagnostics.push({
           ok: true,
           level: 'warn',
@@ -208,26 +216,29 @@ export function selectionDiagnostics(options: {
 
       const recovering = pending.has(route.destination)
 
-      const { lines, readable, denied } = routeDiagnostics({
-        root,
-        scope,
-        name,
-        route,
-        label: label(file),
-        selectedRequest: target,
-        pending: recovering,
-        reported,
-        stopped: stoppedCopies.has(route.destination),
-        restoring: restoringCopies.has(route.destination),
-        syncStops,
-        flags,
-        files: skillFiles?.(name),
-        retirement,
-      })
+      const { lines, readable, denied, skipLeftover, checkedTargets } =
+        routeDiagnostics({
+          root,
+          scope,
+          name,
+          route,
+          label: label(file),
+          routeLabel: label(route.requested),
+          selectedRequest: target,
+          pending: recovering,
+          reported,
+          stopped: stoppedCopies.has(route.destination),
+          restoring: restoringCopies.has(route.destination),
+          syncStops,
+          loadStop,
+          flags,
+          files: skillFiles?.(name),
+          retirement,
+        })
 
       diagnostics.push(...lines)
-
-      if (reported || denied) markDenied(route.destination)
+      targets.recordChecked(route, checkedTargets)
+      tracker.recordOutcome(route, { reported, denied, skipLeftover })
 
       // A failed check of the copy's route or path, on the copy's line or on
       // a journal's, already says why Atlas cannot read the copy, as for a
@@ -282,18 +293,26 @@ export function selectionDiagnostics(options: {
         root,
         name,
         installDirs,
-        checkedRequested,
-        checkedDestinations,
+        checkedRequested: targets.checkedRequested,
+        checkedDestinations: targets.checkedDestinations,
         stoppedCopies,
         pending,
         syncStops,
+        loadStop,
         skillFiles,
         label,
         retirement,
-        markDenied,
+        markDenied: tracker.markDenied,
       }),
     )
   }
 
-  return { diagnostics, deniedCopies, deniedIdentities }
+  return {
+    diagnostics,
+    deniedCopies: tracker.deniedCopies,
+    deniedIdentities: tracker.deniedIdentities,
+    reportedRoutes: tracker.reportedRoutes,
+    reportedLeftovers: tracker.reportedLeftovers,
+    reportedLeftoverIdentities: tracker.reportedLeftoverIdentities,
+  }
 }

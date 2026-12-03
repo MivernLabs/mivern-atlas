@@ -5,9 +5,9 @@ import {
   type OutputPart,
 } from '../../output/index.ts'
 import {
+  afterStop,
   blockedRetirementAdvice,
   failedSkillNote,
-  recordStopNote,
 } from '../sync-advice.ts'
 import { type RetirementCheck } from './check.ts'
 import { type ObsoleteCopy } from './retire.ts'
@@ -36,6 +36,7 @@ export function retiredEntryDoctorMessage(
   retired: ReturnType<RetirementCheck['retire']>,
   syncStops: boolean,
   flags: string | undefined,
+  loadStop?: readonly string[],
 ): OutputPart[] | undefined {
   if (!retired || retired === 'failed' || !('copy' in retired)) return
 
@@ -52,17 +53,14 @@ export function retiredEntryDoctorMessage(
         effect: 'drops the install record',
         reason: blocked,
         syncStops,
+        loadStop,
         flags,
       }),
     ]
   }
 
-  const afterStop = syncStops
-    ? [...recordStopNote(), ' After you fix that record, ']
-    : []
-
   return [
-    ...afterStop,
+    ...afterStop({ syncStops, loadStop }),
     ...scopedCommandParts('atlas sync', flags),
     ' drops the retired skill install record and leaves',
     ...retiredEntryLocation(copy),

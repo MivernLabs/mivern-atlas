@@ -1,14 +1,18 @@
 import { type ProjectContext, destination, scopeFlags } from '../context.ts'
 import { errorMessage } from '../../errors/index.ts'
+import { checkGithubInterrupt } from '../../github/index.ts'
 import { type RegisteredHost } from '../../hosts/index.ts'
 import { atomicNoReplaceAvailable, stat } from '../../files/index.ts'
-import { skillDiagnostics } from '../../skills/index.ts'
-import { type Diagnostic, diagnostic } from './diagnostic.ts'
+import { type SkillSyncPlan, skillDiagnostics } from '../../skills/index.ts'
+import { type Diagnostic, diagnostic } from '../../output/index.ts'
 
-export function checkSkills(
+export async function checkSkills(
   context: ProjectContext,
   selected: RegisteredHost['id'][],
-): Diagnostic[] {
+  syncPlan: SkillSyncPlan,
+): Promise<Diagnostic[]> {
+  checkGithubInterrupt()
+
   const diagnostics: Diagnostic[] = []
 
   try {
@@ -20,17 +24,22 @@ export function checkSkills(
 
     if (!state || state.isDirectory()) {
       diagnostics.push(
-        ...skillDiagnostics(
+        ...(await skillDiagnostics(
           context.root,
           { scope: context.scope, flags: scopeFlags(context) },
           selected,
           context.homeOverride,
-        ),
+          context.cwd,
+          syncPlan,
+        )),
       )
     }
   } catch (error) {
+    checkGithubInterrupt()
     diagnostics.push(diagnostic('fail', 'skills', errorMessage(error)))
   }
+
+  checkGithubInterrupt()
 
   if (!atomicNoReplaceAvailable()) {
     diagnostics.push(
