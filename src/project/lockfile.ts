@@ -33,7 +33,7 @@ export function readLock(context: ProjectContext): Lockfile | undefined {
 export function guidanceStatePaths(
   context: ProjectContext,
   location: ManifestLocation,
-) {
+): { lockPath: string; manifestPath: string } {
   const lockPath = destination(context, context.lockfile)
   const manifestPath = destination(context, location.path)
 
@@ -49,7 +49,7 @@ export function retirePackCache(
   context: ProjectContext,
   retired: LockedPack | undefined,
   lock: Lockfile | undefined,
-) {
+): (() => void) | undefined {
   if (!retired || retired.source === 'atlas' || !lock) return undefined
 
   const groups = [lock, ...Object.values(lock.scopes ?? {})]

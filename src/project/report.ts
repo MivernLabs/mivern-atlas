@@ -1,6 +1,27 @@
+import { allHosts, type RegisteredHost, type Scope } from '../hosts/index.ts'
+import { type PackGroups } from '../manifest/index.ts'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 
 export type ProjectCounts = { readonly packs: number; readonly hosts: number }
+
+export function projectCounts(
+  scope: Scope,
+  { packs, scopes }: PackGroups<unknown>,
+  hosts: readonly RegisteredHost[],
+): ProjectCounts {
+  return {
+    packs:
+      Object.keys(packs).length +
+      Object.values(scopes ?? {}).reduce(
+        (count, group) => count + Object.keys(group.packs).length,
+        0,
+      ),
+    hosts:
+      scope === 'project'
+        ? allHosts.length
+        : hosts.filter(({ userInstruction }) => userInstruction).length,
+  }
+}
 
 export type ProjectReport = {
   readonly counts: ProjectCounts

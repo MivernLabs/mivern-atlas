@@ -25,4 +25,6 @@ Atlas exits with 0 on success, 1 for a missing selection, a version-qualified na
 
 When a skill cannot load or cannot plan its install, Atlas still saves `atlas.json` without the pack and writes the guidance. It changes no skill, prints the next step and exits with 1. Fix the skill, then run `atlas sync` to finish. `atlas remove` now reports that the pack is not selected.
 
+When other local pins have changed, Atlas still saves the manifest and lockfile without the removed pack. It leaves guidance and skills as they were, lists each changed pin with its remove and add commands, and exits with 1. Run every listed remove before the adds. Atlas also prints the add command for the pack it just removed.
+
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for parser errors and output formats.

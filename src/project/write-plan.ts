@@ -1,6 +1,5 @@
 import { join } from 'node:path'
 import { mark } from '../output/index.ts'
-import { allHosts } from '../hosts/index.ts'
 import {
   type Manifest,
   type PackGroups,
@@ -25,7 +24,7 @@ import {
 } from '../lock/index.ts'
 import { renderGuidance } from '../guidance/index.ts'
 import { type ProtectedSkillPaths } from '../skills/index.ts'
-import { type FileResult } from './report.ts'
+import { projectCounts, type FileResult } from './report.ts'
 import {
   type ProjectContext,
   destination,
@@ -180,11 +179,6 @@ export function writePlan(
   const nextPins = lockSelections(resolved)
   const nextLock = serializeLockfile(nextPins)
 
-  const packGroups = [
-    nextPins.packs,
-    ...Object.values(nextPins.scopes ?? {}).map(({ packs }) => packs),
-  ]
-
   const removeCached = retirePackCache(context, options.retiredPack, nextPins)
 
   const lockLabel = label(context, context.lockfile)
@@ -257,16 +251,7 @@ export function writePlan(
   }
 
   return {
-    counts: {
-      packs: packGroups.reduce(
-        (count, packs) => count + Object.keys(packs).length,
-        0,
-      ),
-      hosts:
-        context.scope === 'project'
-          ? allHosts.length
-          : hosts.filter(({ userInstruction }) => userInstruction).length,
-    },
+    counts: projectCounts(context.scope, nextPins, hosts),
     files,
     changed:
       stateIgnore !== undefined ||

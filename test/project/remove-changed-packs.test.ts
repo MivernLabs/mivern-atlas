@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, shellArgument, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
-const { fixture, run, success } = skillsSupport
+const { fixture, homeFixture, run, success } = skillsSupport
 
 function advice(stderr: string) {
   return Array.from(
@@ -16,6 +16,14 @@ function advice(stderr: string) {
       add: add!.split(' '),
     }),
   )
+}
+
+function projectFiles(cwd: string) {
+  return readdirSync(cwd, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort()
+    .map((path) => [path, readFileSync(path)])
 }
 
 test.each([
@@ -30,7 +38,7 @@ test.each([
   ['three packs', [['review'], ['style'], ['tests']]],
 ] as const)(
   'recovers changed pins for %s using the printed commands',
-  (_, selections) => {
+  (scenario, selections) => {
     const cwd = fixture()
     success(cwd, 'init')
     success(cwd, 'source', 'add', 'team', './catalog')
@@ -84,6 +92,21 @@ test.each([
 
     expect(guidance.map(read)).toEqual(before)
 
+    const firstAdd =
+      /To select team\/review again, run atlas (add .+) after the removes\./
+        .exec(removed.stderr)?.[1]
+        ?.split(' ')
+
+    expect(firstAdd).toEqual(first!.add)
+
+    if (scenario === 'three packs') {
+      const saved = projectFiles(cwd)
+      const early = run(cwd, ...firstAdd!)
+      expect(early.code).toBe(1)
+      expect(early.stderr).toContain('Local pack team/style@1.0.0 changed.')
+      expect(projectFiles(cwd)).toEqual(saved)
+    }
+
     const [, firstName, , firstFolder] = first!.remove
 
     for (const [index, file] of stateFiles.entries()) {
@@ -120,7 +143,9 @@ test.each([
       expect(result.code).toBe(index === remaining.length - 1 ? 0 : 1)
     }
 
-    for (const { add } of [first!, ...remaining]) success(cwd, ...add)
+    success(cwd, ...firstAdd!)
+
+    for (const { add } of remaining) success(cwd, ...add)
 
     success(cwd, 'sync')
     success(cwd, 'doctor', '--json')
@@ -132,3 +157,48 @@ test.each([
     }
   },
 )
+
+test('prints the add and sync steps with the quoted personal home', () => {
+  const cwd = fixture()
+  const home = join(homeFixture(), 'review profile')
+  const flags = ['--scope', 'user', '--home', home]
+  const printedFlags = `--scope user --home ${shellArgument(home)}`
+
+  mkdirSync(join(home, '.codex'), { recursive: true })
+  success(cwd, 'init', ...flags)
+  const catalog = join(home, '.atlas/catalog')
+  success(cwd, 'source', 'add', 'team', catalog, ...flags)
+
+  for (const name of ['review', 'style']) {
+    const directory = join(catalog, name)
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, '1.0.0.md'), `# Old ${name}\n`)
+    success(cwd, 'add', `team/${name}`, ...flags)
+  }
+
+  for (const name of ['review', 'style']) {
+    writeFileSync(join(catalog, name, '1.0.0.md'), `# Café ${name}\n`)
+  }
+
+  const removed = run(cwd, 'remove', 'team/review', ...flags)
+  expect(removed.code).toBe(1)
+  expect(removed.stderr).toContain(`Then run atlas sync ${printedFlags}.`)
+
+  expect(removed.stderr).toContain(
+    `To select team/review again, run atlas add team/review@1.0.0 ${printedFlags} after the removes.`,
+  )
+
+  expect(removed.stderr).toContain(
+    `run atlas remove team/style ${printedFlags}, then atlas add team/style@1.0.0 ${printedFlags}.`,
+  )
+
+  success(cwd, 'remove', 'team/style', ...flags)
+  success(cwd, 'add', 'team/review@1.0.0', ...flags)
+  success(cwd, 'add', 'team/style@1.0.0', ...flags)
+  success(cwd, 'sync', ...flags)
+  success(cwd, 'doctor', '--json', ...flags)
+
+  const rendered = readFileSync(join(home, '.codex/AGENTS.md'), 'utf8')
+  expect(rendered).toContain('Café review')
+  expect(rendered).toContain('Café style')
+})

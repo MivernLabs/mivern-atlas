@@ -1,5 +1,4 @@
 import { type AtlasError } from '../errors/index.ts'
-import { allHosts } from '../hosts/index.ts'
 import {
   type LockedPack,
   type Lockfile,
@@ -12,27 +11,37 @@ import { targetHosts } from './host-targets.ts'
 import { guidanceStatePaths, retirePackCache } from './lockfile.ts'
 import { type ManifestLocation } from './manifest-file.ts'
 import { publishWrites } from './publish/index.ts'
-import { type ProjectReport } from './report.ts'
+import { projectCounts, type ProjectReport } from './report.ts'
 import { type RemovedPack } from './skill-failure.ts'
 
 type Removal = {
   removed: RemovedPack
   retiredPack: LockedPack | undefined
+  version: string
   status: OutputPart[]
 }
 
-export function removeSelection(
-  manifest: Manifest,
-  lock: Lockfile | undefined,
-  location: ManifestLocation,
-  { name, folder }: { name: string; folder?: string },
-): Removal {
+export function removeSelection({
+  manifest,
+  lock,
+  location,
+  name,
+  folder,
+}: {
+  manifest: Manifest
+  lock: Lockfile | undefined
+  location: ManifestLocation
+  name: string
+  folder?: string
+}): Removal {
   const group = folder === undefined ? manifest : manifest.scopes?.[folder]
   const label = folder === undefined ? '' : ` from ${folder}`
 
-  if (!group || !Object.hasOwn(group.packs, name))
+  if (!group || !Object.hasOwn(group.packs, name)) {
     throw new Error(`Pack "${name}" is not selected${label}.`)
+  }
 
+  const pin = group.packs[name]!
   delete group.packs[name]
 
   if (group.disabled && Object.hasOwn(group.disabled, name)) {
@@ -50,6 +59,7 @@ export function removeSelection(
   return {
     removed: { name, folder, manifest: location.label },
     retiredPack,
+    version: typeof pin === 'string' ? pin : pin.version,
     status: [
       mark('verb', 'Removed'),
       ' ',
@@ -61,11 +71,19 @@ export function removeSelection(
 
 export function saveBlockedRemoval(
   context: ProjectContext,
-  location: ManifestLocation,
-  manifest: Manifest,
-  lock: Lockfile | undefined,
-  { removed, retiredPack, status }: Removal,
-  changedPins: readonly AtlasError[],
+  {
+    location,
+    manifest,
+    lock,
+    removal: { removed, retiredPack, status, version },
+    changedPins,
+  }: {
+    location: ManifestLocation
+    manifest: Manifest
+    lock: Lockfile | undefined
+    removal: Removal
+    changedPins: readonly AtlasError[]
+  },
 ): ProjectReport {
   const { name, folder } = removed
   const { lockPath, manifestPath } = guidanceStatePaths(context, location)
@@ -94,20 +112,11 @@ export function saveBlockedRemoval(
   })
 
   return {
-    counts: {
-      packs:
-        Object.keys(manifest.packs).length +
-        Object.values(manifest.scopes ?? {}).reduce(
-          (count, { packs }) => count + Object.keys(packs).length,
-          0,
-        ),
-      hosts:
-        context.scope === 'project'
-          ? allHosts.length
-          : targetHosts(context, manifest).filter(
-              ({ userInstruction }) => userInstruction,
-            ).length,
-    },
+    counts: projectCounts(
+      context.scope,
+      manifest,
+      targetHosts(context, manifest),
+    ),
     lines: [toned('success', [...status, '.'])],
     failure: [
       toned('error', 'Changed local pins blocked guidance and skill sync.'),
@@ -118,6 +127,16 @@ export function saveBlockedRemoval(
         'Run every listed remove command before running the add commands, or restore the remaining pinned contents. Then run ',
         ...scopedStep(context, 'atlas sync'),
         '.',
+      ],
+      [
+        '  ',
+        symbol('next'),
+        ' ',
+        'To select ',
+        mark('pack', name),
+        ' again, run ',
+        ...scopedStep(context, `atlas add ${name}@${version}`, folder),
+        ' after the removes.',
       ],
       ...changedPins.flatMap((error) => [
         toned('error', [mark('verb', error.what)]),

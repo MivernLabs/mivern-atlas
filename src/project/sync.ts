@@ -139,7 +139,7 @@ export async function reconcileProject(
       const lock = readLock(context)
 
       const removal =
-        remove && removeSelection(manifest, lock, location, remove)
+        remove && removeSelection({ manifest, lock, location, ...remove })
 
       removed = removal?.removed
 
@@ -152,15 +152,15 @@ export async function reconcileProject(
         }),
       })
 
-      if (removal && changedPins.length > 0)
-        return saveBlockedRemoval(
-          context,
+      if (removal && changedPins.length > 0) {
+        return saveBlockedRemoval(context, {
           location,
           manifest,
           lock,
           removal,
           changedPins,
-        )
+        })
+      }
 
       const status = removal
         ? toned('success', [...removal.status, ' and synced guidance.'])
