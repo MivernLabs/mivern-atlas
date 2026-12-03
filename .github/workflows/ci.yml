@@ -35,9 +35,10 @@ jobs:
           - os: windows-latest
             runner: windows-latest
     runs-on: ${{ matrix.runner }}
-    # GitHub's standard runners take 7 to 10 minutes for the test suite on
-    # every system, so each job gets 20 minutes.
-    timeout-minutes: 20
+    # The limit stops a hung job. Windows runs of the test suite took 14 to
+    # 19 minutes in December 2026, and one slow run passed 20, so each job
+    # gets 30 minutes.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
