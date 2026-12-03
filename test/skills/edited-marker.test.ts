@@ -1,15 +1,24 @@
 import { join } from 'node:path'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { expect } from 'bun:test'
 import {
   diagnosticRow,
+  folderDeleteCommand,
   homesSupport,
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
 
 const { test } = homesSupport
-const { fixture, localSkill, run, instructions } = skillsSupport
+
+const { fixture, localSkill, run, instructions, selectProjectHosts } =
+  skillsSupport
 
 const { expectNoOutput, success, successWithWarnings } = skillsSupport
 
@@ -123,4 +132,200 @@ test('a copy deleted after its marker was edited installs again on sync', () => 
   expect(success(cwd, 'sync').stdout).toContain('install:')
 
   expectNoOutput(success(cwd, 'sync'), 'differs from the file Atlas writes')
+})
+
+const malformedMarkers = [
+  ['empty', () => Buffer.alloc(0)],
+  ['truncated', () => Buffer.from('{"source":')],
+  ['null', () => Buffer.from('null')],
+  ['array', () => Buffer.from('[]')],
+  ['empty object', () => Buffer.from('{}')],
+  ['missing source', () => Buffer.from('{"sha256":"digest"}')],
+  ['missing sha256', () => Buffer.from('{"source":"./review-check"}')],
+  ['empty source', () => Buffer.from('{"source":"","sha256":"digest"}')],
+  [
+    'empty sha256',
+    () => Buffer.from('{"source":"./review-check","sha256":""}'),
+  ],
+  ['wrong source type', () => Buffer.from('{"source":42,"sha256":"digest"}')],
+  [
+    'wrong sha256 type',
+    () => Buffer.from('{"source":"./review-check","sha256":[]}'),
+  ],
+  [
+    'wrong revision type',
+    () =>
+      Buffer.from(
+        '{"source":"./review-check","sha256":"digest","revision":null}',
+      ),
+  ],
+  [
+    'invalid UTF-8 in the source',
+    (written: Buffer) => {
+      const field = '"source":"'
+      const offset = written.indexOf(field)
+      expect(offset).toBeGreaterThanOrEqual(0)
+
+      written[offset + field.length] = 0xff
+
+      return written
+    },
+  ],
+] satisfies [string, (written: Buffer) => Buffer][]
+
+function corruptCopy(corrupt: (written: Buffer) => Buffer, adopted = false) {
+  const cwd = fixture()
+  const source = localSkill(cwd)
+  success(cwd, 'init')
+  const folder = join(cwd, '.agents/skills/review-check')
+
+  if (adopted) cpSync(source, folder, { recursive: true })
+
+  success(cwd, ...add)
+  const file = join(folder, marker)
+  const bytes = corrupt(readFileSync(file))
+  writeFileSync(file, bytes)
+
+  const expectKept = () => {
+    expect(readFileSync(file).equals(bytes)).toBe(true)
+    expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
+  }
+
+  return { cwd, source, folder, expectKept }
+}
+
+const deleteStep = (folder: string) =>
+  `\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`
+
+const removalWarning = (folder: string) =>
+  `Kept skill copy at ${shownPath(folder)} because Atlas could not verify its ownership. Left its ${marker} file because it differs from the file Atlas writes.${deleteStep(folder)}`
+
+const retirementWarning = (folder: string) =>
+  `Left obsolete skill copy at ${shownPath(folder)} because it has local edits or its ownership could not be verified.${deleteStep(folder)}`
+
+test.each(malformedMarkers)(
+  'selected copy with marker case %s',
+  (_, corrupt) => {
+    const { cwd, source, folder, expectKept } = corruptCopy(corrupt)
+    const before = record(cwd)
+
+    for (const args of [['sync', '--dry-run'], ['sync'], add]) {
+      const result = successWithWarnings(cwd, ...args)
+      expect(result.stdout).toContain('current:')
+      expect(result.stderr).toContain(edited(folder))
+      expect(record(cwd)).toEqual(before)
+      expectKept()
+    }
+
+    const doctor = success(cwd, 'doctor')
+
+    expect(doctor.stdout).toMatch(
+      diagnosticRow(
+        'warn',
+        `.agents/skills/review-check/${marker}`,
+        edited(folder),
+      ),
+    )
+
+    writeFileSync(join(source, 'SKILL.md'), instructions + '\nVersion two.\n')
+    const update = run(cwd, ...add)
+    expect(update.code).toBe(1)
+    expect(update.stderr).toContain(edited(folder))
+    expect(record(cwd)).toEqual(before)
+    expectKept()
+
+    const removal = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
+    expect(removal.stderr).toContain(removalWarning(folder))
+    expectKept()
+  },
+)
+
+test.each(malformedMarkers)(
+  'retiring copy with marker case %s',
+  (_, corrupt) => {
+    const { cwd, folder, expectKept } = corruptCopy(corrupt)
+    selectProjectHosts(cwd, ['claude'])
+    const dryRun = successWithWarnings(cwd, 'sync', '--dry-run')
+    expect(dryRun.stderr).toContain(retirementWarning(folder))
+    expectKept()
+
+    const doctor = success(cwd, 'doctor')
+
+    expect(doctor.stdout).toContain(
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it, but atlas sync keeps it because its ownership could not be verified.${deleteStep(folder)}`,
+    )
+
+    const install = successWithWarnings(
+      cwd,
+      'skill',
+      'add',
+      './review-check',
+      '--host',
+      'claude',
+      '--dry-run',
+    )
+
+    expect(install.stderr).toContain(retirementWarning(folder))
+    expectKept()
+
+    const sync = successWithWarnings(cwd, 'sync')
+    expect(sync.stderr).toContain(retirementWarning(folder))
+    expectKept()
+
+    expect(
+      readFileSync(join(cwd, '.claude/skills/review-check/SKILL.md'), 'utf8'),
+    ).toBe(instructions)
+  },
+)
+
+test.each(malformedMarkers)(
+  'skill remove keeps the retiring copy for marker case %s',
+  (_, corrupt) => {
+    const { cwd, folder, expectKept } = corruptCopy(corrupt)
+    selectProjectHosts(cwd, ['claude'])
+    const removal = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
+    expect(removal.stderr).toContain(removalWarning(folder))
+    expectKept()
+  },
+)
+
+test('skill add keeps a retiring copy with a truncated marker', () => {
+  const { cwd, folder, expectKept } = corruptCopy(() => Buffer.from('{'))
+  selectProjectHosts(cwd, ['claude'])
+
+  const install = successWithWarnings(
+    cwd,
+    'skill',
+    'add',
+    './review-check',
+    '--host',
+    'claude',
+  )
+
+  expect(install.stderr).toContain(retirementWarning(folder))
+
+  expect(
+    readFileSync(join(cwd, '.claude/skills/review-check/SKILL.md'), 'utf8'),
+  ).toBe(instructions)
+
+  expectKept()
+})
+
+test('doctor and sync keep an adopted retiring copy with a malformed marker', () => {
+  const { cwd, folder, expectKept } = corruptCopy(() => Buffer.from('{'), true)
+  selectProjectHosts(cwd, ['claude'])
+
+  const doctor = success(cwd, 'doctor')
+
+  expect(doctor.stdout).toContain(
+    `Atlas did not delete it because it cannot show that it created it on this machine.${deleteStep(folder)}`,
+  )
+
+  const sync = successWithWarnings(cwd, 'sync')
+
+  expect(sync.stderr).toContain(
+    `Left recorded skill copy at ${shownPath(folder)} because it was adopted.${deleteStep(folder)}`,
+  )
+
+  expectKept()
 })

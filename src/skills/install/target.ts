@@ -1,5 +1,4 @@
 import { join, basename } from 'node:path'
-import { readFileSync } from 'node:fs'
 import { portablePath, type PathValue, stat } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type Skill, personalSkillSource } from '../state/index.ts'
@@ -11,6 +10,10 @@ import {
 } from '../resources.ts'
 import {
   type CopyPin,
+  editedMarker,
+  editedMarkerMessage,
+  type InstalledPin,
+  readMarker,
   localEditsMessage,
   missingBundleMessage,
   pinnedFiles,
@@ -28,6 +31,8 @@ export function planTarget(options: {
   home?: PathValue
   root: PathValue
   previous?: CopyPin
+  recorded?: { pin: CopyPin; identity: string }
+  flags?: string
   files?: readonly { path: string }[]
   diagnoseMissingBundle?: boolean
   restored?: string
@@ -100,7 +105,30 @@ export function planTarget(options: {
       `Skill ownership file at "${portablePath(target)}" has multiple hard links. Replace it with a standalone file.`,
     )
 
-  const installed = JSON.parse(readFileSync(join(existing, marker), 'utf8'))
+  const installed = readMarker(join(existing, marker))
+
+  const onMissingBundle = options.diagnoseMissingBundle
+    ? () => {
+        throw new Error(missingBundleMessage)
+      }
+    : undefined
+
+  if (installed === null) {
+    const { recorded, skill, flags } = options
+
+    // Only the recorded folder with unchanged skill files can stay current.
+    if (
+      recorded?.pin.sha256 === sha256 &&
+      recorded.pin.revision === skill.revision &&
+      editedMarker(existing, recorded.pin, recorded.identity, home, {
+        ...options,
+        onMissingBundle,
+      })
+    )
+      return 'current'
+
+    throw new Error(editedMarkerMessage(target, flags))
+  }
 
   checkInstalledSource(installed, options)
 
@@ -110,11 +138,7 @@ export function planTarget(options: {
     'installed',
     user,
     () => pinned(installed.sha256),
-    options.diagnoseMissingBundle
-      ? () => {
-          throw new Error(missingBundleMessage)
-        }
-      : undefined,
+    onMissingBundle,
   )
 
   if (contents === undefined) throw new Error(localEditsMessage(target))
@@ -122,40 +146,35 @@ export function planTarget(options: {
   return versionAction(installed, options)
 }
 
-type InstalledPin = { source?: string; revision?: string; sha256?: string }
-
 // The copy's marker must name the skill's source, the source an older Atlas
 // recorded for it, or the source of the same pack skill at the version the
 // marker names, as a move between versions leaves it.
 function checkInstalledSource(
-  installed: InstalledPin | null,
+  installed: InstalledPin,
   options: Parameters<typeof planTarget>[0],
-): asserts installed is InstalledPin {
+): void {
   const { target, skill, home, legacySource, catalogRoot, moved } = options
 
   const installedSource =
-    installed &&
-    (home === undefined
+    home === undefined
       ? installed.source
-      : personalSkillSource(home, installed.source ?? ''))
+      : personalSkillSource(home, installed.source)
 
   const legacyCatalog =
     home &&
     catalogRoot &&
-    installed?.source &&
     personalSkillSource(home, installed.source, catalogRoot)
 
   const movedSource =
-    installed?.revision === undefined
+    installed.revision === undefined
       ? undefined
       : moved?.get(installed.revision)
 
   if (
-    !installed ||
-    (installedSource !== skill.source &&
-      legacyCatalog !== skill.source &&
-      (legacySource === undefined || installedSource !== legacySource) &&
-      (movedSource === undefined || installedSource !== movedSource))
+    installedSource !== skill.source &&
+    legacyCatalog !== skill.source &&
+    (legacySource === undefined || installedSource !== legacySource) &&
+    (movedSource === undefined || installedSource !== movedSource)
   )
     throw new Error(
       `"${portablePath(target)}" belongs to a different skill source.`,

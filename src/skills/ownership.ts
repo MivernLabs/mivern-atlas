@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path'
 import { readFileSync } from 'node:fs'
+import { isUtf8 } from 'node:buffer'
 import { AtlasError } from '../errors/index.ts'
 import { mark, scopedCommand } from '../output/index.ts'
 import {
@@ -19,7 +20,9 @@ import {
 } from './resources.ts'
 import { readBundle } from './state/bundle-cache.ts'
 
-export type CopyPin = Pick<SkillPin, 'source' | 'revision' | 'sha256'> & {
+export type InstalledPin = Pick<SkillPin, 'source' | 'revision' | 'sha256'>
+
+export type CopyPin = InstalledPin & {
   cache?: string
   files?: readonly { path: string }[]
   tree?: readonly { path: string; digest?: string; cache?: true }[]
@@ -64,15 +67,7 @@ export function pinnedFiles(
 // The ownership file Atlas writes in each copy, in the form Atlas 0.2.0
 // wrote. It names the pin and grants no deletion authority, because commits,
 // clones and profile copies carry it to folders Atlas did not create.
-export function markerText({
-  source,
-  revision,
-  sha256,
-}: {
-  source: string
-  revision?: string
-  sha256: string
-}): string {
+export function markerText({ source, revision, sha256 }: InstalledPin): string {
   return JSON.stringify({ source, revision, sha256 }) + '\n'
 }
 
@@ -86,9 +81,38 @@ function writtenMarker(target: string, pin: Parameters<typeof markerText>[0]) {
   )
 }
 
-// Reads the ownership file in target. A read the system refuses stops the
-// command with the path that needs access, and the caller keeps the copy,
-// because Atlas cannot show that it owns it.
+function parseMarker(bytes: Buffer): InstalledPin | null {
+  if (!isUtf8(bytes)) return null
+
+  let data: unknown
+
+  try {
+    data = JSON.parse(bytes.toString('utf8'))
+  } catch (error) {
+    if (error instanceof SyntaxError) return null
+
+    throw error
+  }
+
+  if (data === null || typeof data !== 'object' || Array.isArray(data))
+    return null
+
+  const pin = data as Record<string, unknown>
+
+  if (
+    typeof pin.source !== 'string' ||
+    !pin.source ||
+    typeof pin.sha256 !== 'string' ||
+    !pin.sha256 ||
+    (pin.revision !== undefined && typeof pin.revision !== 'string')
+  )
+    return null
+
+  return pin as InstalledPin
+}
+
+// A malformed marker returns null. A denied read stops the command with
+// the path that needs access, because Atlas cannot show that it owns the copy.
 export function ownershipAt(target: string, user: boolean) {
   const path = join(target, marker)
   const folder = readable(dirname(target), () => stat(target))
@@ -99,11 +123,11 @@ export function ownershipAt(target: string, user: boolean) {
 
   if (!info || !info.isFile() || (user && info.nlink > 1)) return undefined
 
-  return JSON.parse(readable(path, () => readFileSync(path, 'utf8'))) as {
-    source?: string
-    revision?: string
-    sha256?: string
-  } | null
+  return readMarker(path)
+}
+
+export function readMarker(path: string): InstalledPin | null {
+  return parseMarker(readable(path, () => readFileSync(path)))
 }
 
 // Windows reports a denied read as EPERM.
@@ -137,23 +161,9 @@ function readable<T>(path: string, read: () => T): T {
 // Whether target holds an ownership file in the form Atlas writes, whatever
 // pin it names.
 export function atlasMarker(target: string, user: boolean): boolean {
-  try {
-    const installed = ownershipAt(target, user)
+  const installed = ownershipAt(target, user)
 
-    return (
-      typeof installed?.source === 'string' &&
-      typeof installed.sha256 === 'string' &&
-      writtenMarker(target, {
-        source: installed.source,
-        revision: installed.revision,
-        sha256: installed.sha256,
-      })
-    )
-  } catch (error) {
-    if (error instanceof SyntaxError) return false
-
-    throw error
-  }
+  return installed ? writtenMarker(target, installed) : false
 }
 
 export function verifiedCopy(
@@ -203,10 +213,17 @@ export function hasLocalEdits(
   const installed = ownershipAt(target, user)
 
   return (
-    installed?.sha256 !== undefined &&
+    !!installed &&
     matchingCopy(target, installed.sha256, 'installed', user, pinned) ===
       undefined
   )
+}
+
+type MarkerCheck = {
+  legacySource?: string
+  catalogRoot?: string
+  root?: PathValue
+  onMissingBundle?: () => void
 }
 
 // Whether target holds the ownership file Atlas writes for this pin. It does
@@ -215,47 +232,37 @@ export function matchingMarker(
   target: string,
   pin: CopyPin,
   home?: PathValue,
-  options: {
-    legacySource?: string
-    catalogRoot?: string
-    root?: PathValue
-  } = {},
+  options: MarkerCheck = {},
 ): boolean {
-  try {
-    const installed = ownershipAt(target, home !== undefined)
+  const installed = ownershipAt(target, home !== undefined)
 
-    if (
-      !installed?.source ||
-      installed.revision !== pin.revision ||
-      installed.sha256 !== pin.sha256
-    )
-      return false
+  if (
+    !installed ||
+    installed.revision !== pin.revision ||
+    installed.sha256 !== pin.sha256
+  )
+    return false
 
-    const source =
-      home === undefined
-        ? installed.source
-        : personalSkillSource(home, installed.source)
+  const source =
+    home === undefined
+      ? installed.source
+      : personalSkillSource(home, installed.source)
 
-    const legacyCatalog =
-      home &&
-      options.catalogRoot &&
-      personalSkillSource(home, installed.source, options.catalogRoot)
+  const legacyCatalog =
+    home &&
+    options.catalogRoot &&
+    personalSkillSource(home, installed.source, options.catalogRoot)
 
-    return (
-      (source === pin.source ||
-        legacyCatalog === pin.source ||
-        installed.source === options.legacySource) &&
-      writtenMarker(target, {
-        source: installed.source,
-        revision: installed.revision,
-        sha256: pin.sha256,
-      })
-    )
-  } catch (error) {
-    if (error instanceof SyntaxError) return false
-
-    throw error
-  }
+  return (
+    (source === pin.source ||
+      legacyCatalog === pin.source ||
+      installed.source === options.legacySource) &&
+    writtenMarker(target, {
+      source: installed.source,
+      revision: installed.revision,
+      sha256: pin.sha256,
+    })
+  )
 }
 
 // Whether target is an unedited copy that Atlas published for this pin.
@@ -263,12 +270,7 @@ export function checkObsolete(
   target: string,
   pin: CopyPin,
   home?: PathValue,
-  options: {
-    legacySource?: string
-    catalogRoot?: string
-    root?: PathValue
-    onMissingBundle?: () => void
-  } = {},
+  options: MarkerCheck = {},
 ): boolean {
   return (
     matchingMarker(target, pin, home, options) &&
@@ -291,18 +293,18 @@ export function editedMarker(
   pin: CopyPin,
   identity: string | undefined,
   home?: PathValue,
-  options: {
-    legacySource?: string
-    catalogRoot?: string
-    root?: PathValue
-  } = {},
+  options: MarkerCheck = {},
 ): boolean {
   return (
     identity !== undefined &&
     fileIdentity(target) === identity &&
     stat(join(target, marker))?.isFile() === true &&
-    verifiedCopy(target, pin.sha256, home !== undefined, () =>
-      pinnedFiles(options.root ?? home, pin),
+    verifiedCopy(
+      target,
+      pin.sha256,
+      home !== undefined,
+      () => pinnedFiles(options.root ?? home, pin),
+      options.onMissingBundle,
     ) &&
     !matchingMarker(target, pin, home, options)
   )

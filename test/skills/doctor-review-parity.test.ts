@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { expect } from 'bun:test'
 import {
   homesSupport,
+  shownPath,
   skillsSupport,
   withoutAccess,
   withoutAttributes,
@@ -187,7 +188,16 @@ test.skipIf(skipAccess)(
     )
 
     withoutAccess(markerFile, () => {
-      expectMatchesSync(cwd, /✗ \.agents\/skills\/review-check\/SKILL\.md/)
+      const { sync } = expectMatchesSync(
+        cwd,
+        /✗ \.agents\/skills\/review-check\/SKILL\.md/,
+      )
+
+      expect(sync.stderr).toContain(
+        `Atlas cannot read ${shownPath(markerFile)}.`,
+      )
+
+      expect(sync.stderr).not.toContain('EACCES:')
     })
   },
 )

@@ -99,12 +99,19 @@ export function applyInstall(options: {
     const check = () => {
       checkSkillRoute(root, scope, item)
 
+      const { expected, editedMarker } = item
+
       const action = planTarget({
         target: item.destination,
         skill,
         sha256,
         root,
-        previous: item.expected,
+        previous: expected,
+        recorded:
+          expected !== undefined && editedMarker !== undefined
+            ? { pin: expected, identity: editedMarker }
+            : undefined,
+        flags,
         home: user ? root : undefined,
         legacySource: plan.legacySource,
         catalogRoot: plan.catalogRoot,
