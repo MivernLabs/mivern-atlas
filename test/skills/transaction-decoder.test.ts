@@ -104,6 +104,14 @@ test.each<[string, Partial<SkillTransaction>]>([
   ['fresh install or adoption, journal created', { updating: false }],
   ['update, journal created', { updating: true }],
   ['adoption recorded', { updating: false, adoption }],
+  [
+    'adoption with a revision',
+    { adoption: { ...adoption, revision: '1.0.0' } },
+  ],
+  [
+    'publication with a revision',
+    { publication: { ...publication, revision: '1.0.0@main' } },
+  ],
   ...stagedJournals,
   ...stagedJournals.map(
     ([name, fields]): [string, Partial<SkillTransaction>] => [
@@ -160,6 +168,40 @@ test.each<[string, Record<string, unknown>]>([
 
   expect(() => readTransaction(file)).toThrow(
     'Cannot verify skill transaction record',
+  )
+})
+
+test.each<[string, Record<string, unknown>]>([
+  [
+    'a string publication adoption flag',
+    { publication: { ...publication, adopted: 'yes' } },
+  ],
+  ['a missing publication adoption flag', { publication: adoption }],
+  [
+    'a numeric publication revision',
+    { publication: { ...publication, revision: 3 } },
+  ],
+  [
+    'an empty publication revision',
+    { publication: { ...publication, revision: '' } },
+  ],
+  ['a numeric adoption revision', { adoption: { ...adoption, revision: 3 } }],
+  ['an empty adoption revision', { adoption: { ...adoption, revision: '' } }],
+  [
+    'an array as a tree entry digest',
+    {
+      previous: [
+        ...copyTree.slice(0, 1),
+        { ...copyTree[1], digest: [pin.sha256] },
+      ],
+    },
+  ],
+])('rejects %s at the journal boundary', (_name, fields) => {
+  const file = join(fixture(), 'record.json')
+  fs.writeFileSync(file, JSON.stringify({ ...base, ...fields }))
+
+  expect(() => readTransaction(file)).toThrow(
+    `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
   )
 })
 
