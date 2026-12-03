@@ -196,6 +196,37 @@ test.each<[string, Record<string, unknown>]>([
       ],
     },
   ],
+  [
+    'an empty publication source',
+    { publication: { ...publication, source: '' } },
+  ],
+  ['an empty adoption source', { adoption: { ...adoption, source: '' } }],
+  ['an empty staging identity', { ...staged, identity: '' }],
+  [
+    'an empty tree entry identity',
+    { previous: [{ ...copyTree[0], identity: '' }, copyTree[1]] },
+  ],
+  ['both adoption and publication', { adoption, publication }],
+  [
+    'an in-place publication without a marker',
+    {
+      ...inPlaceUpdate,
+      publication: { ...inPlaceUpdate.publication, tree: copyTree },
+    },
+  ],
+  [
+    'an in-place publication whose marker is a folder',
+    {
+      ...inPlaceUpdate,
+      publication: {
+        ...inPlaceUpdate.publication,
+        tree: [
+          ...copyTree,
+          { path: '.atlas-skill.json', identity: 'marker', mode: 0o40755 },
+        ],
+      },
+    },
+  ],
 ])('rejects %s at the journal boundary', (_name, fields) => {
   const file = join(fixture(), 'record.json')
   fs.writeFileSync(file, JSON.stringify({ ...base, ...fields }))

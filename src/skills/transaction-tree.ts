@@ -218,6 +218,7 @@ export function validTree(tree: unknown): tree is Tree {
         record(entry) &&
         (index === 0 ? entry.path === '' : statePath(entry.path)) &&
         typeof entry.identity === 'string' &&
+        entry.identity.length > 0 &&
         Number.isInteger(entry.mode) &&
         (entry.cache === undefined || entry.cache === true) &&
         (entry.digest === undefined ||
