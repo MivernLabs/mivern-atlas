@@ -2,7 +2,12 @@ import { isAbsolute, win32, resolve, dirname, basename } from 'node:path'
 import { readFileSync, statSync, type Stats } from 'node:fs'
 import { record } from '../json/index.ts'
 import { type GithubSource } from '../github/index.ts'
-import { portablePath, type PathValue, anchorRoute } from '../files/index.ts'
+import {
+  portablePath,
+  type PathValue,
+  anchorRoute,
+  decodeStateText,
+} from '../files/index.ts'
 import { parseDescriptor } from '../catalog/index.ts'
 
 // A schema 2 source can name one folder for guidance packs and another for
@@ -60,6 +65,11 @@ export function isGithubSubdir(path: string): boolean {
     )
 }
 
+// Unlike readStateText, this follows links, because a local pack file can be a link to a regular file.
+export function readLocalPackText(path: string): string {
+  return decodeStateText(readFileSync(path), path)
+}
+
 export function locateDirectPack(root: PathValue, path: string, cwd: string) {
   const file = resolve(cwd, path)
 
@@ -69,7 +79,7 @@ export function locateDirectPack(root: PathValue, path: string, cwd: string) {
     )
 
   const descriptor = parseDescriptor(
-    readFileSync(file, 'utf8'),
+    readLocalPackText(file),
     portablePath(path),
   )
 

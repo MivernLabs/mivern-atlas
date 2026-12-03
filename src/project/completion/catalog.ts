@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   bundledPackVersions,
@@ -14,6 +14,7 @@ import {
   localPackFiles,
   localPackFolders,
   packFileVersions,
+  readLocalPackText,
   skillSources,
   sourceStat,
   type Manifest,
@@ -99,7 +100,7 @@ export function localPackMetadata(
   try {
     if (!sourceStat(file)?.isFile()) return undefined
 
-    const raw = readFileSync(file, 'utf8')
+    const raw = readLocalPackText(file)
 
     if (!descriptor) {
       return {

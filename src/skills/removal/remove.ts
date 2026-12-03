@@ -14,8 +14,14 @@ import {
   fileIdentity,
   planStateIgnore,
 } from '../../files/index.ts'
-import { SkillState, type SkillScope } from '../state/index.ts'
-import { checkSkillRoute, scopeDirectory } from '../routes.ts'
+import {
+  SkillState,
+  type SkillScope,
+  installRecords,
+  matchingPin,
+} from '../state/index.ts'
+import { checkSkillRoute, scopeDirectory, selectionRoot } from '../routes.ts'
+import { movedPackSources } from '../moved-sources.ts'
 import {
   type Recovery,
   recoveryMessage,
@@ -63,8 +69,26 @@ export async function removeSkill(
   const recover = () => {
     const { state } = removalContext(scope, ledger, root, options)
 
-    const known =
-      Object.hasOwn(state.selections, name) || Object.hasOwn(state.pins, name)
+    const selection = Object.hasOwn(state.selections, name)
+      ? state.selections[name]
+      : undefined
+
+    const pin = selection && matchingPin(state, name, selection)
+
+    // Report a bad descriptor before recovery or removal changes state.
+    if (selection && pin) {
+      const user = options.scope === 'user'
+
+      movedPackSources({
+        root: user ? selectionRoot(scope, selection) : scope.written,
+        selection,
+        skill: pin,
+        records: installRecords(state, name),
+        home: user ? scope : undefined,
+      })
+    }
+
+    const known = selection !== undefined || Object.hasOwn(state.pins, name)
 
     const recoveries = planRecovery(
       scope,

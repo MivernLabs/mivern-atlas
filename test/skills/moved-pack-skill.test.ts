@@ -3,6 +3,7 @@ import {
   cpSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -114,6 +115,41 @@ homeTest(
 
     expect(readFileSync(guidance, 'utf8')).toContain('Council rules 1.1.0')
     success(['doctor'])
+  },
+)
+
+homeTest(
+  'sync, doctor and skill remove name a Latin-1 descriptor for an earlier pack skill',
+  () => {
+    const { run, home, copy, pinElsewhere } = movedPack()
+    pinElsewhere()
+
+    const path = realpathSync(join(home, '.atlas/packs/council/1.0.0.json'))
+    const descriptor = JSON.parse(readFileSync(path, 'utf8'))
+    descriptor.description = 'Café'
+    writeFileSync(path, Buffer.from(JSON.stringify(descriptor), 'latin1'))
+
+    const message = `Cannot read ${shownPath(path)}. It is not valid UTF-8. Save it as UTF-8, then rerun the command.`
+    const marker = join(copy, '.atlas-skill.json')
+    const selection = join(home, '.atlas/atlas.skills.json')
+    const previousMarker = readFileSync(marker)
+    const previousSelection = readFileSync(selection)
+
+    const sync = run(['sync'])
+    expect(sync.stderr).toContain(message)
+    expect(sync.code).toBe(1)
+
+    const doctor = run(['doctor'])
+    expect(doctor.stdout).toContain(message)
+    expect(doctor.stdout).not.toContain('differs from the file Atlas writes')
+    expect(doctor.code).toBe(1)
+
+    const remove = run(['skill', 'remove', 'council'])
+    expect(remove.stderr).toContain(message)
+    expect(remove.code).toBe(1)
+
+    expect(readFileSync(marker)).toEqual(previousMarker)
+    expect(readFileSync(selection)).toEqual(previousSelection)
   },
 )
 

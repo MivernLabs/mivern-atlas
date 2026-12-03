@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { basename, join, resolve, relative, sep, isAbsolute } from 'node:path'
 import {
   type PathValue,
@@ -19,6 +19,7 @@ import {
   parseManifest,
   invalidManifestJson,
   packRequest,
+  readLocalPackText,
   skillSources,
   selectPack,
 } from '../manifest/index.ts'
@@ -238,7 +239,7 @@ export async function loadSkill(
 
   const raw =
     typeof source === 'string'
-      ? readFileSync(join(catalog(source), descriptorPath), 'utf8')
+      ? readLocalPackText(join(catalog(source), descriptorPath))
       : await readGithubText(
           source,
           source.ref,

@@ -45,9 +45,10 @@ test('a cache file that is not UTF-8 still reports invalid UTF-8', () => {
   const directory = join(workspace(), 'cache')
   const pin = pinFor(markdown)
   writeCachedPack(directory, pin, markdown)
-  fs.writeFileSync(join(directory, `${pin.sha256}.md`), Buffer.from([0xff]))
+  const path = join(directory, `${pin.sha256}.md`)
+  fs.writeFileSync(path, Buffer.from([0xff]))
 
-  expect(failure(() => readCachedPack(directory, pin))).toContain(
-    'it is not valid UTF-8',
+  expect(failure(() => readCachedPack(directory, pin))).toBe(
+    `The cached file ${portablePath(path)} is not what its digest promises: it is not valid UTF-8. Move it aside, then rerun your command to fetch the pack again.`,
   )
 })

@@ -275,6 +275,27 @@ test('skips malformed local descriptors and completes other packs and versions',
   })
 })
 
+test('skips Latin-1 local Markdown and descriptors in completion', () => {
+  const cwd = completionProject()
+
+  writeFileSync(
+    join(cwd, 'catalog/review/1.0.0.md'),
+    Buffer.from('# Café\n', 'latin1'),
+  )
+
+  const descriptor = join(cwd, 'catalog/review/2.0.0.json')
+  const raw = readFileSync(descriptor, 'utf8')
+  const data = { ...JSON.parse(raw), description: 'Café' }
+  writeFileSync(descriptor, Buffer.from(JSON.stringify(data), 'latin1'))
+
+  expect(candidates(cwd, ['add', 'team/'])).toEqual({
+    'team/': 'Catalog source',
+    'team/plain': 'Local plain description.',
+  })
+
+  expect(candidates(cwd, ['add', 'team/review@'])).toEqual({})
+})
+
 test('makes zero fetches and completes while a write lock is held without changing any files', () => {
   const cwd = completionProject()
   const preload = join(cwd, 'fetch-preload.ts')
