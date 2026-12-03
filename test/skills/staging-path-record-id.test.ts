@@ -278,7 +278,7 @@ test.skipIf(skipAccess)(
       )
 
       expect(doctor.stdout).toContain(
-        `This folder's name ends in the id of skill install record .atlas/skill-transactions/${journal.name}. Atlas cannot read that record. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
+        `This folder's name ends in the id of skill install record .atlas/skill-transactions/${journal.name}. Atlas cannot verify that record. The folder may hold the skill copy. Atlas prints no command to delete this folder.`,
       )
 
       expectNoDelete(doctor.stdout, second.staging)

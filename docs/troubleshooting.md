@@ -14,6 +14,7 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | Message | What to do |
 | --- | --- |
 | `Select one skill with --name. Available:` | Pass `--name` with one of the listed skill folder names. |
+| `Cannot verify skill transaction record <path>` | Use doctor to find the matching staging folder, then follow the [manual skill recovery steps](https://docs.mivern.ai/atlas/guides/recovery#interrupted-skill-publication-or-removal). |
 | `Atlas has a write lock.` | Wait for the other Atlas command to finish. If no Atlas command is running, remove the lock at the path shown, then rerun the command. |
 | `Destination <path> -> <path> overlaps skill path <path>.` | A guidance file leads into a skill copy, its staging folder or a path that an interrupted skill install or removal records. Replace the link at the guidance path with its own file, or point it outside skill folders, then rerun the command. |
 | `Atlas cannot resolve skill path <path>` | A recorded skill path passes through a folder Atlas may not search or through more than 40 links. Follow the step in the message, then rerun the command. |

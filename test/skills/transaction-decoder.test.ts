@@ -163,6 +163,21 @@ test.each<[string, Record<string, unknown>]>([
   )
 })
 
+test.each([
+  ['empty content', ''],
+  ['truncated JSON', '{"name":"review-check"'],
+  ['an array', '[]'],
+  ['null', 'null'],
+  ['a number', '42'],
+])('names the transaction file when it contains %s', (_, content) => {
+  const file = join(fixture(), 'record.json')
+  fs.writeFileSync(file, content)
+
+  expect(() => readTransaction(file)).toThrow(
+    `Cannot verify skill transaction record ${portablePath(file)}. Inspect it before running Atlas.`,
+  )
+})
+
 const command = { scope: 'project', flags: '' } as const
 const state = { pins: {} }
 const journalName = '00000000-0000-4000-8000-000000000000.json'

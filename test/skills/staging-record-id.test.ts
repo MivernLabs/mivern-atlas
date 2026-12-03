@@ -249,7 +249,7 @@ test.skipIf(skipAccess)(
       expect(doctor.stdout).toContain('Invalid skill transaction name')
 
       expect(doctor.stdout).toContain(
-        `This staging folder belongs to skill install record .atlas/skill-transactions/${upperName}. Atlas cannot read that record. The folder may hold the skill copy. Atlas prints no command to delete the folder.`,
+        `This staging folder belongs to skill install record .atlas/skill-transactions/${upperName}. Atlas cannot verify that record. The folder may hold the skill copy. Atlas prints no command to delete the folder.`,
       )
 
       expectNoDelete(doctor.stdout, renamed)
