@@ -1,5 +1,4 @@
-import { realpathSync } from 'node:fs'
-import { basename, join, resolve, relative, sep, isAbsolute } from 'node:path'
+import { basename, join, resolve, relative } from 'node:path'
 import {
   type PathValue,
   statForRead,
@@ -19,10 +18,14 @@ import {
   parseManifest,
   invalidManifestJson,
   packRequest,
-  readLocalPackText,
   skillSources,
   selectPack,
 } from '../manifest/index.ts'
+import {
+  checkLocalCatalog,
+  readLocalSkillDescriptor,
+  loadLocalCatalogSkill,
+} from './local-catalog.ts'
 import { collectGithub, collectLocal } from './resources.ts'
 import { personalManifest, isLocalRequest, isHome } from './sources.ts'
 import { type SkillScope, type SkillHost, type Skill } from './state/index.ts'
@@ -221,25 +224,38 @@ export async function loadSkill(
   const sources = skillSources(manifest.sources)!
   const source = sources[alias]!
   const pinnedVersion = typeof pinned === 'string' ? pinned : pinned?.version
-  // Skills read a personal catalog from the home's resolved path under either
-  // manifest schema: schema 1 as earlier versions did, schema 2 by its one reading.
+  // Both manifest schemas resolve personal skill catalogs from the real home.
   const sourceRoot = personal?.resolved ?? root
 
-  const selected =
-    version ??
-    pinnedVersion ??
-    (
-      await selectPack(sourceRoot, sources, name, undefined, {
-        onProgress: options.onProgress,
-      })
-    ).pack.version
+  const localCatalog = (route: string) => ({
+    folder: resolve(sourceRoot, route),
+    route,
+    name,
+    alias,
+  })
+
+  let selected = version ?? pinnedVersion
+
+  if (typeof source === 'string') {
+    checkLocalCatalog(localCatalog(source))
+  }
+
+  if (selected === undefined) {
+    const { pack } = await selectPack(sourceRoot, sources, name, undefined, {
+      onProgress: options.onProgress,
+    })
+
+    selected = pack.version
+  }
 
   const descriptorPath = `${packName}/${selected}.json`
-  const catalog = (spec: string) => resolve(sourceRoot, spec)
 
   const raw =
     typeof source === 'string'
-      ? readLocalPackText(join(catalog(source), descriptorPath))
+      ? readLocalSkillDescriptor({
+          ...localCatalog(source),
+          descriptor: descriptorPath,
+        })
       : await readGithubText(
           source,
           source.ref,
@@ -275,24 +291,11 @@ export async function loadSkill(
     }
   }
 
-  const pack = realpathSync(join(catalog(source), packName))
-  const directory = join(pack, skill.path)
-  const relativeDirectory = relative(pack, realpathSync(directory))
-
-  if (
-    relativeDirectory === '..' ||
-    relativeDirectory.startsWith(`..${sep}`) ||
-    isAbsolute(relativeDirectory)
-  ) {
-    throw new Error('Skill directory must be inside its pack directory.')
-  }
-
-  const sourcePath =
-    home === undefined ? source : anchorRoute(home, catalog(source))
-
-  return {
-    files: collectLocal(directory),
-    source: `catalog:${sourcePath}:${packName}/${skill.path}`,
-    revision: selected,
-  }
+  return loadLocalCatalogSkill({
+    catalog: localCatalog(source),
+    descriptor: descriptorPath,
+    skillPath: skill.path,
+    version: selected,
+    home,
+  })
 }

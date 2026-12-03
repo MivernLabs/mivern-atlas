@@ -7,7 +7,13 @@ import {
   listGithubEntries,
   readGithubFile,
 } from '../github/index.ts'
-import { portablePath, stat } from '../files/index.ts'
+import {
+  isAccessDenied,
+  portablePath,
+  readLookupMessage,
+  stat,
+  type ReadKind,
+} from '../files/index.ts'
 import { isResourcePath } from '../catalog/index.ts'
 import {
   type SkillFile,
@@ -36,8 +42,20 @@ export function collectLocal(
     caches?.pinned &&
     new Set([...caches.pinned].map((path) => path.toLowerCase()))
 
+  function read<T>(path: string, kind: ReadKind, action: () => T): T {
+    try {
+      return action()
+    } catch (error) {
+      if (mode !== 'source' || !isAccessDenied(error)) throw error
+
+      throw new Error(readLookupMessage(path, kind), { cause: error })
+    }
+  }
+
   function visit(dir: string, prefix = '', parentScripts?: Set<string>) {
-    const entries = readdirSync(dir, { withFileTypes: true })
+    const entries = read(dir, 'directory', () =>
+      readdirSync(dir, { withFileTypes: true }),
+    )
 
     const scripts = new Set(
       caches
@@ -76,7 +94,7 @@ export function collectLocal(
         continue
       }
 
-      const info = stat(location)
+      const info = read(location, 'file', () => stat(location))
 
       if (!info?.isFile())
         throw new UnsupportedSkillResource(
@@ -104,7 +122,7 @@ export function collectLocal(
 
       files.push({
         path,
-        bytes: readFileSync(location),
+        bytes: read(location, 'file', () => readFileSync(location)),
         executable: process.platform !== 'win32' && (info.mode & 0o111) !== 0,
       })
     }
@@ -126,7 +144,7 @@ export function collectLocal(
     }
   }
 
-  if (!stat(directory)?.isDirectory())
+  if (!read(directory, 'directory', () => stat(directory))?.isDirectory())
     throw new Error(
       `Skill directory "${portablePath(directory)}" must be a real directory.`,
     )

@@ -27,6 +27,7 @@ import {
   planRetiredPublications,
   obsoleteMessage,
 } from '../retirement/index.ts'
+import { MissingSkillCatalog } from '../local-catalog.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { movedPackSources } from '../moved-sources.ts'
 import { type ReadSkillPaths } from '../protected-paths.ts'
@@ -86,8 +87,7 @@ export async function prepareSkillSync(
 
   const failures: SkillFailure[] = []
 
-  // A skill that fails to load is collected, so sync can still write
-  // guidance. Ctrl+C still ends the command.
+  // Sync can write guidance after a skill load fails. Ctrl+C ends the command.
   for (const [name, selection] of Object.entries(state.selections)) {
     try {
       const install = await loadSelection(name, selection)
@@ -163,8 +163,7 @@ export async function prepareSkillSync(
       )
     }
 
-    // Recovery and retirement keep a copy that is or holds the source of a
-    // skill sync installs or of another selected skill.
+    // Recovery and retirement keep copies that hold selected skill sources.
     const loading = selectedSources(scope, user, state.pins, state.selections)
 
     for (const { name, skill } of installs) {
@@ -173,6 +172,10 @@ export async function prepareSkillSync(
       )
 
       loading.found(name, folder)
+    }
+
+    for (const { error } of failures) {
+      if (error instanceof MissingSkillCatalog) loading.add(error.folder)
     }
 
     const recoveries = planRecovery(

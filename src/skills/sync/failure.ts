@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { errorMessage } from '../../errors/index.ts'
 import {
   isUnresolvable,
@@ -9,6 +8,7 @@ import {
 } from '../../files/index.ts'
 import {
   mark,
+  scopedCommandParts,
   renderLine,
   type CommandScope,
   type OutputPart,
@@ -17,7 +17,10 @@ import { recordedSkillEntries } from '../protected-paths.ts'
 import { decodeRoute } from '../routes.ts'
 import { type Recovery } from '../recovery/index.ts'
 import { type State } from '../state/index.ts'
+import { MissingSkillCatalog } from '../local-catalog.ts'
+import { findStagedSource, stagedRemovalSource } from '../staged-source.ts'
 import {
+  stagedSourceRestore,
   unpinnedSourceAdvice,
   unpinnedSourceAt,
   type SourceFolders,
@@ -80,28 +83,13 @@ export function unpinnedCopyPaths(options: {
   }
 
   for (const recovery of recoveries) {
-    const { route, staging, transaction } = recovery
-
-    const backup =
-      recovery.backup ??
-      (transaction.removal ? join(staging, 'previous') : undefined)
+    const { route } = recovery
+    const stagedSource = stagedRemovalSource(recovery)
+    const backup = stagedSource?.previous ?? recovery.backup
 
     check(route.destination)
 
     if (backup !== undefined) {
-      const removal = recovery.removal
-
-      const stagedSource = transaction.removal
-        ? {
-            previous: backup,
-            destination: route.destination,
-            destinationPresent:
-              removal?.action === 'restore-source' &&
-              removal.destinationPresent,
-            complete: removal?.action === 'keep',
-          }
-        : undefined
-
       check(route.destination, backup, stagedSource)
       check(backup, backup, stagedSource)
     }
@@ -184,6 +172,24 @@ export function explainUnpinnedSources(
   const holders = unpinnedCopyPaths(options)
 
   return failures.map((failure) => {
+    if (failure.error instanceof MissingSkillCatalog) {
+      const removal = findStagedSource(failure.error.folder, options.recoveries)
+
+      if (removal !== undefined) {
+        return {
+          ...failure,
+          message: [
+            failure.error.what,
+            ' ',
+            ...stagedSourceRestore(removal, false),
+            'Then run ',
+            ...scopedCommandParts('atlas sync', options.command.flags),
+            '.',
+          ],
+        }
+      }
+    }
+
     const message = unpinnedLockMessage(failure.name, { ...options, holders })
 
     return message ? { ...failure, message } : failure

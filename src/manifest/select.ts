@@ -1,5 +1,4 @@
-import { realpathSync } from 'node:fs'
-import { join, relative, sep, isAbsolute, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { quantity, scopedCommand, type OnProgress } from '../output/index.ts'
 import {
   type PackDescriptor,
@@ -13,7 +12,7 @@ import {
   guidanceDigest,
   readCachedPack,
 } from '../lock/index.ts'
-import { portablePath, type PathValue, anchorPath } from '../files/index.ts'
+import { type PathValue, anchorPath } from '../files/index.ts'
 import {
   GithubFileMissing,
   listGithubDirectory,
@@ -25,7 +24,6 @@ import {
   type SourcePaths,
   isSplitSource,
   readLocalPackText,
-  sourceStat,
 } from './sources.ts'
 import { type Pin } from './parse.ts'
 import { identifier, qualified } from './pack-name.ts'
@@ -38,7 +36,11 @@ import {
 import {
   githubPackLocation,
   latestPackVersion,
-  localPackFiles,
+  readLocalPackFiles,
+  resolveLocalPackPath,
+  readLocalPackResource,
+  packDescriptorNotFile,
+  statLocalPackPath,
 } from './pack-files.ts'
 
 export class PackVersionMissing extends Error {}
@@ -73,24 +75,6 @@ async function readGithubPackDescriptor(
   )
 
   return packDescriptor(raw, path, name, version)
-}
-
-function readResource(directory: string, path: string) {
-  const file = realpathSync(join(directory, path))
-  const route = relative(directory, file)
-
-  if (
-    route === '..' ||
-    route.startsWith(`..${sep}`) ||
-    isAbsolute(route) ||
-    !sourceStat(file)?.isFile()
-  ) {
-    throw new Error(
-      `Pack resource "${portablePath(path)}" must be a regular file inside its pack directory.`,
-    )
-  }
-
-  return readLocalPackText(file)
 }
 
 export type Selection = {
@@ -215,10 +199,11 @@ export function preparePack(
       packName,
     )
 
-    if (!sourceStat(directory)?.isDirectory())
+    if (!statLocalPackPath(directory, 'directory')?.isDirectory()) {
       throw missingLocalPackError(missing, source, directory)
+    }
 
-    const files = localPackFiles(directory)
+    const files = readLocalPackFiles(directory)
 
     const version = requested ?? latestPackVersion(files)
 
@@ -230,10 +215,9 @@ export function preparePack(
     const descriptorPath = join(directory, `${version}.json`)
 
     if (files.includes(`${version}.json`)) {
-      if (!sourceStat(descriptorPath)?.isFile())
-        throw new Error(
-          `Pack descriptor ${name}/${version}.json must be a regular file.`,
-        )
+      if (!statLocalPackPath(descriptorPath, 'file')?.isFile()) {
+        throw packDescriptorNotFile(descriptorPath)
+      }
 
       const descriptor = packDescriptor(
         readLocalPackText(descriptorPath),
@@ -246,10 +230,10 @@ export function preparePack(
         .filter(({ kind }) => kind === 'skill')
         .map(({ path }) => path)
 
-      const base = realpathSync(directory)
+      const base = resolveLocalPackPath(directory, 'directory')
 
       const pack = materializeDescriptor(descriptor, (path) =>
-        readResource(base, path),
+        readLocalPackResource(base, path),
       )
 
       return finish(pack, skillPaths)
@@ -257,7 +241,7 @@ export function preparePack(
 
     const path = join(directory, `${version}.md`)
 
-    if (!sourceStat(path)?.isFile()) {
+    if (!statLocalPackPath(path, 'file')?.isFile()) {
       throw new Error(
         `Local pack ${name}@${version} must resolve to a regular Markdown file or descriptor. Check ${version}.md in the pack directory, including any link target.`,
       )
