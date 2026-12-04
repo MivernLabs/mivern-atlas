@@ -43,7 +43,7 @@ const reselectAdvice =
   'If the skill is no longer selected, run atlas skill add again with the original source and options after restoring it to clear the unselected copy warning in doctor.'
 
 const editedRestoreAdvice =
-  'Before re-adding an edited copy, move it outside the host skill folders and keep it as a backup. To install those edits, apply them to the skill source before you run the command.'
+  'Before re-adding an edited copy, move it outside the host skill folders and keep it as a backup. To install those edits, apply them to the skill source before you run the command. If you cannot change the source, keep the backup.'
 
 function expectManualAdvice(
   output: string,
