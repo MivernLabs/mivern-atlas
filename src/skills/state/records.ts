@@ -217,7 +217,7 @@ export function lockedPin(
 
   if (!locked) {
     const add = scopedCommandWith('atlas skill add', flags, [
-      'its pinned source',
+      Object.hasOwn(state.pins, name) ? 'its pinned source' : 'the same source',
       'hosts',
     ])
 

@@ -2,10 +2,12 @@ import { join } from 'node:path'
 import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
@@ -15,6 +17,7 @@ import {
   homesSupport,
   skillsSupport,
 } from '../support/index.ts'
+import { samePlace } from '../../src/files/index.ts'
 import { terminalSymbols } from '../../src/terminal/index.ts'
 
 const { test } = homesSupport
@@ -220,3 +223,62 @@ test.each([
     )
   }
 })
+
+// Root can create subdirectories even when the parent has no write bits.
+test.skipIf(process.getuid?.() === 0)(
+  'doctor and sync name the write lock parent when it cannot accept a new folder',
+  () => {
+    const cwd = project()
+    const folder = join(cwd, '.atlas')
+    const mode = statSync(folder).mode
+
+    function acl(action: string, permission: string) {
+      const result = Bun.spawnSync(['icacls.exe', folder, action, permission])
+
+      expect(result.exitCode).toBe(0)
+    }
+
+    if (process.platform === 'win32') {
+      // A read-only directory attribute does not prevent creation on Windows.
+      // Deny the right to create subdirectories on this folder alone.
+      acl('/deny', '*S-1-1-0:(AD)')
+    } else {
+      chmodSync(folder, 0o555)
+    }
+
+    try {
+      const doctor = run(cwd, 'doctor', '--json')
+      expect(doctor.code).toBe(1)
+
+      const rows = JSON.parse(doctor.stdout)
+
+      const lock = rows.find(
+        (row: { file: string }) => row.file === '.atlas/.write-lock',
+      )
+
+      expect(lock.level).toBe('fail')
+
+      const match =
+        /^Atlas cannot create a write lock in "([^"]+)"\. Grant permission to create folders there, then rerun the command\.$/.exec(
+          lock.message,
+        )
+
+      const parent = match?.[1]
+
+      expect(parent && samePlace(parent, folder)).toBe(true)
+
+      const sync = run(cwd, 'sync')
+      expect(sync.code).toBe(1)
+      expect(sync.stderr).toContain(lock.message)
+      expect(sync.stderr).not.toContain('.atlas-write-lock-')
+
+      const dryRun = run(cwd, 'sync', '--dry-run')
+
+      expect(dryRun.code).toBe(0)
+      expect(dryRun.stderr).toBe('')
+    } finally {
+      if (process.platform === 'win32') acl('/remove:d', '*S-1-1-0')
+      else chmodSync(folder, mode)
+    }
+  },
+)

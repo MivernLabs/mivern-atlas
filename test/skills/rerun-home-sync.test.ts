@@ -212,7 +212,7 @@ test.skipIf(process.platform === 'win32')(
 
     const step = printed(
       sync.stderr,
-      /Missing or stale lock for skill "review-check"\. Rerun (atlas skill add [^\n]*?) with its pinned source and hosts\./,
+      /Missing or stale lock for skill "review-check"\. Rerun (atlas skill add [^\n]*?) with the same source and hosts\./,
     )
 
     expect(step).toBe(
@@ -220,7 +220,7 @@ test.skipIf(process.platform === 'win32')(
     )
 
     expect(run(cwd, 'doctor', ...scope).stdout).toContain(
-      `Rerun ${step} with its pinned source and hosts.`,
+      `Rerun ${step} with the same source and hosts.`,
     )
 
     paste(cwd, `${step} ./review-check --host claude`)

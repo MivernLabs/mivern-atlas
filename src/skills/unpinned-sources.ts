@@ -71,14 +71,19 @@ export type StagedSource = {
 export function stagedSourceRestore(
   { previous, destination, destinationPresent, complete }: StagedSource,
   after: readonly OutputPart[] = [],
+  possibleSources: readonly string[] = [],
 ): OutputPart[] {
   const later = after.length > 0
 
   const backup = mark('path', portablePath(previous))
   const original = mark('path', portablePath(destination))
 
+  const subject = possibleSources.length
+    ? `a folder that may hold the source of the selected ${possibleSources.length === 1 ? 'skill' : 'skills'} ${namedSkills(possibleSources)}`
+    : 'the source-holding folder'
+
   const prefix = [
-    'An interrupted removal moved the source-holding folder to "',
+    `An interrupted removal moved ${subject} to "`,
     backup,
     complete ? '". ' : '" and may have deleted part of it. ',
     ...after,
@@ -126,7 +131,7 @@ export function unpinnedSourceAdvice(
   const steps: OutputPart[] = []
 
   if (removal) {
-    steps.push(...stagedSourceRestore(removal, after))
+    steps.push(...stagedSourceRestore(removal, after, skillNames(sources)))
   } else {
     steps.push(
       unresolved.length === sources.length && !oldCopy

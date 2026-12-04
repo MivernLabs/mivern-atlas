@@ -85,4 +85,4 @@ export {
 } from './write-lock.ts'
 export { skillJournalFolders } from './skill-state-paths.ts'
 export { heldLockError } from './held-lock-error.ts'
-export { keptLeftovers } from './lock-folders.ts'
+export { checkWriteLockParent, keptLeftovers } from './lock-folders.ts'
