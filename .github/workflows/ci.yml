@@ -35,9 +35,8 @@ jobs:
           - os: windows-latest
             runner: windows-latest
     runs-on: ${{ matrix.runner }}
-    # The limit stops a hung job. Windows jobs took up to 20 minutes in
-    # December 2026, about twice as long as Linux jobs. A 30-minute limit
-    # leaves room for slow runners and new tests.
+    # The limit stops a hung job. The Windows job took about 14 minutes with
+    # parallel tests. A 30-minute limit leaves room for slow runners and new tests.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -65,19 +64,13 @@ jobs:
       # Keep suites that probe or change drive mappings in one process.
       - name: Test Windows drive paths
         if: runner.os == 'Windows'
-        run: >-
-          bun test --timeout 20000
-          ./test/skills/path-forms.test.ts
-          ./test/skills/windows-destinations.test.ts
-          ./test/skills/windows-volume-paths.test.ts
+        run: bun test --timeout 20000 ./test/skills/windows-drives
       # Independent files can overlap CLI startups on the four-core runner.
       - name: Test remaining files in parallel
         if: runner.os == 'Windows'
         run: >-
           bun test --timeout 20000 --parallel=4
-          --path-ignore-patterns=test/skills/path-forms.test.ts
-          --path-ignore-patterns=test/skills/windows-destinations.test.ts
-          --path-ignore-patterns=test/skills/windows-volume-paths.test.ts
+          --path-ignore-patterns=test/skills/windows-drives/**
       - run: bun run release:check
       - run: bun run smoke
       - run: node --test test/release/launcher.node.mjs
