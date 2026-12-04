@@ -111,7 +111,7 @@ test('doctor keeps the restore command for a copied staging folder that holds a 
   // Moving previous out leaves the held staging folder in place, so the
   // restore command stays and only the delete command goes.
   expect(doctor).toContain(
-    `atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${folderMoveCommand(previous, copy)}\n${holdingTarget}`,
+    `atlas sync drops this record and leaves this folder. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nIts "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted install.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${folderMoveCommand(previous, copy)}\nIf the skill is no longer selected, run atlas skill add again with the original source and options after restoring it to clear the unselected copy warning in doctor.\n${holdingTarget}`,
   )
 
   expect(doctor).not.toContain(folderDeleteCommand(staging))

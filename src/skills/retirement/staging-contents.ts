@@ -2,7 +2,10 @@ import { readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { mark, type OutputPart } from '../../output/index.ts'
 import { portablePath, stat } from '../../files/index.ts'
-import { previousCopyAdvice } from '../kept-staging-advice.ts'
+import {
+  previousCopyAdvice,
+  reselectRestoredSkillAdvice,
+} from '../kept-staging-advice.ts'
 import {
   recordId,
   stagingPrefix,
@@ -26,6 +29,7 @@ export function unrecordedStagingAdvice(folder: string): OutputPart[] {
       ...previousCopyAdvice,
       '\nThe "previous" folder may hold only part of the copy.',
       ...manualRestoreAdvice(join(dirname(folder), copyName)),
+      ...reselectRestoredSkillAdvice,
     ]
   } catch {
     return unreadableStagingAdvice

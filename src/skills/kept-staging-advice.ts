@@ -13,6 +13,12 @@ export const previousCopyAdvice: OutputPart[] = [
   '\nThis folder may hold a skill copy. Atlas prints no command to delete this folder.',
 ]
 
+export const reselectRestoredSkillAdvice: OutputPart[] = [
+  '\nIf the skill is no longer selected, run ',
+  mark('command', 'atlas skill add'),
+  ' again with the original source and options after restoring it to clear the unselected copy warning in doctor.',
+]
+
 // Whether path is a folder that no link leads to, at it or in a folder
 // above it. An entry Atlas cannot read counts as none.
 function unlinkedFolder(path: string): boolean {
@@ -98,6 +104,7 @@ export function keptStagingAdvice(journal: {
     copy,
     ` before the interrupted ${removal ? 'removal' : 'install'}.`,
     ...restore,
+    ...reselectRestoredSkillAdvice,
     ...(protection ?? []),
   ]
 }

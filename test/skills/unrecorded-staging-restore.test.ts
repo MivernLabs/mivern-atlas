@@ -38,6 +38,9 @@ function copiedProject(cwd: string) {
   return { copied, base, staging: join(base, stage!) }
 }
 
+const reselectAdvice =
+  'If the skill is no longer selected, run atlas skill add again with the original source and options after restoring it to clear the unselected copy warning in doctor.'
+
 function expectManualAdvice(
   output: string,
   staging: string,
@@ -58,6 +61,7 @@ function expectManualAdvice(
     'The "previous" folder may hold only part of the copy.',
   )
 
+  expect(output).toContain(reselectAdvice)
   expect(output).toContain('Atlas prints no command to delete this folder.')
   expect(output).not.toContain('Move it aside first.')
 
@@ -91,7 +95,7 @@ test.each(['vacant', 'occupied'] as const)(
     }
 
     const restore = folderMoveCommand(previous, copy)
-    const recordedAdvice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted removal.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}`
+    const recordedAdvice = `Its "previous" folder holds the skill copy that was at ${shownPath(copy)} before the interrupted removal.\nMove any folder at ${shownPath(copy)} aside first. To restore the copy, run:\n  ${restore}\n${reselectAdvice}`
 
     const before = success(copied, 'doctor').stdout
     expect(before).toContain(recordedAdvice)
@@ -124,6 +128,13 @@ test.each(['vacant', 'occupied'] as const)(
       expectManualAdvice(vacant, staging, copy, false)
       expect(vacant).not.toContain('move the entry at')
     }
+
+    renameSync(previous, copy)
+    success(copied, 'skill', 'add', './review-check', '--host', 'codex')
+    const restored = success(copied, 'doctor').stdout
+    expect(restored).not.toContain('holds an Atlas ownership file')
+    expect(restored).not.toContain(folderDeleteCommand(copy))
+    expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(instructions)
   },
 )
 
@@ -161,6 +172,7 @@ test('doctor gives no restore step for a copied install that left only staged fi
   const after = success(copied, 'doctor').stdout
   expect(after).toContain('This folder may hold a skill copy.')
   expect(after).not.toContain('holds the skill copy you want')
+  expect(after).not.toContain(reselectAdvice)
   expect(after).not.toContain(restore)
   expect(after).not.toContain(folderDeleteCommand(staging))
 })
@@ -219,6 +231,7 @@ test('restoring previous leaves staged files without another restore step', () =
   const after = success(cwd, 'doctor').stdout
   expect(after).toContain('This folder may hold a skill copy.')
   expect(after).not.toContain('holds the skill copy you want')
+  expect(after).not.toContain(reselectAdvice)
   expect(after).not.toContain('move the entry at')
 })
 
