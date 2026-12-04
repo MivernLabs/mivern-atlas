@@ -231,40 +231,64 @@ test.skipIf(!Bun.which('git'))(
   },
 )
 
-test('skill remove and retirement give no delete command for an unmarked copy in a clone', () => {
-  const { cwd } = skillsSupport.installedCopy('project')
+test.each(['missing', 'edited', 'foreign'])(
+  'skill removal and retirement give no delete command in a clone when the marker is %s',
+  (kind) => {
+    const { cwd } = skillsSupport.installedCopy('project')
 
-  const copied = clone(cwd)
-  const folder = join(copied, '.claude/skills/review-check')
-  rmSync(join(folder, marker))
-  writeFileSync(join(folder, 'notes.md'), 'User notes.\n')
-  const retiring = clone(copied)
-  selectProjectHosts(retiring, ['codex'])
+    const copied = clone(cwd)
+    const folder = join(copied, '.claude/skills/review-check')
+    const file = join(folder, marker)
 
-  const removed = successWithWarnings(copied, 'skill', 'remove', 'review-check')
-  const reason = 'this machine has no record that Atlas created it'
-  expect(removed.stderr).toContain(reason)
-  expectNoOutput(removed, 'To delete')
+    if (kind === 'missing') {
+      rmSync(file)
+    } else {
+      const ownership = json(file)
 
-  const doctor = run(retiring, 'doctor')
-  const preview = successWithWarnings(retiring, 'sync', '--dry-run')
-  const synced = successWithWarnings(retiring, 'sync')
-  expect(preview.stderr).toContain(reason)
-  expect(synced.stderr).toContain(reason)
+      if (kind === 'foreign') ownership.source = './other-source'
 
-  for (const result of [doctor, preview, synced]) {
-    expectNoOutput(result, 'To delete')
-  }
+      writeFileSync(file, JSON.stringify(ownership, null, 2) + '\n')
+    }
 
-  for (const project of [copied, retiring]) {
-    expect(
-      readFileSync(
-        join(project, '.claude/skills/review-check/notes.md'),
-        'utf8',
-      ),
-    ).toBe('User notes.\n')
-  }
-})
+    writeFileSync(join(folder, 'notes.md'), 'User notes.\n')
+    selectProjectHosts(copied, ['codex'])
+    const retiring = clone(copied)
+
+    const removed = successWithWarnings(
+      copied,
+      'skill',
+      'remove',
+      'review-check',
+    )
+    const reason = 'this machine has no record that Atlas created it'
+    expect(removed.stderr).toContain(reason)
+    expectNoOutput(removed, 'To delete')
+
+    const doctor = run(retiring, 'doctor')
+    expectNoOutput(doctor, 'To delete')
+    expectNoOutput(doctor, 'install record shows that Atlas created it')
+
+    if (kind !== 'missing') expect(doctor.stdout).toContain(reason)
+
+    const preview = successWithWarnings(retiring, 'sync', '--dry-run')
+    const synced = successWithWarnings(retiring, 'sync')
+    expect(preview.stderr).toContain(reason)
+    expect(synced.stderr).toContain(reason)
+
+    for (const result of [preview, synced]) {
+      expectNoOutput(result, 'To delete')
+    }
+
+    for (const project of [copied, retiring]) {
+      expect(
+        readFileSync(
+          join(project, '.claude/skills/review-check/notes.md'),
+          'utf8',
+        ),
+      ).toBe('User notes.\n')
+    }
+  },
+)
 
 test('a host change after a clone keeps the committed copy and prints its delete command', () => {
   const cwd = fixture()

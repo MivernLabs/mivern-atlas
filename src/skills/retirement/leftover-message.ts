@@ -27,8 +27,7 @@ import {
 } from './held-source-message.ts'
 
 // The doctor warning message for a leftover skill copy, describing whether
-// sync removes, moves, or keeps it and giving a delete command when Atlas
-// cannot show that it created the copy on this machine.
+// sync removes, moves, or keeps it and passing through its retirement advice.
 export function leftoverMessage(options: {
   root: PathValue
   scope: SkillScope
@@ -88,9 +87,9 @@ export function leftoverMessage(options: {
       : undefined
 
   const unproven =
+    !hasRecord ||
     retirement?.adopted === true ||
-    retirement?.skip === unprovenReasons.unrecorded ||
-    (markerIssue !== undefined && !hasRecord)
+    retirement?.skip === unprovenReasons.unrecorded
 
   const heldRetiring = retiringHeldSourceMessage({
     copy,
@@ -132,8 +131,7 @@ export function leftoverMessage(options: {
 
   if (retired === 'failed') {
     return [
-      ...recorded,
-      '. ',
+      ...(hasRecord ? [...recorded, '. '] : [...unselected, ' ']),
       sync,
       ' handles it once the failure above is fixed.',
       ...issue,
@@ -147,7 +145,11 @@ export function leftoverMessage(options: {
       ? retired.copy
       : undefined
 
-  const editedMarker = retired && 'copy' in retired && retired.copy.editedMarker
+  const editedMarker = retirement?.editedMarker
+    ? editedMarkerNotice(
+        join(retirement.advicePath ?? retirement.destination, marker),
+      )
+    : undefined
 
   if (replacement && !retired?.blocked) {
     return [
@@ -190,19 +192,12 @@ export function leftoverMessage(options: {
         loadStop,
         flags,
       }),
-      ...(editedMarker
-        ? [' ', editedMarkerNotice(join(retired.copy.destination, marker))]
-        : []),
+      ...(editedMarker ? [' ', editedMarker] : []),
     ]
   }
 
   if (retired && 'copy' in retired) {
-    if (retired.copy.editedMarker) {
-      return [
-        editedMarkerNotice(join(retired.copy.destination, marker)),
-        ...(retired.copy.advice ?? []),
-      ]
-    }
+    if (editedMarker) return [editedMarker, ...(retired.copy.advice ?? [])]
 
     if (retired.copy.removable)
       return [
