@@ -10,11 +10,11 @@ import {
   stat,
   fileIdentity,
   writePath,
-  replaceFile,
 } from '../../files/index.ts'
 import {
   type Journal,
   checkJournal,
+  writeJournal,
   forgetCopiedStaging,
   removeJournal,
   remainingTree,
@@ -160,8 +160,7 @@ export function cleanTransaction(
   // Without a staging identity, nothing was published, and any folder at the
   // staging path stays because Atlas cannot show that it created it.
   if (transaction.identity !== undefined && stat(staging)) {
-    transaction.cleaning = true
-    replaceFile(entry.record, JSON.stringify(transaction) + '\n')
+    writeJournal(verified, { ...transaction, cleaning: true })
     const backup = join(staging, 'previous')
 
     if (fileIdentity(staging) !== transaction.identity) {

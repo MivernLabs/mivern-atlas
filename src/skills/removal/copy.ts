@@ -7,7 +7,6 @@ import {
   stat,
   fileIdentity,
   createFile,
-  replaceFile,
 } from '../../files/index.ts'
 import { matchingCopy } from '../resources.ts'
 import { pinnedFiles } from '../ownership.ts'
@@ -21,6 +20,7 @@ import {
 } from '../routes.ts'
 import {
   type Journal,
+  writeJournal,
   type SkillTransaction,
   type RemovalOwnership,
   transactionPaths,
@@ -105,10 +105,11 @@ export function journalRemoval(options: {
   // never recorded as Atlas's.
   const created = fileIdentity(staging)!
 
+  const journal = { record, transaction, route, staging }
+
   try {
     afterStaging?.()
-    transaction.identity = created
-    replaceFile(record, JSON.stringify(transaction) + '\n')
+    writeJournal(journal, { ...transaction, identity: created })
   } catch (error) {
     if (fileIdentity(staging) === created && emptyFolder(staging))
       rmdirSync(staging)
@@ -118,7 +119,7 @@ export function journalRemoval(options: {
     throw error
   }
 
-  return { record, transaction, route, staging }
+  return journal
 }
 
 // Checks that an interrupted removal left only what its journal describes.

@@ -4,13 +4,13 @@ import { createHash } from 'node:crypto'
 import { portablePath, stat, fileIdentity } from '../../files/index.ts'
 import {
   type Journal,
+  writeJournal,
   type Tree,
   snapshot,
   readCopyTree,
   removeTree,
 } from '../transactions/index.ts'
 import { marker } from '../resources.ts'
-import { writeInstallJournal } from './journal.ts'
 
 // An update of a copy Atlas adopted keeps the user's folder. Atlas stages
 // the new files, records the staged tree and the folder's tree, then moves
@@ -259,7 +259,7 @@ export function moveInPlace(
     if (!matches(path, dropped)) throw changed(path)
 
     if (entry.transaction.deleting !== index)
-      writeInstallJournal(entry, { ...entry.transaction, deleting: index })
+      writeJournal(entry, { ...entry.transaction, deleting: index })
 
     if (isFile(dropped)) rmSync(path)
     else rmdirSync(path)

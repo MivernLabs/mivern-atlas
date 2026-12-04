@@ -22,6 +22,7 @@ import { type SkillScope, type Skill } from '../state/index.ts'
 import { markerText, pinnedFiles, checkObsolete } from '../ownership.ts'
 import {
   type Journal,
+  writeJournal,
   transactionPaths,
   type SkillTransaction,
   removeJournal,
@@ -42,7 +43,6 @@ import { emptyFolder } from '../removal/index.ts'
 import { planTarget } from './target.ts'
 import { type InstallPlan } from './plan.ts'
 import { checkInPlace, moveInPlace } from './in-place.ts'
-import { writeInstallJournal } from './journal.ts'
 
 export type BeforeSkillPublish = (staged: string, target: string) => void
 
@@ -189,7 +189,7 @@ export function applyInstall(options: {
       }
 
       const adoption = { tree: snapshot(item.destination, caches), ...copy }
-      writeInstallJournal(journal, { ...transaction, adoption })
+      writeJournal(journal, { ...transaction, adoption })
       checkSkillRoute(root, scope, item)
 
       if (
@@ -221,7 +221,7 @@ export function applyInstall(options: {
       created = fileIdentity(staging)!
       hooks?.afterStaging?.()
 
-      writeInstallJournal(journal, {
+      writeJournal(journal, {
         ...transaction,
         identity: created,
         files: [...skill.files.map((file) => file.path), marker],
@@ -290,7 +290,7 @@ export function applyInstall(options: {
         }
       }
 
-      writeInstallJournal(journal, {
+      writeJournal(journal, {
         ...transaction,
         publication,
         previous,
