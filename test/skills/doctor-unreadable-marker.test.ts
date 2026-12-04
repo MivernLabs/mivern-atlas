@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import {
@@ -9,6 +9,7 @@ import {
   withoutAccess,
   withoutAttributes,
 } from '../support/index.ts'
+import { syncFailure } from './changed-selected-route/helpers.ts'
 
 const { test } = homesSupport
 
@@ -267,6 +268,72 @@ test.skipIf(skipAttributes)(
 
       expect(message).toContain('Atlas cannot resolve skill path')
       expect(doctor.stdout).toContain(message)
+    })
+  },
+)
+
+test.skipIf(skipAccess)(
+  'doctor reports why sync keeps an adopted copy it cannot read during retirement',
+  () => {
+    const cwd = fixture()
+    const home = homeFixture()
+    const flags = ['--scope', 'user', '--home', home]
+    const copy = join(home, '.claude', 'skills', 'review-check')
+    const source = localSkill(cwd)
+
+    mkdirSync(join(home, '.codex'))
+    cpSync(source, copy, { recursive: true })
+    skillsSupport.success(cwd, 'init', ...flags)
+
+    skillsSupport.success(
+      cwd,
+      'skill',
+      'add',
+      './review-check',
+      '--host',
+      'claude',
+      ...flags,
+    )
+
+    rmSync(join(home, '.atlas', 'atlas.json'))
+    const selectionPath = join(home, '.atlas', 'atlas.skills.json')
+    const selection = JSON.parse(readFileSync(selectionPath, 'utf8'))
+    selection.skills['review-check'].hosts = ['codex']
+    writeFileSync(selectionPath, JSON.stringify(selection))
+
+    withoutAccess(copy, () => {
+      const doctor = run(cwd, 'doctor', ...flags)
+      const sync = run(cwd, 'sync', ...flags)
+      const output = doctor.stdout + doctor.stderr
+
+      expect(doctor.code, output + sync.stderr).toBe(sync.code)
+      expect(output).not.toContain('Back it up')
+      expect(output).not.toContain('To delete')
+      expect(output).not.toContain('EACCES: permission denied')
+      expect(output).not.toContain(deniedError.text)
+
+      // A Windows deny ACL can block the path or file ID lookup before
+      // retirement can check the copy's ownership marker.
+      if (process.platform === 'win32' && sync.code === 1) {
+        const failure = syncFailure(sync)
+
+        expect(failure).toMatch(
+          /Atlas cannot (?:resolve|read the Windows file ID of) /,
+        )
+
+        expect(failure).toContain('review-check')
+        expect(doctor.stdout).toContain(failure)
+
+        return
+      }
+
+      expect(sync.code, sync.stderr).toBe(0)
+
+      const advice = doctor.stdout
+        .split('\n')
+        .find((line) => line.includes('in place because it was adopted'))
+
+      expect(advice).toContain('Atlas cannot read the folder.')
     })
   },
 )
