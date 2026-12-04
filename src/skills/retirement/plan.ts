@@ -20,6 +20,7 @@ import {
   copyPin,
   publicationCandidate,
   planRetirement,
+  prefersRetirement,
 } from './retire.ts'
 
 // It reads the options object planInstall received, so it sees the same
@@ -101,7 +102,7 @@ export function planRetirements(
   }
 
   const reserved = new Set<string>()
-  const removals = new Map<string, ObsoleteCopy>()
+  const copies = new Map<string, ObsoleteCopy>()
 
   const retirementDestinations = {
     add(requested: string, destination: string) {
@@ -154,22 +155,22 @@ export function planRetirements(
       })
     }
 
-    if (retired.removable && !removals.has(retired.destination))
-      removals.set(retired.destination, retired)
+    if (
+      !retired.changedRoute &&
+      prefersRetirement(retired, copies.get(retired.destination))
+    )
+      copies.set(retired.destination, retired)
 
     obsolete.push(retired)
   }
 
-  // Different recorded routes can reach one copy. Keep route warnings, but
-  // plan just one removal and drop all receipts for the copy it removes.
+  // Report each changed route and choose one outcome for each shared folder.
   return {
-    obsolete: obsolete.filter((copy) => {
-      if (copy.changedRoute || !removals.has(copy.destination)) return true
-
-      return removals.get(copy.destination) === copy
-    }),
+    obsolete: obsolete.filter(
+      (copy) => copy.changedRoute || copies.get(copy.destination) === copy,
+    ),
     paths: paths.filter(
-      (path) => !removals.has(join(root.resolved, path.destination)),
+      (path) => !copies.get(join(root.resolved, path.destination))?.removable,
     ),
   }
 }

@@ -13,12 +13,22 @@ import {
 import { type RetirementCheck } from './check.ts'
 import { type ObsoleteCopy } from './retire.ts'
 
+export const unreadableRetiredFolder = 'Atlas cannot read the folder.'
+
 export function retiredEntryMessage(
   copy: ObsoleteCopy,
   tense: 'past' | 'preview',
 ): OutputPart[] {
+  const action = copy.keepRecord
+    ? tense === 'past'
+      ? 'Kept'
+      : 'Would keep'
+    : tense === 'past'
+      ? 'Dropped'
+      : 'Would drop'
+
   return [
-    tense === 'past' ? 'Dropped' : 'Would drop',
+    action,
     ' the retired skill install record and ',
     tense === 'past' ? 'left' : 'leave',
     ...retiredEntryLocation(copy),
@@ -26,9 +36,13 @@ export function retiredEntryMessage(
 }
 
 function retiredEntryLocation(copy: ObsoleteCopy): OutputPart[] {
+  const entry =
+    copy.nonFolder ??
+    (copy.folderIssue === 'unmarked-replacement' ? 'unmarked folder' : 'folder')
+
   return [
-    ` the ${copy.nonFolder} at `,
-    mark('path', portablePath(copy.destination)),
+    ` the ${entry} at `,
+    mark('path', portablePath(copy.advicePath ?? copy.destination)),
     ' in place.',
   ]
 }
@@ -41,6 +55,28 @@ export function retiredEntryDoctorMessage(
   if (!retired || retired === 'failed' || !('copy' in retired)) return
 
   const { copy, blocked } = retired
+
+  if (copy.folderIssue) {
+    const folder =
+      copy.folderIssue === 'unmarked-replacement' ? 'unmarked folder' : 'folder'
+
+    const action = copy.keepRecord ? 'keeps' : 'drops'
+    const effect = `${action} the retired skill install record and leaves the ${folder} in place`
+
+    return [
+      ...(copy.folderIssue === 'unreadable'
+        ? [unreadableRetiredFolder, ' ']
+        : []),
+      ...(blocked
+        ? blockedRetirementAdvice({
+            ...options,
+            effect,
+            reason: blocked.message,
+          })
+        : syncEffect({ ...options, effect: `${effect}.` })),
+      ...(copy.advice ?? []),
+    ]
+  }
 
   if (!copy.nonFolder) {
     const effect = copy.removable

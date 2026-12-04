@@ -87,7 +87,17 @@ export function leftoverDiagnostic(options: {
     return { diagnostic, failed: true }
   }
 
-  const file = label(join(requested, entryName, unmarked ? 'SKILL.md' : marker))
+  const folder = join(requested, entryName)
+
+  const file = label(
+    unmarked ||
+      (retired &&
+        retired !== 'failed' &&
+        'copy' in retired &&
+        retired.copy.folderIssue === 'unreadable')
+      ? folder
+      : join(folder, marker),
+  )
 
   return {
     diagnostic: adviceLine({ ok: true, level: 'warn', file }, (earlier) =>

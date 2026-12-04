@@ -13,7 +13,8 @@ import { statRetiringSkillPath } from '../link-limits.ts'
 import { sameDiskFolder, tryIdentity } from './folder-match.ts'
 
 export type ChangedRetirementRoute = {
-  copyPath?: string
+  // Undefined means the route has no identity. Null means neither path matches it.
+  copyPath: string | null | undefined
   linkPath?: string
 }
 
@@ -83,7 +84,7 @@ export function statRetiringCopy(
 // Use the two recorded spellings to locate the copy for the warning.
 export function recordedCopyPath(
   route: SkillRoute & { identity?: string },
-): string | undefined {
+): string | null | undefined {
   if (route.identity === undefined) return
 
   for (const path of [route.destination, route.requested]) {
@@ -92,4 +93,6 @@ export function recordedCopyPath(
     if (physical !== undefined && tryIdentity(physical) === route.identity)
       return physical
   }
+
+  return null
 }

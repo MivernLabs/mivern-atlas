@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   realpathSync,
   renameSync,
   symlinkSync,
@@ -15,6 +16,7 @@ import {
   homesSupport,
   shownPath,
   skillsSupport,
+  withoutAccess,
 } from '../support/index.ts'
 
 const { test } = homesSupport
@@ -47,14 +49,22 @@ test('doctor reports retirement of an unmarked replacement with sync advice', ()
 
   const doctor = run(cwd, 'doctor')
   const sync = run(cwd, 'sync')
-  const reason = 'it is not the folder this machine recorded'
+  const reason = 'the retired skill install record'
 
   expect(sync.code).toBe(0)
-  expect(sync.stderr).toContain(reason)
+
+  expect(sync.stderr).toContain(
+    `Dropped the retired skill install record and left the unmarked folder at ${shownPath(realpathSync(copy))} in place.`,
+  )
+
   expect(doctor.code).toBe(0)
 
   expect(doctor.stdout).toContain(
-    `drops the install record and leaves the folder in place because ${reason}.`,
+    'drops the retired skill install record and leaves the unmarked folder in place.',
+  )
+
+  expect(doctor.stdout).toContain(
+    'has no Atlas ownership file. The skill is no longer selected for this folder.',
   )
 
   for (const result of [doctor.stdout, sync.stderr]) {
@@ -148,8 +158,10 @@ test.each(['elsewhere', 'back'] as const)(
 )
 
 test('a second recorded route to the same destination does not hide a removable copy', () => {
-  const { cwd, copy, records } = installedCopy('project')
+  const { cwd, base, copy, records } = installedCopy('project')
   selectCodex(cwd, records)
+  mkdirSync(join(cwd, '.kiro'))
+  symlinkSync(base, join(cwd, '.kiro', 'skills'), 'dir')
 
   // A portable lock route can share a destination with this machine's receipt.
   const lock = records[1]!
@@ -168,6 +180,10 @@ test('a second recorded route to the same destination does not hide a removable 
   const sync = run(cwd, 'sync')
   expect([doctor.code, sync.code]).toEqual([0, 0])
   expect(doctor.stdout).toContain('moves or removes it.')
+  for (const message of [doctor.stdout, sync.stderr])
+    expect(message).not.toContain(
+      'Atlas can no longer reach the recorded skill copy.',
+    )
 
   expect(sync.stdout).toContain(
     `Removed obsolete skill copy at ${shownPath(join(realpathSync(dirname(copy)), 'review-check'))}.`,
@@ -214,3 +230,133 @@ test('two unchanged routes to a retired copy plan one removal', () => {
   expect(sync.stdout.split('Removed obsolete skill copy at')).toHaveLength(2)
   expect(existsSync(copy)).toBe(false)
 })
+
+test.each(['kiro', 'antigravity'] as const)(
+  'doctor prefers the removable route after an inactive %s route to the same copy',
+  (inactive) => {
+    const { cwd, root, flags, records, copy } = installedCopy(
+      'user',
+      inactive === 'antigravity',
+    )
+
+    selectCodex(cwd, records, root)
+
+    if (inactive === 'antigravity') {
+      mkdirSync(join(root, '.kiro'))
+      const manifest = records[0]!
+      const selections = JSON.parse(readFileSync(manifest, 'utf8'))
+      selections.skills['review-check'].hosts = ['kiro']
+      writeFileSync(manifest, JSON.stringify(selections))
+    }
+
+    rmSync(join(root, '.atlas', 'atlas.json'))
+
+    const receipts = records[2]!
+    const state = JSON.parse(readFileSync(receipts, 'utf8'))
+    const copies = state.skills['review-check']
+
+    copies.unshift({
+      ...copies[0],
+      requested:
+        inactive === 'kiro'
+          ? '.kiro/skills/review-check'
+          : '.gemini/config/skills/review-check',
+    })
+
+    writeFileSync(receipts, JSON.stringify(state))
+
+    const doctor = run(cwd, 'doctor', ...flags)
+    const sync = run(cwd, 'sync', ...flags)
+
+    expect([doctor.code, sync.code]).toEqual([0, 0])
+    expect(sync.stdout).toContain('Removed obsolete skill copy at')
+    expect(doctor.stdout).toContain('moves or removes it.')
+    expect(existsSync(copy)).toBe(false)
+  },
+)
+
+test('doctor and sync report one kept folder for two intact routes', () => {
+  const { cwd, root, flags, records, copy } = installedCopy('user', true)
+  mkdirSync(join(root, '.codex'))
+  mkdirSync(join(root, '.kiro'))
+  skillsSupport.success(cwd, 'sync', ...flags)
+
+  const manifest = records[0]!
+  const selections = JSON.parse(readFileSync(manifest, 'utf8'))
+  selections.skills['review-check'].hosts = ['kiro']
+  writeFileSync(manifest, JSON.stringify(selections))
+
+  const lock = records[1]!
+  const state = JSON.parse(readFileSync(lock, 'utf8'))
+
+  state.skills['review-check'].paths = [
+    {
+      requested: '.agents/skills/review-check',
+      destination: '.agents/skills/review-check',
+    },
+  ]
+
+  writeFileSync(lock, JSON.stringify(state))
+  writeFileSync(join(copy, 'SKILL.md'), instructions + '\nEdited.\n')
+
+  const doctor = run(cwd, 'doctor', ...flags)
+  const sync = run(cwd, 'sync', ...flags)
+
+  expect([doctor.code, sync.code]).toEqual([0, 0])
+
+  for (const message of [doctor.stdout, sync.stderr]) {
+    expect(message).toContain('it has local edits')
+
+    expect(message).not.toContain(
+      'this machine has no record that Atlas created it',
+    )
+
+    expect(message.split(folderDeleteCommand(copy))).toHaveLength(2)
+  }
+})
+
+test('doctor gives backup advice when an edited copy loses its marker', () => {
+  const { cwd, records, copy } = installedCopy('project')
+  selectCodex(cwd, records)
+  rmSync(join(copy, '.atlas-skill.json'))
+  writeFileSync(join(copy, 'SKILL.md'), instructions + '\nEdited.\n')
+
+  const doctor = run(cwd, 'doctor')
+  const sync = run(cwd, 'sync')
+
+  expect([doctor.code, sync.code]).toEqual([0, 0])
+
+  expect(sync.stderr).toContain(
+    'it has local edits or its ownership could not be verified',
+  )
+
+  expect(doctor.stdout).toContain(
+    `it has local edits or its ownership could not be verified. Back it up before you delete it.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
+  )
+})
+
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'doctor and sync describe an unsearchable replacement without guessing its marker status',
+  () => {
+    const { cwd, root, flags, records, copy } = installedCopy('user')
+    selectCodex(cwd, records, root)
+    rmSync(join(root, '.atlas', 'atlas.json'))
+    renameSync(copy, join(root, 'copy-aside'))
+    mkdirSync(copy)
+    writeFileSync(join(copy, 'SKILL.md'), instructions)
+    writeFileSync(join(copy, '.atlas-skill.json'), '{}\n')
+
+    withoutAccess(copy, () => {
+      const doctor = run(cwd, 'doctor', ...flags)
+      const sync = run(cwd, 'sync', ...flags)
+      expect([doctor.code, sync.code]).toEqual([0, 0])
+
+      for (const message of [doctor.stdout, sync.stderr]) {
+        expect(message).toContain('Atlas cannot read the folder.')
+        expect(message).not.toContain('ownership file')
+        expect(message).not.toContain('unmarked folder')
+        expect(message).not.toContain('To delete')
+      }
+    })
+  },
+)

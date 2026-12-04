@@ -71,7 +71,7 @@ export function changedRouteOutcome(options: {
 
   const sameCopy =
     liveDestination !== undefined &&
-    copyPath !== undefined &&
+    typeof copyPath === 'string' &&
     sameDiskFolder(liveDestination, copyPath)
 
   const recorded: OutputPart[] = []
@@ -88,7 +88,9 @@ export function changedRouteOutcome(options: {
     recorded.push('The skill is no longer selected for this host route. ')
   }
 
-  recorded.push(...changedRouteLocation(copy.changedRoute), ' ')
+  const location = changedRouteLocation(copy.changedRoute)
+
+  if (location.length > 0) recorded.push(...location, ' ')
 
   const held = copy.held
 
@@ -159,20 +161,27 @@ export function changedRouteLocation({
   copyPath,
   linkPath,
 }: ChangedRetirementRoute): OutputPart[] {
-  return [
-    ...(copyPath === undefined
-      ? ['Atlas can no longer reach the recorded skill copy.']
-      : [
-          'Atlas found the recorded copy at ',
-          mark('path', portablePath(copyPath)),
-          '.',
-        ]),
-    ...(linkPath === undefined
-      ? []
-      : [
-          ' A link occupies the recorded path ',
-          mark('path', portablePath(linkPath)),
-          '.',
-        ]),
-  ]
+  const location: OutputPart[] = []
+
+  if (copyPath === null) {
+    location.push('Atlas can no longer reach the recorded skill copy.')
+  } else if (copyPath !== undefined) {
+    location.push(
+      'Atlas found the recorded copy at ',
+      mark('path', portablePath(copyPath)),
+      '.',
+    )
+  }
+
+  if (linkPath !== undefined) {
+    if (location.length > 0) location.push(' ')
+
+    location.push(
+      'A link occupies the recorded path ',
+      mark('path', portablePath(linkPath)),
+      '.',
+    )
+  }
+
+  return location
 }

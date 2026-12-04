@@ -92,13 +92,17 @@ for (const scope of ['project', 'user'] as const) {
       expect(doctor.stdout).toMatch(
         diagnosticRow(
           'warn',
-          label(`${copy}/SKILL.md`),
-          `${syncCommand(scope, root)} drops the retired skill install record and leaves the folder in place.`,
+          label(copy),
+          `${syncCommand(scope, root)} drops the retired skill install record and leaves the unmarked folder in place.`,
         ),
       )
 
+      expect(doctor.stdout).toContain(
+        'Back up the unmarked folder before moving or deleting it.',
+      )
+
       expect(dry.stdout + dry.stderr).toContain(
-        `Left recorded skill copy at ${shownPath(join(root, copy))}`,
+        `the retired skill install record and leave the unmarked folder at ${shownPath(join(root, copy))}`,
       )
 
       expect(readFileSync(records, 'utf8')).toBe(before)
@@ -107,7 +111,7 @@ for (const scope of ['project', 'user'] as const) {
       expect(sync.code).toBe(0)
 
       expect(sync.stdout + sync.stderr).toContain(
-        `Left recorded skill copy at ${shownPath(join(root, copy))}`,
+        `the retired skill install record and left the unmarked folder at ${shownPath(join(root, copy))}`,
       )
 
       expect(existsSync(join(root, copy))).toBe(true)

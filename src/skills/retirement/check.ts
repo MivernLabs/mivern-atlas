@@ -15,7 +15,12 @@ import { selectedSources } from '../kept-copy.ts'
 import { type SkillRoute, decodeRoute, selectionRoot } from '../routes.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import { type TargetAdvice } from '../sync-advice.ts'
-import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
+import {
+  type ObsoleteCopy,
+  copyPin,
+  planRetirement,
+  prefersRetirement,
+} from './retire.ts'
 import {
   type SyncTargetMatch,
   type TargetCheckResult,
@@ -114,7 +119,7 @@ export function retirementCheck(
     // matches may belong to the bad record and stays failed.
     let undecodable = false
 
-    let changed:
+    let preferred:
       | {
           copy: ObsoleteCopy
           blocked?: RetirementBlock
@@ -184,24 +189,19 @@ export function retirementCheck(
           },
         })
 
-        if (!retired) return
+        if (!retired) continue
 
         const result = { copy: retired, blocked: stop, missingBundle }
 
-        // A folder scan needs the route that can act on the copy. Route
-        // diagnostics pass the requested path and report changed routes.
-        if (requested === undefined && retired.changedRoute) {
-          changed ??= result
-          continue
-        }
+        if (requested !== undefined) return result
 
-        return result
+        if (prefersRetirement(retired, preferred?.copy)) preferred = result
       } catch (error) {
         return { error, requested: route.requested, blocked: stop }
       }
     }
 
-    if (changed !== undefined) return changed
+    if (preferred !== undefined) return preferred
     if (undecodable) return 'failed' as const
   }
 

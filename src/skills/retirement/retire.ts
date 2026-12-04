@@ -47,8 +47,14 @@ import {
   statRetiringCopy,
 } from './route.ts'
 
+const unhostedReason = 'no selected host on this machine uses it'
+export const unverifiedCopyReason =
+  'it has local edits or its ownership could not be verified'
+
 export type ObsoleteCopy = SkillRoute & {
   name: string
+  local: boolean
+  folderIssue?: 'unmarked-replacement' | 'unreadable'
   adopted?: boolean
   removable: boolean
   editedMarker?: boolean
@@ -145,7 +151,7 @@ export function planRetirement(options: {
     sources = new SourceFolders(),
   } = options
 
-  const route = { ...options.route, name }
+  const route = { ...options.route, name, local }
 
   if (machineHosts && !hostUsesRoute(root, route, machineHosts)) {
     // Copies for other machines confer no cleanup authority here.
@@ -156,7 +162,7 @@ export function planRetirement(options: {
       ...route,
       removable: false,
       keepRecord: local,
-      skip: 'no selected host on this machine uses it',
+      skip: unhostedReason,
     }
   }
 
@@ -182,7 +188,7 @@ export function planRetirement(options: {
       removable: false,
       skip: held?.kind === 'own' ? held.reason : 'its recorded route changed',
       changedRoute: {
-        ...(copyPath === undefined ? {} : { copyPath }),
+        copyPath,
         ...(linked ? { linkPath: route.destination } : {}),
       },
       held,
@@ -235,6 +241,7 @@ export function planRetirement(options: {
 
   let markerEntry: ReturnType<typeof stat>
   let canAdvise = unproven !== 'unrecorded'
+  let unreadable = false
 
   try {
     markerEntry = stat(join(existing, marker))
@@ -249,17 +256,34 @@ export function planRetirement(options: {
       (error instanceof AtlasError && error.code === 'read-refused')
 
     if (!unproven || !denied) throw error
+
+    unreadable = true
+    canAdvise = false
   }
 
   const advicePath = canAdvise ? deleteFolderPath(route.destination) : undefined
 
-  const unmarkedReplacement = unproven === 'replaced' && !markerEntry
+  const unmarkedReplacement =
+    unproven === 'replaced' && !markerEntry && !unreadable
 
-  const advice = unmarkedReplacement
-    ? [' Back up the unmarked folder before moving or deleting it.']
-    : canAdvise
-      ? deleteAdvice(root, scope, route.destination)
+  const folderIssue = unreadable
+    ? 'unreadable'
+    : unmarkedReplacement
+      ? 'unmarked-replacement'
       : undefined
+
+  let advice: OutputPart[] | undefined
+
+  if (unmarkedReplacement) {
+    advice = [' Back up the unmarked folder before moving or deleting it.']
+  } else if (canAdvise) {
+    advice = [
+      ...(!markerEntry && !unproven
+        ? [' Back it up before you delete it.']
+        : []),
+      ...deleteAdvice(root, scope, route.destination),
+    ]
+  }
 
   const markerIssue = nonFileMarkerMessage(
     advicePath ?? route.destination,
@@ -270,6 +294,7 @@ export function planRetirement(options: {
     return {
       ...route,
       removable,
+      ...(folderIssue ? { folderIssue } : {}),
       keepRecord: unproven === 'adopted' && sameDirectory,
       skip:
         unproven === 'adopted' ? 'it was adopted' : unprovenReasons[unproven],
@@ -300,6 +325,26 @@ export function planRetirement(options: {
     advice,
     markerIssue,
   }
+}
+
+// Compare plans for the same destination. Prefer a copy Atlas can remove,
+// then a route it can use, then this machine's receipt over a portable route.
+export function prefersRetirement(
+  copy: ObsoleteCopy,
+  current: ObsoleteCopy | undefined,
+): boolean {
+  return (
+    current === undefined ||
+    retirementPriority(copy) > retirementPriority(current)
+  )
+}
+
+function retirementPriority(copy: ObsoleteCopy): number {
+  if (copy.removable) return 4
+  if (copy.changedRoute) return 0
+  if (copy.skip === unhostedReason) return 1
+
+  return copy.local ? 3 : 2
 }
 
 function heldAdvice(
