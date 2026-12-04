@@ -199,7 +199,13 @@ test.each(['blocked', 'clear'] as const)(
     const dry = run(cwd, ...args, '--dry-run')
     expect(dry.code).toBe(1)
     expect(dry.stderr).toContain(obstruction)
-    expectNoOutput(dry, 'Discarded the record')
+    expect(dry.stderr).toContain(preview.stderr.trim())
+
+    expect(dry.stderr.indexOf('Would discard')).toBeLessThan(
+      dry.stderr.indexOf(obstruction),
+    )
+
+    expectNoOutput(dry, folderDeleteCommand(folder))
     expect(transactions(cwd)).toHaveLength(1)
 
     if (pathState === 'blocked') {
