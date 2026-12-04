@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "name": "graphql-api",
+  "version": "1.2.0",
+  "description": "Schema layout, resolution and public contracts for GraphQL and typed APIs",
+  "resources": [
+    {
+      "kind": "instructions",
+      "path": "1.2.0.md"
+    }
+  ]
+}
