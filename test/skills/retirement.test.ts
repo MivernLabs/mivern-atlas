@@ -338,6 +338,36 @@ test('sync, its dry run and doctor give delete advice for a replacement folder',
   expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(instructions)
 })
 
+const caseProbe = fixture()
+writeFileSync(join(caseProbe, 'probe'), '')
+const ignoresCase = existsSync(join(caseProbe, 'PROBE'))
+
+test.skipIf(!ignoresCase)(
+  'retirement names a case-renamed replacement by its on-disk path',
+  () => {
+    const { cwd, root, copy } = skillsSupport.installedCopy('project')
+    const saved = join(root, 'copy-aside')
+    const renamed = join(copy, '..', 'Review-Check')
+    renameSync(copy, saved)
+    cpSync(saved, renamed, { recursive: true })
+    selectProjectHosts(cwd, ['codex'])
+
+    const doctor = skillsSupport.success(cwd, 'doctor')
+    expect(doctor.stdout).toContain('Review-Check/')
+    expect(doctor.stdout).toContain(folderDeleteCommand(renamed))
+
+    for (const args of [['sync', '--dry-run'], ['sync']]) {
+      const result = skillsSupport.successWithWarnings(cwd, ...args)
+
+      expect(result.stderr).toContain(
+        `Left recorded skill copy at ${shownPath(renamed)} because it is not the folder this machine recorded.\nTo delete it, run:\n  ${folderDeleteCommand(renamed)}`,
+      )
+    }
+
+    expect(readFileSync(join(renamed, 'SKILL.md'), 'utf8')).toBe(instructions)
+  },
+)
+
 test.each(['case rename', 'missing lock entry'])(
   'doctor identifies a replacement folder after a %s',
   (kind) => {
