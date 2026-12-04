@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { deleteFolderPath } from '../../git/index.ts'
 import { scopedCommand, type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
@@ -61,6 +62,7 @@ export type KeptCopy = {
   editedMarker?: boolean
   leftEditedMarker?: boolean
   markerIssue?: string | undefined
+  advicePath?: string
   advice?: OutputPart[]
 }
 
@@ -192,7 +194,7 @@ export function planCopyRemoval(options: {
   const keep = (
     copy: Copy,
     reason: string | undefined,
-    { advise = true, verified = true } = {},
+    { advise = true, verified = true, requireMatchingMarker = false } = {},
   ): KeptCopy => {
     const linked = stat(copy.destination)?.isSymbolicLink() === true
     const status = copyMarkerStatus(copy)
@@ -201,13 +203,19 @@ export function planCopyRemoval(options: {
     const entry =
       !linked && !unmark ? stat(join(copy.destination, marker)) : undefined
 
+    const canAdvise =
+      advise &&
+      (!requireMatchingMarker ||
+        linked ||
+        (pin !== undefined && status === 'matching'))
+
     return {
       copy,
       reason,
       unmark,
       leftEditedMarker: status === 'edited',
       markerIssue: nonFileMarkerMessage(copy.destination, entry),
-      advice: advise
+      advice: canAdvise
         ? copyPathDeleteAdvice(scope, scopeType, copy.destination)
         : undefined,
     }
@@ -285,14 +293,22 @@ export function planCopyRemoval(options: {
       kept.push(
         unproven === 'adopted'
           ? keep(copy, unprovenReasons.adopted)
-          : keep(copy, unverified, { verified: false }),
+          : keep(copy, unverified, {
+              verified: false,
+              requireMatchingMarker: unproven === 'unrecorded',
+            }),
       )
 
       continue
     }
 
     if (unproven) {
-      kept.push(keep(copy, unprovenReasons[unproven]))
+      kept.push(
+        keep(copy, unprovenReasons[unproven], {
+          requireMatchingMarker: unproven === 'unrecorded',
+        }),
+      )
+
       continue
     }
 
@@ -348,6 +364,7 @@ export function planCopyRemoval(options: {
         copy,
         unmark: false,
         editedMarker: true,
+        advicePath: deleteFolderPath(copy.destination),
         advice: copyPathDeleteAdvice(scope, scopeType, copy.destination),
       })
 

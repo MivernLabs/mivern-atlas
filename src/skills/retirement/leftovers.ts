@@ -202,8 +202,7 @@ export function leftoverCopies(options: {
         : undefined
 
       const retired =
-        selection !== undefined &&
-        (recorded !== undefined || !markerEntry.isFile())
+        selection !== undefined && (!pending.has(copy) || !markerEntry.isFile())
           ? retirement.retire(skillName, copy)
           : undefined
 

@@ -197,13 +197,14 @@ export function keptMessage(
     editedMarker,
     leftEditedMarker,
     markerIssue,
+    advicePath,
     advice,
   }: KeptCopy,
   dryRun: boolean,
 ): OutputLine {
   if (editedMarker) {
     return toned('warning', [
-      editedMarkerNotice(join(copy.destination, marker), dryRun),
+      editedMarkerNotice(join(advicePath ?? copy.destination, marker), dryRun),
       ...(advice ?? []),
     ])
   }

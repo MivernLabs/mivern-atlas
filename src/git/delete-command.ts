@@ -1,6 +1,7 @@
 import { basename, dirname, join } from 'node:path'
 import { lstatSync } from 'node:fs'
 import {
+  folderCase,
   inside,
   portablePath,
   powerShellString,
@@ -9,6 +10,7 @@ import {
   tryPhysicalPath,
 } from '../files/index.ts'
 import { type GitSearch, runGit } from './command.ts'
+import { deleteFolderPath } from './delete-path.ts'
 import { linksBelow } from './delete-tree-scan.ts'
 
 // How to delete a folder that Atlas keeps. A folder command deletes the
@@ -106,7 +108,7 @@ function chooseCommand(
     return { kind: 'link', command: deleteLink(shown) }
   }
 
-  const physical = tryPhysicalPath(path) ?? path
+  const physical = deleteFolderPath(path)
   const shown = portablePath(physical)
   const target = quote(shown)
   const here = tryPhysicalPath(cwd) ?? cwd
@@ -186,11 +188,19 @@ function trackedWorkTree(
 ): { work: string; untracked?: keyof typeof notes } | undefined {
   const cwd = dirname(path)
 
-  const git = (args: string[]) =>
-    runGit({ root, cwd, args: ['--literal-pathspecs', ...args], search })
-
+  const git = (args: string[]) => runGit({ root, cwd, args, search })
   const name = basename(path)
-  const listed = git(['ls-files', '-z', '--', name])
+  const exact = git(['ls-files', '-z', '--', `:(literal)${name}`])
+
+  if (exact === undefined) return undefined
+
+  const caseRenamed = exact.length === 0
+
+  if (caseRenamed && !folderCase(cwd)?.folds) return undefined
+
+  const pathspec = caseRenamed ? `:(icase,literal)${name}` : `:(literal)${name}`
+
+  const listed = caseRenamed ? git(['ls-files', '-z', '--', pathspec]) : exact
 
   if (!listed || listed.length === 0) return undefined
 
@@ -214,7 +224,7 @@ function trackedWorkTree(
   // refuses any path outside a sparse checkout, also a file there that git
   // tags H because it exists, and git marks it skip-worktree again later.
   // git config fails when the option is unset.
-  const tags = git(['ls-files', '-z', '-v', '--', name])
+  const tags = git(['ls-files', '-z', '-v', '--', pathspec])
   const sparse = git(['config', '--bool', 'core.sparseCheckout'])
 
   const hidden =
@@ -227,14 +237,17 @@ function trackedWorkTree(
 
   if (hidden) return { work, untracked: 'hidden' }
 
+  // Git cannot remove a case-renamed copy using its on-disk name.
+  if (caseRenamed) return { work, untracked: 'shown' }
+
   // Without exclude options, --others lists ignored files too. --directory
   // also lists empty folders. --modified lists files that differ from the
   // index, and the cached diff lists those whose index entry differs from
   // the last commit.
   const others = [
-    git(['ls-files', '-z', '--others', '--directory', '--', name]),
-    git(['ls-files', '-z', '--modified', '--', name]),
-    git(['diff', '--cached', '--name-only', '-z', 'HEAD', '--', name]),
+    git(['ls-files', '-z', '--others', '--directory', '--', pathspec]),
+    git(['ls-files', '-z', '--modified', '--', pathspec]),
+    git(['diff', '--cached', '--name-only', '-z', 'HEAD', '--', pathspec]),
   ]
 
   const changed = others.some(
@@ -245,7 +258,7 @@ function trackedWorkTree(
   // its checkout, so a folder with a submodule or a nested repository takes
   // rm too. Atlas looks for a nested repository only in a folder Git
   // otherwise shows unchanged, so the folders it reads are the tracked ones.
-  const staged = git(['ls-files', '-z', '--stage', '--', name])
+  const staged = git(['ls-files', '-z', '--stage', '--', pathspec])
 
   const submodule =
     changed ||

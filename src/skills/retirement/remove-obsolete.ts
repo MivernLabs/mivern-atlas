@@ -38,7 +38,8 @@ export function obsoleteMessage(
   copy: ObsoleteCopy,
   dryRun: boolean,
 ): OutputLine {
-  const path = mark('path', portablePath(copy.destination))
+  const destination = copy.advicePath ?? copy.destination
+  const path = mark('path', portablePath(destination))
   const advice = copy.advice ?? []
   const markerIssue = copy.markerIssue ? [' ', copy.markerIssue] : []
 
@@ -70,7 +71,7 @@ export function obsoleteMessage(
 
   if (copy.editedMarker) {
     return toned('warning', [
-      editedMarkerNotice(join(copy.destination, marker), dryRun),
+      editedMarkerNotice(join(destination, marker), dryRun),
       ...advice,
     ])
   }

@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { AtlasError } from '../../errors/index.ts'
 import { type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
@@ -8,6 +9,7 @@ import {
   fileIdentity,
   isAccessDenied,
 } from '../../files/index.ts'
+import { deleteFolderPath } from '../../git/index.ts'
 import { type SkillRoute, skillRoute, hostUsesRoute } from '../routes.ts'
 import {
   type SkillPin,
@@ -15,7 +17,12 @@ import {
   type SkillScope,
   type SkillHost,
 } from '../state/index.ts'
-import { type CopyPin, checkObsolete, editedMarker } from '../ownership.ts'
+import {
+  type CopyPin,
+  checkObsolete,
+  editedMarker,
+  matchingMarker,
+} from '../ownership.ts'
 import { marker } from '../resources.ts'
 import {
   foreignMarkerReason,
@@ -50,6 +57,8 @@ export type ObsoleteCopy = SkillRoute & {
   identity?: string
   // Source protection reason when the copy holds a skill's source or route.
   held?: HeldSource
+  // On-disk spelling used with the delete advice.
+  advicePath?: string | undefined
   // Guidance for a copy Atlas keeps.
   advice?: OutputPart[]
 }
@@ -227,7 +236,6 @@ export function planRetirement(options: {
     }
   }
 
-  const advice = deleteAdvice(root, scope, route.destination)
   const unproven = unprovenCopy(local ? route : undefined, identity)
 
   const home = scope === 'user' ? root : undefined
@@ -235,17 +243,34 @@ export function planRetirement(options: {
 
   if (removable) return { ...route, removable, pin }
 
-  let markerIssue: string | undefined
+  let markerEntry: ReturnType<typeof stat>
+  let canAdvise = unproven !== 'unrecorded'
 
   try {
-    markerIssue = nonFileMarkerMessage(
-      route.destination,
-      stat(join(existing, marker)),
-    )
+    markerEntry = stat(join(existing, marker))
+
+    if (unproven === 'unrecorded' && markerEntry?.isFile()) {
+      canAdvise = matchingMarker(existing, pin, home, options)
+    }
   } catch (error) {
     // A copy we already know to keep needs no access to its marker.
-    if (!unproven || !isAccessDenied(error)) throw error
+    const denied =
+      isAccessDenied(error) ||
+      (error instanceof AtlasError && error.code === 'read-refused')
+
+    if (!unproven || !denied) throw error
   }
+
+  const advicePath = canAdvise ? deleteFolderPath(route.destination) : undefined
+
+  const advice = canAdvise
+    ? deleteAdvice(root, scope, route.destination)
+    : undefined
+
+  const markerIssue = nonFileMarkerMessage(
+    advicePath ?? route.destination,
+    markerEntry,
+  )
 
   if (unproven) {
     return {
@@ -255,12 +280,19 @@ export function planRetirement(options: {
       skip:
         unproven === 'adopted' ? 'it was adopted' : unprovenReasons[unproven],
       markerIssue,
+      advicePath,
       advice,
     }
   }
 
   if (!markerIssue && hasForeignMarker(existing, pin.source, home, options)) {
-    return { ...route, removable, skip: foreignMarkerReason, advice }
+    return {
+      ...route,
+      removable,
+      skip: foreignMarkerReason,
+      advicePath,
+      advice,
+    }
   }
 
   return {
@@ -270,6 +302,7 @@ export function planRetirement(options: {
       !markerIssue &&
       editedMarker(existing, pin, route.identity, home, options),
     pin,
+    advicePath,
     advice,
     markerIssue,
   }

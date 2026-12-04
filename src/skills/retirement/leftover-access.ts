@@ -206,6 +206,7 @@ export function unreadableLeftover(options: {
           pending: false,
           replaced: recorded?.replaced,
           adopted: recorded?.adopted,
+          hasRecord: true,
           syncStops,
           loadStop,
           flags,

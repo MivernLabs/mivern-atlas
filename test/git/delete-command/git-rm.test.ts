@@ -1,8 +1,10 @@
 import { dirname, join } from 'node:path'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
+import { folderCase } from '../../../src/files/index.ts'
 import { deleteCommand } from '../../../src/git/index.ts'
 import {
+  folderDeleteCommand,
   homesSupport,
   powerShellQuoted,
   shellQuoted,
@@ -37,6 +39,46 @@ test.skipIf(!git)('deleteCommand gives git rm for a folder git tracks', () => {
     deleteCommand(untracked, { root, cwd: root, platform: 'linux', search }),
   ).toEqual({ kind: 'folder', command: `rm -r ${shellQuoted(untracked)}` })
 })
+
+const caseProbe = directory('atlas-delete-case-')
+writeFileSync(join(caseProbe, 'probe'), '')
+const foldsCase = folderCase(caseProbe)?.folds === true
+
+test.skipIf(!git || !foldsCase)(
+  'deleteCommand keeps the Git note after a case-only rename',
+  () => {
+    const { root, search, run, commit } = repository()
+    const path = folder(root, 'skills/review-check')
+    run('config', 'core.ignorecase', 'true')
+    run('add', 'skills/review-check/SKILL.md')
+    commit()
+
+    const renamed = join(root, 'skills/Review-Check')
+    renameSync(path, renamed)
+
+    expect(deleteCommand(path, { root, cwd: root, search })).toEqual({
+      kind: 'folder',
+      command: folderDeleteCommand(renamed),
+      note: 'Git then shows its tracked files as deleted, ready to commit.',
+    })
+  },
+)
+
+test.skipIf(!git || foldsCase)(
+  'deleteCommand gives no Git note for an untracked folder with a case variant in the index',
+  () => {
+    const { root, search, run, commit } = repository()
+    folder(root, 'skills/review-check')
+    run('add', 'skills/review-check/SKILL.md')
+    commit()
+    const untracked = folder(root, 'skills/Review-Check')
+
+    expect(deleteCommand(untracked, { root, cwd: root, search })).toEqual({
+      kind: 'folder',
+      command: folderDeleteCommand(untracked),
+    })
+  },
+)
 
 // git rm -r leaves these entries, so the folder would survive it.
 test.each([
