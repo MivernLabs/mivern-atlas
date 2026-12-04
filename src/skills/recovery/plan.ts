@@ -69,12 +69,11 @@ export function journalRecovery(
   journal: OpenedJournal,
   options: { readers: Readers; loading: SourceFolders },
 ): Recovery {
-  const { scope } = command
   const { record, transaction, route, staging } = journal
   // Inspection sets a recovery's backup only when recovery restores that
   // folder, so it never gets the journal's backup path.
   const entry = { record, transaction, route, staging }
-  const found = inspectTransaction(entry, scope === 'user')
+  const found = inspectTransaction(entry, command)
 
   // A journal saved before Atlas recorded its staging folder, or one that
   // came with a copied project or profile, is only dropped, and the

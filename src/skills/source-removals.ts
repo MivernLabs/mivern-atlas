@@ -4,6 +4,8 @@ import { type CommandScope } from '../output/index.ts'
 import { type migrateSkillState } from './state/index.ts'
 import { type BlockedRemovalRestore, type Recovery } from './recovery/index.ts'
 import { type SourceFolders } from './source-holders.ts'
+import { tryIdentity } from './retirement/index.ts'
+import { physicalIfReadable } from './path-forms.ts'
 import { unpinnedCopyPaths } from './sync/index.ts'
 
 // The staging folders whose removal would delete a skill source, and the
@@ -38,27 +40,44 @@ export function sourceRemovalCopies(options: {
 
   const sourceRemovals = new Map<string, 'lock' | 'removal'>()
   const reportedCopies = new Set(stoppedCopies)
+  const reportedCopyIdentities = new Set<string>()
+
+  function reportCopy(path: string): void {
+    reportedCopies.add(path)
+    reportedCopies.add(physicalIfReadable(path))
+
+    const identity = tryIdentity(path)
+
+    if (identity !== undefined) reportedCopyIdentities.add(identity)
+  }
 
   for (const holder of holders.values()) {
     if (holder.removal !== undefined) {
       sourceRemovals.set(dirname(holder.path), 'lock')
 
       if (holder.removal.destinationPresent)
-        reportedCopies.add(holder.removal.destination)
+        reportCopy(holder.removal.destination)
     }
   }
 
   for (const recovery of recoveries) {
+    const { removal, route } = recovery
+
+    // The journal already says why the copy at this path stays.
     if (
-      recovery.removal?.action === 'restore-source' &&
-      recovery.removal.sources.length === 0
+      removal?.action === 'keep' ||
+      removal?.action === 'drop' ||
+      (removal?.action === 'finish' && removal.leaves)
     ) {
+      reportCopy(route.destination)
+    }
+
+    if (removal?.action === 'restore-source' && removal.sources.length === 0) {
       sourceRemovals.set(recovery.staging, 'removal')
 
-      if (recovery.removal.destinationPresent)
-        reportedCopies.add(recovery.route.destination)
+      if (removal.destinationPresent) reportCopy(route.destination)
     }
   }
 
-  return { holders, sourceRemovals, reportedCopies }
+  return { holders, sourceRemovals, reportedCopies, reportedCopyIdentities }
 }

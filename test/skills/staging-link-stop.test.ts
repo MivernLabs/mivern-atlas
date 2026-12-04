@@ -101,7 +101,7 @@ test.each(['personal', 'project'] as const)(
     )
 
     expect(doctor).not.toContain(folderDeleteCommand(moved))
-    expect(doctor).not.toContain('needs manual review')
+    expect(doctor).not.toContain('Would clean recorded skill staging')
 
     // The step the message names: put the folder back in place of the link.
     renameSync(staging, join(home, 'link-aside'))

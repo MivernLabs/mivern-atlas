@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport } from '../support/index.ts'
+import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -66,7 +66,7 @@ function interruptedUpdate() {
 // says nothing about dropping it and prints no command that deletes the
 // staging folder, whose previous folder holds the only copy.
 test('doctor stops on a journal without an identity whose inspection stops sync', () => {
-  const { cwd, journal } = interruptedUpdate()
+  const { cwd, journal, base, stage } = interruptedUpdate()
   const record = JSON.parse(readFileSync(journal, 'utf8'))
   expect(record.publication).toBeDefined()
   delete record.identity
@@ -76,6 +76,10 @@ test('doctor stops on a journal without an identity whose inspection stops sync'
   const sync = run(cwd, 'sync')
   expect(sync.code).toBe(1)
   expect(sync.stderr).toContain(message)
+
+  expect(sync.stderr).toContain(
+    `Check this entry: ${shownPath(join(base, stage))}.`,
+  )
 
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(1)

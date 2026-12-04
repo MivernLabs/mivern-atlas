@@ -75,7 +75,11 @@ test.skipIf(!ignoresCase)(
     const lines = stagingLines(doctor)
 
     expect(
-      lines.filter((line) => line.includes('.agents/skills/')),
+      lines.filter(
+        (line) =>
+          line.includes('.agents/skills/') &&
+          line.includes('Skill staging directory'),
+      ),
     ).toHaveLength(1)
 
     expect(doctor).toContain(

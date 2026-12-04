@@ -67,7 +67,10 @@ export function checkInPlace(destination: string, previous: Tree, next: Tree) {
 export function inPlaceState(
   entry: InPlaceJournal,
   staged: string,
-  fail: () => Error,
+  {
+    unexpected,
+    fail,
+  }: { unexpected: string[]; fail: (paths: readonly string[]) => Error },
 ): InPlaceState {
   const { previous, publication, cleaning } = entry.transaction
   const destination = entry.route.destination
@@ -79,14 +82,22 @@ export function inPlaceState(
     waiting.length > 0 &&
     waiting[0]!.identity !== publication!.tree[0]!.identity
   )
-    throw fail()
+    throw fail(unexpected.concat(staged))
+
+  const changes = [...unexpected]
 
   for (const found of waiting.slice(1)) {
     const expected = next.get(found.path)
 
-    if (!expected || isFile(found) !== isFile(expected)) throw fail()
-    if (isFile(found) && !sameEntry(found, expected)) throw fail()
+    if (
+      !expected ||
+      isFile(found) !== isFile(expected) ||
+      (isFile(found) && !sameEntry(found, expected))
+    )
+      changes.push(join(staged, found.path))
   }
+
+  if (changes.length > 0) throw fail(changes)
 
   // The user moved the copy aside, with any files the update moved into it.
   // The staged files are Atlas's, so recovery only discards them.
@@ -100,7 +111,7 @@ export function inPlaceState(
       ? 'done'
       : 'untouched'
 
-  if (!stat(destination)?.isDirectory()) throw fail()
+  if (!stat(destination)?.isDirectory()) throw fail([destination])
 
   const { files: live, caches } = readCopyTree(destination, [
     previous!,
@@ -162,7 +173,10 @@ export function inPlaceState(
 
   // Each new file is in exactly one place. A file in neither is lost, so the
   // update stays for manual recovery.
-  for (const file of files) if (moved(file) === staying(file)) throw fail()
+  for (const file of files) {
+    if (moved(file) === staying(file))
+      throw fail([join(staged, file.path), join(destination, file.path)])
+  }
 
   if (
     files.every(staying) &&

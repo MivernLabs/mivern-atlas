@@ -103,15 +103,16 @@ export async function skillDiagnostics(
     syncStops,
   } = scannedJournals
 
-  const { holders, sourceRemovals, reportedCopies } = sourceRemovalCopies({
-    root,
-    command,
-    state,
-    sources,
-    recoveries,
-    blockedRestores,
-    stoppedCopies,
-  })
+  const { holders, sourceRemovals, reportedCopies, reportedCopyIdentities } =
+    sourceRemovalCopies({
+      root,
+      command,
+      state,
+      sources,
+      recoveries,
+      blockedRestores,
+      stoppedCopies,
+    })
 
   const checksGuidance = scope === 'project' || profile !== undefined
 
@@ -256,6 +257,7 @@ export async function skillDiagnostics(
     deniedIdentities: new Set([
       ...deniedIdentities,
       ...selectedCopies.reportedLeftoverIdentities,
+      ...reportedCopyIdentities,
     ]),
     skillFiles,
     sources,

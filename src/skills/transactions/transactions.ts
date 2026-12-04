@@ -1,5 +1,6 @@
 import { join, dirname, basename } from 'node:path'
 import { rmSync } from 'node:fs'
+import { scopedCommand } from '../../output/index.ts'
 import { isProgrammingError } from '../../errors/index.ts'
 import {
   portablePath,
@@ -16,6 +17,7 @@ import { type SkillScope, skillStateLabel } from '../state/index.ts'
 import { type SkillRoute } from '../routes.ts'
 import { type Recovery } from '../recovery/index.ts'
 import { readTransaction, type SkillTransaction } from './record.ts'
+import { type TransactionEntry } from './tree.ts'
 
 export const stagingPrefix = '.atlas-staging-'
 
@@ -36,13 +38,31 @@ export function recordId(folder: string): string {
 
 export type Journal = { record: string; transaction: SkillTransaction }
 
-export function unexpectedTransactionContent({
-  record,
-  staging,
-  route,
-}: Pick<Journal, 'record'> & { staging: string; route: SkillRoute }): Error {
+export function unexpectedTransactionContent(
+  {
+    record,
+    staging,
+    route,
+  }: Pick<Journal, 'record'> & { staging: string; route: SkillRoute },
+  flags: string | undefined,
+  paths: readonly TransactionEntry[],
+): Error {
+  const unique = [
+    ...new Set(
+      paths.map((entry) =>
+        typeof entry === 'string'
+          ? portablePath(entry)
+          : `${portablePath(entry.missing)} (missing)`,
+      ),
+    ),
+  ]
+
+  const names = unique.slice(0, 3).join(', ')
+  const check = unique.length === 1 ? 'Check this entry' : 'Check these entries'
+  const extra = unique.length > 3 ? ` and ${unique.length - 3} more` : ''
+
   return new Error(
-    `Unexpected or modified content in skill transaction ${portablePath(record)}. Atlas keeps the journal. Inspect ${portablePath(staging)} and ${portablePath(route.destination)} for manual recovery.`,
+    `Unexpected or modified content in skill transaction ${portablePath(record)}. ${check}: ${names}${extra}. Atlas keeps the journal. Inspect ${portablePath(staging)} and ${portablePath(route.destination)} for manual recovery. Then run ${scopedCommand('atlas sync', flags)}.`,
   )
 }
 

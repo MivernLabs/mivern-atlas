@@ -25,6 +25,8 @@ type TreeEntry = {
 
 export type Tree = TreeEntry[]
 
+export type TransactionEntry = string | { missing: string }
+
 export function snapshot(path: string, caches?: ReadonlySet<string>): Tree {
   return readTree(path, (relative) => caches?.has(relative) === true)
 }
@@ -129,15 +131,20 @@ function recordedCaches(tree: Tree): Set<string> {
 // The live copy can acquire Python caches after Atlas recorded the pin.
 // Staged copies use matchesTree and keep its exact identity and content checks.
 export function matchCopyTree(path: string, tree: Tree | undefined): boolean {
+  return copyTreeChanges(path, tree)?.length === 0
+}
+
+// Without a matching folder identity, the journal cannot name changed files.
+export function copyTreeChanges(
+  path: string,
+  tree: Tree | undefined,
+): TransactionEntry[] | undefined {
   if (tree === undefined || fileIdentity(path) !== tree[0]?.identity)
-    return false
+    return undefined
 
   const pinned = tree.filter((entry) => !entry.cache)
 
-  return (
-    JSON.stringify(readCopyTree(path, [pinned]).files) ===
-    JSON.stringify(pinned)
-  )
+  return changedTreeEntries(path, readCopyTree(path, [pinned]).files, pinned)
 }
 
 export function readCopyTree(
@@ -199,15 +206,63 @@ export function remainingTree(path: string, tree: Tree): Tree {
   return tree.filter((entry) => stat(join(path, entry.path)) !== undefined)
 }
 
-// Whether path holds only recorded entries, each unchanged. An added entry or
-// a changed one fails the match and stays for manual recovery.
-export function matchesRemainingTree(
+// The paths that differ from the journal. An interrupted cleanup can leave
+// only part of the tree, but every remaining entry must still match.
+export function stagingTreeChanges(
   path: string,
   tree: Tree | undefined,
-): boolean {
-  const remaining = tree === undefined ? [] : remainingTree(path, tree)
+  partial = false,
+): TransactionEntry[] {
+  if (tree === undefined || fileIdentity(path) !== tree[0]?.identity)
+    return [path]
 
-  return remaining.length > 0 && matchesTree(path, remaining)
+  const expected = partial ? remainingTree(path, tree) : tree
+
+  return changedTreeEntries(
+    path,
+    snapshot(path, recordedCaches(expected)),
+    expected,
+  )
+}
+
+export function changedTreeEntries(
+  path: string,
+  actual: Tree,
+  expected: Tree,
+): TransactionEntry[] {
+  if (JSON.stringify(actual) === JSON.stringify(expected)) return []
+
+  const recorded = new Map(expected.map((entry) => [entry.path, entry]))
+  const changed: TransactionEntry[] = []
+  let addedFolder = ''
+
+  // A snapshot visits a folder before its children. Count an added folder once.
+  for (const entry of actual) {
+    const previous = recorded.get(entry.path)
+    recorded.delete(entry.path)
+
+    if (addedFolder && entry.path.startsWith(addedFolder)) continue
+
+    if (previous === undefined && entry.digest === undefined)
+      addedFolder = entry.path + '/'
+
+    if (JSON.stringify(entry) !== JSON.stringify(previous))
+      changed.push(join(path, entry.path))
+  }
+
+  const missingFolders = [...recorded.values()]
+    .filter((entry) => entry.digest === undefined)
+    .map((entry) => entry.path + '/')
+
+  for (const missing of recorded.keys()) {
+    if (missingFolders.some((prefix) => missing.startsWith(prefix))) continue
+
+    changed.push({ missing: join(path, missing) })
+  }
+
+  // Entries can match one by one in a different order. That still fails, so
+  // name the folder.
+  return changed.length === 0 ? [path] : changed
 }
 
 export function validTree(tree: unknown): tree is Tree {

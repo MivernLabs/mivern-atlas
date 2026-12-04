@@ -19,7 +19,7 @@ type InterruptedRecovery = {
   journal: string
   before: string
   stage: string
-  message: string
+  destination: string
 }
 
 export function interruptedRecovery(
@@ -120,7 +120,6 @@ export function interruptedRecovery(
   const stage = join(base, staging)
   const hostDirectory = host === 'claude' ? '.claude' : '.agents'
   const destination = join(base, hostDirectory, 'skills/review-check')
-  const message = `Unexpected or modified content in skill transaction ${shownPath(journal)}. Atlas keeps the journal. Inspect ${shownPath(stage)} and ${shownPath(destination)} for manual recovery.`
 
   return {
     cwd,
@@ -132,7 +131,7 @@ export function interruptedRecovery(
     journal,
     before,
     stage,
-    message,
+    destination,
   }
 }
 
