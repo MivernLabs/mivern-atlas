@@ -398,6 +398,33 @@ test.skipIf(!ignoresCase)(
   },
 )
 
+test.skipIf(!ignoresCase)(
+  'skill remove names an edited marker in a case-renamed copy by its on-disk path',
+  () => {
+    const { cwd, copy } = skillsSupport.installedCopy('project')
+    const renamed = join(copy, '..', 'Review-Check')
+    renameSync(copy, renamed)
+    const marker = '.atlas-skill.json'
+    const file = join(renamed, marker)
+    const contents = readFileSync(file, 'utf8') + '\n'
+    writeFileSync(file, contents)
+
+    const removed = skillsSupport.successWithWarnings(
+      cwd,
+      'skill',
+      'remove',
+      'review-check',
+    )
+
+    expect(removed.stderr).toContain(
+      `The ${marker} file of the skill copy at ${shownPath(renamed)} differs`,
+    )
+
+    expect(removed.stderr).toContain(folderDeleteCommand(renamed))
+    expect(readFileSync(file, 'utf8')).toBe(contents)
+  },
+)
+
 test.each(['case rename', 'missing lock entry'])(
   'doctor identifies a replacement folder after a %s',
   (kind) => {

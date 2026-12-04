@@ -61,6 +61,7 @@ export type KeptCopy = {
   editedMarker?: boolean
   leftEditedMarker?: boolean
   markerIssue?: string | undefined
+  advicePath?: string
   advice?: OutputPart[]
 }
 
@@ -353,6 +354,7 @@ export function planCopyRemoval(options: {
         copy,
         unmark: false,
         editedMarker: true,
+        advicePath: place,
         advice: copyPathDeleteAdvice(scope, scopeType, copy.destination),
       })
 

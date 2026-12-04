@@ -296,6 +296,35 @@ test.skipIf(skipModeBits)(
   },
 )
 
+test.skipIf(skipModeBits)(
+  'doctor names the install record when an unreadable retiring marker and a blocked target stop sync',
+  () => {
+    const { cwd, copy } = skillsSupport.installedCopy('project')
+    selectProjectHosts(cwd, ['codex'])
+    const target = join(cwd, '.agents/skills/review-check')
+    mkdirSync(target, { recursive: true })
+    chmodSync(copy, 0o444)
+
+    try {
+      const sync = run(cwd, 'sync', '--dry-run')
+      expect(sync.code).toBe(1)
+      expect(sync.stderr).toContain('An unmanaged skill exists')
+
+      const doctor = run(cwd, 'doctor')
+      expect(doctor.code).toBe(sync.code)
+      expect(doctor.stdout).toContain(syncMessage(sync))
+
+      expect(doctor.stdout).toContain(
+        "This machine's install record shows that Atlas created it",
+      )
+
+      expect(doctor.stdout).not.toContain('holds an Atlas ownership file')
+    } finally {
+      chmodSync(copy, 0o755)
+    }
+  },
+)
+
 // When an unreadable SKILL.md sits behind a marker naming another source,
 // doctor uses sync's install check order so the source mismatch comes first.
 test.skipIf(skipAccess)(
