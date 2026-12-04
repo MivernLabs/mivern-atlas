@@ -35,8 +35,9 @@ jobs:
           - os: windows-latest
             runner: windows-latest
     runs-on: ${{ matrix.runner }}
-    # The limit stops a hung job. The Windows job took about 14 minutes with
-    # parallel tests. A 30-minute limit leaves room for slow runners and new tests.
+    # The limit stops a hung job. The Windows job takes about 15 to 18 minutes
+    # with three test workers. A 30-minute limit leaves room for slow runners
+    # and new tests.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -65,14 +66,17 @@ jobs:
       - name: Test Windows drive paths
         if: runner.os == 'Windows'
         run: bun test --timeout 20000 ./test/skills/windows-drives
-      # Independent files can overlap CLI startups on the four-core runner.
-      # Four workers push slow tests past 20 s, so this step allows 40 s.
-      # The 40 s limit still fails a stuck test.
-      # The 30-minute job limit stops a run that hangs outside a test.
+      # The Windows runner has 2 physical cores and 4 logical ones. With four
+      # workers, single tests reached 16 to 28 s in runs without a host stall.
+      # Three workers kept the slowest test near 10 s and added 0.5 to 4
+      # minutes to this step. Short host stalls also slowed every test for 60
+      # to 90 s, and fewer workers may not prevent that. If timeouts continue,
+      # try two workers. The 40 s limit still fails a stuck test. The
+      # 30-minute job limit stops a run that hangs outside a test.
       - name: Test remaining files in parallel
         if: runner.os == 'Windows'
         run: >-
-          bun test --timeout 40000 --parallel=4
+          bun test --timeout 40000 --parallel=3
           --path-ignore-patterns=test/skills/windows-drives/**
       - run: bun run release:check
       - run: bun run smoke
