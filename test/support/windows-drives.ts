@@ -5,8 +5,9 @@ import { test } from './homes.ts'
 
 // Windows drive setups that tests build without a disk image: a subst drive,
 // a mapped drive to the system drive's admin share, the system volume's GUID
-// and folder mounts of the runner's volumes. Only the Windows test files
-// import this module, because its probes map and unmap drives when they run.
+// and folder mounts of the runner's volumes. Only files in
+// test/skills/windows-drives/ may import this module because its probes
+// map and unmap drives.
 
 export type DriveProbe = { drive: string } | { skip: string }
 

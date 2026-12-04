@@ -10,20 +10,20 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, shownPath } from '../support/index.ts'
+import { homesSupport, shownPath } from '../../support/index.ts'
 import {
   substProbe,
   skipReason,
   systemVolume,
   windowsTest,
-} from '../support/windows-drives.ts'
-import { pathForms } from '../../src/skills/path-forms.ts'
+} from '../../support/windows-drives.ts'
+import { pathForms } from '../../../src/skills/path-forms.ts'
 import {
   windowsLinkAliases,
   windowsLinkPath,
   windowsTarget,
-} from '../../src/skills/windows-link-path.ts'
-import { mountRoot, windowsSpelling } from '../../src/files/index.ts'
+} from '../../../src/skills/windows-link-path.ts'
+import { mountRoot, windowsSpelling } from '../../../src/files/index.ts'
 
 const { test, directory } = homesSupport
 

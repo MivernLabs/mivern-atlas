@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { skillsSupport } from '../support/index.ts'
+import { skillsSupport } from '../../support/index.ts'
 import {
   adminShare,
   mountSkip,
@@ -23,9 +23,9 @@ import {
   unmountedVolume,
   windowsOnly,
   windowsTest,
-} from '../support/windows-drives.ts'
-import { windowsVolumeCalls } from '../../src/files/index.ts'
-import { linkFolderOnDisk } from '../../src/skills/windows-link-path.ts'
+} from '../../support/windows-drives.ts'
+import { windowsVolumeCalls } from '../../../src/files/index.ts'
+import { linkFolderOnDisk } from '../../../src/skills/windows-link-path.ts'
 
 const { fixture, homeFixture, localSkill, run } = skillsSupport
 
