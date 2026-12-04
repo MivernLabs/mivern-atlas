@@ -250,8 +250,15 @@ export function changedTreeEntries(
       changed.push(join(path, entry.path))
   }
 
-  for (const missing of recorded.keys())
+  const missingFolders = [...recorded.values()]
+    .filter((entry) => entry.digest === undefined)
+    .map((entry) => entry.path + '/')
+
+  for (const missing of recorded.keys()) {
+    if (missingFolders.some((prefix) => missing.startsWith(prefix))) continue
+
     changed.push({ missing: join(path, missing) })
+  }
 
   // Entries can match one by one in a different order. That still fails, so
   // name the folder.

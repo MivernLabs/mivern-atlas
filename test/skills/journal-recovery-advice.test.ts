@@ -159,10 +159,60 @@ test('removal cleanup names the staging path when its plan no longer applies', (
         return new Set()
       },
     }),
-  ).toThrow(`Check this entry: ${shownPath(stage)} (missing).`)
+  ).toThrow(
+    `Check these entries: ${shownPath(stage)} (missing), ${shownPath(destination)}.`,
+  )
 
   expect(existsSync(journal)).toBe(true)
   expect(existsSync(destination)).toBe(true)
+})
+
+test('removal cleanup marks both paths when staging and the copy are missing', () => {
+  const { cwd, stage, journal, destination } = interruptedRecovery({
+    kind: 'removal',
+    layout: 'project',
+    phase: 'afterWrite',
+  })
+
+  const root = pathValue(cwd)
+
+  const entry = openJournal(root, 'project', {
+    record: journal,
+    kind: 'removal',
+  })!
+
+  expect(() =>
+    applyRemoval(root, { scope: 'project', flags: '' }, entry, {
+      planned: { action: 'drop' },
+      readers: () => {
+        renameSync(stage, join(cwd, 'stage-aside'))
+        renameSync(destination, join(cwd, 'copy-aside'))
+
+        return new Set()
+      },
+    }),
+  ).toThrow(
+    `Check these entries: ${shownPath(stage)} (missing), ${shownPath(destination)} (missing).`,
+  )
+
+  expect(existsSync(journal)).toBe(true)
+})
+
+test('recovery names a missing live folder once', () => {
+  const { cwd, scope, destination } = interruptedRecovery({
+    phase: 'cleanup',
+    nested: true,
+  })
+
+  const folder = join(destination, 'sub')
+  renameSync(folder, join(cwd, 'sub-aside'))
+
+  const preview = run(cwd, 'sync', '--dry-run', ...scope)
+  expect(preview.code).toBe(1)
+
+  expect(preview.stderr).toContain(
+    `Check this entry: ${shownPath(folder)} (missing). Atlas keeps the journal.`,
+  )
 })
 
 test('a new folder counts as one unexpected staging entry', () => {

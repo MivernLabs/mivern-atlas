@@ -51,10 +51,9 @@ export function applyRemoval(
   const step = removalStep(root, command, entry, reading, options.loading)
 
   if (options.planned && options.planned.action !== step.action) {
-    const paths =
-      step.action === 'drop'
-        ? [{ missing: staging }]
-        : [staging, route.destination]
+    const paths = [staging, route.destination].map((path) =>
+      stat(path) === undefined ? { missing: path } : path,
+    )
 
     throw unexpectedTransactionContent(entry, flags, paths)
   }
