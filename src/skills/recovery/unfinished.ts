@@ -9,12 +9,12 @@ import { type SkillTransaction } from '../transactions/index.ts'
 // possibly cut short, and nothing published. Recovery checks that the staged
 // folder holds only planned files and the folders above them, then deletes it.
 
-// Whether staged holds only part of the files the journal planned, as plain
-// files and the folders above them. Their content may be cut short.
-export function unfinishedStaging(
+// Which entries fall outside the journal's plan for plain files and the
+// folders above them. The planned files may be cut short.
+export function unfinishedStagingChanges(
   staged: string,
   transaction: SkillTransaction,
-): boolean {
+): string[] {
   const planned = new Set(transaction.files ?? [])
 
   const folders = new Set(
@@ -26,19 +26,28 @@ export function unfinishedStaging(
     ),
   )
 
-  const visit = (path: string, relative: string): boolean => {
+  if (planned.size === 0) return [staged]
+
+  const changes: string[] = []
+
+  function visit(path: string, relative: string): void {
     const info = stat(path)
 
-    if (info?.isFile()) return info.nlink === 1 && planned.has(relative)
-    if (!info?.isDirectory()) return false
-    if (relative !== '' && !folders.has(relative)) return false
+    if (info?.isDirectory() && (relative === '' || folders.has(relative))) {
+      for (const name of readdirSync(path).sort()) {
+        visit(join(path, name), relative ? `${relative}/${name}` : name)
+      }
 
-    return readdirSync(path).every((name) =>
-      visit(join(path, name), relative ? `${relative}/${name}` : name),
-    )
+      return
+    }
+
+    if (!info?.isFile() || info.nlink !== 1 || !planned.has(relative))
+      changes.push(path)
   }
 
-  return planned.size > 0 && visit(staged, '')
+  visit(staged, '')
+
+  return changes
 }
 
 // Deletes a staged copy that Atlas stopped writing before it recorded its

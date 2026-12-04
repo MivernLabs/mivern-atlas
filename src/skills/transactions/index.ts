@@ -28,7 +28,8 @@ export {
   matchCopyTree,
   readCopyTree,
   remainingTree,
-  matchesRemainingTree,
+  stagingTreeChanges,
+  changedTreeEntries,
   removeTree,
 } from './tree.ts'
 export { writeJournal } from './write.ts'

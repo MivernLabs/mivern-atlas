@@ -1,5 +1,6 @@
 import { join, dirname, basename } from 'node:path'
 import { rmSync } from 'node:fs'
+import { scopedCommand } from '../../output/index.ts'
 import { isProgrammingError } from '../../errors/index.ts'
 import {
   portablePath,
@@ -36,13 +37,21 @@ export function recordId(folder: string): string {
 
 export type Journal = { record: string; transaction: SkillTransaction }
 
-export function unexpectedTransactionContent({
-  record,
-  staging,
-  route,
-}: Pick<Journal, 'record'> & { staging: string; route: SkillRoute }): Error {
+export function unexpectedTransactionContent(
+  {
+    record,
+    staging,
+    route,
+  }: Pick<Journal, 'record'> & { staging: string; route: SkillRoute },
+  flags: string | undefined,
+  paths: readonly string[],
+): Error {
+  const unique = [...new Set(paths)]
+  const names = unique.slice(0, 3).map(portablePath).join(', ')
+  const extra = unique.length > 3 ? ` and ${unique.length - 3} more` : ''
+
   return new Error(
-    `Unexpected or modified content in skill transaction ${portablePath(record)}. Atlas keeps the journal. Inspect ${portablePath(staging)} and ${portablePath(route.destination)} for manual recovery.`,
+    `Unexpected or modified content in skill transaction ${portablePath(record)}. Atlas found discrepancies at ${names}${extra}. Atlas keeps the journal. Inspect ${portablePath(staging)} and ${portablePath(route.destination)} for manual recovery. Then run ${scopedCommand('atlas sync', flags)}.`,
   )
 }
 

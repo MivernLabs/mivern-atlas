@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { type PathValue } from '../files/index.ts'
+import { type PathValue, tryPhysicalPath } from '../files/index.ts'
 import { type CommandScope } from '../output/index.ts'
 import { type migrateSkillState } from './state/index.ts'
 import { type BlockedRemovalRestore, type Recovery } from './recovery/index.ts'
@@ -49,14 +49,25 @@ export function sourceRemovalCopies(options: {
   }
 
   for (const recovery of recoveries) {
+    const { removal, route } = recovery
+
+    // The journal already says why the copy at this path stays.
     if (
-      recovery.removal?.action === 'restore-source' &&
-      recovery.removal.sources.length === 0
+      removal?.action === 'keep' ||
+      removal?.action === 'drop' ||
+      (removal?.action === 'finish' && removal.leaves)
     ) {
+      reportedCopies.add(
+        tryPhysicalPath(route.destination) ?? route.destination,
+      )
+
+      reportedCopies.add(route.destination)
+    }
+
+    if (removal?.action === 'restore-source' && removal.sources.length === 0) {
       sourceRemovals.set(recovery.staging, 'removal')
 
-      if (recovery.removal.destinationPresent)
-        reportedCopies.add(recovery.route.destination)
+      if (removal.destinationPresent) reportedCopies.add(route.destination)
     }
   }
 

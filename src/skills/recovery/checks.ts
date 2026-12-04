@@ -128,7 +128,7 @@ function checkStagingFolder(
     if (!isBrokenPathCode((error as NodeJS.ErrnoException).code)) throw error
   }
 
-  throw unexpectedTransactionContent(journal)
+  throw unexpectedTransactionContent(journal, command.flags, [staging])
 }
 
 // Check permissions before a resource lookup or tree inspection reads

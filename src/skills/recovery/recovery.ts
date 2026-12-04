@@ -107,7 +107,7 @@ export function cleanTransaction(
       adopted: undefined,
       copied: undefined,
     },
-    scope === 'user',
+    command,
   )
 
   const { staging, transaction, route } = verified

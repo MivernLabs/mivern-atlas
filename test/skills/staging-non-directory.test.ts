@@ -7,7 +7,13 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { homesSupport, skillsSupport, withoutAccess } from '../support/index.ts'
+import {
+  homesSupport,
+  shellArgument,
+  shownPath,
+  skillsSupport,
+  withoutAccess,
+} from '../support/index.ts'
 
 import {
   expectRecoveryStop,
@@ -22,19 +28,31 @@ const { success } = skillsSupport
 const posix = process.platform !== 'win32'
 const skipPermissions = !posix || process.getuid?.() === 0
 
+function stagingEntryMessage(
+  recovery: ReturnType<typeof interruptedRecovery>,
+  entry: string,
+): string {
+  const { base, journal, stage, destination, scope } = recovery
+
+  const flags =
+    scope.length > 0 ? ` --scope user --home ${shellArgument(base)}` : ''
+
+  return `Unexpected or modified content in skill transaction ${shownPath(journal)}. Atlas found discrepancies at ${shownPath(entry)}. Atlas keeps the journal. Inspect ${shownPath(stage)} and ${shownPath(destination)} for manual recovery. Then run atlas sync${flags}.`
+}
+
 function expectBlockedRecovery(
   at: 'staging' | 'staged',
   replace: (path: string, base: string) => void,
   kind: 'install' | 'removal' = 'install',
 ) {
   const recovery = interruptedRecovery({ kind })
-  const { base, stage, message } = recovery
+  const { base, stage } = recovery
   const obstruction = at === 'staging' ? stage : join(stage, 'staged')
   renameSync(obstruction, join(base, 'original-folder'))
   replace(obstruction, base)
 
   const originalEntry = lstatSync(obstruction)
-  expectRecoveryStop(recovery, message)
+  expectRecoveryStop(recovery, stagingEntryMessage(recovery, obstruction))
   expect(lstatSync(obstruction).ino).toBe(originalEntry.ino)
 }
 
@@ -89,12 +107,12 @@ test.skipIf(!posix)(
   'a broken staging link stops project install recovery until the folder is restored',
   () => {
     const recovery = interruptedRecovery({ layout: 'project' })
-    const { cwd, stage, message, records } = recovery
+    const { cwd, stage, records } = recovery
     const original = join(cwd, 'original-folder')
     renameSync(stage, original)
     symlinkSync(join(cwd, 'missing-folder'), stage)
 
-    expectRecoveryStop(recovery, message)
+    expectRecoveryStop(recovery, stagingEntryMessage(recovery, stage))
 
     renameSync(stage, join(cwd, 'link-aside'))
     renameSync(original, stage)

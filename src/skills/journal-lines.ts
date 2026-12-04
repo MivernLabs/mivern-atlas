@@ -1,9 +1,10 @@
-import { type Diagnostic } from '../output/index.ts'
+import { type Diagnostic, outputParts } from '../output/index.ts'
 import { stagedRemovalAdvice } from './removal/index.ts'
 import {
   type AdviceLine,
   adviceLine,
   afterStop,
+  failedSkillNote,
   syncEffect,
 } from './sync-advice.ts'
 import {
@@ -11,7 +12,11 @@ import {
   unfinishedCleanup,
 } from './removal-journal-message.ts'
 import { type JournalKind } from './transactions/index.ts'
-import { type OpenedJournal, type Recovery } from './recovery/index.ts'
+import {
+  type OpenedJournal,
+  type Recovery,
+  recoveryMessage,
+} from './recovery/index.ts'
 import { type JournalStaging, type JournalStop } from './journal-records.ts'
 
 // A journal record with what its checks found. found is undefined for a
@@ -105,9 +110,15 @@ export function journalLine(
     )
   }
 
-  return {
-    ...line,
-    message:
-      'Recorded skill transaction needs manual review if sync cannot recover it.',
-  }
+  if (recovery === undefined)
+    throw new Error('Expected a recovery plan for this skill journal.')
+
+  return adviceLine(line, ({ last }) =>
+    last === undefined
+      ? [
+          ...outputParts(recoveryMessage(recovery, true, flags)),
+          ...failedSkillNote('\n'),
+        ]
+      : syncEffect({ effect: `recovers this ${kind}.`, earlier: last, flags }),
+  )
 }

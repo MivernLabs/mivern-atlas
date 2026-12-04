@@ -202,7 +202,12 @@ export function applyInstall(options: {
       }
 
       hooks?.afterAdopt?.()
-      inspectTransaction({ record, transaction, route: item, staging }, user)
+
+      inspectTransaction(
+        { record, transaction, route: item, staging },
+        { scope, flags },
+      )
+
       remember(adoption.tree[0]!.identity)
       completed.push({ record, transaction })
       continue
@@ -299,7 +304,11 @@ export function applyInstall(options: {
 
       beforePublish?.(staged, item.destination)
       check()
-      inspectTransaction({ record, transaction, route: item, staging }, user)
+
+      inspectTransaction(
+        { record, transaction, route: item, staging },
+        { scope, flags },
+      )
 
       if (!matchesTree(staged, publication.tree) || stat(backup)) {
         throw new Error(
@@ -350,7 +359,7 @@ export function applyInstall(options: {
 
           inspectTransaction(
             { record, transaction, route: item, staging },
-            user,
+            { scope, flags },
           )
 
           publish(backup, item.destination)

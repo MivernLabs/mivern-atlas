@@ -9,7 +9,12 @@ import {
   readFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { diagnosticRow, homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  diagnosticRow,
+  homesSupport,
+  shownPath,
+  skillsSupport,
+} from '../support/index.ts'
 
 const { test } = homesSupport
 
@@ -56,7 +61,8 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
   )
 
   expect(child.exitCode).toBe(75)
-  expect(readdirSync(records)).toHaveLength(1)
+  const journals = readdirSync(records)
+  expect(journals).toHaveLength(1)
   expect(existsSync(target)).toBe(false)
   const userNotes = join(base, '.atlas-staging-notes/personal.md')
   const legacy = join(cwd, '.agents/.atlas-skill-K89z1A/SKILL.md')
@@ -77,7 +83,11 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
   expect(doctor.stdout).not.toContain('is missing from')
 
   expect(doctor.stdout).toMatch(
-    / {2}! \.atlas\/skill-transactions\/.* needs manual review/,
+    diagnosticRow(
+      'warn',
+      shownPath(join('.atlas', 'skill-transactions', journals[0]!)),
+      `Would restore interrupted skill backup to ${shownPath(target)}.`,
+    ),
   )
 
   // A staging folder that no journal names is left from a crash. Folders that

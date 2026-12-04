@@ -13,6 +13,7 @@ import {
   remainingTree,
   removeTree,
   snapshot,
+  unexpectedTransactionContent,
 } from '../transactions/index.ts'
 import { matchingMarker, pinnedFiles } from '../ownership.ts'
 import { type Readers } from '../readers.ts'
@@ -21,7 +22,7 @@ import { marker, matchingCopy } from '../resources.ts'
 import { removableStaging } from '../unproven-staging.ts'
 import { moveStagingEntry, removeStagingFolder } from '../staging-cleanup.ts'
 import { type RemovalStep, removalStep } from './step.ts'
-import { type RemovalJournal, inspectRemoval, removalChanged } from './copy.ts'
+import { type RemovalJournal, inspectRemoval } from './copy.ts'
 
 // Finishes a journaled removal from any step it reached, or puts a copy that
 // recovery keeps back in place. planned is the step recovery planned to take.
@@ -41,7 +42,7 @@ export function applyRemoval(
   const { scope, flags } = command
 
   checkJournal(root, scope, entry)
-  inspectRemoval(entry)
+  inspectRemoval(entry, flags)
 
   const { transaction, staging, route } = entry
   let tree = transaction.previous!
@@ -50,7 +51,7 @@ export function applyRemoval(
   const step = removalStep(root, command, entry, reading, options.loading)
 
   if (options.planned && options.planned.action !== step.action)
-    throw removalChanged(entry)
+    throw unexpectedTransactionContent(entry, flags, [entry.route.destination])
 
   // Without a staging identity, Atlas cannot show that it created the folder
   // at the staging path. rmdir removes only an empty folder, so Atlas removes
@@ -161,7 +162,8 @@ function keepCopy(
   const backup = join(staging, 'previous')
 
   if (stat(backup)) {
-    if (stat(route.destination)) throw removalChanged(entry)
+    if (stat(route.destination))
+      throw unexpectedTransactionContent(entry, flags, [route.destination])
 
     checkSkillRoute(root, scope, route)
 

@@ -199,15 +199,46 @@ export function remainingTree(path: string, tree: Tree): Tree {
   return tree.filter((entry) => stat(join(path, entry.path)) !== undefined)
 }
 
-// Whether path holds only recorded entries, each unchanged. An added entry or
-// a changed one fails the match and stays for manual recovery.
-export function matchesRemainingTree(
+// The paths that differ from the journal. An interrupted cleanup can leave
+// only part of the tree, but every remaining entry must still match.
+export function stagingTreeChanges(
   path: string,
   tree: Tree | undefined,
-): boolean {
-  const remaining = tree === undefined ? [] : remainingTree(path, tree)
+  partial = false,
+): string[] {
+  if (tree === undefined || fileIdentity(path) !== tree[0]?.identity)
+    return [path]
 
-  return remaining.length > 0 && matchesTree(path, remaining)
+  const expected = partial ? remainingTree(path, tree) : tree
+
+  return changedTreeEntries(
+    path,
+    snapshot(path, recordedCaches(expected)),
+    expected,
+  )
+}
+
+export function changedTreeEntries(
+  path: string,
+  actual: Tree,
+  expected: Tree,
+): string[] {
+  if (JSON.stringify(actual) === JSON.stringify(expected)) return []
+
+  const recorded = new Map(expected.map((entry) => [entry.path, entry]))
+  const changed: string[] = []
+
+  for (const entry of actual) {
+    if (JSON.stringify(entry) !== JSON.stringify(recorded.get(entry.path)))
+      changed.push(join(path, entry.path))
+
+    recorded.delete(entry.path)
+  }
+
+  for (const missing of recorded.keys()) changed.push(join(path, missing))
+
+  // A journal can record the same entries in a different order.
+  return changed.length === 0 ? [path] : changed
 }
 
 export function validTree(tree: unknown): tree is Tree {

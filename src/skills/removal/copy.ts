@@ -24,10 +24,10 @@ import {
   type SkillTransaction,
   type RemovalOwnership,
   transactionPaths,
-  unexpectedTransactionContent as removalChanged,
+  unexpectedTransactionContent,
   snapshot,
   matchesTree,
-  matchesRemainingTree,
+  stagingTreeChanges,
 } from '../transactions/index.ts'
 
 // A skill copy removal runs in three steps. Each copy first gets a journal
@@ -126,11 +126,13 @@ export function journalRemoval(options: {
 // The copy's path is not checked here. Before the move, removalStep keeps a
 // copy the user changed. After the move, recovery deletes only the staged
 // files and leaves whatever now sits at that path.
-export function inspectRemoval(entry: RemovalJournal): void {
+export function inspectRemoval(
+  entry: RemovalJournal,
+  flags: string | undefined,
+): void {
   const { transaction, staging } = entry
   const tree = transaction.previous
   const backup = join(staging, 'previous')
-  const fail = () => removalChanged(entry)
 
   // The journal was saved before Atlas recorded its staging folder, so the
   // copy is untouched. Recovery drops the journal and removes the folder only
@@ -149,14 +151,20 @@ export function inspectRemoval(entry: RemovalJournal): void {
     !stat(staging)?.isDirectory() ||
     fileIdentity(staging) !== transaction.identity
   )
-    throw fail()
+    throw unexpectedTransactionContent(entry, flags, [staging])
 
   const children = readdirSync(staging)
 
-  if (children.some((child) => child !== 'previous')) throw fail()
+  const changes = children
+    .filter((child) => child !== 'previous')
+    .map((child) => join(staging, child))
 
-  if (children.includes('previous') && !matchesRemainingTree(backup, tree))
-    throw fail()
+  const unexpected = children.includes('previous')
+    ? changes.concat(stagingTreeChanges(backup, tree, true))
+    : changes
+
+  if (unexpected.length > 0)
+    throw unexpectedTransactionContent(entry, flags, unexpected)
 }
 
 // Whether the folder at the journal's staging path is a folder, but not the
@@ -176,8 +184,6 @@ export function copiedStaging({
     fileIdentity(staging) !== transaction.identity
   )
 }
-
-export { removalChanged }
 
 // A real, empty folder. Atlas creates each staging folder empty before it
 // records the folder's identity in the journal.
