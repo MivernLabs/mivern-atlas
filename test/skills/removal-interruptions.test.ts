@@ -15,6 +15,7 @@ import {
   diagnosticRow,
   folderDeleteCommand,
   homesSupport,
+  shownPath,
   skillsSupport,
 } from '../support/index.ts'
 import { fileIdentity } from '../../src/files/index.ts'
@@ -152,6 +153,81 @@ test('recovery leaves a folder with content at a staging path it has no identity
   expect(readFileSync(join(folder, 'notes.md'), 'utf8')).toBe('Mine.\n')
   expect(copy(cwd)).toBe(true)
 })
+
+test.each(['blocked', 'clear'] as const)(
+  'remove reports the discarded record when its first run finds the copy path %s',
+  (pathState) => {
+    const cwd = fixture()
+    install(cwd)
+    interruptRemoval(cwd, 'afterStaging')
+    expect(transactions(cwd)).toHaveLength(1)
+
+    const base = join(cwd, '.agents/skills')
+    const destination = join(base, 'review-check')
+    const [name] = staging(cwd)
+    const folder = join(base, name!)
+    const notes = join(folder, 'notes.md')
+    writeFileSync(notes, 'Mine.\n')
+
+    const doctor = run(cwd, 'doctor')
+
+    expect(doctor.stdout).toContain(
+      'atlas sync drops this record and leaves this folder.',
+    )
+
+    expect(doctor.stdout).not.toContain(folderDeleteCommand(folder))
+
+    const preview = successWithWarnings(cwd, 'sync', '--dry-run')
+
+    const expected = preview.stderr
+      .trim()
+      .replace('Would discard', 'Discarded')
+      .replace('Would leave', 'Left')
+
+    expect(expected).toContain('Discarded the record of an interrupted removal')
+    expect(expected).toContain(shownPath(folder))
+    expect(expected).toContain(leftFolder)
+    expect(preview.stderr).not.toContain(folderDeleteCommand(folder))
+
+    const args = ['skill', 'remove', 'review-check']
+    const saved = join(cwd, 'copy-aside')
+    const blocker = join(cwd, 'file-aside')
+    const obstruction = `A file occupies the recorded skill copy path ${shownPath(destination)}.`
+    renameSync(destination, saved)
+    writeFileSync(destination, 'Blocker.\n')
+
+    const dry = run(cwd, ...args, '--dry-run')
+    expect(dry.code).toBe(1)
+    expect(dry.stderr).toContain(obstruction)
+    expectNoOutput(dry, 'Discarded the record')
+    expect(transactions(cwd)).toHaveLength(1)
+
+    if (pathState === 'blocked') {
+      const failed = run(cwd, ...args)
+      expect(failed.code).toBe(1)
+      expect(failed.stderr).toContain(obstruction)
+      expect(failed.stderr).toContain(expected)
+      expectNoOutput(failed, folderDeleteCommand(folder))
+      expect(transactions(cwd)).toEqual([])
+      expect(readFileSync(destination, 'utf8')).toBe('Blocker.\n')
+    }
+
+    renameSync(destination, blocker)
+    renameSync(saved, destination)
+    const removed = successWithWarnings(cwd, ...args)
+
+    if (pathState === 'clear') {
+      expect(removed.stderr.trim()).toBe(expected)
+    } else {
+      expectNoOutput(removed, 'Discarded the record')
+    }
+
+    expectNoOutput(removed, folderDeleteCommand(folder))
+    expect(transactions(cwd)).toEqual([])
+    expect(copy(cwd)).toBe(false)
+    expect(readFileSync(notes, 'utf8')).toBe('Mine.\n')
+  },
+)
 
 test('a removal rerun after the lock write reports the finished removal', () => {
   const cwd = fixture()

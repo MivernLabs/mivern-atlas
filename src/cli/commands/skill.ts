@@ -2,7 +2,11 @@ import { writeStatusLines } from '../status.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { suggest } from '../../errors/index.ts'
-import { mark, type RunWithProgress } from '../../output/index.ts'
+import {
+  mark,
+  type OutputLine,
+  type RunWithProgress,
+} from '../../output/index.ts'
 import { type ProjectContext, scopeFlags } from '../../project/index.ts'
 import { allHosts, isHostId } from '../../hosts/index.ts'
 import {
@@ -53,6 +57,8 @@ export async function runSkill(
     : values.host?.filter(isHostId)
 
   if (pack === 'remove') {
+    const recovered: OutputLine[] = []
+
     const lines = await removeSkill(process.cwd(), alias, {
       scope,
       flags: scopeFlags(project),
@@ -60,6 +66,13 @@ export async function runSkill(
       hosts: hosts === 'all' ? undefined : hosts,
       dryRun: values['dry-run'],
       home: values.home,
+      onRecovery: (line) => {
+        recovered.push(line)
+      },
+    }).catch((error: unknown) => {
+      writeStatusLines(recovered)
+
+      throw error
     })
 
     writeStatusLines(lines)

@@ -26,6 +26,8 @@ export type RemoveOptions = {
   home?: string
   hosts?: SkillHost[]
   dryRun?: boolean
+  // Reports each completed recovery even if a later step fails.
+  onRecovery?: (line: OutputLine) => void
 }
 
 export type RemovalPlan = Extract<

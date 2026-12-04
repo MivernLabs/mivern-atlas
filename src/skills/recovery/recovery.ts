@@ -220,30 +220,34 @@ export function recoverSkills(
   recoveries: Recovery[],
   afterRemove?: (file: string) => void,
 ): OutputLine[] {
-  const { scope } = command
+  return recoveries.map((entry) =>
+    recoverSkill(root, command, entry, afterRemove),
+  )
+}
 
-  return recoveries.map((entry) => {
-    // applyRemoval checks a removal's route itself before it moves a copy.
-    if (
-      !entry.transaction.removal &&
-      !onlyDropped(entry.transaction, entry.copied === true)
-    )
-      checkSkillRoute(root, scope, entry.route)
+export function recoverSkill(
+  root: PathValue,
+  command: CommandScope,
+  entry: Recovery,
+  afterRemove?: (file: string) => void,
+): OutputLine {
+  const { scope, flags } = command
 
-    // The message describes the staging folder as recovery found it.
-    const message = recoveryMessage(entry, false, command.flags)
-    const verified = cleanTransaction(root, command, entry, afterRemove)
+  // applyRemoval checks a removal's route itself before it moves a copy.
+  if (
+    !entry.transaction.removal &&
+    !onlyDropped(entry.transaction, entry.copied === true)
+  )
+    checkSkillRoute(root, scope, entry.route)
 
-    // When cleanup's inspection found that the staging folder changed since
-    // planning, the message says what cleanup did instead, without the
-    // plan's advice for a folder it may no longer leave.
-    if (verified === undefined || verified.copied === entry.copied)
-      return message
+  // The message describes the staging folder as recovery found it.
+  const message = recoveryMessage(entry, false, flags)
+  const verified = cleanTransaction(root, command, entry, afterRemove)
 
-    return recoveryMessage(
-      { ...verified, advice: undefined },
-      false,
-      command.flags,
-    )
-  })
+  // When cleanup's inspection found that the staging folder changed since
+  // planning, the message says what cleanup did instead, without the
+  // plan's advice for a folder it may no longer leave.
+  if (verified === undefined || verified.copied === entry.copied) return message
+
+  return recoveryMessage({ ...verified, advice: undefined }, false, flags)
 }
