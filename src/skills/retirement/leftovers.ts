@@ -25,8 +25,8 @@ import { hasDeniedIdentity, tryIdentity } from './folder-match.ts'
 // skill folders. Atlas deletes neither, so each finding gives the command
 // that deletes it by hand.
 
-// Copies that still hold a marker entry in a host folder the skill is no
-// longer selected for. Skip paths whose recovery advice already appears on
+// Copies with a marker or a retiring route in a host folder the skill
+// is no longer selected for. Skip paths whose recovery advice already appears on
 // the journal or lock line.
 export function leftoverCopies(options: {
   root: PathValue
@@ -160,8 +160,6 @@ export function leftoverCopies(options: {
         continue
       }
 
-      if (!markerEntry) continue
-
       const ownSelection = Object.hasOwn(state.selections, entry.name)
         ? state.selections[entry.name]!
         : undefined
@@ -196,12 +194,17 @@ export function leftoverCopies(options: {
         : undefined
 
       const retired =
-        selection !== undefined && (!pending.has(copy) || !markerEntry.isFile())
+        selection !== undefined &&
+        (!pending.has(copy) ||
+          (markerEntry !== undefined && !markerEntry.isFile()))
           ? retirement.retire(skillName, copy)
           : undefined
 
+      if (!markerEntry && (!retired || retired === 'failed')) continue
+
       // A non-file entry alone does not show that this is an Atlas copy.
       if (
+        markerEntry &&
         !markerEntry.isFile() &&
         (retired === undefined ||
           (retired === 'failed' && recorded === undefined))
@@ -219,6 +222,7 @@ export function leftoverCopies(options: {
         replaced: recorded?.replaced,
         adopted: recorded?.adopted,
         hasRecord: recorded !== undefined,
+        unmarked: markerEntry === undefined,
         markerIssue: nonFileMarkerMessage(copy, markerEntry),
         flags,
         retired,

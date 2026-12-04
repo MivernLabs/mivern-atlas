@@ -54,7 +54,6 @@ test('doctor fails on a removed skill source ahead of a Claude-to-Kiro overlap a
 
   success(cwd, 'skill', 'add', './gone-one', '--host', 'claude', ...flags)
 
-  const claudeCopy = join(claudeSkills, 'review-check')
   const kiroCopy = join(kiroSkills, 'review-check')
 
   rmSync(claudeSkills, { recursive: true })
@@ -89,7 +88,7 @@ test('doctor fails on a removed skill source ahead of a Claude-to-Kiro overlap a
     diagnosticRow(
       'warn',
       '~/.claude/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(kiroCopy)} instead of the recorded copy at ${shownPath(claudeCopy)}. atlas sync stops at ~/.atlas/atlas.skills.json first. After you fix it, ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(kiroCopy)}. Atlas can no longer reach the recorded skill copy. atlas sync stops at ~/.atlas/atlas.skills.json first. After you fix it, ${syncCommand('user', root)} drops this record because its recorded route changed. ${loadNote}\n`,
     ),
   )
 

@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { type Diagnostic, type OutputPart, mark } from '../output/index.ts'
 import {
   type PathValue,
@@ -269,7 +269,15 @@ export function routeDiagnostics(options: {
         route.requested,
       )
 
-      lines = syncAdviceLines(label, (earlier) =>
+      const file =
+        retired &&
+        retired !== 'failed' &&
+        'copy' in retired &&
+        retired.copy.folderIssue
+          ? posix.dirname(label)
+          : label
+
+      lines = syncAdviceLines(file, (earlier) =>
         retiredEntryDoctorMessage(retired, { earlier, flags }),
       )
     }

@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path'
 import { type Diagnostic, type OutputLine } from '../output/index.ts'
-import { type PathValue, UnsafeDestination, stat } from '../files/index.ts'
+import { type PathValue } from '../files/index.ts'
 import { coverSkillDirs } from '../hosts/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import {
@@ -11,16 +11,16 @@ import {
   installRecords,
   matchingPin,
 } from './state/index.ts'
-import {
-  type SkillRoute,
-  decodeRoute,
-  hostUsesRoute,
-  skillRoute,
-} from './routes.ts'
+import { type SkillRoute, decodeRoute, hostUsesRoute } from './routes.ts'
 import { syncHosts } from './sync-hosts.ts'
 import { recordedRouteForms, recordedSkillEntries } from './protected-paths.ts'
 import { physicalIfReadable } from './path-forms.ts'
-import { type RetirementCheck, tryIdentity } from './retirement/index.ts'
+import {
+  type RetirementCheck,
+  obsoleteRouteAvailable,
+  statRetiringCopy,
+  tryIdentity,
+} from './retirement/index.ts'
 import { type TargetAdvice } from './sync-advice.ts'
 import {
   type FailedRouteEntry,
@@ -96,7 +96,7 @@ export function scanRecordedRoutes(options: {
     if (route === undefined) return true
 
     try {
-      stat(route.destination)
+      statRetiringCopy(root, scope, route)
     } catch {
       return true
     }
@@ -117,17 +117,12 @@ export function scanRecordedRoutes(options: {
     )
       return false
 
-    // Hosted retiring routes resolve route.requested in obsoleteRouteAvailable,
-    // which ignores UnsafeDestination and ENOTDIR.
     try {
-      skillRoute(root, scope, route.requested)
+      obsoleteRouteAvailable(root, scope, route)
 
       return false
-    } catch (error) {
-      return !(
-        error instanceof UnsafeDestination ||
-        (error as NodeJS.ErrnoException).code === 'ENOTDIR'
-      )
+    } catch {
+      return true
     }
   }
 

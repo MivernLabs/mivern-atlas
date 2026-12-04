@@ -23,8 +23,12 @@ import {
   applyRemoval,
   removalMessage,
 } from '../removal/index.ts'
-import { type ObsoleteCopy } from './retire.ts'
-import { retiredEntryMessage } from './retired-entry.ts'
+import { type ObsoleteCopy, unverifiedCopyReason } from './retire.ts'
+import { changedRouteLocation } from './changed-route.ts'
+import {
+  retiredEntryMessage,
+  unreadableRetiredFolder,
+} from './retired-entry.ts'
 
 function physical(path: string) {
   return tryPhysicalPath(path) ?? path
@@ -43,11 +47,14 @@ export function obsoleteMessage(
   const advice = copy.advice ?? []
   const markerIssue = copy.markerIssue ? [' ', copy.markerIssue] : []
 
-  if (copy.nonFolder) {
-    return toned(
-      'warning',
-      retiredEntryMessage(copy, dryRun ? 'preview' : 'past'),
-    )
+  if (copy.nonFolder || copy.folderIssue) {
+    return toned('warning', [
+      ...retiredEntryMessage(copy, dryRun ? 'preview' : 'past'),
+      ...(copy.folderIssue === 'unreadable'
+        ? [' ', unreadableRetiredFolder]
+        : []),
+      ...advice,
+    ])
   }
 
   if (holdsOtherSource(copy)) {
@@ -55,6 +62,17 @@ export function obsoleteMessage(
       dryRun ? 'Would leave skill copy at ' : 'Left skill copy at ',
       path,
       '.',
+      ...advice,
+    ])
+  }
+
+  if (copy.changedRoute && copy.skip) {
+    const location = changedRouteLocation(copy.changedRoute)
+
+    return toned('warning', [
+      dryRun ? 'Would drop' : 'Dropped',
+      ` the skill install record because ${copy.skip}.`,
+      ...(location.length > 0 ? [' ', ...location] : []),
       ...advice,
     ])
   }
@@ -80,8 +98,9 @@ export function obsoleteMessage(
     return toned('warning', [
       'Left obsolete skill copy at ',
       path,
-      ' because it has local edits or its ownership could not be verified.',
+      ` because ${unverifiedCopyReason}.`,
       ...markerIssue,
+      ...(copy.backupBeforeDelete ? [' Back it up before you delete it.'] : []),
       ...advice,
     ])
   }

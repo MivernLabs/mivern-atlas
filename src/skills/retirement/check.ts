@@ -15,7 +15,12 @@ import { selectedSources } from '../kept-copy.ts'
 import { type SkillRoute, decodeRoute, selectionRoot } from '../routes.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import { type TargetAdvice } from '../sync-advice.ts'
-import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
+import {
+  type ObsoleteCopy,
+  copyPin,
+  planRetirement,
+  prefersRetirement,
+} from './retire.ts'
 import {
   type SyncTargetMatch,
   type TargetCheckResult,
@@ -114,6 +119,14 @@ export function retirementCheck(
     // matches may belong to the bad record and stays failed.
     let undecodable = false
 
+    let preferred:
+      | {
+          copy: ObsoleteCopy
+          blocked?: RetirementBlock
+          missingBundle?: boolean
+        }
+      | undefined
+
     for (const path of pin.paths ?? []) {
       let decoded: SkillRoute
 
@@ -176,12 +189,19 @@ export function retirementCheck(
           },
         })
 
-        return retired && { copy: retired, blocked: stop, missingBundle }
+        if (!retired) continue
+
+        const result = { copy: retired, blocked: stop, missingBundle }
+
+        if (requested !== undefined) return result
+
+        if (prefersRetirement(retired, preferred?.copy)) preferred = result
       } catch (error) {
         return { error, requested: route.requested, blocked: stop }
       }
     }
 
+    if (preferred !== undefined) return preferred
     if (undecodable) return 'failed' as const
   }
 

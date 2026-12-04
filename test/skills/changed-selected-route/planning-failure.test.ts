@@ -14,7 +14,7 @@ import {
   shownPath,
   skillsSupport,
 } from '../../support/index.ts'
-import { syncCommand, syncFailure } from './helpers.ts'
+import { loadNote, syncCommand, syncFailure } from './helpers.ts'
 
 const { test } = homesSupport
 
@@ -37,7 +37,7 @@ function addKiroHost(root: string, records: readonly string[]): void {
 }
 
 test('doctor matches sync when retirement planning hits a file replacing the old host folder', () => {
-  const { cwd, root, flags, base, copy, records } = installedCopy('user', true)
+  const { cwd, root, flags, base, records } = installedCopy('user', true)
   const agents = join(root, '.agents/skills')
   const empty = join(root, 'empty-skills')
 
@@ -46,38 +46,6 @@ test('doctor matches sync when retirement planning hits a file replacing the old
   symlinkSync(empty, base, 'dir')
   renameSync(agents, join(root, 'agents-aside'))
   writeFileSync(agents, 'Keep this file.\n')
-
-  const doctor = run(cwd, 'doctor', ...flags)
-  const dry = run(cwd, 'sync', '--dry-run', ...flags)
-  const sync = run(cwd, 'sync', ...flags)
-
-  expect(doctor.code).toBe(sync.code)
-  expect(dry.code).toBe(sync.code)
-  expect(doctor.stderr).toBe('')
-  expect(doctor.stdout).not.toContain('changed during reconciliation')
-
-  // Windows maps a lookup below a regular file to ENOENT rather than ENOTDIR,
-  // so retirement planning succeeds there.
-  if (process.platform === 'win32') {
-    expect(sync.code).toBe(0)
-
-    return
-  }
-
-  expect(sync.code).toBe(1)
-
-  const message = `Atlas cannot resolve skill path ${shownPath(copy)} (ENOTDIR). Check each link and folder along that path, then rerun.`
-
-  expect(syncFailure(sync)).toBe(message)
-  expect(syncFailure(dry)).toBe(message)
-
-  expect(doctor.stdout).toMatch(
-    diagnosticRow(
-      'fail',
-      '~/.agents/skills/review-check/SKILL.md',
-      `${message}\n`,
-    ),
-  )
 
   const kiroSkills = join(root, '.kiro/skills')
   const kiroBlocker = join(kiroSkills, 'review-check')
@@ -93,7 +61,9 @@ test('doctor matches sync when retirement planning hits a file replacing the old
   expect(blockedSync.code).toBe(1)
 
   const obstruction = `A file occupies the skill copy path ${shownPath(kiroBlocker)}. Move the file aside.`
-  const expectedSync = `${obstruction} Then run ${syncCommand('user', root)}.`
+  const command = syncCommand('user', root)
+  const expectedSync = `${obstruction} Then run ${command}.`
+  const location = `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))}. Atlas can no longer reach the recorded skill copy.`
 
   expect(syncFailure(blockedSync)).toBe(expectedSync)
 
@@ -105,24 +75,33 @@ test('doctor matches sync when retirement planning hits a file replacing the old
     diagnosticRow(
       'warn',
       '~/.agents/skills/review-check/SKILL.md',
-      `atlas sync stops at ~/.kiro/skills/review-check first. After you fix it, atlas sync stops here. ${message}\n`,
+      `${location} atlas sync stops at ~/.kiro/skills/review-check first. After you fix it, ${command} drops this record. ${loadNote}\n`,
     ),
   )
 
   renameSync(kiroBlocker, join(root, 'kiro-blocker-aside'))
 
-  const nextSync = run(cwd, 'sync', ...flags)
   const nextDoctor = run(cwd, 'doctor', ...flags)
+  const nextDry = run(cwd, 'sync', '--dry-run', ...flags)
+  const nextSync = run(cwd, 'sync', ...flags)
 
-  expect(nextSync.code).toBe(1)
-  expect(nextDoctor.code).toBe(1)
-  expect(syncFailure(nextSync)).toBe(message)
+  expect([nextDoctor.code, nextDry.code, nextSync.code]).toEqual([0, 0, 0])
+
+  expect(nextDry.stderr).toContain(
+    'Would drop the skill install record because its recorded route changed.',
+  )
+
+  expect(nextSync.stderr).toContain(
+    'Dropped the skill install record because its recorded route changed.',
+  )
 
   expect(nextDoctor.stdout).toMatch(
     diagnosticRow(
-      'fail',
+      'warn',
       '~/.agents/skills/review-check/SKILL.md',
-      `${message}\n`,
+      `${location} ${command} drops this record because its recorded route changed. ${loadNote}\n`,
     ),
   )
+
+  expect(readFileSync(agents, 'utf8')).toBe('Keep this file.\n')
 })

@@ -47,7 +47,6 @@ test('doctor fails with sync when relinking Claude to Kiro causes overlapping pl
     ...flags,
   )
 
-  const claudeCopy = join(claudeSkills, 'review-check')
   const kiroCopy = join(kiroSkills, 'review-check')
 
   rmSync(claudeSkills, { recursive: true })
@@ -64,7 +63,7 @@ test('doctor fails with sync when relinking Claude to Kiro causes overlapping pl
     diagnosticRow(
       'warn',
       '~/.claude/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(kiroCopy)} instead of the recorded copy at ${shownPath(claudeCopy)}. atlas sync stops at ~/.kiro/skills/review-check/SKILL.md first. After you fix it, ${syncCommand('user', root)} drops this record. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(kiroCopy)}. Atlas can no longer reach the recorded skill copy. atlas sync stops at ~/.kiro/skills/review-check/SKILL.md first. After you fix it, ${syncCommand('user', root)} drops this record. ${loadNote}\n`,
     ),
   )
 })

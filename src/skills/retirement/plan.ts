@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { type CommandScope } from '../../output/index.ts'
 import { type PathValue, type DestinationPlan } from '../../files/index.ts'
 import { type SkillRoute, recordRoute } from '../routes.ts'
@@ -19,6 +20,7 @@ import {
   copyPin,
   publicationCandidate,
   planRetirement,
+  prefersRetirement,
 } from './retire.ts'
 
 // It reads the options object planInstall received, so it sees the same
@@ -73,12 +75,15 @@ export function planRetirements(
         requested === route.requested && destination === route.destination,
     ) ?? false
 
+  const routeKey = ({ requested, destination }: SkillRoute) =>
+    `${requested}\0${destination}`
+
   const candidates = new Map<
     string,
     { route: SkillRoute & InstallPath; pin: CopyPin; local: boolean }
   >(
     (previous?.paths ?? []).map((path, index) => [
-      recorded[index]!.destination,
+      routeKey(recorded[index]!),
       {
         route: recorded[index]!,
         pin: withPinFiles(copyPin(previous!, path), options),
@@ -93,7 +98,19 @@ export function planRetirements(
     const candidate = publicationCandidate(recovery)
 
     if (candidate)
-      candidates.set(candidate.route.destination, { ...candidate, local: true })
+      candidates.set(routeKey(candidate.route), { ...candidate, local: true })
+  }
+
+  const reserved = new Set<string>()
+  const copies = new Map<string, ObsoleteCopy>()
+
+  const retirementDestinations = {
+    add(requested: string, destination: string) {
+      if (reserved.has(destination)) return
+
+      destinations.add(requested, destination)
+      reserved.add(destination)
+    },
   }
 
   for (const { route, pin, local } of candidates.values()) {
@@ -112,7 +129,7 @@ export function planRetirements(
         flags,
         route,
         pin,
-        destinations,
+        destinations: retirementDestinations,
         machineHosts,
         local,
         source: sourceFolder(pin.source, (path) =>
@@ -138,10 +155,24 @@ export function planRetirements(
       })
     }
 
+    if (
+      !retired.changedRoute &&
+      prefersRetirement(retired, copies.get(retired.destination))
+    )
+      copies.set(retired.destination, retired)
+
     obsolete.push(retired)
   }
 
-  return { obsolete, paths }
+  // Report each changed route and choose one outcome for each shared folder.
+  return {
+    obsolete: obsolete.filter(
+      (copy) => copy.changedRoute || copies.get(copy.destination) === copy,
+    ),
+    paths: paths.filter(
+      (path) => !copies.get(join(root.resolved, path.destination))?.removable,
+    ),
+  }
 }
 
 // An interrupted publication can leave a copy for a skill the user has since

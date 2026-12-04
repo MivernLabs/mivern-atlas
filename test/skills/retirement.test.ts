@@ -360,7 +360,7 @@ test.skipIf(!ignoresCase)(
       const result = skillsSupport.successWithWarnings(cwd, ...args)
 
       expect(result.stderr).toContain(
-        `Left recorded skill copy at ${shownPath(renamed)} because it is not the folder this machine recorded.\nTo delete it, run:\n  ${folderDeleteCommand(renamed)}`,
+        `Left recorded skill copy at ${shownPath(renamed)} because it is not the folder this machine recorded. Back it up before you delete it.\nTo delete it, run:\n  ${folderDeleteCommand(renamed)}`,
       )
     }
 

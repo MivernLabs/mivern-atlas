@@ -46,6 +46,8 @@ export function hostUsesRoute(
   )
 }
 
+export class SkillHostNotDirectory extends Error {}
+
 function destinationBase(
   scope: PathValue,
   scopeType: SkillScope,
@@ -55,7 +57,7 @@ function destinationBase(
   const entry = stat(destination)
 
   if (entry && !entry.isDirectory())
-    throw new Error(
+    throw new SkillHostNotDirectory(
       `Skill destination "${portablePath(base)}" must be a real directory.`,
     )
 

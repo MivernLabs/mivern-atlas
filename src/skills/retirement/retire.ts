@@ -3,14 +3,13 @@ import { AtlasError } from '../../errors/index.ts'
 import { type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
-  UnsafeDestination,
   type DestinationPlan,
   stat,
   fileIdentity,
   isAccessDenied,
 } from '../../files/index.ts'
 import { deleteFolderPath } from '../../git/index.ts'
-import { type SkillRoute, skillRoute, hostUsesRoute } from '../routes.ts'
+import { type SkillRoute, hostUsesRoute } from '../routes.ts'
 import {
   type SkillPin,
   type InstallPath,
@@ -40,17 +39,29 @@ import {
 import { SourceFolders, knownSourceHoldText } from '../source-holders.ts'
 import { unpinnedSourceAdvice } from '../unpinned-sources.ts'
 import { type Recovery } from '../recovery/index.ts'
-import { unresolvedMessage } from '../path-forms.ts'
-import { errorCode, isBrokenPathCode } from '../link-walk.ts'
 import { statOptionalSkillPath, statRetiringSkillPath } from '../link-limits.ts'
+import {
+  type ChangedRetirementRoute,
+  obsoleteRouteAvailable,
+  recordedCopyPath,
+  statRetiringCopy,
+} from './route.ts'
+
+const unhostedReason = 'no selected host on this machine uses it'
+export const unverifiedCopyReason =
+  'it has local edits or its ownership could not be verified'
 
 export type ObsoleteCopy = SkillRoute & {
   name: string
+  local: boolean
+  folderIssue?: 'unmarked-replacement' | 'unreadable'
   adopted?: boolean
   removable: boolean
   editedMarker?: boolean
+  backupBeforeDelete?: boolean
   skip?: string
   nonFolder?: 'file' | 'entry'
+  changedRoute?: ChangedRetirementRoute
   markerIssue?: string | undefined
   keepRecord?: boolean
   pin?: CopyPin
@@ -84,30 +95,6 @@ export function copyPin(
   }
 }
 
-function obsoleteRouteAvailable(
-  root: PathValue,
-  scope: SkillScope,
-  route: SkillRoute,
-) {
-  try {
-    return (
-      skillRoute(root, scope, route.requested).destination === route.destination
-    )
-  } catch (error) {
-    const code = errorCode(error)
-
-    if (error instanceof UnsafeDestination || code === 'ENOTDIR') return false
-
-    if (code !== undefined && !isBrokenPathCode(code)) {
-      throw new UnsafeDestination(unresolvedMessage(route.requested, code), {
-        cause: error,
-      })
-    }
-
-    throw error
-  }
-}
-
 export function publicationCandidate(recovery: Recovery) {
   const publication = recovery.published && recovery.transaction.publication
 
@@ -134,7 +121,7 @@ export function planRetirement(options: {
   flags: string | undefined
   route: SkillRoute & { adopted?: boolean; identity?: string }
   pin: CopyPin
-  destinations: DestinationPlan
+  destinations: Pick<DestinationPlan, 'add'>
   machineHosts?: SkillHost[]
   // Whether the route is one of this machine's install records. Only such a
   // record shows that Atlas created the copy, and a route from the lock alone
@@ -165,7 +152,7 @@ export function planRetirement(options: {
     sources = new SourceFolders(),
   } = options
 
-  const route = { ...options.route, name }
+  const route = { ...options.route, name, local }
 
   if (machineHosts && !hostUsesRoute(root, route, machineHosts)) {
     // Copies for other machines confer no cleanup authority here.
@@ -176,12 +163,14 @@ export function planRetirement(options: {
       ...route,
       removable: false,
       keepRecord: local,
-      skip: 'no selected host on this machine uses it',
+      skip: unhostedReason,
     }
   }
 
   if (!obsoleteRouteAvailable(root, scope, route)) {
-    const linked = statRetiringSkillPath(route.destination)?.isSymbolicLink()
+    const entry = statRetiringCopy(root, scope, route)
+    const linked = entry?.isSymbolicLink() === true
+    const copyPath = recordedCopyPath(route)
 
     const held = linked
       ? heldSource(route.destination, source, sources)
@@ -199,6 +188,10 @@ export function planRetirement(options: {
       ...route,
       removable: false,
       skip: held?.kind === 'own' ? held.reason : 'its recorded route changed',
+      changedRoute: {
+        copyPath,
+        ...(linked ? { linkPath: route.destination } : {}),
+      },
       held,
       advice,
     }
@@ -207,7 +200,11 @@ export function planRetirement(options: {
   destinations.add(route.requested, route.destination)
 
   const existing = backup ?? route.destination
-  const entry = statRetiringSkillPath(existing)
+
+  const entry =
+    backup === undefined
+      ? statRetiringCopy(root, scope, route)
+      : statRetiringSkillPath(backup)
 
   if (!entry) return
 
@@ -245,6 +242,7 @@ export function planRetirement(options: {
 
   let markerEntry: ReturnType<typeof stat>
   let canAdvise = unproven !== 'unrecorded'
+  let unreadable = false
 
   try {
     markerEntry = stat(join(existing, marker))
@@ -259,13 +257,34 @@ export function planRetirement(options: {
       (error instanceof AtlasError && error.code === 'read-refused')
 
     if (!unproven || !denied) throw error
+
+    unreadable = true
+    canAdvise = false
   }
 
   const advicePath = canAdvise ? deleteFolderPath(route.destination) : undefined
 
-  const advice = canAdvise
-    ? deleteAdvice(root, scope, route.destination)
-    : undefined
+  const unmarkedReplacement =
+    unproven === 'replaced' && !markerEntry && !unreadable
+
+  const folderIssue = unreadable
+    ? 'unreadable'
+    : unmarkedReplacement
+      ? 'unmarked-replacement'
+      : undefined
+
+  let advice: OutputPart[] | undefined
+
+  if (unmarkedReplacement) {
+    advice = [' Back up the unmarked folder before moving or deleting it.']
+  } else if (canAdvise) {
+    advice = [
+      ...(unproven === 'replaced' || (!markerEntry && !unproven)
+        ? [' Back it up before you delete it.']
+        : []),
+      ...deleteAdvice(root, scope, route.destination),
+    ]
+  }
 
   const markerIssue = nonFileMarkerMessage(
     advicePath ?? route.destination,
@@ -276,6 +295,7 @@ export function planRetirement(options: {
     return {
       ...route,
       removable,
+      ...(folderIssue ? { folderIssue } : {}),
       keepRecord: unproven === 'adopted' && sameDirectory,
       skip:
         unproven === 'adopted' ? 'it was adopted' : unprovenReasons[unproven],
@@ -301,11 +321,33 @@ export function planRetirement(options: {
     editedMarker:
       !markerIssue &&
       editedMarker(existing, pin, route.identity, home, options),
+    backupBeforeDelete:
+      markerEntry?.isFile() && matchingMarker(existing, pin, home, options),
     pin,
     advicePath,
     advice,
     markerIssue,
   }
+}
+
+// Compare plans for the same destination. Prefer a copy Atlas can remove,
+// then a route it can use, then this machine's receipt over a portable route.
+export function prefersRetirement(
+  copy: ObsoleteCopy,
+  current: ObsoleteCopy | undefined,
+): boolean {
+  return (
+    current === undefined ||
+    retirementPriority(copy) > retirementPriority(current)
+  )
+}
+
+function retirementPriority(copy: ObsoleteCopy): number {
+  if (copy.removable) return 4
+  if (copy.changedRoute) return 0
+  if (copy.skip === unhostedReason) return 1
+
+  return copy.local ? 3 : 2
 }
 
 function heldAdvice(

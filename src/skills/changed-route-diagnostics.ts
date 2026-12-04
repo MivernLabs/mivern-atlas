@@ -1,5 +1,5 @@
 import { type Diagnostic, type OutputLine } from '../output/index.ts'
-import { type PathValue, isAccessDenied, stat } from '../files/index.ts'
+import { type PathValue, isAccessDenied } from '../files/index.ts'
 import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute } from './routes.ts'
@@ -10,6 +10,7 @@ import { EditedMarkerUpdateStop } from './marker-messages.ts'
 import {
   type RetirementCheck,
   changedRouteOutcome,
+  statRetiringCopy,
   formatTargetError,
 } from './retirement/index.ts'
 
@@ -271,10 +272,22 @@ export function changedRouteDiagnostics(options: {
     // skipping its physical path would hide that live copy. A recorded path
     // that is itself a link can point to an unrelated folder on disk, so its
     // target keeps its leftover check.
-    const skipLeftover =
+    const canSkipLeftover =
       physical !== undefined &&
       physical !== liveDestination &&
-      !stat(route.destination)?.isSymbolicLink()
+      !statRetiringCopy(root, scope, route)?.isSymbolicLink()
+
+    // A second recorded route to this destination can still retire the copy.
+    const retirementAtDestination = canSkipLeftover
+      ? retirement.retire(name, route.destination)
+      : undefined
+
+    const skipLeftover =
+      canSkipLeftover &&
+      (retirementAtDestination === undefined ||
+        retirementAtDestination === 'failed' ||
+        ('copy' in retirementAtDestination &&
+          retirementAtDestination.copy.changedRoute !== undefined))
 
     return {
       shared: false,

@@ -20,7 +20,8 @@ import { editedCopy } from '../removal/candidates.ts'
 import { marker } from '../resources.ts'
 import { missingBundleMessage, pinnedFiles } from '../ownership.ts'
 import { editedMarkerNotice } from '../marker-messages.ts'
-import { type ObsoleteCopy } from './retire.ts'
+import { type ObsoleteCopy, unverifiedCopyReason } from './retire.ts'
+import { retiredEntryDoctorMessage } from './retired-entry.ts'
 import { type RetirementCheck } from './check.ts'
 import {
   retiringHeldSourceMessage,
@@ -39,6 +40,7 @@ export function leftoverMessage(options: {
   replaced?: boolean
   adopted?: boolean
   hasRecord?: boolean
+  unmarked?: boolean
   markerIssue?: string | undefined
   earlier: EarlierStops
   flags: string | undefined
@@ -54,6 +56,7 @@ export function leftoverMessage(options: {
     replaced,
     adopted,
     hasRecord,
+    unmarked,
     markerIssue,
     flags,
     earlier,
@@ -80,7 +83,9 @@ export function leftoverMessage(options: {
 
   const unselected = [
     ...named,
-    ` holds ${markerEntry}, but the skill is not selected for this folder.`,
+    unmarked
+      ? ' has no Atlas ownership file. The skill is no longer selected for this folder.'
+      : ` holds ${markerEntry}, but the skill is not selected for this folder.`,
   ]
 
   const issue = markerIssue ? [' ', markerIssue] : []
@@ -89,6 +94,15 @@ export function leftoverMessage(options: {
     retired && retired !== 'failed' && 'copy' in retired
       ? retired.copy
       : undefined
+
+  if (retirement?.folderIssue) {
+    return [
+      ...(retirement.folderIssue === 'unmarked-replacement'
+        ? [...unselected, ' ']
+        : []),
+      ...retiredEntryDoctorMessage(retired, { earlier: last, flags })!,
+    ]
+  }
 
   const unproven =
     !hasRecord ||
@@ -182,7 +196,7 @@ export function leftoverMessage(options: {
         ? [
             ' After the stop is fixed, ',
             sync,
-            ` keeps the copy because ${keptReason(retirement, copy, root, scope)}.`,
+            ` keeps the copy because ${keptReason(retirement, copy, root, scope, unmarked)}.`,
           ]
         : []),
       ' ',
@@ -222,7 +236,7 @@ export function leftoverMessage(options: {
     return [
       ...(unproven ? [...unselected, ' '] : [...recorded, ', but ']),
       sync,
-      ` keeps it because ${keptReason(retired.copy, copy, root, scope)}.`,
+      ` keeps it because ${keptReason(retired.copy, copy, root, scope, unmarked)}.`,
       ...issue,
       ...(retired.copy.advice ?? []),
     ]
@@ -272,8 +286,10 @@ function keptReason(
   copy: string,
   root: PathValue,
   scope: SkillScope,
+  unmarked?: boolean,
 ): string {
   if (retired.skip) return retired.skip
+  if (unmarked) return unverifiedCopyReason
 
   return editedCopy(copy, scope === 'user', () =>
     pinnedFiles(root, retired.pin),

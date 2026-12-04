@@ -141,7 +141,7 @@ test('sync names a folder marker on an adopted copy it retires', () => {
   }
 })
 
-test.skipIf(process.platform === 'win32')(
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'sync keeps an adopted copy it cannot search during retirement',
   () => {
     const cwd = fixture()
@@ -157,7 +157,15 @@ test.skipIf(process.platform === 'win32')(
       for (const args of [['sync', '--dry-run'], ['sync']]) {
         const result = run(cwd, ...args)
         expect(result.code, result.stderr).toBe(0)
+
+        expect(result.stderr).toMatch(
+          /(?:Would keep|Kept) the retired skill install record/,
+        )
+
         expect(result.stderr).toContain('because it was adopted.')
+        expect(result.stderr).toContain('Atlas cannot read the folder.')
+        expect(result.stderr).not.toContain('Back it up')
+        expect(result.stderr).not.toContain('To delete')
         expect(result.stderr).not.toContain('EACCES')
       }
     } finally {

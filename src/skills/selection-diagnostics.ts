@@ -191,6 +191,18 @@ export function selectionDiagnostics(options: {
           continue
         }
 
+        const preferred = retirement.retire(name, route.destination)
+
+        if (
+          preferred &&
+          preferred !== 'failed' &&
+          'copy' in preferred &&
+          preferred.copy.destination === route.destination &&
+          preferred.copy.requested !== route.requested &&
+          !preferred.copy.changedRoute
+        )
+          continue
+
         diagnostics.push({
           ok: true,
           level: 'warn',

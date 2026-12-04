@@ -21,3 +21,4 @@ export {
 
 export { obsoleteMessage, removeObsolete } from './remove-obsolete.ts'
 export { retiredEntryDoctorMessage } from './retired-entry.ts'
+export { obsoleteRouteAvailable, statRetiringCopy } from './route.ts'

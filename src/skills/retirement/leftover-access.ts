@@ -35,6 +35,7 @@ export function leftoverDiagnostic(options: {
   replaced?: boolean
   adopted?: boolean
   hasRecord?: boolean
+  unmarked?: boolean
   markerIssue?: string | undefined
   flags: string | undefined
   retirement: RetirementCheck
@@ -54,6 +55,7 @@ export function leftoverDiagnostic(options: {
     replaced,
     adopted,
     hasRecord,
+    unmarked,
     markerIssue,
     flags,
     retired,
@@ -85,7 +87,17 @@ export function leftoverDiagnostic(options: {
     return { diagnostic, failed: true }
   }
 
-  const file = label(join(requested, entryName, marker))
+  const folder = join(requested, entryName)
+
+  const file = label(
+    unmarked ||
+      (retired &&
+        retired !== 'failed' &&
+        'copy' in retired &&
+        retired.copy.folderIssue === 'unreadable')
+      ? folder
+      : join(folder, marker),
+  )
 
   return {
     diagnostic: adviceLine({ ok: true, level: 'warn', file }, (earlier) =>
@@ -98,6 +110,7 @@ export function leftoverDiagnostic(options: {
         replaced,
         adopted,
         hasRecord,
+        unmarked: unmarked ?? false,
         markerIssue,
         flags,
         retired,

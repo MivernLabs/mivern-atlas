@@ -1,6 +1,7 @@
 import {
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -80,20 +81,20 @@ test('doctor fails when a changed user route lands on a blocked copy and warns o
   expect(sync.code).toBe(0)
 
   expect(sync.stderr).toContain(
-    `Left recorded skill copy at ${shownPath(copy)} because its recorded route changed.`,
+    `Dropped the skill install record because its recorded route changed. Atlas found the recorded copy at ${shownPath(realpathSync(copy))}.`,
   )
 
   expect(doctor.stdout).toMatch(
     diagnosticRow(
       'warn',
       '~/.agents/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(blocked)} instead of the recorded copy at ${shownPath(copy)}. ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(blocked)}. Atlas found the recorded copy at ${shownPath(realpathSync(copy))}. ${syncCommand('user', root)} drops this record because its recorded route changed. ${loadNote}\n`,
     ),
   )
 })
 
 test('doctor warns that sync stops before dropping a changed selected route when another host is blocked', () => {
-  const { cwd, root, flags, base, copy, records } = installedCopy('user')
+  const { cwd, root, flags, base, records } = installedCopy('user')
   const empty = join(root, 'empty-skills')
   const blockerDir = join(root, '.agents/skills')
   const blocker = join(blockerDir, 'review-check')
@@ -125,7 +126,7 @@ test('doctor warns that sync stops before dropping a changed selected route when
     diagnosticRow(
       'warn',
       '~/.claude/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. atlas sync stops at ~/.agents/skills/review-check first. After you fix it, ${syncCommand('user', root)} drops this record. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))}. Atlas can no longer reach the recorded skill copy. atlas sync stops at ~/.agents/skills/review-check first. After you fix it, ${syncCommand('user', root)} drops this record. ${loadNote}\n`,
     ),
   )
 
@@ -135,7 +136,6 @@ test('doctor warns that sync stops before dropping a changed selected route when
 test('doctor matches sync on blocked changed routes in project scope and warns once unblocked', () => {
   const { cwd, root, flags, base, records } = installedCopy('project')
   const legacyDir = join(root, 'legacy-skills')
-  const legacyCopy = join(legacyDir, 'review-check')
 
   mkdirSync(legacyDir)
 
@@ -212,14 +212,14 @@ test('doctor matches sync on blocked changed routes in project scope and warns o
   expect(sync.code).toBe(0)
 
   expect(sync.stderr).toContain(
-    `Left recorded skill copy at ${shownPath(legacyCopy)} because its recorded route changed.`,
+    `Dropped the skill install record because its recorded route changed. Atlas can no longer reach the recorded skill copy.`,
   )
 
   expect(doctor.stdout).toMatch(
     diagnosticRow(
       'warn',
       'legacy-skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(liveCopy)} instead of the recorded copy at ${shownPath(legacyCopy)}. atlas sync drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(liveCopy)}. Atlas can no longer reach the recorded skill copy. atlas sync drops this record because its recorded route changed. ${loadNote}\n`,
     ),
   )
 

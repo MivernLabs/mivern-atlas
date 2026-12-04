@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import {
   existsSync,
   mkdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -94,7 +95,7 @@ test.each([
     const file = changed ? 'SKILL.md' : '.atlas-skill.json'
 
     const prefix = changed
-      ? `The skill is no longer selected for the recorded copy at ${shownPath(copy)}.`
+      ? `The skill is no longer selected for this host route. Atlas found the recorded copy at ${shownPath(realpathSync(join(cwd, 'copy-aside')))}. A link occupies the recorded path ${shownPath(copy)}.`
       : `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it.`
 
     const effect = changed ? 'drops this record' : 'moves or removes it'
