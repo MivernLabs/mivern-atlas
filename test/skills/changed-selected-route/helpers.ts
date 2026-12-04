@@ -177,3 +177,17 @@ export function setupCatalogSkill(scope: 'project' | 'user') {
 
   return { cwd, root, manifestPath, catalog, flags }
 }
+
+export function targetFixture(scope: 'project' | 'user') {
+  const paths = scope === 'user' ? initUserHome(['codex', 'claude']) : project()
+  const label = (path: string) => (scope === 'user' ? `~/${path}` : path)
+
+  return { ...paths, label }
+}
+
+function project() {
+  const cwd = fixture()
+  success(cwd, 'init')
+
+  return { cwd, root: cwd, flags: [] as string[] }
+}

@@ -14,6 +14,7 @@ import { movedPackSources } from '../moved-sources.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { type SkillRoute, decodeRoute, selectionRoot } from '../routes.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
+import { type TargetAdvice } from '../sync-advice.ts'
 import { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
 import {
   type SyncTargetMatch,
@@ -27,7 +28,10 @@ import { formatTargetError } from './target-errors.ts'
 // planTarget checks in sync's order, and retire plans retirement for an
 // obsolete copy (reporting 'failed' on unreadable lock/route and blocked
 // when an install check stops sync first).
+type RetirementBlock = { requested: string; message: string }
+
 export type RetirementCheck = {
+  targetAdvice: TargetAdvice
   targets: (name: string) => ReadonlySet<string>
   targetOf: (copy: string) => SyncTargetMatch | undefined
   overlapError: (requested: string) => unknown
@@ -45,8 +49,8 @@ export type RetirementCheck = {
     copy: string,
     requested?: string,
   ) =>
-    | { copy: ObsoleteCopy; blocked?: string; missingBundle?: boolean }
-    | { error: unknown; blocked?: string }
+    | { copy: ObsoleteCopy; blocked?: RetirementBlock; missingBundle?: boolean }
+    | { error: unknown; requested: string; blocked?: RetirementBlock }
     | 'failed'
     | undefined
 }
@@ -59,6 +63,7 @@ export function retirementCheck(
     active?: SkillHost[]
     profile: boolean
     overlap?: DestinationOverlap
+    targetAdvice: TargetAdvice
     skillFiles?: (name: string) => readonly { path: string }[] | undefined
   } & CommandScope,
 ): RetirementCheck {
@@ -81,14 +86,14 @@ export function retirementCheck(
 
   // The message of the first install check that stops sync at any of the
   // skill's new folders, formatted the same way as the failing target line.
-  const blocked = (name: string): string | undefined => {
+  const blocked = (name: string): RetirementBlock | undefined => {
     const files = skillFiles?.(name)
 
     for (const requested of requests(name)) {
       const checked = checkTarget(name, requested, files)
 
       if (checked.error !== undefined)
-        return formatTargetError(name, checked, true)
+        return { requested, message: formatTargetError(name, checked, true) }
     }
   }
 
@@ -103,14 +108,20 @@ export function retirementCheck(
 
     if (skip) return
 
+    // Doctor reports a route that sync cannot decode elsewhere, and sync
+    // stops on it first. Once it is fixed, sync plans the skill's other
+    // routes, so the scan checks them. A copy that no decodable route
+    // matches may belong to the bad record and stays failed.
+    let undecodable = false
+
     for (const path of pin.paths ?? []) {
       let decoded: SkillRoute
 
       try {
         decoded = decodeRoute(root, scope, name, path)
       } catch {
-        // Doctor reports a route that sync cannot decode elsewhere.
-        return 'failed' as const
+        undecodable = true
+        continue
       }
 
       const route = { ...path, ...decoded }
@@ -126,7 +137,8 @@ export function retirementCheck(
 
       const overlap = routeOverlapError(route)
 
-      if (overlap !== undefined) return { error: overlap, blocked: stop }
+      if (overlap !== undefined)
+        return { error: overlap, requested: route.requested, blocked: stop }
 
       let missingBundle = false
 
@@ -166,12 +178,15 @@ export function retirementCheck(
 
         return retired && { copy: retired, blocked: stop, missingBundle }
       } catch (error) {
-        return { error, blocked: stop }
+        return { error, requested: route.requested, blocked: stop }
       }
     }
+
+    if (undecodable) return 'failed' as const
   }
 
   return {
+    targetAdvice: options.targetAdvice,
     targets,
     targetOf,
     overlapError,

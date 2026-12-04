@@ -45,8 +45,8 @@ homeTest(
 
     rmSync(join(home, '.agents'), { recursive: true })
     const doctor = run(['doctor'])
-    expect(doctor.code).toBe(1)
-    expect(doctor.stdout).toContain('missing from its recorded install path')
+    expect(doctor.code).toBe(0)
+    expect(doctor.stdout).toContain('reinstalls it there.')
     expect(run(['sync', '--dry-run']).stdout).toContain('install:')
     const synced = run(['sync'])
     expect(synced.code).toBe(0)

@@ -109,7 +109,7 @@ export class GuidanceEditError extends AtlasError {
   readonly problem: string
 
   constructor(
-    file: string,
+    readonly file: string,
     readonly rulePattern: string,
     readonly flags: string | undefined,
   ) {

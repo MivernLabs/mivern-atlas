@@ -1,11 +1,13 @@
+import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Diagnostic } from '../output/index.ts'
 import { type PathValue, tryPhysicalPath } from '../files/index.ts'
+import { isProgrammingError } from '../errors/index.ts'
 import { BlockedSkillCopy } from './copy-obstruction.ts'
-import { conditionalTargetAdvice } from './sync-advice.ts'
 import {
   type RetirementCheck,
   formatTargetError,
+  isUnsearchableFolder,
   targetErrorFile,
 } from './retirement/index.ts'
 
@@ -20,8 +22,6 @@ export function unrecordedTargetDiagnostics(options: {
   checkedDestinations: ReadonlySet<string>
   stoppedCopies: ReadonlySet<string>
   pending: ReadonlySet<string>
-  syncStops: boolean
-  loadStop?: readonly string[]
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   label: (file: string) => string
   retirement: RetirementCheck
@@ -35,8 +35,6 @@ export function unrecordedTargetDiagnostics(options: {
     checkedDestinations,
     stoppedCopies,
     pending,
-    syncStops,
-    loadStop,
     skillFiles,
     label,
     retirement,
@@ -68,7 +66,12 @@ export function unrecordedTargetDiagnostics(options: {
     )
       continue
 
-    const file = targetErrorFile(requested, checked.destination, checked.error)
+    const file = targetErrorFile(
+      requested,
+      checked.destination,
+      checked.error,
+      targetLabel(requested, checked.destination),
+    )
 
     if (checked.error === retirement.overlapError(requested))
       retirement.markOverlapReported()
@@ -76,18 +79,11 @@ export function unrecordedTargetDiagnostics(options: {
     const message = formatTargetError(
       name,
       checked,
-      syncStops || Boolean(loadStop?.length),
+      retirement.targetAdvice.conditional,
     )
 
     diagnostics.push(
-      loadStop?.length
-        ? {
-            ok: true,
-            level: 'warn',
-            file: label(file),
-            message: conditionalTargetAdvice(message, loadStop),
-          }
-        : { ok: false, level: 'fail', file: label(file), message },
+      retirement.targetAdvice.line(requested, label(file), message, name),
     )
 
     markDenied(requested)
@@ -95,4 +91,23 @@ export function unrecordedTargetDiagnostics(options: {
   }
 
   return diagnostics
+}
+
+// A recorded target's line names the SKILL.md of a folder that Atlas can
+// search, so this line does too. A file or an unsearchable folder at the
+// copy path keeps the folder's own name. The check follows a link, and an
+// entry that Atlas cannot stat keeps the folder's name.
+function targetLabel(requested: string, destination: string): string {
+  let folder = false
+
+  try {
+    folder =
+      statSync(destination, { throwIfNoEntry: false })?.isDirectory() ?? false
+  } catch (error) {
+    if (isProgrammingError(error)) throw error
+  }
+
+  return folder && !isUnsearchableFolder(destination)
+    ? join(requested, 'SKILL.md')
+    : requested
 }

@@ -24,3 +24,5 @@ export {
 } from './personal.ts'
 export { skillStateLabel } from './label.ts'
 export { SkillState, skillWriteLockMessage } from './store.ts'
+
+export { SkillStateError } from './state-map.ts'

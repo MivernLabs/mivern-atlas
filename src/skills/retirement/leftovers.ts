@@ -39,8 +39,6 @@ export function leftoverCopies(options: {
   }
   pending: ReadonlySet<string>
   reportedCopies: ReadonlySet<string>
-  syncStops: boolean
-  loadStop?: readonly string[]
   flags: string | undefined
   denied: ReadonlySet<string>
   deniedIdentities?: ReadonlySet<string>
@@ -61,8 +59,6 @@ export function leftoverCopies(options: {
     state,
     pending,
     reportedCopies,
-    syncStops,
-    loadStop,
     flags,
     denied,
     deniedIdentities,
@@ -148,8 +144,6 @@ export function leftoverCopies(options: {
           realCopy,
           unreadCopy,
           pending: pending.has(copy),
-          syncStops,
-          loadStop,
           flags,
           sources,
           target,
@@ -226,10 +220,9 @@ export function leftoverCopies(options: {
         adopted: recorded?.adopted,
         hasRecord: recorded !== undefined,
         markerIssue: nonFileMarkerMessage(copy, markerEntry),
-        syncStops,
-        loadStop,
         flags,
         retired,
+        retirement,
         sources,
         label,
       })

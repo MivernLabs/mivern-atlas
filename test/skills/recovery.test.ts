@@ -67,16 +67,14 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
   }
 
   const doctor = run(cwd, 'doctor')
-  expect(doctor.code).toBe(1)
+  expect(doctor.code).toBe(0)
 
   // The process stopped, so the next command takes its locks over.
   expect(doctor.stdout).toMatch(
     diagnosticRow('warn', '.atlas/.skill-write-lock'),
   )
 
-  expect(doctor.stdout).toContain(
-    'Skill "review-check" is missing from its recorded install path.',
-  )
+  expect(doctor.stdout).not.toContain('is missing from')
 
   expect(doctor.stdout).toMatch(
     / {2}! \.atlas\/skill-transactions\/.* needs manual review/,

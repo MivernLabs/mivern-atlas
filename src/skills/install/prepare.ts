@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path'
+import { routePlanCause } from '../route-plan-error.ts'
 import { AtlasError } from '../../errors/index.ts'
 import {
   type PathValue,
@@ -196,40 +197,46 @@ export async function prepareInstall(
       { state, loading: sources },
     )
 
-    const install = planInstall({
-      root: scope,
-      scope: options.scope,
-      flags: options.flags,
-      selected,
-      name,
-      skill: chosen,
-      sha256,
-      previous: oldPin,
-      rerunAdd: true,
-      dryRun: options.dryRun,
-      installs: installRecords(state, name),
-      recoveries,
-      sources,
-      destinations,
-      machineHosts:
-        home !== undefined && savedHosts.length === 0
-          ? machineHosts
-          : undefined,
-      legacySource: raw.pins[name]?.source,
-      moved: movedPackSources({
-        root: sourceRoot,
-        selection,
+    let install
+
+    try {
+      install = planInstall({
+        root: scope,
+        scope: options.scope,
+        flags: options.flags,
+        selected,
+        name,
         skill: chosen,
-        records: installRecords(state, name),
-        home,
-      }),
-      catalogRoot:
-        home === undefined
-          ? undefined
-          : selection.from === undefined
-            ? home.written
-            : anchorPath(home, selection.from),
-    })
+        sha256,
+        previous: oldPin,
+        rerunAdd: true,
+        dryRun: options.dryRun,
+        installs: installRecords(state, name),
+        recoveries,
+        sources,
+        destinations,
+        machineHosts:
+          home !== undefined && savedHosts.length === 0
+            ? machineHosts
+            : undefined,
+        legacySource: raw.pins[name]?.source,
+        moved: movedPackSources({
+          root: sourceRoot,
+          selection,
+          skill: chosen,
+          records: installRecords(state, name),
+          home,
+        }),
+        catalogRoot:
+          home === undefined
+            ? undefined
+            : selection.from === undefined
+              ? home.written
+              : anchorPath(home, selection.from),
+      })
+    } catch (error) {
+      throw routePlanCause(error)
+    }
 
     reserveRecoveryTargets(recoveries, [install], destinations)
 

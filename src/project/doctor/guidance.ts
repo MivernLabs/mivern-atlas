@@ -10,7 +10,7 @@ import {
   scopedStep,
 } from '../context.ts'
 import { legacyGuidance } from '../legacy-guidance.ts'
-import { errorMessage } from '../../errors/index.ts'
+import { errorMessage, isProgrammingError } from '../../errors/index.ts'
 import {
   type GuidanceTarget,
   GuidanceEditError,
@@ -20,11 +20,16 @@ import {
 } from '../../guidance/index.ts'
 import { readBytes, stat, readOptional } from '../../files/index.ts'
 import { hostDestination, claudeFiles } from '../host-targets.ts'
+import { type SyncStops } from './sync-stops.ts'
 
+// Sync's guidance plan stops on a guidance file it cannot read or that has
+// edits in its Atlas section. stops records that file for when doctor cannot
+// run sync's plan.
 export function checkTarget(
   context: ProjectContext,
   target: GuidanceTarget,
-  checkSection = true,
+  checkSection: boolean,
+  stops: SyncStops,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
 
@@ -87,6 +92,14 @@ export function checkTarget(
       )
     }
   } catch (error) {
+    if (isProgrammingError(error)) throw error
+
+    // Sync's guidance plan plans the root guidance before each scope.
+    const stage =
+      target.folder === undefined ? 'guidance-root' : 'guidance-targets'
+
+    stops.stop(stage, target.file)
+
     diagnostics.push(
       error instanceof GuidanceEditError
         ? diagnostic('fail', target.file, error.problem, [
@@ -105,7 +118,11 @@ export function checkTarget(
   return diagnostics
 }
 
-export function checkProjectFiles(context: ProjectContext): Diagnostic[] {
+// stops is absent when init checks the files it wrote.
+export function checkProjectFiles(
+  context: ProjectContext,
+  stops?: SyncStops,
+): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   const legacy = join(context.directory, 'AGENTS.md')
 
@@ -122,9 +139,12 @@ export function checkProjectFiles(context: ProjectContext): Diagnostic[] {
           ]),
         )
     } catch (error) {
-      diagnostics.push(
-        diagnostic('fail', label(context, legacy), errorMessage(error)),
-      )
+      if (isProgrammingError(error)) throw error
+
+      // Sync's guidance plan stops on a legacy guidance file it cannot read.
+      const message = errorMessage(error)
+      stops?.stop('guidance-legacy', label(context, legacy), message)
+      diagnostics.push(diagnostic('fail', label(context, legacy), message))
     }
   }
 

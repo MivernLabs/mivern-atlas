@@ -29,9 +29,7 @@ test('doctor passes when a removal puts back a copy on an intact route', () => {
 
   const doctor = run(cwd, 'doctor')
 
-  expect(doctor.stdout).not.toContain(
-    'is missing from its recorded install path',
-  )
+  expect(doctor.stdout).not.toContain('is missing from')
 
   expect(doctor.stdout).toContain('Run atlas sync to recover it.')
   expect(doctor.code).toBe(0)
@@ -52,12 +50,10 @@ test('doctor reports a blocked recovery without marking the staged copy missing'
   expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
 
   expect(doctor.stdout).toContain(
-    'atlas sync stops on another record before it recovers this one.',
+    'atlas sync stops at .atlas/skill-transactions/00000000-0000-0000-0000-000000000001.json first. After you fix it, atlas sync recovers it.',
   )
 
-  expect(doctor.stdout).not.toContain(
-    'is missing from its recorded install path',
-  )
+  expect(doctor.stdout).not.toContain('is missing from')
 
   const sync = run(cwd, 'sync')
   expect(sync.code).toBe(1)

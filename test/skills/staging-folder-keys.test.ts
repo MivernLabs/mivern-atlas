@@ -163,7 +163,6 @@ test.skipIf(ignoresCase())(
       ]),
       records: new Map([[id, recorded(root.resolved, 'Stage/skills')]]),
       unreadable: new Map(),
-      syncStops: false,
       flags: '',
       label: (file) => file,
       pathCase: rules({ [root.resolved]: 'sensitive' }),
@@ -208,7 +207,6 @@ test.skipIf(resolvesCase())(
       ]),
       records: new Map([[id, recorded(root.resolved, '.Agents/Skills')]]),
       unreadable: new Map(),
-      syncStops: false,
       flags: '',
       label: (file) => file,
       pathCase: rules({
@@ -247,7 +245,6 @@ test.skipIf(process.platform === 'win32')(
       ]),
       records: new Map([[id, recorded(root.resolved, '.agents/skills')]]),
       unreadable: new Map(),
-      syncStops: false,
       flags: '',
       label: (file) => file,
       pathCase: (folder) => {

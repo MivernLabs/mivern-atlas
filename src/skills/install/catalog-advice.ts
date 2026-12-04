@@ -8,6 +8,7 @@ import {
 import { scanSkillJournals } from '../journal-diagnostics.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { selectedReaders } from '../readers.ts'
+import { afterRecordStop } from '../sync-advice.ts'
 import { type SkillHost, type State } from '../state/index.ts'
 import { containsSourceFolder, findStagedSource } from '../staged-source.ts'
 import {
@@ -58,16 +59,18 @@ export function stagedCatalogAdvice(options: {
 
   if (removal === undefined) return undefined
 
+  const after = syncStops ? afterRecordStop() : []
+
   const unpinned = unpinnedSourceAt(removal.destination, sources).filter(
     (source) => !source.unresolved,
   )
 
   if (unpinned.length > 0) {
-    return unpinnedSourceAdvice(unpinned, command.flags, { removal, syncStops })
+    return unpinnedSourceAdvice(unpinned, command.flags, { removal, after })
   }
 
   return [
-    ...stagedSourceRestore(removal, syncStops),
+    ...stagedSourceRestore(removal, after),
     'Rerun ',
     ...scopedCommandWithParts('atlas skill add', command.flags, [
       'the same source',

@@ -1,13 +1,10 @@
 import { join, basename } from 'node:path'
 import { type PathValue, DestinationPlan } from '../files/index.ts'
-import { type CommandScope, type Diagnostic } from '../output/index.ts'
+import { type CommandScope } from '../output/index.ts'
 import { errorMessage } from '../errors/index.ts'
-import { stagedRemovalAdvice } from './removal/index.ts'
-import { syncEffect } from './sync-advice.ts'
-import {
-  removalJournalMessage,
-  unfinishedCleanup,
-} from './removal-journal-message.ts'
+import { journalStopLines } from './journal-stops.ts'
+import { type Scanned, journalLine, stopOf } from './journal-lines.ts'
+
 import { type State } from './state/index.ts'
 import { type Readers } from './readers.ts'
 import { type SourceFolders } from './source-holders.ts'
@@ -32,29 +29,13 @@ import {
   checkBackups,
 } from './recovery/index.ts'
 import {
+  type JournalScan,
   type JournalStaging,
   type JournalStop,
   type UnreadableRecord,
   decidingJournal,
   readableRecordsById,
 } from './journal-records.ts'
-
-// A journal record with what its checks found. found is undefined for a
-// record that Atlas cannot read, and unreadable then holds sync's message.
-type Scanned = {
-  record: string
-  kind: JournalKind
-  found?: JournalStaging
-  unreadable?: JournalStop
-  opened?: OpenedJournal
-}
-
-// The message that stops sync on a scanned record, if any.
-function stopOf({ found, unreadable }: Scanned): JournalStop | undefined {
-  if (found === undefined) return unreadable
-
-  return found.action === 'recover' ? found.stopped : undefined
-}
 
 export function scanSkillJournals(options: {
   root: PathValue
@@ -65,39 +46,20 @@ export function scanSkillJournals(options: {
   // sync passes them to planRecovery.
   readers: Readers
   loading: SourceFolders
-}): {
-  // Each staging folder a journal names, by the path it recorded, and for a
-  // journal whose checks stop sync, also by the path Atlas derives for it.
-  journals: Map<string, JournalStaging>
-  // Each readable record, by the id in its file name or recorded staging path.
-  records: Map<string, JournalStaging>
-  // The records that Atlas cannot read, by the lowercase id in their file names.
-  unreadable: Map<string, UnreadableRecord>
-  // Copies whose local journals defer marker inspection.
-  pending: Set<string>
-  // Copies that a removal journal puts back from staging.
-  restoringCopies: Set<string>
-  // Recovery plans that passed the journal checks.
-  recoveries: readonly Recovery[]
-  // The routes whose failed check stops sync on a journal. The journal's
-  // line already reports that failure.
-  stoppedRoutes: SkillRoute[]
-  // The copy paths of journals that stop sync. Sync stops before it
-  // recovers, installs or retires a copy there, so doctor tells the user to
-  // run sync for none of them, and the journal's line reports the stop.
-  stoppedCopies: Set<string>
-  blockedRestores: ReadonlyMap<string, BlockedRemovalRestore>
-  // Whether any record stops sync. Sync plans every record before it
-  // recovers any, so it then recovers none.
-  syncStops: boolean
-  diagnostics: Diagnostic[]
-} {
+}): JournalScan {
   const { root, command, label, state, readers, loading } = options
   const { scope } = command
 
   const scanned = transactionRecords(root, scope).flatMap(
     (entry) => scan(entry) ?? [],
   )
+
+  const stoppedRecord = scanned.find((each) => stopOf(each) !== undefined)
+  const recordStop = stoppedRecord && label(stoppedRecord.record)
+
+  // Records whose staging folder or recovery stops sync while it plans
+  // recovery, after every record passes its own checks.
+  const planningStops = new Set<Scanned>()
 
   // Sync plans the staging folder of every journal that passes the checks
   // before recovery, in record order, and stops on one that overlaps an
@@ -144,6 +106,8 @@ export function scanSkillJournals(options: {
         action: 'recover',
         stopped: stopFor(error, opened.route),
       }
+
+      planningStops.add(each)
     }
   }
 
@@ -197,70 +161,9 @@ export function scanSkillJournals(options: {
   // A journal whose checks stop sync fails doctor, as sync fails. Doctor
   // gives the route that such a check covers no line of its own, so this
   // line alone reports the failure.
-  const syncStops = scanned.some((each) => stopOf(each) !== undefined)
+  const syncStops = stoppedRecord !== undefined || planningStops.size > 0
 
   const planned = new Map(prior.map((entry) => [entry.record, entry]))
-
-  const diagnostics = scanned.map((each): Diagnostic => {
-    const { record, kind, found } = each
-    const stopped = stopOf(each)
-
-    const dropped =
-      found?.action === 'copied'
-        ? 'names a staging folder that this machine did not create, as in a copied project or profile.'
-        : found?.action === 'unstarted'
-          ? "stopped before it recorded its staging folder's identity."
-          : undefined
-
-    const recovery = planned.get(record)
-
-    if (
-      recovery?.removal?.action === 'restore-source' &&
-      recovery.removal.sources.length === 0
-    ) {
-      return {
-        ok: true,
-        level: 'warn',
-        file: label(record),
-        message: stagedRemovalAdvice(
-          recovery,
-          recovery.removal,
-          command.flags,
-          syncStops,
-        ),
-      }
-    }
-
-    let message: Diagnostic['message'] =
-      'Recorded skill transaction needs manual review if sync cannot recover it.'
-
-    if (stopped !== undefined) {
-      message = `Recorded skill ${kind} stops atlas sync. ${stopped.message}`
-    } else if (dropped !== undefined) {
-      message = [
-        `Recorded skill ${kind} ${dropped} `,
-        ...syncEffect({
-          effect: 'drops this record and leaves the skill copy as it is.',
-          syncStops,
-          flags: command.flags,
-        }),
-      ]
-    } else if (
-      recovery?.removal !== undefined &&
-      recovery.removal.action !== 'restore-source'
-    ) {
-      message = removalJournalMessage(recovery, command.flags, syncStops)
-    } else if (found?.transaction.cleaning) {
-      message = unfinishedCleanup('install', command.flags, syncStops)
-    }
-
-    return {
-      ok: stopped === undefined,
-      level: stopped === undefined ? 'warn' : 'fail',
-      file: label(record),
-      message,
-    }
-  })
 
   return {
     journals,
@@ -273,7 +176,25 @@ export function scanSkillJournals(options: {
     stoppedCopies,
     blockedRestores,
     syncStops,
-    diagnostics,
+    recordStops: stoppedRecord !== undefined,
+    recordStop,
+    stops: journalStopLines(
+      scanned.flatMap((each) => {
+        const stopped = stopOf(each)
+
+        return stopped === undefined
+          ? []
+          : [{ ...each, stopped, recovery: planningStops.has(each) }]
+      }),
+      label,
+    ),
+    diagnostics: scanned.map((each) =>
+      journalLine(each, {
+        label,
+        recovery: planned.get(each.record),
+        flags: command.flags,
+      }),
+    ),
   }
 
   function scan(entry: {

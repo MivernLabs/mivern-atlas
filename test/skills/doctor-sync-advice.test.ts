@@ -31,8 +31,17 @@ const {
   success,
 } = skillsSupport
 
-const stop = 'atlas sync stops on another record.'
-const afterStop = `${stop} After you fix that record, atlas sync`
+const stopLabel =
+  '.atlas/skill-transactions/00000000-0000-0000-0000-000000000001.json'
+
+const stop = `atlas sync stops at ${stopLabel} first.`
+
+// What sync does after the stop at earlier.
+function after(earlier: string) {
+  return `atlas sync stops at ${earlier} first. After you fix it, atlas sync`
+}
+
+const afterStop = after(stopLabel)
 
 const loadNote =
   'atlas sync changes no skill while a selected skill fails to load or to plan its install.'
@@ -137,11 +146,11 @@ test('doctor defers finishing a removal and reinstalling a missing copy while a 
   expect(doctor.code).toBe(1)
 
   expect(doctor.stdout).toContain(
-    `Skill "missing-check" is missing from its recorded install path. ${stop}`,
+    `Skill "missing-check" is missing from ${shownPath(missing)}. ${afterStop} reinstalls it there.`,
   )
 
   expect(doctor.stdout).toContain(
-    `Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. atlas sync stops on another record before it finishes this copy's recorded removal.\n`,
+    `Skill copy "review-check" holds an Atlas ownership file, but the skill is not selected for this folder. ${afterStop} finishes this copy's recorded removal. ${loadNote}\n`,
   )
 
   expect(doctor.stdout).not.toContain(
@@ -152,7 +161,7 @@ test('doctor defers finishing a removal and reinstalling a missing copy while a 
   const unblocked = run(cwd, 'doctor').stdout
 
   expect(unblocked).toContain(
-    'is missing from its recorded install path. Run atlas sync.',
+    `is missing from ${shownPath(missing)}. atlas sync reinstalls it there.`,
   )
 
   expect(unblocked).toContain('Run atlas sync to finish its recorded removal.')
@@ -219,7 +228,7 @@ test.each(['a stopped journal', 'a blocked target'])(
     const advice =
       blocker === 'a stopped journal'
         ? `${afterStop} drops the retired skill install record and leaves the file at ${shownPath(copy)} in place.`
-        : `A file occupies the retired skill copy path ${shownPath(copy)}. atlas sync stops before it drops the install record.`
+        : `A file occupies the retired skill copy path ${shownPath(copy)}. ${after('.claude/skills/review-check')} drops the install record.`
 
     expect(doctor.stdout).toContain(advice)
     expect(doctor.stdout).toContain(loadNote)
@@ -253,7 +262,7 @@ test('doctor keeps the scope and home when a journal defers retirement of a user
   expect(doctor.code).toBe(1)
 
   expect(doctor.stdout).toContain(
-    `${afterStop} --scope user --home ${shellArgument(root)} drops the retired skill install record and leaves the file at ${shownPath(copy)} in place. ${loadNote}`,
+    `${after(`~/${stopLabel}`)} --scope user --home ${shellArgument(root)} drops the retired skill install record and leaves the file at ${shownPath(copy)} in place. ${loadNote}`,
   )
 
   skillsSupport.expectNoOutput(doctor, 'To delete')
@@ -322,6 +331,6 @@ test('doctor defers dropping a record while a readable install record fails its 
   )
 
   expect(doctor.stdout).toContain(
-    `${afterStop} drops this record and removes this empty folder. ${loadNote}\n`,
+    `${after(`.atlas/skill-transactions/${id}`)} drops this record and removes this empty folder. ${loadNote}\n`,
   )
 })

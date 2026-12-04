@@ -3,8 +3,8 @@ import { portablePath, type PathValue } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
 import {
+  type EarlierStops,
   blockedRetirementAdvice,
-  conditionalTargetAdvice,
   syncEffect,
 } from '../sync-advice.ts'
 import { type RetirementCheck } from './check.ts'
@@ -13,12 +13,11 @@ import { formatTargetError } from './target-errors.ts'
 
 // What doctor says about a recorded route whose path changed, whether sync
 // still installs the skill on the live route or retires this copy.
-// When sync skips the copy, doctor warns that sync drops this record and
-// gives any delete command for a link.
-// When another target blocks a skipped route first, doctor warns that sync
-// stops before it drops this record.
-// When retirement planning fails, doctor fails with sync's error, after any
-// advice for another target that blocks sync first.
+// When retirement planning fails, the stop gives sync's error for the
+// route sync rejects. Otherwise advice says what sync does with the copy
+// once it passes every stop. Sync drops this record and gives any delete
+// command for a link, or keeps a copy that holds another skill's source.
+// earlier holds the stops sync reaches before that.
 // Returns undefined when the route still holds, when retirement cannot plan
 // or has nothing to retire, or when sync does not skip the copy.
 export function changedRouteOutcome(options: {
@@ -27,22 +26,16 @@ export function changedRouteOutcome(options: {
   name: string
   route: SkillRoute
   retirement: RetirementCheck
-  syncStops: boolean
-  loadStop?: readonly string[]
   flags: string | undefined
   liveDestination?: string | undefined
-}): { level: 'warn' | 'fail'; message: OutputLine } | undefined {
-  const {
-    root,
-    scope,
-    name,
-    route,
-    retirement,
-    syncStops,
-    loadStop,
-    flags,
-    liveDestination,
-  } = options
+}):
+  | { level: 'fail'; message: OutputLine; requested: string }
+  | { level: 'warn'; advice: (earlier: EarlierStops) => OutputLine }
+  | undefined {
+  const { root, scope, name, route, retirement, flags, liveDestination } =
+    options
+
+  const { targetAdvice } = retirement
 
   try {
     checkSkillRoute(root, scope, route)
@@ -55,6 +48,18 @@ export function changedRouteOutcome(options: {
   const retired = retirement.retire(name, route.destination, route.requested)
 
   if (retired === undefined || retired === 'failed') return undefined
+
+  if ('error' in retired) {
+    return {
+      level: 'fail',
+      message: formatTargetError(
+        name,
+        { destination: route.destination, error: retired.error },
+        targetAdvice.conditional,
+      ),
+      requested: route.requested,
+    }
+  }
 
   const recorded =
     liveDestination !== undefined
@@ -73,59 +78,27 @@ export function changedRouteOutcome(options: {
           '. ',
         ]
 
-  if ('error' in retired) {
-    const failure = formatTargetError(
-      name,
-      { destination: route.destination, error: retired.error },
-      syncStops || Boolean(loadStop?.length),
-    )
-
-    if (retired.blocked !== undefined) {
-      return {
-        level: loadStop?.length ? 'warn' : 'fail',
-        message: [
-          ...recorded,
-          ...blockedRetirementAdvice({
-            effect: 'plans this retirement',
-            reason: retired.blocked,
-            syncStops,
-            loadStop,
-            flags,
-          }),
-          ' The next ',
-          mark('command', 'atlas sync'),
-          ` then fails here. ${failure}`,
-        ],
-      }
-    }
-
-    if (loadStop?.length) {
-      return {
-        level: 'warn',
-        message: conditionalTargetAdvice(failure, loadStop),
-      }
-    }
-
-    return { level: 'fail', message: failure }
-  }
-
   if (!retired.copy.skip) return undefined
 
-  const held = retired.copy.held
+  const { copy, blocked } = retired
+  const held = copy.held
 
   if (held?.kind === 'unpinned' || held?.kind === 'selected') {
-    if (retired.blocked) {
+    if (blocked) {
       return {
         level: 'warn',
-        message: [
+        advice: ({ last }) => [
           ...recorded,
           ...blockedRetirementAdvice({
             effect: 'checks the old copy',
-            reason: retired.blocked,
-            syncStops,
-            loadStop,
+            reason: blocked.message,
+            earlier: last,
             flags,
-            next: heldSourceAdvice(held, { flags, syncStops, oldCopy: true }),
+            next: heldSourceAdvice(held, {
+              flags,
+              earlier: undefined,
+              oldCopy: true,
+            }),
           }),
         ],
       }
@@ -133,23 +106,26 @@ export function changedRouteOutcome(options: {
 
     return {
       level: 'warn',
-      message: [
+      advice: ({ beforePlanning }) => [
         ...recorded,
-        ...heldSourceAdvice(held, { flags, syncStops, oldCopy: false }),
+        ...heldSourceAdvice(held, {
+          flags,
+          earlier: beforePlanning,
+          oldCopy: false,
+        }),
       ],
     }
   }
 
-  if (retired.blocked) {
+  if (blocked) {
     return {
       level: 'warn',
-      message: [
+      advice: ({ last }) => [
         ...recorded,
         ...blockedRetirementAdvice({
           effect: 'drops this record',
-          reason: retired.blocked,
-          syncStops,
-          loadStop,
+          reason: blocked.message,
+          earlier: last,
           flags,
         }),
       ],
@@ -158,15 +134,14 @@ export function changedRouteOutcome(options: {
 
   return {
     level: 'warn',
-    message: [
+    advice: ({ last }) => [
       ...recorded,
       ...syncEffect({
-        effect: `drops this record and leaves what is at that path because ${retired.copy.skip}.`,
-        syncStops,
-        loadStop,
+        effect: `drops this record and leaves what is at that path because ${copy.skip}.`,
+        earlier: last,
         flags,
       }),
-      ...(retired.copy.advice ?? []),
+      ...(copy.advice ?? []),
     ],
   }
 }

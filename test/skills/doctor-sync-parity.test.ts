@@ -186,7 +186,7 @@ test.skipIf(skipAttributes)(
 // Regression test for #141 case 2 in personal scope. Runs on macOS, Linux,
 // and Windows.
 test.skipIf(skipAccess)(
-  'doctor names no file when a personal unsearchable copy has no record or skill cache',
+  'doctor matches sync when a personal unsearchable copy has no record or skill cache',
   () => {
     const cwd = fixture()
     const home = homeFixture()
@@ -217,21 +217,7 @@ test.skipIf(skipAccess)(
       const line = failingLine(doctor.stdout, '~/.agents/skills/review-check')
       expect(doctor.stdout).toContain('Skill copy "extra"')
 
-      if (process.platform === 'win32') {
-        expect(line).toContain(syncMessage(sync))
-      } else {
-        expect(syncMessage(sync)).toMatch(
-          /review-check\/(README\.md|SKILL\.md)/,
-        )
-
-        expect(line).toContain(
-          'Doctor cannot name the exact file without the skill cache.',
-        )
-
-        expect(line).not.toContain('SKILL.md')
-        expect(line).not.toContain('README.md')
-        expect(line).not.toContain('.atlas-skill.json')
-      }
+      expect(line).toContain(syncMessage(sync))
     })
   },
 )
@@ -239,7 +225,7 @@ test.skipIf(skipAccess)(
 // Regression test for #141 case 2 in project scope with an agents/ folder.
 // Runs on macOS, Linux, and Windows.
 test.skipIf(skipAccess)(
-  'doctor names no file when a project unsearchable copy has an agents folder and no cache',
+  'doctor matches sync when a project unsearchable copy has an agents folder and no cache',
   () => {
     const cwd = fixture()
     const source = localSkill(cwd)
@@ -269,19 +255,7 @@ test.skipIf(skipAccess)(
       const line = failingLine(doctor.stdout, '.agents/skills/review-check')
       expect(doctor.stdout).toContain('Skill copy "extra"')
 
-      if (process.platform === 'win32') {
-        expect(line).toContain(syncMessage(sync))
-      } else {
-        expect(syncMessage(sync)).toMatch(/review-check\/(agents|SKILL\.md)/)
-
-        expect(line).toContain(
-          'Doctor cannot name the exact file without the skill cache.',
-        )
-
-        expect(line).not.toContain('SKILL.md')
-        expect(line).not.toContain('review-check/agents')
-        expect(line).not.toContain('.atlas-skill.json')
-      }
+      expect(line).toContain(syncMessage(sync))
     })
   },
 )

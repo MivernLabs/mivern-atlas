@@ -21,8 +21,6 @@ const { test } = homesSupport
 const { fixture, localSkill, run, selectProjectHosts, success, instructions } =
   skillsSupport
 
-const stop = 'atlas sync stops on another record.'
-
 const loadNote =
   'atlas sync changes no skill while a selected skill fails to load or to plan its install.'
 
@@ -102,11 +100,8 @@ test.each([
     const effect = changed ? 'drops this record' : 'moves or removes it'
     const unmanaged = `Skill "review-check" did not sync. An unmanaged skill exists at "${shownPath(target)}". Move it aside before installing with Atlas.`
 
-    const deferred = stopped
-      ? `${stop} After you fix that record, `
-      : 'After you fix skill "review-check", '
-
-    const advice = `${deferred}atlas sync stops before it ${effect}. ${unmanaged} Then run atlas sync. ${loadNote}`
+    // The skill's own target stops sync last, just before the retirement.
+    const advice = `atlas sync stops at .claude/skills/review-check/SKILL.md first. After you fix it, atlas sync ${effect}. ${loadNote}`
 
     expect(doctor.code).toBe(1)
 
@@ -131,8 +126,8 @@ test.each([
       expect(doctor.stdout).toMatch(
         diagnosticRow(
           'warn',
-          '.claude/skills/review-check',
-          `After you fix skill "review-check", atlas sync stops here. ${unmanaged}\n`,
+          '.claude/skills/review-check/SKILL.md',
+          `atlas sync stops at atlas.skills.json first. After you fix it, atlas sync stops here. ${unmanaged}\n`,
         ),
       )
 
@@ -147,7 +142,11 @@ test.each([
       expect(failedRows(restoredDoctor.stdout)).toHaveLength(1)
 
       expect(restoredDoctor.stdout).toMatch(
-        diagnosticRow('fail', '.claude/skills/review-check', `${unmanaged}\n`),
+        diagnosticRow(
+          'fail',
+          '.claude/skills/review-check/SKILL.md',
+          `${unmanaged}\n`,
+        ),
       )
     }
   },
@@ -180,7 +179,7 @@ test('doctor defers an otherwise possible retirement while a selected skill fail
     diagnosticRow(
       'warn',
       '.agents/skills/review-check/.atlas-skill.json',
-      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. After you fix skill "review-check", atlas sync moves or removes it. ${loadNote}\n`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync stops at atlas.skills.json first. After you fix it, atlas sync moves or removes it. ${loadNote}\n`,
     ),
   )
 

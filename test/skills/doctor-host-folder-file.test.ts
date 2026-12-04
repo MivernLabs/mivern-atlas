@@ -188,9 +188,9 @@ test.each(['user', 'project'] as const)(
 )
 
 test.each(['user', 'project'] as const)(
-  'doctor fails on a blocked retiring host folder file when another target stops sync in %s scope',
+  'doctor warns about a blocked retiring host folder when another target stops sync in %s scope',
   (scope) => {
-    const { cwd, root, flags, base, copy, records } = installedCopy(scope)
+    const { cwd, root, flags, base, records } = installedCopy(scope)
     const blockerDir = join(root, '.agents/skills')
     const blocker = join(blockerDir, 'review-check')
 
@@ -235,9 +235,9 @@ test.each(['user', 'project'] as const)(
 
     expect(doctor.stdout).toMatch(
       diagnosticRow(
-        'fail',
+        'warn',
         claudeRow,
-        `The skill is no longer selected for the recorded copy at ${shownPath(copy)}. atlas sync stops before it plans this retirement. ${obstruction} Then run ${syncCommand}. atlas sync changes no skill while a selected skill fails to load or to plan its install. The next atlas sync then fails here. ${retirementError}\n`,
+        `atlas sync stops at ${prefix}.agents/skills/review-check first. After you fix it, atlas sync stops here. ${retirementError}\n`,
       ),
     )
 
@@ -255,7 +255,7 @@ test.each(['user', 'project'] as const)(
 test.each(['user', 'project'] as const)(
   'doctor prefixes a blocked retiring host folder failure when another record stops sync in %s scope',
   (scope) => {
-    const { cwd, root, flags, base, copy, records } = installedCopy(scope)
+    const { cwd, root, flags, base, records } = installedCopy(scope)
     const blockerDir = join(root, '.agents/skills')
     const blocker = join(blockerDir, 'review-check')
 
@@ -274,20 +274,27 @@ test.each(['user', 'project'] as const)(
     expect(doctor.code).toBe(1)
     expect(doctor.stderr).toBe('')
 
-    const syncCommand =
-      scope === 'user'
-        ? `atlas sync --scope user --home ${shellArgument(root)}`
-        : 'atlas sync'
-
     const obstruction = `A file occupies the skill copy path ${shownPath(blocker)}. Move the file aside.`
     const prefix = scope === 'user' ? '~/' : ''
     const retirementError = `Skill "review-check" did not sync. Skill destination "${shownPath(base)}" must be a real directory.`
 
+    const target = `${prefix}.agents/skills/review-check`
+    const record = `${prefix}.atlas/skill-transactions/00000000-0000-0000-0000-000000000001.json`
+
     expect(doctor.stdout).toMatch(
       diagnosticRow(
-        'fail',
+        'warn',
+        target,
+        `atlas sync stops at ${record} first. After you fix it, atlas sync stops here. ${obstruction}\n`,
+      ),
+    )
+
+    // Sync retires the copy after it plans the skill's own target.
+    expect(doctor.stdout).toMatch(
+      diagnosticRow(
+        'warn',
         `${prefix}.claude/skills/review-check/SKILL.md`,
-        `The skill is no longer selected for the recorded copy at ${shownPath(copy)}. atlas sync stops on another record. After you fix that record, atlas sync stops before it plans this retirement. ${obstruction} Then run ${syncCommand}. atlas sync changes no skill while a selected skill fails to load or to plan its install. The next atlas sync then fails here. ${retirementError}\n`,
+        `atlas sync stops at ${target} first. After you fix it, atlas sync stops here. ${retirementError}\n`,
       ),
     )
 

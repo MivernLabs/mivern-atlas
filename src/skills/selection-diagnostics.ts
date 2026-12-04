@@ -55,8 +55,6 @@ export function selectionDiagnostics(options: {
   restoringCopies: ReadonlySet<string>
   stoppedRoutes: readonly SkillRoute[]
   stoppedCopies: ReadonlySet<string>
-  syncStops: boolean
-  loadStop?: readonly string[]
   flags: string | undefined
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   retirement: RetirementCheck
@@ -84,8 +82,6 @@ export function selectionDiagnostics(options: {
     restoringCopies,
     stoppedRoutes,
     stoppedCopies,
-    syncStops,
-    loadStop,
     flags,
     skillFiles,
     retirement,
@@ -104,15 +100,17 @@ export function selectionDiagnostics(options: {
         command: { scope, flags },
         sources,
         holders,
-        syncStops,
       })
 
-      diagnostics.push({
-        ok: false,
-        level: 'fail',
-        file: lockLabel,
-        message: formatSkillFailure({ name, error, message }),
-      })
+      // Sync stops on a skill without a lock entry while it loads skills.
+      diagnostics.push(
+        retirement.targetAdvice.stop({
+          phase: 'load',
+          name,
+          file: lockLabel,
+          message: formatSkillFailure({ name, error, message }),
+        }),
+      )
 
       continue
     }
@@ -229,8 +227,7 @@ export function selectionDiagnostics(options: {
           reported,
           stopped: stoppedCopies.has(route.destination),
           restoring: restoringCopies.has(route.destination),
-          syncStops,
-          loadStop,
+          checksGuidance: scope === 'project' || profile,
           flags,
           files: skillFiles?.(name),
           retirement,
@@ -297,8 +294,6 @@ export function selectionDiagnostics(options: {
         checkedDestinations: targets.checkedDestinations,
         stoppedCopies,
         pending,
-        syncStops,
-        loadStop,
         skillFiles,
         label,
         retirement,

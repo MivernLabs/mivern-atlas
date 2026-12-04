@@ -15,6 +15,7 @@ import {
 import { unresolvedMessage, walkPathForms } from '../path-forms.ts'
 import { errorCode, isBrokenPathCode } from '../link-walk.ts'
 import { checkKernelLinkLimit } from '../link-limits.ts'
+import { routePlanError, routePlanCause } from '../route-plan-error.ts'
 import { BlockedSkillCopy } from '../copy-obstruction.ts'
 import { recordedSkillEntries } from '../protected-paths.ts'
 import { decodeRoute, type SkillRoute } from '../routes.ts'
@@ -34,6 +35,7 @@ import {
 export type SkillFailure = {
   readonly name: string
   readonly error: unknown
+  readonly requested?: string
   readonly message?: OutputPart[]
 }
 
@@ -203,10 +205,9 @@ export function unpinnedLockMessage(
     command: CommandScope
     sources: SourceFolders
     holders: ReadonlyMap<string, SourceHolder>
-    syncStops?: boolean
   },
 ): OutputPart[] | undefined {
-  const { command, sources, holders, syncStops } = options
+  const { command, sources, holders } = options
   const unresolved = sources.regions.get(name)?.unresolved
   const holder = holders.get(name)
 
@@ -224,7 +225,6 @@ export function unpinnedLockMessage(
           '". ',
         ]),
     ...unpinnedSourceAdvice([holder ?? { name, unresolved }], command.flags, {
-      syncStops,
       removal,
     }),
   ]
@@ -248,7 +248,7 @@ export function explainUnpinnedSources(
           message: [
             failure.error.what,
             ' ',
-            ...stagedSourceRestore(removal, false),
+            ...stagedSourceRestore(removal),
             'Then run ',
             ...scopedCommandParts('atlas sync', options.command.flags),
             '.',
@@ -271,8 +271,16 @@ export function planSkill<T>(name: string, plan: () => T): T {
   try {
     return plan()
   } catch (error) {
-    if (error instanceof UnsafeDestination) throw error
+    const cause = routePlanCause(error)
 
-    throw new SkillSyncFailure([{ name, error }], new Map(), 'plan')
+    if (cause instanceof UnsafeDestination) throw error
+
+    const requested = routePlanError(error)?.requested
+
+    throw new SkillSyncFailure(
+      [{ name, error: cause, requested }],
+      new Map(),
+      'plan',
+    )
   }
 }

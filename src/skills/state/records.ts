@@ -1,6 +1,5 @@
 import { isAbsolute, posix } from 'node:path'
 import { scopedCommandWith } from '../../output/index.ts'
-import { NotRegularFile, readStateText } from '../../files/index.ts'
 import { type HostId, type Scope, isHostId } from '../../hosts/index.ts'
 import { record } from '../../json/index.ts'
 import { guidanceDigest } from '../../lock/index.ts'
@@ -68,59 +67,7 @@ export const maxBytes = 16 * 1024 * 1024
 
 export const skillLimitMessage = 'Skill exceeds 512 files or 16 MiB.'
 
-const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-
 const sha = /^[a-f0-9]{64}$/
-
-export function invalidSkillStateJson(label: string, cause?: unknown): Error {
-  return new Error(`${label} is not valid JSON.`, { cause })
-}
-
-export function readMap<T>(
-  path: string,
-  { label, key }: { label: string; key: string },
-  validate: (value: unknown) => value is T,
-): Record<string, T> {
-  let text: string | undefined
-
-  try {
-    text = readStateText(path, (cause) => invalidSkillStateJson(label, cause))
-  } catch (error) {
-    if (!(error instanceof NotRegularFile)) throw error
-
-    throw new Error(`${label} must be a regular file.`)
-  }
-
-  if (text === undefined) return {}
-
-  let data: unknown
-
-  try {
-    data = JSON.parse(text)
-  } catch (cause) {
-    throw invalidSkillStateJson(label, cause)
-  }
-
-  if (
-    !record(data) ||
-    data.schema !== 1 ||
-    Object.keys(data).length !== 2 ||
-    !record(data[key])
-  ) {
-    throw new Error(`${label} must contain schema 1 and a ${key} object.`)
-  }
-
-  const pairs: [string, T][] = []
-
-  for (const [name, item] of Object.entries(data[key])) {
-    if (!skillName.test(name) || name.length > 64 || !validate(item))
-      throw new Error(`Invalid skill entry "${name}" in ${label}.`)
-
-    pairs.push([name, item])
-  }
-
-  return Object.fromEntries(pairs)
-}
 
 function optionalText(value: unknown) {
   return value === undefined || (typeof value === 'string' && value.length > 0)

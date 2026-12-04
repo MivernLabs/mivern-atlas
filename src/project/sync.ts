@@ -3,6 +3,7 @@ import { mark, toned, type OutputLine } from '../output/index.ts'
 import {
   type ReadSkillPaths,
   prepareSkillSync,
+  routePlanCause,
   SkillSyncFailure,
 } from '../skills/index.ts'
 import {
@@ -240,7 +241,7 @@ function validateSkills<T>(
   try {
     return { value: validate() }
   } catch (error) {
-    if (!(error instanceof SkillSyncFailure)) throw error
+    if (!(error instanceof SkillSyncFailure)) throw routePlanCause(error)
 
     return { failure: error }
   }

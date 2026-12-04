@@ -14,7 +14,7 @@ import {
   shownPath,
   skillsSupport,
 } from '../../support/index.ts'
-import { loadNote, syncCommand, syncFailure } from './helpers.ts'
+import { syncCommand, syncFailure } from './helpers.ts'
 
 const { test } = homesSupport
 
@@ -103,9 +103,9 @@ test('doctor matches sync when retirement planning hits a file replacing the old
 
   expect(blockedDoctor.stdout).toMatch(
     diagnosticRow(
-      'fail',
+      'warn',
       '~/.agents/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. atlas sync stops before it plans this retirement. ${obstruction} Then run ${syncCommand('user', root)}. ${loadNote} The next atlas sync then fails here. ${message}\n`,
+      `atlas sync stops at ~/.kiro/skills/review-check first. After you fix it, atlas sync stops here. ${message}\n`,
     ),
   )
 

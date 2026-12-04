@@ -14,6 +14,7 @@ export {
   transactionPaths,
   transactionRecords,
   checkJournalReadAccess,
+  journalAccessFailure,
   checkJournal,
   removeJournal,
   forgetCopiedStaging,

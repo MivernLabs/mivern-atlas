@@ -50,6 +50,6 @@ test('doctor says that sync recovers nothing while a skill fails to load', () =>
   const doctor = run(cwd, 'doctor').stdout
 
   expect(doctor).toContain(
-    `Skill staging directory belongs to a recorded transaction. Run atlas sync to recover it. ${note}`,
+    `Skill staging directory belongs to a recorded install. atlas sync stops at atlas.skills.json first. After you fix it, atlas sync recovers it. ${note}`,
   )
 })
