@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { isUnresolvable, tryPhysicalPath } from '../files/index.ts'
 
@@ -14,6 +14,9 @@ export function deleteFolderPath(path: string): string {
   const name = basename(physical)
 
   try {
+    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())
+      return path
+
     const native = realpathSync.native(physical)
     const spelled = basename(native)
 
