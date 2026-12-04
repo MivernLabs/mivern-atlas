@@ -1,8 +1,11 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
+import { markerText } from '../../src/skills/ownership.ts'
+import { collectLocal, digest } from '../../src/skills/resources.ts'
 import {
   deniedError,
+  folderDeleteCommand,
   homesSupport,
   skillsSupport,
   withoutAccess,
@@ -66,6 +69,13 @@ test.skipIf(skipAccess)(
       instructions.replace('name: review-check', 'name: other'),
     )
 
+    const sha256 = digest(collectLocal(other))
+
+    writeFileSync(
+      join(other, '.atlas-skill.json'),
+      markerText({ source: './other', sha256 }),
+    )
+
     withoutAccess(skillFile, () => {
       const sync = run(cwd, 'sync', '--dry-run')
       const doctor = run(cwd, 'doctor')
@@ -82,6 +92,11 @@ test.skipIf(skipAccess)(
         'Atlas cannot read this entry. Doctor skipped it while scanning for duplicate skills.',
       )
 
+      expect(doctor.stdout).toContain(
+        'Atlas cannot verify what the copy holds and gives no delete command.',
+      )
+
+      expect(doctor.stdout).not.toContain(folderDeleteCommand(other))
       expect(doctor.stdout).toContain('Skill copy "extra"')
       expect(doctor.stdout).toContain('duplicate copies of skill "first"')
     })

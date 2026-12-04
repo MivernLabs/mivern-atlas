@@ -43,6 +43,14 @@ export function deleteAdvice(
     folder: 'the folder',
   },
 ): OutputPart[] {
+  if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(path)) {
+    const reason = path.endsWith('\n')
+      ? lineBreakReason
+      : 'Atlas prints no command for a path that holds a control character.'
+
+    return lines(`${reason} Delete ${subject.name} with your file manager.`)
+  }
+
   const found = deleteCommand(path, {
     root: scope === 'project' ? root.resolved : dirname(path),
   })

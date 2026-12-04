@@ -25,26 +25,47 @@ function installed() {
   return { cwd, skills: join(cwd, '.agents/skills') }
 }
 
-test('doctor prints no command for a marked copy whose name ends with a line break', () => {
-  if (process.platform === 'win32') return
+const controlReason =
+  'Atlas prints no command for a path that holds a control character. Delete it with your file manager.'
 
-  const { cwd, skills } = installed()
-  const copy = join(skills, 'review-check\n')
-  mkdirSync(copy)
+test.each([
+  ['a trailing line break and missing skill files', '\n', reason, true],
+  ['a trailing line break and matching skill files', '\n', reason, false],
+  ['a control character and missing skill files', '\t', controlReason, true],
+] as const)(
+  'doctor prints no delete command for a marked copy with %s',
+  (_, suffix, manual, edited) => {
+    if (process.platform === 'win32') return
 
-  copyFileSync(
-    join(skills, 'review-check/.atlas-skill.json'),
-    join(copy, '.atlas-skill.json'),
-  )
+    const { cwd, skills } = installed()
+    const copy = join(skills, `review-check${suffix}`)
+    mkdirSync(copy)
 
-  const doctor = run(cwd, 'doctor').stdout
+    copyFileSync(
+      join(skills, 'review-check/.atlas-skill.json'),
+      join(copy, '.atlas-skill.json'),
+    )
 
-  expect(doctor).toContain(
-    `Atlas did not delete it because it cannot show that it created it on this machine.\n${reason}`,
-  )
+    if (!edited) {
+      copyFileSync(
+        join(skills, 'review-check/SKILL.md'),
+        join(copy, 'SKILL.md'),
+      )
+    }
 
-  expect(doctor).not.toContain('rm -r')
-})
+    const doctor = run(cwd, 'doctor').stdout
+
+    const edits = edited
+      ? ' The copy has local edits. Back it up before you delete it.'
+      : ''
+
+    expect(doctor).toContain(
+      `Atlas did not delete it because it cannot show that it created it on this machine.${edits}\n${manual}`,
+    )
+
+    expect(doctor).not.toMatch(/rm -r|Remove-Item/)
+  },
+)
 
 test('doctor prints no command for a staging folder whose name ends with a line break', () => {
   if (process.platform === 'win32') return

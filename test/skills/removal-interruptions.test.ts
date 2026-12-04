@@ -524,4 +524,19 @@ test('doctor reports a marked copy of a deselected skill that lost its removal j
 
   expectNoOutput(success(cwd, 'sync'), 'Removed')
   expect(copy(cwd)).toBe(true)
+
+  const file = join(folder, 'SKILL.md')
+  const edited = instructions + '\nKeep this local edit.\n'
+  writeFileSync(file, edited)
+
+  const editedDoctor = success(cwd, 'doctor').stdout
+
+  expect(editedDoctor).toContain(
+    `The copy has local edits. Back it up before you delete it.\nTo delete it, run:\n  ${folderDeleteCommand(folder)}`,
+  )
+
+  for (const flags of [['--dry-run'], []]) {
+    expect(success(cwd, 'sync', ...flags).stdout).not.toMatch(/remove/i)
+    expect(readFileSync(file, 'utf8')).toBe(edited)
+  }
 })
