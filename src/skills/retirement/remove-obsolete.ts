@@ -100,6 +100,7 @@ export function obsoleteMessage(
       path,
       ` because ${unverifiedCopyReason}.`,
       ...markerIssue,
+      ...(copy.backupBeforeDelete ? [' Back it up before you delete it.'] : []),
       ...advice,
     ])
   }

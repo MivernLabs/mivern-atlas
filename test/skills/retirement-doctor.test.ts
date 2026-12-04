@@ -90,9 +90,11 @@ test.each([
 
   expectNoOutput(doctor, 'moves or removes it')
 
-  expect(successWithWarnings(cwd, 'sync').stderr).toContain(
-    `Left obsolete skill copy at ${shownPath(copy)} because it has local edits or its ownership could not be verified.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
-  )
+  for (const args of [['--dry-run'], []]) {
+    expect(successWithWarnings(cwd, 'sync', ...args).stderr).toContain(
+      `Left obsolete skill copy at ${shownPath(copy)} because it has local edits or its ownership could not be verified. Back it up before you delete it.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`,
+    )
+  }
 
   expect(existsSync(join(copy, 'notes.md'))).toBe(true)
 })

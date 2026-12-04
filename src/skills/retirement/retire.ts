@@ -58,6 +58,7 @@ export type ObsoleteCopy = SkillRoute & {
   adopted?: boolean
   removable: boolean
   editedMarker?: boolean
+  backupBeforeDelete?: boolean
   skip?: string
   nonFolder?: 'file' | 'entry'
   changedRoute?: ChangedRetirementRoute
@@ -320,6 +321,8 @@ export function planRetirement(options: {
     editedMarker:
       !markerIssue &&
       editedMarker(existing, pin, route.identity, home, options),
+    backupBeforeDelete:
+      markerEntry?.isFile() && matchingMarker(existing, pin, home, options),
     pin,
     advicePath,
     advice,

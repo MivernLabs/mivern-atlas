@@ -43,8 +43,14 @@ function retiredEntryLocation(copy: ObsoleteCopy): OutputPart[] {
   return [
     ` the ${entry} at `,
     mark('path', portablePath(copy.advicePath ?? copy.destination)),
-    ' in place.',
+    `${retiredEntryEnding(copy)}.`,
   ]
+}
+
+function retiredEntryEnding(copy: ObsoleteCopy): string {
+  return copy.folderIssue === 'unreadable' && copy.adopted
+    ? ' in place because it was adopted'
+    : ' in place'
 }
 
 // earlier is the stop sync reaches before it retires the copy.
@@ -61,7 +67,7 @@ export function retiredEntryDoctorMessage(
       copy.folderIssue === 'unmarked-replacement' ? 'unmarked folder' : 'folder'
 
     const action = copy.keepRecord ? 'keeps' : 'drops'
-    const effect = `${action} the retired skill install record and leaves the ${folder} in place`
+    const effect = `${action} the retired skill install record and leaves the ${folder}${retiredEntryEnding(copy)}`
 
     return [
       ...(copy.folderIssue === 'unreadable'
