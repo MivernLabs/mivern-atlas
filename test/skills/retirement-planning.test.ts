@@ -80,6 +80,34 @@ test('doctor reports retirement of an unmarked replacement with sync advice', ()
   expect(run(cwd, 'sync').stderr).not.toContain(reason)
 })
 
+test('doctor and sync advise backing up a marked replacement with edits', () => {
+  const { cwd, copy, records } = installedCopy('project')
+  selectCodex(cwd, records)
+  const aside = join(cwd, 'copy-aside')
+  renameSync(copy, aside)
+  mkdirSync(copy)
+
+  const markerFile = '.atlas-skill.json'
+  writeFileSync(join(copy, markerFile), readFileSync(join(aside, markerFile)))
+  writeFileSync(join(copy, 'SKILL.md'), instructions + '\nReplacement edits.\n')
+
+  const doctor = run(cwd, 'doctor')
+  const dry = run(cwd, 'sync', '--dry-run')
+  const sync = run(cwd, 'sync')
+  const advice = `Back it up before you delete it.\nTo delete it, run:\n  ${folderDeleteCommand(copy)}`
+
+  expect([doctor.code, dry.code, sync.code]).toEqual([0, 0, 0])
+
+  for (const message of [doctor.stdout, dry.stderr, sync.stderr]) {
+    expect(message).toContain('it is not the folder this machine recorded.')
+    expect(message).toContain(advice)
+  }
+
+  expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toEndWith(
+    'Replacement edits.\n',
+  )
+})
+
 test.each([
   ['user', 'file'],
   ['user', 'link'],
@@ -271,6 +299,11 @@ test.each(['kiro', 'antigravity'] as const)(
     expect([doctor.code, sync.code]).toEqual([0, 0])
     expect(sync.stdout).toContain('Removed obsolete skill copy at')
     expect(doctor.stdout).toContain('moves or removes it.')
+
+    expect(doctor.stdout).not.toContain(
+      'Skipped recorded skill path because no selected host on this machine uses it.',
+    )
+
     expect(existsSync(copy)).toBe(false)
   },
 )

@@ -278,7 +278,7 @@ export function planRetirement(options: {
     advice = [' Back up the unmarked folder before moving or deleting it.']
   } else if (canAdvise) {
     advice = [
-      ...(!markerEntry && !unproven
+      ...(unproven === 'replaced' || (!markerEntry && !unproven)
         ? [' Back it up before you delete it.']
         : []),
       ...deleteAdvice(root, scope, route.destination),
