@@ -117,7 +117,7 @@ export function journalLine(
     last === undefined
       ? [
           ...outputParts(recoveryMessage(recovery, true, flags)),
-          ...failedSkillNote('\n'),
+          ...failedSkillNote(),
         ]
       : syncEffect({ effect: `recovers this ${kind}.`, earlier: last, flags }),
   )

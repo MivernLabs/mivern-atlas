@@ -50,8 +50,14 @@ export function applyRemoval(
   const reading = options.readers(transaction.name)
   const step = removalStep(root, command, entry, reading, options.loading)
 
-  if (options.planned && options.planned.action !== step.action)
-    throw unexpectedTransactionContent(entry, flags, [entry.route.destination])
+  if (options.planned && options.planned.action !== step.action) {
+    const paths =
+      step.action === 'drop'
+        ? [{ missing: staging }]
+        : [staging, route.destination]
+
+    throw unexpectedTransactionContent(entry, flags, paths)
+  }
 
   // Without a staging identity, Atlas cannot show that it created the folder
   // at the staging path. rmdir removes only an empty folder, so Atlas removes

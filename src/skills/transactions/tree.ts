@@ -25,6 +25,8 @@ type TreeEntry = {
 
 export type Tree = TreeEntry[]
 
+export type TransactionEntry = string | { missing: string }
+
 export function snapshot(path: string, caches?: ReadonlySet<string>): Tree {
   return readTree(path, (relative) => caches?.has(relative) === true)
 }
@@ -129,15 +131,20 @@ function recordedCaches(tree: Tree): Set<string> {
 // The live copy can acquire Python caches after Atlas recorded the pin.
 // Staged copies use matchesTree and keep its exact identity and content checks.
 export function matchCopyTree(path: string, tree: Tree | undefined): boolean {
+  return copyTreeChanges(path, tree)?.length === 0
+}
+
+// Without a matching folder identity, the journal cannot name changed files.
+export function copyTreeChanges(
+  path: string,
+  tree: Tree | undefined,
+): TransactionEntry[] | undefined {
   if (tree === undefined || fileIdentity(path) !== tree[0]?.identity)
-    return false
+    return undefined
 
   const pinned = tree.filter((entry) => !entry.cache)
 
-  return (
-    JSON.stringify(readCopyTree(path, [pinned]).files) ===
-    JSON.stringify(pinned)
-  )
+  return changedTreeEntries(path, readCopyTree(path, [pinned]).files, pinned)
 }
 
 export function readCopyTree(
@@ -205,7 +212,7 @@ export function stagingTreeChanges(
   path: string,
   tree: Tree | undefined,
   partial = false,
-): string[] {
+): TransactionEntry[] {
   if (tree === undefined || fileIdentity(path) !== tree[0]?.identity)
     return [path]
 
@@ -222,22 +229,32 @@ export function changedTreeEntries(
   path: string,
   actual: Tree,
   expected: Tree,
-): string[] {
+): TransactionEntry[] {
   if (JSON.stringify(actual) === JSON.stringify(expected)) return []
 
   const recorded = new Map(expected.map((entry) => [entry.path, entry]))
-  const changed: string[] = []
+  const changed: TransactionEntry[] = []
+  let addedFolder = ''
 
+  // A snapshot visits a folder before its children. Count an added folder once.
   for (const entry of actual) {
-    if (JSON.stringify(entry) !== JSON.stringify(recorded.get(entry.path)))
-      changed.push(join(path, entry.path))
-
+    const previous = recorded.get(entry.path)
     recorded.delete(entry.path)
+
+    if (addedFolder && entry.path.startsWith(addedFolder)) continue
+
+    if (previous === undefined && entry.digest === undefined)
+      addedFolder = entry.path + '/'
+
+    if (JSON.stringify(entry) !== JSON.stringify(previous))
+      changed.push(join(path, entry.path))
   }
 
-  for (const missing of recorded.keys()) changed.push(join(path, missing))
+  for (const missing of recorded.keys())
+    changed.push({ missing: join(path, missing) })
 
-  // A journal can record the same entries in a different order.
+  // Entries can match one by one in a different order. That still fails, so
+  // name the folder.
   return changed.length === 0 ? [path] : changed
 }
 

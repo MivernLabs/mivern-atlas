@@ -153,14 +153,14 @@ export function inspectRemoval(
   )
     throw unexpectedTransactionContent(entry, flags, [staging])
 
-  const children = readdirSync(staging)
+  const children = readdirSync(staging).sort()
 
   const changes = children
     .filter((child) => child !== 'previous')
     .map((child) => join(staging, child))
 
   const unexpected = children.includes('previous')
-    ? changes.concat(stagingTreeChanges(backup, tree, true))
+    ? [...changes, ...stagingTreeChanges(backup, tree, true)]
     : changes
 
   if (unexpected.length > 0)

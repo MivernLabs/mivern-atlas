@@ -1,9 +1,11 @@
 import { dirname } from 'node:path'
-import { type PathValue, tryPhysicalPath } from '../files/index.ts'
+import { type PathValue } from '../files/index.ts'
 import { type CommandScope } from '../output/index.ts'
 import { type migrateSkillState } from './state/index.ts'
 import { type BlockedRemovalRestore, type Recovery } from './recovery/index.ts'
 import { type SourceFolders } from './source-holders.ts'
+import { tryIdentity } from './retirement/index.ts'
+import { physicalIfReadable } from './path-forms.ts'
 import { unpinnedCopyPaths } from './sync/index.ts'
 
 // The staging folders whose removal would delete a skill source, and the
@@ -38,13 +40,23 @@ export function sourceRemovalCopies(options: {
 
   const sourceRemovals = new Map<string, 'lock' | 'removal'>()
   const reportedCopies = new Set(stoppedCopies)
+  const reportedCopyIdentities = new Set<string>()
+
+  function reportCopy(path: string): void {
+    reportedCopies.add(path)
+    reportedCopies.add(physicalIfReadable(path))
+
+    const identity = tryIdentity(path)
+
+    if (identity !== undefined) reportedCopyIdentities.add(identity)
+  }
 
   for (const holder of holders.values()) {
     if (holder.removal !== undefined) {
       sourceRemovals.set(dirname(holder.path), 'lock')
 
       if (holder.removal.destinationPresent)
-        reportedCopies.add(holder.removal.destination)
+        reportCopy(holder.removal.destination)
     }
   }
 
@@ -57,19 +69,15 @@ export function sourceRemovalCopies(options: {
       removal?.action === 'drop' ||
       (removal?.action === 'finish' && removal.leaves)
     ) {
-      reportedCopies.add(
-        tryPhysicalPath(route.destination) ?? route.destination,
-      )
-
-      reportedCopies.add(route.destination)
+      reportCopy(route.destination)
     }
 
     if (removal?.action === 'restore-source' && removal.sources.length === 0) {
       sourceRemovals.set(recovery.staging, 'removal')
 
-      if (removal.destinationPresent) reportedCopies.add(route.destination)
+      if (removal.destinationPresent) reportCopy(route.destination)
     }
   }
 
-  return { holders, sourceRemovals, reportedCopies }
+  return { holders, sourceRemovals, reportedCopies, reportedCopyIdentities }
 }

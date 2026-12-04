@@ -22,10 +22,12 @@ export {
 } from './transactions.ts'
 export {
   type Tree,
+  type TransactionEntry,
   snapshot,
   treeContent,
   matchesTree,
   matchCopyTree,
+  copyTreeChanges,
   readCopyTree,
   remainingTree,
   stagingTreeChanges,

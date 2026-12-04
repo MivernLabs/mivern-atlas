@@ -37,7 +37,7 @@ function stagingEntryMessage(
   const flags =
     scope.length > 0 ? ` --scope user --home ${shellArgument(base)}` : ''
 
-  return `Unexpected or modified content in skill transaction ${shownPath(journal)}. Atlas found discrepancies at ${shownPath(entry)}. Atlas keeps the journal. Inspect ${shownPath(stage)} and ${shownPath(destination)} for manual recovery. Then run atlas sync${flags}.`
+  return `Unexpected or modified content in skill transaction ${shownPath(journal)}. Check this entry: ${shownPath(entry)}. Atlas keeps the journal. Inspect ${shownPath(stage)} and ${shownPath(destination)} for manual recovery. Then run atlas sync${flags}.`
 }
 
 function expectBlockedRecovery(

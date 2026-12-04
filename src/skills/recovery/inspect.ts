@@ -3,7 +3,9 @@ import { readdirSync } from 'node:fs'
 import { type CommandScope } from '../../output/index.ts'
 import { stat, fileIdentity, readBytes } from '../../files/index.ts'
 import {
+  type TransactionEntry,
   changedTreeEntries,
+  copyTreeChanges,
   stagingTreeChanges,
   matchCopyTree,
   readCopyTree,
@@ -26,7 +28,7 @@ export function inspectTransaction(
   const { transaction, staging, route } = entry
   const { destination } = route
 
-  const fail = (paths: readonly string[]) =>
+  const fail = (paths: readonly TransactionEntry[]) =>
     unexpectedTransactionContent(entry, flags, paths)
 
   if (transaction.removal) {
@@ -57,7 +59,11 @@ export function inspectTransaction(
 
     const changes = changedTreeEntries(destination, actual, pinned)
 
-    if (!written) changes.push(join(destination, marker))
+    if (!written) {
+      const path = join(destination, marker)
+      changes.push(stat(path) === undefined ? { missing: path } : path)
+    }
+
     if (changes.length > 0) throw fail(changes)
 
     return { ...entry, adopted: true }
@@ -77,25 +83,21 @@ export function inspectTransaction(
   // that folder, so inspection never reads it, and a path Atlas cannot read
   // does not stop recovery.
   if (identity === undefined) {
-    if (publication) throw fail([entry.record])
+    if (publication) throw fail([staging])
 
     return { ...entry, published: false }
   }
 
   if (transaction.inPlace) return inspectInPlace(entry, fail)
 
-  const published =
-    publication !== undefined && matchCopyTree(destination, publication.tree)
+  const publishedChanges = copyTreeChanges(destination, publication?.tree)
 
-  if (
-    publication &&
-    fileIdentity(destination) === publication.tree[0]?.identity &&
-    !published
-  )
-    throw fail([destination])
+  if (publishedChanges?.length) throw fail(publishedChanges)
+
+  const published = publication !== undefined && publishedChanges !== undefined
 
   if (!stat(staging)) {
-    if (publication && !transaction.cleaning) throw fail([staging])
+    if (publication && !transaction.cleaning) throw fail([{ missing: staging }])
 
     return { ...entry, published }
   }
@@ -146,7 +148,7 @@ export function inspectTransaction(
     ? stagingTreeChanges(backup, previous, published && transaction.cleaning)
     : []
 
-  const unexpected = changes.concat(stagedChanges, backupChanges)
+  const unexpected = [...changes, ...stagedChanges, ...backupChanges]
 
   if (unexpected.length > 0) throw fail(unexpected)
   if (backupExists && stagedExists && published) throw fail([backup, staged])
@@ -155,22 +157,21 @@ export function inspectTransaction(
     !transaction.cleaning &&
     (!published ? !stagedExists : previous && children.length === 0)
   )
-    throw fail([published ? backup : staged])
+    throw fail([{ missing: published ? backup : staged }])
 
   if (backupExists && !published) {
     if (stat(destination)) throw fail([destination])
-    if (!stagedExists) throw fail([staged])
+    if (!stagedExists) throw fail([{ missing: staged }])
 
     return { ...entry, backup, published }
   }
 
-  if (
-    !published &&
-    stagedExists &&
-    previous &&
-    !matchCopyTree(destination, previous)
-  )
-    throw fail([destination])
+  if (!published && stagedExists && previous) {
+    const previousChanges = copyTreeChanges(destination, previous)
+
+    if (previousChanges === undefined || previousChanges.length > 0)
+      throw fail(previousChanges ?? [destination])
+  }
 
   if (
     published &&

@@ -17,6 +17,7 @@ import { type SkillScope, skillStateLabel } from '../state/index.ts'
 import { type SkillRoute } from '../routes.ts'
 import { type Recovery } from '../recovery/index.ts'
 import { readTransaction, type SkillTransaction } from './record.ts'
+import { type TransactionEntry } from './tree.ts'
 
 export const stagingPrefix = '.atlas-staging-'
 
@@ -44,14 +45,24 @@ export function unexpectedTransactionContent(
     route,
   }: Pick<Journal, 'record'> & { staging: string; route: SkillRoute },
   flags: string | undefined,
-  paths: readonly string[],
+  paths: readonly TransactionEntry[],
 ): Error {
-  const unique = [...new Set(paths)]
-  const names = unique.slice(0, 3).map(portablePath).join(', ')
+  const unique = [
+    ...new Set(
+      paths.map((entry) =>
+        typeof entry === 'string'
+          ? portablePath(entry)
+          : `${portablePath(entry.missing)} (missing)`,
+      ),
+    ),
+  ]
+
+  const names = unique.slice(0, 3).join(', ')
+  const check = unique.length === 1 ? 'Check this entry' : 'Check these entries'
   const extra = unique.length > 3 ? ` and ${unique.length - 3} more` : ''
 
   return new Error(
-    `Unexpected or modified content in skill transaction ${portablePath(record)}. Atlas found discrepancies at ${names}${extra}. Atlas keeps the journal. Inspect ${portablePath(staging)} and ${portablePath(route.destination)} for manual recovery. Then run ${scopedCommand('atlas sync', flags)}.`,
+    `Unexpected or modified content in skill transaction ${portablePath(record)}. ${check}: ${names}${extra}. Atlas keeps the journal. Inspect ${portablePath(staging)} and ${portablePath(route.destination)} for manual recovery. Then run ${scopedCommand('atlas sync', flags)}.`,
   )
 }
 
