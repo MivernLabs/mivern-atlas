@@ -19,7 +19,7 @@ import { routePlanError, routePlanCause } from '../route-plan-error.ts'
 import { BlockedSkillCopy } from '../copy-obstruction.ts'
 import { recordedSkillEntries } from '../protected-paths.ts'
 import { decodeRoute, type SkillRoute } from '../routes.ts'
-import { type Recovery } from '../recovery/index.ts'
+import { type BlockedRemovalRestore, type Recovery } from '../recovery/index.ts'
 import { type State } from '../state/index.ts'
 import { MissingSkillCatalog } from '../local-catalog.ts'
 import { findStagedSource, stagedRemovalSource } from '../staged-source.ts'
@@ -79,8 +79,10 @@ export class SkillSyncFailure extends Error {
 
 type SourceHolder = UnpinnedSource & {
   path: string
-  removal?: StagedSource
+  removal?: CopyRemoval
 }
+
+type CopyRemoval = StagedSource & { blocked?: true }
 
 // Find a recorded copy for each skill whose pin needs restoring. Also check
 // the recorded destination of a staged copy, where its source used to be.
@@ -90,9 +92,19 @@ export function unpinnedCopyPaths(options: {
   state: State
   sources: SourceFolders
   recoveries: readonly Recovery[]
+  blockedRestores?: ReadonlyMap<string, BlockedRemovalRestore>
   unreadablePaths?: Map<string, string>
 }): ReadonlyMap<string, SourceHolder> {
-  const { root, command, state, sources, recoveries, unreadablePaths } = options
+  const {
+    root,
+    command,
+    state,
+    sources,
+    recoveries,
+    blockedRestores,
+    unreadablePaths,
+  } = options
+
   const holders = new Map<string, SourceHolder>()
 
   if (sources.regions.size === 0 && unreadablePaths === undefined)
@@ -128,6 +140,15 @@ export function unpinnedCopyPaths(options: {
     }
   }
 
+  for (const [destination, { previous }] of blockedRestores ?? []) {
+    // The journal already checked the route and the staged copy. Doctor's
+    // journal line asks the user to move the obstruction aside first.
+    check(destination, {
+      copy: previous,
+      removal: { destination, previous, complete: true, blocked: true },
+    })
+  }
+
   return holders
 
   function check(
@@ -135,7 +156,7 @@ export function unpinnedCopyPaths(options: {
     options: {
       copy?: string
       requested?: string
-      removal?: StagedSource | undefined
+      removal?: CopyRemoval | undefined
     } = {},
   ): void {
     const { copy = path, requested = copy, removal } = options
@@ -162,7 +183,7 @@ export function unpinnedCopyPaths(options: {
         if (
           existing === undefined ||
           (existing.olderOnly && !source.olderOnly) ||
-          (removal?.destinationPresent &&
+          ((removal?.destinationPresent || removal?.blocked) &&
             existing.removal === undefined &&
             !source.olderOnly)
         ) {
@@ -224,6 +245,11 @@ export function unpinnedLockMessage(
           mark('path', portablePath(holder.path)),
           '". ',
         ]),
+    ...(removal?.blocked
+      ? [
+          `The staged copy may hold the source of the selected skill "${name}". `,
+        ]
+      : []),
     ...unpinnedSourceAdvice([holder ?? { name, unresolved }], command.flags, {
       removal,
     }),

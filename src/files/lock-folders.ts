@@ -11,6 +11,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { stat } from './writes.ts'
+import { isAccessDenied, portablePath } from './paths.ts'
+import { canCreateWindowsSubdirectory } from './windows-directory-access.ts'
 import { busy, warnLeftLockFolder } from './lock-moves.ts'
 import {
   ownerFile,
@@ -30,13 +32,51 @@ export const asidePrefix = '.atlas-write-lock-'
 const asideName =
   /^\.atlas-write-lock-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
+function deniedLockFolder(error: unknown): boolean {
+  return (
+    isAccessDenied(error) || (error as NodeJS.ErrnoException).code === 'EROFS'
+  )
+}
+
+function lockParentError(folder: string, cause?: unknown): Error {
+  return new Error(
+    `Atlas cannot create a write lock in "${portablePath(folder)}". Grant permission to create folders there, then rerun the command.`,
+    { cause },
+  )
+}
+
+// Doctor checks the right to create a subdirectory without creating one.
+// On Windows the directory ACL decides that right.
+export function checkWriteLockParent(folder: string): void {
+  if (process.platform === 'win32') {
+    if (!canCreateWindowsSubdirectory(folder)) throw lockParentError(folder)
+
+    return
+  }
+
+  try {
+    accessSync(folder, constants.W_OK | constants.X_OK)
+  } catch (error) {
+    if (!deniedLockFolder(error)) throw error
+
+    throw lockParentError(folder, error)
+  }
+}
+
 // A new folder under a temporary name with this process's owner file. A
 // cleanup by another command can remove the folder while it is still empty,
 // so Atlas then builds another.
 export function buildLock(folder: string): string {
   for (;;) {
     const built = join(folder, `${asidePrefix}${randomUUID()}`)
-    mkdirSync(built)
+
+    try {
+      mkdirSync(built)
+    } catch (error) {
+      if (!deniedLockFolder(error)) throw error
+
+      throw lockParentError(folder, error)
+    }
 
     try {
       writeFileSync(join(built, ownerFile), ownerText(), { flag: 'wx' })

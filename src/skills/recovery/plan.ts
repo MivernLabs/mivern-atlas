@@ -132,7 +132,14 @@ export function checkBackups(
   )
 }
 
-export class BlockedRemovalRestore extends Error {}
+export class BlockedRemovalRestore extends Error {
+  constructor(
+    message: string,
+    readonly previous: string,
+  ) {
+    super(message)
+  }
+}
 
 // A kept copy in staging becomes the existing copy for install planning.
 // Check that recovery can move it back before sync writes guidance.
@@ -172,6 +179,7 @@ function removalRecovery(
     if (removal.action === 'keep' && stat(route.destination)) {
       throw new BlockedRemovalRestore(
         `Skill destination "${portablePath(route.requested)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back. ${syncStep(command.flags)}`,
+        backup,
       )
     }
   }

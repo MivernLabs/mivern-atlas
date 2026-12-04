@@ -456,6 +456,50 @@ test.each(['clear', 'occupied'])(
   },
 )
 
+test('doctor gives the skill lock restore steps after an occupied removal destination', () => {
+  const { cwd, copy } = unpinnedCatalog('afterWrite')
+  const previous = stagedPrevious(cwd)
+  renameSync(copy, previous)
+  cpSync(previous, copy, { recursive: true })
+
+  const stop = `Skill destination "${shownPath(copy)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back.`
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
+  expect(sync.stderr).toContain(stop)
+
+  const doctor = run(cwd, 'doctor', '--json')
+  expect(doctor.code).toBe(1)
+  const rows = JSON.parse(doctor.stdout)
+
+  expect(rows).toContainEqual(
+    expect.objectContaining({
+      level: 'fail',
+      message: expect.stringContaining(stop),
+    }),
+  )
+
+  const lock = rows.find(
+    (row: { file: string }) => row.file === 'atlas.skills.lock.json',
+  )
+
+  expect(lock.level).toBe('warn')
+
+  expect(lock.message).toContain(
+    'The staged copy may hold the source of the selected skill "notes-check".',
+  )
+
+  expect(lock.message).toContain(
+    `An interrupted removal moved the source-holding folder to "${shownPath(previous)}". Move the previous folder back to "${shownPath(copy)}". Rerun atlas skill add with the same source and hosts to restore its pin, then run atlas sync.`,
+  )
+
+  expectNoOutput(doctor, 'with its pinned source')
+  expectNoOutput(doctor, 'To delete')
+  expectNoOutput(doctor, 'rm -r')
+  expectNoOutput(doctor, 'Remove-Item')
+  expect(existsSync(previous)).toBe(true)
+  expect(existsSync(copy)).toBe(true)
+})
+
 test.each(['selected', 'pinned'])(
   'skill add shares the stale pin recovery steps when the %s catalog is staged',
   (staged) => {

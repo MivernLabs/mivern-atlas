@@ -169,7 +169,7 @@ async function checkGuidanceSteps(
   const locks = checkDoctorLocks(context)
   diagnostics.push(...locks.diagnostics)
 
-  if (locks.heldLock) stops.stop('write-lock', locks.heldLock)
+  if (locks.blockedLock) stops.stop('write-lock', locks.blockedLock)
 
   if (context.scope === 'user' && !stat(context.manifest)) {
     diagnostics.push(
