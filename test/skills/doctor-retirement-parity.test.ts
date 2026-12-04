@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { sameDiskFolder } from '../../src/skills/retirement/folder-match.ts'
@@ -30,6 +36,29 @@ function syncMessage(result: { stderr: string }): string {
     .split('\n', 1)[0]!
     .replace(/^\S+\s+/, '')
 }
+
+test('doctor and sync give the same reason for keeping a retiring adopted copy', () => {
+  const cwd = fixture()
+  const source = localSkill(cwd)
+  const copy = join(cwd, '.agents/skills/review-check')
+  success(cwd, 'init')
+  cpSync(source, copy, { recursive: true })
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  selectProjectHosts(cwd, ['claude'])
+
+  const doctor = run(cwd, 'doctor')
+  const preview = run(cwd, 'sync', '--dry-run')
+  const synced = run(cwd, 'sync')
+  const reason = 'because it was adopted.'
+
+  expect(doctor.code, doctor.stderr).toBe(0)
+  expect(preview.code, preview.stderr).toBe(0)
+  expect(synced.code, synced.stderr).toBe(0)
+  expect(preview.stderr).toContain(`skill copy at ${shownPath(copy)} ${reason}`)
+  expect(synced.stderr).toContain(`skill copy at ${shownPath(copy)} ${reason}`)
+  expect(doctor.stdout).toContain(`atlas sync keeps it ${reason}`)
+  expect(existsSync(join(copy, 'SKILL.md'))).toBe(true)
+})
 
 // On a case-insensitive disk, renaming a retiring copy only in letter case
 // still matches its install record: doctor prints no delete command when the

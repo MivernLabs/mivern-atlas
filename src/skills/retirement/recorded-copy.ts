@@ -9,8 +9,8 @@ import { decodeRoute } from '../routes.ts'
 import { tryIdentity } from './folder-match.ts'
 
 // Match the folder to a local install record. Prefer a record that proves
-// Atlas created the folder. A replacement can match only its own recorded
-// route, so doctor gives sync's retirement advice for that path.
+// Atlas created the folder. Replacements and adopted copies can match
+// their recorded routes so doctor can give sync's retirement advice.
 export function recordedCopy(
   root: PathValue,
   scope: SkillScope,
@@ -43,23 +43,24 @@ export function recordedCopy(
       }
     })
 
-  if (matches(preferredName, created)) {
-    return { name: preferredName, replaced: false }
+  const names = [
+    preferredName,
+    ...Object.keys(state.installs ?? {}).filter(
+      (name) => name !== preferredName,
+    ),
+  ]
+
+  for (const name of names) {
+    if (matches(name, created)) return { name, replaced: false }
   }
 
-  for (const name of Object.keys(state.installs ?? {})) {
-    if (name !== preferredName && matches(name, created)) {
+  for (const name of names) {
+    if (matches(name, replaced)) return { name, replaced: true }
+  }
+
+  for (const name of names) {
+    if (matches(name, (record) => record.adopted === true)) {
       return { name, replaced: false }
-    }
-  }
-
-  if (matches(preferredName, replaced)) {
-    return { name: preferredName, replaced: true }
-  }
-
-  for (const name of Object.keys(state.installs ?? {})) {
-    if (name !== preferredName && matches(name, replaced)) {
-      return { name, replaced: true }
     }
   }
 }
