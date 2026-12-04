@@ -2,18 +2,25 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   renameSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
+import { pathValue } from '../../src/files/index.ts'
+import { renderLine } from '../../src/output/index.ts'
 import { sameDiskFolder } from '../../src/skills/retirement/folder-match.ts'
+import { leftoverDiagnostic } from '../../src/skills/retirement/leftover-access.ts'
+import { recordedCopy } from '../../src/skills/retirement/recorded-copy.ts'
+import { SkillState } from '../../src/skills/state/index.ts'
 import {
   homesSupport,
   shownPath,
   skillsSupport,
   withoutAccess,
 } from '../support/index.ts'
+import { expectNoDeleteAdvice } from '../support/source-routes.ts'
 
 const { test } = homesSupport
 
@@ -37,7 +44,7 @@ function syncMessage(result: { stderr: string }): string {
     .replace(/^\S+\s+/, '')
 }
 
-test('doctor and sync give the same reason for keeping a retiring adopted copy', () => {
+function retiringAdoptedCopy() {
   const cwd = fixture()
   const source = localSkill(cwd)
   const copy = join(cwd, '.agents/skills/review-check')
@@ -46,6 +53,11 @@ test('doctor and sync give the same reason for keeping a retiring adopted copy',
   success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
   selectProjectHosts(cwd, ['claude'])
 
+  return { cwd, copy }
+}
+
+test('doctor and sync give the same reason for keeping a retiring adopted copy', () => {
+  const { cwd, copy } = retiringAdoptedCopy()
   const doctor = run(cwd, 'doctor')
   const preview = run(cwd, 'sync', '--dry-run')
   const synced = run(cwd, 'sync')
@@ -58,6 +70,86 @@ test('doctor and sync give the same reason for keeping a retiring adopted copy',
   expect(synced.stderr).toContain(`skill copy at ${shownPath(copy)} ${reason}`)
   expect(doctor.stdout).toContain(`atlas sync keeps it ${reason}`)
   expect(existsSync(join(copy, 'SKILL.md'))).toBe(true)
+})
+
+test.each(['a stale lock selection', 'a missing lock entry'])(
+  'doctor describes a retiring adopted copy with %s',
+  (problem) => {
+    const { cwd, copy } = retiringAdoptedCopy()
+    const lock = join(cwd, 'atlas.skills.lock.json')
+    const state = JSON.parse(readFileSync(lock, 'utf8'))
+
+    if (problem === 'a stale lock selection') {
+      const digest: string = state.skills['review-check'].selection
+      const last = digest.endsWith('0') ? '1' : '0'
+      state.skills['review-check'].selection = `${digest.slice(0, -1)}${last}`
+    } else {
+      delete state.skills['review-check']
+    }
+
+    writeFileSync(lock, JSON.stringify(state))
+
+    const doctor = run(cwd, 'doctor')
+    expect(doctor.code, doctor.stderr).toBe(1)
+
+    expect(doctor.stdout).toContain(
+      "This machine's install record shows that Atlas adopted it. atlas sync handles it once the failure above is fixed.",
+    )
+
+    expect(doctor.stdout).not.toContain('Atlas created it')
+    expectNoDeleteAdvice(doctor)
+    expect(existsSync(join(copy, 'SKILL.md'))).toBe(true)
+  },
+)
+
+test('doctor describes a retiring adopted copy when planning fails and a target blocks sync', () => {
+  const { cwd, copy } = retiringAdoptedCopy()
+  const root = pathValue(cwd)
+  const state = new SkillState(root, 'project').read()
+  const name = 'review-check'
+
+  const recorded = recordedCopy(
+    root,
+    'project',
+    name,
+    copy,
+    state,
+    sameDiskFolder,
+  )
+
+  const blocked =
+    'A file occupies the new skill copy path. Move the file aside.'
+
+  const { diagnostic } = leftoverDiagnostic({
+    ...recorded,
+    root,
+    scope: 'project',
+    name,
+    entryName: name,
+    requested: join(cwd, '.agents/skills'),
+    copy,
+    pending: false,
+    hasRecord: true,
+    syncStops: false,
+    flags: undefined,
+    retired: {
+      error: new Error('The retiring route could not be read.'),
+      blocked,
+    },
+    label: shownPath,
+  })
+
+  const message = renderLine(diagnostic.message)
+
+  expect(message).toContain(
+    "This machine's install record shows that Atlas adopted it.",
+  )
+
+  expect(message).toContain(
+    `atlas sync stops before it checks this copy for retirement. ${blocked}`,
+  )
+
+  expect(message).not.toContain('To delete')
 })
 
 // On a case-insensitive disk, renaming a retiring copy only in letter case

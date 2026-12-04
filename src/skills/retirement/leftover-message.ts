@@ -36,6 +36,7 @@ export function leftoverMessage(options: {
   copy: string
   pending: boolean
   replaced?: boolean
+  adopted?: boolean
   hasRecord?: boolean
   markerIssue?: string | undefined
   syncStops: boolean
@@ -51,6 +52,7 @@ export function leftoverMessage(options: {
     copy,
     pending,
     replaced,
+    adopted,
     hasRecord,
     markerIssue,
     syncStops,
@@ -66,7 +68,7 @@ export function leftoverMessage(options: {
     ...named,
     replaced
       ? " is in a folder the skill is no longer selected for. The folder differs from this machine's install record"
-      : " is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it",
+      : ` is in a folder the skill is no longer selected for. This machine's install record shows that Atlas ${adopted ? 'adopted' : 'created'} it`,
   ]
 
   const sync = mark('command', 'atlas sync')
@@ -88,6 +90,7 @@ export function leftoverMessage(options: {
       : undefined
 
   const unproven =
+    adopted === true ||
     retirement?.adopted === true ||
     retirement?.skip === unprovenReasons.unrecorded ||
     (markerIssue !== undefined && !hasRecord)
@@ -173,7 +176,9 @@ export function leftoverMessage(options: {
         : 'moves or removes it'
 
     return [
-      ...(knownKept ? unselected : [...recorded, '.']),
+      ...(knownKept && (!adopted || retirement !== undefined)
+        ? unselected
+        : [...recorded, '.']),
       ...issue,
       ...(knownKept && retirement
         ? [

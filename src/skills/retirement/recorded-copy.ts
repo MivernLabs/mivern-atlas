@@ -18,7 +18,7 @@ export function recordedCopy(
   copy: string,
   state: { installs?: Record<string, InstallPath[]> },
   sameFolder: (first: string, second: string) => boolean,
-): { name: string; replaced: boolean } | undefined {
+): { name: string; replaced: boolean; adopted?: true } | undefined {
   const identity = tryIdentity(copy)
 
   if (identity === undefined) return undefined
@@ -60,7 +60,7 @@ export function recordedCopy(
 
   for (const name of names) {
     if (matches(name, (record) => record.adopted === true)) {
-      return { name, replaced: false }
+      return { name, replaced: false, adopted: true }
     }
   }
 }
