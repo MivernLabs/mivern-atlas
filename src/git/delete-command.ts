@@ -9,6 +9,7 @@ import {
   tryPhysicalPath,
 } from '../files/index.ts'
 import { type GitSearch, runGit } from './command.ts'
+import { deleteFolderPath } from './delete-path.ts'
 import { linksBelow } from './delete-tree-scan.ts'
 
 // How to delete a folder that Atlas keeps. A folder command deletes the
@@ -106,7 +107,7 @@ function chooseCommand(
     return { kind: 'link', command: deleteLink(shown) }
   }
 
-  const physical = tryPhysicalPath(path) ?? path
+  const physical = deleteFolderPath(path)
   const shown = portablePath(physical)
   const target = quote(shown)
   const here = tryPhysicalPath(cwd) ?? cwd

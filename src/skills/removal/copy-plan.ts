@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { deleteFolderPath } from '../../git/index.ts'
 import { type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
@@ -354,7 +355,7 @@ export function planCopyRemoval(options: {
         copy,
         unmark: false,
         editedMarker: true,
-        advicePath: place,
+        advicePath: deleteFolderPath(copy.destination),
         advice: copyPathDeleteAdvice(scope, scopeType, copy.destination),
       })
 

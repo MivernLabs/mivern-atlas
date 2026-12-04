@@ -8,8 +8,8 @@ import {
   stat,
   fileIdentity,
   isAccessDenied,
-  tryPhysicalPath,
 } from '../../files/index.ts'
+import { deleteFolderPath } from '../../git/index.ts'
 import { type SkillRoute, skillRoute, hostUsesRoute } from '../routes.ts'
 import {
   type SkillPin,
@@ -261,9 +261,7 @@ export function planRetirement(options: {
     if (!unproven || !denied) throw error
   }
 
-  const advicePath = canAdvise
-    ? (tryPhysicalPath(route.destination) ?? route.destination)
-    : undefined
+  const advicePath = canAdvise ? deleteFolderPath(route.destination) : undefined
 
   const advice = canAdvise
     ? deleteAdvice(root, scope, route.destination)
