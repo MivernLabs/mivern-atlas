@@ -17,6 +17,7 @@ export const reselectRestoredSkillAdvice: OutputPart[] = [
   '\nIf the skill is no longer selected, run ',
   mark('command', 'atlas skill add'),
   ' again with the original source and options after restoring it to clear the unselected copy warning in doctor.',
+  '\nBefore re-adding an edited copy, move it outside the host skill folders and keep it as a backup. To install those edits, apply them to the skill source before you run the command.',
 ]
 
 // Whether path is a folder that no link leads to, at it or in a folder

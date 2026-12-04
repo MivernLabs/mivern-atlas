@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  rmdirSync,
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
@@ -40,6 +41,9 @@ function copiedProject(cwd: string) {
 
 const reselectAdvice =
   'If the skill is no longer selected, run atlas skill add again with the original source and options after restoring it to clear the unselected copy warning in doctor.'
+
+const editedRestoreAdvice =
+  'Before re-adding an edited copy, move it outside the host skill folders and keep it as a backup. To install those edits, apply them to the skill source before you run the command.'
 
 function expectManualAdvice(
   output: string,
@@ -137,6 +141,56 @@ test.each(['vacant', 'occupied'] as const)(
     expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(instructions)
   },
 )
+
+test('the restore steps reinstall a skill with edits from the staged copy', () => {
+  const cwd = fixture()
+  localSkill(cwd)
+  success(cwd, 'init')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  interruptRemoval(cwd, 'afterWrite')
+
+  const { copied, base, staging } = copiedProject(cwd)
+  const copy = join(base, 'review-check')
+  const previous = join(staging, 'previous')
+  renameSync(copy, previous)
+
+  const sync = successWithWarnings(copied, 'sync').stderr
+  expect(sync).toContain(editedRestoreAdvice)
+
+  const edited = instructions + '\nKeep this local edit.\n'
+  writeFileSync(join(previous, 'SKILL.md'), edited)
+
+  const doctor = success(copied, 'doctor').stdout
+  expectManualAdvice(doctor, staging, copy, false)
+  expect(doctor).toContain(editedRestoreAdvice)
+
+  renameSync(previous, copy)
+  rmdirSync(staging)
+
+  const refused = run(
+    copied,
+    'skill',
+    'add',
+    './review-check',
+    '--host',
+    'codex',
+  )
+
+  expect(refused.code).toBe(1)
+
+  expect(refused.stderr).toContain(
+    'has local edits. Back it up before reinstalling.',
+  )
+
+  const backup = join(copied, 'review-check-backup')
+  renameSync(copy, backup)
+  cpSync(join(backup, 'SKILL.md'), join(copied, 'review-check/SKILL.md'))
+  success(copied, 'skill', 'add', './review-check', '--host', 'codex')
+
+  expect(success(copied, 'doctor').stdout).not.toContain('warning')
+  expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(edited)
+  expect(readFileSync(join(backup, 'SKILL.md'), 'utf8')).toBe(edited)
+})
 
 test('doctor gives no restore step for a copied install that left only staged files', () => {
   const cwd = fixture()
