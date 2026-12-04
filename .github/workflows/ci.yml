@@ -60,7 +60,24 @@ jobs:
       # cannot hide test failures on the same runner.
       # Tests that start the CLI many times take 2 to 6 s on loaded Windows
       # runners, so the default 5 s per-test limit fails them at random.
-      - run: bun test --timeout 20000
+      - if: runner.os != 'Windows'
+        run: bun test --timeout 20000
+      # Keep suites that probe or change drive mappings in one process.
+      - name: Test Windows drive paths
+        if: runner.os == 'Windows'
+        run: >-
+          bun test --timeout 20000
+          ./test/skills/path-forms.test.ts
+          ./test/skills/windows-destinations.test.ts
+          ./test/skills/windows-volume-paths.test.ts
+      # Independent files can overlap CLI startups on the four-core runner.
+      - name: Test remaining files in parallel
+        if: runner.os == 'Windows'
+        run: >-
+          bun test --timeout 20000 --parallel=4
+          --path-ignore-patterns=test/skills/path-forms.test.ts
+          --path-ignore-patterns=test/skills/windows-destinations.test.ts
+          --path-ignore-patterns=test/skills/windows-volume-paths.test.ts
       - run: bun run release:check
       - run: bun run smoke
       - run: node --test test/release/launcher.node.mjs
