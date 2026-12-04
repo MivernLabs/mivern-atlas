@@ -64,11 +64,12 @@ export function skillStops(options: {
     ...planning
       .filter((stop) => reading(stop) && !covered.has(stop))
       .map(planningRoute),
-  ].map(({ file, message, name }): SkillStop => ({
+  ].map(({ file, message, name, origin }): SkillStop => ({
     stage: 'skill-paths',
     file,
     message,
     name,
+    origin,
   }))
 
   const rank = (stop: PlanningStop) => {

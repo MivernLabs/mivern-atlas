@@ -244,6 +244,26 @@ export function selectionDiagnostics(options: {
       // an edited marker can be their cause.
       if (reported || !readable) continue
 
+      const markerPath = join(route.destination, marker)
+      const { targetAdvice } = retirement
+
+      if (
+        target !== undefined &&
+        targetAdvice.stops.targetStop?.requested === target &&
+        targetAdvice.stops.targetStop.markerPath === markerPath
+      ) {
+        diagnostics.push(
+          targetAdvice.line(
+            target,
+            label(markerPath),
+            targetAdvice.stops.targetStop.message,
+            name,
+          ),
+        )
+
+        continue
+      }
+
       let edited = false
 
       if (target !== undefined && !recovering && record !== undefined) {
@@ -269,7 +289,7 @@ export function selectionDiagnostics(options: {
         diagnostics.push({
           ok: true,
           level: 'warn',
-          file: label(join(route.destination, marker)),
+          file: label(markerPath),
           message: editedMarkerMessage({ target: route.destination, flags }),
         })
       }

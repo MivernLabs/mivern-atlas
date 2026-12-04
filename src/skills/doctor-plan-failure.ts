@@ -28,6 +28,7 @@ import {
   formatSkillFailure,
 } from './sync/index.ts'
 import { type DoctorSyncPlan } from './doctor-plan.ts'
+import { EditedMarkerUpdateStop } from './marker-messages.ts'
 
 // Turns the error sync's planning step threw into what doctor reports, or
 // rethrows an error sync would rethrow.
@@ -50,6 +51,7 @@ export function planFailure(
 
   if (requested !== undefined) {
     const message = failure ? formatSkillFailure(failure) : errorMessage(cause)
+    const targetError = failure?.error ?? cause
 
     return {
       targetStop: {
@@ -57,6 +59,9 @@ export function planFailure(
         file: options.label(requested),
         message,
         name: failure?.name,
+        ...(targetError instanceof EditedMarkerUpdateStop
+          ? { markerPath: targetError.markerPath }
+          : {}),
       },
       overlap: cause instanceof DestinationOverlap ? cause : undefined,
       loadStop: [],

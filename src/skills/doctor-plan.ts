@@ -40,6 +40,7 @@ export type DoctorSyncPlan = {
     file: string
     message: OutputLine
     name?: string
+    markerPath?: string
   }
   // A skill the planner rejected without naming a route, with sync's message
   // and the error of the route it rejected.

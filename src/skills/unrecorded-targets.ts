@@ -1,8 +1,9 @@
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Diagnostic } from '../output/index.ts'
-import { type PathValue, tryPhysicalPath } from '../files/index.ts'
+import { type PathValue } from '../files/index.ts'
 import { isProgrammingError } from '../errors/index.ts'
+import { physicalIfReadable } from './path-forms.ts'
 import { BlockedSkillCopy } from './copy-obstruction.ts'
 import {
   type RetirementCheck,
@@ -45,7 +46,9 @@ export function unrecordedTargetDiagnostics(options: {
 
   for (const dir of installDirs) {
     const requested = join(root.written, dir, name)
-    const resolved = tryPhysicalPath(requested) ?? requested
+    // This lookup only matches aliases. The target check reports a path
+    // failure with sync's message.
+    const resolved = physicalIfReadable(requested)
 
     if (
       checkedRequested.has(requested) ||

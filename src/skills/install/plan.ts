@@ -34,7 +34,11 @@ import {
   type SkillPin,
 } from '../state/index.ts'
 import { type Recovery, stageRoute } from '../recovery/index.ts'
-import { editedMarkerMessage } from '../marker-messages.ts'
+import {
+  EditedMarkerUpdateStop,
+  editedMarkerMessage,
+} from '../marker-messages.ts'
+import { marker } from '../resources.ts'
 import { transactionPaths } from '../transactions/index.ts'
 import { type SourceFolders } from '../source-holders.ts'
 import { planRoute } from '../route-plan-error.ts'
@@ -233,7 +237,8 @@ export function planInstall(options: {
         )
 
       if (action === 'update' && edited)
-        throw new Error(
+        throw new EditedMarkerUpdateStop(
+          join(route.destination, marker),
           editedMarkerMessage({
             target: route.destination,
             flags: options.flags,

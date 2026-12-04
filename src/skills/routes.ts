@@ -26,6 +26,8 @@ import {
 import { isLocalRequest } from './sources.ts'
 import { marker } from './resources.ts'
 import { checkCopyFolder } from './copy-obstruction.ts'
+import { errorCode } from './link-walk.ts'
+import { unresolvedMessage } from './path-forms.ts'
 
 export function hostUsesRoute(
   root: PathValue,
@@ -173,7 +175,19 @@ export function skillInstallRoute(
     rerunAdd?: boolean | undefined
   },
 ): SkillRoute {
-  const { route, entry } = resolveSkillRoute(root, options.scope, requested)
+  let target: ReturnType<typeof resolveSkillRoute>
+
+  try {
+    target = resolveSkillRoute(root, options.scope, requested)
+  } catch (error) {
+    if (errorCode(error) !== 'ENAMETOOLONG') throw error
+
+    throw new UnsafeDestination(unresolvedMessage(requested, 'ENAMETOOLONG'), {
+      cause: error,
+    })
+  }
+
+  const { route, entry } = target
 
   checkCopyFolder(route.destination, entry, {
     recorded: options.recordedDestinations.includes(route.destination),

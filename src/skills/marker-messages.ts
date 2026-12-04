@@ -34,6 +34,15 @@ function describeNonFileMarker(target: string, kind: NonFileKind): string {
 // The message already names an action and the command to run after it.
 export class SkillMarkerStop extends Error {}
 
+export class EditedMarkerUpdateStop extends Error {
+  constructor(
+    readonly markerPath: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
 export const foreignMarkerReason = 'its marker names a different skill source'
 
 export function foreignMarkerStop(
