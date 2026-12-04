@@ -386,9 +386,11 @@ test.skipIf(!ignoresCase)(
 
     for (const result of [doctor, preview, sync]) {
       const output = result.stdout + result.stderr
+
       expect(output).toContain(
         `The ${marker} file of the skill copy at ${shownPath(renamed)} differs`,
       )
+
       expect(output).toContain(folderDeleteCommand(renamed))
     }
 

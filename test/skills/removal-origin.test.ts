@@ -260,6 +260,7 @@ test.each(['missing', 'edited', 'foreign'])(
       'remove',
       'review-check',
     )
+
     const reason = 'this machine has no record that Atlas created it'
     expect(removed.stderr).toContain(reason)
     expectNoOutput(removed, 'To delete')
