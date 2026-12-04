@@ -405,6 +405,7 @@ test.skipIf(!ignoresCase)(
       state: new SkillState(root, command.scope).read(),
       sources: new SourceFolders(),
       recoveries: [{ ...entry, removal: { action: 'finish', leaves: true } }],
+      blockedRestores: new Map(),
       stoppedCopies: new Set(),
     })
 
