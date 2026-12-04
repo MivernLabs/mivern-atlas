@@ -1,7 +1,7 @@
-import { lstatSync, readlinkSync } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { dirname, isAbsolute, join, parse, relative, sep } from 'node:path'
 import { physicalPath } from '../files/index.ts'
-import { errorCode, maxLinks } from './link-walk.ts'
+import { errorCode, walkLinks } from './link-walk.ts'
 import { linkFolderOnDisk, windowsLinkPath } from './windows-link-path.ts'
 
 export type RouteLinkWalk = {
@@ -25,120 +25,90 @@ export function walkRouteLinks(path: string): RouteLinkWalk {
     .split(sep)
     .filter((part) => part !== '' && part !== '.')
 
-  const links = new Set<string>()
   const directories = new Set<string>()
-  const visits = new Map<string, { size: number; floor: number }[]>()
-  const open: { size: number; floor: number }[] = []
-  let hops = 0
+  let target: string | undefined
+  let unresolved = false
 
-  const result = (
-    state: Pick<RouteLinkWalk, 'target' | 'cycle' | 'unresolved'>,
-  ): RouteLinkWalk => ({
-    links: [...links],
+  const walk = walkLinks({
+    next(consumeTo) {
+      while (remaining.length > 0) {
+        const part = remaining.shift()!
+        consumeTo(remaining.length)
+
+        if (part === '..') {
+          directories.add(tryPhysical(current))
+          current = dirname(current)
+          continue
+        }
+
+        const candidate = join(current, part)
+        let entry
+
+        try {
+          entry = lstatSync(candidate, { throwIfNoEntry: false })
+        } catch (error) {
+          unresolved = errorCode(error) !== 'ENOTDIR'
+
+          return undefined
+        }
+
+        if (!entry) {
+          if (process.platform !== 'win32' && remaining.includes('..')) {
+            unresolved = true
+          } else {
+            target = join(tryPhysical(current), part, ...remaining)
+          }
+
+          return undefined
+        }
+
+        if (entry.isSymbolicLink()) {
+          const folder = tryPhysical(current)
+
+          return {
+            path: candidate,
+            canonical: join(folder, part),
+            remaining: remaining.length,
+            folder,
+          }
+        }
+
+        if (entry.isDirectory()) {
+          directories.add(tryPhysical(candidate))
+        } else if (remaining.length > 0) {
+          return undefined
+        }
+
+        current = candidate
+      }
+
+      target = tryPhysical(current)
+
+      return undefined
+    },
+    follow({ folder }, text) {
+      const expanded = expandLinkSegments(folder, text)
+
+      if (expanded === undefined) {
+        unresolved = true
+
+        return false
+      }
+
+      current = expanded.root
+      remaining.unshift(...expanded.parts)
+
+      return true
+    },
+  })
+
+  return {
+    links: walk.links,
     directories: [...directories],
-    ...state,
-  })
-
-  while (remaining.length > 0) {
-    const part = remaining.shift()!
-
-    for (const visit of open) {
-      visit.floor = Math.min(visit.floor, remaining.length)
-    }
-
-    if (part === '..') {
-      directories.add(tryPhysical(current))
-      current = dirname(current)
-      continue
-    }
-
-    const candidate = join(current, part)
-    let entry
-
-    try {
-      entry = lstatSync(candidate, { throwIfNoEntry: false })
-    } catch (error) {
-      if (errorCode(error) === 'ENOTDIR') {
-        return result({ cycle: false, unresolved: false })
-      }
-
-      return result({ cycle: false, unresolved: true })
-    }
-
-    if (!entry) {
-      if (process.platform !== 'win32' && remaining.includes('..')) {
-        return result({ cycle: false, unresolved: true })
-      }
-
-      return result({
-        target: join(tryPhysical(current), part, ...remaining),
-        cycle: false,
-        unresolved: false,
-      })
-    }
-
-    if (!entry.isSymbolicLink()) {
-      if (!entry.isDirectory() && remaining.length > 0) {
-        return result({ cycle: false, unresolved: false })
-      }
-
-      if (entry.isDirectory()) {
-        directories.add(tryPhysical(candidate))
-      }
-
-      current = candidate
-      continue
-    }
-
-    const folder = tryPhysical(current)
-    const canonical = join(folder, part)
-    const priorVisits = visits.get(canonical)
-
-    // Revisit is a cycle only when the walk never consumed any segment past
-    // the stack depth recorded at the earlier visit.
-    if (priorVisits?.some((prior) => prior.floor >= prior.size)) {
-      return result({ cycle: true, unresolved: false })
-    }
-
-    if (hops >= maxLinks) {
-      return result({ cycle: false, unresolved: true })
-    }
-
-    const snapshot = { size: remaining.length, floor: remaining.length }
-    open.push(snapshot)
-
-    if (priorVisits) {
-      priorVisits.push(snapshot)
-    } else {
-      visits.set(canonical, [snapshot])
-    }
-
-    links.add(canonical)
-    hops++
-
-    let text: string
-
-    try {
-      text = readlinkSync(candidate)
-    } catch {
-      return result({ cycle: false, unresolved: true })
-    }
-
-    const expanded = expandLinkSegments(folder, text)
-
-    if (expanded === undefined) {
-      return result({ cycle: false, unresolved: true })
-    }
-
-    current = expanded.root
-    remaining.unshift(...expanded.parts)
+    ...(target === undefined ? {} : { target }),
+    cycle: walk.kind === 'cycle',
+    unresolved: unresolved || (walk.kind !== 'end' && walk.kind !== 'cycle'),
   }
-
-  return result({
-    target: tryPhysical(current),
-    cycle: false,
-    unresolved: false,
-  })
 }
 
 function tryPhysical(path: string): string {

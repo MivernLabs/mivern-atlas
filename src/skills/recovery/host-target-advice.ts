@@ -9,7 +9,8 @@ import {
   stat,
   tryPhysicalPath,
 } from '../../files/index.ts'
-import { brokenLink, linkTarget, maxLinks } from '../link-walk.ts'
+import { brokenLink, linkTarget } from '../link-forms.ts'
+import { maxLinks } from '../link-walk.ts'
 import { type SkillRoute } from '../routes.ts'
 import { linkLead } from './link-target.ts'
 import { type Walk } from './route-walk.ts'
