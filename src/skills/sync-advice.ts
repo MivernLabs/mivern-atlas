@@ -126,6 +126,13 @@ export function skillPlanStopFile(plan: SkillSyncPlan): string | undefined {
   if (plan.kind === 'stopped') return plan.file ?? plan.diagnostic?.file
 }
 
+// One access change clears the stops for every skill in this host folder.
+export function targetStopOrigin(requested: string): string | undefined {
+  const host = dirname(requested)
+
+  return isUnsearchableFolder(host) ? host : undefined
+}
+
 export function targetDiagnostics(stops: SyncStops): TargetAdvice {
   let reported = false
   const { targetStop } = stops
@@ -155,10 +162,7 @@ export function targetDiagnostics(stops: SyncStops): TargetAdvice {
     requested: string,
     line: { file: string; message: OutputLine; name: string },
   ): Diagnostic => {
-    // Every skill in a host folder that sync cannot search stops on that
-    // folder, and one fix clears them all.
-    const host = dirname(requested)
-    const origin = isUnsearchableFolder(host) ? host : undefined
+    const origin = targetStopOrigin(requested)
 
     if (targetStop?.requested !== requested)
       return stop({ phase, ...line, origin })
@@ -188,7 +192,9 @@ export function targetDiagnostics(stops: SyncStops): TargetAdvice {
         stop({
           phase: 'plan',
           name: targetStop.name ?? basename(targetStop.requested),
-          file: label(join(targetStop.requested, 'SKILL.md')),
+          file: label(
+            targetStop.markerPath ?? join(targetStop.requested, 'SKILL.md'),
+          ),
           message: targetStop.message,
           first: true,
         }),

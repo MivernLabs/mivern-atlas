@@ -26,6 +26,8 @@ import {
 } from '../routes.ts'
 import { syncHosts } from '../sync-hosts.ts'
 import { planTarget } from '../install/index.ts'
+import { editedMarker } from '../ownership.ts'
+import { EditedMarkerUpdateStop } from '../marker-messages.ts'
 import { movedPackSources } from '../moved-sources.ts'
 import { copyPin } from './retire.ts'
 import { isUnsearchableFolder } from './host-folders.ts'
@@ -185,27 +187,44 @@ export function targetChecker(
       home: user ? root : undefined,
     })
 
-    planTarget({
-      target: route.destination,
-      skill: { source: pin.source, revision: pin.revision, files: [] },
-      sha256: pin.sha256,
+    const target = route.destination
+    const home = user ? root : undefined
+    const copy = receipt && copyPin(pin, receipt, moved)
+
+    const recorded =
+      copy && receipt.identity !== undefined
+        ? {
+            pin: copy.sha256 === pin.sha256 ? { ...copy, files } : copy,
+            identity: receipt.identity,
+          }
+        : undefined
+
+    const markerCheck = {
       root,
-      previous: pin,
-      recorded:
-        receipt?.identity === undefined
-          ? undefined
-          : {
-              pin: { ...copyPin(pin, receipt, moved), files },
-              identity: receipt.identity,
-            },
-      flags: options.flags,
-      files,
-      diagnoseMissingBundle: true,
-      home: user ? root : undefined,
+      home,
       legacySource: legacyPins[name]?.source,
       catalogRoot: user ? selectionRoot(root, selection) : undefined,
       moved,
+    }
+
+    const action = planTarget({
+      ...markerCheck,
+      target,
+      skill: { source: pin.source, revision: pin.revision, files: [] },
+      sha256: pin.sha256,
+      previous: pin,
+      recorded,
+      flags: options.flags,
+      files,
+      diagnoseMissingBundle: true,
     })
+
+    if (
+      action === 'update' &&
+      recorded &&
+      editedMarker(target, recorded.pin, recorded.identity, home, markerCheck)
+    )
+      throw new EditedMarkerUpdateStop({ target, flags: options.flags })
   }
 
   const overlapError = (requested: string) =>

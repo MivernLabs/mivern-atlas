@@ -12,6 +12,8 @@ import {
   atlasDirectory,
   hostWritePath,
   inside,
+  isAccessDenied,
+  readLookupMessage,
 } from '../files/index.ts'
 import { type CommandScope } from '../output/index.ts'
 import { hosts, skillDirs, userHome } from '../hosts/index.ts'
@@ -26,6 +28,9 @@ import {
 import { isLocalRequest } from './sources.ts'
 import { marker } from './resources.ts'
 import { checkCopyFolder } from './copy-obstruction.ts'
+import { errorCode } from './link-walk.ts'
+import { unresolvedMessage } from './path-forms.ts'
+import { isUnsearchableFolder } from './retirement/host-folders.ts'
 
 export function hostUsesRoute(
   root: PathValue,
@@ -173,7 +178,29 @@ export function skillInstallRoute(
     rerunAdd?: boolean | undefined
   },
 ): SkillRoute {
-  const { route, entry } = resolveSkillRoute(root, options.scope, requested)
+  let target: ReturnType<typeof resolveSkillRoute>
+
+  try {
+    target = resolveSkillRoute(root, options.scope, requested)
+  } catch (error) {
+    if (options.scope === 'user' && isAccessDenied(error)) {
+      // The host folder can resolve even though Atlas cannot stat its child.
+      const base = dirname(requested)
+      const path = isUnsearchableFolder(base) ? base : requested
+
+      throw new UnsafeDestination(readLookupMessage(path, 'directory'), {
+        cause: error,
+      })
+    }
+
+    if (errorCode(error) !== 'ENAMETOOLONG') throw error
+
+    throw new UnsafeDestination(unresolvedMessage(requested, 'ENAMETOOLONG'), {
+      cause: error,
+    })
+  }
+
+  const { route, entry } = target
 
   checkCopyFolder(route.destination, entry, {
     recorded: options.recordedDestinations.includes(route.destination),

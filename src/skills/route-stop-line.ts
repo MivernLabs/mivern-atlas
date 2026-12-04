@@ -1,6 +1,10 @@
 import { type Diagnostic, renderLine } from '../output/index.ts'
 import { type SkillRoute } from './routes.ts'
-import { type PlanningStop, type TargetAdvice } from './sync-advice.ts'
+import {
+  type PlanningStop,
+  type TargetAdvice,
+  targetStopOrigin,
+} from './sync-advice.ts'
 
 // A recorded route that doctor cannot decode or resolve. stopsSync tells
 // whether sync checks that route. destination is the label of the recorded
@@ -22,6 +26,7 @@ export type RouteStop = {
   message: string
   name: string
   planning?: PlanningStop
+  origin?: string
 }
 
 // Every route that stops sync, in the order sync reads them. A selection
@@ -35,11 +40,12 @@ export function routeStops(
 
   return checked.flatMap((entry): RouteStop[] => {
     const name = routeName(entry, checked)
+    const origin = entry.route && targetStopOrigin(entry.route.requested)
 
     if (shown.includes(entry)) {
       const { file, message } = entry.diagnostic
 
-      return [{ file, message: renderLine(message), name }]
+      return [{ file, message: renderLine(message), name, origin }]
     }
 
     const planning = found.find(
@@ -56,6 +62,7 @@ export function routeStops(
         message: renderLine(message),
         name: file === entry.diagnostic.file ? name : file,
         planning,
+        origin,
       },
     ]
   })
@@ -106,6 +113,7 @@ export function routeStopLines(
     return targetAdvice.stop({
       phase: 'route',
       name: entry.name,
+      origin: entry.route && targetStopOrigin(entry.route.requested),
       file: diagnostic.file,
       message:
         entry === owner && planStop !== undefined

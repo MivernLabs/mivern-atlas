@@ -221,6 +221,7 @@ export function selectionDiagnostics(options: {
           name,
           route,
           label: label(file),
+          labelPath: label,
           routeLabel: label(route.requested),
           selectedRequest: target,
           pending: recovering,
