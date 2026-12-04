@@ -495,17 +495,17 @@ test('doctor and sync keep an adopted retiring copy with a malformed marker', ()
   const { cwd, folder, expectKept } = corruptCopy(() => Buffer.from('{'), true)
   selectProjectHosts(cwd, ['claude'])
 
+  const reasonAndAdvice = `because it was adopted.${deleteStep(folder)}`
   const doctor = success(cwd, 'doctor')
+  expect(doctor.stdout).toContain(`atlas sync keeps it ${reasonAndAdvice}`)
 
-  expect(doctor.stdout).toContain(
-    `Atlas did not delete it because it cannot show that it created it on this machine.${deleteStep(folder)}`,
-  )
+  for (const args of [['sync', '--dry-run'], ['sync']]) {
+    const sync = successWithWarnings(cwd, ...args)
 
-  const sync = successWithWarnings(cwd, 'sync')
+    expect(sync.stderr).toContain(
+      `recorded skill copy at ${shownPath(folder)} ${reasonAndAdvice}`,
+    )
 
-  expect(sync.stderr).toContain(
-    `Left recorded skill copy at ${shownPath(folder)} because it was adopted.${deleteStep(folder)}`,
-  )
-
-  expectKept()
+    expectKept()
+  }
 })
