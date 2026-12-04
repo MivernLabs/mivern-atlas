@@ -66,10 +66,13 @@ jobs:
         if: runner.os == 'Windows'
         run: bun test --timeout 20000 ./test/skills/windows-drives
       # Independent files can overlap CLI startups on the four-core runner.
+      # Four workers push slow tests past 20 s, so this step allows 40 s.
+      # The 40 s limit still fails a stuck test.
+      # The 30-minute job limit stops a run that hangs outside a test.
       - name: Test remaining files in parallel
         if: runner.os == 'Windows'
         run: >-
-          bun test --timeout 20000 --parallel=4
+          bun test --timeout 40000 --parallel=4
           --path-ignore-patterns=test/skills/windows-drives/**
       - run: bun run release:check
       - run: bun run smoke
