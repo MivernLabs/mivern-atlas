@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { deleteFolderPath } from '../../git/index.ts'
-import { type OutputPart } from '../../output/index.ts'
+import { scopedCommand, type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
   stat,
@@ -16,7 +16,7 @@ import {
   type migrateSkillState,
   installRecords,
 } from '../state/index.ts'
-import { checkCopyFolder } from '../copy-obstruction.ts'
+import { copyFileObstruction } from '../copy-obstruction.ts'
 import { selectionRoot } from '../routes.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import { copyPin } from '../retirement/index.ts'
@@ -253,11 +253,20 @@ export function planCopyRemoval(options: {
       continue
     }
 
-    if (!entry.isSymbolicLink()) {
-      checkCopyFolder(place, entry, {
-        recorded: recordedDestinations.has(place),
+    if (!entry.isSymbolicLink() && !entry.isDirectory()) {
+      const obstruction = copyFileObstruction(
+        place,
+        recordedDestinations.has(place),
+      )
+
+      const hostFlags = removed?.map((host) => ` --host ${host}`).join('') ?? ''
+
+      const retry = scopedCommand(
+        `atlas skill remove ${name}${hostFlags}`,
         flags,
-      })
+      )
+
+      throw new Error(`${obstruction} Then run ${retry}.`)
     }
 
     const held = heldSource(copy.destination, source, others)

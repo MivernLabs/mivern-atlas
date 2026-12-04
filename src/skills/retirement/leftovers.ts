@@ -223,6 +223,7 @@ export function leftoverCopies(options: {
         copy,
         pending: pending.has(copy),
         replaced: recorded?.replaced,
+        adopted: recorded?.adopted,
         hasRecord: recorded !== undefined,
         markerIssue: nonFileMarkerMessage(copy, markerEntry),
         syncStops,

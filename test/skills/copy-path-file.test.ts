@@ -56,7 +56,13 @@ function expectBlocked(
     const result = run(cwd, ...args, ...flags)
     const output = result.stdout + result.stderr
 
-    const retry = args[1] === 'add' ? 'the command again' : sync
+    let retry = sync
+
+    if (args[1] === 'add') retry = 'the command again'
+
+    if (args[1] === 'remove')
+      retry = sync.replace('atlas sync', 'atlas skill remove review-check')
+
     const message = `${obstruction} Then run ${retry}.`
 
     expect(result.code).toBe(1)
@@ -225,7 +231,7 @@ test('sync writes stale guidance while a file blocks the skill', () => {
   expect(records.map((file) => readFileSync(file))).toEqual(before)
 })
 
-test.each(['project', 'user', 'linked user', 'lock only'] as const)(
+test.each(['project', 'user', 'linked user', 'lock only', 'one host'] as const)(
   'removal and its dry run report a file at the copy path in %s',
   (layout) => {
     const user = layout === 'user' || layout === 'linked user'
@@ -242,6 +248,8 @@ test.each(['project', 'user', 'linked user', 'lock only'] as const)(
     renameSync(copy, join(root, 'copy-aside'))
     writeFileSync(copy, content)
 
+    const hosts = layout === 'one host' ? ['--host', 'claude'] : []
+
     for (const options of [[], ['--dry-run']]) {
       const result = run(
         cwd,
@@ -249,18 +257,19 @@ test.each(['project', 'user', 'linked user', 'lock only'] as const)(
         'remove',
         'review-check',
         ...flags,
+        ...hosts,
         ...options,
       )
 
       expect(result.code).toBe(1)
       expect(result.stderr).not.toContain('ENOTDIR')
 
-      const sync = user
-        ? `atlas sync --scope user --home ${shellArgument(root)}`
-        : 'atlas sync'
+      const scope = user ? ` --scope user --home ${shellArgument(root)}` : ''
+      const host = layout === 'one host' ? ' --host claude' : ''
+      const remove = `atlas skill remove review-check${host}${scope}`
 
       expect(result.stderr).toContain(
-        `A file occupies the recorded skill copy path ${shownPath(copy)}. Move the file aside. Then run ${sync}.`,
+        `A file occupies the recorded skill copy path ${shownPath(copy)}. Move the file aside. Then run ${remove}.`,
       )
     }
 

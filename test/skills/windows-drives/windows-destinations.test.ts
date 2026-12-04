@@ -1,13 +1,13 @@
 import { join, parse } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { DestinationPlan } from '../../src/files/index.ts'
-import { skillsSupport } from '../support/index.ts'
+import { DestinationPlan } from '../../../src/files/index.ts'
+import { skillsSupport } from '../../support/index.ts'
 import {
   systemVolume,
   windowsOnly,
   windowsTest,
-} from '../support/windows-drives.ts'
+} from '../../support/windows-drives.ts'
 
 const { fixture, homeFixture, localSkill, run } = skillsSupport
 

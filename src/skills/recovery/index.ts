@@ -12,6 +12,11 @@ export {
   openJournal,
   readJournals,
 } from './journals.ts'
-export { type Recovery, recoverSkills, cleanTransaction } from './recovery.ts'
+export {
+  type Recovery,
+  recoverSkill,
+  recoverSkills,
+  cleanTransaction,
+} from './recovery.ts'
 export { recoveryMessage } from './message.ts'
 export { BrokenRoute } from './route.ts'

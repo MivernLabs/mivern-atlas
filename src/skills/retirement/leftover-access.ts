@@ -33,6 +33,7 @@ export function leftoverDiagnostic(options: {
   copy: string
   pending: boolean
   replaced?: boolean
+  adopted?: boolean
   hasRecord?: boolean
   markerIssue?: string | undefined
   syncStops: boolean
@@ -52,6 +53,7 @@ export function leftoverDiagnostic(options: {
     copy,
     pending,
     replaced,
+    adopted,
     hasRecord,
     markerIssue,
     syncStops,
@@ -105,6 +107,7 @@ export function leftoverDiagnostic(options: {
         copy,
         pending,
         replaced,
+        adopted,
         hasRecord,
         markerIssue,
         syncStops,
@@ -202,6 +205,7 @@ export function unreadableLeftover(options: {
           copy,
           pending: false,
           replaced: recorded?.replaced,
+          adopted: recorded?.adopted,
           hasRecord: true,
           syncStops,
           loadStop,
