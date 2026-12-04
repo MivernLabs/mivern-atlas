@@ -113,6 +113,7 @@ export function routeStopLines(
     return targetAdvice.stop({
       phase: 'route',
       name: entry.name,
+      origin: entry.route && targetStopOrigin(entry.route.requested),
       file: diagnostic.file,
       message:
         entry === owner && planStop !== undefined

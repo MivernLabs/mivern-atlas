@@ -35,11 +35,11 @@ function describeNonFileMarker(target: string, kind: NonFileKind): string {
 export class SkillMarkerStop extends Error {}
 
 export class EditedMarkerUpdateStop extends Error {
-  constructor(
-    readonly markerPath: string,
-    message: string,
-  ) {
-    super(message)
+  readonly markerPath: string
+
+  constructor(options: Parameters<typeof editedMarkerMessage>[0]) {
+    super(editedMarkerMessage({ ...options, step: 'update' }))
+    this.markerPath = join(options.target, marker)
   }
 }
 

@@ -10,6 +10,7 @@ import {
 import { errorMessage } from '../../errors/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { BlockedSkillCopy } from '../copy-obstruction.ts'
+import { EditedMarkerUpdateStop } from '../marker-messages.ts'
 import { skillDestination, skillResources } from '../routes.ts'
 import { isUnsearchableFolder } from './host-folders.ts'
 import { type TargetCheckResult } from './targets.ts'
@@ -107,6 +108,8 @@ export function targetErrorFile(
   error: unknown,
   fallback = requested,
 ): string {
+  if (error instanceof EditedMarkerUpdateStop) return error.markerPath
+
   const failed = (error as NodeJS.ErrnoException).path
 
   if (

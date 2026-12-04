@@ -95,7 +95,6 @@ export function skillStops(options: {
     .map(({ stop }): SkillStop => ({
       stage: 'planning',
       ...planningRoute(stop),
-      origin: stop.origin,
     }))
 
   return [...journalStops, ...routeStops, ...planningStops]
@@ -106,5 +105,6 @@ function planningRoute(stop: PlanningStop): RouteStop {
     file: stop.file,
     message: renderLine(stop.message),
     name: stop.display ?? stop.file,
+    origin: stop.origin,
   }
 }

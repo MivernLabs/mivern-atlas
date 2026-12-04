@@ -6,6 +6,7 @@ import { type SkillRoute } from './routes.ts'
 import { tryPhysicalAlias, unresolvedMessage } from './path-forms.ts'
 import { recordedRouteFailure } from './recorded-route-diagnostics.ts'
 import { adviceLine } from './sync-advice.ts'
+import { EditedMarkerUpdateStop } from './marker-messages.ts'
 import {
   type RetirementCheck,
   changedRouteOutcome,
@@ -41,6 +42,7 @@ export function changedRouteDiagnostics(options: {
   name: string
   route: SkillRoute
   label: string
+  labelPath: (file: string) => string
   routeLabel: string
   selectedRequest: string | undefined
   reported: boolean
@@ -57,6 +59,7 @@ export function changedRouteDiagnostics(options: {
     name,
     route,
     label,
+    labelPath,
     routeLabel,
     selectedRequest,
     reported,
@@ -148,7 +151,9 @@ export function changedRouteDiagnostics(options: {
         lines: [
           retirement.targetAdvice.line(
             selectedRequest,
-            label,
+            checked.error instanceof EditedMarkerUpdateStop
+              ? labelPath(checked.error.markerPath)
+              : label,
             formatTargetError(
               name,
               checked,
@@ -196,7 +201,9 @@ export function changedRouteDiagnostics(options: {
           lines: [
             retirement.targetAdvice.line(
               owner.requested,
-              label,
+              shared.error instanceof EditedMarkerUpdateStop
+                ? labelPath(shared.error.markerPath)
+                : label,
               formatTargetError(
                 name,
                 shared,

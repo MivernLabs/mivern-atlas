@@ -221,6 +221,7 @@ export function selectionDiagnostics(options: {
           name,
           route,
           label: label(file),
+          labelPath: label,
           routeLabel: label(route.requested),
           selectedRequest: target,
           pending: recovering,
@@ -243,26 +244,6 @@ export function selectionDiagnostics(options: {
       // after those checks pass. Local edits do not stop that read, because
       // an edited marker can be their cause.
       if (reported || !readable) continue
-
-      const markerPath = join(route.destination, marker)
-      const { targetAdvice } = retirement
-
-      if (
-        target !== undefined &&
-        targetAdvice.stops.targetStop?.requested === target &&
-        targetAdvice.stops.targetStop.markerPath === markerPath
-      ) {
-        diagnostics.push(
-          targetAdvice.line(
-            target,
-            label(markerPath),
-            targetAdvice.stops.targetStop.message,
-            name,
-          ),
-        )
-
-        continue
-      }
 
       let edited = false
 
@@ -289,7 +270,7 @@ export function selectionDiagnostics(options: {
         diagnostics.push({
           ok: true,
           level: 'warn',
-          file: label(markerPath),
+          file: label(join(route.destination, marker)),
           message: editedMarkerMessage({ target: route.destination, flags }),
         })
       }

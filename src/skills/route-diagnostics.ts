@@ -12,6 +12,7 @@ import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { copyFileAdvice, copyFileObstruction } from './copy-obstruction.ts'
 import { adviceLine, syncEffect } from './sync-advice.ts'
 import { localEditsMessage } from './ownership.ts'
+import { EditedMarkerUpdateStop } from './marker-messages.ts'
 import {
   type RetirementCheck,
   formatTargetError,
@@ -49,6 +50,7 @@ export function routeDiagnostics(options: {
   name: string
   route: SkillRoute
   label: string
+  labelPath: (file: string) => string
   routeLabel: string
   selectedRequest: string | undefined
   pending: boolean
@@ -72,6 +74,7 @@ export function routeDiagnostics(options: {
     name,
     route,
     label,
+    labelPath,
     routeLabel,
     selectedRequest,
     pending,
@@ -93,8 +96,9 @@ export function routeDiagnostics(options: {
 
   const targetLine = (
     message: Parameters<typeof failLine>[1],
+    file = label,
   ): Diagnostic[] => [
-    targetAdvice.line(selectedRequest ?? route.requested, label, message, name),
+    targetAdvice.line(selectedRequest ?? route.requested, file, message, name),
   ]
 
   let sharedMatch = false
@@ -109,6 +113,7 @@ export function routeDiagnostics(options: {
       name,
       route,
       label,
+      labelPath,
       routeLabel,
       selectedRequest,
       reported,
@@ -235,6 +240,9 @@ export function routeDiagnostics(options: {
       return {
         lines: targetLine(
           formatTargetError(name, checked, targetAdvice.conditional),
+          checked.error instanceof EditedMarkerUpdateStop
+            ? labelPath(checked.error.markerPath)
+            : label,
         ),
         readable: false,
         denied: true,

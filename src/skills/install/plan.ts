@@ -38,7 +38,6 @@ import {
   EditedMarkerUpdateStop,
   editedMarkerMessage,
 } from '../marker-messages.ts'
-import { marker } from '../resources.ts'
 import { transactionPaths } from '../transactions/index.ts'
 import { type SourceFolders } from '../source-holders.ts'
 import { planRoute } from '../route-plan-error.ts'
@@ -237,17 +236,13 @@ export function planInstall(options: {
         )
 
       if (action === 'update' && edited)
-        throw new EditedMarkerUpdateStop(
-          join(route.destination, marker),
-          editedMarkerMessage({
-            target: route.destination,
-            flags: options.flags,
-            existing,
-            step: 'update',
-            dryRun: options.dryRun,
-            rerunAdd: options.rerunAdd,
-          }),
-        )
+        throw new EditedMarkerUpdateStop({
+          target: route.destination,
+          flags: options.flags,
+          existing,
+          dryRun: options.dryRun,
+          rerunAdd: options.rerunAdd,
+        })
 
       if (action === 'update' && !authorized) {
         throw new Error(
