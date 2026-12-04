@@ -30,3 +30,4 @@ export {
   matchesRemainingTree,
   removeTree,
 } from './tree.ts'
+export { writeJournal } from './write.ts'

@@ -2,6 +2,7 @@ import {
   chmodSync,
   closeSync,
   fchmodSync,
+  fsyncSync,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -29,6 +30,7 @@ export type StagedChange = 'replace' | 'create' | 'remove'
 
 export type StagedFile = {
   readonly destination: string
+  readonly directoryCreated: boolean
   // The identity the destination gets from publish when it renames or links
   // the staged file, which keeps the staged file's identity.
   readonly identity: string | undefined
@@ -36,7 +38,10 @@ export type StagedFile = {
   readonly published: string | undefined
   // Writes the bytes that publish puts at the destination, replacing any
   // bytes an earlier call wrote.
-  write(value: string | Uint8Array): void
+  write(
+    value: string | Uint8Array,
+    options?: { syncForSkillRecovery: boolean },
+  ): void
   // Returns false when create finds an entry at the destination.
   publish(beforePublish?: () => void): boolean
   // Puts back what publish replaced or removed, and removes what it created.
@@ -94,8 +99,12 @@ export function stageFile(
   const existingMode = lstatSync(destination, { throwIfNoEntry: false })?.mode
   const mode = existingMode ?? 0o666
   const readOnly = windows && (mode & 0o200) === 0
-  mkdirSync(dirname(destination), { recursive: true })
-  const temporary = mkdtempSync(join(dirname(destination), '.atlas-write-'))
+  const directory = dirname(destination)
+
+  const directoryCreated =
+    mkdirSync(directory, { recursive: true }) !== undefined
+
+  const temporary = mkdtempSync(join(directory, '.atlas-write-'))
   const copy = join(temporary, 'previous')
   const original = join(temporary, 'original')
   let temporaryIdentity: string | undefined
@@ -139,7 +148,10 @@ export function stageFile(
   // Each write creates a new staged file with an exclusive open and closes
   // it, so Atlas never reopens a staged file and no handle stays open while
   // a later step moves a folder, which Windows refuses.
-  function write(bytes: string | Uint8Array) {
+  function write(
+    bytes: string | Uint8Array,
+    { syncForSkillRecovery = false } = {},
+  ) {
     if (change === 'remove')
       throw new Error(`No new file is staged for ${portablePath(destination)}.`)
 
@@ -161,6 +173,8 @@ export function stageFile(
       // after writing, which can clear set-ID bits.
       if (!windows && change === 'replace' && existingMode !== undefined)
         fchmodSync(handle, existingMode & 0o7777)
+
+      if (syncForSkillRecovery) fsyncSync(handle)
     } finally {
       closeSync(handle)
     }
@@ -413,6 +427,7 @@ export function stageFile(
 
   return {
     destination,
+    directoryCreated,
     get identity() {
       return nextIdentity
     },

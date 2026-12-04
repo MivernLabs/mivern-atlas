@@ -1,7 +1,8 @@
 import { lstatSync, type Stats } from 'node:fs'
 import { UnsafeDestination } from '../files/index.ts'
 import { unresolvedMessage, walkPathForms } from './path-forms.ts'
-import { errorCode, isBrokenPathCode, type PathFormWalk } from './link-walk.ts'
+import { type PathFormWalk } from './link-forms.ts'
+import { errorCode, isBrokenPathCode } from './link-walk.ts'
 
 type LinkLoopOutcome =
   | { kind: 'cycle' }

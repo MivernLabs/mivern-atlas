@@ -4,7 +4,8 @@ import {
   scopedCommandParts,
   type OutputPart,
 } from '../../output/index.ts'
-import { type PathValue } from '../../files/index.ts'
+import { isUnresolvable, type PathValue } from '../../files/index.ts'
+import { AtlasError } from '../../errors/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { deleteAdvice, unprovenReasons } from '../kept-copy.ts'
 import { type SourceFolders } from '../source-holders.ts'
@@ -243,10 +244,31 @@ export function leftoverMessage(options: {
 
   if (heldUnselected !== undefined) return heldUnselected
 
+  let edited: boolean
+
+  try {
+    edited = markerIssue === undefined && editedCopy(copy, scope === 'user')
+  } catch (error) {
+    if (
+      !isUnresolvable(error) &&
+      !(error instanceof AtlasError && error.code === 'read-refused')
+    ) {
+      throw error
+    }
+
+    return [
+      ...unselected,
+      ' Atlas cannot verify what the copy holds and gives no delete command.',
+    ]
+  }
+
   return [
     ...unselected,
     ...issue,
     ' Atlas did not delete it because it cannot show that it created it on this machine.',
+    ...(edited
+      ? [' The copy has local edits. Back it up before you delete it.']
+      : []),
     ...deleteAdvice(root, scope, copy),
   ]
 }

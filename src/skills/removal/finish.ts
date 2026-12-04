@@ -1,11 +1,12 @@
 import { join } from 'node:path'
 import { rmSync } from 'node:fs'
 import { type CommandScope } from '../../output/index.ts'
-import { type PathValue, stat, replaceFile } from '../../files/index.ts'
+import { type PathValue, stat } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
 import {
   checkJournal,
+  writeJournal,
   forgetCopiedStaging,
   removeJournal,
   type Tree,
@@ -137,9 +138,8 @@ function recordTree(
   const tree = snapshot(route.destination, caches)
 
   if (JSON.stringify(tree) !== JSON.stringify(transaction.previous)) {
-    const path = checkJournal(root, scope, entry)
-    transaction.previous = tree
-    replaceFile(path, JSON.stringify(transaction) + '\n')
+    const record = checkJournal(root, scope, entry)
+    writeJournal({ record, transaction }, { ...transaction, previous: tree })
   }
 
   return tree

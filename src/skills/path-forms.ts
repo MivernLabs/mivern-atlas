@@ -6,13 +6,8 @@ import {
   windowsSpelling,
   WindowsPathError,
 } from '../files/index.ts'
-import {
-  createWalkState,
-  errorCode,
-  maxLinks,
-  resolvedForms,
-  type PathFormWalk,
-} from './link-walk.ts'
+import { resolvedForms, type PathFormWalk } from './link-forms.ts'
+import { errorCode, maxLinks } from './link-walk.ts'
 
 // The spellings of a protected skill path that guidance must not reach: the
 // path as recorded and as it resolves through today's links. A path that
@@ -24,14 +19,10 @@ export function pathForms(path: string): string[] {
 }
 
 export function walkPathForms(path: string): PathFormWalk {
-  const state = createWalkState()
-
   try {
-    return {
-      forms: withWindowsSpelling(resolvedForms(path, state)),
-      cycle: state.cycle,
-      unresolved: state.unresolved,
-    }
+    const walk = resolvedForms(path)
+
+    return { ...walk, forms: withWindowsSpelling(walk.forms) }
   } catch (error) {
     const code = errorCode(error)
 
@@ -70,7 +61,7 @@ export function fallbackForms(path: string): string[] {
     try {
       const below = relative(base, path)
 
-      const forms = resolvedForms(base).map((form) => join(form, below))
+      const forms = resolvedForms(base).forms.map((form) => join(form, below))
 
       return withWindowsSpelling([path, ...forms], { strict: false })
     } catch (error) {

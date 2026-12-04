@@ -64,7 +64,6 @@ export { statForRead, readLookupMessage, type ReadKind } from './read-access.ts'
 export { type StagedChange, type StagedFile, stageFile } from './staged-file.ts'
 export {
   atlasDirectory,
-  skillJournalFolders,
   validateAtlasState,
   planStateIgnore,
   DestinationOverlap,
@@ -84,5 +83,6 @@ export {
   staleLock,
   staleLockMessage,
 } from './write-lock.ts'
+export { skillJournalFolders } from './skill-state-paths.ts'
 export { heldLockError } from './held-lock-error.ts'
 export { keptLeftovers } from './lock-folders.ts'
