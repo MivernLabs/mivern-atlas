@@ -41,6 +41,7 @@ test.each([
 ] as const)('flushes only skill recovery writes at %s', (file, durable) => {
   const path = join(fixture(), file)
   const directory = dirname(path)
+  fs.mkdirSync(directory, { recursive: true })
   const fsync = fs.fsyncSync
   const calls: { inode: number; content: string | undefined }[] = []
 
@@ -73,3 +74,109 @@ test.each([
     sync.mockRestore()
   }
 })
+
+test.each(process.platform === 'win32' ? ['file'] : ['file', 'directory'])(
+  'propagates an fsync failure on the %s and removes the staged folder',
+  (target) => {
+    const directory = fixture()
+    const path = join(directory, 'atlas.skills.json')
+    fs.writeFileSync(path, 'original')
+
+    const failure = Object.assign(new Error('EIO: fsync failed'), {
+      code: 'EIO',
+    })
+
+    const fsync = fs.fsyncSync
+
+    const sync = spyOn(fs, 'fsyncSync').mockImplementation((fd) => {
+      if (fs.fstatSync(fd).isDirectory() === (target === 'directory'))
+        throw failure
+
+      fsync(fd)
+    })
+
+    try {
+      expect(() => replaceFile(path, 'updated')).toThrow(failure)
+      expect(fs.readdirSync(directory)).toEqual(['atlas.skills.json'])
+
+      expect(readOptional(path)).toBe(
+        target === 'file' ? 'original' : 'updated',
+      )
+    } finally {
+      sync.mockRestore()
+    }
+  },
+)
+
+test.each(process.platform === 'win32' ? [] : ['EINVAL', 'ENOTSUP'])(
+  'publishes on a mount that returns %s for directory fsync',
+  (code) => {
+    const path = join(fixture(), 'atlas.skills.json')
+    const fsync = fs.fsyncSync
+    let directoryFlushes = 0
+
+    const sync = spyOn(fs, 'fsyncSync').mockImplementation((fd) => {
+      if (fs.fstatSync(fd).isDirectory()) {
+        directoryFlushes++
+        throw Object.assign(new Error('Directory fsync unsupported'), { code })
+      }
+
+      fsync(fd)
+    })
+
+    try {
+      replaceFile(path, 'updated')
+      expect(directoryFlushes).toBe(1)
+      expect(readOptional(path)).toBe('updated')
+      expect(fs.readdirSync(dirname(path))).toEqual(['atlas.skills.json'])
+    } finally {
+      sync.mockRestore()
+    }
+  },
+)
+
+test.each(['skill-transactions', 'skill-removals'])(
+  'flushes .atlas before the first journal in %s',
+  (name) => {
+    const state = join(fixture(), '.atlas')
+    const directory = join(state, name)
+    const first = join(directory, 'first.json')
+    fs.mkdirSync(state)
+    const stateInode = fs.statSync(state).ino
+    const fsync = fs.fsyncSync
+    const calls: string[] = []
+
+    const sync = spyOn(fs, 'fsyncSync').mockImplementation((fd) => {
+      const entry = fs.fstatSync(fd)
+
+      if (entry.isDirectory() && entry.ino === stateInode) {
+        expect(fs.statSync(directory).isDirectory()).toBe(true)
+        expect(readOptional(first)).toBeUndefined()
+        calls.push('state directory')
+      } else {
+        calls.push(entry.isDirectory() ? 'journal directory' : 'journal')
+      }
+
+      fsync(fd)
+    })
+
+    try {
+      expect(createFile(first, 'first')).toBe(true)
+      expect(createFile(join(directory, 'second.json'), 'second')).toBe(true)
+
+      expect(calls).toEqual(
+        process.platform === 'win32'
+          ? ['journal', 'journal']
+          : [
+              'state directory',
+              'journal',
+              'journal directory',
+              'journal',
+              'journal directory',
+            ],
+      )
+    } finally {
+      sync.mockRestore()
+    }
+  },
+)

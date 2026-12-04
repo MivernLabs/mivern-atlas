@@ -30,6 +30,7 @@ export type StagedChange = 'replace' | 'create' | 'remove'
 
 export type StagedFile = {
   readonly destination: string
+  readonly directoryCreated: boolean
   // The identity the destination gets from publish when it renames or links
   // the staged file, which keeps the staged file's identity.
   readonly identity: string | undefined
@@ -98,8 +99,12 @@ export function stageFile(
   const existingMode = lstatSync(destination, { throwIfNoEntry: false })?.mode
   const mode = existingMode ?? 0o666
   const readOnly = windows && (mode & 0o200) === 0
-  mkdirSync(dirname(destination), { recursive: true })
-  const temporary = mkdtempSync(join(dirname(destination), '.atlas-write-'))
+  const directory = dirname(destination)
+
+  const directoryCreated =
+    mkdirSync(directory, { recursive: true }) !== undefined
+
+  const temporary = mkdtempSync(join(directory, '.atlas-write-'))
   const copy = join(temporary, 'previous')
   const original = join(temporary, 'original')
   let temporaryIdentity: string | undefined
@@ -422,6 +427,7 @@ export function stageFile(
 
   return {
     destination,
+    directoryCreated,
     get identity() {
       return nextIdentity
     },

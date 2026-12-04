@@ -1,12 +1,7 @@
 import { join } from 'node:path'
 import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import {
-  portablePath,
-  stat,
-  fileIdentity,
-  replaceFile,
-} from '../../files/index.ts'
+import { portablePath, stat, fileIdentity } from '../../files/index.ts'
 import {
   type Journal,
   type Tree,
@@ -15,6 +10,7 @@ import {
   removeTree,
 } from '../transactions/index.ts'
 import { marker } from '../resources.ts'
+import { writeInstallJournal } from './journal.ts'
 
 // An update of a copy Atlas adopted keeps the user's folder. Atlas stages
 // the new files, records the staged tree and the folder's tree, then moves
@@ -262,10 +258,8 @@ export function moveInPlace(
     if (!stat(path)) continue
     if (!matches(path, dropped)) throw changed(path)
 
-    if (entry.transaction.deleting !== index) {
-      entry.transaction.deleting = index
-      replaceFile(entry.record, JSON.stringify(entry.transaction) + '\n')
-    }
+    if (entry.transaction.deleting !== index)
+      writeInstallJournal(entry, { ...entry.transaction, deleting: index })
 
     if (isFile(dropped)) rmSync(path)
     else rmdirSync(path)

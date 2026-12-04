@@ -21,7 +21,7 @@ import {
 } from './paths.ts'
 import { readLookupMessage, statForRead } from './read-access.ts'
 import { type StagedFile, stageFile } from './staged-file.ts'
-import { isSkillRecoveryRecord } from './skill-state-paths.ts'
+import { isSkillJournal, isSkillRecoveryRecord } from './skill-state-paths.ts'
 
 export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false })
@@ -146,10 +146,14 @@ export function replaceFile(
   path: string,
   value: string | Uint8Array,
   beforeRename?: () => void,
+  options?: { afterRename: () => void },
 ): void {
   const staged = stageFile(path, 'replace', undefined)
 
-  publishStaged(staged, value, beforeRename)
+  publishStaged(staged, value, {
+    beforeRename,
+    afterPublish: options?.afterRename,
+  })
 }
 
 export function createFile(
@@ -167,17 +171,28 @@ export function createFile(
 function publishStaged(
   staged: StagedFile,
   value: string | Uint8Array,
-  beforePublish?: () => void,
+  {
+    beforeRename,
+    afterPublish,
+  }: { beforeRename?: () => void; afterPublish?: () => void } = {},
 ): boolean {
   const syncForSkillRecovery = isSkillRecoveryRecord(staged.destination)
+  const directory = dirname(staged.destination)
   let published: boolean
 
   try {
-    staged.write(value, { syncForSkillRecovery })
-    published = staged.publish(beforePublish)
+    // Persist the new journal folder's entry in .atlas before writing a journal.
+    if (staged.directoryCreated && isSkillJournal(staged.destination))
+      syncPublishedDirectory(dirname(directory))
 
-    if (published && syncForSkillRecovery)
-      syncPublishedDirectory(dirname(staged.destination))
+    staged.write(value, { syncForSkillRecovery })
+    published = staged.publish(beforeRename)
+
+    if (published) {
+      afterPublish?.()
+
+      if (syncForSkillRecovery) syncPublishedDirectory(directory)
+    }
   } catch (error) {
     try {
       staged.discard()
@@ -201,6 +216,11 @@ function syncPublishedDirectory(directory: string): void {
 
   try {
     fsyncSync(handle)
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException
+
+    // Some mounts, including WSL drvfs, reject directory fsync.
+    if (code !== 'EINVAL' && code !== 'ENOTSUP') throw error
   } finally {
     closeSync(handle)
   }
