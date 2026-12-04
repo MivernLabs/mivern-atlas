@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -103,7 +104,7 @@ test.skipIf(skipAccess)(
         diagnosticRow(
           'warn',
           '~/.agents/skills/review-check/SKILL.md',
-          `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. atlas sync stops at ${last} first. After you fix it, ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+          `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))}. Atlas found the recorded copy at ${shownPath(realpathSync(copy))}. atlas sync stops at ${last} first. After you fix it, ${syncCommand('user', root)} drops this record because its recorded route changed. ${loadNote}\n`,
         ),
       )
 
@@ -144,18 +145,18 @@ test('doctor does not defer changed-route advice without a user guidance profile
   expect(doctor.stderr).toBe('')
 
   expect(dry.stderr).toContain(
-    `Left recorded skill copy at ${shownPath(copy)} because its recorded route changed.`,
+    `Would drop the skill install record because its recorded route changed. Atlas found the recorded copy at ${shownPath(realpathSync(copy))}.`,
   )
 
   expect(sync.stderr).toContain(
-    `Left recorded skill copy at ${shownPath(copy)} because its recorded route changed.`,
+    `Dropped the skill install record because its recorded route changed. Atlas found the recorded copy at ${shownPath(realpathSync(copy))}.`,
   )
 
   expect(doctor.stdout).toMatch(
     diagnosticRow(
       'warn',
       '~/.agents/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))}. Atlas found the recorded copy at ${shownPath(realpathSync(copy))}. ${syncCommand('user', root)} drops this record because its recorded route changed. ${loadNote}\n`,
     ),
   )
 
@@ -210,7 +211,7 @@ test.skipIf(skipAccess)(
         diagnosticRow(
           'warn',
           '~/.agents/skills/review-check/SKILL.md',
-          `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+          `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))}. Atlas found the recorded copy at ${shownPath(realpathSync(copy))}. ${syncCommand('user', root)} drops this record because its recorded route changed. ${loadNote}\n`,
         ),
       )
 
@@ -277,7 +278,7 @@ test('doctor defers a changed selected route when another record stops sync', ()
     diagnosticRow(
       'warn',
       '~/.agents/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. atlas sync stops at ~/.atlas/skill-transactions/00000000-0000-0000-0000-000000000001.json first. After you fix it, ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))}. Atlas found the recorded copy at ${shownPath(realpathSync(copy))}. atlas sync stops at ~/.atlas/skill-transactions/00000000-0000-0000-0000-000000000001.json first. After you fix it, ${syncCommand('user', root)} drops this record because its recorded route changed. ${loadNote}\n`,
     ),
   )
 

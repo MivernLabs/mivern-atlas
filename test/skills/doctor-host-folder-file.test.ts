@@ -16,6 +16,7 @@ import {
   shownPath,
   skillsSupport,
 } from '../support/index.ts'
+import { loadNote } from './changed-selected-route/helpers.ts'
 
 const { test } = homesSupport
 
@@ -78,6 +79,7 @@ function switchToCodex(
   }
 
   mkdirSync(join(root, '.codex'))
+  skillsSupport.success(cwd, 'sync', '--scope', 'user', '--home', root)
 
   const manifest = JSON.parse(readFileSync(records[0]!, 'utf8'))
   manifest.skills['review-check'].hosts = ['codex']
@@ -163,31 +165,6 @@ test.each(['user', 'project'] as const)(
 )
 
 test.each(['user', 'project'] as const)(
-  'doctor matches sync in %s scope when a retiring host skill folder resolves to a file',
-  (scope) => {
-    const { cwd, root, flags, base, records } = installedCopy(scope)
-
-    switchToCodex(cwd, root, scope, records)
-    renameSync(base, join(root, 'skills-aside'))
-
-    if (scope === 'user') {
-      const target = join(root, 'plain-file')
-      writeFileSync(target, content)
-      symlinkSync(target, base, 'file')
-    } else {
-      writeFileSync(base, content)
-    }
-
-    const rowFile =
-      scope === 'user'
-        ? '~/.claude/skills/review-check/SKILL.md'
-        : '.claude/skills/review-check/SKILL.md'
-
-    expectDoctorMatchesSync({ cwd, flags, rowFile, base })
-  },
-)
-
-test.each(['user', 'project'] as const)(
   'doctor warns about a blocked retiring host folder when another target stops sync in %s scope',
   (scope) => {
     const { cwd, root, flags, base, records } = installedCopy(scope)
@@ -223,7 +200,9 @@ test.each(['user', 'project'] as const)(
 
     const prefix = scope === 'user' ? '~/' : ''
     const claudeRow = `${prefix}.claude/skills/review-check/SKILL.md`
-    const retirementError = `Skill "review-check" did not sync. Skill destination "${shownPath(base)}" must be a real directory.`
+
+    const retirement =
+      'The skill is no longer selected for this host route. Atlas can no longer reach the recorded skill copy.'
 
     expect(doctor.stdout).toMatch(
       diagnosticRow(
@@ -237,7 +216,7 @@ test.each(['user', 'project'] as const)(
       diagnosticRow(
         'warn',
         claudeRow,
-        `atlas sync stops at ${prefix}.agents/skills/review-check first. After you fix it, atlas sync stops here. ${retirementError}\n`,
+        `${retirement} atlas sync stops at ${prefix}.agents/skills/review-check first. After you fix it, ${syncCommand} drops this record. ${loadNote}\n`,
       ),
     )
 
@@ -247,13 +226,24 @@ test.each(['user', 'project'] as const)(
 
     renameSync(blocker, join(root, 'blocker-aside'))
 
-    expectDoctorMatchesSync({ cwd, flags, rowFile: claudeRow, base })
+    const readyDoctor = run(cwd, 'doctor', ...flags)
+    const readySync = run(cwd, 'sync', ...flags)
+    expect([readyDoctor.code, readySync.code]).toEqual([0, 0])
+
+    expect(readyDoctor.stdout).toContain(
+      'drops this record because its recorded route changed.',
+    )
+
+    expect(readySync.stderr).toContain(
+      'Dropped the skill install record because its recorded route changed.',
+    )
+
     expect(readFileSync(base, 'utf8')).toBe(content)
   },
 )
 
 test.each(['user', 'project'] as const)(
-  'doctor prefixes a blocked retiring host folder failure when another record stops sync in %s scope',
+  'doctor defers a retiring host folder warning when another record stops sync in %s scope',
   (scope) => {
     const { cwd, root, flags, base, records } = installedCopy(scope)
     const blockerDir = join(root, '.agents/skills')
@@ -276,7 +266,14 @@ test.each(['user', 'project'] as const)(
 
     const obstruction = `A file occupies the skill copy path ${shownPath(blocker)}. Move the file aside.`
     const prefix = scope === 'user' ? '~/' : ''
-    const retirementError = `Skill "review-check" did not sync. Skill destination "${shownPath(base)}" must be a real directory.`
+
+    const retirement =
+      'The skill is no longer selected for this host route. Atlas can no longer reach the recorded skill copy.'
+
+    const syncCommand =
+      scope === 'user'
+        ? `atlas sync --scope user --home ${shellArgument(root)}`
+        : 'atlas sync'
 
     const target = `${prefix}.agents/skills/review-check`
     const record = `${prefix}.atlas/skill-transactions/00000000-0000-0000-0000-000000000001.json`
@@ -294,7 +291,7 @@ test.each(['user', 'project'] as const)(
       diagnosticRow(
         'warn',
         `${prefix}.claude/skills/review-check/SKILL.md`,
-        `atlas sync stops at ${target} first. After you fix it, atlas sync stops here. ${retirementError}\n`,
+        `${retirement} atlas sync stops at ${target} first. After you fix it, ${syncCommand} drops this record. ${loadNote}\n`,
       ),
     )
 

@@ -1,4 +1,4 @@
-import { mark, type OutputLine } from '../../output/index.ts'
+import { mark, type OutputLine, type OutputPart } from '../../output/index.ts'
 import { portablePath, type PathValue } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { type SkillRoute, checkSkillRoute } from '../routes.ts'
@@ -7,6 +7,8 @@ import {
   blockedRetirementAdvice,
   syncEffect,
 } from '../sync-advice.ts'
+import { sameDiskFolder } from './folder-match.ts'
+import { type ChangedRetirementRoute } from './route.ts'
 import { type RetirementCheck } from './check.ts'
 import { heldSourceAdvice } from './held-source-message.ts'
 import { formatTargetError } from './target-errors.ts'
@@ -61,26 +63,33 @@ export function changedRouteOutcome(options: {
     }
   }
 
-  const recorded =
-    liveDestination !== undefined
-      ? [
-          'The selected host path for skill "',
-          mark('skill', name),
-          '" now resolves to ',
-          mark('path', portablePath(liveDestination)),
-          ' instead of the recorded copy at ',
-          mark('path', portablePath(route.destination)),
-          '. ',
-        ]
-      : [
-          'The skill is no longer selected for the recorded copy at ',
-          mark('path', portablePath(route.destination)),
-          '. ',
-        ]
-
-  if (!retired.copy.skip) return undefined
-
   const { copy, blocked } = retired
+
+  if (!copy.skip || copy.changedRoute === undefined) return undefined
+
+  const { copyPath } = copy.changedRoute
+
+  const sameCopy =
+    liveDestination !== undefined &&
+    copyPath !== undefined &&
+    sameDiskFolder(liveDestination, copyPath)
+
+  const recorded: OutputPart[] = []
+
+  if (liveDestination !== undefined && !sameCopy) {
+    recorded.push(
+      'The selected host path for skill "',
+      mark('skill', name),
+      '" now resolves to ',
+      mark('path', portablePath(liveDestination)),
+      '. ',
+    )
+  } else if (liveDestination === undefined) {
+    recorded.push('The skill is no longer selected for this host route. ')
+  }
+
+  recorded.push(...changedRouteLocation(copy.changedRoute), ' ')
+
   const held = copy.held
 
   if (held?.kind === 'unpinned' || held?.kind === 'selected') {
@@ -137,11 +146,33 @@ export function changedRouteOutcome(options: {
     advice: ({ last }) => [
       ...recorded,
       ...syncEffect({
-        effect: `drops this record and leaves what is at that path because ${copy.skip}.`,
+        effect: `drops this record because ${copy.skip}.`,
         earlier: last,
         flags,
       }),
       ...(copy.advice ?? []),
     ],
   }
+}
+
+export function changedRouteLocation({
+  copyPath,
+  linkPath,
+}: ChangedRetirementRoute): OutputPart[] {
+  return [
+    ...(copyPath === undefined
+      ? ['Atlas can no longer reach the recorded skill copy.']
+      : [
+          'Atlas found the recorded copy at ',
+          mark('path', portablePath(copyPath)),
+          '.',
+        ]),
+    ...(linkPath === undefined
+      ? []
+      : [
+          ' A link occupies the recorded path ',
+          mark('path', portablePath(linkPath)),
+          '.',
+        ]),
+  ]
 }

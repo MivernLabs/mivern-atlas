@@ -39,6 +39,7 @@ export function leftoverMessage(options: {
   replaced?: boolean
   adopted?: boolean
   hasRecord?: boolean
+  unmarked?: boolean
   markerIssue?: string | undefined
   earlier: EarlierStops
   flags: string | undefined
@@ -54,6 +55,7 @@ export function leftoverMessage(options: {
     replaced,
     adopted,
     hasRecord,
+    unmarked,
     markerIssue,
     flags,
     earlier,
@@ -80,7 +82,9 @@ export function leftoverMessage(options: {
 
   const unselected = [
     ...named,
-    ` holds ${markerEntry}, but the skill is not selected for this folder.`,
+    unmarked
+      ? ' has no Atlas ownership file and the skill is no longer selected for this folder.'
+      : ` holds ${markerEntry}, but the skill is not selected for this folder.`,
   ]
 
   const issue = markerIssue ? [' ', markerIssue] : []
@@ -193,6 +197,7 @@ export function leftoverMessage(options: {
         flags,
       }),
       ...(editedMarker ? [' ', editedMarker] : []),
+      ...(unmarked ? (replacement?.advice ?? []) : []),
     ]
   }
 

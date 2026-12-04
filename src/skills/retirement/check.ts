@@ -114,6 +114,14 @@ export function retirementCheck(
     // matches may belong to the bad record and stays failed.
     let undecodable = false
 
+    let changed:
+      | {
+          copy: ObsoleteCopy
+          blocked?: RetirementBlock
+          missingBundle?: boolean
+        }
+      | undefined
+
     for (const path of pin.paths ?? []) {
       let decoded: SkillRoute
 
@@ -176,12 +184,24 @@ export function retirementCheck(
           },
         })
 
-        return retired && { copy: retired, blocked: stop, missingBundle }
+        if (!retired) return
+
+        const result = { copy: retired, blocked: stop, missingBundle }
+
+        // A folder scan needs the route that can act on the copy. Route
+        // diagnostics pass the requested path and report changed routes.
+        if (requested === undefined && retired.changedRoute) {
+          changed ??= result
+          continue
+        }
+
+        return result
       } catch (error) {
         return { error, requested: route.requested, blocked: stop }
       }
     }
 
+    if (changed !== undefined) return changed
     if (undecodable) return 'failed' as const
   }
 

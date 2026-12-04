@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -30,7 +31,8 @@ function expectHandledChangedRoute(options: {
   flags: string[]
   rowFile: string
   liveCopy: string
-  recordedCopy: string
+  recordedCopy?: string
+  replacementLink?: string
   linkAdvice?: string
 }): void {
   const {
@@ -41,6 +43,7 @@ function expectHandledChangedRoute(options: {
     rowFile,
     liveCopy,
     recordedCopy,
+    replacementLink,
     linkAdvice = '',
   } = options
 
@@ -53,12 +56,22 @@ function expectHandledChangedRoute(options: {
   expect(dry.code).toBe(0)
   expect(sync.code).toBe(0)
 
-  const expectedSyncWarning = `Left recorded skill copy at ${shownPath(recordedCopy)} because its recorded route changed.${linkAdvice}`
+  const location =
+    recordedCopy === undefined
+      ? 'Atlas can no longer reach the recorded skill copy.'
+      : `Atlas found the recorded copy at ${shownPath(realpathSync(recordedCopy))}.`
 
-  expect(dry.stderr).toContain(expectedSyncWarning)
-  expect(sync.stderr).toContain(expectedSyncWarning)
+  const link =
+    replacementLink === undefined
+      ? ''
+      : ` A link occupies the recorded path ${shownPath(replacementLink)}.`
 
-  const expectedDoctor = `The selected host path for skill "review-check" now resolves to ${shownPath(liveCopy)} instead of the recorded copy at ${shownPath(recordedCopy)}. ${syncCommand(scope, root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}${linkAdvice}\n`
+  const expectedSyncWarning = `the skill install record because its recorded route changed. ${location}${link}${linkAdvice}`
+
+  expect(dry.stderr).toContain(`Would drop ${expectedSyncWarning}`)
+  expect(sync.stderr).toContain(`Dropped ${expectedSyncWarning}`)
+
+  const expectedDoctor = `The selected host path for skill "review-check" now resolves to ${shownPath(liveCopy)}. ${location}${link} ${syncCommand(scope, root)} drops this record because its recorded route changed. ${loadNote}${linkAdvice}\n`
 
   expect(doctor.stdout).toMatch(diagnosticRow('warn', rowFile, expectedDoctor))
   expect(doctor.stdout).not.toContain('changed during reconciliation')
@@ -93,7 +106,7 @@ test.each(['plain', 'linked'] as const)(
       flags,
       rowFile,
       liveCopy: join(empty, 'review-check'),
-      recordedCopy: copy,
+      ...(layout === 'linked' ? { recordedCopy: copy } : {}),
     })
 
     if (layout === 'linked')
@@ -122,13 +135,13 @@ test('doctor emits one warning when a linked user host folder moves away from an
     diagnosticRow(
       'warn',
       '~/.agents/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))}. Atlas found the recorded copy at ${shownPath(realpathSync(copy))}. ${syncCommand('user', root)} drops this record because its recorded route changed. ${loadNote}\n`,
     ),
   )
 })
 
 test('doctor emits one warning when the old recorded host folder was moved and linked back', () => {
-  const { cwd, root, flags, base, copy } = installedCopy('user', true)
+  const { cwd, root, flags, base } = installedCopy('user', true)
   const agents = join(root, '.agents/skills')
   const moved = join(root, 'moved-agents')
   const empty = join(root, 'empty-skills')
@@ -153,7 +166,7 @@ test('doctor emits one warning when the old recorded host folder was moved and l
     flags,
     rowFile: '~/.agents/skills/review-check/SKILL.md',
     liveCopy: join(empty, 'review-check'),
-    recordedCopy: copy,
+    recordedCopy: join(moved, 'review-check'),
   })
 })
 
@@ -188,7 +201,7 @@ test.each([
 )
 
 test('doctor warns with sync advice when the recorded link and source folder were removed', () => {
-  const { cwd, root, flags, base, copy } = installedCopy('user', true)
+  const { cwd, root, flags, base } = installedCopy('user', true)
 
   rmSync(base)
   rmSync(join(root, '.agents/skills'), { recursive: true })
@@ -201,7 +214,6 @@ test('doctor warns with sync advice when the recorded link and source folder wer
     flags,
     rowFile: '~/.agents/skills/review-check/SKILL.md',
     liveCopy: join(base, 'review-check'),
-    recordedCopy: copy,
   })
 
   expect(run(cwd, 'doctor', ...flags).code).toBe(0)
@@ -241,7 +253,7 @@ test('doctor warns with sync advice in project scope when a selected route chang
     flags,
     rowFile: 'legacy-skills/review-check/SKILL.md',
     liveCopy,
-    recordedCopy: legacyCopy,
+    replacementLink: legacyCopy,
     linkAdvice: `\nTo delete the link, run:\n  ${linkDeleteCommand(legacyCopy)}`,
   })
 

@@ -24,6 +24,7 @@ import {
   removalMessage,
 } from '../removal/index.ts'
 import { type ObsoleteCopy } from './retire.ts'
+import { changedRouteLocation } from './changed-route.ts'
 import { retiredEntryMessage } from './retired-entry.ts'
 
 function physical(path: string) {
@@ -55,6 +56,15 @@ export function obsoleteMessage(
       dryRun ? 'Would leave skill copy at ' : 'Left skill copy at ',
       path,
       '.',
+      ...advice,
+    ])
+  }
+
+  if (copy.changedRoute && copy.skip) {
+    return toned('warning', [
+      dryRun ? 'Would drop' : 'Dropped',
+      ` the skill install record because ${copy.skip}. `,
+      ...changedRouteLocation(copy.changedRoute),
       ...advice,
     ])
   }

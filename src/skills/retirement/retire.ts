@@ -3,14 +3,13 @@ import { AtlasError } from '../../errors/index.ts'
 import { type OutputPart } from '../../output/index.ts'
 import {
   type PathValue,
-  UnsafeDestination,
   type DestinationPlan,
   stat,
   fileIdentity,
   isAccessDenied,
 } from '../../files/index.ts'
 import { deleteFolderPath } from '../../git/index.ts'
-import { type SkillRoute, skillRoute, hostUsesRoute } from '../routes.ts'
+import { type SkillRoute, hostUsesRoute } from '../routes.ts'
 import {
   type SkillPin,
   type InstallPath,
@@ -40,9 +39,13 @@ import {
 import { SourceFolders, knownSourceHoldText } from '../source-holders.ts'
 import { unpinnedSourceAdvice } from '../unpinned-sources.ts'
 import { type Recovery } from '../recovery/index.ts'
-import { unresolvedMessage } from '../path-forms.ts'
-import { errorCode, isBrokenPathCode } from '../link-walk.ts'
 import { statOptionalSkillPath, statRetiringSkillPath } from '../link-limits.ts'
+import {
+  type ChangedRetirementRoute,
+  obsoleteRouteAvailable,
+  recordedCopyPath,
+  statRetiringCopy,
+} from './route.ts'
 
 export type ObsoleteCopy = SkillRoute & {
   name: string
@@ -51,6 +54,7 @@ export type ObsoleteCopy = SkillRoute & {
   editedMarker?: boolean
   skip?: string
   nonFolder?: 'file' | 'entry'
+  changedRoute?: ChangedRetirementRoute
   markerIssue?: string | undefined
   keepRecord?: boolean
   pin?: CopyPin
@@ -84,30 +88,6 @@ export function copyPin(
   }
 }
 
-function obsoleteRouteAvailable(
-  root: PathValue,
-  scope: SkillScope,
-  route: SkillRoute,
-) {
-  try {
-    return (
-      skillRoute(root, scope, route.requested).destination === route.destination
-    )
-  } catch (error) {
-    const code = errorCode(error)
-
-    if (error instanceof UnsafeDestination || code === 'ENOTDIR') return false
-
-    if (code !== undefined && !isBrokenPathCode(code)) {
-      throw new UnsafeDestination(unresolvedMessage(route.requested, code), {
-        cause: error,
-      })
-    }
-
-    throw error
-  }
-}
-
 export function publicationCandidate(recovery: Recovery) {
   const publication = recovery.published && recovery.transaction.publication
 
@@ -134,7 +114,7 @@ export function planRetirement(options: {
   flags: string | undefined
   route: SkillRoute & { adopted?: boolean; identity?: string }
   pin: CopyPin
-  destinations: DestinationPlan
+  destinations: Pick<DestinationPlan, 'add'>
   machineHosts?: SkillHost[]
   // Whether the route is one of this machine's install records. Only such a
   // record shows that Atlas created the copy, and a route from the lock alone
@@ -181,7 +161,9 @@ export function planRetirement(options: {
   }
 
   if (!obsoleteRouteAvailable(root, scope, route)) {
-    const linked = statRetiringSkillPath(route.destination)?.isSymbolicLink()
+    const entry = statRetiringCopy(root, scope, route)
+    const linked = entry?.isSymbolicLink() === true
+    const copyPath = recordedCopyPath(route)
 
     const held = linked
       ? heldSource(route.destination, source, sources)
@@ -199,6 +181,10 @@ export function planRetirement(options: {
       ...route,
       removable: false,
       skip: held?.kind === 'own' ? held.reason : 'its recorded route changed',
+      changedRoute: {
+        ...(copyPath === undefined ? {} : { copyPath }),
+        ...(linked ? { linkPath: route.destination } : {}),
+      },
       held,
       advice,
     }
@@ -207,7 +193,11 @@ export function planRetirement(options: {
   destinations.add(route.requested, route.destination)
 
   const existing = backup ?? route.destination
-  const entry = statRetiringSkillPath(existing)
+
+  const entry =
+    backup === undefined
+      ? statRetiringCopy(root, scope, route)
+      : statRetiringSkillPath(backup)
 
   if (!entry) return
 
@@ -263,9 +253,13 @@ export function planRetirement(options: {
 
   const advicePath = canAdvise ? deleteFolderPath(route.destination) : undefined
 
-  const advice = canAdvise
-    ? deleteAdvice(root, scope, route.destination)
-    : undefined
+  const unmarkedReplacement = unproven === 'replaced' && !markerEntry
+
+  const advice = unmarkedReplacement
+    ? [' Back up the unmarked folder before moving or deleting it.']
+    : canAdvise
+      ? deleteAdvice(root, scope, route.destination)
+      : undefined
 
   const markerIssue = nonFileMarkerMessage(
     advicePath ?? route.destination,

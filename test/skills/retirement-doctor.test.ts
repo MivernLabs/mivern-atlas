@@ -120,12 +120,12 @@ test('doctor says what sync does with a retired copy replaced with a link', () =
     diagnosticRow(
       'warn',
       `.claude/skills/review-check/SKILL.md`,
-      `The skill is no longer selected for the recorded copy at ${shownPath(copy)}. atlas sync drops this record and leaves what is at that path because its recorded route changed. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
+      `The skill is no longer selected for this host route. Atlas can no longer reach the recorded skill copy. A link occupies the recorded path ${shownPath(copy)}. atlas sync drops this record because its recorded route changed. atlas sync changes no skill while a selected skill fails to load or to plan its install.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
     ),
   )
 
   expect(successWithWarnings(cwd, 'sync').stderr).toContain(
-    `Left recorded skill copy at ${shownPath(copy)} because its recorded route changed.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
+    `Dropped the skill install record because its recorded route changed. Atlas can no longer reach the recorded skill copy. A link occupies the recorded path ${shownPath(copy)}.\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
   )
 
   expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toContain('Mine.')

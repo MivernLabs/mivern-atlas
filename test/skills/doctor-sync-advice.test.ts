@@ -189,7 +189,7 @@ test.each(['an unchanged copy', 'a changed route'])(
 
     if (kind === 'a changed route') {
       expect(doctor.stdout).toContain(
-        `${afterStop} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
+        `${afterStop} drops this record because its recorded route changed. ${loadNote}\nTo delete the link, run:\n  ${linkDeleteCommand(copy)}`,
       )
     } else {
       expect(doctor.stdout).toContain(
