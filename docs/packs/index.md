@@ -29,7 +29,7 @@ These packs ship with Atlas. Choose a pack for the work it describes and add it 
 - [component-library](https://docs.mivern.ai/atlas/packs/component-library) · Building, releasing and consuming UI component libraries
 - [design-system](https://docs.mivern.ai/atlas/packs/design-system) · Design tokens, components and Storybook with React Aria and Panda
 - [fastapi](https://docs.mivern.ai/atlas/packs/fastapi) · FastAPI service layout separating routers from domain operations
-- [graphql-api](https://docs.mivern.ai/atlas/packs/graphql-api) · Schema layout and public contracts for GraphQL and typed APIs
+- [graphql-api](https://docs.mivern.ai/atlas/packs/graphql-api) · Schema layout, resolution and public contracts for GraphQL and typed APIs
 - [hono-services](https://docs.mivern.ai/atlas/packs/hono-services) · Hono route modules, service boundaries and validated requests
 - [ml-experiments](https://docs.mivern.ai/atlas/packs/ml-experiments) · Reproducible model training, evaluation and dataset handling
 - [rails](https://docs.mivern.ai/atlas/packs/rails) · Rails application structure, data integrity and file uploads
