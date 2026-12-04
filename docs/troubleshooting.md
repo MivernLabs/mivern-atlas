@@ -30,7 +30,7 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | `No user hosts detected. Run atlas hosts --scope user or select a host with --host.` | Set the profile's `hosts` list or make the host detectable so personal sync can find it too. |
 | `"<path>" has local edits. Back it up before reinstalling.` | Back up and remove the installed copy, then sync. See [recovery](https://docs.mivern.ai/atlas/guides/recovery#an-edited-skill-copy). |
 | `The Atlas section in <path> was edited.` | Move the edits into the authored rules and run sync. Sync accepts the section once the rules render the same text. To discard edits the rules cannot reproduce, delete the managed block and run sync. |
-| `Missing or stale lock for skill "<name>". Rerun atlas skill add with its pinned source and hosts.` | Restore the matching skill lock from Git or rerun the printed `atlas skill add` command with the pinned source and hosts. Personal scope repeats its scope options, including `--home`. |
+| `Missing or stale lock for skill "<name>".` | Restore the matching skill lock from Git or rerun the printed `atlas skill add` command. When there is no pin, Atlas says `with the same source and hosts`. When an older pin still exists, the fallback says `with its pinned source and hosts`. Follow any source restore steps first. Personal scope repeats its scope options, including `--home`. |
 | `Skill "<name>" has a lock entry but no selection.` | A removal stopped between its two state writes. Run the printed `atlas skill remove` command to clear the entry. |
 | `Skill "<name>" has an interrupted adoption at <path>.` | Rerun the printed `atlas skill add` command with the same source and hosts, then rerun the removal. See [recovery](https://docs.mivern.ai/atlas/guides/recovery#interrupted-skill-publication-or-removal). |
 | `Skill "<name>" is already declared from a different source.` | Run `atlas skill remove <name>`, then add the new source. See [remove a skill](https://docs.mivern.ai/atlas/guides/install-skills#remove-a-skill-or-change-its-source). |
@@ -80,7 +80,7 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | --- | --- |
 | Atlas has a guidance or skill write lock | Wait for the writer. The next command takes over a lock whose process stopped on this machine. For a lock from another machine or an older Atlas, confirm that no writer remains, then follow [recovery](https://docs.mivern.ai/atlas/guides/recovery). |
 | A recorded skill install is missing | Run sync. |
-| Missing or stale lock for a skill | Restore `atlas.skills.lock.json` from version control, or repeat `atlas skill add` with the intended pinned source. |
+| Missing or stale lock for a skill | Restore `atlas.skills.lock.json` from version control, or repeat `atlas skill add` with the source and hosts Atlas names. |
 | A managed skill copy has local edits | Follow [recovery](https://docs.mivern.ai/atlas/guides/recovery) to back up the copy before sync restores it. |
 | A skill path was skipped | Compare its requested hosts with the current profile and host detection. Legacy paths outside the selected home are skipped. |
 | A transaction or staging directory needs review | Try sync for a recorded transaction. Preserve and inspect the files if Atlas cannot recover it or if the staging directory has no matching record. |

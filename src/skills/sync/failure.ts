@@ -140,12 +140,12 @@ export function unpinnedCopyPaths(options: {
     }
   }
 
-  for (const [destination, { previous }] of blockedRestores ?? []) {
+  for (const [destination, { previous, complete }] of blockedRestores ?? []) {
     // The journal already checked the route and the staged copy. Doctor's
     // journal line asks the user to move the obstruction aside first.
     check(destination, {
       copy: previous,
-      removal: { destination, previous, complete: true, blocked: true },
+      removal: { destination, previous, complete, blocked: true },
     })
   }
 
@@ -185,7 +185,7 @@ export function unpinnedCopyPaths(options: {
           (existing.olderOnly && !source.olderOnly) ||
           ((removal?.destinationPresent || removal?.blocked) &&
             existing.removal === undefined &&
-            !source.olderOnly)
+            (existing.olderOnly || !source.olderOnly))
         ) {
           holders.set(source.name, {
             ...source,
@@ -245,11 +245,6 @@ export function unpinnedLockMessage(
           mark('path', portablePath(holder.path)),
           '". ',
         ]),
-    ...(removal?.blocked
-      ? [
-          `The staged copy may hold the source of the selected skill "${name}". `,
-        ]
-      : []),
     ...unpinnedSourceAdvice([holder ?? { name, unresolved }], command.flags, {
       removal,
     }),

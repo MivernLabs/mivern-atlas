@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path'
-import { type CommandScope } from '../../output/index.ts'
+import { type CommandScope, scopedCommand } from '../../output/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -11,6 +11,7 @@ import { SourceFolders } from '../source-holders.ts'
 import { type State } from '../state/index.ts'
 import { droppedStaging } from '../dropped-staging.ts'
 import { removalStep } from '../removal/index.ts'
+import { unpinnedSourceAt } from '../unpinned-sources.ts'
 import { checkStagingRemoval } from '../staging-cleanup.ts'
 import { removableStaging } from '../unproven-staging.ts'
 import { inspectTransaction } from './inspect.ts'
@@ -136,6 +137,7 @@ export class BlockedRemovalRestore extends Error {
   constructor(
     message: string,
     readonly previous: string,
+    readonly complete: boolean,
   ) {
     super(message)
   }
@@ -176,10 +178,27 @@ function removalRecovery(
 
     checkRecoveryRoute(root, command, entry)
 
-    if (removal.action === 'keep' && stat(route.destination)) {
+    const destination = stat(route.destination)
+    const complete = removal.action === 'keep'
+
+    // A partial backup can be used to repair a folder already at the
+    // destination. A file must be moved aside before either kind of restore.
+    if (destination && (complete || destination.isFile())) {
+      const needsPin =
+        entry.loading !== undefined &&
+        unpinnedSourceAt(route.destination, entry.loading).some(
+          (source) => !source.unresolved,
+        )
+
+      const step =
+        !complete || needsPin
+          ? `Move it aside. Then run ${scopedCommand('atlas sync', command.flags)} for the source restore steps.`
+          : `Move it aside so recovery can put the staged copy back. ${syncStep(command.flags)}`
+
       throw new BlockedRemovalRestore(
-        `Skill destination "${portablePath(route.requested)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back. ${syncStep(command.flags)}`,
+        `Skill destination "${portablePath(route.requested)}" of an interrupted removal already exists. ${step}`,
         backup,
+        complete,
       )
     }
   }
