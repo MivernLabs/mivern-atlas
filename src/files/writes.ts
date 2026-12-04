@@ -1,4 +1,12 @@
-import { linkSync, lstatSync, readFileSync, readlinkSync } from 'node:fs'
+import {
+  closeSync,
+  fsyncSync,
+  linkSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readlinkSync,
+} from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
   portablePath,
@@ -13,6 +21,7 @@ import {
 } from './paths.ts'
 import { readLookupMessage, statForRead } from './read-access.ts'
 import { type StagedFile, stageFile } from './staged-file.ts'
+import { isSkillJournal, isSkillRecoveryRecord } from './skill-state-paths.ts'
 
 export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false })
@@ -137,12 +146,13 @@ export function replaceFile(
   path: string,
   value: string | Uint8Array,
   beforeRename?: () => void,
+  options?: { afterRename: () => void },
 ): void {
   const staged = stageFile(path, 'replace', undefined)
 
-  publishStaged(staged, () => {
-    staged.write(value)
-    staged.publish(beforeRename)
+  publishStaged(staged, value, {
+    beforeRename,
+    afterPublish: options?.afterRename,
   })
 }
 
@@ -153,20 +163,36 @@ export function createFile(
 ): boolean {
   const staged = stageFile(path, 'create', undefined, link)
 
-  return publishStaged(staged, () => {
-    staged.write(value)
-
-    return staged.publish()
-  })
+  return publishStaged(staged, value)
 }
 
 // Runs publish and removes the staged folder after it. A cleanup failure
 // reports itself only when publish succeeded, so it never hides the cause.
-function publishStaged<T>(staged: StagedFile, publish: () => T): T {
-  let result: T
+function publishStaged(
+  staged: StagedFile,
+  value: string | Uint8Array,
+  {
+    beforeRename,
+    afterPublish,
+  }: { beforeRename?: () => void; afterPublish?: () => void } = {},
+): boolean {
+  const syncForSkillRecovery = isSkillRecoveryRecord(staged.destination)
+  const directory = dirname(staged.destination)
+  let published: boolean
 
   try {
-    result = publish()
+    // Persist the new journal folder's entry in .atlas before writing a journal.
+    if (staged.directoryCreated && isSkillJournal(staged.destination))
+      syncPublishedDirectory(dirname(directory))
+
+    staged.write(value, { syncForSkillRecovery })
+    published = staged.publish(beforeRename)
+
+    if (published) {
+      afterPublish?.()
+
+      if (syncForSkillRecovery) syncPublishedDirectory(directory)
+    }
   } catch (error) {
     try {
       staged.discard()
@@ -179,5 +205,23 @@ function publishStaged<T>(staged: StagedFile, publish: () => T): T {
 
   staged.discard()
 
-  return result
+  return published
+}
+
+function syncPublishedDirectory(directory: string): void {
+  // Node does not support fsync on a directory on Windows.
+  if (process.platform === 'win32') return
+
+  const handle = openSync(directory, 'r')
+
+  try {
+    fsyncSync(handle)
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException
+
+    // Some mounts, including WSL drvfs, reject directory fsync.
+    if (code !== 'EINVAL' && code !== 'ENOTSUP') throw error
+  } finally {
+    closeSync(handle)
+  }
 }

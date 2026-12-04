@@ -10,11 +10,11 @@ import {
 import { checkStateReadAccess, readStateBytes } from './state-file.ts'
 import { overlapCheck } from './path-overlap.ts'
 import { SkillMarkerSearch } from './skill-markers.ts'
-
-export const skillJournalFolders = {
-  install: 'skill-transactions',
-  removal: 'skill-removals',
-} as const
+import {
+  skillInstallsFile,
+  skillJournalFolders,
+  skillStateFiles,
+} from './skill-state-paths.ts'
 
 const journalEntries = Object.values(skillJournalFolders).map(
   (name) => `${name}/`,
@@ -29,7 +29,7 @@ const machineEntries = [
   '.skill-write-lock/',
   '.atlas-write-*/',
   ...journalEntries,
-  'skill-installs.json',
+  skillInstallsFile,
   'scope-installs.json',
 ]
 
@@ -118,12 +118,7 @@ export function planStateIgnore(root: string, user: boolean) {
   }
 }
 
-const stateFiles = [
-  'atlas.json',
-  'atlas.lock.json',
-  'atlas.skills.json',
-  'atlas.skills.lock.json',
-]
+const stateFiles = ['atlas.json', 'atlas.lock.json', ...skillStateFiles]
 
 const reservedFiles = [
   '.rules',

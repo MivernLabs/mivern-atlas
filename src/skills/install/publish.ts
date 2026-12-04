@@ -15,13 +15,14 @@ import {
   fileIdentity,
   stat,
   createFile,
-  replaceFile,
   readBytes,
 } from '../../files/index.ts'
+import { errorMessage } from '../../errors/index.ts'
 import { type SkillScope, type Skill } from '../state/index.ts'
 import { markerText, pinnedFiles, checkObsolete } from '../ownership.ts'
 import {
   type Journal,
+  writeJournal,
   transactionPaths,
   type SkillTransaction,
   removeJournal,
@@ -161,6 +162,8 @@ export function applyInstall(options: {
       backup: relativePath(root, backup),
     }
 
+    const journal: Journal = { record, transaction }
+
     if (
       stat(staging) ||
       !createFile(record, JSON.stringify(transaction) + '\n')
@@ -185,16 +188,12 @@ export function applyInstall(options: {
         )
       }
 
-      transaction.adoption = {
-        tree: snapshot(item.destination, caches),
-        ...copy,
-      }
-
-      replaceFile(record, JSON.stringify(transaction) + '\n')
+      const adoption = { tree: snapshot(item.destination, caches), ...copy }
+      writeJournal(journal, { ...transaction, adoption })
       checkSkillRoute(root, scope, item)
 
       if (
-        !matchCopyTree(item.destination, transaction.adoption.tree) ||
+        !matchCopyTree(item.destination, adoption.tree) ||
         !createFile(join(item.destination, marker), ownership)
       ) {
         throw new Error(
@@ -204,7 +203,7 @@ export function applyInstall(options: {
 
       hooks?.afterAdopt?.()
       inspectTransaction({ record, transaction, route: item, staging }, user)
-      remember(transaction.adoption.tree[0]!.identity)
+      remember(adoption.tree[0]!.identity)
       completed.push({ record, transaction })
       continue
     }
@@ -214,14 +213,20 @@ export function applyInstall(options: {
     // other step so a folder that replaces it is never taken for it.
     let created: string | undefined
 
+    let failure: { error: unknown } | undefined
+
     try {
       mkdirSync(base, { recursive: true })
       mkdirSync(staging)
       created = fileIdentity(staging)!
       hooks?.afterStaging?.()
-      transaction.identity = created
-      transaction.files = [...skill.files.map((file) => file.path), marker]
-      replaceFile(record, JSON.stringify(transaction) + '\n')
+
+      writeJournal(journal, {
+        ...transaction,
+        identity: created,
+        files: [...skill.files.map((file) => file.path), marker],
+      })
+
       mkdirSync(staged)
 
       for (const file of skill.files) {
@@ -285,17 +290,18 @@ export function applyInstall(options: {
         }
       }
 
-      transaction.publication = publication
+      writeJournal(journal, {
+        ...transaction,
+        publication,
+        previous,
+        inPlace: inPlace || undefined,
+      })
 
-      if (previous) transaction.previous = previous
-      if (inPlace) transaction.inPlace = true
-
-      replaceFile(record, JSON.stringify(transaction) + '\n')
       beforePublish?.(staged, item.destination)
       check()
       inspectTransaction({ record, transaction, route: item, staging }, user)
 
-      if (!matchesTree(staged, transaction.publication.tree) || stat(backup)) {
+      if (!matchesTree(staged, publication.tree) || stat(backup)) {
         throw new Error(
           `Skill staging at ${portablePath(staging)} changed during publication. Inspect its transaction before retrying.`,
         )
@@ -317,7 +323,7 @@ export function applyInstall(options: {
 
       if (item.action === 'update') {
         if (exchange(staged, item.destination)) {
-          remember(transaction.publication.tree[0]!.identity)
+          remember(publication.tree[0]!.identity)
           completed.push({ record, transaction })
           continue
         }
@@ -328,38 +334,54 @@ export function applyInstall(options: {
 
       publish(staged, item.destination)
       moved = false
-      remember(transaction.publication.tree[0]!.identity)
+      remember(publication.tree[0]!.identity)
       completed.push({ record, transaction })
+    } catch (error) {
+      failure = { error }
+      throw error
     } finally {
-      if (moved) {
-        if (stat(item.destination)) {
-          throw new Error(
-            `Skill destination ${portablePath(item.destination)} appeared during publication. Inspect the recorded backup at ${portablePath(backup)}.`,
+      try {
+        if (moved) {
+          if (stat(item.destination)) {
+            throw new Error(
+              `Skill destination ${portablePath(item.destination)} appeared during publication. Inspect the recorded backup at ${portablePath(backup)}.`,
+            )
+          }
+
+          inspectTransaction(
+            { record, transaction, route: item, staging },
+            user,
           )
+
+          publish(backup, item.destination)
         }
 
-        inspectTransaction({ record, transaction, route: item, staging }, user)
-        publish(backup, item.destination)
-      }
+        if (transaction.identity)
+          cleanTransaction(
+            root,
+            { scope, flags },
+            { record, transaction, route: item, staging },
+            hooks?.afterRemove,
+          )
+        else {
+          // This run created the staging folder and removes it only while it
+          // is still that folder and empty.
+          if (
+            created !== undefined &&
+            fileIdentity(staging) === created &&
+            emptyFolder(staging)
+          )
+            rmdirSync(staging)
 
-      if (transaction.identity)
-        cleanTransaction(
-          root,
-          { scope, flags },
-          { record, transaction, route: item, staging },
-          hooks?.afterRemove,
-        )
-      else {
-        // This run created the staging folder and removes it only while it
-        // is still that folder and empty.
-        if (
-          created !== undefined &&
-          fileIdentity(staging) === created &&
-          emptyFolder(staging)
-        )
-          rmdirSync(staging)
+          removeJournal(root, scope, { record, transaction })
+        }
+      } catch (cleanupError) {
+        if (!failure) throw cleanupError
 
-        removeJournal(root, scope, { record, transaction })
+        throw new Error(
+          `${errorMessage(failure.error)}\nSkill cleanup failed. ${errorMessage(cleanupError)}`,
+          { cause: new AggregateError([failure.error, cleanupError]) },
+        )
       }
     }
   }
