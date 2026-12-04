@@ -24,8 +24,7 @@ const prefix = '.atlas-staging-'
 const otherId = '11111111-1111-4111-8111-111111111111'
 const skipAccess = process.getuid?.() === 0
 
-const unstartedStopped =
-  "Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync stops on another record. After you fix that record, atlas sync drops this record and leaves this folder."
+const unstartedStopped = `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync stops at .atlas/skill-transactions/${otherId}.json first. After you fix it, atlas sync drops this record and leaves this folder.`
 
 const previousStopHook = `{
   exchange: () => false,
@@ -274,7 +273,7 @@ test.skipIf(skipAccess)(
       expect(doctor.code).toBe(1)
 
       expect(doctor.stdout).toContain(
-        "Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync stops on another record. After you fix that record, atlas sync drops this record and leaves this folder.",
+        `Skill staging directory belongs to a recorded removal that stopped before it recorded this folder's identity. atlas sync stops at .atlas/skill-transactions/${journal.name} first. After you fix it, atlas sync drops this record and leaves this folder.`,
       )
 
       expect(doctor.stdout).toContain(

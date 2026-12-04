@@ -210,12 +210,11 @@ test('doctor does not promise a retirement that an unmanaged folder blocks', () 
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(1)
   expect(doctor.stderr).toBe('')
-  expectNoOutput(doctor, 'atlas sync moves or removes it.')
 
   expect(doctor.stdout).toMatch(
     diagnosticRow(
       'fail',
-      `.claude/skills/review-check`,
+      `.claude/skills/review-check/SKILL.md`,
       `Skill "review-check" did not sync. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas.\n`,
     ),
   )
@@ -224,7 +223,7 @@ test('doctor does not promise a retirement that an unmanaged folder blocks', () 
     diagnosticRow(
       'warn',
       `.agents/skills/review-check/.atlas-skill.json`,
-      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync stops before it moves or removes it. Skill "review-check" did not sync. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas. Then run atlas sync. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n`,
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync stops at .claude/skills/review-check/SKILL.md first. After you fix it, atlas sync moves or removes it. atlas sync changes no skill while a selected skill fails to load or to plan its install.\n`,
     ),
   )
 
@@ -264,7 +263,7 @@ test('doctor repeats scope and home when blocked from retiring a personal copy',
     diagnosticRow(
       'warn',
       '~/.agents/skills/review-check/.atlas-skill.json',
-      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync stops before it moves or removes it. Skill "review-check" did not sync. An unmanaged skill exists at "${shownPath(blocking)}". Move it aside before installing with Atlas. Then run atlas sync --scope user --home ${shellArgument(home)}. atlas sync changes no skill while a selected skill fails to load or to plan its install.
+      `Skill copy "review-check" is in a folder the skill is no longer selected for. This machine's install record shows that Atlas created it. atlas sync stops at ~/.claude/skills/review-check/SKILL.md first. After you fix it, atlas sync --scope user --home ${shellArgument(home)} moves or removes it. atlas sync changes no skill while a selected skill fails to load or to plan its install.
 `,
     ),
   )

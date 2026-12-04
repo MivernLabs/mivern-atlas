@@ -119,11 +119,12 @@ test.each([
 
     const doctor = run(cwd, 'doctor')
 
-    const stopped =
-      'atlas sync stops on another record. After you fix that record, '
+    const stopped = `atlas sync stops at .atlas/skill-transactions/${journal} first. After you fix it, `
 
+    // The pin line is a later stop and gives its own steps. A copy that holds
+    // the source waits on the journal too.
     const expected = interruption
-      ? `${stopped}move the previous folder back to "${shownPath(copy)}" and restore any missing files.`
+      ? `Move the previous folder back to "${shownPath(copy)}" and restore any missing files.`
       : sourceAdvice.replace(
           'Rerun atlas skill add',
           `${stopped}rerun atlas skill add`,
@@ -132,7 +133,15 @@ test.each([
     expect(doctor.code).toBe(1)
     expect(doctor.stdout).toContain(journal)
     expect(doctor.stdout).toContain(expected)
-    expectNoOutput(doctor, sourceAdvice)
+
+    const pinRow = doctor.stdout
+      .split('\n')
+      .find((line) =>
+        diagnosticRow('warn', 'atlas.skills.lock.json').test(line),
+      )
+
+    expect(pinRow?.split(stopped)).toHaveLength(2)
+    expect(pinRow).toContain(`${stopped}atlas sync stops here.`)
     expectNoOutput(doctor, 'To delete')
   },
 )
@@ -156,7 +165,11 @@ test.each(['folder', 'link'])(
     expect(doctor.code).toBe(1)
 
     expect(doctor.stdout).toContain(
-      `An unmanaged skill exists at "${shownPath(target)}". Move it aside before installing with Atlas. ${sourceAdvice.replace('This folder', 'The old copy').replace('Leave it', 'Leave the old copy')}`,
+      `An unmanaged skill exists at "${shownPath(target)}". Move it aside before installing with Atlas.`,
+    )
+
+    expect(doctor.stdout).toContain(
+      `atlas sync stops at .claude/skills/review-check/SKILL.md first. After you fix it, atlas sync checks the old copy. ${sourceAdvice.replace('This folder', 'The old copy').replace('Leave it', 'Leave the old copy')}`,
     )
 
     expectNoOutput(doctor, 'To delete')

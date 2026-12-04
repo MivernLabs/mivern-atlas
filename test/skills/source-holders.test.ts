@@ -66,7 +66,11 @@ test('doctor names the old copy in blocked retirement advice for a known selecte
   expect(doctor.code).toBe(1)
 
   expect(doctor.stdout).toContain(
-    `An unmanaged skill exists at "${shownPath(target)}". Move it aside before installing with Atlas. The old copy holds the source of the selected skill "nested-check". Leave the old copy in place.`,
+    `An unmanaged skill exists at "${shownPath(target)}". Move it aside before installing with Atlas.`,
+  )
+
+  expect(doctor.stdout).toContain(
+    'atlas sync stops at .claude/skills/review-check/SKILL.md first. After you fix it, atlas sync checks the old copy. The old copy holds the source of the selected skill "nested-check". Leave the old copy in place.',
   )
 
   expectNoDeleteAdvice(doctor)

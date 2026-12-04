@@ -11,6 +11,7 @@ import {
   type Skill,
 } from '../state/index.ts'
 import { type Recovery } from '../recovery/index.ts'
+import { planRoute } from '../route-plan-error.ts'
 import { sourceFolder, locateSource } from '../sources.ts'
 import { type SourceFolders } from '../source-holders.ts'
 import {
@@ -103,25 +104,27 @@ export function planRetirements(
       (entry) => entry.route.destination === route.destination,
     )?.backup
 
-    const retired = planRetirement({
-      root,
-      scope,
-      name,
-      flags,
-      route,
-      pin,
-      destinations,
-      machineHosts,
-      local,
-      source: sourceFolder(pin.source, (path) =>
-        locateSource(root.written, root, user, path),
-      ),
-      sources: options.sources,
-      backup,
-      legacySource,
-      catalogRoot,
-      moved: options.moved,
-    })
+    const retired = planRoute(route.requested, () =>
+      planRetirement({
+        root,
+        scope,
+        name,
+        flags,
+        route,
+        pin,
+        destinations,
+        machineHosts,
+        local,
+        source: sourceFolder(pin.source, (path) =>
+          locateSource(root.written, root, user, path),
+        ),
+        sources: options.sources,
+        backup,
+        legacySource,
+        catalogRoot,
+        moved: options.moved,
+      }),
+    )
 
     if (!retired) continue
 
@@ -171,15 +174,17 @@ export function planRetiredPublications(options: {
 
     if (!candidate) return []
 
-    const retired = planRetirement({
-      root,
-      ...command,
-      name,
-      ...candidate,
-      destinations,
-      machineHosts,
-      sources,
-    })
+    const retired = planRoute(candidate.route.requested, () =>
+      planRetirement({
+        root,
+        ...command,
+        name,
+        ...candidate,
+        destinations,
+        machineHosts,
+        sources,
+      }),
+    )
 
     return retired ? [retired] : []
   })

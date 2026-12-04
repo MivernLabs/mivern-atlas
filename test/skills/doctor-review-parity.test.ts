@@ -11,6 +11,7 @@ import {
 import { join } from 'node:path'
 import { expect } from 'bun:test'
 import {
+  diagnosticRow,
   homesSupport,
   shownPath,
   skillsSupport,
@@ -296,8 +297,11 @@ test.skipIf(skipModeBits)(
   },
 )
 
+// Doctor plans the retiring copy from its install record, as sync does. The
+// unreadable marker stops that retirement, which sync reaches after the
+// blocked target, so doctor reports it as the next stop.
 test.skipIf(skipModeBits)(
-  'doctor names the install record when an unreadable retiring marker and a blocked target stop sync',
+  'doctor plans an unreadable retiring marker from its install record behind a blocked target',
   () => {
     const { cwd, copy } = skillsSupport.installedCopy('project')
     selectProjectHosts(cwd, ['codex'])
@@ -313,12 +317,21 @@ test.skipIf(skipModeBits)(
       const doctor = run(cwd, 'doctor')
       expect(doctor.code).toBe(sync.code)
       expect(doctor.stdout).toContain(syncMessage(sync))
-
-      expect(doctor.stdout).toContain(
-        "This machine's install record shows that Atlas created it",
-      )
-
       expect(doctor.stdout).not.toContain('holds an Atlas ownership file')
+      expect(doctor.stdout).not.toContain('rm -r')
+
+      rmSync(target, { recursive: true })
+      const retirement = syncMessage(run(cwd, 'sync', '--dry-run'))
+      expect(retirement).toContain('Skill "review-check" did not sync.')
+      mkdirSync(target)
+
+      expect(doctor.stdout).toMatch(
+        diagnosticRow(
+          'warn',
+          '.claude/skills/review-check',
+          `atlas sync stops at .agents/skills/review-check/SKILL.md first. After you fix it, atlas sync stops here. ${retirement}`,
+        ),
+      )
     } finally {
       chmodSync(copy, 0o755)
     }

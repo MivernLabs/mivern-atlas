@@ -8,6 +8,7 @@ import {
   afterStop,
   blockedRetirementAdvice,
   failedSkillNote,
+  syncEffect,
 } from '../sync-advice.ts'
 import { type RetirementCheck } from './check.ts'
 import { type ObsoleteCopy } from './retire.ts'
@@ -32,17 +33,30 @@ function retiredEntryLocation(copy: ObsoleteCopy): OutputPart[] {
   ]
 }
 
+// earlier is the stop sync reaches before it retires the copy.
 export function retiredEntryDoctorMessage(
   retired: ReturnType<RetirementCheck['retire']>,
-  syncStops: boolean,
-  flags: string | undefined,
-  loadStop?: readonly string[],
+  options: { earlier: string | undefined; flags: string | undefined },
 ): OutputPart[] | undefined {
   if (!retired || retired === 'failed' || !('copy' in retired)) return
 
   const { copy, blocked } = retired
 
-  if (!copy.nonFolder) return
+  if (!copy.nonFolder) {
+    const effect = copy.removable
+      ? 'removes the retired skill folder'
+      : copy.keepRecord
+        ? 'keeps the retired skill install record and leaves the folder in place'
+        : 'drops the retired skill install record and leaves the folder in place'
+
+    return blocked
+      ? blockedRetirementAdvice({
+          ...options,
+          effect,
+          reason: blocked.message,
+        })
+      : syncEffect({ ...options, effect: `${effect}.` })
+  }
 
   if (blocked) {
     return [
@@ -51,17 +65,15 @@ export function retiredEntryDoctorMessage(
       '. ',
       ...blockedRetirementAdvice({
         effect: 'drops the install record',
-        reason: blocked,
-        syncStops,
-        loadStop,
-        flags,
+        reason: blocked.message,
+        ...options,
       }),
     ]
   }
 
   return [
-    ...afterStop({ syncStops, loadStop }),
-    ...scopedCommandParts('atlas sync', flags),
+    ...afterStop(options.earlier),
+    ...scopedCommandParts('atlas sync', options.flags),
     ' drops the retired skill install record and leaves',
     ...retiredEntryLocation(copy),
     ...failedSkillNote(),

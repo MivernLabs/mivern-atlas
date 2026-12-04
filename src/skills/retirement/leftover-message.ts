@@ -10,10 +10,10 @@ import { type SkillScope } from '../state/index.ts'
 import { deleteAdvice, unprovenReasons } from '../kept-copy.ts'
 import { type SourceFolders } from '../source-holders.ts'
 import {
-  afterLoadStop,
+  type EarlierStops,
+  afterStop,
   blockedRetirementAdvice,
   failedSkillNote,
-  recordStopNote,
   syncEffect,
 } from '../sync-advice.ts'
 import { editedCopy } from '../removal/candidates.ts'
@@ -29,6 +29,7 @@ import {
 
 // The doctor warning message for a leftover skill copy, describing whether
 // sync removes, moves, or keeps it and passing through its retirement advice.
+// earlier holds the stops sync reaches before it changes the copy.
 export function leftoverMessage(options: {
   root: PathValue
   scope: SkillScope
@@ -39,8 +40,7 @@ export function leftoverMessage(options: {
   adopted?: boolean
   hasRecord?: boolean
   markerIssue?: string | undefined
-  syncStops: boolean
-  loadStop?: readonly string[]
+  earlier: EarlierStops
   flags: string | undefined
   retired: ReturnType<RetirementCheck['retire']>
   sources?: SourceFolders
@@ -55,12 +55,13 @@ export function leftoverMessage(options: {
     adopted,
     hasRecord,
     markerIssue,
-    syncStops,
-    loadStop,
     flags,
+    earlier,
     retired,
     sources,
   } = options
+
+  const { last } = earlier
 
   const named = ['Skill copy "', mark('skill', name), '"']
 
@@ -103,8 +104,7 @@ export function leftoverMessage(options: {
     issue,
     pending,
     blocked: retired !== 'failed' ? retired?.blocked : undefined,
-    syncStops,
-    loadStop,
+    earlier,
     flags,
   })
 
@@ -115,21 +115,19 @@ export function leftoverMessage(options: {
       ...unselected,
       ...issue,
       ' ',
-      ...(syncStops
-        ? recordStopNote(" before it finishes this copy's recorded removal")
-        : loadStop?.length
-          ? [
-              ...afterLoadStop(loadStop),
-              ...scopedCommandParts('atlas sync', flags),
-              " finishes this copy's recorded removal.",
-              ...failedSkillNote(),
-            ]
-          : [
-              'Run ',
-              ...scopedCommandParts('atlas sync', flags),
-              ' to finish its recorded removal.',
-              ...failedSkillNote(),
-            ]),
+      ...(last !== undefined
+        ? [
+            ...afterStop(last),
+            ...scopedCommandParts('atlas sync', flags),
+            " finishes this copy's recorded removal.",
+            ...failedSkillNote(),
+          ]
+        : [
+            'Run ',
+            ...scopedCommandParts('atlas sync', flags),
+            ' to finish its recorded removal.',
+            ...failedSkillNote(),
+          ]),
     ]
   }
 
@@ -162,11 +160,10 @@ export function leftoverMessage(options: {
       ' ',
       ...syncEffect({
         effect: `drops the install record and leaves the folder in place because ${replacement.skip}.`,
-        syncStops,
-        loadStop,
+        earlier: last,
         flags,
       }),
-      ...(syncStops ? [] : (replacement.advice ?? [])),
+      ...(replacement.advice ?? []),
     ]
   }
 
@@ -179,9 +176,7 @@ export function leftoverMessage(options: {
         : 'moves or removes it'
 
     return [
-      ...(knownKept && (!adopted || retirement !== undefined)
-        ? unselected
-        : [...recorded, '.']),
+      ...(knownKept ? unselected : [...recorded, '.']),
       ...issue,
       ...(knownKept && retirement
         ? [
@@ -193,9 +188,8 @@ export function leftoverMessage(options: {
       ' ',
       ...blockedRetirementAdvice({
         effect: knownKept ? 'checks this copy for retirement' : effect,
-        reason: retired.blocked,
-        syncStops,
-        loadStop,
+        reason: retired.blocked.message,
+        earlier: last,
         flags,
       }),
       ...(editedMarker ? [' ', editedMarker] : []),
@@ -211,8 +205,7 @@ export function leftoverMessage(options: {
         '. ',
         ...syncEffect({
           effect: 'moves or removes it.',
-          syncStops,
-          loadStop,
+          earlier: last,
           flags,
         }),
       ]

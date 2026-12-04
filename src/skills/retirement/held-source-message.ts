@@ -6,7 +6,11 @@ import {
   knownSourceHoldText,
 } from '../source-holders.ts'
 import { unpinnedSourceAdvice, unpinnedSourceAt } from '../unpinned-sources.ts'
-import { blockedRetirementAdvice } from '../sync-advice.ts'
+import {
+  type EarlierStops,
+  afterStop,
+  blockedRetirementAdvice,
+} from '../sync-advice.ts'
 import { type ObsoleteCopy } from './retire.ts'
 
 export type HeldOtherSource = Extract<
@@ -14,22 +18,23 @@ export type HeldOtherSource = Extract<
   { kind: 'unpinned' | 'selected' }
 >
 
+// earlier is the stop sync reaches before it retires the copy.
 export function heldSourceAdvice(
   held: HeldOtherSource,
   options: {
     flags: string | undefined
-    syncStops: boolean
+    earlier: string | undefined
     oldCopy: boolean
   },
 ): OutputPart[] {
-  const { flags, syncStops, oldCopy } = options
+  const { flags, earlier, oldCopy } = options
 
   switch (held.kind) {
     case 'unpinned':
       return unpinnedSourceAdvice(
         held.sources,
         flags,
-        oldCopy ? { oldCopy: true } : { syncStops },
+        oldCopy ? { oldCopy: true } : { after: afterStop(earlier) },
       )
     case 'selected':
       return [knownSourceHoldText(held.match, { oldCopy })]
@@ -43,9 +48,8 @@ export function retiringHeldSourceMessage(options: {
   prefix: OutputPart[]
   issue: OutputPart[]
   pending: boolean
-  blocked: string | undefined
-  syncStops: boolean
-  loadStop?: readonly string[]
+  blocked: { message: string; requested: string } | undefined
+  earlier: EarlierStops
   flags: string | undefined
 }): OutputPart[] | undefined {
   const {
@@ -56,8 +60,7 @@ export function retiringHeldSourceMessage(options: {
     issue,
     pending,
     blocked,
-    syncStops,
-    loadStop,
+    earlier,
     flags,
   } = options
 
@@ -82,11 +85,14 @@ export function retiringHeldSourceMessage(options: {
       ' ',
       ...blockedRetirementAdvice({
         effect: 'checks the old copy',
-        reason: blocked,
-        syncStops,
-        loadStop,
+        reason: blocked.message,
+        earlier: earlier.last,
         flags,
-        next: heldSourceAdvice(heldOther, { flags, syncStops, oldCopy: true }),
+        next: heldSourceAdvice(heldOther, {
+          flags,
+          earlier: undefined,
+          oldCopy: true,
+        }),
       }),
     ]
   }
@@ -96,7 +102,11 @@ export function retiringHeldSourceMessage(options: {
     ...issue,
     ' ',
     ...(pending ? ['This copy has a recorded removal. '] : []),
-    ...heldSourceAdvice(heldOther, { flags, syncStops, oldCopy: false }),
+    ...heldSourceAdvice(heldOther, {
+      flags,
+      earlier: earlier.beforePlanning,
+      oldCopy: false,
+    }),
   ]
 }
 

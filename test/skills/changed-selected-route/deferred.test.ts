@@ -84,11 +84,26 @@ test.skipIf(skipAccess)(
         diagnosticRow('fail', '~/.kiro/skills/review-check', `${message}\n`),
       )
 
+      // Where the denied folder also stops sync's guidance plan, the kiro
+      // guidance file is the last stop. On Windows the plan still writes it,
+      // so the route is the last stop.
+      const route = '~/.kiro/skills/review-check'
+      const guidance = '~/.kiro/steering/AGENTS.md'
+
+      const guidanceStops = diagnosticRow(
+        'warn',
+        guidance,
+        `atlas sync stops at ${route} first. After you fix it, atlas sync stops here.`,
+      ).test(doctor.stdout)
+
+      expect(guidanceStops).toBe(process.platform !== 'win32')
+      const last = guidanceStops ? guidance : route
+
       expect(doctor.stdout).toMatch(
         diagnosticRow(
           'warn',
           '~/.agents/skills/review-check/SKILL.md',
-          `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. atlas sync stops on another record. After you fix that record, ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+          `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. atlas sync stops at ${last} first. After you fix it, ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
         ),
       )
 
@@ -122,9 +137,10 @@ test('doctor does not defer changed-route advice without a user guidance profile
   const dry = run(cwd, 'sync', '--dry-run', ...flags)
   const sync = run(cwd, 'sync', ...flags)
 
+  // Sync never checks the unrelated route, so doctor warns on it and passes.
   expect(dry.code).toBe(0)
   expect(sync.code).toBe(0)
-  expect(doctor.code).toBe(1)
+  expect(doctor.code).toBe(0)
   expect(doctor.stderr).toBe('')
 
   expect(dry.stderr).toContain(
@@ -143,7 +159,14 @@ test('doctor does not defer changed-route advice without a user guidance profile
     ),
   )
 
-  expect(doctor.stdout).toContain('Invalid recorded path for skill "unrelated"')
+  expect(doctor.stdout).toMatch(
+    diagnosticRow(
+      'warn',
+      '~/.agents/other/unrelated',
+      'Invalid recorded path for skill "unrelated"',
+    ),
+  )
+
   expect(doctor.stdout).not.toContain('atlas sync stops on another record.')
   expect(existsSync(join(empty, 'review-check/SKILL.md'))).toBe(true)
 })
@@ -177,9 +200,10 @@ test.skipIf(skipAccess)(
       const dry = run(cwd, 'sync', '--dry-run', ...flags)
       const sync = run(cwd, 'sync', ...flags)
 
+      // Sync skips the Codex route, so doctor passes as sync does.
       expect(dry.code).toBe(0)
       expect(sync.code).toBe(0)
-      expect(doctor.code).toBe(1)
+      expect(doctor.code).toBe(0)
       expect(doctor.stderr).toBe('')
 
       expect(doctor.stdout).toMatch(
@@ -253,7 +277,7 @@ test('doctor defers a changed selected route when another record stops sync', ()
     diagnosticRow(
       'warn',
       '~/.agents/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. atlas sync stops on another record. After you fix that record, ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. atlas sync stops at ~/.atlas/skill-transactions/00000000-0000-0000-0000-000000000001.json first. After you fix it, ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
     ),
   )
 

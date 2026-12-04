@@ -8,16 +8,17 @@ import {
   type UnreadableRecord,
 } from '../journal-records.ts'
 import { type UnprovenStaging } from '../unproven-staging.ts'
-import { failedSkillNote, syncEffect } from '../sync-advice.ts'
+import { afterStop, failedSkillNote, syncEffect } from '../sync-advice.ts'
 
-// The doctor warning message for a scanned staging folder.
+// The doctor warning message for a scanned staging folder. earlier is the
+// stop sync reaches before it recovers or drops journals.
 export function stagingMessage(options: {
   unread: UnreadableRecord | undefined
   journal: JournalStaging | undefined
   found: UnprovenStaging
   advice: OutputPart[]
   restoreSource?: 'lock' | 'removal'
-  syncStops: boolean
+  earlier: string | undefined
   flags: string | undefined
   label: (file: string) => string
 }): OutputPart[] {
@@ -27,7 +28,7 @@ export function stagingMessage(options: {
     found,
     advice,
     restoreSource,
-    syncStops,
+    earlier,
     flags,
     label,
   } = options
@@ -46,7 +47,7 @@ export function stagingMessage(options: {
   }
 
   if (journal.action !== 'recover')
-    return droppedMessage({ journal, found, advice, syncStops, flags })
+    return droppedMessage({ journal, found, advice, earlier, flags })
 
   if (journal.stopped !== undefined) {
     return [
@@ -56,21 +57,21 @@ export function stagingMessage(options: {
     ]
   }
 
-  if (syncStops) {
-    // Sync plans every record before it recovers any, so a record that stops
-    // it, for any skill copy, stops it before this one.
-    return [
-      `Skill staging directory belongs to a recorded ${journal.kind}. `,
-      mark('command', 'atlas sync'),
-      ' stops on another record before it recovers this one.',
-    ]
-  }
-
   if (restoreSource) {
     return [
       `This staging folder holds a skill source that an interrupted removal moved. Follow the restore steps on the ${restoreSource === 'lock' ? 'skill lock' : 'recorded removal'} line before running `,
       ...scopedCommandParts('atlas sync', flags),
       '.',
+    ]
+  }
+
+  if (earlier !== undefined) {
+    return [
+      `Skill staging directory belongs to a recorded ${journal.kind}. `,
+      ...afterStop(earlier),
+      ...scopedCommandParts('atlas sync', flags),
+      ' recovers it.',
+      ...failedSkillNote(),
     ]
   }
 
@@ -88,10 +89,10 @@ export function droppedMessage(options: {
   journal: JournalStaging
   found: UnprovenStaging
   advice: OutputPart[]
-  syncStops: boolean
+  earlier: string | undefined
   flags: string | undefined
 }): OutputPart[] {
-  const { journal, found, advice, syncStops, flags } = options
+  const { journal, found, advice, earlier, flags } = options
   const { kind, action } = journal
 
   const entry =
@@ -121,7 +122,7 @@ export function droppedMessage(options: {
     `${staging} a recorded ${kind} that ${reason} `,
     ...syncEffect({
       effect: `drops this record and ${effect}`,
-      syncStops,
+      earlier,
       flags,
     }),
     ...(empty ? [] : advice),

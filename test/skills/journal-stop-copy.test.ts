@@ -60,9 +60,7 @@ test('doctor does not report a copy missing while a stopping journal holds it', 
   const doctor = run(cwd, 'doctor')
   expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
 
-  expect(doctor.stdout).not.toContain(
-    'is missing from its recorded install path',
-  )
+  expect(doctor.stdout).not.toContain('is missing from')
 
   expect(doctor.code).toBe(1)
 

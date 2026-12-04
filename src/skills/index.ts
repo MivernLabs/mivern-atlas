@@ -3,12 +3,15 @@ export { removeSkill } from './removal/index.ts'
 export { skillSourceUses, skillsUseSource, isLocalRequest } from './sources.ts'
 export {
   prepareSkillSync,
+  skillStateStop,
   type SkillFailure,
   SkillSyncFailure,
   formatSkillFailure,
   skillFailurePrefix,
 } from './sync/index.ts'
+export { routePlanCause } from './route-plan-error.ts'
 export { type SkillSyncPlan, skillDiagnostics } from './diagnostics.ts'
+export { type AdviceLine, conditionalTargetAdvice } from './sync-advice.ts'
 export { deleteAdvice } from './kept-copy.ts'
 export {
   type SkillHost,

@@ -240,7 +240,7 @@ test.skipIf(process.platform === 'win32')(
 
     const step = printed(
       run(cwd, 'doctor', ...scope).stdout,
-      /is missing from its recorded install path\. Run (atlas sync [^\n]*?)\. atlas sync changes no skill/,
+      /is missing from [^\n]+?\. (atlas sync [^\n]*?) reinstalls it there\./,
     )
 
     expect(step).toBe(`atlas sync --scope user --home ${shellArgument(home)}`)

@@ -27,7 +27,7 @@ export function stagedRemovalAdvice(
   { route, staging }: Pick<RemovalJournal, 'route' | 'staging'>,
   step: Extract<RemovalStep, { action: 'restore-source' }>,
   flags: string | undefined,
-  syncStops = false,
+  after: readonly OutputPart[] = [],
 ): OutputPart[] {
   const removal = {
     previous: join(staging, 'previous'),
@@ -36,11 +36,11 @@ export function stagedRemovalAdvice(
   }
 
   if (step.sources.length > 0) {
-    return unpinnedSourceAdvice(step.sources, flags, { removal, syncStops })
+    return unpinnedSourceAdvice(step.sources, flags, { removal, after })
   }
 
   return [
-    ...stagedSourceRestore(removal, syncStops),
+    ...stagedSourceRestore(removal, after),
     'Then run ',
     ...scopedCommandParts('atlas sync', flags),
     '.',

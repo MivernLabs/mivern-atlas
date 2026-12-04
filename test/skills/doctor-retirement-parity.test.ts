@@ -11,10 +11,13 @@ import { expect } from 'bun:test'
 import { pathValue } from '../../src/files/index.ts'
 import { renderLine } from '../../src/output/index.ts'
 import { sameDiskFolder } from '../../src/skills/retirement/folder-match.ts'
+import { type RetirementCheck } from '../../src/skills/retirement/check.ts'
 import { leftoverDiagnostic } from '../../src/skills/retirement/leftover-access.ts'
 import { recordedCopy } from '../../src/skills/retirement/recorded-copy.ts'
 import { SkillState } from '../../src/skills/state/index.ts'
+import { targetDiagnostics } from '../../src/skills/sync-advice.ts'
 import {
+  diagnosticRow,
   homesSupport,
   shownPath,
   skillsSupport,
@@ -102,7 +105,10 @@ test.each(['a stale lock selection', 'a missing lock entry'])(
   },
 )
 
-test('doctor describes a retiring adopted copy when planning fails and a target blocks sync', () => {
+// Sync plans the skill's own target before it retires the old copy, so a
+// retirement that fails behind a blocked target is a later stop. Doctor
+// reports it as a failing retirement line, and settle() names the target.
+test('doctor fails a retiring adopted copy whose planning fails behind a blocked target', () => {
   const { cwd, copy } = retiringAdoptedCopy()
   const root = pathValue(cwd)
   const state = new SkillState(root, 'project').read()
@@ -117,10 +123,11 @@ test('doctor describes a retiring adopted copy when planning fails and a target 
     sameDiskFolder,
   )
 
-  const blocked =
-    'A file occupies the new skill copy path. Move the file aside.'
+  const targetAdvice = targetDiagnostics({ syncStops: false })
+  const retirement = { targetAdvice } as unknown as RetirementCheck
+  const failure = 'The retiring route could not be read.'
 
-  const { diagnostic } = leftoverDiagnostic({
+  const { diagnostic, failed } = leftoverDiagnostic({
     ...recorded,
     root,
     scope: 'project',
@@ -130,26 +137,27 @@ test('doctor describes a retiring adopted copy when planning fails and a target 
     copy,
     pending: false,
     hasRecord: true,
-    syncStops: false,
     flags: undefined,
+    retirement,
     retired: {
-      error: new Error('The retiring route could not be read.'),
-      blocked,
+      error: new Error(failure),
+      requested: join(cwd, '.agents/skills/review-check'),
+      blocked: {
+        requested: join(cwd, '.claude/skills/review-check'),
+        message:
+          'A file occupies the new skill copy path. Move the file aside.',
+      },
     },
     label: shownPath,
   })
 
-  const message = renderLine(diagnostic.message)
+  expect(failed).toBe(true)
+  expect(diagnostic.level).toBe('fail')
+  expect(renderLine(diagnostic.message)).toContain(failure)
 
-  expect(message).toContain(
-    "This machine's install record shows that Atlas adopted it.",
-  )
-
-  expect(message).toContain(
-    `atlas sync stops before it checks this copy for retirement. ${blocked}`,
-  )
-
-  expect(message).not.toContain('To delete')
+  expect(targetAdvice.found.map(({ phase, name }) => [phase, name])).toEqual([
+    ['retire', name],
+  ])
 })
 
 // On a case-insensitive disk, renaming a retiring copy only in letter case
@@ -214,7 +222,7 @@ test.skipIf(!ignoresCase || skipAccess)(
 // destination, both the failing target line and the old copy's retirement
 // warning quote sync's target failure with a period before "Then run atlas sync.".
 test.skipIf(skipAccess)(
-  'doctor retirement warning quotes sync failure when a plain file or locked folder blocks a host change',
+  'doctor fails with sync and defers retirement when a plain file or locked folder blocks a host change',
   () => {
     const withFile = fixture()
     localSkill(withFile)
@@ -238,8 +246,12 @@ test.skipIf(skipAccess)(
 
     expect(syncMessage(syncFile)).toBe(fileReason)
 
+    expect(doctorFile.stdout).toMatch(
+      diagnosticRow('fail', '.claude/skills/review-check', fileReason),
+    )
+
     expect(doctorFile.stdout).toContain(
-      `atlas sync stops before it moves or removes it. ${fileReason} atlas sync changes no skill`,
+      'atlas sync stops at .claude/skills/review-check first. After you fix it, atlas sync moves or removes it. atlas sync changes no skill',
     )
 
     if (process.platform !== 'win32')
@@ -262,12 +274,10 @@ test.skipIf(skipAccess)(
       expect(doctorLocked.code).toBe(1)
       expect(doctorLocked.stderr).toBe('')
 
-      const punctuated = lockedReason.endsWith('.')
-        ? lockedReason
-        : `${lockedReason}.`
+      expect(doctorLocked.stdout).toContain(lockedReason)
 
-      expect(doctorLocked.stdout).toContain(
-        `atlas sync stops before it moves or removes it. ${punctuated} Then run atlas sync.`,
+      expect(doctorLocked.stdout).toMatch(
+        /atlas sync stops at \.claude\/skills\/review-check\S* first\. After you fix it, atlas sync moves or removes it\./,
       )
 
       expect(doctorLocked.stdout).not.toContain(".atlas-skill.json'")

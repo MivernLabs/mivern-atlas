@@ -19,8 +19,6 @@ import { statOptionalSkillPath } from '../link-limits.ts'
 import {
   type SkillScope,
   type State,
-  readMap,
-  invalidSkillStateJson,
   selection,
   type SkillPin,
   pin,
@@ -30,6 +28,7 @@ import {
   type SkillSelection,
 } from './records.ts'
 import { encodeBundle, writeBundle, readBundle } from './bundle-cache.ts'
+import { invalidSkillStateJson, readMap } from './state-map.ts'
 import { skillStateLabel } from './label.ts'
 import { mergeInstallRoutes } from './install-routes.ts'
 

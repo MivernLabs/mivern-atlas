@@ -9,11 +9,18 @@ import {
   DestinationPlan,
   keptLeftovers,
   pathValue,
+  planStateIgnore,
+  writePath,
   staleLock,
   staleLockMessage,
   stat,
 } from '../../files/index.ts'
-import { GuidanceEditError } from '../../guidance/index.ts'
+import {
+  GuidanceEditError,
+  rootRules,
+  rulesLabel,
+  scopeRules,
+} from '../../guidance/index.ts'
 import {
   type Manifest,
   type PackGroups,
@@ -31,6 +38,7 @@ import { type ManifestLocation } from '../manifest-file.ts'
 import { ScopeReceiptsError } from '../scopes/index.ts'
 import { lockError } from '../write-lock.ts'
 import { writePlan } from '../write-plan.ts'
+import { type SyncStops } from './sync-stops.ts'
 
 const leftoverLockMessages = {
   entry:
@@ -48,7 +56,7 @@ const leftoverLockMessages = {
 // Stops at .write-lock when it is held, matching sync.
 export function checkDoctorLocks(context: ProjectContext): {
   diagnostics: Diagnostic[]
-  heldLock: boolean
+  heldLock: string | undefined
 } {
   const diagnostics: Diagnostic[] = []
   const writeLock = join(context.directory, '.write-lock')
@@ -97,7 +105,13 @@ export function checkDoctorLocks(context: ProjectContext): {
     )
   }
 
-  return { diagnostics, heldLock: heldGuidanceLock || heldSkillLock }
+  const heldLock = heldGuidanceLock
+    ? label(context, writeLock)
+    : heldSkillLock
+      ? label(context, join(context.directory, '.skill-write-lock'))
+      : undefined
+
+  return { diagnostics, heldLock }
 }
 
 export function planGuidanceDestinations(
@@ -117,7 +131,7 @@ export function planGuidanceDestinations(
   } catch (error) {
     if (isProgrammingError(error)) throw error
 
-    return { kind: 'stopped' }
+    return { kind: 'stopped', pathsCause: errorMessage(error) }
   }
 
   const destinations = new DestinationPlan(context.root)
@@ -144,12 +158,10 @@ export function planGuidanceDestinations(
       }
     }
 
-    if (error instanceof GuidanceEditError) return { kind: 'stopped' }
+    if (error instanceof GuidanceEditError)
+      return { kind: 'stopped', file: error.file }
 
-    const message =
-      error instanceof AtlasError
-        ? error.diagnosticMessage
-        : errorMessage(error)
+    const message = doctorMessage(error)
 
     const file =
       error instanceof ScopeReceiptsError ? error.file : location.label
@@ -161,10 +173,11 @@ export function planGuidanceDestinations(
   }
 }
 
+// Adds the line for where sync's guidance plan stops and returns its file.
 export function applyGuidanceResult(
   diagnostics: Diagnostic[],
   syncPlan: SkillSyncPlan,
-): void {
+): string | undefined {
   if (syncPlan.kind === 'overlap') {
     const existing = diagnostics.findIndex(
       (item) => item.file === syncPlan.diagnostic.file,
@@ -173,16 +186,114 @@ export function applyGuidanceResult(
     if (existing === -1) diagnostics.push(syncPlan.diagnostic)
     else diagnostics[existing] = syncPlan.diagnostic
 
-    return
+    return syncPlan.diagnostic.file
   }
 
-  if (syncPlan.kind === 'stopped' && syncPlan.diagnostic !== undefined) {
-    const text = renderLine(syncPlan.diagnostic.message)
+  if (syncPlan.kind !== 'stopped') return
 
-    const duplicate = diagnostics.some(
-      (item) => !item.ok && renderLine(item.message) === text,
-    )
+  if (syncPlan.diagnostic === undefined) return syncPlan.file
 
-    if (!duplicate) diagnostics.push(syncPlan.diagnostic)
+  const text = renderLine(syncPlan.diagnostic.message)
+
+  const duplicate = diagnostics.find(
+    (item) => !item.ok && renderLine(item.message) === text,
+  )
+
+  if (duplicate) return duplicate.file
+
+  diagnostics.push(syncPlan.diagnostic)
+
+  return syncPlan.diagnostic.file
+}
+
+// Outside a dry run, sync reads the root and then each scope rule folder
+// before it reads the skill state. Doctor reports each folder it cannot read
+// and returns whether the root rules failed and which scopes' rules failed.
+export function checkRules(
+  context: ProjectContext,
+  folders: readonly string[],
+  stops: SyncStops,
+): {
+  diagnostics: Diagnostic[]
+  rootFailed: boolean
+  failedScopes: Set<string>
+} {
+  const diagnostics: Diagnostic[] = []
+  const failedScopes = new Set<string>()
+
+  const check = (file: (error: unknown) => string, read: () => unknown) => {
+    try {
+      read()
+
+      return true
+    } catch (error) {
+      if (isProgrammingError(error)) throw error
+
+      const message = doctorMessage(error)
+      stops.stop('rules', file(error), message)
+      diagnostics.push(diagnostic('fail', file(error), message))
+
+      return false
+    }
   }
+
+  const rootFailed = !check(
+    () => rulesLabel(context.scope),
+    () => rootRules(context.root, context.scope),
+  )
+
+  for (const folder of folders) {
+    const read = () => scopeRules(context.root, folder, folders)
+
+    // Reading scope rules also checks the scope folder itself. A failure
+    // there names the folder, as the scope's other lines do.
+    const file = (error: unknown) =>
+      scopeFolderError(context, folder) === errorMessage(error)
+        ? folder
+        : rulesLabel(context.scope, folder)
+
+    if (!check(file, read)) failedScopes.add(folder)
+  }
+
+  return { diagnostics, rootFailed, failedScopes }
+}
+
+function scopeFolderError(
+  context: ProjectContext,
+  folder: string,
+): string | undefined {
+  try {
+    writePath(context.root, join(context.root, folder), false)
+  } catch (error) {
+    if (isProgrammingError(error)) throw error
+
+    return errorMessage(error)
+  }
+}
+
+// Without a personal profile, sync's guidance step only plans
+// .atlas/.gitignore, and a failure stops sync before skill planning.
+export function checkStateIgnore(
+  context: ProjectContext,
+  stops: SyncStops,
+): Diagnostic[] {
+  try {
+    planStateIgnore(context.root, true)
+
+    return []
+  } catch (error) {
+    if (isProgrammingError(error)) throw error
+
+    const file = label(context, join(context.directory, '.gitignore'))
+    const message = doctorMessage(error)
+    stops.stop('guidance-plan', file, message)
+
+    return [diagnostic('fail', file, message)]
+  }
+}
+
+export function doctorMessage(error: unknown): string {
+  return error instanceof AtlasError
+    ? error.diagnosticMessage
+    : errorMessage(error)
 }

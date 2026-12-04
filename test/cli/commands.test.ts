@@ -18,6 +18,8 @@ test('supports contextual help and distinguishes usage errors', () => {
   expect(run(cwd, '--json').code).toBe(2)
 })
 
+// Sync stops at .atlas first, so the unreadable AGENTS.md is a later stop.
+// Sync never stops on a missing CLAUDE.md import.
 test('doctor preserves structured output for broken project paths', () => {
   const cwd = fixture()
   writeFileSync(join(cwd, '.atlas'), 'not a directory')
@@ -34,7 +36,7 @@ test('doctor preserves structured output for broken project paths', () => {
     })),
   ).toEqual([
     { ok: false, file: '.atlas' },
-    { ok: false, file: 'AGENTS.md' },
+    { ok: true, file: 'AGENTS.md' },
     { ok: false, file: 'CLAUDE.md' },
   ])
 })

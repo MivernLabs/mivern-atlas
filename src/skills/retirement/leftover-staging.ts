@@ -1,5 +1,5 @@
 import { join, dirname, relative } from 'node:path'
-import { type Diagnostic } from '../../output/index.ts'
+import { type AdviceLine, adviceLine } from '../sync-advice.ts'
 import {
   type PathValue,
   type DiskCase,
@@ -46,8 +46,8 @@ import {
 // staging folder that a journal names gets the advice of what sync does
 // with that journal: it recovers it, stops on it, or drops it. records holds
 // the readable records by id, and unreadable holds the records that Atlas
-// cannot read by id. syncStops tells whether any record in the scope stops
-// sync. flags are the scope flags that the steps repeat. pathCase gives how
+// cannot read by id. Each line says what sync does once it passes every
+// stop. flags are the scope flags that the steps repeat. pathCase gives how
 // a folder treats letter case. Tests pass it.
 export function leftoverStaging(options: {
   root: PathValue
@@ -58,11 +58,10 @@ export function leftoverStaging(options: {
   records: ReadonlyMap<string, JournalStaging>
   unreadable: ReadonlyMap<string, UnreadableRecord>
   sourceRemovals?: ReadonlyMap<string, 'lock' | 'removal'>
-  syncStops: boolean
   flags: string | undefined
   label: (file: string) => string
   pathCase?: (folder: string) => DiskCase
-}): Diagnostic[] {
+}): AdviceLine[] {
   const {
     root,
     scope,
@@ -73,11 +72,10 @@ export function leftoverStaging(options: {
     unreadable,
     sourceRemovals,
     label,
-    syncStops,
     flags,
   } = options
 
-  const diagnostics: Diagnostic[] = []
+  const diagnostics: AdviceLine[] = []
 
   // Journals record physical staging paths. On a disk that ignores case,
   // macOS spells such a path as the disk does and Windows keeps the
@@ -189,18 +187,13 @@ export function leftoverStaging(options: {
         ? (targetAdvice(target) ?? protectedById ?? advice)
         : advice
 
-    diagnostics.push({
-      ok: true,
-      level: 'warn',
-      file: label(join(root.written, relative(root.resolved, recorded))),
-      message: droppedMessage({
-        journal,
-        found,
-        advice: shown,
-        syncStops,
-        flags,
-      }),
-    })
+    const file = label(join(root.written, relative(root.resolved, recorded)))
+
+    diagnostics.push(
+      adviceLine({ ok: true, level: 'warn', file }, ({ last }) =>
+        droppedMessage({ journal, found, advice: shown, earlier: last, flags }),
+      ),
+    )
   }
 
   for (const { folder, found } of views.values()) {
@@ -275,21 +268,24 @@ export function leftoverStaging(options: {
           ? deleteAdvice(root, scope, folder)
           : []))
 
-    diagnostics.push({
-      ok: true,
-      level: 'warn',
-      file: label(requested),
-      message: stagingMessage({
-        unread,
-        journal,
-        found: unproven,
-        advice,
-        restoreSource: sourceRemovals?.get(staging),
-        syncStops,
-        flags,
-        label,
-      }),
-    })
+    const restoreSource = sourceRemovals?.get(staging)
+
+    diagnostics.push(
+      adviceLine(
+        { ok: true, level: 'warn', file: label(requested) },
+        ({ last }) =>
+          stagingMessage({
+            unread,
+            journal,
+            found: unproven,
+            advice,
+            restoreSource,
+            earlier: last,
+            flags,
+            label,
+          }),
+      ),
+    )
   }
 
   return diagnostics

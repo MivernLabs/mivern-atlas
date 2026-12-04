@@ -10,7 +10,6 @@ import {
   formatTargetError,
   hasDeniedIdentity,
 } from './retirement/index.ts'
-import { conditionalTargetAdvice } from './sync-advice.ts'
 
 // Diagnostic for an unreadable SKILL.md inside a searchable subfolder during
 // the duplicate scan. Returns undefined when an earlier check already reported
@@ -28,7 +27,6 @@ export function unreadableDuplicateDiagnostic(options: {
   denied?: ReadonlySet<string>
   deniedIdentities?: ReadonlySet<string>
   stopped?: ReadonlySet<string>
-  loadStop?: readonly string[]
   retirement?: RetirementCheck
   skillFiles?: (name: string) => readonly { path: string }[] | undefined
   label: (file: string) => string
@@ -42,7 +40,6 @@ export function unreadableDuplicateDiagnostic(options: {
     denied,
     deniedIdentities,
     stopped,
-    loadStop,
     retirement,
     skillFiles,
     label,
@@ -59,7 +56,7 @@ export function unreadableDuplicateDiagnostic(options: {
 
   const target = retirement?.targetOf(folder)
 
-  if (target !== undefined) {
+  if (retirement && target !== undefined) {
     const selection = Object.hasOwn(state.selections, target.name)
       ? state.selections[target.name]!
       : undefined
@@ -69,7 +66,7 @@ export function unreadableDuplicateDiagnostic(options: {
       matchingPin(state, target.name, selection) !== undefined
 
     if (hasPin) {
-      const checked = retirement!.checkTarget(
+      const checked = retirement.checkTarget(
         target.name,
         target.requested,
         skillFiles?.(target.name),
@@ -77,19 +74,19 @@ export function unreadableDuplicateDiagnostic(options: {
 
       const message =
         checked.error !== undefined
-          ? formatTargetError(target.name, checked, Boolean(loadStop?.length))
+          ? formatTargetError(
+              target.name,
+              checked,
+              retirement.targetAdvice.conditional,
+            )
           : didNotSyncMessage(target.name, error)
 
-      if (loadStop?.length) {
-        return {
-          ok: true,
-          level: 'warn',
-          file: label(file),
-          message: conditionalTargetAdvice(message, loadStop),
-        }
-      }
-
-      return { ok: false, level: 'fail', file: label(file), message }
+      return retirement.targetAdvice.line(
+        target.requested,
+        label(file),
+        message,
+        target.name,
+      )
     }
   }
 

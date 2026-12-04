@@ -1,5 +1,5 @@
 import { basename, dirname, join } from 'node:path'
-import { type Diagnostic } from '../output/index.ts'
+import { type Diagnostic, type OutputLine } from '../output/index.ts'
 import { type PathValue, UnsafeDestination, stat } from '../files/index.ts'
 import { coverSkillDirs } from '../hosts/index.ts'
 import { errorMessage } from '../errors/index.ts'
@@ -20,17 +20,18 @@ import {
 import { syncHosts } from './sync-hosts.ts'
 import { recordedRouteForms, recordedSkillEntries } from './protected-paths.ts'
 import { physicalIfReadable } from './path-forms.ts'
-import { tryIdentity } from './retirement/index.ts'
-
-type FailedRouteEntry = {
-  routeKey?: string
-  route?: SkillRoute
-  diagnostic: Diagnostic
-}
+import { type RetirementCheck, tryIdentity } from './retirement/index.ts'
+import { type TargetAdvice } from './sync-advice.ts'
+import {
+  type FailedRouteEntry,
+  type RouteStop,
+  routeStopLines,
+  routeStops,
+} from './route-stop-line.ts'
 
 // Runs the same route decoding and resolution that sync's guidance check runs
 // on every recorded route, independent of which host folders the leftover scan
-// can list. Callers read stopsSync before selectionDiagnostics so retirement
+// can list. Callers read stopFile before selectionDiagnostics so retirement
 // advice defers only when sync checks the failing route and stops on it, then
 // call report to skip routes that selectionDiagnostics already failed.
 export function scanRecordedRoutes(options: {
@@ -42,11 +43,17 @@ export function scanRecordedRoutes(options: {
   stoppedRoutes: readonly SkillRoute[]
   label: (file: string) => string
 }): {
-  stopsSync: boolean
-  report: (reportedRoutes: ReadonlySet<string>) => {
+  stopFile: string | undefined
+  report: (
+    reportedRoutes: ReadonlySet<string>,
+    targetAdvice: TargetAdvice,
+  ) => {
     diagnostics: Diagnostic[]
     failedCopies: Set<string>
     failedIdentities: Set<string>
+    // With a guidance plan, each route line that stops sync, in the order
+    // sync reads the routes. Doctor orders these with its other stops.
+    stops: RouteStop[]
   }
 } {
   const { root, scope, checksGuidance, active, state, stoppedRoutes, label } =
@@ -55,7 +62,7 @@ export function scanRecordedRoutes(options: {
   const entries: FailedRouteEntry[] = []
   const seenRecords = new Set<string>()
   const seenRoutes = new Set<string>()
-  let stopsSync = false
+  let stopFile: string | undefined
 
   const isStopped = (route: SkillRoute) =>
     stoppedRoutes.some(
@@ -136,13 +143,20 @@ export function scanRecordedRoutes(options: {
     try {
       route = decodeRoute(root, scope, name, record)
     } catch (error) {
-      if (routeStopsSync(name, record)) stopsSync = true
+      const file = label(join(root.written, record.requested))
+
+      const stopsSync = routeStopsSync(name, record)
+
+      if (stopsSync) stopFile ??= file
 
       entries.push({
+        name,
+        destination: label(join(root.written, record.destination)),
+        stopsSync,
         diagnostic: {
           ok: false,
           level: 'fail',
-          file: label(join(root.written, record.requested)),
+          file,
           message: errorMessage(error),
         },
       })
@@ -159,33 +173,49 @@ export function scanRecordedRoutes(options: {
     try {
       recordedRouteForms(route)
     } catch (error) {
-      if (routeStopsSync(name, record, route)) stopsSync = true
+      const file = label(route.requested)
+
+      const stopsSync = routeStopsSync(name, record, route)
+
+      if (stopsSync) stopFile ??= file
 
       entries.push({
+        name,
         routeKey,
         route,
+        destination: label(route.destination),
+        stopsSync,
         diagnostic: {
           ok: false,
           level: 'fail',
-          file: label(route.requested),
+          file,
           message: errorMessage(error),
         },
       })
     }
   }
 
-  const report = (reportedRoutes: ReadonlySet<string>) => {
+  const report = (
+    reportedRoutes: ReadonlySet<string>,
+    targetAdvice: TargetAdvice,
+  ) => {
     const diagnostics: Diagnostic[] = []
     const failedCopies = new Set<string>()
     const failedIdentities = new Set<string>()
 
-    for (const entry of entries) {
-      if (entry.routeKey !== undefined && reportedRoutes.has(entry.routeKey))
-        continue
+    // A selection line already reports a route it covers.
+    const shown = entries.filter(
+      ({ routeKey }) => routeKey === undefined || !reportedRoutes.has(routeKey),
+    )
 
-      diagnostics.push(entry.diagnostic)
+    const lines = routeStopLines(entries, shown, targetAdvice, checksGuidance)
 
-      if (!entry.route) continue
+    for (const [index, entry] of shown.entries()) {
+      diagnostics.push(lines[index]!)
+
+      // Without a guidance check, sync never reads a route that no skill
+      // plan checks, so the leftover scan still checks that copy.
+      if (!entry.route || (!checksGuidance && !entry.stopsSync)) continue
 
       for (const path of [entry.route.requested, entry.route.destination]) {
         failedCopies.add(path)
@@ -199,8 +229,49 @@ export function scanRecordedRoutes(options: {
       }
     }
 
-    return { diagnostics, failedCopies, failedIdentities }
+    const stops = checksGuidance
+      ? routeStops(entries, shown, targetAdvice.found)
+      : []
+
+    return { diagnostics, failedCopies, failedIdentities, stops }
   }
 
-  return { stopsSync, report }
+  return { stopFile, report }
+}
+
+export function failLine(file: string, message: OutputLine): Diagnostic[] {
+  return [{ ok: false, level: 'fail', file, message }]
+}
+
+// A selected copy whose recorded route sync cannot resolve stops sync. The
+// line reports that stop, and doctor orders it with the other stops. Sync
+// resolves every recorded route only for its guidance check, so without
+// one the copy's install or retirement check reports the failure instead.
+export function recordedRouteFailure(options: {
+  route: SkillRoute
+  file: string
+  name: string
+  checksGuidance: boolean
+  retirement: RetirementCheck
+}): { lines: Diagnostic[]; readable: false; denied: true } | undefined {
+  const { route, file, name, checksGuidance, retirement } = options
+
+  if (!checksGuidance) return undefined
+
+  try {
+    recordedRouteForms(route)
+  } catch (routeError) {
+    const message = errorMessage(routeError)
+    const routeKey = `${route.requested}\0${route.destination}`
+
+    const line = retirement.targetAdvice.stop({
+      phase: 'route',
+      name,
+      routeKey,
+      file,
+      message,
+    })
+
+    return { lines: [line], readable: false, denied: true }
+  }
 }

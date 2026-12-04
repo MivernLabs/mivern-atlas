@@ -426,7 +426,11 @@ test('doctor names the edited marker when another copy blocks retirement', () =>
   const doctor = run(cwd, 'doctor')
   expect(doctor.code).toBe(1)
   expect(doctor.stdout).toContain('An unmanaged skill exists')
-  expect(doctor.stdout).toContain('stops before it drops the install record.')
+
+  expect(doctor.stdout).toContain(
+    'atlas sync stops at .claude/skills/review-check/SKILL.md first. After you fix it, atlas sync drops the install record.',
+  )
+
   expect(doctor.stdout).toContain(markerNotice(folder))
   expectNoOutput(doctor, 'Restore the file')
   expectKept()

@@ -89,7 +89,7 @@ test('doctor fails on a removed skill source ahead of a Claude-to-Kiro overlap a
     diagnosticRow(
       'warn',
       '~/.claude/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(kiroCopy)} instead of the recorded copy at ${shownPath(claudeCopy)}. After you fix skill "gone-one", ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(kiroCopy)} instead of the recorded copy at ${shownPath(claudeCopy)}. atlas sync stops at ~/.atlas/atlas.skills.json first. After you fix it, ${syncCommand('user', root)} drops this record and leaves what is at that path because its recorded route changed. ${loadNote}\n`,
     ),
   )
 
@@ -156,8 +156,8 @@ test('doctor fails only the missing lock row ahead of another skill unmanaged ta
   expect(doctor.stdout).toMatch(
     diagnosticRow(
       'warn',
-      '.claude/skills/beta-skill',
-      `After you fix skill "alpha-skill", atlas sync stops here. ${unmanaged}\n`,
+      '.claude/skills/beta-skill/SKILL.md',
+      `atlas sync stops at atlas.skills.lock.json first. After you fix it, atlas sync stops here. ${unmanaged}\n`,
     ),
   )
 
@@ -172,7 +172,11 @@ test('doctor fails only the missing lock row ahead of another skill unmanaged ta
   expect(failedRows(restoredDoctor.stdout)).toHaveLength(1)
 
   expect(restoredDoctor.stdout).toMatch(
-    diagnosticRow('fail', '.claude/skills/beta-skill', `${unmanaged}\n`),
+    diagnosticRow(
+      'fail',
+      '.claude/skills/beta-skill/SKILL.md',
+      `${unmanaged}\n`,
+    ),
   )
 })
 

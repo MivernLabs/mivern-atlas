@@ -4,8 +4,8 @@ import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute } from './routes.ts'
 import { tryPhysicalAlias, unresolvedMessage } from './path-forms.ts'
-import { recordedRouteForms } from './protected-paths.ts'
-import { conditionalTargetAdvice } from './sync-advice.ts'
+import { recordedRouteFailure } from './recorded-route-diagnostics.ts'
+import { adviceLine } from './sync-advice.ts'
 import {
   type RetirementCheck,
   changedRouteOutcome,
@@ -31,25 +31,6 @@ export type ChangedRouteResult =
       checkedTargets: CheckedRouteTargets
     }
 
-export function failLine(file: string, message: OutputLine): Diagnostic[] {
-  return [{ ok: false, level: 'fail', file, message }]
-}
-
-export function recordedRouteFailure(
-  route: SkillRoute,
-  file: string,
-): { lines: Diagnostic[]; readable: false; denied: true } | undefined {
-  try {
-    recordedRouteForms(route)
-  } catch (routeError) {
-    return {
-      lines: failLine(file, errorMessage(routeError)),
-      readable: false,
-      denied: true,
-    }
-  }
-}
-
 // Handles a recorded route after checkSkillRoute throws. Runs sync's target
 // check on the live route, detects when another selected host owns the
 // recorded destination, and falls back to retirement or route resolution
@@ -64,8 +45,7 @@ export function changedRouteDiagnostics(options: {
   selectedRequest: string | undefined
   reported: boolean
   stopped: boolean
-  syncStops: boolean
-  loadStop?: readonly string[]
+  checksGuidance: boolean
   flags: string | undefined
   files?: readonly { path: string }[] | undefined
   retirement: RetirementCheck
@@ -81,25 +61,12 @@ export function changedRouteDiagnostics(options: {
     selectedRequest,
     reported,
     stopped,
-    syncStops,
-    loadStop,
+    checksGuidance,
     flags,
     files,
     retirement,
     error,
   } = options
-
-  const targetLine = (message: OutputLine): Diagnostic[] =>
-    loadStop?.length
-      ? [
-          {
-            ok: true,
-            level: 'warn',
-            file: label,
-            message: conditionalTargetAdvice(message, loadStop),
-          },
-        ]
-      : failLine(label, message)
 
   const checkedTargets: CheckedRouteTargets = {
     requested: [],
@@ -109,7 +76,13 @@ export function changedRouteDiagnostics(options: {
   const routeResolutionFailure = (
     file = label,
   ): ChangedRouteResult | undefined => {
-    const failure = recordedRouteFailure(route, file)
+    const failure = recordedRouteFailure({
+      route,
+      file,
+      name,
+      checksGuidance,
+      retirement,
+    })
 
     return failure && { shared: false, ...failure, checkedTargets }
   }
@@ -117,7 +90,9 @@ export function changedRouteDiagnostics(options: {
   const routeFailureOr = (message: OutputLine): ChangedRouteResult =>
     routeResolutionFailure() ?? {
       shared: false,
-      lines: failLine(label, message),
+      lines: [
+        retirement.targetAdvice.line(route.requested, label, message, name),
+      ],
       readable: false,
       denied: true,
       checkedTargets,
@@ -170,13 +145,18 @@ export function changedRouteDiagnostics(options: {
 
       return {
         shared: false,
-        lines: targetLine(
-          formatTargetError(
+        lines: [
+          retirement.targetAdvice.line(
+            selectedRequest,
+            label,
+            formatTargetError(
+              name,
+              checked,
+              retirement.targetAdvice.conditional,
+            ),
             name,
-            checked,
-            syncStops || Boolean(loadStop?.length),
           ),
-        ),
+        ],
         readable: false,
         denied: true,
         checkedTargets,
@@ -213,13 +193,18 @@ export function changedRouteDiagnostics(options: {
 
         return {
           shared: false,
-          lines: targetLine(
-            formatTargetError(
+          lines: [
+            retirement.targetAdvice.line(
+              owner.requested,
+              label,
+              formatTargetError(
+                name,
+                shared,
+                retirement.targetAdvice.conditional,
+              ),
               name,
-              shared,
-              syncStops || Boolean(loadStop?.length),
             ),
-          ),
+          ],
           readable: false,
           denied: true,
           checkedTargets,
@@ -243,11 +228,30 @@ export function changedRouteDiagnostics(options: {
     name,
     route,
     retirement,
-    syncStops,
-    loadStop,
     flags,
     liveDestination,
   })
+
+  if (changed?.level === 'fail' && !stopped) {
+    const routeFailure = routeResolutionFailure()
+
+    if (routeFailure) return routeFailure
+
+    return {
+      shared: false,
+      lines: [
+        retirement.targetAdvice.retirement(
+          changed.requested,
+          label,
+          changed.message,
+          name,
+        ),
+      ],
+      readable: false,
+      denied: true,
+      checkedTargets,
+    }
+  }
 
   if (changed?.level === 'warn') {
     const routeFailure = routeResolutionFailure(routeLabel)
@@ -268,7 +272,7 @@ export function changedRouteDiagnostics(options: {
     return {
       shared: false,
       lines: [
-        { ok: true, level: 'warn', file: label, message: changed.message },
+        adviceLine({ ok: true, level: 'warn', file: label }, changed.advice),
       ],
       readable: false,
       denied: false,
@@ -276,9 +280,6 @@ export function changedRouteDiagnostics(options: {
       checkedTargets,
     }
   }
-
-  if (changed?.level === 'fail' && !stopped)
-    return routeFailureOr(changed.message)
 
   const deniedCode = accessDeniedCause(error)
 

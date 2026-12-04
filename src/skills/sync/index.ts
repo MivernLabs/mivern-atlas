@@ -1,4 +1,5 @@
 export { prepareSkillSync } from './sync.ts'
+export { skillStateStop } from './state-read.ts'
 export {
   type SkillFailure,
   SkillSyncFailure,

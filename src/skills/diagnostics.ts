@@ -1,18 +1,12 @@
-import { dirname, join } from 'node:path'
-import {
-  type CommandScope,
-  type Diagnostic,
-  scopedCommand,
-} from '../output/index.ts'
+import { type CommandScope, type Diagnostic } from '../output/index.ts'
 import { checkGithubInterrupt } from '../github/index.ts'
-import { legacyCodexSkillDirs, copilotHome } from '../hosts/index.ts'
 import {
   type SkillHost,
   SkillState,
   migrateSkillState,
   skillStateLabel,
 } from './state/index.ts'
-import { scopeDirectory, requestedBases } from './routes.ts'
+import { scopeDirectory } from './routes.ts'
 import { personalManifest } from './sources.ts'
 import {
   leftoverStaging,
@@ -21,18 +15,21 @@ import {
   retirementCheck,
 } from './retirement/index.ts'
 import { duplicateSkillDiagnostics } from './duplicates.ts'
+import { skillBases } from './skill-bases.ts'
 import { scanSkillJournals } from './journal-diagnostics.ts'
 import { selectedReaders } from './readers.ts'
 import { selectedSources } from './kept-copy.ts'
 import { selectionDiagnostics } from './selection-diagnostics.ts'
 import { scanRecordedRoutes } from './recorded-route-diagnostics.ts'
+import { type SkillStop, skillStops } from './skill-stops.ts'
 import {
   type SkillSyncPlan,
   cachedSkillFiles,
   overlapDiagnostic,
-  runDoctorSyncPlan,
 } from './doctor-plan.ts'
-import { unpinnedCopyPaths } from './sync/index.ts'
+import { planDoctorTargets } from './doctor-targets.ts'
+import { sourceRemovalCopies } from './source-removals.ts'
+import { stateWarnings } from './state-warnings.ts'
 
 export { type SkillSyncPlan } from './doctor-plan.ts'
 
@@ -43,7 +40,11 @@ export async function skillDiagnostics(
   home?: string,
   cwd = directory,
   syncPlan: SkillSyncPlan = { kind: 'unprofiled' },
-): Promise<Diagnostic[]> {
+): Promise<{
+  diagnostics: Diagnostic[]
+  guidanceStop?: string
+  stops: SkillStop[]
+}> {
   checkGithubInterrupt()
 
   const { scope, flags } = command
@@ -101,49 +102,30 @@ export async function skillDiagnostics(
     syncStops,
   } = scannedJournals
 
-  const holders = unpinnedCopyPaths({
+  const { holders, sourceRemovals, reportedCopies } = sourceRemovalCopies({
     root,
     command,
     state,
     sources,
     recoveries,
+    stoppedCopies,
   })
 
-  const sourceRemovals = new Map<string, 'lock' | 'removal'>()
-  const reportedCopies = new Set(stoppedCopies)
+  const checksGuidance = scope === 'project' || profile !== undefined
 
-  for (const holder of holders.values()) {
-    if (holder.removal !== undefined) {
-      sourceRemovals.set(dirname(holder.path), 'lock')
-
-      if (holder.removal.destinationPresent)
-        reportedCopies.add(holder.removal.destination)
-    }
-  }
-
-  for (const recovery of recoveries) {
-    if (
-      recovery.removal?.action === 'restore-source' &&
-      recovery.removal.sources.length === 0
-    ) {
-      sourceRemovals.set(recovery.staging, 'removal')
-
-      if (recovery.removal.destinationPresent)
-        reportedCopies.add(recovery.route.destination)
-    }
-  }
+  const scannedRoutes = scanRecordedRoutes({
+    root,
+    scope,
+    checksGuidance,
+    active: scope === 'user' ? selected : undefined,
+    state,
+    stoppedRoutes,
+    label,
+  })
 
   diagnostics.push(...scannedJournals.diagnostics)
 
-  const bases = [
-    ...requestedBases(root, scope),
-    ...(scope === 'user' && selected.includes('codex')
-      ? legacyCodexSkillDirs(root.written, home)
-      : []),
-    ...(scope === 'user' && selected.includes('copilot')
-      ? [join(copilotHome(root.written, home), 'skills')]
-      : []),
-  ]
+  const bases = skillBases(root, scope, selected, home)
 
   // Both scans read the host skill folders through one reader, so doctor
   // names a folder it cannot read once.
@@ -159,40 +141,23 @@ export async function skillDiagnostics(
       records,
       unreadable,
       sourceRemovals,
-      syncStops,
       flags,
       label,
     }),
   )
 
-  if (raw.foreignRoutes)
-    diagnostics.push({
-      ok: true,
-      level: 'warn',
-      file: '~/.atlas/atlas.skills.lock.json',
-      message: 'Skipped legacy skill paths outside this home.',
-    })
-
-  // A removal interrupted between its two state writes leaves a lock entry
-  // without a selection. Sync ignores it, and skill remove clears it.
-  for (const name of Object.keys(state.pins)) {
-    if (Object.hasOwn(state.selections, name)) continue
-
-    diagnostics.push({
-      ok: true,
-      level: 'warn',
-      file: label(ledger.lock),
-      message: `Skill "${name}" has a lock entry but no selection. Run ${scopedCommand(`atlas skill remove ${name}`, flags)} to clear it.`,
-    })
-  }
+  diagnostics.push(
+    ...stateWarnings({ state, raw, flags, lockLabel: label(ledger.lock) }),
+  )
 
   const skillFiles = cachedSkillFiles(ledger, state)
 
   const {
     overlap: syncOverlap,
-    loadStop,
+    targetAdvice,
     diagnostics: planDiagnostics,
-  } = await runDoctorSyncPlan({
+    guidanceStop,
+  } = await planDoctorTargets({
     cwd,
     root,
     command,
@@ -200,10 +165,16 @@ export async function skillDiagnostics(
     state,
     selected,
     profile: profile !== undefined,
-    lockLabel: label(ledger.lock),
-    manifestLabel: label(ledger.manifest),
+    ledger,
+    label,
     syncPlan,
     syncStops,
+    recordStops: scannedJournals.recordStops,
+    // Guidance planning reads the journal records before the recorded
+    // routes, so a record that stops sync stops it first.
+    recordedStop: checksGuidance
+      ? (scannedJournals.recordStop ?? scannedRoutes.stopFile)
+      : scannedRoutes.stopFile,
   })
 
   checkGithubInterrupt()
@@ -217,20 +188,9 @@ export async function skillDiagnostics(
     active: scope === 'user' ? selected : undefined,
     profile: profile !== undefined,
     overlap: syncOverlap,
+    targetAdvice,
     skillFiles,
   })
-
-  const scannedRoutes = scanRecordedRoutes({
-    root,
-    scope,
-    checksGuidance: scope === 'project' || profile !== undefined,
-    active: scope === 'user' ? selected : undefined,
-    state,
-    stoppedRoutes,
-    label,
-  })
-
-  const planStops = syncStops || scannedRoutes.stopsSync
 
   const selectedCopies = selectionDiagnostics({
     directory,
@@ -248,8 +208,6 @@ export async function skillDiagnostics(
     restoringCopies,
     stoppedRoutes,
     stoppedCopies,
-    syncStops: planStops,
-    loadStop,
     flags,
     skillFiles,
     retirement,
@@ -264,7 +222,10 @@ export async function skillDiagnostics(
 
   if (extraOverlap !== undefined) diagnostics.push(extraOverlap.diagnostic)
 
-  const recordedRoutes = scannedRoutes.report(selectedCopies.reportedRoutes)
+  const recordedRoutes = scannedRoutes.report(
+    selectedCopies.reportedRoutes,
+    targetAdvice,
+  )
 
   diagnostics.push(...recordedRoutes.diagnostics)
 
@@ -288,8 +249,6 @@ export async function skillDiagnostics(
     state,
     pending,
     reportedCopies,
-    syncStops: planStops,
-    loadStop,
     flags,
     denied: new Set([...denied, ...selectedCopies.reportedLeftovers]),
     deniedIdentities: new Set([
@@ -322,7 +281,6 @@ export async function skillDiagnostics(
     denied: duplicateDenied,
     deniedIdentities: duplicateDeniedIdentities,
     stopped: stoppedCopies,
-    loadStop,
     retirement,
     skillFiles,
     home,
@@ -337,9 +295,22 @@ export async function skillDiagnostics(
     ]),
   ])
 
-  return [
-    ...diagnostics,
+  diagnostics.push(
     ...folders.unreadable(label, explainedFolders),
     ...duplicates,
-  ]
+  )
+
+  if (syncOverlap === undefined)
+    diagnostics.push(...targetAdvice.unreported(label))
+
+  const stops = skillStops({
+    journals: scannedJournals.stops,
+    routes: recordedRoutes.stops,
+    planning: targetAdvice.found,
+    selections: Object.keys(state.selections),
+    checksGuidance,
+    pathsCause: syncPlan.kind === 'stopped' ? syncPlan.pathsCause : undefined,
+  })
+
+  return { diagnostics, guidanceStop, stops }
 }

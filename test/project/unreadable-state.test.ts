@@ -385,7 +385,7 @@ test.skipIf(skipPermissions)(
 )
 
 test.skipIf(skipPermissions)(
-  'doctor names an unsearchable .atlas in the legacy guidance row',
+  'doctor reports an unsearchable .atlas once',
   () => {
     const cwd = directory('atlas-project-')
     const home = directory('atlas-home-')
@@ -397,12 +397,28 @@ test.skipIf(skipPermissions)(
       const doctor = run('doctor', '--json')
       expect(doctor.code).toBe(1)
 
-      expect(JSON.parse(doctor.stdout)).toContainEqual({
+      // Sync stops on .atlas first. The legacy guidance row repeats that
+      // cause, and sync passes it once .atlas is readable, so doctor drops it.
+      const rows: {
+        ok: boolean
+        level: string
+        file: string
+        message: string
+      }[] = JSON.parse(doctor.stdout)
+
+      expect(rows).toContainEqual({
         ok: false,
         level: 'fail',
-        file: '.atlas/AGENTS.md',
+        file: '.atlas',
         message: deniedRead(path, 'directory'),
       })
+
+      const repeats = rows.filter(
+        ({ file, message }) =>
+          file !== '.atlas' && message.includes(deniedRead(path, 'directory')),
+      )
+
+      expect(repeats).toEqual([])
     })
   },
 )

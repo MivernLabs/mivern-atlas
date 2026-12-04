@@ -130,7 +130,7 @@ export function retirementErrorDiagnostic(options: {
   error: unknown
   fallbackFile?: string
   label: (file: string) => string
-}): Diagnostic {
+}): Diagnostic & { message: string } {
   const { name, requested, copy, error, fallbackFile, label } = options
 
   const file = targetErrorFile(

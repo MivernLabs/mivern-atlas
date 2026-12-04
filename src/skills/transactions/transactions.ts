@@ -1,5 +1,6 @@
 import { join, dirname, basename } from 'node:path'
 import { rmSync } from 'node:fs'
+import { isProgrammingError } from '../../errors/index.ts'
 import {
   portablePath,
   type PathValue,
@@ -95,15 +96,20 @@ export function transactionRecords(
   root: PathValue,
   scope: SkillScope,
 ): { record: string; kind: JournalKind }[] {
-  return (['install', 'removal'] as const).flatMap((kind) => {
-    const directory = transactionDirectory(root, scope, kind)
+  return (['install', 'removal'] as const).flatMap((kind) =>
+    kindRecords(transactionDirectory(root, scope, kind), kind),
+  )
+}
 
-    if (!stat(directory)) return []
+function kindRecords(
+  directory: string,
+  kind: JournalKind,
+): { record: string; kind: JournalKind }[] {
+  if (!stat(directory)) return []
 
-    return (readStateDirectory(directory) ?? [])
-      .filter((name) => name.endsWith('.json'))
-      .map((name) => ({ record: join(directory, name), kind }))
-  })
+  return (readStateDirectory(directory) ?? [])
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => ({ record: join(directory, name), kind }))
 }
 
 // Refuse an unreadable record before sync takes locks. Recovery reads and
@@ -112,9 +118,43 @@ export function checkJournalReadAccess(
   root: PathValue,
   scope: SkillScope,
 ): void {
-  for (const { record } of transactionRecords(root, scope)) {
-    if (transactionId.test(basename(record, '.json')))
+  const failure = journalAccessFailure(root, scope)
+
+  if (failure !== undefined) throw failure.error
+}
+
+// The first journal folder or record that sync cannot read, with the error
+// sync stops on. Doctor names the path.
+export function journalAccessFailure(
+  root: PathValue,
+  scope: SkillScope,
+): { path: string; error: unknown } | undefined {
+  const records: string[] = []
+
+  // Sync lists both folders before it checks any record.
+  for (const kind of ['install', 'removal'] as const) {
+    const folder = skillJournalFolders[kind]
+
+    try {
+      const directory = transactionDirectory(root, scope, kind)
+      records.push(...kindRecords(directory, kind).map(({ record }) => record))
+    } catch (error) {
+      if (isProgrammingError(error)) throw error
+
+      return { path: join(root.resolved, '.atlas', folder), error }
+    }
+  }
+
+  for (const record of records) {
+    if (!transactionId.test(basename(record, '.json'))) continue
+
+    try {
       checkStateReadAccess(record)
+    } catch (error) {
+      if (isProgrammingError(error)) throw error
+
+      return { path: record, error }
+    }
   }
 }
 

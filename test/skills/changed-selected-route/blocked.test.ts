@@ -125,7 +125,7 @@ test('doctor warns that sync stops before dropping a changed selected route when
     diagnosticRow(
       'warn',
       '~/.claude/skills/review-check/SKILL.md',
-      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. atlas sync stops before it drops this record. ${obstruction} Then run ${syncCommand('user', root)}. ${loadNote}\n`,
+      `The selected host path for skill "review-check" now resolves to ${shownPath(join(empty, 'review-check'))} instead of the recorded copy at ${shownPath(copy)}. atlas sync stops at ~/.agents/skills/review-check first. After you fix it, ${syncCommand('user', root)} drops this record. ${loadNote}\n`,
     ),
   )
 

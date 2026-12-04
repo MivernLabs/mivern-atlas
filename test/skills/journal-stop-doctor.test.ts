@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   mkdirSync,
   readFileSync,
@@ -82,9 +82,7 @@ test.each(['SKILL.md is missing', 'the copy folder is empty'])(
     expect(doctor.code).toBe(sync.code)
     expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
 
-    expect(doctor.stdout).not.toContain(
-      'is missing from its recorded install path',
-    )
+    expect(doctor.stdout).not.toContain('is missing from')
   },
 )
 
@@ -242,7 +240,7 @@ test("doctor tells no one to run sync for a record that another skill's record s
   expect(doctor.stdout).toContain('Recorded skill install stops atlas sync.')
 
   expect(doctor.stdout).toContain(
-    'Skill staging directory belongs to a recorded install. atlas sync stops on another record before it recovers this one.',
+    `Skill staging directory belongs to a recorded install. atlas sync stops at .atlas/skill-transactions/${basename(alpha.path)} first. After you fix it, atlas sync recovers it.`,
   )
 
   expect(doctor.stdout).not.toContain('to recover it.')

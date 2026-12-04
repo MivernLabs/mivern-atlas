@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { type Diagnostic, mark, scopedCommandParts } from '../output/index.ts'
+import { type Diagnostic, type OutputPart, mark } from '../output/index.ts'
 import {
   type PathValue,
   portablePath,
@@ -10,12 +10,7 @@ import { errorMessage } from '../errors/index.ts'
 import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { copyFileAdvice, copyFileObstruction } from './copy-obstruction.ts'
-import {
-  conditionalTargetAdvice,
-  failedSkillNote,
-  recordStopNote,
-  syncEffect,
-} from './sync-advice.ts'
+import { adviceLine, syncEffect } from './sync-advice.ts'
 import { localEditsMessage } from './ownership.ts'
 import {
   type RetirementCheck,
@@ -27,12 +22,12 @@ import {
 import {
   type CheckedRouteTargets,
   changedRouteDiagnostics,
-  failLine,
-  recordedRouteFailure,
 } from './changed-route-diagnostics.ts'
+import { failLine, recordedRouteFailure } from './recorded-route-diagnostics.ts'
 
 // What doctor says about a route the lock records for a skill. Sync installs
-// a route its hosts still use, so a missing or edited copy there stops it.
+// a route its hosts still use, so it reinstalls a missing copy and stops on
+// local edits.
 // Sync retires any other route, so doctor says what the retirement does
 // with one whose path changed. reported means that a journal's line already
 // reports the failed check of this route, which stops sync before it
@@ -60,8 +55,7 @@ export function routeDiagnostics(options: {
   reported: boolean
   stopped: boolean
   restoring: boolean
-  syncStops: boolean
-  loadStop?: readonly string[]
+  checksGuidance: boolean
   flags: string | undefined
   files?: readonly { path: string }[] | undefined
   retirement: RetirementCheck
@@ -84,8 +78,7 @@ export function routeDiagnostics(options: {
     reported,
     stopped,
     restoring,
-    syncStops,
-    loadStop,
+    checksGuidance,
     flags,
     files,
     retirement,
@@ -96,17 +89,13 @@ export function routeDiagnostics(options: {
   const fail = (message: Parameters<typeof failLine>[1]) =>
     failLine(label, message)
 
-  const targetLine = (message: Parameters<typeof failLine>[1]): Diagnostic[] =>
-    loadStop?.length
-      ? [
-          {
-            ok: true,
-            level: 'warn',
-            file: label,
-            message: conditionalTargetAdvice(message, loadStop),
-          },
-        ]
-      : fail(message)
+  const { targetAdvice } = retirement
+
+  const targetLine = (
+    message: Parameters<typeof failLine>[1],
+  ): Diagnostic[] => [
+    targetAdvice.line(selectedRequest ?? route.requested, label, message, name),
+  ]
 
   let sharedMatch = false
   let checkedTargets: CheckedRouteTargets | undefined
@@ -124,8 +113,7 @@ export function routeDiagnostics(options: {
       selectedRequest,
       reported,
       stopped,
-      syncStops,
-      loadStop,
+      checksGuidance,
       flags,
       files,
       retirement,
@@ -153,10 +141,11 @@ export function routeDiagnostics(options: {
     }
   }
 
+  let entry
   let skillFile
 
   try {
-    const entry = stat(route.destination)
+    entry = stat(route.destination)
 
     if (entry && !entry.isDirectory()) {
       if (reported) return { lines: [], readable: false, denied: true }
@@ -164,26 +153,18 @@ export function routeDiagnostics(options: {
       if (selectedRequest === undefined && !stopped) {
         const retired = retirement.retire(name, route.destination)
 
-        const message = retiredEntryDoctorMessage(
-          retired,
-          syncStops,
-          flags,
-          loadStop,
+        const lines = syncAdviceLines(label, (earlier) =>
+          retiredEntryDoctorMessage(retired, { earlier, flags }),
         )
-
-        const lines: Diagnostic[] = message
-          ? [{ ok: true, level: 'warn', file: label, message }]
-          : []
 
         return { lines, readable: false, denied: true }
       }
 
       const obstruction = copyFileObstruction(route.destination, true)
 
-      const message =
-        syncStops || loadStop?.length
-          ? obstruction
-          : copyFileAdvice(obstruction, flags)
+      const message = targetAdvice.conditional
+        ? obstruction
+        : copyFileAdvice(obstruction, flags)
 
       return { lines: targetLine(message), readable: false, denied: true }
     }
@@ -194,7 +175,13 @@ export function routeDiagnostics(options: {
       const unsearchable = isUnsearchableFolder(route.destination)
 
       const routeFailure = unsearchable
-        ? recordedRouteFailure(route, label)
+        ? recordedRouteFailure({
+            route,
+            file: label,
+            name,
+            checksGuidance,
+            retirement,
+          })
         : undefined
 
       if (!installed)
@@ -223,75 +210,10 @@ export function routeDiagnostics(options: {
     return { lines: fail(errorMessage(error)), readable: false, denied: false }
   }
 
-  if (!skillFile?.isFile()) {
-    if (stopped || restoring)
-      return { lines: [], readable: false, denied: false, checkedTargets }
+  const missing = !skillFile?.isFile()
 
-    if (installed && !sharedMatch) {
-      const overlap = retirement.overlapError(selectedRequest)
-
-      if (overlap !== undefined) {
-        retirement.markOverlapReported()
-
-        return {
-          lines: fail(
-            formatTargetError(
-              name,
-              { destination: route.destination, error: overlap },
-              syncStops,
-            ),
-          ),
-          readable: false,
-          denied: true,
-          checkedTargets,
-        }
-      }
-    }
-
-    if (sharedMatch) {
-      return {
-        lines: [
-          {
-            ok: true,
-            level: 'warn',
-            file: label,
-            message: [
-              'Skill "',
-              mark('skill', name),
-              '" is missing from ',
-              mark('path', portablePath(route.destination)),
-              '. ',
-              ...syncEffect({
-                effect: 'reinstalls it there.',
-                syncStops,
-                loadStop,
-                flags,
-              }),
-            ],
-          },
-        ],
-        readable: false,
-        denied: false,
-        checkedTargets,
-      }
-    }
-
-    const missing = fail([
-      'Skill "',
-      mark('skill', name),
-      '" is missing from its recorded install path. ',
-      ...(syncStops
-        ? recordStopNote()
-        : [
-            'Run ',
-            ...scopedCommandParts('atlas sync', flags),
-            '.',
-            ...failedSkillNote(),
-          ]),
-    ])
-
-    return { lines: missing, readable: false, denied: false, checkedTargets }
-  }
+  if (missing && (pending || stopped || restoring || reported))
+    return { lines: [], readable: false, denied: false, checkedTargets }
 
   if (installed && !sharedMatch) {
     const checked = retirement.checkTarget(name, selectedRequest, files)
@@ -302,7 +224,7 @@ export function routeDiagnostics(options: {
       if (errorMessage(checked.error) === localEdits) {
         return {
           lines: targetLine(localEdits),
-          readable: true,
+          readable: !missing,
           denied: false,
         }
       }
@@ -312,11 +234,7 @@ export function routeDiagnostics(options: {
 
       return {
         lines: targetLine(
-          formatTargetError(
-            name,
-            checked,
-            syncStops || Boolean(loadStop?.length),
-          ),
+          formatTargetError(name, checked, targetAdvice.conditional),
         ),
         readable: false,
         denied: true,
@@ -324,5 +242,51 @@ export function routeDiagnostics(options: {
     }
   }
 
+  if (missing) {
+    let lines: Diagnostic[] = []
+
+    if (selectedRequest !== undefined) {
+      lines = syncAdviceLines(label, (earlier) => [
+        'Skill "',
+        mark('skill', name),
+        '" is missing from ',
+        mark('path', portablePath(route.destination)),
+        '. ',
+        ...syncEffect({ effect: 'reinstalls it there.', earlier, flags }),
+      ])
+    } else if (entry) {
+      const retired = retirement.retire(
+        name,
+        route.destination,
+        route.requested,
+      )
+
+      lines = syncAdviceLines(label, (earlier) =>
+        retiredEntryDoctorMessage(retired, { earlier, flags }),
+      )
+    }
+
+    return {
+      lines,
+      readable: false,
+      denied: false,
+      skipLeftover: selectedRequest === undefined && lines.length > 0,
+      checkedTargets,
+    }
+  }
+
   return { lines: [], readable: true, denied: false, checkedTargets }
+}
+
+// A warning that says what sync does to a selected route once it passes
+// every stop, when sync changes anything there.
+function syncAdviceLines(
+  file: string,
+  build: (earlier: string | undefined) => OutputPart[] | undefined,
+): Diagnostic[] {
+  if (build(undefined) === undefined) return []
+
+  return [
+    adviceLine({ ok: true, level: 'warn', file }, ({ last }) => build(last)!),
+  ]
 }

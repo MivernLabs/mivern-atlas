@@ -28,11 +28,15 @@ const otherId = '11111111-1111-4111-8111-111111111111'
 const syncCommand = (home?: string) =>
   home ? `atlas sync --scope user --home ${shellArgument(home)}` : 'atlas sync'
 
+// The record with otherId stops sync first.
+const afterStop = (home?: string) =>
+  `atlas sync stops at ${home ? '~/' : ''}.atlas/skill-transactions/${otherId}.json first. After you fix it, ${syncCommand(home)}`
+
 const unstartedStopped = (home?: string) =>
-  `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. atlas sync stops on another record. After you fix that record, ${syncCommand(home)} drops this record and leaves this folder.`
+  `Skill staging directory belongs to a recorded install that stopped before it recorded this folder's identity. ${afterStop(home)} drops this record and leaves this folder.`
 
 const copiedStopped = (home?: string) =>
-  `Skill staging directory belongs to a recorded install that this machine did not start, as in a copied project or profile. atlas sync stops on another record. After you fix that record, ${syncCommand(home)} drops this record and leaves this folder.`
+  `Skill staging directory belongs to a recorded install that this machine did not start, as in a copied project or profile. ${afterStop(home)} drops this record and leaves this folder.`
 
 const previousStopHook = `{
   exchange: () => false,

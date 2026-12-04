@@ -5,7 +5,6 @@ import {
   scopedCommandWithParts,
   type OutputPart,
 } from '../output/index.ts'
-import { afterRecordStop } from './sync-advice.ts'
 import {
   type SourceFolders,
   deleteBreaksRegion,
@@ -68,10 +67,13 @@ export type StagedSource = {
 }
 
 // Name both paths so the user can restore a staged source before running Atlas.
+// after names a stop to fix first, and the steps then start in lower case.
 export function stagedSourceRestore(
   { previous, destination, destinationPresent, complete }: StagedSource,
-  syncStops: boolean,
+  after: readonly OutputPart[] = [],
 ): OutputPart[] {
+  const later = after.length > 0
+
   const backup = mark('path', portablePath(previous))
   const original = mark('path', portablePath(destination))
 
@@ -79,13 +81,13 @@ export function stagedSourceRestore(
     'An interrupted removal moved the source-holding folder to "',
     backup,
     complete ? '". ' : '" and may have deleted part of it. ',
-    ...(syncStops ? afterRecordStop() : []),
+    ...after,
   ]
 
   if (destinationPresent) {
     return [
       ...prefix,
-      syncStops ? 'restore' : 'Restore',
+      later ? 'restore' : 'Restore',
       ' any missing files at "',
       original,
       '". Then move the previous folder at "',
@@ -96,7 +98,7 @@ export function stagedSourceRestore(
 
   return [
     ...prefix,
-    syncStops ? 'move' : 'Move',
+    later ? 'move' : 'Move',
     ' the previous folder back to "',
     original,
     complete ? '". ' : '" and restore any missing files. ',
@@ -105,17 +107,18 @@ export function stagedSourceRestore(
 
 // Give the recovery steps for all affected skills before asking the user to
 // run sync. In blocked retirement rows, distinguish the old copy from the
-// target folder the user must move aside.
+// target folder the user must move aside. after names a stop to fix first.
 export function unpinnedSourceAdvice(
   sources: readonly UnpinnedSource[],
   flags: string | undefined,
   options: {
-    syncStops?: boolean
+    after?: readonly OutputPart[]
     oldCopy?: boolean
     removal?: StagedSource
   } = {},
 ): OutputPart[] {
-  const { syncStops, oldCopy, removal } = options
+  const { after = [], oldCopy, removal } = options
+  const later = after.length > 0
   const unresolved = sources.filter((source) => source.unresolved)
   const different = sources.filter((source) => source.differentSource)
   const restore = sources.filter((source) => !source.differentSource)
@@ -123,13 +126,13 @@ export function unpinnedSourceAdvice(
   const steps: OutputPart[] = []
 
   if (removal) {
-    steps.push(...stagedSourceRestore(removal, syncStops === true))
+    steps.push(...stagedSourceRestore(removal, after))
   } else {
     steps.push(
       unresolved.length === sources.length && !oldCopy
         ? 'Leave possible source folders in place. '
         : `${sourceHoldText(skillNames(sources), { uncertain: true, oldCopy })} `,
-      ...(syncStops ? afterRecordStop() : []),
+      ...after,
     )
   }
 
@@ -140,13 +143,12 @@ export function unpinnedSourceAdvice(
     const selected = unresolved.length === 1 ? 'skill' : 'skills'
 
     steps.push(
-      syncStops ? 'check' : 'Check',
+      later ? 'check' : 'Check',
       ` the ${catalog} for the selected ${selected} ${namedSkills(skillNames(unresolved))} in atlas.json and fix ${unresolved.length === 1 ? 'its' : 'their'} configuration. `,
     )
   }
 
-  let lower =
-    syncStops === true && removal === undefined && unresolved.length === 0
+  let lower = later && removal === undefined && unresolved.length === 0
 
   if (restore.length > 0) {
     if (restore.length > 1 || different.length > 0) {

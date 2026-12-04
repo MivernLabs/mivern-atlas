@@ -8,7 +8,6 @@ import { DestinationPlan, UnsafeDestination } from '../../files/index.ts'
 import { detectHosts } from '../../hosts/index.ts'
 import { checkGithubInterrupt } from '../../github/index.ts'
 import {
-  SkillState,
   lockedPin,
   installRecords,
   migrateSkillState,
@@ -16,9 +15,8 @@ import {
   type SkillPin,
   type SkillHost,
 } from '../state/index.ts'
-import { checkJournalReadAccess } from '../transactions/index.ts'
-import { scopeDirectory, type SkillRoute, decodeRoute } from '../routes.ts'
-import { personalManifest, locateSource, sourceFolder } from '../sources.ts'
+import { type SkillRoute, decodeRoute } from '../routes.ts'
+import { locateSource, sourceFolder } from '../sources.ts'
 import { syncHosts } from '../sync-hosts.ts'
 import { selectedReaders } from '../readers.ts'
 import { recoveryMessage, planRecovery } from '../recovery/index.ts'
@@ -33,6 +31,7 @@ import { movedPackSources } from '../moved-sources.ts'
 import { statOptionalSkillPath } from '../link-limits.ts'
 import { type ReadSkillPaths } from '../protected-paths.ts'
 import { applySkillSync } from './apply.ts'
+import { readSkillSyncState } from './state-read.ts'
 import { loadLockedSkill } from './locked-skill.ts'
 import {
   type SkillFailure,
@@ -48,13 +47,12 @@ export async function prepareSkillSync(
   onProgress?: OnProgress,
 ) {
   const { scope: scopeType, flags } = command
-  const scope = scopeDirectory(root, scopeType, home)
-  const ledger = new SkillState(scope, scopeType)
-  const raw = ledger.read()
-  const user = scopeType === 'user'
-  const manifest = user ? personalManifest(scope).manifest : undefined
 
-  checkJournalReadAccess(scope, scopeType)
+  const { scope, ledger, raw, user, manifest } = readSkillSyncState(
+    root,
+    scopeType,
+    home,
+  )
 
   const active = user
     ? (manifest?.hosts ??

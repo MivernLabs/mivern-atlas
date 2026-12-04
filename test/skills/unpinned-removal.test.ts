@@ -404,20 +404,28 @@ test.each([
   },
 )
 
-test('skill add uses the same restore qualifier as doctor when another journal stops sync', () => {
+test('skill add and doctor put the restore step after a journal that stops sync', () => {
   const { cwd, copy } = unpinnedCatalog('afterRemove')
   const folder = join(cwd, '.atlas/skill-transactions')
-  const journal = join(folder, '9712a000-fbf2-4982-a009-8db8c551cb17.json')
+  const record = '9712a000-fbf2-4982-a009-8db8c551cb17.json'
   mkdirSync(folder, { recursive: true })
-  writeFileSync(journal, '{}')
+  writeFileSync(join(folder, record), '{}')
 
-  const advice = `atlas sync stops on another record. After you fix that record, move the previous folder back to "${shownPath(copy)}" and restore any missing files.`
+  const step = `ove the previous folder back to "${shownPath(copy)}" and restore any missing files.`
 
-  expect(run(cwd, 'doctor').stdout).toContain(advice)
+  // Doctor names the journal before the pin line, which gives the step.
+  const doctor = run(cwd, 'doctor').stdout
+  expect(doctor).toContain(`M${step}`)
+
+  expect(doctor).toContain(
+    `atlas sync stops at .atlas/skill-transactions/${record} first. After you fix it, atlas sync stops here.`,
+  )
 
   expect(
     run(cwd, 'skill', 'add', 'team/notes@1.0.0', '--host', 'codex').stderr,
-  ).toContain(advice)
+  ).toContain(
+    `atlas sync stops on another record. After you fix that record, m${step}`,
+  )
 })
 
 test.each(['clear', 'occupied'])(
