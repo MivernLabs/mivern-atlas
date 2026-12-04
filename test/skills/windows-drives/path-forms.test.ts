@@ -17,7 +17,7 @@ import {
   systemVolume,
   windowsTest,
 } from '../../support/windows-drives.ts'
-import { pathForms } from '../../../src/skills/path-forms.ts'
+import { pathForms, walkPathForms } from '../../../src/skills/path-forms.ts'
 import {
   windowsLinkAliases,
   windowsLinkPath,
@@ -120,6 +120,34 @@ test('a path below a file keeps its recorded form', () => {
   expectForms(pathForms(path), [path])
 })
 
+test('walkPathForms resolves a path under a file reached through a broken link', () => {
+  const root = home()
+  mkdirSync(join(root, 'real'))
+  writeFileSync(join(root, 'real/afile'), 'A file.\n')
+  symlinkSync(join(root, 'real'), join(root, 'via'), 'dir')
+
+  const link = join(root, 'skills/review-check')
+  symlinkSync(join(root, 'via/afile/sub'), link, 'dir')
+
+  const throughBroken = walkPathForms(join(link, 'leaf'))
+  expect(throughBroken.cycle).toBe(false)
+  expect(throughBroken.unresolved).toBe(false)
+
+  expectForms(throughBroken.forms, [
+    join(link, 'leaf'),
+    join(root, 'real/afile/sub/leaf'),
+  ])
+
+  const underLink = walkPathForms(join(root, 'via/afile/sub'))
+  expect(underLink.cycle).toBe(false)
+  expect(underLink.unresolved).toBe(false)
+
+  expectForms(underLink.forms, [
+    join(root, 'via/afile/sub'),
+    join(root, 'real/afile/sub'),
+  ])
+})
+
 // POSIX reads ".." after a link from the folder the link leads to. Windows
 // reads ".." from the spelled path.
 test.skipIf(process.platform === 'win32')(
@@ -172,6 +200,18 @@ test('a loop through two links keeps both links', () => {
   symlinkSync(copy, other, 'dir')
 
   expectForms(pathForms(copy), [copy, other])
+})
+
+test('walkPathForms marks a link revisited with a different remaining path as unresolved', () => {
+  const root = home()
+  const loop = join(root, 'loop')
+  symlinkSync(join(loop, 'sub'), loop, 'dir')
+
+  const walk = walkPathForms(join(loop, 'leaf'))
+
+  expect(walk.unresolved).toBe(true)
+  expect(walk.cycle).toBe(false)
+  expectForms(walk.forms, [join(loop, 'leaf'), join(loop, 'sub/leaf')])
 })
 
 // POSIX climbs a ".." only through a folder that exists, so a ".." after a

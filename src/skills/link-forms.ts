@@ -15,7 +15,6 @@ import {
   windowsLinkAliases,
   windowsLinkPath,
 } from './windows-link-path.ts'
-
 import { errorCode, isBrokenPathCode, walkLinks } from './link-walk.ts'
 
 export type PathFormWalk = {
@@ -56,6 +55,7 @@ export function resolvedForms(path: string, hops = 0): PathFormWalk {
         if (link === undefined) {
           if (errorCode(error) !== 'ENOTDIR') throw error
 
+          // A file stands where the path needs a folder, so nothing exists below it.
           forms.push(...deepestForm(current))
 
           return undefined
@@ -81,6 +81,7 @@ export function resolvedForms(path: string, hops = 0): PathFormWalk {
         forms.push(join(alias, rest))
       }
 
+      // A target that names no single path keeps only the link, as a loop does.
       if (resolved.target === undefined) {
         cycle =
           resolved.brokenPrefix !== undefined &&

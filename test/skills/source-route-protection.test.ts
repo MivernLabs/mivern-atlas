@@ -8,7 +8,12 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
-import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
+import {
+  homesSupport,
+  shownPath,
+  skillsSupport,
+  withoutAccess,
+} from '../support/index.ts'
 import {
   climbOutSetup,
   expectNoDeleteAdvice,
@@ -205,6 +210,58 @@ test.skipIf(process.platform === 'win32')(
     const removed = successWithWarnings(cwd, 'skill', 'remove', 'review-check')
     expect(removed.stderr).toContain(advice)
     expectNoDeleteAdvice(removed)
+    expect(existsSync(copy)).toBe(true)
+  },
+)
+
+// Root reads every folder, and Windows tests use icacls via withoutAccess.
+const skipAccess = process.getuid?.() === 0
+
+test.skipIf(skipAccess)(
+  'doctor and skill remove withhold delete commands when a selected skill source route passes through an inaccessible folder',
+  () => {
+    const cwd = fixture()
+    localSkill(cwd)
+
+    const locked = join(cwd, 'locked')
+    const other = join(locked, 'other-source')
+    mkdirSync(other, { recursive: true })
+
+    writeFileSync(
+      join(other, 'SKILL.md'),
+      instructions.replace('name: review-check', 'name: other-check'),
+    )
+
+    success(cwd, 'init')
+    success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+    success(cwd, 'skill', 'add', './locked/other-source', '--host', 'codex')
+
+    const copy = join(cwd, '.agents/skills/review-check')
+    writeFileSync(join(copy, 'extra.md'), 'Local note.\n')
+    selectProjectHosts(cwd, ['claude'])
+
+    const uncertainNote =
+      'This folder may hold the source of the selected skill "other-check". Leave it in place.'
+
+    withoutAccess(locked, () => {
+      const doctor = run(cwd, 'doctor')
+      expect(doctor.code).toBe(0)
+      expect(doctor.stdout).toContain(uncertainNote)
+      expectNoOutput(doctor, 'This folder holds the source')
+      expectNoDeleteAdvice(doctor)
+
+      const removed = successWithWarnings(
+        cwd,
+        'skill',
+        'remove',
+        'review-check',
+      )
+
+      expect(removed.stderr).toContain(uncertainNote)
+      expectNoOutput(removed, 'This folder holds the source')
+      expectNoDeleteAdvice(removed)
+    })
+
     expect(existsSync(copy)).toBe(true)
   },
 )

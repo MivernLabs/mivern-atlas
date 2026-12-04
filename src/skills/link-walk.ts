@@ -61,6 +61,7 @@ export function walkLinks<Visit extends LinkVisit>({
       return stop({ kind: 'cycle' })
     }
 
+    // Visiting a link again with a different remaining path is not a proven loop.
     if ('form' in visit && links.has(visit.canonical)) {
       return stop({ kind: 'revisit' })
     }
