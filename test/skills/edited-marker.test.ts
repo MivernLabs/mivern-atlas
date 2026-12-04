@@ -498,7 +498,7 @@ test('doctor and sync keep an adopted retiring copy with a malformed marker', ()
   const doctor = success(cwd, 'doctor')
 
   expect(doctor.stdout).toContain(
-    `Atlas did not delete it because it cannot show that it created it on this machine.${deleteStep(folder)}`,
+    `atlas sync keeps it because it was adopted.${deleteStep(folder)}`,
   )
 
   const sync = successWithWarnings(cwd, 'sync')
