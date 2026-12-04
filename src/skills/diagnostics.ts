@@ -99,6 +99,7 @@ export async function skillDiagnostics(
     recoveries,
     stoppedRoutes,
     stoppedCopies,
+    blockedRestores,
     syncStops,
   } = scannedJournals
 
@@ -108,6 +109,7 @@ export async function skillDiagnostics(
     state,
     sources,
     recoveries,
+    blockedRestores,
     stoppedCopies,
   })
 

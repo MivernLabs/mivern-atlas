@@ -5,6 +5,7 @@ import {
   isProgrammingError,
 } from '../../errors/index.ts'
 import {
+  checkWriteLockParent,
   DestinationOverlap,
   DestinationPlan,
   keptLeftovers,
@@ -33,7 +34,12 @@ import {
   readScopeSkillPaths,
   skillWriteLockMessage,
 } from '../../skills/index.ts'
-import { type ProjectContext, label, scopeFlags } from '../context.ts'
+import {
+  type ProjectContext,
+  destination,
+  label,
+  scopeFlags,
+} from '../context.ts'
 import { type ManifestLocation } from '../manifest-file.ts'
 import { ScopeReceiptsError } from '../scopes/index.ts'
 import { lockError } from '../write-lock.ts'
@@ -53,13 +59,27 @@ const leftoverLockMessages = {
 
 // Checks both write locks in sync's order before doctor plans guidance or
 // skills, and reports any leftover lock folders cleanup cannot remove.
-// Stops at .write-lock when it is held, matching sync.
+// Checks the parent before either lock, as sync creates a temporary folder first.
 export function checkDoctorLocks(context: ProjectContext): {
   diagnostics: Diagnostic[]
-  heldLock: string | undefined
+  blockedLock: string | undefined
 } {
   const diagnostics: Diagnostic[] = []
   const writeLock = join(context.directory, '.write-lock')
+
+  if (stat(context.directory)) {
+    try {
+      checkWriteLockParent(destination(context, context.directory))
+    } catch (error) {
+      if (isProgrammingError(error)) throw error
+
+      const file = label(context, writeLock)
+      diagnostics.push(diagnostic('fail', file, doctorMessage(error)))
+
+      return { diagnostics, blockedLock: file }
+    }
+  }
+
   const hasGuidanceLock = Boolean(stat(writeLock))
   const heldGuidanceLock = hasGuidanceLock && !staleLock(writeLock)
 
@@ -105,13 +125,13 @@ export function checkDoctorLocks(context: ProjectContext): {
     )
   }
 
-  const heldLock = heldGuidanceLock
+  const blockedLock = heldGuidanceLock
     ? label(context, writeLock)
     : heldSkillLock
       ? label(context, join(context.directory, '.skill-write-lock'))
       : undefined
 
-  return { diagnostics, heldLock }
+  return { diagnostics, blockedLock }
 }
 
 export function planGuidanceDestinations(

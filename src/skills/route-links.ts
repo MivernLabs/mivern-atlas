@@ -8,6 +8,7 @@ export type RouteLinkWalk = {
   links: string[]
   directories: string[]
   target?: string
+  blockedAt?: string
   cycle: boolean
   unresolved: boolean
 }
@@ -27,6 +28,7 @@ export function walkRouteLinks(path: string): RouteLinkWalk {
 
   const directories = new Set<string>()
   let target: string | undefined
+  let blockedAt: string | undefined
   let unresolved = false
 
   const walk = walkLinks({
@@ -76,6 +78,8 @@ export function walkRouteLinks(path: string): RouteLinkWalk {
         if (entry.isDirectory()) {
           directories.add(tryPhysical(candidate))
         } else if (remaining.length > 0) {
+          blockedAt = tryPhysical(candidate)
+
           return undefined
         }
 
@@ -106,6 +110,7 @@ export function walkRouteLinks(path: string): RouteLinkWalk {
     links: walk.links,
     directories: [...directories],
     ...(target === undefined ? {} : { target }),
+    ...(blockedAt === undefined ? {} : { blockedAt }),
     cycle: walk.kind === 'cycle',
     unresolved: unresolved || (walk.kind !== 'end' && walk.kind !== 'cycle'),
   }

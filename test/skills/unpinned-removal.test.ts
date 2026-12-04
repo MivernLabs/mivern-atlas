@@ -167,7 +167,7 @@ test.each(['move', 'copy'])(
     const journal = join(records, record!)
     const saved = readFileSync(journal)
     const restored = `Move the previous folder back to "${shownPath(copy)}" and restore any missing files.`
-    const advice = `An interrupted removal moved the source-holding folder to "${shownPath(previous)}" and may have deleted part of it. ${restored} Rerun atlas skill add with the same source and hosts to restore its pin, then run atlas sync.`
+    const advice = `An interrupted removal moved a folder that may hold the source of the selected skill "notes-check" to "${shownPath(previous)}" and may have deleted part of it. ${restored} Rerun atlas skill add with the same source and hosts to restore its pin, then run atlas sync.`
 
     for (const args of [
       ['skill', 'remove', 'review-check', '--dry-run'],
@@ -216,7 +216,7 @@ test.each(['move', 'copy'])(
       )
 
       expect(result.stderr).toContain(
-        `An interrupted removal moved the source-holding folder to "${shownPath(previous)}" and may have deleted part of it. ${restored}`,
+        `An interrupted removal moved a folder that may hold the source of the selected skill "notes-check" to "${shownPath(previous)}" and may have deleted part of it. ${restored}`,
       )
 
       expect(result.stderr).toContain(
@@ -440,8 +440,8 @@ test.each(['clear', 'occupied'])(
 
     const advice =
       destination === 'clear'
-        ? `An interrupted removal moved the source-holding folder to "${shownPath(previous)}". Move the previous folder back to "${shownPath(copy)}".`
-        : `Skill destination "${shownPath(copy)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back.`
+        ? `An interrupted removal moved a folder that may hold the source of the selected skill "notes-check" to "${shownPath(previous)}". Move the previous folder back to "${shownPath(copy)}".`
+        : `Skill destination "${shownPath(copy)}" of an interrupted removal already exists. Move it aside. Then run atlas sync for the source restore steps.`
 
     for (const args of [
       ['doctor'],
@@ -453,6 +453,160 @@ test.each(['clear', 'occupied'])(
       expect(result.code).toBe(1)
       expect(result.stdout + result.stderr).toContain(advice)
     }
+  },
+)
+
+test.each(['folder', 'file', 'file with a partial backup'])(
+  'doctor and sync give matching staged-source recovery steps for an occupied %s',
+  (obstruction) => {
+    const partial = obstruction === 'file with a partial backup'
+
+    const { cwd, copy } = unpinnedCatalog(
+      partial ? 'afterRemove' : 'afterWrite',
+    )
+
+    const previous = stagedPrevious(cwd)
+
+    if (!partial) renameSync(copy, previous)
+    if (obstruction === 'folder') cpSync(previous, copy, { recursive: true })
+    else writeFileSync(copy, 'An entry the user put here.')
+
+    const sourceFile = join(previous, 'catalog', 'notes', '1.0.0.json')
+    const staged = readFileSync(sourceFile)
+
+    const stop = `Skill destination "${shownPath(copy)}" of an interrupted removal already exists. Move it aside. Then run atlas sync for the source restore steps.`
+    const sync = run(cwd, 'sync')
+    expect(sync.code).toBe(1)
+    expect(sync.stderr).toContain(stop)
+
+    const doctor = run(cwd, 'doctor', '--json')
+    expect(doctor.code).toBe(1)
+    const rows = JSON.parse(doctor.stdout)
+
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        level: 'fail',
+        message: expect.stringContaining(stop),
+      }),
+    )
+
+    const lock = rows.find(
+      (row: { file: string }) => row.file === 'atlas.skills.lock.json',
+    )
+
+    expect(lock.level).toBe('warn')
+
+    const advice = `An interrupted removal moved a folder that may hold the source of the selected skill "notes-check" to "${shownPath(previous)}"${partial ? ' and may have deleted part of it' : ''}. Move the previous folder back to "${shownPath(copy)}"${partial ? ' and restore any missing files' : ''}. Rerun atlas skill add with the same source and hosts to restore its pin, then run atlas sync.`
+    expect(lock.message).toContain(advice)
+
+    expectNoOutput(doctor, 'with its pinned source')
+    expectNoOutput(doctor, 'To delete')
+    expectNoOutput(doctor, 'rm -r')
+    expectNoOutput(doctor, 'Remove-Item')
+    expect(readFileSync(sourceFile)).toEqual(staged)
+    expect(existsSync(copy)).toBe(true)
+
+    renameSync(copy, join(cwd, 'obstruction-aside'))
+    const retry = run(cwd, 'sync')
+
+    expect(retry.code).toBe(1)
+    expect(retry.stderr).toContain(advice)
+    expect(readFileSync(sourceFile)).toEqual(staged)
+    expect(existsSync(copy)).toBe(false)
+
+    renameSync(previous, copy)
+
+    if (partial) {
+      const skill = join(
+        'catalog',
+        'notes',
+        'skills',
+        'notes-check',
+        'SKILL.md',
+      )
+
+      cpSync(join(cwd, 'review-check', skill), join(copy, skill))
+    }
+
+    successWithWarnings(
+      cwd,
+      'skill',
+      'add',
+      'team/notes@1.0.0',
+      '--host',
+      'codex',
+    )
+
+    expect(run(cwd, 'sync').code).toBe(0)
+    expect(run(cwd, 'doctor').code).toBe(0)
+  },
+)
+
+test('sync keeps the staged source behind a file when it can load the pinned skill', () => {
+  const { cwd, copy, notesPin } = unpinnedCatalog('afterWrite')
+  const previous = stagedPrevious(cwd)
+  renameSync(copy, previous)
+  writeFileSync(copy, 'An entry the user put here.')
+  restoreNotesPin(cwd, notesPin)
+
+  const sourceFile = join(
+    previous,
+    'catalog',
+    'notes',
+    'skills',
+    'notes-check',
+    'SKILL.md',
+  )
+
+  const staged = readFileSync(sourceFile)
+  const result = run(cwd, 'sync')
+
+  expect(existsSync(sourceFile)).toBe(true)
+  expect(readFileSync(sourceFile)).toEqual(staged)
+  expect(result.code).toBe(1)
+
+  expect(result.stderr).toContain(
+    `Skill destination "${shownPath(copy)}" of an interrupted removal already exists. Move it aside so recovery can put the staged copy back.`,
+  )
+
+  expect(readFileSync(copy, 'utf8')).toBe('An entry the user put here.')
+})
+
+test.each(['afterWrite', 'afterRemove'] as const)(
+  'doctor prefers the staged copy of an older source after an interruption at %s',
+  (hook) => {
+    const { cwd, copy, notesPin } = unpinnedCatalog(hook)
+    const previous = stagedPrevious(cwd)
+
+    if (hook === 'afterWrite') renameSync(copy, previous)
+
+    cpSync(previous, copy, { recursive: true })
+    restoreNotesPin(cwd, notesPin)
+
+    editState(cwd, 'atlas.json', ({ sources }) => {
+      sources.other = './other-catalog'
+    })
+
+    editState(cwd, 'atlas.skills.json', ({ skills }) => {
+      skills['notes-check']!.request = 'other/notes@1.0.0'
+    })
+
+    const doctor = run(cwd, 'doctor', '--json')
+
+    const lock = JSON.parse(doctor.stdout).find(
+      (row: { file: string }) => row.file === 'atlas.skills.lock.json',
+    )
+
+    expect(doctor.code).toBe(1)
+    expect(lock.message).toContain(`"${shownPath(previous)}"`)
+
+    expect(lock.message).toContain(
+      hook === 'afterWrite'
+        ? `Move the previous folder back to "${shownPath(copy)}".`
+        : `Restore any missing files at "${shownPath(copy)}".`,
+    )
+
+    expect(lock.message).not.toContain('Leave it in place')
   },
 )
 

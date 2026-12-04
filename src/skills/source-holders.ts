@@ -101,9 +101,10 @@ export type SourceBreak = 'definite' | 'uncertain'
 // Whether deleting the entry at place would delete the source at route or cut
 // its recorded route. Deleting a link removes only that link, so an
 // independent link to the same target does not break route. Deleting a folder
-// removes every entry inside it, including any link or folder along route. An
-// unresolved walk fails safe as uncertain and withholds the delete command. A
-// proven cycle reaches nothing and returns undefined.
+// removes every entry inside it, including links, folders and files blocking
+// a route that may reach a staged source once restored. An unresolved walk
+// fails safe as uncertain and withholds the delete command. A proven cycle
+// reaches nothing and returns undefined.
 export function deleteBreaksSource(
   place: string,
   route: string,
@@ -123,6 +124,7 @@ export function deleteBreaksSource(
 
   const breaks =
     (walk.target !== undefined && inside(target.physical, walk.target)) ||
+    (walk.blockedAt !== undefined && inside(target.physical, walk.blockedAt)) ||
     walk.links.some((link) => inside(target.physical, link)) ||
     walk.directories.some((dir) => inside(target.physical, dir))
 
@@ -156,6 +158,7 @@ export function deleteBreaksRegion(
 
   return (
     (walk.target !== undefined && inside(target.physical, walk.target)) ||
+    (walk.blockedAt !== undefined && inside(target.physical, walk.blockedAt)) ||
     walk.links.some((link) => inside(target.physical, link)) ||
     walk.directories.some((dir) => inside(target.physical, dir)) ||
     (!region.exact &&

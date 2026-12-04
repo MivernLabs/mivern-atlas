@@ -2,7 +2,7 @@ import { dirname } from 'node:path'
 import { type PathValue } from '../files/index.ts'
 import { type CommandScope } from '../output/index.ts'
 import { type migrateSkillState } from './state/index.ts'
-import { type Recovery } from './recovery/index.ts'
+import { type BlockedRemovalRestore, type Recovery } from './recovery/index.ts'
 import { type SourceFolders } from './source-holders.ts'
 import { unpinnedCopyPaths } from './sync/index.ts'
 
@@ -14,9 +14,18 @@ export function sourceRemovalCopies(options: {
   state: ReturnType<typeof migrateSkillState>
   sources: SourceFolders
   recoveries: readonly Recovery[]
+  blockedRestores: ReadonlyMap<string, BlockedRemovalRestore>
   stoppedCopies: ReadonlySet<string>
 }) {
-  const { root, command, state, sources, recoveries, stoppedCopies } = options
+  const {
+    root,
+    command,
+    state,
+    sources,
+    recoveries,
+    blockedRestores,
+    stoppedCopies,
+  } = options
 
   const holders = unpinnedCopyPaths({
     root,
@@ -24,6 +33,7 @@ export function sourceRemovalCopies(options: {
     state,
     sources,
     recoveries,
+    blockedRestores,
   })
 
   const sourceRemovals = new Map<string, 'lock' | 'removal'>()
