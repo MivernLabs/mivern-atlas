@@ -25,7 +25,7 @@ import { movedPackSources } from '../moved-sources.ts'
 import {
   type Recovery,
   recoveryMessage,
-  recoverSkills,
+  recoverSkill,
   planRecovery,
 } from '../recovery/index.ts'
 import { removeJournal } from '../transactions/index.ts'
@@ -123,9 +123,12 @@ export async function removeSkill(
 
     if (!recoveries) return [unknown]
 
-    const messages = recoveries.map((entry) =>
-      recoveryMessage(entry, true, options.flags),
-    )
+    const messages = recoveries.map((entry) => {
+      const line = recoveryMessage(entry, true, options.flags)
+      options.onRecovery?.(line)
+
+      return line
+    })
 
     if (
       recoveries.some(
@@ -162,7 +165,12 @@ export async function removeSkill(
 
       checkInterruptedInstall(name, recoveries, options.flags)
 
-      const recovered = recoverSkills(scope, options, recoveries)
+      const recovered = recoveries.map((entry) => {
+        const line = recoverSkill(scope, options, entry)
+        options.onRecovery?.(line)
+
+        return line
+      })
 
       if (
         recoveries.some(
