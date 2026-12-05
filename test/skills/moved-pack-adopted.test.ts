@@ -131,7 +131,7 @@ test.each([
     expect(sync.code).toBe(1)
 
     expect(sync.stderr).toContain(
-      'has local edits. Back it up before reinstalling.',
+      'has local edits, so back it up before reinstalling.',
     )
 
     expect(readFileSync(join(copy, 'mine.md'), 'utf8')).toBe('Mine.\n')

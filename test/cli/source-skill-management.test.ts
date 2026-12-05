@@ -250,6 +250,18 @@ test('lists and updates personal skills from an explicit home', () => {
     readFileSync(join(home, '.agents/skills/notes/SKILL.md'), 'utf8'),
   ).toContain('Second.')
 
+  writeFileSync(
+    join(home, '.agents/skills/notes/SKILL.md'),
+    skill('notes', 'My edit.'),
+  )
+
+  const blocked = run('skill', 'add', './local', '--host', 'codex', ...profile)
+  expect(blocked.code).toBe(1)
+
+  expect(blocked.stderr).toContain(
+    '"~/.agents/skills/notes" has local edits, so back it up before reinstalling.',
+  )
+
   expect(existsSync(join(cwd, '.atlas'))).toBe(false)
   expect(readdirSync(home)).toContain('.atlas')
 })
@@ -328,8 +340,15 @@ test('a batch plans every skill before applying and reports each refusal', () =>
 
     expect(result.code).toBe(1)
     expect(result.stderr).toContain('No update attempted for clean.')
-    expect(result.stderr).toMatch(/edited\. .*has local edits/)
-    expect(result.stderr).toMatch(/refused\. .*has local edits/)
+
+    for (const name of ['edited', 'refused']) {
+      expect(result.stderr).toContain(
+        `".agents/skills/${name}" has local edits, so back it up before reinstalling.`,
+      )
+
+      expect(result.stderr).not.toContain(`${name}. "`)
+    }
+
     expect(read('.agents/skills/clean/SKILL.md')).toContain('First.')
     expect(read('atlas.skills.lock.json')).toBe(lock)
     expect(read('.atlas/skill-installs.json')).toBe(routes)

@@ -188,12 +188,10 @@ export function verifiedCopy(
 export const missingBundleMessage =
   'Doctor cannot verify its contents without the pinned skill bundle.'
 
-// Sync, doctor and skill removal refuse an edited copy with the same advice.
-export function localEditsMessage(
-  target: string,
-  action = 'reinstalling',
-): string {
-  return `"${portablePath(target)}" has local edits. Back it up before ${action}.`
+export class SkillLocalEdits extends Error {
+  constructor(path: string, action = 'reinstalling') {
+    super(`"${path}" has local edits, so back it up before ${action}.`)
+  }
 }
 
 // Whether an Atlas-managed copy differs from the checksum in its ownership file.

@@ -16,6 +16,17 @@ test('supports contextual help and distinguishes usage errors', () => {
   expect(missing.code).toBe(2)
   expect(missing.stderr).toContain('atlas add <pack>')
   expect(run(cwd, '--json').code).toBe(2)
+
+  const home = run(cwd, 'add', 'core', '--home', cwd)
+  expect(home.code).toBe(2)
+
+  expect(home.stderr).toContain(
+    '--home requires --scope user except with atlas hosts, atlas source update or atlas source remove.',
+  )
+
+  expect(run(cwd, 'hosts', '--home', cwd).code).toBe(0)
+  expect(run(cwd, 'source', 'update', 'missing', '--home', cwd).code).toBe(1)
+  expect(run(cwd, 'source', 'remove', 'missing', '--home', cwd).code).toBe(1)
 })
 
 // Sync stops at .atlas first, so the unreadable AGENTS.md is a later stop.

@@ -24,7 +24,7 @@ import {
 } from '../state/index.ts'
 import { snapshot } from '../transactions/index.ts'
 import { matchingCopy } from '../resources.ts'
-import { pinnedFiles } from '../ownership.ts'
+import { pinnedFiles, SkillLocalEdits } from '../ownership.ts'
 import { checkAdoptedUpdate } from './in-place.ts'
 import { prepareInstall } from './prepare.ts'
 import { previewInstall, publishInstall, withManifestLock } from './install.ts'
@@ -191,7 +191,11 @@ export function updateSkills(
 
         if (isProgrammingError(error)) throw error
 
-        failures.push(`${name}. ${errorMessage(error)}`)
+        failures.push(
+          error instanceof SkillLocalEdits
+            ? error.message
+            : `${name}. ${errorMessage(error)}`,
+        )
       }
     }
 

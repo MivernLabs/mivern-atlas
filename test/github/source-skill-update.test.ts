@@ -1,4 +1,10 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import {
@@ -200,6 +206,47 @@ test.skipIf(!fixtureGit)(
       expect(
         readFileSync(join(root, '.agents/skills/review/SKILL.md'), 'utf8'),
       ).toContain('First.')
+    }, remote)
+  },
+)
+
+test.skipIf(!fixtureGit)(
+  'moves the source through a symlinked project',
+  async () => {
+    const { initial, root, project } = setup()
+    const alias = join(fixtures.fixture, 'linked-project')
+    symlinkSync(root, alias, process.platform === 'win32' ? 'junction' : 'dir')
+
+    await githubFixture(async () => {
+      await initProject(project)
+
+      await addSource(
+        project,
+        'team',
+        'https://github.com/mivern/handbook',
+        initial,
+        'packs',
+      )
+
+      await installSkillLines(alias, 'team/review', {
+        ...options,
+        hosts: ['codex'],
+      })
+
+      put('unrelated.txt', 'New catalog content.')
+      const commitId = commit('Add unrelated file')
+
+      await updateSource(createProject(alias), 'team', {
+        ref: commitId,
+        dryRun: false,
+      })
+
+      const manifest = JSON.parse(
+        readFileSync(join(root, 'atlas.json'), 'utf8'),
+      )
+
+      expect(manifest.sources.team.ref).toBe(commitId)
+      expect(listSkills(root, 'project')[0]?.revision).toBe(`1.0.0@${commitId}`)
     }, remote)
   },
 )

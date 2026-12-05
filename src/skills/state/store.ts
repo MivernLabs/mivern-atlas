@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { mkdirSync, lstatSync } from 'node:fs'
 import {
   portablePath,
@@ -162,7 +162,7 @@ export class SkillState {
   // receipts for planning, which must not be written into the portable lock.
   planRevisions(
     revisions: ReadonlyMap<string, string>,
-  ): { path: string; text: string } | undefined {
+  ): { route: string; text: string } | undefined {
     if (revisions.size === 0) return undefined
 
     this.#validatePaths()
@@ -180,7 +180,10 @@ export class SkillState {
       pins[name] = { ...locked, revision }
     }
 
-    return { path: lock, text: stateJson('skills', pins) }
+    return {
+      route: relative(this.#root.resolved, lock),
+      text: stateJson('skills', pins),
+    }
   }
 
   #validatePaths = () => {

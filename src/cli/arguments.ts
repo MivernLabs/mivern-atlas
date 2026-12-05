@@ -180,7 +180,7 @@ export function validateArguments(
     !(command.name === 'source' && (pack === 'remove' || pack === 'update'))
   ) {
     return usageError(
-      '--home requires --scope user except when listing hosts.',
+      '--home requires --scope user except with atlas hosts, atlas source update or atlas source remove.',
       command,
     )
   }

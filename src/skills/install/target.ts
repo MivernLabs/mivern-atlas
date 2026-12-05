@@ -1,7 +1,7 @@
 import { join, basename } from 'node:path'
 import { portablePath, type PathValue, stat } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
-import { type Skill } from '../state/index.ts'
+import { type Skill, skillStateLabel } from '../state/index.ts'
 import {
   marker,
   matchingCopy,
@@ -13,7 +13,7 @@ import {
   editedMarker,
   type InstalledPin,
   readMarker,
-  localEditsMessage,
+  SkillLocalEdits,
   missingBundleMessage,
   markerSourceMatches,
   pinnedFiles,
@@ -167,7 +167,10 @@ export function planTarget(options: {
     onMissingBundle,
   )
 
-  if (contents === undefined) throw new Error(localEditsMessage(target))
+  if (contents === undefined)
+    throw new SkillLocalEdits(
+      skillStateLabel(options.root, user ? 'user' : 'project', target),
+    )
 
   return versionAction(installed, options)
 }

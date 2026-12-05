@@ -11,7 +11,7 @@ import { type SkillScope } from './state/index.ts'
 import { type SkillRoute, checkSkillRoute } from './routes.ts'
 import { copyFileAdvice, copyFileObstruction } from './copy-obstruction.ts'
 import { adviceLine, syncEffect } from './sync-advice.ts'
-import { localEditsMessage } from './ownership.ts'
+import { SkillLocalEdits } from './ownership.ts'
 import { EditedMarkerUpdateStop } from './marker-messages.ts'
 import {
   type RetirementCheck,
@@ -224,11 +224,9 @@ export function routeDiagnostics(options: {
     const checked = retirement.checkTarget(name, selectedRequest, files)
 
     if (checked.error !== undefined) {
-      const localEdits = localEditsMessage(route.destination)
-
-      if (errorMessage(checked.error) === localEdits) {
+      if (checked.error instanceof SkillLocalEdits) {
         return {
-          lines: targetLine(localEdits),
+          lines: targetLine(checked.error.message),
           readable: !missing,
           denied: false,
         }

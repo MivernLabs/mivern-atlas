@@ -15,6 +15,7 @@ import {
   type SkillSelection,
   type migrateSkillState,
   installRecords,
+  skillStateLabel,
 } from '../state/index.ts'
 import { copyFileObstruction } from '../copy-obstruction.ts'
 import { selectionRoot } from '../routes.ts'
@@ -24,7 +25,7 @@ import {
   type CopyPin,
   checkObsolete,
   markerStatus,
-  localEditsMessage,
+  SkillLocalEdits,
   pinnedFiles,
   editedMarker,
 } from '../ownership.ts'
@@ -374,7 +375,10 @@ export function planCopyRemoval(options: {
     if (
       editedCopy(copy.destination, user, () => pinnedFiles(scope, expected))
     ) {
-      throw new Error(localEditsMessage(copy.destination, 'removing the skill'))
+      throw new SkillLocalEdits(
+        skillStateLabel(scope, scopeType, copy.destination),
+        'removing the skill',
+      )
     }
 
     kept.push(keep(copy, unverified, { verified: false }))

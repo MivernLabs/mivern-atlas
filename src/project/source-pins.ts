@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { GithubFileMissing, type GithubSource } from '../github/index.ts'
 import { AtlasError } from '../errors/index.ts'
 import {
@@ -156,5 +157,13 @@ export async function verifySourcePins(
       },
     )
 
-  return { overrides, skillLock: local.ledger.planRevisions(revisions) }
+  const lock = local.ledger.planRevisions(revisions)
+
+  return {
+    overrides,
+    skillLock: lock && {
+      path: join(context.root, lock.route),
+      text: lock.text,
+    },
+  }
 }
