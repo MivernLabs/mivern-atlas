@@ -16,6 +16,7 @@ test.skipIf(process.platform !== 'win32')(
     const target = join(cwd, scope, 'AGENTS.md')
     expect(target.length).toBeGreaterThan(260)
     mkdirSync(toNamespacedPath(join(cwd, scope)), { recursive: true })
+    mkdirSync(join(cwd, '.atlas'))
 
     writeFileSync(
       join(cwd, 'atlas.json'),
