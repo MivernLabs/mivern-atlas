@@ -31,6 +31,12 @@ atlas doctor --scope user
 
 Keep authored rules in Git with the appropriate [manifest and lock](https://docs.mivern.ai/atlas/concepts/configuration). If someone edited generated text directly, see [recovery](https://docs.mivern.ai/atlas/guides/recovery).
 
+## Import existing instructions
+
+Run `atlas import --dry-run` to see the rule files Atlas would create from existing agent instructions. Run `atlas import --apply` to create them. Review the new files, then remove only the listed lines from the sources to avoid duplicates when you sync. If Atlas reports Cursor metadata, review the rule before enabling it across the chosen scope.
+
+Use `--path <scope>` for instructions in an existing per-path scope or `--scope user` for personal instructions. See the [import reference](https://docs.mivern.ai/atlas/reference/cli/import) for supported source files and JSON output.
+
 ## See what Atlas renders
 
 Run `atlas rules` from the project root to see which authored rule files and packs go into `AGENTS.md`. The header shows the file size and guidance budgets.

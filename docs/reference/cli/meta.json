@@ -3,6 +3,7 @@
   "pages": [
     "index",
     "init",
+    "import",
     "add",
     "remove",
     "update",

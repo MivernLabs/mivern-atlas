@@ -33,6 +33,8 @@ These cases are outside that promise:
 
 When Atlas reports `The Atlas section in <file> was edited.`, back up the file and save the intended edits under the authored rules directory that the message names. Put each edit where the rules render it in the section. Then run the sync command Atlas printed. Sync accepts the edited section when its text equals the section the rules now render, and rewrites only its checksum. If an edit cannot be reproduced from the rules, such as a change to pack text, delete the complete block from `<!-- atlas:begin ... -->` through `<!-- atlas:end -->` and leave authored text outside the markers in place. Run the sync command Atlas printed to rebuild the block. You can also restore the intact block from version control or a backup before syncing. The printed rerun step repeats the scope options of the command that reported the edit, including `--home`. The same applies when a reserved personal guidance file holds local instructions.
 
+When Atlas reports an unmanaged legacy `.atlas/AGENTS.md`, run `atlas import --dry-run` to preview its authored instructions. Apply and review the new rules before moving the legacy file to a backup path and running sync. If the legacy file has a generated header, Atlas skips it. Recover intended edits from the backup by hand.
+
 ## An edited skill copy
 
 When sync reports `"<path>" has local edits. Back it up before reinstalling.`, back up the entire installed directory to a location outside the host's skill directories. Delete the installed copy at the reported path. Run `atlas sync` to restore it from the saved lock. Run `atlas sync --dry-run` and `atlas doctor` again.

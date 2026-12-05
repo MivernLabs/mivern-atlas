@@ -22,6 +22,7 @@ export const parseOptions = {
   scope: { type: 'string' },
   host: { type: 'string', multiple: true },
   'dry-run': { type: 'boolean' },
+  apply: { type: 'boolean' },
   interactive: { type: 'boolean', short: 'i' },
   name: { type: 'string' },
   home: { type: 'string' },

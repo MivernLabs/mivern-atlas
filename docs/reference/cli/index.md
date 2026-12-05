@@ -30,6 +30,7 @@ Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles
 ## Commands
 
 - [atlas init](https://docs.mivern.ai/atlas/reference/cli/init). Set up project or personal guidance.
+- [atlas import](https://docs.mivern.ai/atlas/reference/cli/import). Bring existing agent instructions into Atlas rules.
 - [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select packs and sync guidance.
 - [atlas remove](https://docs.mivern.ai/atlas/reference/cli/remove). Remove a pack selection and sync guidance.
 - [atlas update](https://docs.mivern.ai/atlas/reference/cli/update). Advance root and scoped pins to the latest available versions.

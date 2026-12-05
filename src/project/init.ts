@@ -3,7 +3,11 @@ import { mkdirSync } from 'node:fs'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import { stat, statForRead, createFile } from '../files/index.ts'
 import { type Manifest, selectPack, manifestSchema } from '../manifest/index.ts'
-import { personalRules, projectRules } from '../guidance/index.ts'
+import {
+  personalRules,
+  projectRules,
+  rootClaudeBridge,
+} from '../guidance/index.ts'
 import { AtlasError, errorMessage } from '../errors/index.ts'
 import { type ReadSkillPaths } from '../skills/index.ts'
 import { type ProjectReport } from './report.ts'
@@ -74,7 +78,7 @@ export async function initProject(
       bridge = {
         name: 'CLAUDE.md',
         path: join(context.root, 'CLAUDE.md'),
-        value: '@AGENTS.md\n',
+        value: rootClaudeBridge,
       }
     }
 

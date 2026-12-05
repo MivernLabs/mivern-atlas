@@ -20,7 +20,12 @@ export {
   sectionInsertion,
   removeScopedSection,
 } from './scoped-section.ts'
-export { scopeClaudeBridge, hasLegacyLink, hasClaudeImport } from './claude.ts'
+export {
+  rootClaudeBridge,
+  scopeClaudeBridge,
+  hasLegacyLink,
+  hasClaudeImport,
+} from './claude.ts'
 export { renderGuidance, renderGuidanceContent } from './render.ts'
 export {
   type KeyedSection,
@@ -38,3 +43,8 @@ export {
   packSections,
   sectionKey,
 } from './pack-sections/index.ts'
+export {
+  importContent,
+  type ImportFormat,
+  type ImportLines,
+} from './import-content.ts'

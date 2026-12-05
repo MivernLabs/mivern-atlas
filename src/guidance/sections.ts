@@ -9,7 +9,8 @@ import {
 import { decodeStateText, portablePath } from '../files/index.ts'
 import { rulesLabel } from './rules.ts'
 
-const oldHeader = /^<!-- atlas-generated: sha256=([a-f0-9]{64}) -->\n/
+const legacyMarker = '<!-- atlas-generated:'
+const oldHeader = new RegExp(`^${legacyMarker} sha256=([a-f0-9]{64}) -->\\n`)
 
 export const sectionBegin = /^<!-- atlas:begin sha256=([^ ]*) -->$/
 
@@ -31,7 +32,7 @@ export function normalize(text: string): string {
 export function assertLegacyGuidance(bytes: Uint8Array, path: string): void {
   const invalid = (cause?: unknown) =>
     new Error(
-      '.atlas/AGENTS.md has local edits or is unmanaged. Move it to a backup path, copy any intended instructions to your root AGENTS.md, then run atlas sync.',
+      '.atlas/AGENTS.md has local edits or is unmanaged. Run atlas import to preview unmanaged instructions. Move the legacy file to a backup path, then run atlas sync.',
       { cause },
     )
 
@@ -58,16 +59,7 @@ export function section(body: string): string {
 
 export const geminiImport = section('@AGENTS.md\n')
 
-// A section is unedited when its body matches the checksum in its header.
-// Sync also accepts a body that matches the checksum of the section it renders
-// now, given as rendered: replacing that body loses no text, which is how
-// edits moved into the rule files clear the edit check.
-export function readSection(
-  content: Buffer,
-  file: string,
-  command: CommandScope,
-  options: { folder?: string; rendered?: string } = {},
-) {
+export function sectionLocation(content: Buffer, file: string) {
   // Latin-1 gives the marker scan byte offsets, including when authored text
   // contains multibyte characters or bytes that cannot be decoded as UTF-8.
   const text = content.toString('latin1')
@@ -90,11 +82,36 @@ export function readSection(
   const endStart = last.index + offset
   const finish = endStart + end.length
 
+  return { start, bodyStart, endStart, finish, checksum: opening[1] }
+}
+
+export function isLegacyGenerated(text: string): boolean {
+  const content = normalize(text).trim()
+
+  return content.startsWith(legacyMarker) || content === oldRouter.trimEnd()
+}
+
+// Sync accepts a changed section when its body already matches the rendered rules.
+export function readSection(
+  content: Buffer,
+  file: string,
+  command: CommandScope,
+  options: { folder?: string; rendered?: string } = {},
+) {
+  const location = sectionLocation(content, file)
+
+  if (location === undefined) return undefined
+
+  const { start, bodyStart, endStart, finish, checksum } = location
+
   const body = sha256(
-    Buffer.from(normalize(text.slice(bodyStart, endStart)), 'latin1'),
+    Buffer.from(
+      normalize(content.toString('latin1', bodyStart, endStart)),
+      'latin1',
+    ),
   )
 
-  if (body !== opening[1] && body !== options.rendered) {
+  if (body !== checksum && body !== options.rendered) {
     throw new GuidanceEditError(
       portablePath(file),
       `${rulesLabel(command.scope, options.folder)}/*.md`,

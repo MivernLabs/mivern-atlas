@@ -1,4 +1,5 @@
 export { runInit } from './init.ts'
+export { runImport } from './import.ts'
 export { runAdd } from './add.ts'
 export { runRemove } from './remove.ts'
 export { runScope } from './scope.ts'
