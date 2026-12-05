@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { guidanceLimits } from '../../hosts/index.ts'
 import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
 import { type ProjectContext, scopeRemoveCommand } from '../context.ts'
 import { errorMessage, isProgrammingError } from '../../errors/index.ts'
@@ -19,7 +18,7 @@ import {
 } from '../../guidance/index.ts'
 import { scopeTarget } from '../scopes/index.ts'
 import { unprintablePathReason } from '../../files/index.ts'
-import { codexGuidanceChain, totalGuidanceBytes } from '../guidance-budgets.ts'
+import { codexGuidanceChain, guidanceBudget } from '../guidance-budgets.ts'
 import { checkTarget, checkClaude } from './guidance.ts'
 import { type SyncStops } from './sync-stops.ts'
 import { doctorMessage } from './sync-gate.ts'
@@ -152,14 +151,14 @@ export function checkScope(
   )
 
   const chain = codexGuidanceChain(context, folder)
-  const bytes = totalGuidanceBytes(chain)
+  const { bytes, limit } = guidanceBudget('codex', chain)
 
-  if (bytes > guidanceLimits.codex) {
+  if (bytes > limit) {
     diagnostics.push(
       diagnostic(
         'warn',
         target.file,
-        `Codex guidance chain (${chain.map(({ path }) => path).join(' + ')}) is ${bytes} bytes and exceeds the ${guidanceLimits.codex.toLocaleString('en-US')}-byte default budget.`,
+        `Codex guidance chain (${chain.map(({ path }) => path).join(' + ')}) is ${bytes} bytes and exceeds the ${limit.toLocaleString('en-US')}-byte default budget.`,
       ),
     )
   }
@@ -186,10 +185,11 @@ export function checkPackOverlap(manifest: Manifest): Diagnostic[] {
       }
 
       for (const [ancestor, group] of scopes) {
-        if (
+        const repeatsAncestorPack =
           folder.toLowerCase().startsWith(ancestor.toLowerCase() + '/') &&
           Object.hasOwn(group.packs, name)
-        ) {
+
+        if (repeatsAncestorPack) {
           diagnostics.push(
             diagnostic('warn', folder, [
               'Pack ',

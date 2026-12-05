@@ -36,6 +36,7 @@ Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles
 - [atlas update](https://docs.mivern.ai/atlas/reference/cli/update). Advance root and scoped pins to the latest available versions.
 - [atlas sync](https://docs.mivern.ai/atlas/reference/cli/sync). Restore guidance and skills from pins.
 - [atlas doctor](https://docs.mivern.ai/atlas/reference/cli/doctor). Check pins, managed guidance, size budgets and skills.
+- [atlas explain](https://docs.mivern.ai/atlas/reference/cli/explain). Show which guidance and skills apply at a path.
 - [atlas scope](https://docs.mivern.ai/atlas/reference/cli/scope). List or remove per-path scopes.
 - [atlas source](https://docs.mivern.ai/atlas/reference/cli/source). Register a local or GitHub catalog.
 - [atlas skill](https://docs.mivern.ai/atlas/reference/cli/skill). Install or remove a skill.

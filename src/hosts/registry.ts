@@ -10,6 +10,12 @@ type Host = {
   checked: string
   detection: { binaries?: readonly string[]; paths?: readonly string[] }
   projectSkillDirs: readonly string[]
+  projectGuidance?: {
+    nestedAgents?: true
+    rootPrecedence?: readonly string[]
+    extraRoot?: readonly string[]
+  }
+  userGuidance?: { fallback?: string; extra?: readonly string[] }
   userInstruction?: string
   userSkillDirs: readonly string[]
   additionalSkillDirs?: {
@@ -51,6 +57,7 @@ export const hosts = [
   },
   {
     id: 'opencode',
+    userGuidance: { fallback: '.claude/CLAUDE.md' },
     name: 'OpenCode',
     checked,
     docs: ['https://opencode.ai/docs/rules', 'https://opencode.ai/docs/skills'],
@@ -66,6 +73,8 @@ export const hosts = [
   },
   {
     id: 'antigravity',
+    projectGuidance: { extraRoot: ['GEMINI.md'] },
+    userGuidance: { extra: ['.gemini/GEMINI.md'] },
     name: 'Antigravity',
     checked,
     docs: [
@@ -114,6 +123,7 @@ export const hosts = [
   },
   {
     id: 'cursor',
+    projectGuidance: { nestedAgents: true },
     name: 'Cursor',
     checked,
     docs: [
@@ -133,6 +143,7 @@ export const hosts = [
   },
   {
     id: 'copilot',
+    projectGuidance: { nestedAgents: true },
     name: 'Copilot',
     checked,
     docs: [
@@ -152,6 +163,15 @@ export const hosts = [
   },
   {
     id: 'zed',
+    projectGuidance: {
+      rootPrecedence: [
+        '.rules',
+        '.cursorrules',
+        '.clinerules',
+        '.github/copilot-instructions.md',
+        'AGENTS.md',
+      ],
+    },
     name: 'Zed',
     checked,
     docs: [
@@ -208,6 +228,7 @@ export const hosts = [
   },
   {
     id: 'amp',
+    projectGuidance: { nestedAgents: true },
     name: 'Amp',
     checked,
     docs: [
@@ -237,6 +258,7 @@ export const hosts = [
   },
   {
     id: 'goose',
+    projectGuidance: { nestedAgents: true },
     name: 'Goose',
     checked,
     docs: [
@@ -255,6 +277,7 @@ export const hosts = [
   },
   {
     id: 'factory',
+    projectGuidance: { nestedAgents: true },
     name: 'Factory Droid',
     checked,
     docs: [

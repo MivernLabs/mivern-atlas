@@ -15,6 +15,7 @@ import {
   type GuidanceTarget,
   geminiImport,
   codexConfig,
+  hasClaudeImport,
 } from '../guidance/index.ts'
 import {
   inside,
@@ -23,6 +24,7 @@ import {
   hostWritePath,
   stat,
   readBytes,
+  readOptional,
   type DestinationPlan,
 } from '../files/index.ts'
 import { type FileResult } from './report.ts'
@@ -54,10 +56,11 @@ export function targets(
   hosts: RegisteredHost[],
   section: string,
 ): GuidanceTarget[] {
-  if (context.scope === 'project')
+  if (context.scope === 'project') {
     return [
       { path: join(context.root, 'AGENTS.md'), file: 'AGENTS.md', section },
     ]
+  }
 
   const targets: GuidanceTarget[] = []
 
@@ -156,18 +159,32 @@ export function isClaudeBridgeLink(path: string, directory: string): boolean {
   )
 }
 
+export function claudeInstructionPaths(
+  directory: string,
+): readonly [string, string] {
+  return [join(directory, 'CLAUDE.md'), join(directory, '.claude', 'CLAUDE.md')]
+}
+
 export function claudeFiles(
   context: ProjectContext,
   base = context.root,
 ): string[] {
-  const root = join(base, 'CLAUDE.md')
+  const [root, nested] = claudeInstructionPaths(base)
   const directory = join(base, '.claude')
-  const nested = join(directory, 'CLAUDE.md')
 
   return [
     ...(stat(root) ? [root] : []),
     ...(stat(directory)?.isDirectory() && stat(nested) ? [nested] : []),
   ]
+}
+
+export function claudeImportsAgents(path: string, directory: string): boolean {
+  if (stat(path)?.isSymbolicLink()) return isClaudeBridgeLink(path, directory)
+
+  return hasClaudeImport(
+    readOptional(path) ?? '',
+    path !== join(directory, 'CLAUDE.md'),
+  )
 }
 
 export function planCodexConfig(
@@ -197,8 +214,9 @@ export function planCodexConfig(
         ? file
         : portablePath(`${configPath} -> ${destination}`)
 
-    if (files)
+    if (files) {
       files.push({ path: route, changed: config.replacement !== undefined })
+    }
 
     if (config.replacement !== undefined) {
       messages.push([

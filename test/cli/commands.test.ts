@@ -107,6 +107,7 @@ test('help lines align and each command has contextual examples in both color mo
     'update',
     'sync',
     'doctor',
+    'explain',
     'scope',
     'source',
     'skill',

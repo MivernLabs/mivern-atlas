@@ -139,11 +139,12 @@ export async function runPty(
       data(_terminal, bytes) {
         chunks.push(Buffer.from(bytes))
 
-        if (
+        const shouldInterrupt =
           options.signal &&
           !interrupted &&
           Buffer.concat(chunks).includes(frameText)
-        ) {
+
+        if (shouldInterrupt) {
           interrupted = true
           child.kill(options.signal)
         }
@@ -203,7 +204,7 @@ export function writeProgressProbe(preload: string): void {
             probe as runInit, probe as runImport, probe as runRemove, probe as runScope,
             probe as runSource, probe as runHosts, probe as runPacks, probe as runPack,
             probe as runSkill,
-            probe as runUpdate, probe as runRules }
+            probe as runUpdate, probe as runRules, probe as runExplain }
         \`,
       }))
     },
