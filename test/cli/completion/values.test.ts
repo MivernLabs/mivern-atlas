@@ -7,9 +7,10 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
+import { githubFixtureEnvironment } from '../../support/child-environment.ts'
 import { hosts } from '../../../src/hosts/index.ts'
 import { takeLock } from '../../../src/files/index.ts'
-import { childEnvironment, cliSupport } from '../../support/index.ts'
+import { cliSupport } from '../../support/index.ts'
 
 import { completionProject } from './project.ts'
 
@@ -35,7 +36,7 @@ function run(
     ],
     {
       cwd,
-      env: childEnvironment({
+      env: githubFixtureEnvironment(home ?? cwd, {
         HOME: home,
         USERPROFILE: home,
         BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0',

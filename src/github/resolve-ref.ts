@@ -1,4 +1,5 @@
 import { record } from '../json/index.ts'
+import { GitObjectNotCommit } from './git-transport.ts'
 import { accessGithub } from './access.ts'
 import {
   type Fetch,
@@ -27,16 +28,22 @@ export async function resolveGithubCommit(
 ): Promise<string> {
   const target = parseSource(source)
 
-  return accessGithub(
+  return accessGithub({
     target,
-    fetcher === fetch,
-    (active) => resolveRestCommit(active, fetcher, onProgress),
-    async (git) => {
+    rest: (active) => resolveRestCommit(active, fetcher, onProgress),
+    async git(git) {
       onProgress?.(`github.com/${target.label}`)
       const { ref } = target
 
       if (ref.kind === 'commit') {
-        await git.snapshot(target, ref.sha)
+        try {
+          await git.snapshot(target, ref.sha)
+        } catch (error) {
+          if (error instanceof GitObjectNotCommit)
+            throw missingCommit(target, ref.sha)
+
+          throw error
+        }
 
         return ref.sha
       }
@@ -61,11 +68,20 @@ export async function resolveGithubCommit(
       if (!sha)
         throw unexpected(`resolve ref ${quote(ref.name)} in ${target.label}`)
 
-      if (name.startsWith('refs/tags/')) await git.snapshot(target, sha)
+      if (name.startsWith('refs/tags/')) {
+        try {
+          await git.snapshot(target, sha)
+        } catch (error) {
+          if (error instanceof GitObjectNotCommit)
+            throw nonCommitRef(target, ref.name)
+
+          throw error
+        }
+      }
 
       return sha
     },
-  )
+  })
 }
 
 async function resolveRestCommit(
@@ -89,9 +105,7 @@ async function resolveRestCommit(
     if (commit === undefined) {
       throw (
         (await repositoryMissing(fetcher, target, onProgress)) ??
-        new Error(
-          `Cannot find commit ${ref.sha} in ${target.label}. Check the SHA.${target.token ? privateHint(target) : ''}`,
-        )
+        missingCommit(target, ref.sha)
       )
     }
 
@@ -145,9 +159,7 @@ async function resolveRestCommit(
     if (object.type === 'commit') return object.sha
 
     if (object.type !== 'tag' || depth === maxTagDepth) {
-      throw new Error(
-        `GitHub ref ${quote(ref.name)} in ${target.label} does not point to a commit. Use a branch, a commit tag or a full commit SHA.`,
-      )
+      throw nonCommitRef(target, ref.name)
     }
 
     const tag = await getJson(
@@ -187,5 +199,17 @@ function missingRef(
 
   return new Error(
     `Cannot find ${kind} ${quote(ref.name)} in ${target.label}. Check the ref, or pin a full 40-character commit SHA.${target.token ? privateHint(target) : ''}`,
+  )
+}
+
+function nonCommitRef(target: Target, name: string): Error {
+  return new Error(
+    `GitHub ref ${quote(name)} in ${target.label} does not point to a commit. Use a branch, a commit tag or a full commit SHA.`,
+  )
+}
+
+function missingCommit(target: Target, sha: string): Error {
+  return new Error(
+    `Cannot find commit ${sha} in ${target.label}. Check the SHA.${target.token ? privateHint(target) : ''}`,
   )
 }

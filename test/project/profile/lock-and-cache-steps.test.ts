@@ -9,9 +9,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { githubFixtureEnvironment } from '../../support/child-environment.ts'
 import { guidanceDigest } from '../../../src/lock/index.ts'
 import {
-  childEnvironment,
   homesSupport,
   shellArgument,
   skillsSupport,
@@ -39,9 +39,7 @@ function paste(cwd: string, command: string, preload?: string) {
 
   const result = Bun.spawnSync(['/bin/sh', '-c', `${atlas}; ${command}`], {
     cwd,
-    env: childEnvironment({
-      HOME: decoy,
-      USERPROFILE: decoy,
+    env: githubFixtureEnvironment(decoy, {
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0',
       PATH: '',
       CODEX_HOME: '',

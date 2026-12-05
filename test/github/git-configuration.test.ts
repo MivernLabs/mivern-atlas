@@ -1,0 +1,121 @@
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from 'bun:test'
+import { resolveGithubCommit } from '../../src/github/index.ts'
+import { runGithubGit } from '../../src/github/git-command.ts'
+import { acceptsGitRemote } from '../../src/github/git-remote.ts'
+import { GithubGit } from '../../src/github/git-transport.ts'
+import { parseGitTree } from '../../src/github/git-tree.ts'
+import { gitBlobId } from '../../src/github/repository.ts'
+import { parseSource } from '../../src/github/source.ts'
+import { githubSupport } from '../support/index.ts'
+import { gitFixtures, catalog, note, fixtureGit } from './git-fixture.ts'
+
+const { github } = githubSupport
+const fixtures = gitFixtures()
+const { git, createRepository, githubFixture, remote } = fixtures
+
+test('ignores insteadOf configuration in the checkout above TMPDIR', async () => {
+  const sha = createRepository()
+  const parentTemp = join(fixtures.repository, 'nested-temp')
+  mkdirSync(parentTemp)
+
+  Object.assign(process.env, {
+    TMPDIR: parentTemp,
+    TEMP: parentTemp,
+    TMP: parentTemp,
+  })
+
+  git('config', 'url.https://elsewhere.invalid/.insteadOf', remote())
+  const { fetcher } = github({})
+
+  const ref = await githubFixture(
+    () => resolveGithubCommit({ ...catalog, ref: 'refs/heads/main' }, fetcher),
+    remote,
+  )
+
+  expect(ref).toBe(sha)
+  expect(readdirSync(parentTemp)).toEqual([])
+})
+
+test.skipIf(process.platform === 'win32')(
+  'uses core.sshCommand with unattended SSH options and accepts a same-repository rewrite',
+  async () => {
+    const sha = createRepository()
+    const marker = join(fixtures.fixture, 'ssh-args')
+    const ssh = join(fixtures.bin, 'site-ssh')
+
+    writeFileSync(
+      ssh,
+      `#!/bin/sh\nprintf '%s\n' "$@" > '${marker}'\nexec '${fixtureGit}' upload-pack '${fixtures.repository}'\n`,
+      { mode: 0o755 },
+    )
+
+    git('config', '--global', 'core.sshCommand', `'${ssh}'`)
+
+    git(
+      'config',
+      '--global',
+      'url.ssh://git@ssh.github.com:443/.insteadOf',
+      'git@github.com:',
+    )
+
+    const client = new GithubGit({
+      remote: (label) => `git@github.com:${label}.git`,
+      command: (options) =>
+        options.protocol === 'https'
+          ? Promise.resolve({ kind: 'failed' })
+          : runGithubGit(options),
+    })
+
+    try {
+      const refs = await client.refs(parseSource(catalog), ['refs/heads/main'])
+      expect(refs.get('refs/heads/main')).toBe(sha)
+      const args = await Bun.file(marker).text()
+      expect(args).toContain('-oBatchMode=yes')
+      expect(args).toContain('-oStrictHostKeyChecking=yes')
+      expect(args).toContain('git@ssh.github.com')
+    } finally {
+      await client.close()
+    }
+  },
+)
+
+test('rejects rewritten repos, hosts and protocol changes', () => {
+  const requested = 'git@github.com:mivern/handbook.git'
+
+  const accepted = (effective: string) =>
+    acceptsGitRemote(requested, effective, 'mivern/handbook', 'ssh')
+
+  expect(accepted('ssh://git@github.com/mivern/handbook.git')).toBe(true)
+
+  expect(accepted('ssh://git@ssh.github.com:443/mivern/handbook.git')).toBe(
+    true,
+  )
+
+  expect(accepted('ssh://git@ssh.github.com/mivern/handbook.git')).toBe(false)
+  expect(accepted('ssh://git@mirror.invalid/mivern/handbook.git')).toBe(false)
+  expect(accepted('ssh://git@github.com/mivern/other.git')).toBe(false)
+  expect(accepted('https://github.com/mivern/handbook.git')).toBe(false)
+})
+
+test('skips an undecodable tree path without losing an adjacent valid file', () => {
+  const metadata = Buffer.from(
+    `100644 blob ${gitBlobId(note)} ${note.length}\t`,
+  )
+
+  const rows = Buffer.concat([
+    metadata,
+    Buffer.from([255, 0]),
+    metadata,
+    Buffer.from('notes.md\0'),
+  ])
+
+  const entries = parseGitTree(
+    rows,
+    () => new Error('invalid tree'),
+    () => new Error('too large'),
+  )
+
+  expect([...entries.keys()]).toEqual(['notes.md'])
+})

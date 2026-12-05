@@ -30,7 +30,7 @@ export function runGit(options: {
 }): Buffer | undefined {
   const { root, cwd, args, search = {} } = options
   const { path = process.env.PATH ?? '', timeout = 10_000 } = search
-  const resolved = executable('git', root, path)
+  const resolved = executable('git', root, path, root)
 
   if (!resolved) return undefined
 
@@ -53,41 +53,41 @@ export function runGit(options: {
 
 function executable(
   name: 'git' | 'gh',
-  root: string,
+  cwd: string,
   path: string,
+  root?: string,
 ): string | undefined {
   if (!path) return undefined
 
-  const found = Bun.which(name, { PATH: path, cwd: root })
+  const found = Bun.which(name, { PATH: path, cwd })
 
   if (!found) return undefined
 
-  const real = tryPhysicalPath(root) ?? root
   const resolved = tryPhysicalPath(found)
 
-  return resolved && !inside(real, resolved) && !inside(root, found)
-    ? resolved
-    : undefined
+  if (!resolved || !root) return resolved
+
+  const real = tryPhysicalPath(root) ?? root
+
+  return !inside(real, resolved) && !inside(root, found) ? resolved : undefined
 }
 
 export type CommandResult =
   { kind: 'ok'; stdout: Buffer } | { kind: 'missing' | 'failed' | 'timeout' }
 
-export async function runGitCommand(options: {
+export async function runTool(options: {
   name: 'git' | 'gh'
+  projectRoot?: string
   cwd: string
   args: string[]
   env: NodeJS.ProcessEnv
   signal: AbortSignal
   maxBuffer: number
 }): Promise<CommandResult> {
-  const { name, cwd, args, env, signal, maxBuffer } = options
+  const { name, cwd, args, env, signal, maxBuffer, projectRoot } = options
 
-  const command = executable(
-    name,
-    process.cwd(),
-    env.PATH ?? process.env.PATH ?? '',
-  )
+  const environment = toolEnvironment(env)
+  const command = executable(name, cwd, environment.PATH ?? '', projectRoot)
 
   if (signal.aborted) return { kind: 'timeout' }
   if (!command) return { kind: 'missing' }
@@ -96,7 +96,7 @@ export async function runGitCommand(options: {
 
   const child = spawn(command, name === 'git' ? [...readOnly, ...args] : args, {
     cwd,
-    env,
+    env: environment,
     detached: !windows,
     stdio: ['ignore', 'pipe', 'ignore'],
     windowsHide: true,
@@ -161,4 +161,14 @@ export async function runGitCommand(options: {
       else resolve({ kind: 'ok', stdout: Buffer.concat(chunks, size) })
     })
   })
+}
+
+export function toolEnvironment(
+  env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  if (process.platform !== 'win32') return { ...env }
+
+  return Object.fromEntries(
+    Object.entries(env).map(([name, value]) => [name.toUpperCase(), value]),
+  )
 }

@@ -1,7 +1,8 @@
 export {
   type GitSearch,
   runGit,
-  runGitCommand,
+  runTool,
+  toolEnvironment,
   type CommandResult,
 } from './command.ts'
 export { type DeleteCommand, deleteCommand } from './delete-command.ts'

@@ -1,13 +1,15 @@
-import { runGitCommand } from '../git/index.ts'
+import { runTool, toolEnvironment } from '../git/index.ts'
 import { checkGithubInterrupt, githubSignal } from './cancellation.ts'
 import { type Token } from './source.ts'
 
 export const privateCredentials =
-  'For private repositories, Atlas tries GH_TOKEN, GITHUB_TOKEN, the gh login for github.com, then your Git credential helpers or SSH key.'
+  'For private repositories, Atlas tries GH_TOKEN, GITHUB_TOKEN, the gh login for github.com, then Git with your HTTPS credential helpers, then your SSH keys.'
 
 export function readToken(): Token | undefined {
+  const env = toolEnvironment()
+
   for (const name of ['GH_TOKEN', 'GITHUB_TOKEN']) {
-    const value = process.env[name]?.trim()
+    const value = env[name]?.trim()
 
     if (!value) continue
 
@@ -23,15 +25,18 @@ export function readToken(): Token | undefined {
   return undefined
 }
 
-export async function ghToken(): Promise<Token | undefined> {
+export async function ghToken(
+  projectRoot?: string,
+): Promise<Token | undefined> {
   checkGithubInterrupt()
 
-  const result = await runGitCommand({
+  const result = await runTool({
     name: 'gh',
+    projectRoot,
     cwd: process.cwd(),
     args: ['auth', 'token', '--hostname', 'github.com'],
     env: {
-      ...process.env,
+      ...toolEnvironment(),
       GH_TOKEN: '',
       GITHUB_TOKEN: '',
       GH_DEBUG: '',

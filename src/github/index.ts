@@ -3,9 +3,8 @@ export {
   GithubFileMissing,
   readGithubFile,
   readGithubText,
-  listGithubEntries,
-  listGithubDirectory,
 } from './repository.ts'
+export { listGithubEntries, listGithubDirectory } from './directory.ts'
 export {
   withGithubCatalogFiles,
   GithubCatalogArchiveMismatch,

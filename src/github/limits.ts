@@ -1,4 +1,6 @@
-// Bound the downloaded archive or Git pack and the expanded catalog Atlas reads.
+// REST limits the whole archive. Git checks its pack after fetch because the
+// 20-second subprocess deadline bounds the transfer. Git sums expanded blobs
+// only under the catalog path because Atlas reads only that part of the tree.
 export const maxArchiveBytes = 64 * 1024 * 1024
 export const maxFileBytes = 1024 * 1024
 export const maxDirectoryEntries = 1000

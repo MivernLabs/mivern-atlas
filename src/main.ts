@@ -41,15 +41,20 @@ async function main(signal: AbortSignal): Promise<void> {
     invocation.values.home,
   )
 
-  await runCommand(invocation, project, started, signal)
+  await withGithubSession(
+    async () => runCommand(invocation, project, started, signal),
+    {
+      useLocalTools: true,
+      projectRoot: project.scope === 'project' ? project.root : undefined,
+    },
+  )
 }
 
 if (Bun.argv[2] === completionCallback) {
-  await withGithubSession(() => completeFromShell(Bun.argv.slice(3)))
+  await completeFromShell(Bun.argv.slice(3))
 } else
   await withInterrupt(
-    (signal) =>
-      withGithubSignal(signal, () => withGithubSession(() => main(signal))),
+    (signal) => withGithubSignal(signal, () => main(signal)),
     (error) => {
       reportFailure(error)
       process.exitCode = 1

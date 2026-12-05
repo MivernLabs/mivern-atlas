@@ -33,19 +33,18 @@ export class GithubCatalogArchiveMismatch extends Error {}
 
 export async function withGithubCatalogFiles<T>(
   source: GithubSource,
-  use: (catalog: CatalogFiles) => Promise<T>,
+  consume: (catalog: CatalogFiles) => Promise<T>,
   onProgress?: GithubProgress,
   fetcher: Fetch = fetch,
 ): Promise<T> {
   const target = parseSource(source)
   const sha = parseCommit(source.ref)
 
-  return accessGithub(
+  return accessGithub({
     target,
-    fetcher === fetch,
-    async (active) =>
-      use(await restCatalogFiles(active, sha, fetcher, onProgress)),
-    async (git) => {
+    rest: async (active) =>
+      consume(await restCatalogFiles(active, sha, fetcher, onProgress)),
+    async git(git) {
       onProgress?.(`github.com/${target.label}`)
       const snapshot = await git.snapshot(target, sha)
       const base = target.base.join('/')
@@ -71,7 +70,7 @@ export async function withGithubCatalogFiles<T>(
           .map((entry) => [entry.path.slice(prefix.length), entry]),
       )
 
-      return use({
+      return consume({
         files,
         async read() {
           return async (path) => {
@@ -91,7 +90,7 @@ export async function withGithubCatalogFiles<T>(
         },
       })
     },
-  )
+  })
 }
 
 async function restCatalogFiles(
@@ -227,7 +226,7 @@ async function restCatalogFiles(
 
         if (!file)
           throw new GithubCatalogArchiveMismatch(
-            `The GitHub archive for ${target.label} is missing ${path}. Rerun your command.`,
+            `GitHub repository ${target.label} did not return ${path}.`,
           )
 
         return readCatalogText(target, path, entry, await file.bytes())
@@ -272,7 +271,7 @@ function readCatalogText(
 ): string {
   if (bytes.length !== entry.size || gitBlobId(bytes) !== entry.sha)
     throw new GithubCatalogArchiveMismatch(
-      `${path} in the GitHub archive for ${target.label} does not match its Git object ID. Rerun your command.`,
+      `${path} from GitHub repository ${target.label} does not match its Git object ID.`,
     )
 
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes)

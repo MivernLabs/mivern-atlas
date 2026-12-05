@@ -2,7 +2,7 @@ import { join, dirname } from 'node:path'
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { directory, homeDirectory } from './homes.ts'
 import { commandStderr } from './command-stderr.ts'
-import { childEnvironment } from './child-environment.ts'
+import { githubFixtureEnvironment } from './child-environment.ts'
 
 export const cli = join(import.meta.dir, '../../src/main.ts')
 
@@ -41,7 +41,7 @@ export function runner(cwd: string, home: string, preload?: string) {
       ],
       {
         cwd,
-        env: childEnvironment({
+        env: githubFixtureEnvironment(home, {
           PATH: '',
           CODEX_HOME: '',
           COPILOT_HOME: '',

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type CommandResult } from '../git/index.ts'
@@ -6,11 +6,24 @@ import { GitAccessFailed } from './access-errors.ts'
 import { checkGithubInterrupt } from './cancellation.ts'
 import { privateCredentials } from './credentials.ts'
 import { archiveTooLarge, maxArchiveBytes, maxFileBytes } from './limits.ts'
-import { runGithubGit, type GitProtocol } from './git-command.ts'
+import { removeSnapshot, removeTemporary } from './git-temporary.ts'
+import { acceptsGitRemote } from './git-remote.ts'
+import { parseGitTree, type GitEntry } from './git-tree.ts'
+import {
+  runGithubGit,
+  type GithubGitCommand,
+  type GitProtocol,
+} from './git-command.ts'
 import { commitPattern, type Target } from './source.ts'
 
 export type GitRemote = (label: string, protocol: GitProtocol) => string
-export type GitEntry = { path: string; sha: string; size: number; type: string }
+export type GithubGitOptions = {
+  remote?: GitRemote
+  projectRoot?: string
+  command?: GithubGitCommand
+}
+
+export class GitObjectNotCommit extends Error {}
 export type GitSnapshot = {
   entries: ReadonlyMap<string, GitEntry>
   read: (entry: GitEntry) => Promise<Buffer>
@@ -28,11 +41,21 @@ export class GithubGit {
   private readonly snapshots = new Map<string, Promise<GitSnapshot>>()
   private readonly temporary = new Set<string>()
 
-  constructor(private readonly remote: GitRemote = defaultRemote) {}
+  private readonly httpsFailures = new Map<string, string>()
+  private readonly remote: GitRemote
+  private readonly command: GithubGitCommand
+
+  constructor(options: GithubGitOptions = {}) {
+    this.remote = options.remote ?? defaultRemote
+    const run = options.command ?? runGithubGit
+
+    this.command = (input) =>
+      run({ ...input, projectRoot: options.projectRoot })
+  }
 
   async close(): Promise<void> {
     await Promise.allSettled(this.snapshots.values())
-    await Promise.all([...this.temporary].map(removeTemporary))
+    await Promise.all([...this.temporary].map(removeSnapshot))
   }
 
   async refs(
@@ -48,13 +71,11 @@ export class GithubGit {
         cwd,
         context,
         async (url, protocol) => {
-          const output = await runGithubGit(
+          const output = await this.command({
             cwd,
             protocol,
-            ['ls-remote', '--', url, ...refs],
-            maxArchiveBytes,
-            url,
-          )
+            args: ['ls-remote', '--', url, ...refs],
+          })
 
           if (output.kind !== 'ok') return output
 
@@ -101,12 +122,11 @@ export class GithubGit {
     const cwd = await mkdtemp(join(tmpdir(), 'atlas-git-'))
     this.temporary.add(cwd)
 
-    const initialized = await runGithubGit(cwd, 'https', [
-      'init',
-      '--bare',
-      '--template=',
-      '--object-format=sha1',
-    ])
+    const initialized = await this.command({
+      cwd,
+      protocol: 'https',
+      args: ['init', '--bare', '--template=', '--object-format=sha1'],
+    })
 
     if (initialized.kind !== 'ok')
       throw unavailable(context, [
@@ -115,10 +135,10 @@ export class GithubGit {
       ])
 
     return this.tryRemotes(target, cwd, context, async (url, protocol) => {
-      const fetched = await runGithubGit(
+      const fetched = await this.command({
         cwd,
         protocol,
-        [
+        args: [
           '-c',
           'fetch.unpackLimit=1',
           'fetch',
@@ -129,11 +149,9 @@ export class GithubGit {
           url,
           sha,
         ],
-        maxArchiveBytes,
-        url,
-      )
+      })
 
-      const source = `git over ${protocol === 'https' ? 'HTTPS' : 'SSH'}`
+      const source = `Git over ${protocol === 'https' ? 'HTTPS' : 'SSH'}`
 
       const oversized = () =>
         new Error(`${archiveTooLarge(context)} Atlas used ${source}.`)
@@ -149,78 +167,58 @@ export class GithubGit {
 
       if (fetched.kind !== 'ok') return fetched
 
-      const type = await runGithubGit(cwd, protocol, ['cat-file', '-t', sha])
+      const type = await this.command({
+        cwd,
+        protocol,
+        args: ['cat-file', '-t', sha],
+      })
 
       if (type.kind !== 'ok') return type
       if (type.stdout.toString().trim() !== 'commit')
-        throw new Error(
-          `GitHub object ${sha} in ${target.label} does not point to a commit. Atlas used ${source}.`,
+        throw new GitObjectNotCommit(
+          `Cannot find commit ${sha} in ${target.label}. Check the SHA.`,
         )
 
       const base = target.base.join('/')
 
-      const listing = await runGithubGit(cwd, protocol, [
-        '--literal-pathspecs',
-        'ls-tree',
-        '-r',
-        '-t',
-        '-l',
-        '-z',
-        '--full-tree',
-        sha,
-        '--',
-        ...(base ? [base] : []),
-      ])
+      const listing = await this.command({
+        cwd,
+        protocol,
+        args: [
+          '--literal-pathspecs',
+          'ls-tree',
+          '-r',
+          '-t',
+          '-l',
+          '-z',
+          '--full-tree',
+          sha,
+          '--',
+          ...(base ? [base] : []),
+        ],
+      })
 
       if (listing.kind !== 'ok') return listing
 
-      const entries = new Map<string, GitEntry>()
-      let expanded = 0
+      const command = this.command
 
-      for (const row of new TextDecoder('utf-8', { fatal: true })
-        .decode(listing.stdout)
-        .split('\0')) {
-        if (!row) continue
-
-        const match =
-          /^(\d{6}) (blob|tree|commit) ([0-9a-f]{40}) +(-|\d+)\t([\s\S]+)$/.exec(
-            row,
-          )
-
-        if (!match) throw rejected(context)
-
-        const [, mode, kind, object, length, path] = match
-
-        if (!object || !path || entries.has(path)) throw rejected(context)
-
-        const size = length === '-' ? 0 : Number(length)
-        expanded += size
-
-        if (expanded > maxArchiveBytes) throw oversized()
-
-        const type =
-          kind === 'tree'
-            ? 'dir'
-            : kind === 'commit'
-              ? 'submodule'
-              : mode === '120000'
-                ? 'symlink'
-                : 'file'
-
-        entries.set(path, { path, sha: object, size, type })
-      }
+      const entries = parseGitTree(
+        listing.stdout,
+        () => rejected(context),
+        oversized,
+      )
 
       return {
         kind: 'ok',
         value: {
           entries,
           async read(entry) {
-            const blob = await runGithubGit(
+            const blob = await command({
               cwd,
               protocol,
-              ['cat-file', 'blob', entry.sha],
-              maxFileBytes,
-            )
+              args: ['cat-file', 'blob', entry.sha],
+              maxBuffer: maxFileBytes,
+            })
 
             if (blob.kind !== 'ok')
               throw unavailable(`read ${entry.path} in ${target.label}`, [
@@ -245,32 +243,54 @@ export class GithubGit {
       { kind: 'ok'; value: T } | Exclude<CommandResult, { kind: 'ok' }>
     >,
   ): Promise<T> {
-    const failures: string[] = []
+    const previousHttpsFailure = this.httpsFailures.get(target.label)
+    const failures = previousHttpsFailure ? [previousHttpsFailure] : []
 
-    for (const protocol of ['https', 'ssh'] as const) {
+    const protocols: GitProtocol[] = previousHttpsFailure
+      ? ['ssh']
+      : ['https', 'ssh']
+
+    const recordFailure = (
+      protocol: GitProtocol,
+      reason: Parameters<typeof gitFailure>[1],
+    ) => {
+      const failure = gitFailure(protocol, reason)
+      failures.push(failure)
+
+      if (protocol === 'https') this.httpsFailures.set(target.label, failure)
+    }
+
+    for (const protocol of protocols) {
       checkGithubInterrupt()
       const url = this.remote(target.label, protocol)
 
-      const effective = await runGithubGit(cwd, protocol, [
-        'ls-remote',
-        '--get-url',
-        '--',
-        url,
-      ])
+      const effective = await this.command({
+        cwd,
+        protocol,
+        args: ['ls-remote', '--get-url', '--', url],
+      })
 
       if (effective.kind !== 'ok') {
-        failures.push(gitFailure(protocol, effective.kind))
+        recordFailure(protocol, effective.kind)
 
         if (effective.kind === 'missing') {
-          failures.push(gitFailure('ssh', 'missing'))
+          if (protocol === 'https') failures.push(gitFailure('ssh', 'missing'))
+
           break
         }
 
         continue
       }
 
-      if (effective.stdout.toString().trim() !== url) {
-        failures.push(gitFailure(protocol, 'rewritten'))
+      if (
+        !acceptsGitRemote(
+          url,
+          effective.stdout.toString().trim(),
+          target.label,
+          protocol,
+        )
+      ) {
+        recordFailure(protocol, 'rewritten')
         continue
       }
 
@@ -278,22 +298,18 @@ export class GithubGit {
 
       if (result.kind === 'ok') return result.value
 
-      failures.push(gitFailure(protocol, result.kind))
+      recordFailure(protocol, result.kind)
     }
 
     throw unavailable(context, failures)
   }
 }
 
-async function removeTemporary(cwd: string): Promise<void> {
-  await rm(cwd, { recursive: true, force: true, maxRetries: 3 })
-}
-
 function gitFailure(
   protocol: GitProtocol,
   reason: 'missing' | 'failed' | 'timeout' | 'rewritten',
 ): string {
-  const source = `git over ${protocol === 'https' ? 'HTTPS' : 'SSH'}`
+  const source = `Git over ${protocol === 'https' ? 'HTTPS' : 'SSH'}`
 
   if (reason === 'missing')
     return `${source} unavailable because Git is missing`
