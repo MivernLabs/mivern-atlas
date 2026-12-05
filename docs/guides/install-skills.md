@@ -44,6 +44,8 @@ Omit the names to refresh all selected skills in the scope. If you also omit the
 
 Atlas keeps the selected hosts. For a folder Atlas adopted, the update replaces files inside that folder only while they still match the old pin. Atlas refuses to update edited copies. A new pack version can move a skill to another folder while keeping the same skill name, pack and catalog.
 
+Atlas pins local skill files byte for byte. Run `atlas init` again after selecting a source in a folder outside `skills/` and before staging it for Git. For personal skills stored in your profile, use `atlas init --scope user`. Commit the resulting .gitattributes with the source. If a checkout changes only the line endings of a pinned source, save local edits and follow the attribute and restore instructions Atlas prints.
+
 Commit `atlas.skills.json`, `atlas.skills.lock.json` and `.atlas/.gitignore` from a project install or update. Commit the installed copies under `.agents/skills/`, `.claude/skills/`, `.kiro/skills/` and any other host skill directories Atlas used, alongside `AGENTS.md` and the Claude bridge. In a fresh checkout, `atlas sync` restores missing copies from the skill pins. Personal skills sync independently through `atlas sync --scope user`.
 
 ## Remove a skill or change its source

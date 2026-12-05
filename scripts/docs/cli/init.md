@@ -1,5 +1,7 @@
 Initialize the current project by default. Atlas selects the latest bundled `core` when it creates the manifest. It creates a rule scaffold, writes the guidance and lock, and adds a Claude bridge if neither supported Claude instruction file exists. Existing selections and authored rules stay in place.
 
+Atlas adds `-text` entries to the project or profile .gitattributes file for the shared JSON files, directories named `skills` and pinned local skill sources in custom folders. Git skips line-ending conversion for those paths on checkin and checkout. Existing attribute lines stay in place. Commit .gitattributes with the shared configuration.
+
 - `--scope project|user` selects the current project or personal profile. A new personal profile starts with no packs. Atlas writes to selected or detected user instruction files immediately and may set a missing Codex `project_doc_max_bytes`.
 - `--home <dir>` selects a different home for a personal profile. It requires `--scope user`.
 

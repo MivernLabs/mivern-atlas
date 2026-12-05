@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { scopedCommand, type OnProgress } from '../../output/index.ts'
 import { type GithubSource } from '../../github/index.ts'
 import { sameSkillSource, locateSource } from '../sources.ts'
@@ -13,6 +14,7 @@ import {
 import { selectionRoot } from '../routes.ts'
 import { sameCatalogVersion } from '../catalog-revision.ts'
 import { digest } from '../resources.ts'
+import { skillLineEndingMismatch } from '../checkout-line-endings.ts'
 import { skillName } from '../metadata.ts'
 
 // Loads the skill a lock entry pins, from the verified cache or its source,
@@ -129,6 +131,23 @@ export async function loadLockedSkill(options: {
     sha256 !== pin.sha256 ||
     declared !== name
   ) {
+    if (
+      skill.source === pin.source &&
+      (skill.revision === pin.revision || equivalent) &&
+      sha256 !== pin.sha256 &&
+      declared === name
+    ) {
+      const lineEndings = skillLineEndingMismatch({
+        scopeRoot: user ? join(scope.resolved, '.atlas') : scope.resolved,
+        source: pin.source,
+        locate: (route) => locateSource(root, scope, user, route),
+        files: skill.files,
+        pinned: pin.sha256,
+      })
+
+      if (lineEndings !== undefined) throw new LockedSkillChanged(lineEndings)
+    }
+
     const update = scopedCommand(`atlas skill update ${name}`, flags)
 
     const ref = selection.request.startsWith('https://')

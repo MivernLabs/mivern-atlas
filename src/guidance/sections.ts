@@ -9,6 +9,8 @@ import {
 import {
   countLineFeeds,
   decodeStateText,
+  lineEnding,
+  toLf as normalize,
   portablePath,
 } from '../files/index.ts'
 import { oldRouter } from './legacy-router.ts'
@@ -27,9 +29,7 @@ export function sha256(value: string | Uint8Array): string {
   return createHash('sha256').update(value).digest('hex')
 }
 
-export function normalize(text: string): string {
-  return text.replaceAll('\r\n', '\n')
-}
+export { normalize }
 
 export function assertLegacyGuidance(bytes: Uint8Array, path: string): void {
   const invalid = (cause?: unknown) =>
@@ -256,7 +256,7 @@ export function guidancePlan(
     ? current.subarray(location.start, location.finish)
     : current
 
-  const newline = /\r?\n/.exec(originalSection.toString('latin1'))?.[0] ?? '\n'
+  const newline = lineEnding(originalSection.toString('latin1'))
   const rendered = Buffer.from(target.section.replaceAll('\n', newline))
   const authored = current.subarray(offset, location?.start ?? current.length)
 
@@ -270,7 +270,8 @@ export function guidancePlan(
   if (location) {
     if (
       !removeRouter &&
-      current.subarray(location.start, location.finish).equals(rendered)
+      normalize(originalSection.toString('latin1')) ===
+        Buffer.from(target.section).toString('latin1')
     )
       return { newline, value: undefined }
 

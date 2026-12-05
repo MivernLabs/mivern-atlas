@@ -10,7 +10,8 @@ Create an empty private Git repository. Set `profile_repo` to its clone URL. Fro
 ```sh
 cd ~/.atlas
 git init
-git add .gitignore atlas.json atlas.lock.json rules/
+atlas init --scope user
+git add .gitattributes .gitignore atlas.json atlas.lock.json rules/
 git status --short
 ```
 

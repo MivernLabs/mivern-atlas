@@ -1,4 +1,5 @@
 import { join, relative, sep } from 'node:path'
+import { lineEnding } from './line-endings.ts'
 import { windowsSpelling } from './windows-spelling.ts'
 import {
   countLineFeeds,
@@ -92,9 +93,10 @@ export function planStateIgnore(root: string, user: boolean) {
 
   if (missing.length === 0) return
 
-  const separator = current?.length && current.at(-1) !== 10 ? '\n' : ''
+  const newline = lineEnding(current?.toString('latin1'))
+  const separator = current?.length && current.at(-1) !== 10 ? newline : ''
 
-  const added = missing.join('\n') + '\n'
+  const added = missing.join(newline) + newline
 
   const next = Buffer.concat([
     current ?? Buffer.alloc(0),
@@ -119,7 +121,9 @@ export function planStateIgnore(root: string, user: boolean) {
     current,
     next,
     added,
-    linesBefore: current ? countLineFeeds(current) + separator.length : 0,
+    linesBefore: current
+      ? countLineFeeds(current) + Number(separator !== '')
+      : 0,
     beforePublish,
     apply() {
       validateAtlasState(root, user)

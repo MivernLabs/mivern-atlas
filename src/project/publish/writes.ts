@@ -6,6 +6,8 @@ import {
   readBytes,
   readStateBytes,
   stageFile,
+  serializedText,
+  toLf,
 } from '../../files/index.ts'
 import { type Selection } from '../../manifest/index.ts'
 import {
@@ -20,6 +22,7 @@ import {
 } from '../context.ts'
 import { type ManifestLocation } from '../manifest-file.ts'
 import { type LegacyGuidance } from '../legacy-guidance.ts'
+import { type planInitAttributes } from '../init-attributes.ts'
 import { type FileWrite } from '../write-plan.ts'
 import { type ScopeReceipts } from '../scopes/index.ts'
 import { raceMessage, refusedFolder, rolledBack } from './failure.ts'
@@ -46,6 +49,7 @@ export function publishWrites(
   options: {
     location: ManifestLocation
     stateIgnore: ReturnType<typeof planStateIgnore>
+    attributes?: ReturnType<typeof planInitAttributes>
     writes: FileWrite[]
     receipts: ScopeReceipts
     receiptsPath?: string
@@ -66,6 +70,7 @@ export function publishWrites(
   const {
     location,
     stateIgnore,
+    attributes,
     writes,
     receipts,
     receiptsPath,
@@ -100,13 +105,19 @@ export function publishWrites(
 
   // Stages an Atlas state file, which every publish checks like any state
   // write. path is the file as the plan names it.
-  const stateFile = (path: string, value: string): Step => {
+  const stateFile = (path: string, value: string) => {
     const destination = projectDestination(context, path)
-    const file = stage(destination, 'replace', readStateBytes(destination))
-    file.write(value)
+    const current = readStateBytes(destination)
+    const file = stage(destination, 'replace', current)
+
+    const write = (text: string) =>
+      file.write(serializedText(toLf(text), current?.toString('utf8')))
+
+    write(value)
 
     return {
       staged: file,
+      write,
       file: label(context, path),
       beforePublish: () => validatePublishState(context),
     }
@@ -174,6 +185,29 @@ export function publishWrites(
       ignoreStep = { staged: file, file: label(context, path), beforePublish }
     }
 
+    let attributesStep: Step | undefined
+
+    if (attributes) {
+      const { path, destination, file, current, value } = attributes
+
+      const beforePublish = () => {
+        const latest = readStateBytes(path, file)
+
+        if (
+          projectDestination(context, path) !== destination ||
+          (current === undefined
+            ? latest !== undefined
+            : !latest?.equals(current))
+        )
+          throw new Error(raceMessage(file))
+      }
+
+      beforePublish()
+      const staged = stage(destination, 'replace', current)
+      staged.write(value)
+      attributesStep = { staged, file, beforePublish }
+    }
+
     if (sourced.length > 0) {
       const ignore = join(context.cache, '.gitignore')
 
@@ -227,7 +261,7 @@ export function publishWrites(
         })
 
         if (actual !== undefined && !isDeepStrictEqual(actual, planned))
-          receiptsStep.staged.write(serializeReceipts(actual))
+          receiptsStep.write(serializeReceipts(actual))
 
         publish(receiptsStep)
       }
@@ -237,6 +271,7 @@ export function publishWrites(
       if (lockStep) publish(lockStep)
       if (skillLockStep) publish(skillLockStep)
       if (ignoreStep) publish(ignoreStep)
+      if (attributesStep) publish(attributesStep)
 
       // The retired pack's cache file goes last, so a failure before it
       // leaves the file that the old lock pins.

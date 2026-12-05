@@ -8,3 +8,4 @@ export {
 export { type DeleteCommand, deleteCommand } from './delete-command.ts'
 export { deleteFolderPath } from './delete-path.ts'
 export { moveCommand } from './move-command.ts'
+export { appendAttributes, skillFolderAttribute } from './attributes.ts'

@@ -1,4 +1,4 @@
-import { basename, isAbsolute } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import { routePlanCause } from '../route-plan-error.ts'
 import { AtlasError } from '../../errors/index.ts'
 import {
@@ -26,6 +26,7 @@ import {
   sourceFolder,
   isLocalRequest,
 } from '../sources.ts'
+import { skillLineEndingMismatch } from '../checkout-line-endings.ts'
 import { digest } from '../resources.ts'
 import { selectionRoot } from '../routes.ts'
 import { skillName } from '../metadata.ts'
@@ -195,6 +196,23 @@ export async function prepareInstall(
       throw new Error(
         `Skill "${name}" is already declared from a different source.`,
       )
+
+    if (
+      oldPin &&
+      oldPin.source === chosen.source &&
+      oldPin.revision === chosen.revision &&
+      oldPin.sha256 !== sha256
+    ) {
+      const lineEndings = skillLineEndingMismatch({
+        scopeRoot: home ? join(home.resolved, '.atlas') : scope.resolved,
+        source: oldPin.source,
+        locate: (route) => locateSource(root, scope, home !== undefined, route),
+        files: chosen.files,
+        pinned: oldPin.sha256,
+      })
+
+      if (lineEndings !== undefined) throw new Error(lineEndings)
+    }
 
     if (
       oldPin &&

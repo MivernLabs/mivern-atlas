@@ -189,6 +189,7 @@ homeTest(
       .filter(Boolean)
 
     expect(tracked).toEqual([
+      '.gitattributes',
       '.gitignore',
       'atlas.json',
       'atlas.lock.json',

@@ -35,3 +35,4 @@ export {
   readCatalogSkills,
   personalCatalogSkills,
 } from './catalog-pins.ts'
+export { localSourceFolders } from './local-source-folders.ts'

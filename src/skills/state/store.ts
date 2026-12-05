@@ -3,6 +3,7 @@ import { mkdirSync, lstatSync } from 'node:fs'
 import {
   portablePath,
   readStateText,
+  serializedText,
   replaceFile,
   type PathValue,
   atlasDirectory,
@@ -60,13 +61,13 @@ function planJson(
   { label, key }: { label: string; key: string },
   items: Record<string, unknown>,
 ): FileChange | undefined {
-  const next = stateJson(key, items)
-
   const current = readStateText(
     path,
     (cause) => invalidSkillStateJson(label, cause),
     label,
   )
+
+  const next = serializedText(stateJson(key, items), current)
 
   if (current !== next) return fileChange(path, current, next)
 }
@@ -182,7 +183,7 @@ export class SkillState {
 
     return {
       route: relative(this.#root.resolved, lock),
-      text: stateJson('skills', pins),
+      text: serializedText(stateJson('skills', pins), readStateText(lock)),
     }
   }
 

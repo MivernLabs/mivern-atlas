@@ -1,6 +1,6 @@
 import { resolveGithubCommit } from '../github/index.ts'
 import { AtlasError, suggest } from '../errors/index.ts'
-import { replaceFile } from '../files/index.ts'
+import { readStateText, replaceFile, serializedText } from '../files/index.ts'
 import {
   isSplitSource,
   type Manifest,
@@ -113,11 +113,14 @@ export function removeSource(
         ? { ...manifest, sources }
         : manifestWithoutSources
 
-    replaceFile(
-      destination(context, location.path),
+    const path = destination(context, location.path)
+
+    const text = serializedText(
       JSON.stringify(next, null, 2) + '\n',
-      () => validateState(context),
+      readStateText(path),
     )
+
+    replaceFile(path, text, () => validateState(context))
 
     return [toned('success', [mark('verb', 'Removed'), ` source ${alias}.`])]
   })
