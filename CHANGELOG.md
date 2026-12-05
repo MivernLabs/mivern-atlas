@@ -4,6 +4,7 @@
 
 ### Added
 
+- Atlas reads private GitHub catalogs and skills using, in this order, `GH_TOKEN`, `GITHUB_TOKEN`, the `gh` login for `github.com`, then Git over HTTPS or SSH. Credential errors name the source used and Atlas never prompts for credentials.
 - `atlas explain [<path>]` shows applicable rules, pack sources and section status, host guidance files and byte limits, and installed Atlas skills. Use repeatable `--host` to narrow the report and `--json` to read it from a script. Atlas reads local state and verified caches without writing or making network requests.
 
 ## [0.3.1]

@@ -1,9 +1,23 @@
 import { expect } from 'bun:test'
 import { type GuidanceRules } from '../../../src/project/index.ts'
-import { childEnvironment } from '../../support/child-environment.ts'
+import {
+  childEnvironment,
+  githubFixtureEnvironment,
+} from '../../support/child-environment.ts'
 import { cli } from '../../support/scopes.ts'
 
 export function rules(cwd: string, args: string[], preload?: string) {
+  const overrides = {
+    FORCE_COLOR: undefined,
+    NO_COLOR: '',
+    CODEX_HOME: '',
+    COPILOT_HOME: '',
+  }
+
+  const env = preload
+    ? githubFixtureEnvironment(cwd, overrides)
+    : childEnvironment(overrides)
+
   const result = Bun.spawnSync(
     [
       process.execPath,
@@ -12,15 +26,7 @@ export function rules(cwd: string, args: string[], preload?: string) {
       'rules',
       ...args,
     ],
-    {
-      cwd,
-      env: childEnvironment({
-        FORCE_COLOR: undefined,
-        NO_COLOR: '',
-        CODEX_HOME: '',
-        COPILOT_HOME: '',
-      }),
-    },
+    { cwd, env },
   )
 
   return {

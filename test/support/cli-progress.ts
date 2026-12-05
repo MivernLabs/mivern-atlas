@@ -11,6 +11,7 @@ export function setup() {
 
   const env = childEnvironment({
     HOME: home,
+    GH_CONFIG_DIR: home,
     USERPROFILE: home,
     PATH: '',
     CODEX_HOME: '',
