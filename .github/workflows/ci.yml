@@ -62,6 +62,28 @@ jobs:
       # runners, so the default 5 s per-test limit fails them at random.
       - if: runner.os != 'Windows'
         run: bun test --timeout 20000
+      - name: Test Windows long paths with the registry opt-in off
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem'
+          $original = Get-ItemPropertyValue -Path $key -Name LongPathsEnabled
+          Write-Host "Runner LongPathsEnabled=$original"
+          try {
+            if ($original -ne 0) {
+              Set-ItemProperty -Path $key -Name LongPathsEnabled -Value 0
+            }
+            $current = Get-ItemPropertyValue -Path $key -Name LongPathsEnabled
+            Write-Host "Test LongPathsEnabled=$current"
+            if ($current -ne 0) { throw 'LongPathsEnabled must be 0 for this test.' }
+            bun test --timeout 20000 ./test/project/scopes/windows-long-path.test.ts
+            $testExit = $LASTEXITCODE
+          } finally {
+            if ($original -ne 0) {
+              Set-ItemProperty -Path $key -Name LongPathsEnabled -Value $original
+            }
+          }
+          exit $testExit
       # Keep suites that probe or change drive mappings in one process.
       - name: Test Windows drive paths
         if: runner.os == 'Windows'
@@ -78,6 +100,7 @@ jobs:
         run: >-
           bun test --timeout 40000 --parallel=3
           --path-ignore-patterns=test/skills/windows-drives/**
+          --path-ignore-patterns=test/project/scopes/windows-long-path.test.ts
       - run: bun run release:check
       - run: bun run smoke
       - run: node --test test/release/launcher.node.mjs
