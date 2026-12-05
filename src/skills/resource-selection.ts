@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { portablePath } from '../files/index.ts'
 import { scopedCommand } from '../output/index.ts'
 import { skillName } from './metadata.ts'
 import { type Skill } from './state/index.ts'
@@ -63,20 +64,22 @@ export type PackSkillUpdate = {
   name: string
   folder: string | undefined
   pack: string
+  origin?: string | undefined
   flags: string | undefined
 }
 
 export async function choosePackSkill<T extends { path: string }>(options: {
   resources: readonly T[]
   explicit: string | undefined
+  version: string
   update: PackSkillUpdate | undefined
   load: (resource: T) => Skill | Promise<Skill>
 }): Promise<Skill & { resourceName?: string }> {
-  const { resources, explicit, update, load } = options
+  const { resources, explicit, version, update, load } = options
 
   if (!update) return load(selectResource(resources, explicit))
 
-  const { name, folder, pack, flags } = update
+  const { name, folder, pack, flags, origin } = update
   const folders = resources.filter(({ path }) => basename(path) === folder)
   const preferred = folders.length === 1 ? folders[0] : undefined
 
@@ -120,7 +123,7 @@ export async function choosePackSkill<T extends { path: string }>(options: {
   function selectionRefusal(problem: string): Error {
     const remove = scopedCommand(`atlas skill remove ${name}`, flags)
     const available = resources.map(({ path }) => basename(path))
-    const request = available.length > 0 ? pack : `${pack}@<version>`
+    const request = `${pack}@${available.length > 0 ? version : '<version>'}`
 
     const add = scopedCommand(
       `atlas skill add ${request} --name <folder>`,
@@ -133,7 +136,7 @@ export async function choosePackSkill<T extends { path: string }>(options: {
         : 'Choose a published version and folder that provide the skill.'
 
     return new Error(
-      `${problem} skill "${name}" in the latest version. ${choice} Run ${remove}, then ${add}.`,
+      `${problem} skill "${name}" in the latest version. ${choice} Run ${remove}, then ${add}${origin === undefined ? '' : ` from ${portablePath(origin)}`}.`,
     )
   }
 }

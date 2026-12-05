@@ -159,6 +159,7 @@ test.each(['review', 'renamed'])(
       version: string,
       folderName: string,
       addSecond = false,
+      declared = 'review',
     ) => {
       const path = `skills/${version}/${folderName}`
       const otherPath = `skills/${version}/other`
@@ -177,7 +178,7 @@ test.each(['review', 'renamed'])(
         }),
       )
 
-      put(`catalog/review/${path}/SKILL.md`, skill('review', version))
+      put(`catalog/review/${path}/SKILL.md`, skill(declared, version))
 
       if (addSecond)
         put(`catalog/review/${otherPath}/SKILL.md`, skill('other', version))
@@ -211,6 +212,17 @@ test.each(['review', 'renamed'])(
     expect(run('skill', 'update', 'review').stdout).toContain(
       'review is current.',
     )
+
+    publish('1.2.0', 'different', true, 'different')
+    const refused = run('skill', 'update', 'review')
+    expect(refused.code).toBe(1)
+    expect(refused.stderr).toContain('No resource declares skill "review"')
+
+    expect(refused.stderr).toContain(
+      'atlas skill remove review, then atlas skill add team/review@1.2.0 --name <folder>',
+    )
+
+    expect(read('.agents/skills/review/SKILL.md')).toContain('1.1.0')
   },
 )
 

@@ -130,7 +130,13 @@ export function updateSkills(
           installOptions,
           scope,
           ledger,
-          { name, selection },
+          {
+            name,
+            selection,
+            source: Object.hasOwn(state.pins, name)
+              ? state.pins[name]?.source
+              : undefined,
+          },
         )
 
         const planned = prepared.plan()

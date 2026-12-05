@@ -203,6 +203,7 @@ export async function loadSkill(
         (skill) => skill.pack === pack.name && skill.version === pack.version,
       ),
       explicit: options.name,
+      version: pack.version,
       update: catalog?.update,
       load: (entry) => ({
         source: `atlas:${name}/skills/${basename(entry.path)}`,
@@ -289,6 +290,7 @@ export async function loadSkill(
       (resource) => resource.kind === 'skill',
     ),
     explicit: options.name,
+    version: selected,
     update: catalog?.update,
     async load(skill) {
       if (typeof source === 'string') {

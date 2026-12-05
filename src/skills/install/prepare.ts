@@ -42,7 +42,11 @@ export async function prepareInstall(
   options: Options & CommandScope,
   scope: PathValue,
   ledger: SkillState,
-  update?: { name: string; selection: SkillSelection },
+  update?: {
+    name: string
+    selection: SkillSelection
+    source: string | undefined
+  },
 ) {
   const home = options.scope === 'user' ? scope : undefined
 
@@ -85,13 +89,13 @@ export async function prepareInstall(
     !request.startsWith('https://')
 
   const skillRequest = packUpdate ? packRequest(request).name : request
-  const pinned = packUpdate ? ledger.read().pins[update.name] : undefined
 
   const catalogUpdate = packUpdate
     ? {
         name: update.name,
-        folder: options.name ?? (pinned && basename(pinned.source)),
+        folder: options.name ?? (update.source && basename(update.source)),
         pack: skillRequest,
+        origin: update.selection.from !== undefined ? sourceRoot : undefined,
         flags: options.flags,
       }
     : undefined
@@ -294,7 +298,7 @@ export async function prepareInstall(
 
     reserveRecoveryTargets(recoveries, [install], destinations)
 
-    return { state, savedHosts, recoveries, install, chosen, selection, oldPin }
+    return { state, savedHosts, recoveries, install, chosen, selection }
   }
 
   return { plan, home, name, sha256 }
