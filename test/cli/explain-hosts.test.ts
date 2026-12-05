@@ -54,7 +54,13 @@ test('follows the supported project discovery for Gemini, Cursor and Zed', () =>
         ['web/AGENTS.md', 'automatic'],
       ],
     ],
-    ['zed', [['.rules', 'automatic']]],
+    [
+      'zed',
+      [
+        ['.rules', 'automatic'],
+        ['web/AGENTS.md', 'manual'],
+      ],
+    ],
   ])
 })
 
@@ -103,4 +109,80 @@ test('uses personal rules and scoped host targets in a temporary home', () => {
       ],
     ],
   ])
+})
+
+test('reads personal files for an explicit host outside the profile and uses the OpenCode fallback', () => {
+  const { home, invoke } = explainFixture()
+
+  put(
+    home,
+    '.atlas/atlas.json',
+    JSON.stringify({ schema: 2, packs: {}, hosts: ['gemini'] }),
+  )
+
+  put(home, '.claude/CLAUDE.md', '# Global fallback\n')
+  expect(invoke(['sync', '--scope', 'user']).code).toBe(0)
+
+  const result = explanationJson(
+    invoke([
+      'explain',
+      '--scope',
+      'user',
+      '--host',
+      'antigravity',
+      '--host',
+      'opencode',
+      '--json',
+    ]),
+  )
+
+  const [opencode, antigravity] = result.hosts
+
+  expect(opencode?.files.map(({ path }) => path)).toEqual([
+    '~/.claude/CLAUDE.md',
+  ])
+
+  expect(antigravity?.files.map(({ path }) => path)).toEqual([
+    '~/.gemini/AGENTS.md',
+    '~/.gemini/GEMINI.md',
+  ])
+
+  expect(antigravity?.budgets).toHaveLength(2)
+})
+
+test('shows nested files for scoped readers and manual reads for root-only hosts', () => {
+  const { cwd, invoke } = explainFixture()
+
+  put(
+    cwd,
+    'atlas.json',
+    JSON.stringify({ schema: 2, packs: {}, scopes: { web: { packs: {} } } }),
+  )
+
+  put(cwd, 'AGENTS.md', '# Root\n')
+  put(cwd, 'web/AGENTS.md', '# Configured\n')
+  put(cwd, 'web/src/AGENTS.md', '# Unconfigured\n')
+  const result = explanationJson(invoke(['explain', 'web/src', '--json']))
+
+  for (const host of ['copilot', 'cursor', 'amp', 'goose', 'factory']) {
+    expect(result.hosts.find(({ id }) => id === host)?.files).toContainEqual({
+      path: 'web/src/AGENTS.md',
+      bytes: 15,
+      group: null,
+      discovery: 'automatic',
+    })
+  }
+
+  expect(
+    result.hosts
+      .find(({ id }) => id === 'zed')
+      ?.files.map(({ path, discovery }) => [path, discovery]),
+  ).toEqual([
+    ['AGENTS.md', 'automatic'],
+    ['web/AGENTS.md', 'manual'],
+  ])
+
+  expect(invoke(['explain', 'web/src', '--host', 'zed']).stdout).toContain(
+    'manual read',
+  )
 })

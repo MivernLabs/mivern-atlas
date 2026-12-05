@@ -1,56 +1,57 @@
 import { realpathSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { AtlasError } from '../errors/index.ts'
-import { portablePath, stat } from '../files/index.ts'
-import { escapeHidden } from '../guidance/index.ts'
-import { type Scope } from '../hosts/index.ts'
+import {
+  isUnresolvable,
+  portablePath,
+  stat,
+  tryPhysicalPath,
+} from '../files/index.ts'
+import { type Scope, userHome } from '../hosts/index.ts'
 import { createProject, type ProjectContext } from '../project/index.ts'
 import { mark } from '../output/index.ts'
 
 export function explainLocation(options: {
   cwd: string
-  path?: string
+  path?: string | undefined
   scope: Scope
-  home?: string
-}): { context: ProjectContext; path: string; folder?: string } {
+  home?: string | undefined
+}): { context: ProjectContext; path: string; relativeDirectory?: string } {
   const { cwd, scope, home } = options
   const target = resolve(cwd, options.path ?? '.')
+  const existing = existingLocation(target)
 
-  if (scope === 'user')
+  if (scope === 'user') {
     return {
       context: createProject(cwd, scope, home),
-      path: portablePath(target),
+      path: portablePath(existing.path),
     }
+  }
 
-  const entry = statSync(target, { throwIfNoEntry: false })
-
-  if (!entry?.isDirectory() && !entry?.isFile())
-    throw new AtlasError(
-      'explain-path',
-      `Expected an existing file or directory at "${escapeHidden(portablePath(target))}".`,
-    )
-
-  const path = realpathSync(target)
-  const directory = entry.isDirectory() ? path : dirname(path)
+  const { path, directory } = existing
+  const personalHome = tryPhysicalPath(userHome())
   let root = directory
 
   for (;;) {
-    if (
-      stat(join(root, 'atlas.json')) ||
-      stat(join(root, '.atlas', 'atlas.json'))
-    ) {
-      const folder = portablePath(relative(root, directory))
+    const atHome = root === personalHome
+    const manifest = stat(join(root, 'atlas.json'))
 
+    const legacy =
+      !atHome &&
+      stat(join(root, '.atlas'))?.isDirectory() &&
+      stat(join(root, '.atlas', 'atlas.json'))
+
+    if (manifest || legacy) {
       return {
         context: createProject(root),
         path: portablePath(path),
-        ...(folder && { folder }),
+        relativeDirectory: portablePath(relative(root, directory)),
       }
     }
 
     const parent = dirname(root)
 
-    if (parent === root) break
+    if (atHome || parent === root) break
 
     root = parent
   }
@@ -62,4 +63,26 @@ export function explainLocation(options: {
       next: [['Run ', mark('command', 'atlas init'), ' in the project root.']],
     },
   )
+}
+
+function existingLocation(target: string): { path: string; directory: string } {
+  const invalid = () =>
+    new AtlasError(
+      'explain-path',
+      `Expected an existing file or directory at "${portablePath(target)}".`,
+    )
+
+  try {
+    const entry = statSync(target, { throwIfNoEntry: false })
+
+    if (!entry?.isDirectory() && !entry?.isFile()) throw invalid()
+
+    const path = realpathSync(target)
+
+    return { path, directory: entry.isDirectory() ? path : dirname(path) }
+  } catch (error) {
+    if (!isUnresolvable(error)) throw error
+
+    throw invalid()
+  }
 }

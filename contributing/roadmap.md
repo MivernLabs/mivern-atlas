@@ -45,7 +45,7 @@ The root `atlas.json` holds the selected sources and requirements. A separate `a
 | `sync` | Materialize the lock without advancing versions |
 | `update` | Resolve newer eligible versions and show the changes before applying |
 | `doctor` | Report bad pins, missing content, install conflicts and drift |
-| `explain` | Implemented in 0.4. Show applicable guidance, pack and skill sources, and host byte limits from local state |
+| `explain` | Show applicable guidance, pack and skill sources, and host byte limits from local state |
 
 Prove this slice with one local catalog, one GitHub source pinned by commit, and two consumers on different versions. Re-sync from the lock with the source ref moved. Verify that a changed published version or a missing offline cache produces an actionable error.
 

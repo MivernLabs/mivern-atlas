@@ -142,10 +142,10 @@ test('explains ancestor scopes, local provenance, actual host files and installe
 })
 
 test('reports a missing GitHub cache and reads a verified cache without writes or fetches', () => {
-  const { cwd, invoke } = explainFixture()
+  const { cwd, home, invoke } = explainFixture()
 
   const source = {
-    repo: 'example/handbook',
+    repo: 'Example/Handbook',
     ref: 'a'.repeat(40),
     path: 'packs',
   }
@@ -193,12 +193,38 @@ test('reports a missing GitHub cache and reads a verified cache without writes o
   mkdirSync(cache, { recursive: true })
   writeCachedPack(cache, locked, markdown)
 
+  function snapshot(): Record<string, string> {
+    return Object.fromEntries(
+      readdirSync(home, { recursive: true, withFileTypes: true }).map(
+        (entry) => {
+          const path = join(entry.parentPath, entry.name)
+
+          return [
+            path,
+            entry.isDirectory()
+              ? 'directory'
+              : readFileSync(path).toString('base64'),
+          ]
+        },
+      ),
+    )
+  }
+
+  const before = snapshot()
   const result = explanationJson(invoke(args))
+
+  expect(snapshot()).toEqual(before)
+
+  expect(invoke(['explain', '--host', 'codex']).stdout).toContain(
+    `GitHub source team at Example/Handbook/packs@${source.ref}`,
+  )
+
+  expect(snapshot()).toEqual(before)
 
   expect(result.groups[0]?.packs[0]?.source).toEqual({
     kind: 'github',
     alias: 'team',
-    repository: 'example/handbook',
+    repository: 'Example/Handbook',
     path: 'packs',
     commit: source.ref,
   })

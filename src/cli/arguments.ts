@@ -102,28 +102,23 @@ export function validateArguments(
   const togglesRules =
     command.name === 'rules' && (pack === 'enable' || pack === 'disable')
 
-  const expectedArgs =
-    command.name === 'source' || togglesRules
-      ? 4
-      : command.name === 'skill'
-        ? 3
-        : command.name === 'remove' || command.name === 'completion'
-          ? 2
-          : 1
+  const count = positionals.length
+  let validArity = count === 1
 
-  const validScopeArgs =
-    (pack === 'list' && positionals.length === 2) ||
-    (pack === 'remove' && positionals.length === 3)
+  if (command.name === 'source' || togglesRules) validArity = count === 4
+  if (command.name === 'skill') validArity = count === 3
+  if (command.name === 'remove' || command.name === 'completion')
+    validArity = count === 2
 
-  if (
-    command.name === 'scope'
-      ? !validScopeArgs
-      : command.name === 'explain'
-        ? positionals.length > 2
-        : command.name !== 'add' &&
-          command.name !== 'update' &&
-          positionals.length !== expectedArgs
-  ) {
+  if (command.name === 'scope') {
+    validArity =
+      (pack === 'list' && count === 2) || (pack === 'remove' && count === 3)
+  }
+
+  if (command.name === 'explain') validArity = count <= 2
+  if (command.name === 'add' || command.name === 'update') validArity = true
+
+  if (!validArity) {
     const label =
       command.name === 'rules'
         ? togglesRules

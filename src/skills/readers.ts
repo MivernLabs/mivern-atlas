@@ -1,6 +1,11 @@
 import { join } from 'node:path'
 import { type PathValue, tryPhysicalPath } from '../files/index.ts'
-import { hosts as registry, skillDirs, coverSkillDirs } from '../hosts/index.ts'
+import {
+  hosts as registry,
+  skillDirs,
+  coverSkillDirs,
+  type RegisteredHost,
+} from '../hosts/index.ts'
 import {
   type SkillHost,
   type SkillScope,
@@ -8,6 +13,7 @@ import {
   type InstallPath,
   installRecords,
 } from './state/index.ts'
+import { type SkillRoute } from './routes.ts'
 import { syncHosts } from './sync-hosts.ts'
 
 // The physical folders the given hosts read a skill from. Host folders can
@@ -21,13 +27,23 @@ export function hostLocations(
   return new Set(
     registry
       .filter(({ id }) => ids?.includes(id))
-      .flatMap((host) => skillDirs(host, scope))
-      .map((dir) => {
-        const path = join(root.written, dir, name)
-
-        return tryPhysicalPath(path) ?? path
-      }),
+      .flatMap((host) => hostSkillRoutes(root, scope, name, host))
+      .map(({ destination }) => destination),
   )
+}
+
+export function hostSkillRoutes(
+  root: PathValue,
+  scope: SkillScope,
+  name: string,
+  host: RegisteredHost,
+): SkillRoute[] {
+  return skillDirs(host, scope).map((dir) => {
+    const requested = join(root.written, dir, name)
+    const destination = tryPhysicalPath(requested) ?? requested
+
+    return { requested, destination }
+  })
 }
 
 // The physical folders sync installs a skill into for the given hosts. A

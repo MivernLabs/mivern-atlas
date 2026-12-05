@@ -13,8 +13,10 @@ export function explainFixture(): {
     directory?: string,
   ) => { code: number; stdout: string; stderr: string }
 } {
-  const cwd = fixture()
   const home = fixture()
+  const cwd = join(home, 'project')
+
+  mkdirSync(cwd)
   const preload = join(home, 'forbid-network.ts')
 
   writeFileSync(

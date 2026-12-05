@@ -151,13 +151,18 @@ export function projectHostWarnings(
   )
 }
 
+export function claudeInstructionPaths(
+  directory: string,
+): readonly [string, string] {
+  return [join(directory, 'CLAUDE.md'), join(directory, '.claude', 'CLAUDE.md')]
+}
+
 export function claudeFiles(
   context: ProjectContext,
   base = context.root,
 ): string[] {
-  const root = join(base, 'CLAUDE.md')
+  const [root, nested] = claudeInstructionPaths(base)
   const directory = join(base, '.claude')
-  const nested = join(directory, 'CLAUDE.md')
 
   return [
     ...(stat(root) ? [root] : []),

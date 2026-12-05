@@ -10,13 +10,14 @@ export function parseHosts(
 ): { hosts: 'all' | HostId[] | undefined } | undefined {
   const invalid = requested?.find((id) => id !== 'all' && !isHostId(id))
 
-  if (invalid !== undefined)
+  if (invalid !== undefined) {
     return usageError(`Unknown host "${invalid}".`, command, {
       suggestions: suggest(invalid, [...allHosts, 'all']),
       next: [
         ['Run ', mark('command', 'atlas hosts'), ' for supported host IDs.'],
       ],
     })
+  }
 
   return {
     hosts: requested?.includes('all') ? 'all' : requested?.filter(isHostId),

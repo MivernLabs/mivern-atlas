@@ -144,13 +144,17 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
   return dirs
 }
 
+export function codexInstructionPaths(
+  directory: string,
+): readonly [string, string] {
+  return [join(directory, 'AGENTS.override.md'), join(directory, 'AGENTS.md')]
+}
+
 export function activeCodexInstructions(directory: string): string {
-  const preferred = join(directory, 'AGENTS.override.md')
+  const [preferred, fallback] = codexInstructionPaths(directory)
   const entry = statSync(preferred, { throwIfNoEntry: false })
 
-  return entry && (!entry.isFile() || entry.size > 0)
-    ? preferred
-    : join(directory, 'AGENTS.md')
+  return entry && (!entry.isFile() || entry.size > 0) ? preferred : fallback
 }
 
 export function userInstruction(

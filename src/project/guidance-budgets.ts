@@ -2,7 +2,7 @@ import { readBytes } from '../files/index.ts'
 import { activeCodexInstructions, guidanceLimits } from '../hosts/index.ts'
 import { type ProjectContext, label } from './context.ts'
 import { hostDestination } from './host-targets.ts'
-import { projectPathChain } from './scopes/path-chain.ts'
+import { projectPathChain } from './scopes/index.ts'
 
 export type GuidanceFileSize = { path: string; bytes: number }
 

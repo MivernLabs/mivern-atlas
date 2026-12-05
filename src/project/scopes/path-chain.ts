@@ -1,10 +1,16 @@
 import { join } from 'node:path'
 
-export function projectPathChain(root: string, folder = ''): string[] {
+export function projectPathChain(
+  root: string,
+  relativeDirectory = '',
+): string[] {
   const directories = [root]
 
-  for (const component of folder.split('/').filter(Boolean)) {
-    directories.push(join(directories.at(-1)!, component))
+  let directory = root
+
+  for (const component of relativeDirectory.split('/').filter(Boolean)) {
+    directory = join(directory, component)
+    directories.push(directory)
   }
 
   return directories

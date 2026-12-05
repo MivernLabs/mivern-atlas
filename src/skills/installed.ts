@@ -1,20 +1,28 @@
-import { join } from 'node:path'
-import { stat, tryPhysicalPath } from '../files/index.ts'
-import { type Scope, type RegisteredHost, skillDirs } from '../hosts/index.ts'
+import { statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { isUnresolvable, stat } from '../files/index.ts'
+import { type Scope, type RegisteredHost } from '../hosts/index.ts'
+import { hostSkillRoutes } from './readers.ts'
 import { decodeRoute, scopeDirectory } from './routes.ts'
 import { SkillState, migrateSkillState, matchingPin } from './state/index.ts'
 
 export type InstalledSkill = {
-  name: string
-  path: string
-  source: string
-  revision: string | null
+  readonly name: string
+  readonly path: string
+  readonly source: string
+  readonly revision: string | null
 }
 
 export function installedSkills(
   options: { directory: string; scope: Scope },
   hosts: readonly RegisteredHost[],
-): Map<RegisteredHost['id'], InstalledSkill[]> {
+): Map<
+  RegisteredHost['id'],
+  {
+    skills: InstalledSkill[]
+    unreadable: Set<string>
+  }
+> {
   const { directory, scope } = options
   const root = scopeDirectory(directory, scope, directory)
 
@@ -24,7 +32,12 @@ export function installedSkills(
     true,
   )
 
-  const result = new Map(hosts.map(({ id }) => [id, [] as InstalledSkill[]]))
+  const result = new Map(
+    hosts.map(({ id }) => [
+      id,
+      { skills: [] as InstalledSkill[], unreadable: new Set<string>() },
+    ]),
+  )
 
   for (const [name, selection] of Object.entries(state.selections)) {
     const pin = matchingPin(state, name, selection)
@@ -38,32 +51,41 @@ export function installedSkills(
     )
 
     for (const host of hosts) {
-      const copies = result.get(host.id)!
+      const copies = result.get(host.id)
+
+      if (!copies) continue
+
       const seen = new Set<string>()
 
-      for (const dir of skillDirs(host, scope)) {
-        const folder = join(root.written, dir, name)
+      for (const { requested, destination } of hostSkillRoutes(
+        root,
+        scope,
+        name,
+        host,
+      )) {
+        try {
+          if (!stat(requested)?.isDirectory()) {
+            if (blockedByFile(requested, root.written))
+              copies.unreadable.add(requested)
 
-        if (!stat(folder)?.isDirectory()) continue
+            continue
+          }
 
-        const physical = tryPhysicalPath(folder)
+          if (!destinations.has(destination) || seen.has(destination)) continue
+          if (!stat(join(destination, 'SKILL.md'))?.isFile()) continue
+        } catch (error) {
+          if (!isUnresolvable(error)) throw error
 
-        if (
-          physical === undefined ||
-          !destinations.has(physical) ||
-          seen.has(physical)
-        )
+          copies.unreadable.add(requested)
+
           continue
+        }
 
-        const path = join(physical, 'SKILL.md')
+        seen.add(destination)
 
-        if (!stat(path)?.isFile()) continue
-
-        seen.add(physical)
-
-        copies.push({
+        copies.skills.push({
           name,
-          path: join(folder, 'SKILL.md'),
+          path: join(requested, 'SKILL.md'),
           source: pin.source,
           revision: pin.revision ?? null,
         })
@@ -72,4 +94,18 @@ export function installedSkills(
   }
 
   return result
+}
+
+function blockedByFile(requested: string, root: string): boolean {
+  let path = requested
+
+  while (path !== root) {
+    const entry = statSync(path, { throwIfNoEntry: false })
+
+    if (entry) return !entry.isDirectory()
+
+    path = dirname(path)
+  }
+
+  return false
 }

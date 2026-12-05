@@ -4,7 +4,11 @@ import {
   rootRules,
   scopeRules,
 } from '../guidance/index.ts'
-import { type Manifest, type Selection } from '../manifest/index.ts'
+import {
+  isSplitSource,
+  type Manifest,
+  type Selection,
+} from '../manifest/index.ts'
 import { type Lockfile } from '../lock/index.ts'
 import { type ProjectContext, resolveRulePacks } from '../project/index.ts'
 import { type ExplainedPack, type ExplainResult } from './types.ts'
@@ -12,18 +16,31 @@ import { type ExplainedPack, type ExplainResult } from './types.ts'
 function packSource(
   name: string,
   { lock }: Selection,
+  sources: Manifest['sources'],
 ): ExplainedPack['source'] {
   if (lock.source === 'atlas') return { kind: 'bundled' }
 
-  const alias = name.split('/', 1)[0]!
+  const alias = name.slice(0, name.indexOf('/'))
+  const spec = sources?.[alias]
+  const source = spec && isSplitSource(spec) ? spec.guidance : spec
 
-  if (lock.commit === undefined)
-    return { kind: 'local', alias, path: lock.source.slice('path:'.length) }
+  if (typeof source === 'string') return { kind: 'local', alias, path: source }
 
-  const [, repository = '', ...segments] = lock.source.split(':')
-  const path = segments.join(':')
+  if (!source || !lock.commit) {
+    throw new Error(`Missing resolved source for "${name}".`)
+  }
 
-  return { kind: 'github', alias, repository, path, commit: lock.commit }
+  const repository = source.repo
+    .replace(/^https:\/\/github\.com\//, '')
+    .replace(/\.git$/, '')
+
+  return {
+    kind: 'github',
+    alias,
+    repository,
+    path: source.path ?? '',
+    commit: lock.commit,
+  }
 }
 
 export async function explainGroups(
@@ -32,11 +49,13 @@ export async function explainGroups(
   lock: Lockfile | undefined,
   scopes: readonly string[],
 ): Promise<ExplainResult['groups']> {
-  const groups: ExplainResult['groups'] = []
+  const groups: ExplainResult['groups'][number][] = []
 
   for (const folder of [undefined, ...scopes]) {
     const selection =
-      folder === undefined ? manifest : manifest.scopes![folder]!
+      folder === undefined ? manifest : manifest.scopes?.[folder]
+
+    if (!selection) throw new Error(`Missing configured scope "${folder}".`)
 
     const packs = await resolveRulePacks(context, manifest, { lock, folder })
 
@@ -59,7 +78,7 @@ export async function explainGroups(
         return {
           name,
           version: resolved.pack.version,
-          source: packSource(name, resolved),
+          source: packSource(name, resolved, manifest.sources),
           sections: sections.map(({ heading, occurrence, enabled }) => ({
             heading,
             ...(occurrence === undefined ? {} : { occurrence }),
