@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `atlas explain [<path>]` shows applicable rules, pack sources and section status, host guidance files and byte limits, and installed Atlas skills. Use repeatable `--host` to narrow the report and `--json` to read it from a script. Atlas reads local state and verified caches without writing or making network requests.
+
 ## [0.3.1]
 
 ### Added

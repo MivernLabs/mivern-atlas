@@ -118,9 +118,11 @@ export function validateArguments(
   if (
     command.name === 'scope'
       ? !validScopeArgs
-      : command.name !== 'add' &&
-        command.name !== 'update' &&
-        positionals.length !== expectedArgs
+      : command.name === 'explain'
+        ? positionals.length > 2
+        : command.name !== 'add' &&
+          command.name !== 'update' &&
+          positionals.length !== expectedArgs
   ) {
     const label =
       command.name === 'rules'

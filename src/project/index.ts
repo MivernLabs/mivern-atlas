@@ -2,6 +2,7 @@ export { type ProjectReport } from './report.ts'
 export {
   type ProjectContext,
   createProject,
+  label,
   scopeFlags,
   scopedStep,
 } from './context.ts'
@@ -39,3 +40,16 @@ export { disabledChangesJson, disabledChangeNotes } from './toggles/index.ts'
 export { toggleRule } from './toggles/command.ts'
 export { ruleCandidates } from './completion/index.ts'
 export { prepareInteractiveRules, type RuleChoice } from './toggles/index.ts'
+
+export { manifestLocation, readManifest } from './manifest-file.ts'
+export { readLock } from './lockfile.ts'
+export { resolveRulePacks } from './guidance-rules.ts'
+export { projectPathChain } from './scopes/path-chain.ts'
+export {
+  hostDestination,
+  targets,
+  targetHosts,
+  claudeFiles,
+  claudeImportsAgents,
+} from './host-targets.ts'
+export { codexGuidanceChain, guidanceBudget } from './guidance-budgets.ts'

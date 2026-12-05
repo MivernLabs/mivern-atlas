@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import { type Manifest } from '../manifest/index.ts'
@@ -14,6 +15,7 @@ import {
   type GuidanceTarget,
   geminiImport,
   codexConfig,
+  hasClaudeImport,
 } from '../guidance/index.ts'
 import {
   inside,
@@ -22,6 +24,7 @@ import {
   hostWritePath,
   stat,
   readBytes,
+  readOptional,
   type DestinationPlan,
 } from '../files/index.ts'
 import { type FileResult } from './report.ts'
@@ -160,6 +163,17 @@ export function claudeFiles(
     ...(stat(root) ? [root] : []),
     ...(stat(directory)?.isDirectory() && stat(nested) ? [nested] : []),
   ]
+}
+
+export function claudeImportsAgents(path: string, directory: string): boolean {
+  if (stat(path)?.isSymbolicLink()) {
+    return realpathSync(path) === join(realpathSync(directory), 'AGENTS.md')
+  }
+
+  return hasClaudeImport(
+    readOptional(path) ?? '',
+    path !== join(directory, 'CLAUDE.md'),
+  )
 }
 
 export function planCodexConfig(

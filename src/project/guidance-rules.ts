@@ -1,4 +1,3 @@
-import { guidanceLimits } from '../hosts/index.ts'
 import { AtlasError } from '../errors/index.ts'
 import { readBytes } from '../files/index.ts'
 import { mark } from '../output/index.ts'
@@ -28,7 +27,8 @@ import { hasDirectory, missingAtlasError } from './write-lock.ts'
 import { legacyGuidance } from './legacy-guidance.ts'
 import {
   codexGuidanceChain,
-  type GuidanceFileSize,
+  guidanceBudget,
+  type GuidanceBudget,
   totalGuidanceBytes,
 } from './guidance-budgets.ts'
 
@@ -46,13 +46,6 @@ type PackItem = {
     bytes: number
     enabled: boolean
   }[]
-}
-
-export type GuidanceBudget = {
-  host: keyof typeof guidanceLimits
-  limit: number
-  bytes: number
-  files: GuidanceFileSize[]
 }
 
 export type GuidanceRules = {
@@ -217,8 +210,8 @@ export function describeRules(
     const size = { path: primary.file, bytes: planned.bytes }
 
     budgets.push(
-      budget('codex', codexGuidanceChain(context, folder, size)),
-      budget('antigravity', [size]),
+      guidanceBudget('codex', codexGuidanceChain(context, folder, size)),
+      guidanceBudget('antigravity', [size]),
     )
   }
 
@@ -239,7 +232,9 @@ export function describeRules(
           : projectFileSize(context, target)
 
       budgets.push(
-        budget('antigravity', [{ path: target.file, bytes: size.bytes }]),
+        guidanceBudget('antigravity', [
+          { path: target.file, bytes: size.bytes },
+        ]),
       )
     }
   }
@@ -262,16 +257,4 @@ function projectFileSize(
   )
 
   return { bytes: (value ?? file)?.length ?? 0, newline }
-}
-
-function budget(
-  host: GuidanceBudget['host'],
-  files: GuidanceFileSize[],
-): GuidanceBudget {
-  return {
-    host,
-    limit: guidanceLimits[host],
-    bytes: totalGuidanceBytes(files),
-    files,
-  }
 }

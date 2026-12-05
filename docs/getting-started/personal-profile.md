@@ -25,6 +25,7 @@ Open `~/.atlas/rules/personal.md` and add a preference. Preview the resulting ch
 ```sh
 atlas sync --scope user --dry-run
 atlas sync --scope user
+atlas explain --scope user
 atlas doctor --scope user
 ```
 

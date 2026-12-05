@@ -15,6 +15,7 @@ import {
   runSync,
   runUpdate,
   runDoctor,
+  runExplain,
 } from './commands/index.ts'
 
 const handlers = {
@@ -30,6 +31,7 @@ const handlers = {
   sync: runSync,
   update: runUpdate,
   doctor: runDoctor,
+  explain: runExplain,
   completion: runCompletion,
 }
 
@@ -40,7 +42,12 @@ export function runCommand(
   signal: AbortSignal,
 ): void | Promise<void> {
   const { values } = invocation
-  const enabled = !values.json && !values['dry-run'] && !values.offline
+
+  const enabled =
+    invocation.command.name !== 'explain' &&
+    !values.json &&
+    !values['dry-run'] &&
+    !values.offline
 
   const progress: RunWithProgress = (run) =>
     withProgress({ signal, enabled }, run)
