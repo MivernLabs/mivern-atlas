@@ -54,7 +54,11 @@ export function atlasDirectory(root: string): string {
   return directory
 }
 
-export function validateAtlasState(root: string, user: boolean): void {
+export function validateAtlasState(
+  root: string,
+  user: boolean,
+  originalLink?: string,
+): void {
   const directory = atlasDirectory(root)
   const entries = user ? [...stateFiles, ...machineEntries] : machineEntries
 
@@ -76,7 +80,7 @@ export function validateAtlasState(root: string, user: boolean): void {
       )
     }
 
-    writePath(root, path, user)
+    writePath(root, path, user, { originalLink })
   }
 }
 
@@ -103,8 +107,8 @@ export function planStateIgnore(root: string, user: boolean) {
     Buffer.from(separator + added),
   ])
 
-  const beforePublish = () => {
-    validateAtlasState(root, user)
+  const beforePublish = (originalLink?: string) => {
+    validateAtlasState(root, user, originalLink)
     const latest = readStateBytes(path)
 
     if (
@@ -334,9 +338,15 @@ export function hostWritePath(
   root: string | PathValue,
   requested: string,
   user: boolean,
-  boundary: string | PathValue = root,
+  {
+    boundary = root,
+    originalLink,
+  }: {
+    boundary?: string | PathValue | undefined
+    originalLink?: string | undefined
+  } = {},
 ): string {
-  const destination = writePath(boundary, requested, user)
+  const destination = writePath(boundary, requested, user, { originalLink })
   // Neither the spelled path nor the resolved one may pass through a reserved folder.
   const paths = [requested, destination]
 

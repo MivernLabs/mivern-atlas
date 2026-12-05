@@ -29,8 +29,11 @@ export function hasDirectory(context: ProjectContext): boolean {
   return stat(atlasDirectory(context.root)) !== undefined
 }
 
-export function validateState(context: ProjectContext): void {
-  validateAtlasState(context.root, context.scope === 'user')
+export function validateState(
+  context: ProjectContext,
+  originalLink?: string,
+): void {
+  validateAtlasState(context.root, context.scope === 'user', originalLink)
 }
 
 // A guidance write takes the manifest lock and then the skill lock, the order

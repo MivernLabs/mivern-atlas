@@ -1,8 +1,5 @@
-import { readStateBytes } from '../../files/index.ts'
-import {
-  type ProjectContext,
-  destination as projectDestination,
-} from '../context.ts'
+import { readStateBytes, writePath } from '../../files/index.ts'
+import { type ProjectContext } from '../context.ts'
 import { type InitAttributes } from '../init-attributes.ts'
 import { raceMessage } from './failure.ts'
 import { type Stage, type Step } from './guidance.ts'
@@ -12,11 +9,14 @@ export function stageAttributes(
   { path, destination, file, current, value }: InitAttributes,
   stage: Stage,
 ): Step {
-  const beforePublish = () => {
+  // During a busy retry the staged replace still holds its own second link
+  // to .gitattributes, which originalLink names.
+  const beforePublish = (originalLink?: string) => {
     const latest = readStateBytes(path, file)
+    const user = context.scope === 'user'
 
     if (
-      projectDestination(context, path) !== destination ||
+      writePath(context.root, path, user, { originalLink }) !== destination ||
       (current === undefined ? latest !== undefined : !latest?.equals(current))
     )
       throw new Error(raceMessage(file))

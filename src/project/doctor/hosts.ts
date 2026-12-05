@@ -51,7 +51,9 @@ export function checkUserHosts(
     try {
       const config = codexConfig(
         readBytes(
-          hostDestination(context, path, overrideBoundary(context, 'codex')),
+          hostDestination(context, path, {
+            boundary: overrideBoundary(context, 'codex'),
+          }),
         ),
         file,
       )

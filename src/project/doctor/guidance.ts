@@ -37,7 +37,7 @@ export function checkTarget(
 
   try {
     const current = readBytes(
-      hostDestination(context, target.path, target.boundary),
+      hostDestination(context, target.path, { boundary: target.boundary }),
     )
 
     if (context.scope === 'project') {

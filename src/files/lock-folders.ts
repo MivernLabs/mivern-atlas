@@ -13,7 +13,8 @@ import {
 import { stat } from './writes.ts'
 import { isAccessDenied, portablePath } from './paths.ts'
 import { canCreateWindowsSubdirectory } from './windows-directory-access.ts'
-import { busy, warnLeftLockFolder } from './lock-moves.ts'
+import { warnLeftLockFolder } from './lock-moves.ts'
+import { busy } from './rename-retry.ts'
 import {
   ownerFile,
   claimName,

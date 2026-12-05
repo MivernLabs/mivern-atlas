@@ -597,6 +597,20 @@ test('a busy lock path during the rename check reports the lock held', async () 
   expect(readdirSync(folder).sort()).toEqual(['signals'])
 })
 
+test.each(['WIN32_5', 'WIN32_32'])(
+  'a native %s rename refusal on an occupied path reports the lock held',
+  async (code) => {
+    const folder = directory('atlas-lock-')
+    const signals = join(folder, 'signals')
+    const lock = join(folder, '.write-lock')
+    mkdirSync(signals)
+    mkdirSync(lock)
+
+    expect(await output(start(code, lock, signals))).toBe('Error: held')
+    expect(readdirSync(folder).sort()).toEqual(['.write-lock', 'signals'])
+  },
+)
+
 const lockLeftovers = (cwd: string) =>
   readdirSync(join(cwd, '.atlas')).filter((name) =>
     name.startsWith('.atlas-write-'),

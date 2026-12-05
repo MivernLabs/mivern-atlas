@@ -15,6 +15,8 @@
 ### Fixed
 
 - Sync leaves CRLF checkouts of current Atlas state and guidance unchanged and preserves their line endings when updating them. Init adds Git attributes to preserve the bytes of shared state and local skills. If a local source differs from its pin only in line endings, Atlas shows how to restore the pinned bytes.
+- On Windows, Atlas retries moving a file or skill folder for up to 1 second when another program, such as antivirus software, holds it. Before each attempt it checks that the source and destination are still the entries it expects.
+- `atlas sync` writes scoped guidance on Windows when its path exceeds 260 characters, including with `LongPathsEnabled` off.
 
 ## [0.3.1]
 

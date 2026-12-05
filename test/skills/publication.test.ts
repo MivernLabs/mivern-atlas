@@ -238,3 +238,41 @@ test.skipIf(!nativePlatform)(
     expect(readFileSync(join(target, 'SKILL.md'), 'utf8')).toBe(instructions)
   },
 )
+
+test('publication leaves a replacement copy that appeared during a busy backup move', async () => {
+  const cwd = fixture()
+  const source = localSkill(cwd)
+  const target = join(cwd, '.agents/skills/review-check')
+
+  const options = {
+    scope: 'project' as const,
+    flags: '',
+    hosts: ['codex' as const],
+  }
+
+  await installSkillLines(cwd, './review-check', options)
+  writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
+  let calls = 0
+
+  await expect(
+    installSkillLines(cwd, './review-check', options, undefined, {
+      platform: 'win32',
+      exchange: () => false,
+      rename(from) {
+        calls++
+        expect(from).toBe(target)
+        renameSync(from, join(cwd, 'old-copy'))
+        mkdirSync(from)
+        writeFileSync(join(from, 'notes.md'), 'Mine.\n')
+        throw Object.assign(new Error('busy'), { code: 'EPERM' })
+      },
+    }),
+  ).rejects.toThrow('An unmanaged skill exists')
+
+  expect(calls).toBe(1)
+  expect(readFileSync(join(target, 'notes.md'), 'utf8')).toBe('Mine.\n')
+
+  expect(readFileSync(join(cwd, 'old-copy', 'SKILL.md'), 'utf8')).toBe(
+    instructions,
+  )
+})

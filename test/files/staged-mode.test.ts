@@ -65,7 +65,7 @@ test('a replacement and its fallback restore keep the guide mode', () => {
   const previousMask = process.umask(0o077)
 
   try {
-    const staged = stageFile(path, 'replace', before, withoutLinks)
+    const staged = stageFile(path, 'replace', before, { link: withoutLinks })
 
     try {
       staged.write('# Revised\n')

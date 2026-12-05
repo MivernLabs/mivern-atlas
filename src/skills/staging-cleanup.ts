@@ -1,8 +1,11 @@
 import { accessSync, constants, rmdirSync } from 'node:fs'
 import {
   DestinationExists,
+  fileIdentity,
   portablePath,
   renameDirectoryNoReplace,
+  retryRename,
+  type RenameOptions,
 } from '../files/index.ts'
 import { scopedCommand } from '../output/index.ts'
 
@@ -40,22 +43,37 @@ export function removeStagingFolder(
   cleanStagingEntry(path, flags, () => rmdirSync(path))
 }
 
-export function moveStagingEntry(options: {
-  from: string
-  to: string
-  stagingEntry: string
-  flags: string | undefined
-}): void {
-  const { from, to, stagingEntry, flags } = options
+export function moveStagingEntry(
+  options: {
+    from: string
+    to: string
+    stagingEntry: string
+    flags: string | undefined
+    check: () => void
+  },
+  { platform, rename = renameDirectoryNoReplace }: RenameOptions = {},
+): void {
+  const { from, to, stagingEntry, flags, check } = options
+  const identity = fileIdentity(from)
 
-  try {
-    renameDirectoryNoReplace(from, to)
-  } catch (error) {
-    // The destination's own message already names the folder to move aside.
-    if (error instanceof DestinationExists) throw error
+  retryRename(
+    () => rename(from, to),
+    () => {
+      check()
 
-    throw stagingCleanupError('move', stagingEntry, flags, error)
-  }
+      if (fileIdentity(from) !== identity)
+        throw new Error(`${portablePath(from)} changed during skill recovery.`)
+
+      return true
+    },
+    {
+      platform,
+      mapError: (error) =>
+        error instanceof DestinationExists
+          ? error
+          : stagingCleanupError('move', stagingEntry, flags, error),
+    },
+  )
 }
 
 function stagingCleanupError(

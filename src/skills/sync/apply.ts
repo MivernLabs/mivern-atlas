@@ -53,12 +53,9 @@ export function applySkillSync(options: {
 
   const command = { scope: scopeType, flags }
 
-  const recovered = recoverSkills(
-    scope,
-    command,
-    prepared.recoveries,
-    hooks.afterRemove,
-  )
+  const recovered = recoverSkills(scope, command, prepared.recoveries, {
+    afterRemove: hooks.afterRemove,
+  })
 
   const completed = prepared.copies.flatMap(
     ({ plan, name, skill, sha256, pin, text }) => {

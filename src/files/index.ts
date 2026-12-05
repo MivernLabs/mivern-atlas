@@ -77,6 +77,7 @@ export {
   renameDirectoryNoReplace,
   DestinationExists,
 } from './directory-exchange.ts'
+export { retryRename, type RenameOptions } from './rename-retry.ts'
 export { machineIdentity } from './machine.ts'
 export {
   type HeldLock,
