@@ -80,7 +80,7 @@ test('help lines align and each command has contextual examples in both color mo
   expect(Bun.stripANSI(colored)).toBe(plain)
   const list = plain.split('Commands\n')[1]?.split('\n\n')[0]
   const rows = list?.split('\n') ?? []
-  expect(rows).toHaveLength(18)
+  expect(rows).toHaveLength(23)
 
   expect(
     rows.map(
@@ -95,6 +95,11 @@ test('help lines align and each command has contextual examples in both color mo
   expect(plain).toContain('  pack validate [<dir>]')
   expect(plain).toContain('  scope list')
   expect(plain).toContain('  scope remove <path>')
+  expect(plain).toContain('  source list')
+  expect(plain).toContain('  source update <alias>')
+  expect(plain).toContain('  source remove <alias>')
+  expect(plain).toContain('  skill list')
+  expect(plain).toContain('  skill update [<name>...]')
   expect(plain).toContain('  skill remove <name>')
   expect(plain).toContain('  rules disable <pack> <heading>')
   expect(plain).toContain('  rules enable <pack> <heading>')

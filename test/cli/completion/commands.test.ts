@@ -38,6 +38,9 @@ test('completes commands, subcommands, options and shell names', () => {
     ],
     [['skill', 'remove', '--na'], []],
     [['source', 'add', '--r'], ['--ref']],
+    [['source', 'list', '--j'], ['--json']],
+    [['source', 'update', '--d'], ['--dry-run']],
+    [['skill', 'update', '--r'], ['--ref']],
     [['update', '-i'], ['-i']],
     [['rules', '-i'], ['-i']],
     [['rules', 'disable', '-i'], []],
@@ -160,7 +163,7 @@ const smoke = [
     executable: 'fish',
     args: ['--no-config', '-c'],
     load: `function atlas; "$ATLAS_BUN" "$ATLAS_CLI" $argv; end; ${shellSetup.fish}; complete -C "atlas skil"`,
-    expected: ['skill\tInstall or remove a skill'],
+    expected: ['skill\tManage selected skills and their host copies'],
   },
   {
     shell: 'powershell',

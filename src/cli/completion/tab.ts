@@ -146,6 +146,12 @@ export async function complete(args: string[]): Promise<void> {
         child.argument('value', offerValues(candidates, positional), variadic)
       }
 
+      if (positional === 'source update' || positional === 'source remove')
+        child.argument('alias', offerValues(candidates, 'source alias'))
+
+      if (positional === 'skill update')
+        child.argument('name', offerValues(candidates, 'skill update'), true)
+
       if (positional === 'rules disable' || positional === 'rules enable') {
         child.argument('pack', offerValues(candidates, 'rule'))
         child.argument('heading', offerValues(candidates, 'rule'))

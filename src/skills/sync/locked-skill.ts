@@ -3,6 +3,9 @@ import {
   scopedCommandWith,
   type OnProgress,
 } from '../../output/index.ts'
+import { type GithubSource } from '../../github/index.ts'
+import { packRequest } from '../../manifest/index.ts'
+import { isLocalRequest, sameSkillSource, locateSource } from '../sources.ts'
 import { type PathValue } from '../../files/index.ts'
 import { OfflineSkillError, loadSkill } from '../load.ts'
 import {
@@ -13,7 +16,6 @@ import {
   type Skill,
 } from '../state/index.ts'
 import { selectionRoot } from '../routes.ts'
-import { sameSkillSource, locateSource } from '../sources.ts'
 import { digest } from '../resources.ts'
 import { skillName } from '../metadata.ts'
 
@@ -30,6 +32,7 @@ export async function loadLockedSkill(options: {
   pin: SkillPin
   offline: boolean
   onProgress?: OnProgress | undefined
+  catalogSource?: GithubSource
 }): Promise<{
   skill: Skill
   sha256: string
@@ -49,7 +52,9 @@ export async function loadLockedSkill(options: {
   } = options
 
   const user = scopeType === 'user'
-  const cached = ledger.cached(pin)
+
+  const cached =
+    options.catalogSource === undefined ? ledger.cached(pin) : undefined
 
   const offlineError = () =>
     new OfflineSkillError(
@@ -80,6 +85,7 @@ export async function loadLockedSkill(options: {
           onProgress: options.onProgress,
         },
         user ? scope : undefined,
+        options.catalogSource && { source: options.catalogSource },
       ))
   } catch (error) {
     if (error instanceof OfflineSkillError) throw offlineError()
@@ -88,13 +94,19 @@ export async function loadLockedSkill(options: {
   }
 
   // A source recorded under another spelling of the same place is the same source. Keep the recorded spelling.
-  const skill =
+  const spelled =
     loaded.source !== pin.source &&
     sameSkillSource(pin.source, loaded.source, (route) =>
       locateSource(root, scope, user, route),
     )
       ? { ...loaded, source: pin.source }
       : loaded
+
+  // A catalog can move to a different commit carrying the same skill version.
+  // Verify the bundle below before using it to restore the original skill pin.
+  const skill = sameGithubPackVersion(selection, pin, spelled)
+    ? { ...spelled, revision: pin.revision }
+    : spelled
 
   const sha256 = digest(skill.files)
 
@@ -120,4 +132,30 @@ export async function loadLockedSkill(options: {
     throw new Error(`Skill "${name}" resources differ from the locked bundle.`)
 
   return { skill, sha256, text, sourceRoot }
+}
+
+function sameGithubPackVersion(
+  selection: SkillSelection,
+  pin: SkillPin,
+  skill: Skill,
+): boolean {
+  if (
+    !pin.source.startsWith('github:') ||
+    skill.source !== pin.source ||
+    skill.revision === pin.revision ||
+    isLocalRequest(selection.request) ||
+    selection.request.startsWith('https://')
+  )
+    return false
+
+  const { version } = packRequest(selection.request)
+
+  if (version === undefined) return false
+
+  const prefix = `${version}@`
+
+  return (
+    pin.revision?.startsWith(prefix) === true &&
+    skill.revision?.startsWith(prefix) === true
+  )
 }

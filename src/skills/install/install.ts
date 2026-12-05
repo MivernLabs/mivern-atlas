@@ -36,19 +36,8 @@ export async function installSkillLines(
 
   if (options.dryRun) {
     const { plan } = await prepareInstall(root, request, options, scope, ledger)
-    const { recoveries, install } = plan()
 
-    const lines = [
-      ...recoveries.map((entry) => recoveryMessage(entry, true, options.flags)),
-      ...(install.summary.length > 0 ? install.summary : ['']),
-      ...install.obsolete.map((copy) => obsoleteMessage(copy, true)),
-    ]
-
-    return lines.map((line) =>
-      typeof line !== 'string' && 'tone' in line && line.tone === 'success'
-        ? { ...line, tone: 'info' }
-        : line,
-    )
+    return previewInstall(plan(), options)
   }
 
   // Read atlas.json and load the skill under the manifest lock and then the
@@ -56,7 +45,7 @@ export async function installSkillLines(
   // source between this read and the publish.
   return withManifestLock(scope, options.scope === 'user', (warned) =>
     ledger.withWrite(options.flags, warned, async () => {
-      const { plan, home, name, sha256 } = await prepareInstall(
+      const prepared = await prepareInstall(
         root,
         request,
         options,
@@ -64,58 +53,98 @@ export async function installSkillLines(
         ledger,
       )
 
-      const { state, savedHosts, recoveries, install, chosen, selection } =
-        plan()
-
-      const ignore = planStateIgnore(scope.resolved, home !== undefined)
-      const { pin, text } = ledger.encode(chosen, sha256, selection)
-      ignore?.apply()
-      const recovered = recoverSkills(scope, options, recoveries)
-      ledger.cache(pin, text)
-
-      const completed = applyInstall({
-        root: scope,
-        scope: options.scope,
-        flags: options.flags,
-        plan: install,
-        name,
-        skill: chosen,
-        sha256,
+      return publishInstall(
+        scope,
+        ledger,
+        options,
+        prepared,
+        prepared.plan(),
         beforePublish,
         hooks,
-      })
-
-      const obsolete = removeObsolete(scope, options, install)
-
-      ledger.write({
-        selections: {
-          ...state.selections,
-          [name]: {
-            ...selection,
-            hosts: savedHosts,
-            fixedHosts:
-              savedHosts.length > 0 ? selection.fixedHosts : undefined,
-          },
-        },
-        pins: { ...state.pins, [name]: { ...pin, paths: install.paths } },
-        installs: { ...state.installs, [name]: install.paths },
-        lockRoutes: state.lockRoutes,
-      })
-
-      finishTransactions(
-        scope,
-        options.scope,
-        completed,
-        recoveries.filter((entry) => entry.transaction.name === name),
       )
-
-      return [
-        ...recovered,
-        ...(install.summary.length > 0 ? install.summary : ['']),
-        ...obsolete,
-      ]
     }),
   )
+}
+
+type PreparedInstall = Awaited<ReturnType<typeof prepareInstall>>
+type PlannedInstall = ReturnType<PreparedInstall['plan']>
+
+export function previewInstall(
+  planned: PlannedInstall,
+  options: CommandScope,
+): OutputLine[] {
+  const { recoveries, install } = planned
+
+  const lines = [
+    ...recoveries.map((entry) => recoveryMessage(entry, true, options.flags)),
+    ...(install.summary.length > 0 ? install.summary : ['']),
+    ...install.obsolete.map((copy) => obsoleteMessage(copy, true)),
+  ]
+
+  return lines.map((line) =>
+    typeof line !== 'string' && 'tone' in line && line.tone === 'success'
+      ? { ...line, tone: 'info' }
+      : line,
+  )
+}
+
+export function publishInstall(
+  scope: PathValue,
+  ledger: SkillState,
+  options: CommandScope,
+  { home, name, sha256 }: PreparedInstall,
+  planned: PlannedInstall,
+  beforePublish?: BeforeSkillPublish,
+  hooks?: PublicationHooks,
+): OutputLine[] {
+  const { state, savedHosts, recoveries, install, chosen, selection } = planned
+
+  const ignore = planStateIgnore(scope.resolved, home !== undefined)
+  const { pin, text } = ledger.encode(chosen, sha256, selection)
+  ignore?.apply()
+  const recovered = recoverSkills(scope, options, recoveries)
+  ledger.cache(pin, text)
+
+  const completed = applyInstall({
+    root: scope,
+    scope: options.scope,
+    flags: options.flags,
+    plan: install,
+    name,
+    skill: chosen,
+    sha256,
+    beforePublish,
+    hooks,
+  })
+
+  const obsolete = removeObsolete(scope, options, install)
+
+  ledger.write({
+    selections: {
+      ...state.selections,
+      [name]: {
+        ...selection,
+        hosts: savedHosts,
+        fixedHosts: savedHosts.length > 0 ? selection.fixedHosts : undefined,
+      },
+    },
+    pins: { ...state.pins, [name]: { ...pin, paths: install.paths } },
+    installs: { ...state.installs, [name]: install.paths },
+    lockRoutes: state.lockRoutes,
+  })
+
+  finishTransactions(
+    scope,
+    options.scope,
+    completed,
+    recoveries.filter((entry) => entry.transaction.name === name),
+  )
+
+  return [
+    ...recovered,
+    ...(install.summary.length > 0 ? install.summary : ['']),
+    ...obsolete,
+  ]
 }
 
 // The same lock Project takes for atlas.json, created with the state folder when needed.

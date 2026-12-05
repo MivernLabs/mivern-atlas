@@ -102,14 +102,22 @@ export function validateArguments(
   const togglesRules =
     command.name === 'rules' && (pack === 'enable' || pack === 'disable')
 
+  const catalogCommand = command.name === 'source' || command.name === 'skill'
+
+  const catalogForm = catalogCommand
+    ? command.forms.find(({ label }) => label.split(' ')[1] === pack)
+    : undefined
+
   const expectedArgs =
-    command.name === 'source' || togglesRules
-      ? 4
-      : command.name === 'skill'
-        ? 3
-        : command.name === 'remove' || command.name === 'completion'
-          ? 2
-          : 1
+    catalogForm !== undefined
+      ? catalogForm.label.split(' ').length
+      : command.name === 'source' || togglesRules
+        ? 4
+        : command.name === 'skill'
+          ? 3
+          : command.name === 'remove' || command.name === 'completion'
+            ? 2
+            : 1
 
   const validScopeArgs =
     (pack === 'list' && positionals.length === 2) ||
@@ -127,14 +135,16 @@ export function validateArguments(
         ? !validPackArgs
         : command.name !== 'add' &&
           command.name !== 'update' &&
-          positionals.length !== expectedArgs
+          (catalogForm?.label.endsWith('...]')
+            ? positionals.length < expectedArgs - 1
+            : positionals.length !== expectedArgs)
   ) {
     const label =
       command.name === 'rules'
         ? togglesRules
           ? `rules ${pack} <pack> <heading>`
           : 'rules'
-        : undefined
+        : catalogForm?.label
 
     const usage = commandUsage(command, label, values.interactive ?? false)
 

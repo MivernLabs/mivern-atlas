@@ -13,7 +13,11 @@ import {
   resolvePack,
   packDescriptor,
 } from '../catalog/index.ts'
-import { resolveGithubCommit, readGithubText } from '../github/index.ts'
+import {
+  resolveGithubCommit,
+  readGithubText,
+  type GithubSource,
+} from '../github/index.ts'
 import { type OnProgress } from '../output/index.ts'
 import {
   parseManifest,
@@ -157,6 +161,7 @@ export async function loadSkill(
   request: string,
   options: Options,
   home?: PathValue,
+  catalog?: { latest?: true; source?: GithubSource },
 ): Promise<Skill> {
   if (request.startsWith('https://')) {
     if (options.offline) throw new OfflineSkillError()
@@ -219,7 +224,8 @@ export async function loadSkill(
   if (!name.includes('/')) {
     const pack = resolvePack(
       name,
-      version ?? (typeof pinned === 'string' ? pinned : undefined),
+      version ??
+        (!catalog?.latest && typeof pinned === 'string' ? pinned : undefined),
     )
 
     const entry = selectResource(
@@ -253,7 +259,7 @@ export async function loadSkill(
 
   // Skills read the skills route of a split source.
   const sources = skillSources(manifest.sources)!
-  const source = sources[alias]!
+  const source = catalog?.source ?? sources[alias]!
 
   if (typeof source !== 'string' && options.offline)
     throw new OfflineSkillError()
@@ -269,16 +275,22 @@ export async function loadSkill(
     alias,
   })
 
-  let selected = version ?? pinnedVersion
+  let selected = version ?? (catalog?.latest ? undefined : pinnedVersion)
 
   if (typeof source === 'string') {
     checkLocalCatalog(localCatalog(source))
   }
 
   if (selected === undefined) {
-    const { pack } = await selectPack(sourceRoot, sources, name, undefined, {
-      onProgress: options.onProgress,
-    })
+    const { pack } = await selectPack(
+      sourceRoot,
+      { [alias]: source },
+      name,
+      undefined,
+      {
+        onProgress: options.onProgress,
+      },
+    )
 
     selected = pack.version
   }

@@ -158,10 +158,11 @@ export const commands = [
   },
   {
     name: 'source',
-    description: 'Register a local or GitHub catalog',
+    description: 'Manage local and GitHub catalogs',
     forms: [
       {
         label: 'source add <alias> <path-or-repo>',
+        description: 'Register a local or GitHub catalog',
         options: [
           ref,
           [
@@ -170,15 +171,33 @@ export const commands = [
           ],
         ],
       },
+      {
+        label: 'source list',
+        description: 'List configured catalog sources',
+        options: [['--json', 'Print sources as JSON']],
+      },
+      {
+        label: 'source update <alias>',
+        description:
+          'Move a GitHub catalog to a commit that preserves all pins',
+        options: [ref, dryRun],
+      },
+      {
+        label: 'source remove <alias>',
+        description: 'Remove an unused catalog alias',
+      },
     ],
     examples: [
       'atlas source add team ./catalog',
+      'atlas source list --json',
+      'atlas source update team --ref main --dry-run',
+      'atlas source remove team',
       'atlas source add team https://github.com/acme/guidance --ref main --path packs',
     ],
   },
   {
     name: 'skill',
-    description: 'Install or remove a skill',
+    description: 'Manage selected skills and their host copies',
     forms: [
       {
         label: 'skill add <source>',
@@ -198,6 +217,16 @@ export const commands = [
         ],
       },
       {
+        label: 'skill list',
+        description: 'List selected skills, their revisions and hosts',
+        options: [['--json', 'Print selected skills as JSON']],
+      },
+      {
+        label: 'skill update [<name>...]',
+        description: 'Refresh selected skills from their recorded sources',
+        options: [ref, dryRun],
+      },
+      {
         label: 'skill remove <name>',
         description: 'Remove a skill selection and eligible copies',
         options: [host, dryRun],
@@ -210,6 +239,8 @@ export const commands = [
     ],
     examples: [
       'atlas skill add react@1.0.0 --host codex --host claude',
+      'atlas skill list',
+      'atlas skill update remote-data-ownership --dry-run',
       'atlas skill remove remote-data-ownership --dry-run',
     ],
   },

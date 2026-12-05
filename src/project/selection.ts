@@ -152,18 +152,27 @@ export async function resolveSelections(
     overrides?: ReadonlyMap<string, Selection>
     beforeRemote?: () => Promise<void>
     folder?: string
+    verified?: ReadonlyMap<string | undefined, ReadonlyMap<string, Selection>>
     onLocalPackChanged?: (error: AtlasError) => void
   } = {},
 ): Promise<PackGroups<Selection>> {
-  const { offline, overrides, folder, beforeRemote, onLocalPackChanged } =
-    options
+  const {
+    offline,
+    overrides,
+    folder,
+    beforeRemote,
+    onLocalPackChanged,
+    verified,
+  } = options
 
   const packs = await resolvePacks(context, manifest, {
     lock,
     offline,
     beforeRemote,
     onLocalPackChanged,
-    overrides: folder === undefined ? overrides : undefined,
+    overrides:
+      verified?.get(undefined) ??
+      (folder === undefined ? overrides : undefined),
   })
 
   const scopes: NonNullable<PackGroups<Selection>['scopes']> =
@@ -177,7 +186,8 @@ export async function resolveSelections(
         beforeRemote,
         onLocalPackChanged,
         folder: path,
-        overrides: folder === path ? overrides : undefined,
+        overrides:
+          verified?.get(path) ?? (folder === path ? overrides : undefined),
       }),
     }
   }

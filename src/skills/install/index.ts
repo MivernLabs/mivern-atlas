@@ -11,3 +11,4 @@ export {
 } from './plan.ts'
 export { applyInstall } from './publish.ts'
 export { planTarget } from './target.ts'
+export { updateSkills } from './update.ts'

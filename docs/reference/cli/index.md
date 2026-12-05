@@ -36,8 +36,8 @@ Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles
 - [atlas sync](https://docs.mivern.ai/atlas/reference/cli/sync). Restore guidance and skills from pins.
 - [atlas doctor](https://docs.mivern.ai/atlas/reference/cli/doctor). Check pins, managed guidance, size budgets and skills.
 - [atlas scope](https://docs.mivern.ai/atlas/reference/cli/scope). List or remove per-path scopes.
-- [atlas source](https://docs.mivern.ai/atlas/reference/cli/source). Register a local or GitHub catalog.
-- [atlas skill](https://docs.mivern.ai/atlas/reference/cli/skill). Install or remove a skill.
+- [atlas source](https://docs.mivern.ai/atlas/reference/cli/source). Manage local and GitHub catalogs.
+- [atlas skill](https://docs.mivern.ai/atlas/reference/cli/skill). Manage selected skills and their host copies.
 - [atlas pack](https://docs.mivern.ai/atlas/reference/cli/pack). Validate a local pack catalog.
 - [atlas packs](https://docs.mivern.ai/atlas/reference/cli/packs). List available packs and mark selected ones.
 - [atlas rules](https://docs.mivern.ai/atlas/reference/cli/rules). Show rendered rules, packs and guidance budgets.
