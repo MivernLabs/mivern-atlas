@@ -14,6 +14,7 @@ import {
   resolveGithubCommit,
   withGithubSession,
 } from '../../src/github/index.ts'
+import { ghToken } from '../../src/github/credentials.ts'
 import { GithubGit } from '../../src/github/git-transport.ts'
 import { parseSource } from '../../src/github/source.ts'
 import { githubSupport } from '../support/index.ts'
@@ -23,9 +24,13 @@ const { github } = githubSupport
 const fixtures = gitFixtures()
 const { createRepository, remote } = fixtures
 
-async function toolFixture(name: 'git' | 'gh', script: string): Promise<void> {
+async function toolFixture(
+  name: 'git' | 'gh',
+  script: string,
+  directory = fixtures.bin,
+): Promise<void> {
   if (process.platform !== 'win32') {
-    const file = join(fixtures.bin, name)
+    const file = join(directory, name)
 
     if (existsSync(file)) chmodSync(file, 0o755)
 
@@ -64,7 +69,7 @@ async function toolFixture(name: 'git' | 'gh', script: string): Promise<void> {
   })
 
   expect(result.success).toBe(true)
-  copyFileSync(output, join(fixtures.bin, name + '.exe'))
+  copyFileSync(output, join(directory, name + '.exe'))
 }
 
 test('uses a per-user gh install from home and preserves token precedence', async () => {
@@ -125,6 +130,33 @@ test('uses a per-user gh install from home and preserves token precedence', asyn
     expect(calls.at(-1)?.headers.get('Authorization')).toBe(
       'Bearer fixture-gh-token',
     )
+  } finally {
+    process.chdir(original)
+  }
+}, 20_000)
+
+test('ignores a gh executable in the current folder when PATH contains dot', async () => {
+  const marker = join(fixtures.fixture, 'gh-invoked')
+
+  await toolFixture(
+    'gh',
+    [
+      'printf "started" > "$ATLAS_TOOL_MARKER"',
+      'printf "%s\n" "fixture-gh-token"',
+    ].join('\n'),
+    fixtures.repository,
+  )
+
+  process.env.ATLAS_TOOL_MARKER = marker
+  process.env.ATLAS_TOOL_MODE = 'gh'
+  process.env.PATH = '.'
+  const original = process.cwd()
+
+  try {
+    process.chdir(fixtures.repository)
+    expect(await ghToken()).toBeUndefined()
+    expect(existsSync(marker)).toBe(false)
+    expect(readdirSync(fixtures.temp)).toEqual([])
   } finally {
     process.chdir(original)
   }

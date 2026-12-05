@@ -87,6 +87,21 @@ test('rejects rewritten repos, hosts and protocol changes', () => {
   const accepted = (effective: string) =>
     acceptsGitRemote(requested, effective, 'mivern/handbook', 'ssh')
 
+  expect(accepted('ssh://git@GITHUB.COM/mivern/handbook.git')).toBe(true)
+
+  expect(accepted('ssh://git@SSH.GITHUB.COM:443/mivern/handbook.git')).toBe(
+    true,
+  )
+
+  expect(
+    acceptsGitRemote(
+      'https://github.com/mivern/handbook.git',
+      'https://GITHUB.COM/mivern/handbook.git',
+      'mivern/handbook',
+      'https',
+    ),
+  ).toBe(true)
+
   expect(accepted('ssh://git@github.com/mivern/handbook.git')).toBe(true)
 
   expect(accepted('ssh://git@ssh.github.com:443/mivern/handbook.git')).toBe(

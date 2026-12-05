@@ -1,5 +1,9 @@
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { runTool, toolEnvironment } from '../git/index.ts'
 import { checkGithubInterrupt, githubSignal } from './cancellation.ts'
+import { removeTemporary } from './git-temporary.ts'
 import { type Token } from './source.ts'
 
 export const privateCredentials =
@@ -30,27 +34,36 @@ export async function ghToken(
 ): Promise<Token | undefined> {
   checkGithubInterrupt()
 
-  const result = await runTool({
-    name: 'gh',
-    projectRoot,
-    cwd: process.cwd(),
-    args: ['auth', 'token', '--hostname', 'github.com'],
-    env: {
-      ...toolEnvironment(),
-      GH_TOKEN: '',
-      GITHUB_TOKEN: '',
-      GH_DEBUG: '',
-      GH_PROMPT_DISABLED: '1',
-    },
-    signal: githubSignal(AbortSignal.timeout(3000)),
-    maxBuffer: 4096,
-  })
+  // Resolve relative PATH entries and run gh outside the invoking checkout.
+  const cwd = await mkdtemp(join(tmpdir(), 'atlas-gh-'))
 
-  checkGithubInterrupt()
+  try {
+    const result = await runTool({
+      name: 'gh',
+      projectRoot,
+      cwd,
+      args: ['auth', 'token', '--hostname', 'github.com'],
+      env: {
+        ...toolEnvironment(),
+        GH_TOKEN: '',
+        GITHUB_TOKEN: '',
+        GH_DEBUG: '',
+        GH_PROMPT_DISABLED: '1',
+      },
+      signal: githubSignal(AbortSignal.timeout(3000)),
+      maxBuffer: 4096,
+    })
 
-  if (result.kind !== 'ok') return undefined
+    checkGithubInterrupt()
 
-  const value = result.stdout.toString().trim()
+    if (result.kind !== 'ok') return undefined
 
-  return /^[\x21-\x7e]+$/.test(value) ? { name: 'gh login', value } : undefined
+    const value = result.stdout.toString().trim()
+
+    return /^[\x21-\x7e]+$/.test(value)
+      ? { name: 'gh login', value }
+      : undefined
+  } finally {
+    await removeTemporary(cwd)
+  }
 }

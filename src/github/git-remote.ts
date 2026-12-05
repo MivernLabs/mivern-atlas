@@ -14,6 +14,8 @@ export function acceptsGitRemote(
 
     if (url.password || url.search || url.hash) return false
 
+    const hostname = url.hostname.toLowerCase()
+
     const path = url.pathname
       .replace(/\/$/, '')
       .replace(/\.git$/, '')
@@ -23,14 +25,14 @@ export function acceptsGitRemote(
     if (protocol === 'https')
       return (
         url.protocol === 'https:' &&
-        url.hostname === 'github.com' &&
+        hostname === 'github.com' &&
         !url.port &&
         !url.username
       )
 
     const host =
-      (url.hostname === 'github.com' && (!url.port || url.port === '22')) ||
-      (url.hostname === 'ssh.github.com' && url.port === '443')
+      (hostname === 'github.com' && (!url.port || url.port === '22')) ||
+      (hostname === 'ssh.github.com' && url.port === '443')
 
     return url.protocol === 'ssh:' && url.username === 'git' && host
   } catch {
