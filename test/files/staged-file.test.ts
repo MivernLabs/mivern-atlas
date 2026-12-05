@@ -317,3 +317,58 @@ test('a restore that cannot set the mode says the bytes are back', () => {
   staged.discard()
   expect(fs.readFileSync(path)).toEqual(before)
 })
+
+test.skipIf(process.platform !== 'win32')(
+  'retries a busy journal rename and leaves no staged file',
+  () => {
+    const { cwd } = guide()
+    const path = join(cwd, 'journal.json')
+    fs.writeFileSync(path, '{}\n')
+    const staged = stageFile(path, 'replace', undefined)
+    staged.write('{"published":true}\n')
+
+    const rename = spyOn(fs, 'renameSync').mockImplementationOnce(
+      failing('EPERM'),
+    )
+
+    try {
+      staged.publish()
+      expect(rename).toHaveBeenCalledTimes(2)
+    } finally {
+      rename.mockRestore()
+      staged.discard()
+    }
+
+    expect(fs.readFileSync(path, 'utf8')).toBe('{"published":true}\n')
+    expect(fs.readdirSync(cwd).sort()).toEqual(['AGENTS.md', 'journal.json'])
+  },
+)
+
+test.skipIf(process.platform !== 'win32')(
+  'keeps a replacement journal that arrived while the rename was busy',
+  () => {
+    const { cwd } = guide()
+    const path = join(cwd, 'journal.json')
+    const other = join(cwd, 'replacement.json')
+    fs.writeFileSync(path, '{}\n')
+    fs.writeFileSync(other, '{"other":true}\n')
+    const staged = stageFile(path, 'replace', undefined)
+    staged.write('{"published":true}\n')
+    const move = fs.renameSync
+
+    const rename = spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+      move(other, path)
+      failing('EPERM')()
+    })
+
+    try {
+      expect(() => staged.publish()).toThrow('changed during publication')
+      expect(rename).toHaveBeenCalledTimes(1)
+    } finally {
+      rename.mockRestore()
+      staged.discard()
+    }
+
+    expect(fs.readFileSync(path, 'utf8')).toBe('{"other":true}\n')
+  },
+)

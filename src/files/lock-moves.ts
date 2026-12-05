@@ -5,18 +5,7 @@ import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import { stat } from './writes.ts'
 
-// Windows refuses to rename or delete a folder while another process has a
-// file in it open. A command that reads the owner file of a lock holds it
-// open for a moment, so moving that lock aside can fail with EPERM, EACCES or
-// EBUSY. Other platforms rename and delete an open folder.
-const busyCodes = new Set(['EPERM', 'EACCES', 'EBUSY'])
-
-export function busy(error: unknown, platform = process.platform): boolean {
-  return (
-    platform === 'win32' &&
-    busyCodes.has((error as NodeJS.ErrnoException).code ?? '')
-  )
-}
+import { busy, retryRename } from './rename-retry.ts'
 
 // What a move of a lock folder did. "changed" means the folder at from was
 // no longer the expected one, so nothing moved. "other" means a folder
@@ -39,21 +28,14 @@ export function moveLockFolder(
   } = {},
 ): LockMove {
   const { platform = process.platform, rename = renameSync } = options
-  const deadline = Date.now() + 1000
 
-  for (let wait = 1; ; wait = Math.min(wait * 2, 50)) {
-    if (fileIdentity(from) !== expected) return 'changed'
+  const moved = retryRename(
+    () => rename(from, to),
+    () => fileIdentity(from) === expected,
+    platform,
+  )
 
-    try {
-      rename(from, to)
-
-      break
-    } catch (error) {
-      if (!busy(error, platform) || Date.now() >= deadline) throw error
-    }
-
-    Bun.sleepSync(wait)
-  }
+  if (!moved) return 'changed'
 
   return fileIdentity(to) === expected ? 'moved' : 'other'
 }

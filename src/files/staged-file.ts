@@ -6,7 +6,6 @@ import {
   linkSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   readFileSync,
   renameSync,
@@ -19,6 +18,8 @@ import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import { createAt } from './create-at.ts'
 import { errorText } from './error-text.ts'
+import { retryRename } from './rename-retry.ts'
+import { temporaryDirectory } from './temporary-directory.ts'
 
 // This file holds one state machine, whose stage, publish, restore and
 // discard steps share their state, so it stays above 300 lines.
@@ -104,7 +105,7 @@ export function stageFile(
   const directoryCreated =
     mkdirSync(directory, { recursive: true }) !== undefined
 
-  const temporary = mkdtempSync(join(directory, '.atlas-write-'))
+  const temporary = temporaryDirectory(join(directory, '.atlas-write-'))
   const copy = join(temporary, 'previous')
   const original = join(temporary, 'original')
   let temporaryIdentity: string | undefined
@@ -204,7 +205,9 @@ export function stageFile(
   // Sets the read-only attribute of the destination again after a rename
   // that failed once Atlas cleared it. When Windows refuses, the error says
   // so, because the destination keeps its bytes but loses the attribute.
-  function putBackReadOnly(error: unknown) {
+  function putBackReadOnly(error: unknown, expected: string | undefined) {
+    if (expected === undefined || fileIdentity(destination) !== expected) return
+
     try {
       chmodSync(destination, mode & 0o7777)
     } catch (failure) {
@@ -233,11 +236,31 @@ export function stageFile(
     }
   }
 
+  function checkIdentity(path: string, expected: string | undefined): void {
+    if (fileIdentity(path) !== expected)
+      throw new Error(`${portablePath(path)} changed during publication.`)
+  }
+
   function publish(beforePublish?: () => void): boolean {
     if (change === 'remove') {
-      beforePublish?.()
-      originalIdentity = fileIdentity(destination)
-      renameSync(destination, original)
+      let checked = false
+
+      retryRename(
+        () => renameSync(destination, original),
+        () => {
+          beforePublish?.()
+
+          if (!checked) {
+            originalIdentity = fileIdentity(destination)
+            checked = true
+          }
+
+          checkIdentity(temporary, temporaryIdentity)
+          checkIdentity(destination, originalIdentity)
+          checkIdentity(original, undefined)
+        },
+      )
+
       state = 'published'
 
       return true
@@ -246,33 +269,45 @@ export function stageFile(
     if (value === undefined || next === undefined)
       throw new Error(`No content is staged for ${portablePath(destination)}.`)
 
-    beforePublish?.()
-
     if (change === 'replace') {
+      const source = next
+      const expected = fileIdentity(destination)
+      const parent = fileIdentity(directory)
       let cleared = false
 
-      try {
-        if (previous !== undefined) originalIdentity = keepOriginal()
+      retryRename(
+        () => {
+          try {
+            renameSync(source, destination)
+          } catch (error) {
+            undoReplace(error, cleared, expected)
+            throw error
+          }
+        },
+        () => {
+          beforePublish?.()
+          checkIdentity(directory, parent)
+          checkIdentity(temporary, temporaryIdentity)
+          checkIdentity(source, nextIdentity)
+          checkIdentity(destination, expected)
+          cleared = false
 
-        if (readOnly) {
-          writable(destination)
-          cleared = true
-        }
+          try {
+            if (previous !== undefined) {
+              checkIdentity(original, undefined)
+              originalIdentity = keepOriginal()
+            }
 
-        renameSync(next, destination)
-      } catch (error) {
-        let failure = error
-
-        try {
-          if (originalIdentity !== undefined) dropOriginal(error)
-        } catch (kept) {
-          failure = kept
-        }
-
-        if (cleared) putBackReadOnly(failure)
-
-        throw failure
-      }
+            if (readOnly) {
+              writable(destination)
+              cleared = true
+            }
+          } catch (error) {
+            undoReplace(error, cleared, expected)
+            throw error
+          }
+        },
+      )
 
       state = 'published'
       published = nextIdentity
@@ -285,6 +320,7 @@ export function stageFile(
       return true
     }
 
+    beforePublish?.()
     const created = createAt(destination, next, value, link)
 
     if (created === 'exists') return false
@@ -304,6 +340,23 @@ export function stageFile(
     return true
   }
 
+  function undoReplace(
+    error: unknown,
+    cleared: boolean,
+    expected: string | undefined,
+  ): void {
+    let failure = error
+
+    try {
+      if (originalIdentity !== undefined) dropOriginal(error)
+    } catch (kept) {
+      failure = kept
+    }
+
+    if (cleared) putBackReadOnly(failure, expected)
+    if (failure !== error) throw failure
+  }
+
   // Where restore found the earlier content, for a message that names it.
   function saved() {
     if (change === 'remove' || originalIdentity !== undefined) return original
@@ -317,39 +370,64 @@ export function stageFile(
 
     try {
       if (change === 'remove') {
-        if (lstatSync(destination, { throwIfNoEntry: false }))
-          throw new Error(`An entry appeared at ${portablePath(destination)}.`)
+        retryRename(
+          () => renameSync(original, destination),
+          () => {
+            if (lstatSync(destination, { throwIfNoEntry: false }))
+              throw new Error(
+                `An entry appeared at ${portablePath(destination)}.`,
+              )
 
-        renameSync(original, destination)
+            checkIdentity(temporary, temporaryIdentity)
+            checkIdentity(original, originalIdentity)
+          },
+        )
       } else {
         // Restore never replaces an entry or bytes that publish did not
         // leave there, such as an edit saved in place.
-        const latest = fileIdentity(destination)
-        const written = value === undefined ? undefined : Buffer.from(value)
+        const checkPublished = () => {
+          const latest = fileIdentity(destination)
+          const written = value === undefined ? undefined : Buffer.from(value)
 
-        if (
-          latest === undefined ||
-          latest !== published ||
-          written === undefined ||
-          !readFileSync(destination).equals(written)
-        )
-          throw new Error(
-            `${portablePath(destination)} changed after Atlas wrote it.`,
+          if (
+            latest === undefined ||
+            latest !== published ||
+            written === undefined ||
+            !readFileSync(destination).equals(written)
           )
+            throw new Error(
+              `${portablePath(destination)} changed after Atlas wrote it.`,
+            )
+        }
 
         const source = saved()
 
-        if (source === undefined) unlinkSync(destination)
-        else {
-          if (readOnly) writable(destination)
+        if (source === undefined) {
+          checkPublished()
+          unlinkSync(destination)
+        } else {
+          retryRename(
+            () => {
+              try {
+                renameSync(source, destination)
+              } catch (error) {
+                if (readOnly) putBackReadOnly(error, published)
 
-          try {
-            renameSync(source, destination)
-          } catch (error) {
-            if (readOnly) putBackReadOnly(error)
+                throw error
+              }
+            },
+            () => {
+              checkPublished()
+              checkIdentity(temporary, temporaryIdentity)
 
-            throw error
-          }
+              checkIdentity(
+                source,
+                source === copy ? copyIdentity : originalIdentity,
+              )
+
+              if (readOnly) writable(destination)
+            },
+          )
         }
 
         fromCopy = source === copy

@@ -26,8 +26,8 @@ import {
   removeLeftovers,
   abandonedLocks,
 } from './lock-folders.ts'
+import { busy } from './rename-retry.ts'
 import {
-  busy,
   lockPresent,
   moveLockFolder,
   warnLeftLockFolder,

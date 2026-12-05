@@ -149,12 +149,26 @@ export function cleanTransaction(
       to: route.destination,
       stagingEntry: verified.backup,
       flags,
+      check: () => {
+        checkJournal(root, scope, verified)
+        checkSkillRoute(root, scope, route)
+
+        const current = inspectTransaction(
+          { ...verified, backup: undefined },
+          command,
+        )
+
+        if (current.backup !== verified.backup)
+          throw new Error(
+            `Skill staging at ${portablePath(staging)} changed during recovery. Inspect its transaction before retrying.`,
+          )
+      },
     })
   }
 
   if (verified.resume) {
     checkSkillRoute(root, scope, route)
-    moveInPlace(verified, staged)
+    moveInPlace(verified, staged, () => checkSkillRoute(root, scope, route))
   }
 
   // Without a staging identity, nothing was published, and any folder at the

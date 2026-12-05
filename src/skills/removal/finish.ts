@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { rmSync } from 'node:fs'
 import { type CommandScope } from '../../output/index.ts'
-import { type PathValue, stat } from '../../files/index.ts'
+import { type PathValue, fileIdentity, stat } from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
 import {
@@ -10,6 +10,7 @@ import {
   forgetCopiedStaging,
   removeJournal,
   type Tree,
+  matchesTree,
   remainingTree,
   removeTree,
   snapshot,
@@ -78,7 +79,7 @@ export function applyRemoval(
   }
 
   if (step.action === 'keep') {
-    keepCopy(root, command, entry, step.unmark)
+    keepCopy(root, command, entry, step.unmark, options)
 
     return step
   }
@@ -106,6 +107,27 @@ export function applyRemoval(
       to: backup,
       stagingEntry: backup,
       flags,
+      check: () => {
+        checkJournal(root, scope, entry)
+        checkSkillRoute(root, scope, route)
+        inspectRemoval(entry, flags)
+
+        const latest = removalStep(
+          root,
+          command,
+          entry,
+          options.readers(transaction.name),
+          options.loading,
+        )
+
+        if (
+          latest.action !== 'finish' ||
+          latest.leaves ||
+          fileIdentity(staging) !== transaction.identity ||
+          !matchesTree(route.destination, tree)
+        )
+          throw unexpectedTransactionContent(entry, flags, [route.destination])
+      },
     })
   }
 
@@ -159,6 +181,7 @@ function keepCopy(
   command: CommandScope,
   entry: RemovalJournal,
   unmark: boolean,
+  { readers, loading }: { readers: Readers; loading?: SourceFolders },
 ): void {
   const { scope, flags } = command
   const { staging, route, transaction } = entry
@@ -177,6 +200,26 @@ function keepCopy(
       to: route.destination,
       stagingEntry: backup,
       flags,
+      check: () => {
+        checkJournal(root, scope, entry)
+        checkSkillRoute(root, scope, route)
+        inspectRemoval(entry, flags)
+
+        const latest = removalStep(
+          root,
+          command,
+          entry,
+          readers(transaction.name),
+          loading,
+        )
+
+        if (
+          fileIdentity(staging) !== transaction.identity ||
+          latest.action !== 'keep' ||
+          latest.unmark !== unmark
+        )
+          throw unexpectedTransactionContent(entry, flags, [backup])
+      },
     })
   }
 

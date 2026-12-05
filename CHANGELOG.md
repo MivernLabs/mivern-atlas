@@ -12,6 +12,11 @@
 - `atlas explain [<path>]` shows applicable rules, pack sources and section status, host guidance files and byte limits, and installed Atlas skills. Use repeatable `--host` to narrow the report and `--json` to read it from a script. Atlas reads local state and verified caches without writing or making network requests.
 - `atlas import` previews authored instructions from existing agent files. Apply the import to create rule files for a project, a configured path or a personal profile. Atlas skips generated guidance and reports which source lines you can remove after review.
 
+### Fixed
+
+- On Windows, Atlas retries busy staged-file and skill renames for up to one second. It checks that the entries still match before each attempt.
+- `atlas sync` writes scoped guidance on Windows when its path exceeds 260 characters, including with `LongPathsEnabled` off.
+
 ## [0.3.1]
 
 ### Added

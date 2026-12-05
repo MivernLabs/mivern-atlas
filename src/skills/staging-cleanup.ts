@@ -1,8 +1,10 @@
 import { accessSync, constants, rmdirSync } from 'node:fs'
 import {
   DestinationExists,
+  fileIdentity,
   portablePath,
   renameDirectoryNoReplace,
+  retryRename,
 } from '../files/index.ts'
 import { scopedCommand } from '../output/index.ts'
 
@@ -45,11 +47,23 @@ export function moveStagingEntry(options: {
   to: string
   stagingEntry: string
   flags: string | undefined
+  check: () => void
 }): void {
-  const { from, to, stagingEntry, flags } = options
+  const { from, to, stagingEntry, flags, check } = options
+  const identity = fileIdentity(from)
 
   try {
-    renameDirectoryNoReplace(from, to)
+    retryRename(
+      () => renameDirectoryNoReplace(from, to),
+      () => {
+        check()
+
+        if (fileIdentity(from) !== identity)
+          throw new Error(
+            `${portablePath(from)} changed during skill recovery.`,
+          )
+      },
+    )
   } catch (error) {
     // The destination's own message already names the folder to move aside.
     if (error instanceof DestinationExists) throw error

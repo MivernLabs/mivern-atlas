@@ -1,7 +1,12 @@
-import { join, posix } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { portablePath, stat, fileIdentity } from '../../files/index.ts'
+import {
+  portablePath,
+  stat,
+  fileIdentity,
+  retryRename,
+} from '../../files/index.ts'
 import {
   type Journal,
   writeJournal,
@@ -281,6 +286,7 @@ export function previewInPlace(entry: InPlaceJournal): {
 export function moveInPlace(
   entry: InPlaceJournal,
   staged: string,
+  checkRoute: () => void,
   afterMove?: (file: string) => void,
 ): void {
   const { previous, publication } = entry.transaction
@@ -307,10 +313,31 @@ export function moveInPlace(
 
     const replaced = old.get(wanted.path)
 
-    if (stat(to) && !(replaced && matches(to, replaced))) throw changed(to)
-    if (!matches(from, wanted)) throw changed(from)
+    const fromFolder = dirname(from)
+    const toFolder = dirname(to)
+    const sourceParent = fileIdentity(fromFolder)
+    const destinationParent = fileIdentity(toFolder)
 
-    renameSync(from, to)
+    retryRename(
+      () => renameSync(from, to),
+      () => {
+        checkRoute()
+
+        if (
+          fileIdentity(destination) !== previous![0]!.identity ||
+          fileIdentity(toFolder) !== destinationParent ||
+          (stat(to) && !(replaced && matches(to, replaced)))
+        )
+          throw changed(to)
+        if (
+          fileIdentity(staged) !== publication!.tree[0]!.identity ||
+          fileIdentity(fromFolder) !== sourceParent ||
+          !matches(from, wanted)
+        )
+          throw changed(from)
+      },
+    )
+
     afterMove?.(to)
   }
 
