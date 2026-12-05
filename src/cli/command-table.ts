@@ -71,6 +71,7 @@ export const commands = [
     forms: [
       {
         label: 'import',
+        operands: 0,
         options: [
           scopePath,
           dryRun,
