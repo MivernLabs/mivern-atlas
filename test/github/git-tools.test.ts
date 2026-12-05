@@ -3,6 +3,7 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  readFileSync,
   readdirSync,
   writeFileSync,
 } from 'node:fs'
@@ -45,20 +46,20 @@ async function toolFixture(
   writeFileSync(
     entrypoint,
     `
-    import { writeFileSync } from 'node:fs'
+    import { appendFileSync, writeFileSync } from 'node:fs'
     const mode = process.env.ATLAS_TOOL_MODE
     const marker = process.env.ATLAS_TOOL_MARKER!
     if (Bun.argv.includes('grandchild')) {
-      await Bun.sleep(2500)
-      writeFileSync(marker + '.leaked', 'alive')
+      await Bun.sleep(30000)
     } else if (mode === 'gh') {
       if (Bun.argv.slice(-4).join(' ') !== 'auth token --hostname github.com' || process.env.GH_PROMPT_DISABLED !== '1') process.exit(1)
       writeFileSync(marker, 'started')
       console.log('fixture-gh-token')
     } else {
-      Bun.spawn([process.execPath, 'grandchild'], { stdout: 'ignore', stderr: 'ignore', stdin: 'ignore' })
+      const grandchild = Bun.spawn([process.execPath, 'grandchild'], { stdout: 'ignore', stderr: 'ignore', stdin: 'ignore' })
+      appendFileSync(marker + '.pids', process.pid + ' ' + grandchild.pid + '\\n')
       writeFileSync(marker, 'started')
-      await Bun.sleep(15000)
+      await Bun.sleep(30000)
     }
   `,
   )
@@ -70,6 +71,30 @@ async function toolFixture(
 
   expect(result.success).toBe(true)
   copyFileSync(output, join(directory, name + '.exe'))
+}
+
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+// Returns the processes still running after a short wait. A killed process
+// can take a moment to disappear, such as a grandchild that init has not
+// reaped yet. The wait ends as soon as every process is gone.
+async function survivors(pids: number[]): Promise<number[]> {
+  let alive = pids.filter(running)
+
+  for (let waited = 0; alive.length > 0 && waited < 2000; waited += 50) {
+    await setTimeout(50)
+    alive = alive.filter(running)
+  }
+
+  return alive
 }
 
 test('uses a per-user gh install from home and preserves token precedence', async () => {
@@ -169,7 +194,8 @@ test('stops a Git child and grandchild and removes the temporary bare snapshot',
   await toolFixture(
     'git',
     [
-      '( /bin/sleep 2.5; /usr/bin/touch "$ATLAS_TOOL_MARKER.leaked" ) &',
+      '/bin/sleep 30 &',
+      'echo "$$ $!" >> "$ATLAS_TOOL_MARKER.pids"',
       '/usr/bin/touch "$ATLAS_TOOL_MARKER"',
       'wait',
     ].join('\n'),
@@ -226,9 +252,22 @@ test('stops a Git child and grandchild and removes the temporary bare snapshot',
   }
 
   expect(readdirSync(fixtures.temp)).toEqual([])
-  await setTimeout(2700)
-  expect(existsSync(marker + '.leaked')).toBe(false)
-}, 20_000)
+
+  // Snapshot runs the tool once for HTTPS and once for SSH. Each run records
+  // its own process and the grandchild it started, and both outlive the test
+  // unless Atlas stops them.
+  const pids = readFileSync(marker + '.pids', 'utf8')
+    .trim()
+    .split(/\s+/)
+    .map(Number)
+
+  expect(pids).toHaveLength(4)
+  expect(await survivors(pids)).toEqual([])
+  // Windows runners sometimes stall and slow every test several times over,
+  // which this test's compile and two 1.25 s timeouts amplify. CI gives the
+  // parallel Windows run 40 s per test for that reason, so this test keeps
+  // the same limit instead of a lower one.
+}, 40_000)
 
 test.skipIf(process.platform !== 'win32')(
   'normalizes Windows tool environment names',
