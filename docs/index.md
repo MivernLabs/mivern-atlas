@@ -7,7 +7,7 @@ description: Share versioned agent rules and skills across projects and personal
 
 Mivern Atlas is a command-line tool for teams that share coding-agent instructions and for individuals who want the same preferences across projects. It renders selected rules into files that coding agents read and installs skills into directories that supported hosts discover.
 
-These pages cover Atlas 0.3.1. Run `atlas --version` to check your installation.
+These pages cover Atlas 0.4.0. Run `atlas --version` to check your installation.
 
 `atlas sync` renders authored rules and pinned packs into `AGENTS.md` and host instruction files. It also restores selected skills and their supporting files into host skill directories.
 
