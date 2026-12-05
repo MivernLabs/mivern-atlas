@@ -7,7 +7,8 @@ import {
 } from '../../manifest/index.ts'
 import { type OutputLine } from '../../output/index.ts'
 import { type ProjectContext } from '../context.ts'
-import { describeRules, type GuidanceBudget } from '../guidance-rules.ts'
+import { describeRules } from '../guidance-rules.ts'
+import { type GuidanceBudget } from '../guidance-budgets.ts'
 import { readLock } from '../lockfile.ts'
 import { manifestForWrite, manifestLocation } from '../manifest-file.ts'
 import { checkGuidanceEdits } from '../plan-guidance-writes.ts'
@@ -161,8 +162,9 @@ export function ruleToggleState(
   if (folder !== undefined) {
     validateScopeSpelling(folder, folders)
 
-    if (!Object.hasOwn(manifest.scopes ?? {}, folder))
+    if (!Object.hasOwn(manifest.scopes ?? {}, folder)) {
       throw unknownScopeError(folder, folders)
+    }
   }
 
   const group = folder === undefined ? manifest : manifest.scopes![folder]!

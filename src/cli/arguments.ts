@@ -127,17 +127,19 @@ export function validateArguments(
 
   const occurrence = values.occurrence
 
-  if (
+  const invalidOccurrence =
     occurrence !== undefined &&
     (!/^[0-9]+$/.test(occurrence) ||
       !Number.isSafeInteger(Number(occurrence)) ||
       Number(occurrence) < 1)
-  )
+
+  if (invalidOccurrence) {
     return usageError('--occurrence must be a positive integer.', command)
+  }
 
   const scope = values.scope ?? 'project'
 
-  if (scope !== 'project' && scope !== 'user')
+  if (scope !== 'project' && scope !== 'user') {
     return usageError(`Unknown --scope value "${scope}".`, command, {
       suggestions: suggest(scope, ['project', 'user']),
       next: [
@@ -150,12 +152,14 @@ export function validateArguments(
         ],
       ],
     })
+  }
 
-  if (
+  const userPackPath =
     scope === 'user' &&
     ['add', 'remove', 'update', 'packs'].includes(command.name) &&
     values.path !== undefined
-  ) {
+
+  if (userPackPath) {
     return usageError(
       '--path is only supported for project pack selections.',
       command,
@@ -163,8 +167,9 @@ export function validateArguments(
   }
 
   if (command.name === 'rules' && values.path !== undefined) {
-    if (scope === 'user')
+    if (scope === 'user') {
       return usageError('--path requires project scope.', command)
+    }
 
     try {
       validateScopePath(portablePath(values.path))

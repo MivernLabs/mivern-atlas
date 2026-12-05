@@ -2,7 +2,8 @@ import { writeStdoutLine } from '../../terminal/index.ts'
 import { writeStatusLines } from '../status.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
-import { AtlasError, suggest } from '../../errors/index.ts'
+import { parseHosts } from '../host-options.ts'
+import { AtlasError } from '../../errors/index.ts'
 import {
   mark,
   type OutputLine,
@@ -13,7 +14,6 @@ import {
   requirePackManifest,
   scopeFlags,
 } from '../../project/index.ts'
-import { allHosts, isHostId } from '../../hosts/index.ts'
 import {
   installSkillLines,
   listSkills,
@@ -100,24 +100,11 @@ export async function runSkill(
     )
   }
 
-  const requested = values.host ?? []
+  const selection = parseHosts(values.host, command)
 
-  const invalidHost = requested.find(
-    (host) => host !== 'all' && !isHostId(host),
-  )
+  if (!selection) return
 
-  if (invalidHost !== undefined) {
-    return usageError(`Unknown host "${invalidHost}".`, command, {
-      suggestions: suggest(invalidHost, [...allHosts, 'all']),
-      next: [
-        ['Run ', mark('command', 'atlas hosts'), ' for supported host IDs.'],
-      ],
-    })
-  }
-
-  const hosts = requested.includes('all')
-    ? 'all'
-    : values.host?.filter(isHostId)
+  const { hosts } = selection
 
   if (pack === 'remove') {
     const recovered: OutputLine[] = []

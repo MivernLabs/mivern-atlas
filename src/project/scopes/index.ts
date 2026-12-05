@@ -14,3 +14,5 @@ export {
   validateScopeSpelling,
   planScopeRemoval,
 } from './scopes.ts'
+
+export { projectPathChain } from './path-chain.ts'

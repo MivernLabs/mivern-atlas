@@ -46,10 +46,11 @@ function configuredHome(
   // spelling first, so an outside override is ignored even when it cannot be resolved.
   const root = tryPathValue(home)
 
-  if (
+  const outsideHome =
     !inside(home, location) &&
     (root === undefined || !inside(root.resolved, location))
-  ) {
+
+  if (outsideHome) {
     const reason =
       tryPathValue(location) === undefined
         ? 'cannot be resolved and is outside'
@@ -121,12 +122,13 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
     start = 0,
     chosen: string[] = [],
   ): string[] | undefined {
-    if (size === 0)
+    if (size === 0) {
       return choices.every((options) =>
         chosen.some((dir) => options.includes(dir)),
       )
         ? chosen
         : undefined
+    }
 
     for (let i = start; i <= dirs.length - size; i++) {
       const result = cover(size - 1, i + 1, [...chosen, dirs[i]!])
@@ -144,13 +146,17 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
   return dirs
 }
 
+export function codexInstructionPaths(
+  directory: string,
+): readonly [string, string] {
+  return [join(directory, 'AGENTS.override.md'), join(directory, 'AGENTS.md')]
+}
+
 export function activeCodexInstructions(directory: string): string {
-  const preferred = join(directory, 'AGENTS.override.md')
+  const [preferred, fallback] = codexInstructionPaths(directory)
   const entry = statSync(preferred, { throwIfNoEntry: false })
 
-  return entry && (!entry.isFile() || entry.size > 0)
-    ? preferred
-    : join(directory, 'AGENTS.md')
+  return entry && (!entry.isFile() || entry.size > 0) ? preferred : fallback
 }
 
 export function userInstruction(
@@ -158,10 +164,13 @@ export function userInstruction(
   home: string,
   override?: string,
 ): string | undefined {
-  if (host.id === 'codex')
+  if (host.id === 'codex') {
     return activeCodexInstructions(codexHome(home, override))
-  if (host.id === 'copilot')
+  }
+
+  if (host.id === 'copilot') {
     return join(copilotHome(home, override), 'copilot-instructions.md')
+  }
 
   return host.userInstruction === undefined
     ? undefined

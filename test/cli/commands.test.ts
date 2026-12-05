@@ -91,7 +91,7 @@ test('help lines align and each command has contextual examples in both color mo
   expect(Bun.stripANSI(colored)).toBe(plain)
   const list = plain.split('Commands\n')[1]?.split('\n\n')[0]
   const rows = list?.split('\n') ?? []
-  expect(rows).toHaveLength(23)
+  expect(rows).toHaveLength(24)
 
   expect(
     rows.map(
@@ -103,6 +103,7 @@ test('help lines align and each command has contextual examples in both color mo
     Array(rows.length).fill('source add <alias> <path-or-repo>'.length + 2),
   )
 
+  expect(plain).toContain('  explain [<path>]')
   expect(plain).toContain('  pack validate [<dir>]')
   expect(plain).toContain('  scope list')
   expect(plain).toContain('  scope remove <path>')
@@ -122,6 +123,7 @@ test('help lines align and each command has contextual examples in both color mo
     'update',
     'sync',
     'doctor',
+    'explain',
     'scope',
     'source',
     'skill',
