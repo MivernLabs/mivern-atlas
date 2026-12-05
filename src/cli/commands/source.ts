@@ -92,7 +92,10 @@ export async function runSource(
 
       writeStatusLines(lines)
     } catch (error) {
-      if (error instanceof AtlasError && error.code === 'source-update-ref')
+      if (
+        error instanceof AtlasError &&
+        error.code === 'source-update-local-ref'
+      )
         return usageError(error.what, command)
 
       throw error

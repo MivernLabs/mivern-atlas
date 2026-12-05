@@ -1,13 +1,8 @@
-import {
-  scopedCommand,
-  scopedCommandWith,
-  type OnProgress,
-} from '../../output/index.ts'
+import { scopedCommand, type OnProgress } from '../../output/index.ts'
 import { type GithubSource } from '../../github/index.ts'
-import { packRequest } from '../../manifest/index.ts'
-import { isLocalRequest, sameSkillSource, locateSource } from '../sources.ts'
+import { sameSkillSource, locateSource } from '../sources.ts'
 import { type PathValue } from '../../files/index.ts'
-import { OfflineSkillError, loadSkill } from '../load.ts'
+import { OfflineSkillError, SkillResourceMissing, loadSkill } from '../load.ts'
 import {
   type SkillState,
   type SkillScope,
@@ -16,11 +11,14 @@ import {
   type Skill,
 } from '../state/index.ts'
 import { selectionRoot } from '../routes.ts'
+import { sameCatalogVersion } from '../catalog-revision.ts'
 import { digest } from '../resources.ts'
 import { skillName } from '../metadata.ts'
 
 // Loads the skill a lock entry pins, from the verified cache or its source,
 // and checks that it is the locked skill.
+export class LockedSkillChanged extends Error {}
+
 export async function loadLockedSkill(options: {
   root: string
   scope: PathValue
@@ -102,60 +100,52 @@ export async function loadLockedSkill(options: {
       ? { ...loaded, source: pin.source }
       : loaded
 
-  // A catalog can move to a different commit carrying the same skill version.
-  // Verify the bundle below before using it to restore the original skill pin.
-  const skill = sameGithubPackVersion(selection, pin, spelled)
-    ? { ...spelled, revision: pin.revision }
-    : spelled
+  // Project source updates cannot rewrite personal selections from that project.
+  // An interrupted source publish can also leave the old revision in the lock.
+  // In both cases the version, source and full bundle must still match the pin.
+  const equivalent = sameCatalogVersion(pin, spelled)
+
+  const skill =
+    equivalent && options.catalogSource === undefined
+      ? { ...spelled, revision: pin.revision }
+      : spelled
+
+  if (
+    options.catalogSource !== undefined &&
+    !skill.files.some(({ path }) => path === 'SKILL.md')
+  )
+    throw new SkillResourceMissing('The skill directory is missing SKILL.md.')
 
   const sha256 = digest(skill.files)
 
-  if (
-    skillName(skill.files) !== name ||
-    skill.source !== pin.source ||
-    skill.revision !== pin.revision ||
-    sha256 !== pin.sha256
-  ) {
-    const add = scopedCommandWith('atlas skill add', flags, [
-      "the skill's source",
-      'hosts',
-    ])
+  const declared =
+    options.catalogSource === undefined || sha256 === pin.sha256
+      ? skillName(skill.files)
+      : undefined
 
-    throw new Error(
-      `Skill "${name}" differs from its lock. Restore the pinned source or rerun ${add} to select a new version.`,
+  if (
+    skill.source !== pin.source ||
+    (skill.revision !== pin.revision && !equivalent) ||
+    sha256 !== pin.sha256 ||
+    declared !== name
+  ) {
+    const update = scopedCommand(`atlas skill update ${name}`, flags)
+
+    const ref = selection.request.startsWith('https://')
+      ? ' with --ref <revision>'
+      : ''
+
+    throw new LockedSkillChanged(
+      `Skill "${name}" differs from its lock. Restore the pinned source or run ${update}${ref} to select a new version.`,
     )
   }
 
   const { pin: fetched, text } = ledger.encode(skill, sha256, selection)
 
   if (fetched.cache !== pin.cache)
-    throw new Error(`Skill "${name}" resources differ from the locked bundle.`)
+    throw new LockedSkillChanged(
+      `Skill "${name}" resources differ from the locked bundle.`,
+    )
 
   return { skill, sha256, text, sourceRoot }
-}
-
-function sameGithubPackVersion(
-  selection: SkillSelection,
-  pin: SkillPin,
-  skill: Skill,
-): boolean {
-  if (
-    !pin.source.startsWith('github:') ||
-    skill.source !== pin.source ||
-    skill.revision === pin.revision ||
-    isLocalRequest(selection.request) ||
-    selection.request.startsWith('https://')
-  )
-    return false
-
-  const { version } = packRequest(selection.request)
-
-  if (version === undefined) return false
-
-  const prefix = `${version}@`
-
-  return (
-    pin.revision?.startsWith(prefix) === true &&
-    skill.revision?.startsWith(prefix) === true
-  )
 }

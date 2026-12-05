@@ -39,19 +39,23 @@ export type StateWrite = Pick<
   'selections' | 'pins' | 'installs' | 'lockRoutes'
 >
 
-function writeJson(
-  path: string,
-  { label, key }: { label: string; key: string },
-  items: Record<string, unknown>,
-  beforeRename: () => void,
-) {
+function stateJson(key: string, items: Record<string, unknown>): string {
   const sorted = Object.fromEntries(
     Object.keys(items)
       .sort()
       .map((name) => [name, items[name]]),
   )
 
-  const next = JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + '\n'
+  return JSON.stringify({ schema: 1, [key]: sorted }, null, 2) + '\n'
+}
+
+function writeJson(
+  path: string,
+  { label, key }: { label: string; key: string },
+  items: Record<string, unknown>,
+  beforeRename: () => void,
+) {
+  const next = stateJson(key, items)
 
   const current = readStateText(
     path,
@@ -108,11 +112,7 @@ export class SkillState {
       selection,
     )
 
-    const pins = readMap(
-      lock,
-      { label: skillStateLabel(this.#root, this.#scope, lock), key: 'skills' },
-      (value): value is SkillPin => pin(value, this.#scope === 'user'),
-    )
+    const pins = this.#readPins(lock)
 
     const routes = readMap(
       this.#routes,
@@ -139,6 +139,39 @@ export class SkillState {
       legacyRoutes,
       foreignRoutes,
     }
+  }
+
+  #readPins(lock: string): Record<string, SkillPin> {
+    return readMap(
+      lock,
+      { label: skillStateLabel(this.#root, this.#scope, lock), key: 'skills' },
+      (value): value is SkillPin => pin(value, this.#scope === 'user'),
+    )
+  }
+
+  // Keep the portable routes on disk. read() combines those with local
+  // receipts for planning, which must not be written into the portable lock.
+  planRevisions(
+    revisions: ReadonlyMap<string, string>,
+  ): { path: string; text: string } | undefined {
+    if (revisions.size === 0) return undefined
+
+    this.#validatePaths()
+    const lock = writePath(this.#root, this.#lock, this.#scope === 'user')
+    const pins = this.#readPins(lock)
+
+    for (const [name, revision] of revisions) {
+      const locked = pins[name]
+
+      if (!Object.hasOwn(pins, name) || locked === undefined)
+        throw new Error(
+          `Missing lock for skill "${name}". Rerun atlas source update.`,
+        )
+
+      pins[name] = { ...locked, revision }
+    }
+
+    return { path: lock, text: stateJson('skills', pins) }
   }
 
   #validatePaths = () => {

@@ -177,7 +177,8 @@ export function preparePack(
         )
       }
 
-      throw new Error(
+      throw new AtlasError(
+        'github-pack-changed',
         `GitHub pack ${name}@${version} changed. Restore its contents and publish changes under a new version file.`,
       )
     }

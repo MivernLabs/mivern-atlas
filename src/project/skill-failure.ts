@@ -86,6 +86,7 @@ function errorLines(prefix: string, error: unknown): OutputLine[] {
   return [
     toned('error', [mark('verb', prefix + error.what)]),
     ...(error.why === undefined ? [] : [note(error.why)]),
+    ...error.details.map(note),
     ...error.next.map((line) => next(typeof line === 'string' ? [line] : line)),
   ]
 }

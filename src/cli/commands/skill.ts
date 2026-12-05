@@ -8,7 +8,11 @@ import {
   type OutputLine,
   type RunWithProgress,
 } from '../../output/index.ts'
-import { type ProjectContext, scopeFlags } from '../../project/index.ts'
+import {
+  type ProjectContext,
+  requirePackManifest,
+  scopeFlags,
+} from '../../project/index.ts'
 import { allHosts, isHostId } from '../../hosts/index.ts'
 import {
   installSkillLines,
@@ -27,6 +31,8 @@ export async function runSkill(
   const [, pack, alias] = positionals
 
   if (pack === 'list') {
+    if (scope === 'project') requirePackManifest(project)
+
     const rows = listSkills(project.cwd, scope, values.home)
 
     if (values.json) {
@@ -68,7 +74,10 @@ export async function runSkill(
         ),
       )
     } catch (error) {
-      if (error instanceof AtlasError && error.code === 'skill-update-ref')
+      if (
+        error instanceof AtlasError &&
+        error.code === 'skill-update-ref-unused'
+      )
         return usageError(error.what, command)
 
       throw error

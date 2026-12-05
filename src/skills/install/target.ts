@@ -23,6 +23,7 @@ import {
   foreignMarkerStop,
   SkillMarkerStop,
 } from '../marker-messages.ts'
+import { sameCatalogVersion } from '../catalog-revision.ts'
 import { type InstallItem } from './plan.ts'
 
 // What an install does at a skill destination: install where nothing is,
@@ -200,7 +201,9 @@ function versionAction(
     )
   }
 
-  return unchanged && skill.revision === installed.revision
+  return unchanged &&
+    (skill.revision === installed.revision ||
+      sameCatalogVersion(installed, skill))
     ? 'current'
     : 'update'
 }

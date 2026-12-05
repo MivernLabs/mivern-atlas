@@ -40,7 +40,7 @@ atlas skill update review-checklist --dry-run
 atlas skill update review-checklist
 ```
 
-Omit the names to refresh all selected skills in the scope. Atlas reads local folders again and checks the recorded pack sources for their latest versions. If you need a newer GitHub catalog snapshot, run [`atlas source update`](https://docs.mivern.ai/atlas/guides/update-packs#update-a-github-catalog) first. For a direct GitHub skill, pass the new branch, tag or commit with `--ref`. Atlas reads the skill from the repository and directory you selected at install time. If you pass several direct GitHub skills, Atlas uses the same ref for each.
+Omit the names to refresh all selected skills in the scope. If you also omit the ref, Atlas skips direct GitHub skills. Atlas reads local folders again and checks the recorded pack sources for their latest versions. If you need a newer GitHub catalog snapshot, run [`atlas source update`](https://docs.mivern.ai/atlas/guides/update-packs#update-a-github-catalog) first. For a direct GitHub skill, pass the new branch, tag or commit with `--ref`. Atlas reads the skill from the repository and directory you selected at install time. If you pass several direct GitHub skills, Atlas uses the same ref for each.
 
 Atlas keeps the selected hosts. For a folder Atlas adopted, the update replaces files inside that folder only while they still match the old pin. Atlas refuses to update edited copies. A new pack version can move a skill to another folder while keeping the same skill name, pack and catalog.
 

@@ -20,6 +20,10 @@ export function renderError(error: AtlasError, style: Style): string {
 
   if (error.why) lines.push(`  ${style.dim(error.why)}`)
 
+  for (const detail of error.details) {
+    for (const line of detail.split('\n')) lines.push(`  ${style.dim(line)}`)
+  }
+
   for (const next of error.next) {
     const parts = typeof next === 'string' ? [next] : next
     lines.push(renderLine(['  ', symbol('next'), ' ', ...parts], style))

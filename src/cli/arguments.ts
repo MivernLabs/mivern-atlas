@@ -99,58 +99,30 @@ export function validateArguments(
     return
   }
 
-  const togglesRules =
-    command.name === 'rules' && (pack === 'enable' || pack === 'disable')
+  const form =
+    command.forms.find((entry) => 'action' in entry && entry.action === pack) ??
+    command.forms.find((entry) => !('action' in entry))
 
-  const catalogCommand = command.name === 'source' || command.name === 'skill'
+  const count = positionals.length - (form && 'action' in form ? 2 : 1)
+  const bounds = form?.operands
 
-  const catalogForm = catalogCommand
-    ? command.forms.find(({ label }) => label.split(' ')[1] === pack)
-    : undefined
+  let validOperands = false
 
-  const expectedArgs =
-    catalogForm !== undefined
-      ? catalogForm.label.split(' ').length
-      : command.name === 'source' || togglesRules
-        ? 4
-        : command.name === 'skill'
-          ? 3
-          : command.name === 'remove' || command.name === 'completion'
-            ? 2
-            : 1
+  if (typeof bounds === 'number') {
+    validOperands = count === bounds
+  } else if (bounds !== undefined) {
+    const [min, max] = bounds
+    validOperands = count >= min && (max === undefined || count <= max)
+  }
 
-  const validScopeArgs =
-    (pack === 'list' && positionals.length === 2) ||
-    (pack === 'remove' && positionals.length === 3)
+  if (!validOperands || (command.name === 'pack' && positionals[2] === '')) {
+    const usage = commandUsage(
+      command,
+      form?.label,
+      values.interactive ?? false,
+    )
 
-  const validPackArgs =
-    pack === 'validate' &&
-    (positionals.length === 2 ||
-      (positionals.length === 3 && positionals[2] !== ''))
-
-  if (
-    command.name === 'scope'
-      ? !validScopeArgs
-      : command.name === 'pack'
-        ? !validPackArgs
-        : command.name !== 'add' &&
-          command.name !== 'update' &&
-          (catalogForm?.label.endsWith('...]')
-            ? positionals.length < expectedArgs - 1
-            : positionals.length !== expectedArgs)
-  ) {
-    const label =
-      command.name === 'rules'
-        ? togglesRules
-          ? `rules ${pack} <pack> <heading>`
-          : 'rules'
-        : catalogForm?.label
-
-    const usage = commandUsage(command, label, values.interactive ?? false)
-
-    usageError(`Usage: atlas ${usage}.`, command)
-
-    return
+    return usageError(`Usage: atlas ${usage}.`, command)
   }
 
   const occurrence = values.occurrence
@@ -204,7 +176,8 @@ export function validateArguments(
   if (
     values.home !== undefined &&
     scope !== 'user' &&
-    command.name !== 'hosts'
+    command.name !== 'hosts' &&
+    !(command.name === 'source' && (pack === 'remove' || pack === 'update'))
   ) {
     return usageError(
       '--home requires --scope user except when listing hosts.',

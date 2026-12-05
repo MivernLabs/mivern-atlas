@@ -8,6 +8,7 @@ import {
   initProject,
   syncProject,
   updateSource,
+  removeSource,
 } from '../../src/project/index.ts'
 import {
   installSkillLines,
@@ -134,8 +135,14 @@ test.skipIf(!fixtureGit)(
         dryRun: false,
       }).catch((error: Error) => error.message)
 
-      expect(rejected).toContain('Pack team/review@1.0.0 (root)')
-      expect(rejected).toContain('Pack team/other@1.0.0 (scope "app")')
+      expect(rejected).toContain(
+        'Pack team/review@1.0.0 (root) changed at the new commit.',
+      )
+
+      expect(rejected).toContain(
+        'Pack team/other@1.0.0 (scope "app") is missing at the new commit.',
+      )
+
       expect(rejected).toContain('Skill review (team/review@1.0.0)')
       expect(history()).toEqual(before)
 
@@ -148,7 +155,38 @@ test.skipIf(!fixtureGit)(
         preserved,
       )
 
-      expect([skillLock, rootRules, scopedRules]).toEqual(before.slice(2))
+      expect(JSON.parse(skillLock!).skills.review.revision).toBe(
+        `1.0.0@${preserved}`,
+      )
+
+      expect([rootRules, scopedRules]).toEqual(before.slice(3))
+
+      const refresh: unknown[] = []
+
+      await updateSkills(
+        root,
+        {
+          ...options,
+          names: [],
+          ref: undefined,
+          dryRun: false,
+          home: undefined,
+          onProgress: undefined,
+        },
+        (lines) => refresh.push(...lines),
+      )
+
+      expect(listSkills(root, 'project')[0]?.revision).toBe(
+        `1.0.0@${preserved}`,
+      )
+
+      expect(JSON.stringify(refresh)).toContain(' is current.')
+
+      expect(
+        JSON.parse(
+          readFileSync(join(root, '.atlas/skill-installs.json'), 'utf8'),
+        ).skills.review[0].revision,
+      ).toBe(`1.0.0@${initial}`)
 
       rmSync(join(root, '.atlas/skill-cache'), { recursive: true })
       rmSync(join(root, '.agents/skills/review'), { recursive: true })
@@ -211,6 +249,107 @@ test.skipIf(!fixtureGit)(
         JSON.parse(readFileSync(join(root, 'atlas.skills.json'), 'utf8')).skills
           .review.path,
       ).toBe(path)
+    }, remote)
+  },
+)
+
+test.skipIf(!fixtureGit)(
+  'moves a catalog in user scope and updates its skill pin',
+  async () => {
+    const { initial, root } = setup()
+    const home = join(fixtures.fixture, 'profile')
+    mkdirSync(home)
+    const profile = createProject(root, 'user', home)
+
+    const user = {
+      scope: 'user',
+      flags: ' --scope user',
+      home,
+      hosts: ['codex'],
+    } as const
+
+    await githubFixture(async () => {
+      await initProject(profile)
+
+      await addSource(
+        profile,
+        'team',
+        'https://github.com/mivern/handbook',
+        initial,
+        'packs',
+      )
+
+      await installSkillLines(root, 'team/review', {
+        ...user,
+        hosts: ['codex'],
+      })
+
+      put('unrelated.txt', 'New content.')
+      const next = commit('Extend catalog')
+
+      const result = await updateSource(profile, 'team', {
+        ref: next,
+        dryRun: false,
+      })
+
+      expect(JSON.stringify(result)).toContain('source team')
+      expect(listSkills(root, 'user', home)[0]?.revision).toBe(`1.0.0@${next}`)
+    }, remote)
+  },
+)
+
+test.skipIf(!fixtureGit)(
+  'checks personal selections from the project without changing personal files',
+  async () => {
+    const { initial, root, project } = setup()
+    const home = join(fixtures.fixture, 'profile')
+    mkdirSync(home)
+    const withHome = createProject(root, 'project', home)
+
+    await githubFixture(async () => {
+      await initProject(project)
+
+      await addSource(
+        project,
+        'team',
+        'https://github.com/mivern/handbook',
+        initial,
+        'packs',
+      )
+
+      await installSkillLines(root, 'team/review', {
+        scope: 'user',
+        flags: ' --scope user',
+        home,
+        hosts: ['codex'],
+      })
+
+      const lock = join(home, '.atlas/atlas.skills.lock.json')
+      const before = readFileSync(lock, 'utf8')
+
+      const blocked = await removeSource(withHome, 'team').catch(
+        (error: Error) => error.message,
+      )
+
+      expect(blocked).toContain('atlas skill remove review --scope user --home')
+      put('review/skills/review/SKILL.md', skill('Changed.'))
+      const changed = commit('Change pinned skill')
+
+      await expect(
+        updateSource(withHome, 'team', { ref: changed, dryRun: false }),
+      ).rejects.toThrow('in your personal profile changed')
+
+      expect(readFileSync(lock, 'utf8')).toBe(before)
+
+      put('review/skills/review/SKILL.md', skill('First.'))
+      const same = commit('Restore pinned skill')
+      await updateSource(withHome, 'team', { ref: same, dryRun: false })
+      expect(readFileSync(lock, 'utf8')).toBe(before)
+      rmSync(join(home, '.atlas/skill-cache'), { recursive: true })
+      const report = await syncProject(createProject(root, 'user', home))
+
+      expect(report.failure).toBeUndefined()
+      expect(readFileSync(lock, 'utf8')).toBe(before)
     }, remote)
   },
 )

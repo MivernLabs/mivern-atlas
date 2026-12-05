@@ -56,6 +56,8 @@ export type Options = {
   onProgress?: OnProgress | undefined
 }
 
+export class SkillResourceMissing extends Error {}
+
 export function selectResource<T extends { path: string }>(
   resources: readonly T[],
   name?: string,
@@ -68,7 +70,7 @@ export function selectResource<T extends { path: string }>(
   const match = matches[0]
 
   if (!match)
-    throw new Error(
+    throw new SkillResourceMissing(
       name
         ? `This pack has no skill named "${name}".`
         : 'This pack has no skills at the selected version.',

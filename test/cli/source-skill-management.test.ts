@@ -114,6 +114,7 @@ test('previews and refreshes a local selection, then refuses to replace an edite
   const { put, read, run } = workspace()
   const source = 'local/SKILL.md'
   const copy = '.agents/skills/notes/SKILL.md'
+  expect(run('init').code).toBe(0)
   put(source, skill('notes', 'First.'))
   expect(run('skill', 'add', './local', '--host', 'codex').code).toBe(0)
 
@@ -201,7 +202,9 @@ test('lists and updates personal skills from an explicit home', () => {
     run('skill', 'add', './local', '--host', 'codex', ...profile).code,
   ).toBe(0)
 
-  expect(run('skill', 'list', '--json').stdout.trim()).toBe('[]')
+  const local = run('skill', 'list', '--json')
+  expect(local.code).toBe(1)
+  expect(local.stderr).toBe(run('source', 'list', '--json').stderr)
 
   expect(
     JSON.parse(run('skill', 'list', '--json', ...profile).stdout)[0].hosts,
@@ -216,4 +219,102 @@ test('lists and updates personal skills from an explicit home', () => {
 
   expect(existsSync(join(cwd, '.atlas'))).toBe(false)
   expect(readdirSync(home)).toContain('.atlas')
+})
+
+test('GitHub source update without a ref exits with 1', () => {
+  const { put, run } = workspace()
+
+  expect(run('init').code).toBe(0)
+
+  put(
+    'atlas.json',
+    JSON.stringify({
+      schema: 2,
+      packs: {},
+      sources: { team: { repo: 'example/handbook', ref: 'a'.repeat(40) } },
+    }),
+  )
+
+  const result = run('source', 'update', 'team')
+  expect(result.code).toBe(1)
+  expect(result.stderr).toContain('Pass --ref')
+})
+
+test('named direct GitHub update requires a ref, and an unnamed update skips it', () => {
+  const { put, read, run } = workspace()
+
+  put('local/SKILL.md', skill('notes', 'First.'))
+  expect(run('skill', 'add', './local', '--host', 'codex').code).toBe(0)
+  const manifest = JSON.parse(read('atlas.skills.json'))
+
+  manifest.skills.direct = {
+    request: 'https://github.com/example/handbook',
+    ref: 'a'.repeat(40),
+    path: 'skills/direct',
+    hosts: ['codex'],
+  }
+
+  put('atlas.skills.json', JSON.stringify(manifest))
+
+  const named = run('skill', 'update', 'direct')
+  expect(named.code).toBe(1)
+
+  expect(named.stderr).toContain(
+    'direct. Pass --ref to refresh a direct GitHub skill.',
+  )
+
+  put('local/SKILL.md', skill('notes', 'Second.'))
+  const all = run('skill', 'update')
+
+  expect(all.code).toBe(0)
+
+  expect(all.stdout).toContain(
+    'Skipped direct. Pass --ref to refresh a direct GitHub skill.',
+  )
+
+  expect(all.stdout).toContain('update: .agents/skills/notes')
+  expect(read('.agents/skills/notes/SKILL.md')).toContain('Second.')
+})
+
+test('a batch plans every skill before applying and reports each refusal', () => {
+  const { put, read, run } = workspace()
+
+  for (const name of ['clean', 'edited', 'refused']) {
+    put(`${name}/SKILL.md`, skill(name, 'First.'))
+    expect(run('skill', 'add', `./${name}`, '--host', 'codex').code).toBe(0)
+    put(`${name}/SKILL.md`, skill(name, 'Second.'))
+  }
+
+  put('.agents/skills/edited/SKILL.md', skill('edited', 'My edit.'))
+  put('.agents/skills/refused/SKILL.md', skill('refused', 'My edit.'))
+  const lock = read('atlas.skills.lock.json')
+  const routes = read('.atlas/skill-installs.json')
+
+  for (const flags of [['--dry-run'], []]) {
+    const result = run('skill', 'update', ...flags)
+
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain('No update attempted for clean.')
+    expect(result.stderr).toMatch(/edited\. .*has local edits/)
+    expect(result.stderr).toMatch(/refused\. .*has local edits/)
+    expect(read('.agents/skills/clean/SKILL.md')).toContain('First.')
+    expect(read('atlas.skills.lock.json')).toBe(lock)
+    expect(read('.atlas/skill-installs.json')).toBe(routes)
+  }
+
+  for (const name of ['edited', 'refused'])
+    put(`.agents/skills/${name}/SKILL.md`, skill(name, 'First.'))
+
+  expect(run('skill', 'update').code).toBe(0)
+  expect(run('skill', 'update').stdout.match(/is current\./g)).toHaveLength(3)
+})
+
+test('removes an unused source from the chosen user profile', () => {
+  const { home, run } = workspace()
+  const flags = ['--scope', 'user', '--home', home]
+
+  expect(run('init', ...flags).code).toBe(0)
+  expect(run('source', 'add', 'team', './catalog', ...flags).code).toBe(0)
+  expect(run('source', 'remove', 'team', ...flags).code).toBe(0)
+  expect(run('source', 'list', '--json', ...flags).stdout.trim()).toBe('[]')
 })

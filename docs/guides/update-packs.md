@@ -45,6 +45,6 @@ atlas update
 atlas doctor
 ```
 
-The new commit must contain the unchanged content of every pack and skill pinned from that alias. Publish changes under new pack versions. Keep the old commit reachable under a tag so older checkouts can still fetch it. Use [`atlas skill update`](https://docs.mivern.ai/atlas/guides/install-skills#refresh-selected-skills) to advance skill pins.
+The new commit must contain the unchanged content of every pack and skill pinned from that alias. If a pin changed, ask the catalog maintainer to restore it, or remove that selection and add it back after the move. Keep the old commit reachable under a tag so older checkouts can still fetch it. Use [`atlas skill update`](https://docs.mivern.ai/atlas/guides/install-skills#refresh-selected-skills) to advance skill pins.
 
 Use `atlas source remove team` to unregister an unused source. Atlas lists the selections to remove first if the alias is still in use.

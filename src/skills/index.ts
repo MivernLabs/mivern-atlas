@@ -29,4 +29,8 @@ export { inspectCatalogSkill } from './catalog-validation.ts'
 export { skillFolderConflicts } from './resource-selection.ts'
 export { updateSkills } from './install/index.ts'
 export { listSkills } from './list.ts'
-export { checkSourceSkillPins } from './catalog-pins.ts'
+export {
+  checkSourceSkillPins,
+  readCatalogSkills,
+  personalCatalogSkills,
+} from './catalog-pins.ts'

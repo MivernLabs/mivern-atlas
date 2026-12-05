@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import {
   cpSync,
   mkdirSync,
@@ -92,7 +92,7 @@ function movedPack() {
 homeTest(
   'sync updates a pack skill copy in place when the skill folder moved between versions',
   () => {
-    const { run, success, copy, guidance, pinElsewhere } = movedPack()
+    const { run, success, home, copy, guidance, pinElsewhere } = movedPack()
     pinElsewhere()
     expect(readFileSync(guidance, 'utf8')).toContain('Council rules 1.0.0')
 
@@ -100,7 +100,9 @@ homeTest(
     const diagnosis = run(['doctor'])
     expect(diagnosis.stdout).not.toContain('.atlas-skill.json')
 
-    expect(success(['sync'])).toContain(`update: ${shownPath(copy)}`)
+    expect(success(['sync'])).toContain(
+      `update: ~/${relative(home, copy).replaceAll('\\', '/')}`,
+    )
 
     expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(
       skillText('1.1.0'),

@@ -16,11 +16,13 @@ Atlas checks some argument errors after initial validation and exits with 1:
 - `remove` with a version-qualified pack, or `add` or `remove` with an invalid scope path.
 - `scope remove` with an invalid path, or one that is not configured and holds no leftover scoped section.
 - `source add` with an invalid alias, a GitHub URL without `--ref`, or an invalid GitHub catalog path.
+- `source update` on a GitHub alias without `--ref`.
+- `skill update` on a named direct GitHub skill without `--ref`.
 - `skill add` with missing or invalid direct GitHub options, or with GitHub options on a local or pack source.
 - `skill add` with an unknown or ambiguous skill resource name.
 - `skill remove` with an edited copy that Atlas created. A name with no selection, lock entry or removal record exits with 0 and reports that there is nothing to remove. A host the skill is not selected for exits with 0 and reports that the removal for it is complete.
 
-Examples of exit code 2 include unknown commands or flags, missing operands, unsupported values for `--scope` and `--host`, `--path` on personal pack selections, and `--name` with a local directory or GitHub URL in `skill add`. `--home` without `--scope user` also returns 2 except on `hosts`.
+Examples of exit code 2 include unknown commands or flags, missing operands, unsupported values for `--scope` and `--host`, `--path` on personal pack selections, and `--name` with a local directory or GitHub URL in `skill add`. `--home` without `--scope user` also returns 2 except on `hosts`, `source update` and `source remove`.
 
 Commands print status on stdout. Pickers render on stderr. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its whole report, including warning rows, on stdout even when it exits with `1`. Unexpected errors include the Atlas version and a link to report the issue. Set `ATLAS_DEBUG=1` to print the stack trace and its causes for an error that Atlas does not explain with its own recovery steps.
 

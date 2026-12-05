@@ -1,27 +1,13 @@
-import { checkGithubInterrupt, resolveGithubCommit } from '../github/index.ts'
-import {
-  AtlasError,
-  errorMessage,
-  isProgrammingError,
-  suggest,
-} from '../errors/index.ts'
+import { resolveGithubCommit } from '../github/index.ts'
+import { AtlasError, suggest } from '../errors/index.ts'
 import { replaceFile } from '../files/index.ts'
-import {
-  isSplitSource,
-  selectPack,
-  type Manifest,
-  type Selection,
-} from '../manifest/index.ts'
+import { isSplitSource, type Manifest } from '../manifest/index.ts'
 import { mark, toned, type OutputLine } from '../output/index.ts'
+import { type ReadSkillPaths } from '../skills/index.ts'
 import {
-  checkSourceSkillPins,
-  skillSourceUses,
-  type ReadSkillPaths,
-} from '../skills/index.ts'
-import {
+  createProject,
   destination,
   scopedStep,
-  scopeFlags,
   type ProjectContext,
 } from './context.ts'
 import { readLock } from './lockfile.ts'
@@ -31,7 +17,11 @@ import {
   rawManifest,
 } from './manifest-file.ts'
 import { resolveSelections } from './selection.ts'
-import { sourceRoot } from './sources.ts'
+import {
+  sourcePackPins,
+  sourceSkills,
+  verifySourcePins,
+} from './source-pins.ts'
 import {
   previewSkillPaths,
   requireAtlasState,
@@ -72,24 +62,6 @@ function sourceByAlias(
   return source
 }
 
-function sourcePackPins(manifest: Manifest, alias: string) {
-  const prefix = `${alias}/`
-
-  const groups = [
-    { folder: undefined, packs: manifest.packs },
-    ...Object.entries(manifest.scopes ?? {}).map(([folder, { packs }]) => ({
-      folder,
-      packs,
-    })),
-  ]
-
-  return groups.flatMap(({ folder, packs }) =>
-    Object.entries(packs).flatMap(([name, pin]) =>
-      name.startsWith(prefix) ? [{ folder, name, pin }] : [],
-    ),
-  )
-}
-
 export function removeSource(
   context: ProjectContext,
   alias: string,
@@ -101,17 +73,18 @@ export function removeSource(
 
     const packs = sourcePackPins(manifest, alias)
 
-    const skills =
-      skillSourceUses(context.cwd, context.scope, context.homeOverride).get(
-        alias,
-      ) ?? []
+    const { local, personal } = sourceSkills(context, alias)
+    const user = createProject(context.cwd, 'user', context.homeOverride)
 
     const steps = [
       ...packs.map(({ name, folder }) =>
         scopedStep(context, `atlas remove ${name}`, folder),
       ),
-      ...skills.map((name) =>
+      ...local.selections.map(([name]) =>
         scopedStep(context, `atlas skill remove ${name}`),
+      ),
+      ...(personal?.selections ?? []).map(([name]) =>
+        scopedStep(user, `atlas skill remove ${name}`),
       ),
     ]
 
@@ -145,139 +118,102 @@ export async function updateSource(
 ): Promise<OutputLine[]> {
   requireAtlasState(context)
 
-  const prepare = async (skillPaths: ReadSkillPaths) => {
-    const location = manifestLocation(context)
-    const manifest = manifestForWrite(context, location)
-    const source = sourceByAlias(context, manifest, alias)
+  const location = manifestLocation(context)
+  const source = sourceByAlias(context, rawManifest(context, location), alias)
 
-    if (typeof source === 'string' || isSplitSource(source)) {
-      if (options.ref !== undefined)
-        throw new AtlasError(
-          'source-update-ref',
-          'Local sources do not take --ref.',
-        )
-
-      return [
-        toned('info', [
-          `Source ${alias} reads a local catalog. Run `,
-          ...scopedStep(context, 'atlas update'),
-          ' to advance pack pins.',
-        ]),
-      ]
-    }
-
-    if (!options.ref)
+  if (typeof source === 'string' || isSplitSource(source)) {
+    if (options.ref !== undefined)
       throw new AtlasError(
-        'source-update-ref',
-        'Pass --ref with a GitHub commit, tag or branch.',
+        'source-update-local-ref',
+        'Local sources do not take --ref.',
       )
 
-    const commit = await resolveGithubCommit(
-      { ...source, ref: options.ref },
-      undefined,
-      (repository) =>
-        context.onProgress?.([
-          `Looking up the ${alias} source on ${repository}`,
-        ]),
+    return [
+      toned('info', [
+        `Source ${alias} reads a local catalog. Run `,
+        ...scopedStep(context, 'atlas update'),
+        ' to advance pack pins.',
+      ]),
+    ]
+  }
+
+  if (!options.ref)
+    throw new AtlasError(
+      'source-update-ref',
+      'Pass --ref with a GitHub commit, tag or branch.',
     )
 
-    const candidate = { ...source, ref: commit }
+  const commit =
+    options.ref === source.ref
+      ? source.ref
+      : await resolveGithubCommit(
+          { ...source, ref: options.ref },
+          undefined,
+          (repository) =>
+            context.onProgress?.([
+              `Looking up the ${alias} source on ${repository}`,
+            ]),
+        )
+
+  if (commit === source.ref)
+    return [toned('info', `Source ${alias} already points to ${commit}.`)]
+
+  const candidate = { ...source, ref: commit }
+
+  const prepare = async (skillPaths: ReadSkillPaths) => {
+    const currentLocation = manifestLocation(context)
+    const manifest = manifestForWrite(context, currentLocation)
+    const current = sourceByAlias(context, manifest, alias)
+
+    if (
+      currentLocation.path !== location.path ||
+      typeof current === 'string' ||
+      isSplitSource(current) ||
+      current.repo !== source.repo ||
+      current.path !== source.path ||
+      current.ref !== source.ref
+    )
+      throw new AtlasError(
+        'source-update-stale',
+        `Source "${alias}" changed while resolving the ref. Rerun atlas source update.`,
+      )
 
     const next = {
       ...manifest,
       sources: { ...manifest.sources, [alias]: candidate },
     }
 
-    const lock = readLock(context)
-    const failures: string[] = []
-    const verified = new Map<string | undefined, Map<string, Selection>>()
-
-    for (const { name, folder, pin } of sourcePackPins(manifest, alias)) {
-      const lockedPacks =
-        folder === undefined ? lock?.packs : lock?.scopes?.[folder]?.packs
-
-      const version = typeof pin === 'string' ? pin : pin.version
-      const place = folder === undefined ? 'root' : `scope "${folder}"`
-
-      try {
-        // Fetch from the proposed commit, even if the existing cache has this version.
-        const checked = await selectPack(
-          sourceRoot(context, next),
-          next.sources,
-          name,
-          pin,
-          { onProgress: context.onProgress },
-        )
-
-        const locked = lockedPacks?.[name]
-
-        if (
-          locked?.version === version &&
-          locked.sha256 !== checked.lock.sha256
-        )
-          throw new Error('Content differs from the guidance lock.')
-
-        const group = verified.get(folder) ?? new Map<string, Selection>()
-        group.set(name, checked)
-        verified.set(folder, group)
-      } catch (error) {
-        checkGithubInterrupt()
-
-        if (isProgrammingError(error)) throw error
-
-        failures.push(
-          `Pack ${name}@${version} (${place}). ${errorMessage(error)}`,
-        )
-      }
-    }
-
-    failures.push(
-      ...(await checkSourceSkillPins(context.cwd, {
-        scope: context.scope,
-        home: context.homeOverride,
-        flags: scopeFlags(context),
-        onProgress: context.onProgress,
-        alias,
-        source: candidate,
-      })),
+    const { overrides, skillLock } = await verifySourcePins(
+      context,
+      next,
+      alias,
+      candidate,
     )
 
-    if (failures.length)
-      throw new AtlasError(
-        'source-update-pins',
-        `Cannot move source "${alias}" to ${commit}.`,
-        {
-          why: failures.join('\n  '),
-          next: [
-            'Keep the current commit reachable, or remove each affected selection before moving the source and add it back at the desired version.',
-          ],
-        },
-      )
-
-    const resolved = await resolveSelections(context, next, lock, { verified })
+    const resolved = await resolveSelections(context, next, readLock(context), {
+      overrides,
+    })
 
     const plan = writePlan(context, location, next, resolved, {
       writeManifest: true,
       dryRun: options.dryRun,
       skillPaths: skillPaths(),
+      skillLock,
     })
 
     if (!options.dryRun) plan.apply(context.beforeGuidanceRename)
 
-    const lines =
-      commit === source.ref
-        ? toned('info', `Source ${alias} already points to ${commit}.`)
-        : options.dryRun
-          ? toned(
-              'info',
-              `Would move source ${alias} from ${source.ref} to ${commit}.`,
-            )
-          : toned('success', [
-              mark('verb', 'Updated'),
-              ` source ${alias} to ${commit}.`,
-            ])
+    const status = options.dryRun
+      ? toned(
+          'info',
+          `Would move source ${alias} from ${source.ref} to ${commit}.`,
+        )
+      : toned('success', [
+          mark('verb', 'Updated'),
+          ` source ${alias} to ${commit}.`,
+        ])
 
-    return [lines, ...plan.messages]
+    return [status, ...plan.messages]
   }
 
   return options.dryRun

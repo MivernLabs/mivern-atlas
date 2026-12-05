@@ -30,10 +30,9 @@ export function listSkills(
     manifest !== undefined,
   )
 
-  return Object.keys(state.selections)
-    .sort()
-    .map((name) => {
-      const selection = state.selections[name]!
+  return Object.entries(state.selections)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, selection]) => {
       const pin = matchingPin(state, name, selection)
 
       return {

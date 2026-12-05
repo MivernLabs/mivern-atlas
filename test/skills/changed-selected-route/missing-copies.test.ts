@@ -42,7 +42,10 @@ for (const scope of ['project', 'user'] as const) {
       ),
     )
 
-    expect(dry.stdout).toContain(`install: ${shownPath(join(root, copy))}`)
+    expect(dry.stdout).toContain(
+      `install: ${scope === 'user' ? '~/' : ''}${copy}`,
+    )
+
     expect(existsSync(join(root, copy))).toBe(false)
 
     success(cwd, 'sync', ...flags)

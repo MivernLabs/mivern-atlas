@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   chmodSync,
@@ -113,9 +113,13 @@ for (const { swap, former, hook } of swaps) {
     expect(sync.stdout).toContain('Recovered recorded skill publication')
     expect(existsSync(staging)).toBe(false)
     expect(readdirSync(records)).toEqual([])
+
     // The stopped command never saved its lock, so sync then returns the copy
     // to the locked revision.
-    expect(sync.stdout).toContain(`update: ${target.replaceAll('\\', '/')}`)
+    expect(sync.stdout).toContain(
+      `update: ${relative(cwd, target).replaceAll('\\', '/')}`,
+    )
+
     expect(readFileSync(join(target, 'SKILL.md'), 'utf8')).toBe(instructions)
     expect(run(cwd, 'doctor').code).toBe(0)
   })

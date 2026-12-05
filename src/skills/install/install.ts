@@ -96,13 +96,23 @@ export function publishInstall(
   planned: PlannedInstall,
   beforePublish?: BeforeSkillPublish,
   hooks?: PublicationHooks,
+  batch?: { state: PlannedInstall['state']; recovered: Set<string> },
 ): OutputLine[] {
-  const { state, savedHosts, recoveries, install, chosen, selection } = planned
+  const { savedHosts, recoveries, install, chosen, selection } = planned
+  const state = batch?.state ?? planned.state
 
   const ignore = planStateIgnore(scope.resolved, home !== undefined)
   const { pin, text } = ledger.encode(chosen, sha256, selection)
   ignore?.apply()
-  const recovered = recoverSkills(scope, options, recoveries)
+
+  const pending =
+    batch === undefined
+      ? recoveries
+      : recoveries.filter(({ record }) => !batch.recovered.has(record))
+
+  const recovered = recoverSkills(scope, options, pending)
+
+  for (const { record } of pending) batch?.recovered.add(record)
   ledger.cache(pin, text)
 
   const completed = applyInstall({
@@ -119,7 +129,7 @@ export function publishInstall(
 
   const obsolete = removeObsolete(scope, options, install)
 
-  ledger.write({
+  const next = {
     selections: {
       ...state.selections,
       [name]: {
@@ -131,7 +141,11 @@ export function publishInstall(
     pins: { ...state.pins, [name]: { ...pin, paths: install.paths } },
     installs: { ...state.installs, [name]: install.paths },
     lockRoutes: state.lockRoutes,
-  })
+  }
+
+  ledger.write(next)
+
+  if (batch !== undefined) batch.state = next
 
   finishTransactions(
     scope,

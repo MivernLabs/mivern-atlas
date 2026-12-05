@@ -1,33 +1,79 @@
-import { errorMessage, isProgrammingError } from '../errors/index.ts'
-import { checkGithubInterrupt, type GithubSource } from '../github/index.ts'
+import { AtlasError } from '../errors/index.ts'
+import { GithubFileMissing, type GithubSource } from '../github/index.ts'
+import { samePlace, stat } from '../files/index.ts'
+import { userHome } from '../hosts/index.ts'
 import { type CommandScope, type OnProgress } from '../output/index.ts'
-import { scopeDirectory } from './routes.ts'
-import { catalogSkillUses } from './sources.ts'
-import { lockedPin, SkillState } from './state/index.ts'
-import { loadLockedSkill } from './sync/index.ts'
+import { scopeDirectory, selectionRoot } from './routes.ts'
+import { SkillResourceMissing } from './load.ts'
+import { lockedPin, SkillState, type SkillSelection } from './state/index.ts'
+import { loadLockedSkill, LockedSkillChanged } from './sync/index.ts'
 
-export async function checkSourceSkillPins(
+export function readCatalogSkills(
   root: string,
-  options: CommandScope & {
-    home: string | undefined
-    onProgress: OnProgress | undefined
-    alias: string
-    source: GithubSource
-  },
-): Promise<string[]> {
-  const { scope: scopeType, flags, home, onProgress, alias, source } = options
+  scopeType: CommandScope['scope'],
+  alias: string,
+  home?: string,
+  fromProject = false,
+) {
   const scope = scopeDirectory(root, scopeType, home)
   const ledger = new SkillState(scope, scopeType)
   const state = ledger.read()
-  const failures: string[] = []
 
-  for (const name of catalogSkillUses(state.selections).get(alias) ?? []) {
-    const selection = state.selections[name]!
+  const selections = Object.entries(state.selections).filter(
+    ([, selection]) => {
+      if (!selection.request.startsWith(`${alias}/`)) return false
+      if (!fromProject) return selection.from === undefined
+
+      return (
+        selection.from !== undefined &&
+        samePlace(selectionRoot(scope, selection), root)
+      )
+    },
+  )
+
+  return { scope, ledger, state, selections }
+}
+
+export function personalCatalogSkills(
+  root: string,
+  alias: string,
+  home?: string,
+) {
+  if (stat(userHome(home)) === undefined) return undefined
+
+  return readCatalogSkills(root, 'user', alias, home, true)
+}
+
+export async function checkSourceSkillPins(
+  root: string,
+  catalog: ReturnType<typeof readCatalogSkills>,
+  options: CommandScope & {
+    onProgress: OnProgress | undefined
+    source: GithubSource
+  },
+): Promise<{
+  revisions: Map<string, string>
+  failures: {
+    name: string
+    selection: SkillSelection
+    reason: 'missing' | 'changed'
+  }[]
+}> {
+  const { scope: scopeType, flags, onProgress, source } = options
+  const { scope, ledger, state, selections } = catalog
+  const revisions = new Map<string, string>()
+
+  const failures: {
+    name: string
+    selection: SkillSelection
+    reason: 'missing' | 'changed'
+  }[] = []
+
+  for (const [name, selection] of selections) {
+    const pin = lockedPin(state, name, selection, flags)
 
     try {
-      const pin = lockedPin(state, name, selection, flags)
-
-      await loadLockedSkill({
+      const { skill } = await loadLockedSkill({
         root,
         scope,
         scopeType,
@@ -40,16 +86,23 @@ export async function checkSourceSkillPins(
         onProgress,
         catalogSource: source,
       })
+
+      if (skill.revision !== undefined) revisions.set(name, skill.revision)
     } catch (error) {
-      checkGithubInterrupt()
-
-      if (isProgrammingError(error)) throw error
-
-      failures.push(
-        `Skill ${name} (${selection.request}). ${errorMessage(error)}`,
-      )
+      if (error instanceof LockedSkillChanged) {
+        failures.push({ name, selection, reason: 'changed' })
+      } else if (
+        error instanceof GithubFileMissing ||
+        error instanceof SkillResourceMissing ||
+        (error instanceof AtlasError &&
+          error.code === 'github-directory-missing')
+      ) {
+        failures.push({ name, selection, reason: 'missing' })
+      } else {
+        throw error
+      }
     }
   }
 
-  return failures
+  return { revisions, failures }
 }

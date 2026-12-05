@@ -90,13 +90,13 @@ export function applyInstall(options: {
     // Atlas updates a copy it adopted inside the user's folder.
     const inPlace = item.action === 'update' && item.adopted
 
-    const remember = (identity?: string) =>
+    const remember = (identity?: string, revision = skill.revision) =>
       plan.paths.push({
         ...recordRoute(root, item),
         identity,
         adopted: item.adopted || undefined,
         sha256: identity === undefined ? undefined : sha256,
-        revision: identity === undefined ? undefined : skill.revision,
+        revision: identity === undefined ? undefined : revision,
       })
 
     const check = () => {
@@ -141,7 +141,11 @@ export function applyInstall(options: {
     check()
 
     if (item.action === 'current') {
-      remember(item.identity ?? item.editedMarker)
+      remember(
+        item.identity ?? item.editedMarker,
+        item.expected?.revision ?? skill.revision,
+      )
+
       continue
     }
 

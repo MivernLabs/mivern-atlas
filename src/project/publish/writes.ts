@@ -59,6 +59,7 @@ export function publishWrites(
     serialized: string
     lockChanged: boolean
     nextLock: string
+    skillLock?: { path: string; text: string }
     beforeRename?: (path: string) => void
   },
 ): void {
@@ -78,6 +79,7 @@ export function publishWrites(
     serialized,
     lockChanged,
     nextLock,
+    skillLock,
     beforeRename,
   } = options
 
@@ -159,6 +161,8 @@ export function publishWrites(
       ? stateFile(context.lockfile, nextLock)
       : undefined
 
+    const skillLockStep = skillLock && stateFile(skillLock.path, skillLock.text)
+
     let ignoreStep: Step | undefined
 
     if (stateIgnore) {
@@ -231,6 +235,7 @@ export function publishWrites(
       if (legacyStep) publish(legacyStep)
       if (manifestStep) publish(manifestStep)
       if (lockStep) publish(lockStep)
+      if (skillLockStep) publish(skillLockStep)
       if (ignoreStep) publish(ignoreStep)
 
       // The retired pack's cache file goes last, so a failure before it

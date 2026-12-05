@@ -1,4 +1,11 @@
-import { AtlasError, suggest } from '../../errors/index.ts'
+import {
+  AtlasError,
+  errorMessage,
+  isProgrammingError,
+  suggest,
+} from '../../errors/index.ts'
+import { checkGithubInterrupt } from '../../github/index.ts'
+import { DestinationPlan } from '../../files/index.ts'
 import {
   mark,
   scopedCommandParts,
@@ -7,9 +14,13 @@ import {
   type OnProgress,
   type OutputLine,
 } from '../../output/index.ts'
-import { scopeDirectory } from '../routes.ts'
+import { scopeDirectory, skillResources } from '../routes.ts'
 import { personalManifest } from '../sources.ts'
 import { SkillState, migrateSkillState } from '../state/index.ts'
+import { snapshot } from '../transactions/index.ts'
+import { matchingCopy } from '../resources.ts'
+import { pinnedFiles } from '../ownership.ts'
+import { checkAdoptedUpdate } from './in-place.ts'
 import { prepareInstall } from './prepare.ts'
 import { previewInstall, publishInstall, withManifestLock } from './install.ts'
 
@@ -31,24 +42,28 @@ export function updateSkills(
   const refresh = async () => {
     const profile = user && personalManifest(scope).manifest !== undefined
 
-    const { selections } = migrateSkillState(
+    const state = migrateSkillState(
       ledger.read(),
       user ? scope : undefined,
       profile,
     )
 
+    const selections = new Map(Object.entries(state.selections))
+
     const names =
       options.names.length > 0
         ? [...new Set(options.names)]
-        : Object.keys(selections)
+        : [...selections.keys()]
 
-    for (const name of names) {
-      if (!Object.hasOwn(selections, name))
+    const requested = names.map((name) => {
+      const selection = selections.get(name)
+
+      if (selection === undefined)
         throw new AtlasError(
           'skill-update-unselected',
           `Skill "${name}" is not selected.`,
           {
-            suggestions: suggest(name, Object.keys(selections)),
+            suggestions: suggest(name, selections.keys()),
             next: [
               [
                 'Run ',
@@ -58,55 +73,141 @@ export function updateSkills(
             ],
           },
         )
-    }
 
-    const direct = names.filter((name) =>
-      selections[name]!.request.startsWith('https://'),
-    )
+      return {
+        name,
+        selection,
+        direct: selection.request.startsWith('https://'),
+      }
+    })
 
-    if (direct.length > 0 && !options.ref)
+    const direct = requested.filter((entry) => entry.direct)
+
+    if (options.ref !== undefined && direct.length === 0)
       throw new AtlasError(
-        'skill-update-ref',
-        `Pass --ref to update direct GitHub skills: ${direct.join(', ')}.`,
-      )
-
-    if (direct.length === 0 && options.ref !== undefined)
-      throw new AtlasError(
-        'skill-update-ref',
+        'skill-update-ref-unused',
         '--ref applies to direct GitHub skills.',
       )
 
-    if (names.length === 0) {
-      report([toned('info', 'No skills selected.')])
+    const explicit = options.names.length > 0
 
-      return
+    const skipped = requested.filter(
+      (entry) => entry.direct && !options.ref && !explicit,
+    )
+
+    const targets = requested.filter((entry) => !skipped.includes(entry))
+
+    const failures: string[] = []
+    const ready = []
+    const destinations = new DestinationPlan(scope)
+
+    for (const { name, selection, direct } of targets) {
+      try {
+        if (direct && !options.ref)
+          throw new Error('Pass --ref to refresh a direct GitHub skill.')
+
+        const installOptions = {
+          scope: options.scope,
+          flags: options.flags,
+          home: options.home,
+          dryRun: options.dryRun,
+          onProgress: options.onProgress,
+          name: selection.name,
+          path: selection.path,
+          hosts: selection.hosts.length > 0 ? selection.hosts : undefined,
+          ref: direct ? options.ref : undefined,
+        }
+
+        const prepared = await prepareInstall(
+          root,
+          selection.request,
+          installOptions,
+          scope,
+          ledger,
+          { name, selection },
+        )
+
+        const planned = prepared.plan()
+
+        for (const item of planned.install.items) {
+          if (
+            item.action !== 'update' ||
+            !item.adopted ||
+            item.expected === undefined
+          )
+            continue
+
+          const recovery = planned.recoveries.find(
+            ({ route }) => route.destination === item.destination,
+          )
+
+          const existing = recovery?.backup ?? item.destination
+
+          const settled = recovery?.resume
+            ? recovery.transaction.publication
+            : undefined
+
+          const previous =
+            settled?.tree ??
+            snapshot(
+              existing,
+              matchingCopy(
+                existing,
+                item.expected.sha256,
+                'installed',
+                user,
+                () => pinnedFiles(scope, item.expected),
+              ),
+            )
+
+          checkAdoptedUpdate(
+            existing,
+            previous,
+            skillResources(planned.chosen.files),
+          )
+        }
+
+        for (const { requested, destination } of [
+          ...planned.install.items,
+          ...planned.install.obsolete,
+        ])
+          destinations.add(requested, destination)
+
+        ready.push({ name, installOptions, prepared, planned })
+      } catch (error) {
+        checkGithubInterrupt()
+
+        if (isProgrammingError(error)) throw error
+
+        failures.push(`${name}. ${errorMessage(error)}`)
+      }
     }
 
-    for (const name of names) {
-      const selection = selections[name]!
+    const skipLines = skipped.map(({ name }) =>
+      toned(
+        'info',
+        `Skipped ${name}. Pass --ref to refresh a direct GitHub skill.`,
+      ),
+    )
 
-      const installOptions = {
-        scope: options.scope,
-        flags: options.flags,
-        home: options.home,
-        dryRun: options.dryRun,
-        onProgress: options.onProgress,
-        name: selection.name,
-        path: selection.path,
-        hosts: selection.hosts.length > 0 ? selection.hosts : undefined,
-        ref: direct.includes(name) ? options.ref : undefined,
-      }
+    if (skipLines.length > 0) report(skipLines)
 
-      const prepared = await prepareInstall(
-        root,
-        selection.request,
-        installOptions,
-        scope,
-        ledger,
-        { name, selection },
-      )
+    if (failures.length > 0) {
+      const untouched = ready.map(({ name }) => name)
 
-      const planned = prepared.plan()
+      throw new AtlasError('skill-update-refused', 'Skill update refused.', {
+        details:
+          untouched.length === 0
+            ? failures
+            : [...failures, `No update attempted for ${untouched.join(', ')}.`],
+      })
+    }
+
+    if (names.length === 0) report([toned('info', 'No skills selected.')])
+
+    const batch = { state, recovered: new Set<string>() }
+
+    for (const { name, installOptions, prepared, planned } of ready) {
       const { install, recoveries, oldPin, chosen } = planned
 
       const current =
@@ -118,7 +219,16 @@ export function updateSkills(
 
       const lines = options.dryRun
         ? previewInstall(planned, installOptions)
-        : publishInstall(scope, ledger, installOptions, prepared, planned)
+        : publishInstall(
+            scope,
+            ledger,
+            installOptions,
+            prepared,
+            planned,
+            undefined,
+            undefined,
+            batch,
+          )
 
       if (current) {
         report([
