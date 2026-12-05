@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0]
 
 ### Added
 
@@ -17,6 +17,10 @@
 - Sync leaves CRLF checkouts of current Atlas state and guidance unchanged and preserves their line endings when updating them. Init adds Git attributes to preserve the bytes of shared state and local skills. If a local source differs from its pin only in line endings, Atlas shows how to restore the pinned bytes.
 - On Windows, Atlas retries moving a file or skill folder for up to 1 second when another program, such as antivirus software, holds it. Before each attempt it checks that the source and destination are still the entries it expects.
 - `atlas sync` writes scoped guidance on Windows when its path exceeds 260 characters, including with `LongPathsEnabled` off.
+
+### Known issues
+
+- When an installed skill copy outside a Git work tree differs from its lock only in line endings, for example after a tool converts LF to CRLF, `atlas sync`, `atlas doctor` and the skill commands stop with `Skill "<name>" differs from its lock only in line endings.` Atlas prints no restore command and tells you to restore the pinned bytes from the original source, then rerun `atlas sync`. Inside a Git work tree, Atlas prints the `.gitattributes` rules to add and an exact `git restore` command. Atlas plans to add a recovery step for copies outside a Git work tree in 0.4.1.
 
 ## [0.3.1]
 
