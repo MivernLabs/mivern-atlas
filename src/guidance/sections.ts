@@ -276,20 +276,28 @@ export function guidancePlan(
         ? newline
         : newline + newline
 
-  const separator = Buffer.from(gap)
+  const appended = Buffer.concat([
+    Buffer.from(gap),
+    rendered,
+    Buffer.from(newline),
+  ])
+
+  // The first line break can terminate authored prose. The diff starts on
+  // the next line and includes any blank separator that Atlas adds there.
+  const terminatesPrefix = prefix.length > offset && prefix.at(-1) !== 10
 
   return {
     newline,
     owned: {
       before: undefined,
-      after: Buffer.concat([rendered, Buffer.from(newline)]),
+      after: appended.subarray(terminatesPrefix ? newline.length : 0),
       linesBefore: {
         old:
           countLineFeeds(current) +
           (current.length > offset && current.at(-1) !== 10 ? 1 : 0),
-        new: countLineFeeds(prefix) + countLineFeeds(separator),
+        new: countLineFeeds(prefix) + Number(terminatesPrefix),
       },
     },
-    value: Buffer.concat([prefix, separator, rendered, Buffer.from(newline)]),
+    value: Buffer.concat([prefix, appended]),
   }
 }

@@ -86,3 +86,38 @@ test.each([
     expect(stdout).not.toContain('custom-two')
   },
 )
+
+test.each([
+  ['with', '\n'],
+  ['without', ''],
+] as const)(
+  'sync --diff-text includes the guidance separator after prose %s a final newline',
+  (_, ending) => {
+    const cwd = fixture()
+    success(cwd, 'init')
+
+    const path = join(cwd, 'AGENTS.md')
+    const managed = readFileSync(path, 'utf8')
+    const prose = 'p1\np2\np3'
+    put(cwd, 'AGENTS.md', prose + ending)
+
+    const { stdout } = success(cwd, 'sync', '--diff', '--diff-text')
+    success(cwd, 'sync')
+
+    const written = readFileSync(path, 'utf8')
+    expect(written).toBe(prose + '\n\n' + managed)
+
+    const inserted = written.slice((prose + '\n').length).split('\n')
+    inserted.pop()
+
+    expect(stdout.match(/^@@ .* @@$/gm)).toEqual([
+      `@@ -3,0 +4,${inserted.length} @@`,
+    ])
+
+    expect(
+      stdout
+        .split('\n')
+        .filter((line) => line.startsWith('+') && !line.startsWith('+++ ')),
+    ).toEqual(inserted.map((line) => '+' + line))
+  },
+)
