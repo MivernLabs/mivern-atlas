@@ -12,7 +12,7 @@ import {
   GuidanceEditError,
   renderGuidance,
   type GuidanceTarget,
-  planGuidance,
+  guidancePlan,
   scopeClaudeBridge,
 } from '../guidance/index.ts'
 import { type ProjectContext, label, scopeFlags } from './context.ts'
@@ -148,7 +148,7 @@ export function planGuidanceWrites(
     destinations.add(target.path, destination)
     const current = readBytes(destination)
 
-    const value = planGuidance(
+    const { value, owned } = guidancePlan(
       target,
       current,
       command,
@@ -167,6 +167,7 @@ export function planGuidanceWrites(
         file: target.file,
         current,
         value,
+        owned,
         folder: target.folder,
         boundary: target.boundary,
       })
@@ -202,6 +203,7 @@ export function planGuidanceWrites(
       file,
       folder,
       value: scopeClaudeBridge,
+      owned: { before: undefined, after: scopeClaudeBridge },
       current: undefined,
       bridge: true,
     })

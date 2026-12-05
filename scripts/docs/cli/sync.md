@@ -3,17 +3,27 @@ Reconcile generated guidance, locks and installed skills against saved selection
 - `--scope project|user` selects the current project by default or the personal profile.
 - `--home <dir>` overrides the home. It requires `--scope user`.
 - `--offline` uses verified cached GitHub resources. The cache must already contain the content. By default Atlas can fetch missing GitHub content.
-- `--dry-run` previews guidance and skill changes without applying them. It can run with `--offline`. Read the output for planned writes even when the command succeeds.
+- `--dry-run` previews sync steps without applying them.
+- `--check` exits with 3 when sync would change files. It exits with 0 when the plan is clean.
+- `--diff` lists the files sync would create, change or delete. Add `--diff-text` to include available UTF-8 differences.
+- `--json` writes the preview as JSON. Use it with `--check`, `--diff` or `--dry-run`.
 
 ```sh
-atlas sync --offline --dry-run
+atlas sync --check --diff
+atlas sync --offline --diff --diff-text
 ```
 
-Atlas aligns the guidance paths and their `updated` or `unchanged` status on stdout. It prints its operation header, elapsed time and warnings on stderr. Dry runs omit the header and timing. When a skill fails, sync prints the failure on stderr in place of the elapsed time.
+All preview modes use the sync plan and leave files untouched. You can combine `--check` with `--diff` to list changes and signal them with exit code 3. Use `--dry-run` separately from those two flags. Every preview works with `--offline`.
 
-Atlas exits with 0 for successful sync or preview, 1 for invalid state or failed reconciliation, and 2 for rejected command syntax or flags. A project with GitHub sources needs a warm cache for this example.
+The file list includes generated guidance, locks, local records, caches and files that skill recovery changes. It omits temporary files that sync creates and removes in the same run. Paths are relative to the project or start with `~/` for the selected home. When a personal host path is linked, Atlas shows the file it would write.
 
-When a skill cannot load or cannot plan its install, sync still writes the guidance and changes no skill. It prints `Skill "<name>" did not sync.` with the reason on stderr for each skill that failed to load, or for the first skill whose plan failed, and exits with 1. A dry run prints the same lines, writes nothing and exits with 1. Fix the skill and run `atlas sync` again. Guidance that sync already wrote then shows as up to date. These failures still stop sync before it writes anything: an unreadable skill state, skill selections that changed during sync, an interrupted skill record that recovery refuses, a recorded skill path that Atlas cannot resolve, a guidance path that leads into a recorded skill path, and a skill path planned before the failure that collides with guidance. When a skill step fails after Atlas wrote the guidance, sync says so and exits with 1, and the next `atlas sync` finishes the skill work.
+Without `--diff-text`, Atlas prints paths and actions. With it, Atlas shows available UTF-8 changes to text it owns. Guidance diffs cover the managed section, including its markers. In files that Atlas edits in part, such as `config.toml` and `.atlas/.gitignore`, the diff shows only the lines Atlas adds or removes, with no surrounding context. Binary files, text that is not valid UTF-8 and records whose contents depend on publication still appear in the file list. The output can include private rules that Atlas generated, so keep this flag out of shared CI logs.
+
+Atlas aligns the guidance paths and their `updated` or `unchanged` status on stdout. It prints its operation header, elapsed time and warnings on stderr. Previews omit the header and timing. When a skill fails, sync prints the failure on stderr in place of the elapsed time.
+
+Atlas exits with 1 for invalid state or failed reconciliation and with 2 for rejected command syntax or flags. Both take precedence over the pending changes status. The offline example needs a warm cache when the project uses GitHub sources.
+
+When a skill cannot load or cannot plan its install, sync still writes the guidance and changes no skill. It prints `Skill "<name>" did not sync.` with the reason on stderr for each skill that failed to load, or for the first skill whose plan failed, and exits with 1. Previews report the skill failures and exit with 1. Fix the skill and run `atlas sync` again. Guidance that sync already wrote then shows as up to date. These failures still stop sync before it writes anything: an unreadable skill state, skill selections that changed during sync, an interrupted skill record that recovery refuses, a recorded skill path that Atlas cannot resolve, a guidance path that leads into a recorded skill path, and a skill path planned before the failure that collides with guidance. When a skill step fails after Atlas wrote the guidance, sync says so and exits with 1, and the next `atlas sync` finishes the skill work.
 
 When a `disabled` entry matches no section in the pinned version or names a repeated heading without an occurrence, sync ignores the entry. Every matching section stays in the guidance. Sync prints a warning on stderr with an `atlas rules enable` command to clear the entry, and exits with 0. If removal would change how the kept sections render or an unclosed Markdown block prevents Atlas from checking them, sync renders the whole pack and prints a warning that names the pack.
 

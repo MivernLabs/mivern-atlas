@@ -42,7 +42,13 @@ export function runCommand(
   signal: AbortSignal,
 ): void | Promise<void> {
   const { values } = invocation
-  const enabled = !values.json && !values['dry-run'] && !values.offline
+
+  const enabled =
+    !values.json &&
+    !values['dry-run'] &&
+    !values.offline &&
+    !values.check &&
+    !values.diff
 
   const progress: RunWithProgress = (run) =>
     withProgress({ signal, enabled }, run)
