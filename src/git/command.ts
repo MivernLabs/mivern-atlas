@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { join } from 'node:path'
+import { delimiter, isAbsolute, join, resolve } from 'node:path'
 import { inside, tryPhysicalPath } from '../files/index.ts'
 
 // How Atlas runs git: the PATH it resolves git from and how long it waits.
@@ -87,10 +87,28 @@ export async function runTool(options: {
   const { name, cwd, args, env, signal, maxBuffer, projectRoot } = options
 
   const environment = toolEnvironment(env)
-  const command = executable(name, cwd, environment.PATH ?? '', projectRoot)
+  // Bun on Windows probes relative PATH entries from the parent process's
+  // directory. Anchor them before lookup so the child cwd governs on every OS.
+  const directories: string[] = []
+
+  for (const entry of (environment.PATH ?? '').split(delimiter)) {
+    // A drive-relative path can consult the parent's per-drive cwd on Windows.
+    if (
+      !entry ||
+      (process.platform === 'win32' && /^[a-z]:(?![\\/])/i.test(entry))
+    )
+      continue
+
+    const directory = resolve(cwd, entry)
+
+    if (!directory.includes(delimiter)) directories.push(directory)
+  }
+
+  environment.PATH = directories.join(delimiter)
+  const command = executable(name, cwd, environment.PATH, projectRoot)
 
   if (signal.aborted) return { kind: 'timeout' }
-  if (!command) return { kind: 'missing' }
+  if (!command || !isAbsolute(command)) return { kind: 'missing' }
 
   const windows = process.platform === 'win32'
 
