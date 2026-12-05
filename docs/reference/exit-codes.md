@@ -25,7 +25,7 @@ Examples of exit code 2 include unknown commands or flags, missing operands, uns
 
 Commands print status on stdout. Pickers render on stderr. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its whole report, including warning rows, on stdout even when it exits with `1`. Unexpected errors include the Atlas version and a link to report the issue. Set `ATLAS_DEBUG=1` to print the stack trace and its causes for an error that Atlas does not explain with its own recovery steps.
 
-Plain text output changes in this release. Use `--json` in scripts where a command supports it. `atlas doctor --json`, `atlas hosts --json`, `atlas pack validate --json`, `atlas packs --json`, `atlas rules --json` and `atlas update --dry-run --json` print JSON on stdout.
+Plain text output changes in this release. Use `--json` in scripts where a command supports it. `atlas doctor --json`, `atlas hosts --json`, `atlas import --json`, `atlas pack validate --json`, `atlas packs --json`, `atlas rules --json` and `atlas update --dry-run --json` print JSON on stdout.
 
 Atlas decides color for stdout and stderr separately. By default it colors terminal output and leaves pipes plain. Use `--no-color` to set `NO_COLOR=1` or `--color` to set `FORCE_COLOR=1`. A nonempty `NO_COLOR` takes precedence over `FORCE_COLOR`, including when you pass both flags.
 

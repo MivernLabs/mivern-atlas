@@ -16,3 +16,4 @@ export {
 } from './picker.ts'
 export { pickerRow } from './picker-layout.ts'
 export { pickGrouped } from './grouped-picker.ts'
+export { visibleTerminalText } from './visible-text.ts'

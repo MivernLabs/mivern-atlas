@@ -4,6 +4,7 @@ import { runCompletion } from './completion/index.ts'
 import { type Invocation } from './arguments.ts'
 import {
   runInit,
+  runImport,
   runAdd,
   runRemove,
   runScope,
@@ -21,6 +22,7 @@ import {
 
 const handlers = {
   init: runInit,
+  import: runImport,
   add: runAdd,
   remove: runRemove,
   scope: runScope,

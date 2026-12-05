@@ -182,7 +182,14 @@ export function validateArguments(
     )
   }
 
-  if (command.name === 'rules' && values.path !== undefined) {
+  if (command.name === 'import' && values.apply && values['dry-run']) {
+    return usageError('Choose either --apply or --dry-run.', command)
+  }
+
+  if (
+    (command.name === 'rules' || command.name === 'import') &&
+    values.path !== undefined
+  ) {
     if (scope === 'user') {
       return usageError('--path requires project scope.', command)
     }

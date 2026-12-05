@@ -12,7 +12,11 @@ import {
   type GuidanceRules,
   type ProjectContext,
 } from '../../project/index.ts'
-import { createStyle, writeStdoutLine } from '../../terminal/index.ts'
+import {
+  createStyle,
+  visibleTerminalText,
+  writeStdoutLine,
+} from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { writeStatusLines } from '../status.ts'
 import { runInteractiveRules } from '../pickers/rules.ts'
@@ -49,7 +53,7 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
     [
       file.path === null
         ? 'Personal guidance'
-        : mark('path', visible(file.path)),
+        : mark('path', visibleTerminalText(file.path)),
       ' ',
       symbol('info'),
       ' ',
@@ -60,7 +64,7 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
         files.length > 1
           ? ' chain'
           : files[0] && files[0].path !== file.path
-            ? ` (${visible(files[0].path)})`
+            ? ` (${visibleTerminalText(files[0].path)})`
             : ''
 
       const summary = [
@@ -80,7 +84,7 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
 
       const chain = files.flatMap(({ path }, index) => [
         index === 0 ? '    ' : ' + ',
-        mark('path', visible(path)),
+        mark('path', visibleTerminalText(path)),
       ])
 
       return [summary, chain]
@@ -106,7 +110,10 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
           '  Rules ',
           symbol('info'),
           ' ',
-          mark('path', visible(rule.name.slice(0, rule.name.lastIndexOf('/')))),
+          mark(
+            'path',
+            visibleTerminalText(rule.name.slice(0, rule.name.lastIndexOf('/'))),
+          ),
         ],
       })
     }
@@ -118,7 +125,9 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
             '    ',
             mark(
               'path',
-              visible(item.name.slice(item.name.lastIndexOf('/') + 1)),
+              visibleTerminalText(
+                item.name.slice(item.name.lastIndexOf('/') + 1),
+              ),
             ),
           ],
           bytes: number(item.bytes),
@@ -146,7 +155,8 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
 
         if (enabled) shownEnabled += 1
 
-        const label = escapeHidden(visible(heading).trim()) || '(empty heading)'
+        const label =
+          escapeHidden(visibleTerminalText(heading).trim()) || '(empty heading)'
 
         rows.push({
           parts: [
@@ -214,16 +224,12 @@ function printRules({ file, budgets, items }: GuidanceRules): void {
         return files.map(({ path }) =>
           toned('warning', [
             mark('verb', 'Antigravity truncates '),
-            mark('path', visible(path)),
+            mark('path', visibleTerminalText(path)),
             mark('verb', ` at its ${limitText}`),
           ]),
         )
       }),
   )
-}
-
-function visible(text: string): string {
-  return Bun.stripANSI(text).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ')
 }
 
 function number(bytes: number): string {

@@ -22,6 +22,7 @@ export const parseOptions = {
   scope: { type: 'string' },
   host: { type: 'string', multiple: true },
   'dry-run': { type: 'boolean' },
+  apply: { type: 'boolean' },
   check: { type: 'boolean' },
   diff: { type: 'boolean' },
   'diff-text': { type: 'boolean' },
