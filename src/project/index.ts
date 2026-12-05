@@ -7,6 +7,7 @@ export {
   scopedStep,
 } from './context.ts'
 export { initProject } from './init.ts'
+export { importRules } from './import-rules.ts'
 export { syncProject } from './sync.ts'
 export { addPack, addPacks } from './add-packs.ts'
 export { removePack } from './packs.ts'

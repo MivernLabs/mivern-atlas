@@ -251,10 +251,12 @@ ptyTest(
 
     for (const args of [
       ['sync', '--dry-run'],
+      ['import', '--dry-run'],
       ['update', '--dry-run'],
       ['doctor', '--json'],
       ['packs', '--json'],
       ['rules', '--json'],
+      ['import', '--json'],
       ['sync', '--offline'],
       ['packs', '--offline'],
       ['explain'],

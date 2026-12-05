@@ -152,6 +152,13 @@ export function projectHostWarnings(
   )
 }
 
+export function isClaudeBridgeLink(path: string, directory: string): boolean {
+  return (
+    stat(path)?.isSymbolicLink() === true &&
+    realpathSync(path) === join(realpathSync(directory), 'AGENTS.md')
+  )
+}
+
 export function claudeInstructionPaths(
   directory: string,
 ): readonly [string, string] {
@@ -172,9 +179,7 @@ export function claudeFiles(
 }
 
 export function claudeImportsAgents(path: string, directory: string): boolean {
-  if (stat(path)?.isSymbolicLink()) {
-    return realpathSync(path) === join(realpathSync(directory), 'AGENTS.md')
-  }
+  if (stat(path)?.isSymbolicLink()) return isClaudeBridgeLink(path, directory)
 
   return hasClaudeImport(
     readOptional(path) ?? '',

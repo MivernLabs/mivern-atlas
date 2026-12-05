@@ -91,7 +91,7 @@ test('help lines align and each command has contextual examples in both color mo
   expect(Bun.stripANSI(colored)).toBe(plain)
   const list = plain.split('Commands\n')[1]?.split('\n\n')[0]
   const rows = list?.split('\n') ?? []
-  expect(rows).toHaveLength(24)
+  expect(rows).toHaveLength(25)
 
   expect(
     rows.map(
@@ -118,6 +118,7 @@ test('help lines align and each command has contextual examples in both color mo
 
   for (const command of [
     'init',
+    'import',
     'add',
     'remove',
     'update',

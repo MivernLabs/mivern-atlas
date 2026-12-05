@@ -66,6 +66,7 @@ export function writePath(
   root: string | PathValue,
   path: string,
   user: boolean,
+  options: { projectLinkError?: ((path: string) => Error) | undefined } = {},
 ): string {
   if (!user) {
     // Project paths may be spelled from either form of the root, and no link may follow it.
@@ -84,10 +85,13 @@ export function writePath(
       current = join(current, component)
 
       if (stat(current)?.isSymbolicLink()) {
-        throw new UnsafeDestination(
-          relative(current, path) === ''
-            ? `Project destination ${portablePath(path)} is a symlink. Replace the link before running Atlas.`
-            : `Project destination ${portablePath(path)} uses symlink ${portablePath(current)}. Replace the link before running Atlas.`,
+        throw (
+          options.projectLinkError?.(current) ??
+          new UnsafeDestination(
+            relative(current, path) === ''
+              ? `Project destination ${portablePath(path)} is a symlink. Replace the link before running Atlas.`
+              : `Project destination ${portablePath(path)} uses symlink ${portablePath(current)}. Replace the link before running Atlas.`,
+          )
         )
       }
     }

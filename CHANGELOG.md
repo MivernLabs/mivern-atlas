@@ -10,6 +10,7 @@
 - `atlas skill list` shows selected skills, revisions and hosts offline and supports JSON. `atlas skill update` refreshes selections from their recorded sources, with a dry run and the same copy checks as `atlas skill add`.
 - `atlas sync --check` exits with 3 when sync would change files, including caches, local records or interrupted skill journals. `--diff` lists planned file changes, and `--diff-text` adds available text diffs. Both previews leave files untouched and support `--json`.
 - `atlas explain [<path>]` shows applicable rules, pack sources and section status, host guidance files and byte limits, and installed Atlas skills. Use repeatable `--host` to narrow the report and `--json` to read it from a script. Atlas reads local state and verified caches without writing or making network requests.
+- `atlas import` previews authored instructions from existing agent files. Apply the import to create rule files for a project, a configured path or a personal profile. Atlas skips generated guidance and reports which source lines you can remove after review.
 
 ## [0.3.1]
 

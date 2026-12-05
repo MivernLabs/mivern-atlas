@@ -66,6 +66,23 @@ export const commands = [
     examples: ['atlas init', 'atlas init --scope user'],
   },
   {
+    name: 'import',
+    description: 'Bring existing agent instructions into Atlas rules',
+    forms: [
+      {
+        label: 'import',
+        options: [
+          scopePath,
+          dryRun,
+          ['--apply', 'Create the rule files'],
+          ['--json', 'Print the import result as JSON'],
+        ],
+      },
+    ],
+    notes: ['Atlas previews by default and leaves source files in place.'],
+    examples: ['atlas import --dry-run', 'atlas import --apply'],
+  },
+  {
     name: 'add',
     description: 'Select packs and sync guidance',
     forms: [{ label: 'add [<pack>...]', operands: [0], options: [scopePath] }],

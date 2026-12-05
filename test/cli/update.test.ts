@@ -96,7 +96,11 @@ test('rejects unselected names before applying any update', () => {
 test('names update in misplaced option advice', () => {
   const result = run(fixture(), 'init', '--json')
   expect(result.code).toBe(2)
-  expect(result.stderr).toContain('--json works with atlas update,')
+
+  expect(result.stderr).toContain(
+    '--json works with atlas import, atlas update,',
+  )
+
   expect(result.stderr).not.toContain('[<pack>...]')
 })
 

@@ -90,12 +90,10 @@ function containsScopeRules(directory: string): boolean {
   return found
 }
 
-export function readRules(
+export function ruleDirectoryEntry(
   directory: string,
   label: string,
-  scaffold?: { name: string; value: string },
-  scope?: { projectFolder: string; nestedScopes: string[] },
-) {
+): ReturnType<typeof statForRead> {
   const entry = statForRead(directory, 'directory')
 
   if (entry && !entry.isDirectory())
@@ -103,6 +101,16 @@ export function readRules(
       `${portablePath(label)} must be a real directory. Links are unsupported.`,
     )
 
+  return entry
+}
+
+export function readRules(
+  directory: string,
+  label: string,
+  scaffold?: { name: string; value: string },
+  scope?: { projectFolder: string; nestedScopes: string[] },
+) {
+  const entry = ruleDirectoryEntry(directory, label)
   const names = entry ? readStateDirectory(directory) : undefined
   const rules = new Map<string, string>()
 
