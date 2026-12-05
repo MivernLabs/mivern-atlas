@@ -155,6 +155,12 @@ test.skipIf(process.platform === 'win32').each([
     variant: 'tortoiseplink',
     batch: true,
   },
+  {
+    name: 'custom-ssh',
+    setting: 'core.sshCommand',
+    variant: 'putty',
+    batch: true,
+  },
   { name: 'plink', setting: 'GIT_SSH', variant: 'ssh', batch: false },
 ])(
   'chooses SSH options for $name from $setting with variant $variant',

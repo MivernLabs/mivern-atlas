@@ -135,7 +135,8 @@ function sshBatchOptions(
 
   const kind = variant === undefined || variant === 'auto' ? basename : variant
 
-  return kind === 'plink' || kind === 'tortoiseplink'
+  // Git treats the `putty` variant as an alias for `plink`.
+  return kind === 'plink' || kind === 'putty' || kind === 'tortoiseplink'
     ? ' -batch'
     : ' -oBatchMode=yes -oStrictHostKeyChecking=yes'
 }
