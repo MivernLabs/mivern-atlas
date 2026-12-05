@@ -109,8 +109,11 @@ function requestedHosts(
   selection: ExplainOptions['hosts'],
 ): readonly RegisteredHost[] {
   if (selection === 'all') return registry
-  if (selection !== undefined)
+
+  if (selection !== undefined) {
     return registry.filter(({ id }) => selection.includes(id))
+  }
+
   if (context.scope === 'user') return targetHosts(context, manifest)
 
   return registry

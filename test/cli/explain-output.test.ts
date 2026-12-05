@@ -137,3 +137,28 @@ test('reports no selected hosts in a profile with an empty hosts list', () => {
   expect(result.code).toBe(0)
   expect(result.stdout).toContain('No hosts selected.')
 })
+
+test.skipIf(process.platform === 'win32')(
+  'escapes control characters in both file and budget paths',
+  () => {
+    const { cwd, invoke } = explainFixture()
+    const folder = 'team\twork'
+    const path = `${folder}/AGENTS.md`
+    const escapedPath = 'team\\u0009work/AGENTS.md'
+
+    put(cwd, 'atlas.json', JSON.stringify({ schema: 2, packs: {} }))
+    put(cwd, path, 'Read the team guide.\n')
+
+    const result = invoke(['explain', folder, '--host', 'codex'])
+
+    expect(result.code).toBe(0)
+    expect(result.stdout).toContain(`File ${escapedPath}`)
+
+    const budget = result.stdout
+      .split('\n')
+      .find((line) => line.startsWith('  Budget '))
+
+    expect(budget).toContain(escapedPath)
+    expect(result.stdout).not.toContain(path)
+  },
+)

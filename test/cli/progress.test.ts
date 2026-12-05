@@ -270,9 +270,9 @@ ptyTest(
       expect(trace).toContain('probe finished')
 
       // A control run confirms the stub reaches the real progress wrapper.
-      if (args.length === 1 && args[0] === 'sync')
+      if (args.length === 1 && args[0] === 'sync') {
         expect(trace).toContain('Probe network work')
-      else expectNoSpinner(trace)
+      } else expectNoSpinner(trace)
     }
   },
 )

@@ -138,11 +138,12 @@ export async function runPty(
       data(_terminal, bytes) {
         chunks.push(Buffer.from(bytes))
 
-        if (
+        const shouldInterrupt =
           options.signal &&
           !interrupted &&
           Buffer.concat(chunks).includes(frameText)
-        ) {
+
+        if (shouldInterrupt) {
           interrupted = true
           child.kill(options.signal)
         }

@@ -65,8 +65,9 @@ export async function listRules(
 ): Promise<GuidanceRules> {
   const initialized = hasDirectory(context)
 
-  if (!initialized && context.scope === 'project')
+  if (!initialized && context.scope === 'project') {
     throw missingAtlasError(context)
+  }
 
   const manifest = readManifest(context, manifestLocation(context))
   const folders = Object.keys(manifest.scopes ?? {})
@@ -172,8 +173,9 @@ export function describeRules(
   const items = content.items.map((item): RuleItem | PackItem => {
     const bytes = length('\n\n' + item.text)
 
-    if (item.kind === 'rule')
+    if (item.kind === 'rule') {
       return { kind: 'rule', name: item.name, version: null, bytes }
+    }
 
     // A disabled section shows the bytes it would add. Totals and budgets
     // count only rendered bytes.

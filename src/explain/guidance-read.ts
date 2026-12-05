@@ -41,8 +41,9 @@ export function guidanceReader(label: (path: string) => string): {
     try {
       const entry = statSync(path, { throwIfNoEntry: false })
 
-      if (entry?.isFile())
+      if (entry?.isFile()) {
         return { bytes: entry.size, physical: realpathSync(path) }
+      }
 
       if (entry) {
         report(path, 'Expected a regular guidance file.')

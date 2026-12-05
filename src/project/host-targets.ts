@@ -56,10 +56,11 @@ export function targets(
   hosts: RegisteredHost[],
   section: string,
 ): GuidanceTarget[] {
-  if (context.scope === 'project')
+  if (context.scope === 'project') {
     return [
       { path: join(context.root, 'AGENTS.md'), file: 'AGENTS.md', section },
     ]
+  }
 
   const targets: GuidanceTarget[] = []
 
@@ -208,8 +209,9 @@ export function planCodexConfig(
         ? file
         : portablePath(`${configPath} -> ${destination}`)
 
-    if (files)
+    if (files) {
       files.push({ path: route, changed: config.replacement !== undefined })
+    }
 
     if (config.replacement !== undefined) {
       messages.push([

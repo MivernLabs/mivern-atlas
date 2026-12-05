@@ -18,8 +18,9 @@ export async function runSkill(
 ): Promise<void> {
   const [, pack, alias] = positionals
 
-  if ((pack !== 'add' && pack !== 'remove') || alias === undefined)
+  if ((pack !== 'add' && pack !== 'remove') || alias === undefined) {
     return usageError('Expected skill add or skill remove.', command)
+  }
 
   // A local directory or GitHub URL already names one skill folder, so
   // --name has nothing to select.

@@ -164,13 +164,14 @@ export function personalGuidanceFiles(
   ): void {
     const file = read.file(path)
 
-    if (file)
+    if (file) {
       files.push({
         path: label(context, path),
         bytes: file.bytes,
         group,
         discovery,
       })
+    }
   }
 
   if (host.id === 'codex') {

@@ -65,8 +65,9 @@ export function installedSkills(
       )) {
         try {
           if (!stat(requested)?.isDirectory()) {
-            if (blockedByFile(requested, root.written))
+            if (blockedByFile(requested, root.written)) {
               copies.unreadable.add(requested)
+            }
 
             continue
           }

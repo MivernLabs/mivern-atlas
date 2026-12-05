@@ -43,7 +43,7 @@ export function checkTarget(
     if (context.scope === 'project') {
       const bytes = current?.length ?? 0
 
-      if (bytes > guidanceLimits.antigravity)
+      if (bytes > guidanceLimits.antigravity) {
         diagnostics.push(
           diagnostic(
             'warn',
@@ -51,7 +51,9 @@ export function checkTarget(
             `${bytes} bytes exceeds Antigravity's ${guidanceLimits.antigravity.toLocaleString('en-US')}-byte per-file limit. Antigravity truncates the file.`,
           ),
         )
-      if (bytes > guidanceLimits.codex)
+      }
+
+      if (bytes > guidanceLimits.codex) {
         diagnostics.push(
           diagnostic(
             'warn',
@@ -59,6 +61,7 @@ export function checkTarget(
             `${bytes} bytes exceeds Codex's ${guidanceLimits.codex.toLocaleString('en-US')}-byte default project_doc_max_bytes budget, which also counts nested AGENTS.md files on the current path.`,
           ),
         )
+      }
 
       if (target.folder === undefined && current && hasLegacyLink(current)) {
         diagnostics.push(
@@ -130,7 +133,7 @@ export function checkProjectFiles(
 
   if (stat(context.directory)?.isDirectory()) {
     try {
-      if (legacyGuidance(context))
+      if (legacyGuidance(context)) {
         diagnostics.push(
           diagnostic('warn', label(context, legacy), [
             'Run ',
@@ -140,6 +143,7 @@ export function checkProjectFiles(
             '.',
           ]),
         )
+      }
     } catch (error) {
       if (isProgrammingError(error)) throw error
 

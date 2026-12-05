@@ -185,10 +185,11 @@ export function checkPackOverlap(manifest: Manifest): Diagnostic[] {
       }
 
       for (const [ancestor, group] of scopes) {
-        if (
+        const repeatsAncestorPack =
           folder.toLowerCase().startsWith(ancestor.toLowerCase() + '/') &&
           Object.hasOwn(group.packs, name)
-        ) {
+
+        if (repeatsAncestorPack) {
           diagnostics.push(
             diagnostic('warn', folder, [
               'Pack ',

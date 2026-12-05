@@ -87,8 +87,9 @@ function explanationLines(result: ExplainResult): OutputLine[] {
       }
     }
 
-    if (!group.rules.length && !group.packs.length)
+    if (!group.rules.length && !group.packs.length) {
       lines.push('    No rules or packs.')
+    }
   }
 
   for (const host of result.hosts) {
@@ -125,7 +126,7 @@ function explanationLines(result: ExplainResult): OutputLine[] {
         '  Budget ',
         `${budget.bytes} / ${budget.limit} bytes`,
         ...(budget.over ? [mark('verb', ' over limit')] : []),
-        ` (${budget.files.map(escapeHidden).join(' + ') || 'no files'})`,
+        ` (${budget.files.map(terminalText).join(' + ') || 'no files'})`,
       ])
     }
 

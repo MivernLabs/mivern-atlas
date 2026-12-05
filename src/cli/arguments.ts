@@ -107,8 +107,10 @@ export function validateArguments(
 
   if (command.name === 'source' || togglesRules) validArity = count === 4
   if (command.name === 'skill') validArity = count === 3
-  if (command.name === 'remove' || command.name === 'completion')
+
+  if (command.name === 'remove' || command.name === 'completion') {
     validArity = count === 2
+  }
 
   if (command.name === 'scope') {
     validArity =
@@ -135,17 +137,19 @@ export function validateArguments(
 
   const occurrence = values.occurrence
 
-  if (
+  const invalidOccurrence =
     occurrence !== undefined &&
     (!/^[0-9]+$/.test(occurrence) ||
       !Number.isSafeInteger(Number(occurrence)) ||
       Number(occurrence) < 1)
-  )
+
+  if (invalidOccurrence) {
     return usageError('--occurrence must be a positive integer.', command)
+  }
 
   const scope = values.scope ?? 'project'
 
-  if (scope !== 'project' && scope !== 'user')
+  if (scope !== 'project' && scope !== 'user') {
     return usageError(`Unknown --scope value "${scope}".`, command, {
       suggestions: suggest(scope, ['project', 'user']),
       next: [
@@ -158,12 +162,14 @@ export function validateArguments(
         ],
       ],
     })
+  }
 
-  if (
+  const userPackPath =
     scope === 'user' &&
     ['add', 'remove', 'update', 'packs'].includes(command.name) &&
     values.path !== undefined
-  ) {
+
+  if (userPackPath) {
     return usageError(
       '--path is only supported for project pack selections.',
       command,
@@ -171,8 +177,9 @@ export function validateArguments(
   }
 
   if (command.name === 'rules' && values.path !== undefined) {
-    if (scope === 'user')
+    if (scope === 'user') {
       return usageError('--path requires project scope.', command)
+    }
 
     try {
       validateScopePath(portablePath(values.path))
@@ -181,11 +188,10 @@ export function validateArguments(
     }
   }
 
-  if (
-    values.home !== undefined &&
-    scope !== 'user' &&
-    command.name !== 'hosts'
-  ) {
+  const projectHomeOverride =
+    values.home !== undefined && scope !== 'user' && command.name !== 'hosts'
+
+  if (projectHomeOverride) {
     return usageError(
       '--home requires --scope user except when listing hosts.',
       command,

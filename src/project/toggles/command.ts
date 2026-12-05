@@ -162,8 +162,9 @@ export function ruleToggleState(
   if (folder !== undefined) {
     validateScopeSpelling(folder, folders)
 
-    if (!Object.hasOwn(manifest.scopes ?? {}, folder))
+    if (!Object.hasOwn(manifest.scopes ?? {}, folder)) {
       throw unknownScopeError(folder, folders)
+    }
   }
 
   const group = folder === undefined ? manifest : manifest.scopes![folder]!
