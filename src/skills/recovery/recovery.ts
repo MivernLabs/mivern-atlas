@@ -7,6 +7,7 @@ import {
 import {
   portablePath,
   type PathValue,
+  type RenameOptions,
   stat,
   fileIdentity,
   writePath,
@@ -71,13 +72,21 @@ export function onlyDropped(
 // Finishes or undoes a journal. For an install journal, returns what
 // cleanup's own inspection found, which can differ from the plan when the
 // staging folder changed while the command ran.
+// Test hooks: afterRemove runs after each removed file, and move replaces the
+// platform and rename of the moves out of the staging folder.
+export type RecoveryHooks = {
+  afterRemove?: ((file: string) => void) | undefined
+  move?: RenameOptions | undefined
+}
+
 export function cleanTransaction(
   root: PathValue,
   command: CommandScope,
   entry: Recovery,
-  afterRemove?: (file: string) => void,
+  hooks: RecoveryHooks = {},
 ): Recovery | undefined {
   const { scope, flags } = command
+  const { afterRemove, move } = hooks
 
   if (entry.transaction.removal) {
     applyRemoval(root, command, entry, {
@@ -85,6 +94,7 @@ export function cleanTransaction(
       loading: entry.loading,
       planned: entry.removal,
       afterRemove,
+      move,
     })
 
     return undefined
@@ -144,26 +154,31 @@ export function cleanTransaction(
         `${portablePath(route.destination)} appeared during skill recovery. Rerun the command.`,
       )
 
-    moveStagingEntry({
-      from: verified.backup,
-      to: route.destination,
-      stagingEntry: verified.backup,
-      flags,
-      check: () => {
-        checkJournal(root, scope, verified)
-        checkSkillRoute(root, scope, route)
+    // Between busy attempts, inspectTransaction refuses a destination that
+    // appeared, and names it with the manual recovery steps.
+    moveStagingEntry(
+      {
+        from: verified.backup,
+        to: route.destination,
+        stagingEntry: verified.backup,
+        flags,
+        check: () => {
+          checkJournal(root, scope, verified)
+          checkSkillRoute(root, scope, route)
 
-        const current = inspectTransaction(
-          { ...verified, backup: undefined },
-          command,
-        )
-
-        if (current.backup !== verified.backup)
-          throw new Error(
-            `Skill staging at ${portablePath(staging)} changed during recovery. Inspect its transaction before retrying.`,
+          const current = inspectTransaction(
+            { ...verified, backup: undefined },
+            command,
           )
+
+          if (current.backup !== verified.backup)
+            throw new Error(
+              `Skill staging at ${portablePath(staging)} changed during recovery. Inspect its transaction before retrying.`,
+            )
+        },
       },
-    })
+      move,
+    )
   }
 
   if (verified.resume) {
@@ -231,18 +246,16 @@ export function recoverSkills(
   root: PathValue,
   command: CommandScope,
   recoveries: Recovery[],
-  afterRemove?: (file: string) => void,
+  hooks: RecoveryHooks = {},
 ): OutputLine[] {
-  return recoveries.map((entry) =>
-    recoverSkill(root, command, entry, afterRemove),
-  )
+  return recoveries.map((entry) => recoverSkill(root, command, entry, hooks))
 }
 
 export function recoverSkill(
   root: PathValue,
   command: CommandScope,
   entry: Recovery,
-  afterRemove?: (file: string) => void,
+  hooks: RecoveryHooks = {},
 ): OutputLine {
   const { scope, flags } = command
 
@@ -255,7 +268,7 @@ export function recoverSkill(
 
   // The message describes the staging folder as recovery found it.
   const message = recoveryMessage(entry, false, flags)
-  const verified = cleanTransaction(root, command, entry, afterRemove)
+  const verified = cleanTransaction(root, command, entry, hooks)
 
   // When cleanup's inspection found that the staging folder changed since
   // planning, the message says what cleanup did instead, without the

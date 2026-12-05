@@ -429,7 +429,7 @@ export function applyInstall(options: {
             root,
             { scope, flags },
             { record, transaction, route: item, staging },
-            hooks?.afterRemove,
+            { afterRemove: hooks?.afterRemove },
           )
         else {
           // This run created the staging folder and removes it only while it
