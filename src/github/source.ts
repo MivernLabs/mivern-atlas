@@ -18,7 +18,7 @@ export type Target = {
   label: string
   ref: Ref
   base: string[]
-  token: Token | undefined
+  token?: Token | undefined
 }
 
 export const commitPattern = /^[0-9a-f]{40}$/
@@ -147,24 +147,6 @@ export function parseCommit(input: unknown): string {
   return input
 }
 
-function readToken(): Token | undefined {
-  for (const name of ['GH_TOKEN', 'GITHUB_TOKEN']) {
-    const value = process.env[name]?.trim()
-
-    if (!value) continue
-
-    if (!/^[\x21-\x7e]+$/.test(value)) {
-      throw new Error(
-        `${name} contains whitespace or non-printable characters. Set it to a GitHub token or unset it.`,
-      )
-    }
-
-    return { name, value }
-  }
-
-  return undefined
-}
-
 export function parseSource(source: GithubSource): Target {
   if (!record(source))
     throw new Error('Expected a GitHub source with repo and ref fields.')
@@ -180,6 +162,5 @@ export function parseSource(source: GithubSource): Target {
     label: `${owner}/${repo}`,
     ref,
     base,
-    token: readToken(),
   }
 }

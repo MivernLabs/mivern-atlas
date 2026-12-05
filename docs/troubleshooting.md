@@ -24,7 +24,7 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | `Atlas cannot check <path> for a skill copy` | Atlas cannot resolve that path or read a folder above it, so it cannot tell whether the write lands in a skill copy. Follow the step in the message, then rerun the command. |
 | `Missing .atlas directory.` | Run `atlas init` in the project root or `atlas init --scope user` for a personal profile. |
 | `Unknown pack source "<alias>".` | Check the alias in `atlas.json` or register it with `atlas source add <alias> <path-or-repo>`. |
-| `The GitHub API rate limit was reached.` | Wait for the limit to reset and rerun the command. For unauthenticated requests, set `GH_TOKEN` or `GITHUB_TOKEN` for a higher limit. |
+| `The GitHub API rate limit was reached.` | Wait for the limit to reset and rerun the command. For unauthenticated requests, set `GH_TOKEN` or `GITHUB_TOKEN` or sign in with `gh` for a higher limit. |
 | `Atlas registered it as a local path.` | To register a GitHub catalog, use a new alias, an `https://github.com/` URL and `--ref`. |
 | `Source "<alias>" already exists in atlas.json.` | For a GitHub alias, edit its existing `ref` and run `atlas update`. See the [GitHub update steps](https://docs.mivern.ai/atlas/guides/update-packs). |
 | `No user hosts detected. Run atlas hosts --scope user or select a host with --host.` | Set the profile's `hosts` list or make the host detectable so personal sync can find it too. |
@@ -50,7 +50,7 @@ The examples use `<name>`, `<alias>` and `<path>` for values that Atlas prints.
 | Invalid manifest, lock or skill file | Check the named file and schema. Restore a known good copy or correct the reported field. See [configuration](https://docs.mivern.ai/atlas/concepts/configuration). |
 | Lock is missing or stale | Run sync in the same scope to rebuild the guidance lock from verified selections. |
 | Unknown pack, unavailable version or missing local directory | Check the selected name, the source alias and its path. Restore the required version or use an Atlas build that includes the bundled pin. |
-| No verified cached copy | Run an online sync. Check that the GitHub commit and catalog path still exist and that your token can read them. |
+| No verified cached copy | Run an online sync. Check that the GitHub commit and catalog path still exist and that your environment token, `gh` login, Git HTTPS credential helper, or SSH key has read access. |
 | Pack checksum differs or a version changed in place | If the change was a mistake, restore the pinned contents. Publish intended edits under a new version and select it deliberately. To keep the current contents of a local pack, use the printed remove and add commands to select the same version again. If several local pins changed, run every listed remove before the adds. |
 | The source resolves outside the personal profile | Move or copy the catalog into the profile if it should travel with a clone. Keep the same content for existing pins. |
 | The source reads guidance and skills from different folders | This is informational. Keep both paths available for any selections that use them. |

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
+import { githubFixtureEnvironment } from '../support/child-environment.ts'
 import { cliSupport } from '../support/index.ts'
 
 const { cli, fixture, run, removeFixtures } = cliSupport
@@ -112,14 +113,13 @@ function githubCatalog(
         [process.execPath, '--preload', preload, cli, ...args],
         {
           cwd,
-          env: {
-            ...process.env,
+          env: githubFixtureEnvironment(fixture(), {
             GH_TOKEN: 'fixture-token',
             GITHUB_TOKEN: '',
             ATLAS_TEST_REF: commit,
             ATLAS_TEST_TREE_STATUS: status?.toString(),
             ATLAS_TEST_OFFLINE: args.includes('--offline') ? '1' : undefined,
-          },
+          }),
         },
       )
 
@@ -298,7 +298,7 @@ test('fails without caching when the GitHub archive omits a tree entry', () => {
   expect(result.stdout).toBe('')
 
   expect(result.stderr).toContain(
-    'The GitHub archive for example/handbook is missing notes/rules.md.',
+    'GitHub repository example/handbook did not return notes/rules.md.',
   )
 
   expect(requests()).toHaveLength(3)

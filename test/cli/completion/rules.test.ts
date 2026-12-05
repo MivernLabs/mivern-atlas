@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
+import { githubFixtureEnvironment } from '../../support/child-environment.ts'
 import { guidanceDigest } from '../../../src/lock/index.ts'
-import { childEnvironment } from '../../support/child-environment.ts'
 import { cli, fixture, put, removeFixtures, run } from '../../support/scopes.ts'
 
 afterEach(removeFixtures)
@@ -99,7 +99,7 @@ test('an uncached Github pin offers no disable headings and still offers stored 
     ],
     {
       cwd,
-      env: childEnvironment({ HOME: cwd, USERPROFILE: cwd, NO_COLOR: '1' }),
+      env: githubFixtureEnvironment(cwd, { NO_COLOR: '1' }),
     },
   )
 

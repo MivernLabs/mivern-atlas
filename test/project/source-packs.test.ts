@@ -8,6 +8,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
+import { githubFixtureEnvironment } from '../support/child-environment.ts'
 import { terminalSymbols } from '../../src/terminal/index.ts'
 import { cliSupport } from '../support/index.ts'
 import { commandStderr } from '../support/command-stderr.ts'
@@ -177,6 +178,7 @@ test.each(['root', 'frontend'])(
   'locks a GitHub pack for %s and reproduces it without network access',
   (folder) => {
     const cwd = fixture()
+    const home = fixture()
     const scoped = folder === 'frontend'
     const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     const preload = join(cwd, 'mock-github.ts')
@@ -185,7 +187,8 @@ test.each(['root', 'frontend'])(
       preload,
       `
     import { createHash } from "node:crypto";
-    globalThis.fetch = async (input) => {
+    globalThis.fetch = async (input, options) => {
+      if (options.headers.has("authorization")) throw new Error("Unexpected credentials in fixture request");
       if (process.env.ATLAS_DENY_NETWORK === "1") throw new Error("Unexpected network access");
       const url = new URL(String(input));
       const base = "/repos/example/handbook";
@@ -215,7 +218,9 @@ test.each(['root', 'frontend'])(
         [process.execPath, '--preload', preload, cli, ...args],
         {
           cwd,
-          env: { ...process.env, ATLAS_DENY_NETWORK: offline ? '1' : '0' },
+          env: githubFixtureEnvironment(home, {
+            ATLAS_DENY_NETWORK: offline ? '1' : '0',
+          }),
         },
       )
     }

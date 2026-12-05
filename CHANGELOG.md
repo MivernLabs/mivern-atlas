@@ -4,6 +4,7 @@
 
 ### Added
 
+- Atlas reads private GitHub catalogs and skills using, in this order, `GH_TOKEN`, `GITHUB_TOKEN`, the `gh` login for `github.com`, then Git over HTTPS or SSH. Credential errors name the source used and Atlas never prompts for credentials.
 - `atlas import` previews authored instructions from existing agent files. Apply the import to create rule files for a project, a configured path or a personal profile. Atlas skips generated guidance and reports which source lines you can remove after review.
 
 ## [0.3.1]

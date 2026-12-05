@@ -8,6 +8,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
+import { githubFixtureEnvironment } from '../support/child-environment.ts'
 import {
   childEnvironment,
   cliSupport,
@@ -224,7 +225,7 @@ test('checks every request before fetching and writes nothing if a later fetch f
       [process.execPath, '--preload', preload, cli, 'add', ...packs],
       {
         cwd,
-        env: { ...process.env, GH_TOKEN: '', GITHUB_TOKEN: '' },
+        env: githubFixtureEnvironment(fixture()),
       },
     )
   }
@@ -378,9 +379,7 @@ test('checks the reserved Cline file before fetching a personal pack', () => {
     ],
     {
       cwd,
-      env: childEnvironment({
-        HOME: home,
-        USERPROFILE: home,
+      env: githubFixtureEnvironment(home, {
         BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0',
         GH_TOKEN: '',
         GITHUB_TOKEN: '',
