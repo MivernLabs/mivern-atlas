@@ -1,6 +1,12 @@
 import { join, relative, sep } from 'node:path'
 import { windowsSpelling } from './windows-spelling.ts'
-import { replaceFile, stat, UnsafeDestination, writePath } from './writes.ts'
+import {
+  countLineFeeds,
+  replaceFile,
+  stat,
+  UnsafeDestination,
+  writePath,
+} from './writes.ts'
 import {
   portablePath,
   inside,
@@ -113,6 +119,7 @@ export function planStateIgnore(root: string, user: boolean) {
     current,
     next,
     added,
+    linesBefore: current ? countLineFeeds(current) + separator.length : 0,
     beforePublish,
     apply() {
       validateAtlasState(root, user)

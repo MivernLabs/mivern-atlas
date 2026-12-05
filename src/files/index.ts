@@ -45,6 +45,7 @@ export {
 export { windowsSpelling } from './windows-spelling.ts'
 export {
   stat,
+  countLineFeeds,
   readBytes,
   readOptional,
   NotRegularFile,

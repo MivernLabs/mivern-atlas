@@ -1,3 +1,4 @@
+import { formatPatch, OMIT_HEADERS, structuredPatch } from 'diff'
 import { type FileChange } from '../../files/index.ts'
 import { escapeHidden } from '../../guidance/index.ts'
 
@@ -20,38 +21,40 @@ export function textDiff(
 
   if (before === undefined || after === undefined || before === after) return
 
-  const oldLines = lines(before)
-  const newLines = lines(after)
-  let start = 0
-  let end = 0
+  const oldFile = action === 'create' ? '/dev/null' : file
+  const newFile = action === 'delete' ? '/dev/null' : file
 
-  while (start < oldLines.length && oldLines[start] === newLines[start]) start++
-  while (
-    end < oldLines.length - start &&
-    end < newLines.length - start &&
-    oldLines[oldLines.length - end - 1] === newLines[newLines.length - end - 1]
+  // Compare owned text with zero context and number hunks in the full files.
+  // Strip CRLF as a line ending while preserving any carriage returns in text.
+  const patch = structuredPatch(
+    oldFile,
+    newFile,
+    before,
+    after,
+    undefined,
+    undefined,
+    { context: 0, stripTrailingCr: true },
   )
-    end++
 
-  const contextLines = content.context ?? 3
-  const first = Math.max(0, start - contextLines)
-  const lastOld = oldLines.length - end
-  const lastNew = newLines.length - end
-  const context = Math.min(end, contextLines)
-  const oldCount = lastOld + context - first
-  const newCount = lastNew + context - first
+  if (patch.hunks.length === 0) return
 
-  // One hunk keeps the preview linear even for large files. Keep line
-  // endings when comparing so adding a final newline remains visible.
-  return [
-    `--- ${action === 'create' ? '/dev/null' : file}`,
-    `+++ ${action === 'delete' ? '/dev/null' : file}`,
-    `@@ -${oldCount === 0 ? first : first + 1},${oldCount} +${newCount === 0 ? first : first + 1},${newCount} @@`,
-    ...renderLines(' ', oldLines.slice(first, start)),
-    ...renderLines('-', oldLines.slice(start, lastOld)),
-    ...renderLines('+', newLines.slice(start, lastNew)),
-    ...renderLines(' ', oldLines.slice(lastOld, lastOld + context)),
-  ].join('\n')
+  const { old = 0, new: next = 0 } = content.linesBefore ?? {}
+
+  for (const hunk of patch.hunks) {
+    hunk.oldStart += old
+    hunk.newStart += next
+
+    hunk.lines = hunk.lines.map((line) =>
+      escapeHidden(line).replace(
+        /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g,
+        escapeControl,
+      ),
+    )
+  }
+
+  const body = formatPatch(patch, OMIT_HEADERS)
+
+  return `--- ${oldFile}\n+++ ${newFile}\n${body.slice(0, -1)}`
 }
 
 function text(bytes: string | Uint8Array | undefined): string | undefined {
@@ -67,19 +70,4 @@ function text(bytes: string | Uint8Array | undefined): string | undefined {
   } catch (error) {
     if (!(error instanceof TypeError)) throw error
   }
-}
-
-function lines(value: string): string[] {
-  return value.match(/[^\n]*\n|[^\n]+$/g) ?? []
-}
-
-function renderLines(prefix: string, values: string[]): string[] {
-  return values.flatMap((value) => [
-    prefix +
-      escapeHidden(value.replace(/\n$/, '')).replace(
-        /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g,
-        escapeControl,
-      ),
-    ...(value.endsWith('\n') ? [] : ['\\ No newline at end of file']),
-  ])
 }

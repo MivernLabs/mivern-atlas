@@ -9,7 +9,7 @@ Commit configuration, locks, generated guidance and the Claude bridge before run
 
 ## GitHub Actions example
 
-Add these steps after checkout on an Ubuntu runner with Node.js 22 or later. Set the repository variable `ATLAS_VERSION` to the exact Atlas release your project uses. You do not need a secret or token.
+Add these steps after checkout on an Ubuntu runner with Node.js 22 or later. Set the repository variable `ATLAS_VERSION` to the exact Atlas release your project uses. The short example is for projects without skills or GitHub sources.
 
 ```yaml
 - name: Install Atlas
@@ -24,6 +24,22 @@ Add these steps after checkout on an Ubuntu runner with Node.js 22 or later. Set
 
 Doctor writes a diagnostic array on stdout and exits with 1 when any result fails. Warnings and information keep a successful exit status. See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes).
 
-A fresh runner can lack ignored files that sync restores, such as verified caches or this machine's skill install records. If your checkout needs these files, run `atlas sync` first and use `git diff --exit-code HEAD` and `git status --porcelain` to verify that sync left the tracked checkout intact and created no unignored files. Give the runner read access if Atlas needs to fetch GitHub sources. Run doctor and the sync check after this setup.
+## Projects with skills or GitHub sources
+
+Every project with skills or GitHub sources needs the following form. The fresh checkout lacks ignored caches and install records because Atlas stores them on each machine. Sync sets them up first. The Git checks fail if sync changes a tracked file or creates an unignored file. Give the runner read access if Atlas needs to fetch GitHub sources.
+
+```yaml
+- name: Install Atlas
+  env:
+    ATLAS_VERSION: ${{ vars.ATLAS_VERSION }}
+  run: npm install -g "@mivernlabs/atlas@${ATLAS_VERSION:?Set the ATLAS_VERSION repository variable}"
+- name: Prepare and check Atlas
+  run: |
+    atlas sync --no-input
+    git diff --exit-code HEAD
+    test -z "$(git status --porcelain)"
+    atlas doctor --no-input --json
+    atlas sync --check --diff
+```
 
 Use `--no-input` on any Atlas command to prevent prompts in scripts.

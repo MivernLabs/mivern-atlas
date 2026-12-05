@@ -6,7 +6,11 @@ import {
   scopedCommand,
   scopedCommandParts,
 } from '../output/index.ts'
-import { decodeStateText, portablePath } from '../files/index.ts'
+import {
+  countLineFeeds,
+  decodeStateText,
+  portablePath,
+} from '../files/index.ts'
 import { rulesLabel } from './rules.ts'
 
 const oldHeader = /^<!-- atlas-generated: sha256=([a-f0-9]{64}) -->\n/
@@ -207,7 +211,11 @@ export function guidancePlan(
 ): {
   newline: string
   value: Buffer | undefined
-  owned?: { before: Buffer | undefined; after: Buffer }
+  owned?: {
+    before: Buffer | undefined
+    after: Buffer
+    linesBefore: { old: number; new: number }
+  }
 } {
   const current = bytes ?? Buffer.alloc(0)
   const offset = bomLength(current)
@@ -236,14 +244,27 @@ export function guidancePlan(
     )
       return { newline, value: undefined }
 
+    const suffix = current.subarray(location.finish)
+
+    const ending =
+      /^(?:\r\n|\n)/.exec(suffix.subarray(0, 2).toString('latin1'))?.[0] ?? ''
+
+    const ownedEnding = Buffer.from(ending)
+
     return {
       newline,
-      owned: { before: originalSection, after: rendered },
-      value: Buffer.concat([
-        prefix,
-        rendered,
-        current.subarray(location.finish),
-      ]),
+      owned: {
+        before: current.subarray(
+          location.start,
+          location.finish + ownedEnding.length,
+        ),
+        after: Buffer.concat([rendered, ownedEnding]),
+        linesBefore: {
+          old: countLineFeeds(current.subarray(0, location.start)),
+          new: countLineFeeds(prefix),
+        },
+      },
+      value: Buffer.concat([prefix, rendered, suffix]),
     }
   }
 
@@ -255,14 +276,20 @@ export function guidancePlan(
         ? newline
         : newline + newline
 
+  const separator = Buffer.from(gap)
+
   return {
     newline,
-    owned: { before: undefined, after: rendered },
-    value: Buffer.concat([
-      prefix,
-      Buffer.from(gap),
-      rendered,
-      Buffer.from(newline),
-    ]),
+    owned: {
+      before: undefined,
+      after: Buffer.concat([rendered, Buffer.from(newline)]),
+      linesBefore: {
+        old:
+          countLineFeeds(current) +
+          (current.length > offset && current.at(-1) !== 10 ? 1 : 0),
+        new: countLineFeeds(prefix) + countLineFeeds(separator),
+      },
+    },
+    value: Buffer.concat([prefix, separator, rendered, Buffer.from(newline)]),
   }
 }

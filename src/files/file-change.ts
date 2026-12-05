@@ -6,7 +6,7 @@ export type FileChange = {
   readonly content?: {
     readonly before: string | Uint8Array | undefined
     readonly after: string | Uint8Array | undefined
-    readonly context?: 0
+    readonly linesBefore?: { readonly old: number; readonly new: number }
   }
 }
 
@@ -54,7 +54,14 @@ export function combineFileChanges(
 
     const content =
       first.content && change.content
-        ? { before: first.content.before, after: change.content.after }
+        ? {
+            before: first.content.before,
+            after: change.content.after,
+            linesBefore: {
+              old: first.content.linesBefore?.old ?? 0,
+              new: change.content.linesBefore?.new ?? 0,
+            },
+          }
         : undefined
 
     byPath.set(change.path, {

@@ -205,7 +205,8 @@ export function planCodexConfig(
         file,
         current,
         value: config.replacement,
-        owned: { before: undefined, after: config.added, context: 0 },
+        // The setting goes at the start of the file, after any BOM.
+        owned: { before: undefined, after: config.added },
         boundary,
       })
     } else if (!files && destination !== configPath) {

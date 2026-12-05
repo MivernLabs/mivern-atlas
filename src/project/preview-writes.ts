@@ -17,7 +17,11 @@ export function stateIgnoreChange(
   return {
     path,
     action,
-    content: { before: undefined, after: ignore.added, context: 0 },
+    content: {
+      before: undefined,
+      after: ignore.added,
+      linesBefore: { old: ignore.linesBefore, new: ignore.linesBefore },
+    },
   }
 }
 
