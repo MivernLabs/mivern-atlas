@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Run `atlas pack validate [dir]` to check every version in a local catalog before publishing. Atlas reports descriptor, instruction and skill problems with their paths and fixes. Use `--json` to read the validation report in CI.
+
 ## [0.3.1]
 
 ### Added

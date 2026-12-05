@@ -28,12 +28,18 @@ export function latestPackVersion(
 
 export function localPackFolders(
   catalog: string,
-  onUnreadable?: (name: string, error: unknown) => void,
+  {
+    onUnreadable,
+    includeInvalidNames = false,
+  }: {
+    onUnreadable?: (name: string, error: unknown) => void
+    includeInvalidNames?: boolean
+  } = {},
 ): string[] {
   return readdirSync(catalog, { withFileTypes: true })
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .filter((entry) => {
-      if (!identifier.test(entry.name)) return false
+      if (!includeInvalidNames && !identifier.test(entry.name)) return false
       if (entry.isDirectory()) return true
       if (!entry.isSymbolicLink()) return false
 
@@ -147,6 +153,29 @@ export function missingListedResource(
     `Cannot find the ${resource} "${portablePath(location)}" listed in pack descriptor "${portablePath(descriptor)}". Restore the ${entry} or correct its path in the descriptor.`,
     { cause },
   )
+}
+
+export function readLocalPackDescriptor(path: string): string {
+  if (!statLocalPackPath(path, 'file')?.isFile())
+    throw packDescriptorNotFile(path)
+
+  return readLocalPackText(path)
+}
+
+export function readLegacyLocalPack(
+  directory: string,
+  name: string,
+  version: string,
+): string {
+  const path = join(directory, `${version}.md`)
+
+  if (!statLocalPackPath(path, 'file')?.isFile()) {
+    throw new Error(
+      `Local pack ${name}@${version} must resolve to a regular Markdown file or descriptor. Check ${version}.md in the pack directory, including any link target.`,
+    )
+  }
+
+  return readLocalPackText(path)
 }
 
 export function packDescriptorNotFile(path: string): Error {

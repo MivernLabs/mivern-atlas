@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, posix } from 'node:path'
+import { posix } from 'node:path'
 import { createHash } from 'node:crypto'
 import {
   type GithubSource,
@@ -7,13 +6,6 @@ import {
   listGithubEntries,
   readGithubFile,
 } from '../github/index.ts'
-import {
-  isAccessDenied,
-  portablePath,
-  readLookupMessage,
-  stat,
-  type ReadKind,
-} from '../files/index.ts'
 import { isResourcePath } from '../catalog/index.ts'
 import {
   type SkillFile,
@@ -21,151 +13,19 @@ import {
   maxBytes,
   skillLimitMessage,
 } from './state/index.ts'
-import { isPythonBytecode, pythonCacheDirectory } from './python-cache.ts'
+import {
+  collectLocal,
+  marker,
+  UnsupportedSkillResource,
+} from './local-resources.ts'
 
-export const marker = '.atlas-skill.json'
-
-export class UnsupportedSkillResource extends Error {}
-
-export class HardLinkedResource extends UnsupportedSkillResource {}
-
-export function collectLocal(
-  directory: string,
-  mode: 'source' | 'adopt' | 'installed' = 'source',
-  user = false,
-  caches?: { ignored: Set<string>; pinned?: ReadonlySet<string> },
-): SkillFile[] {
-  const files: SkillFile[] = []
-  let bytes = 0
-
-  const pinnedPaths =
-    caches?.pinned &&
-    new Set([...caches.pinned].map((path) => path.toLowerCase()))
-
-  function read<T>(path: string, kind: ReadKind, action: () => T): T {
-    try {
-      return action()
-    } catch (error) {
-      if (mode !== 'source' || !isAccessDenied(error)) throw error
-
-      throw new Error(readLookupMessage(path, kind), { cause: error })
-    }
-  }
-
-  function visit(dir: string, prefix = '', parentScripts?: Set<string>) {
-    const entries = read(dir, 'directory', () =>
-      readdirSync(dir, { withFileTypes: true }),
-    )
-
-    const scripts = new Set(
-      caches
-        ? entries
-            .filter((entry) => entry.isFile() && entry.name.endsWith('.py'))
-            .map((entry) => prefix + entry.name)
-        : [],
-    )
-
-    const hasSource = (path: string) =>
-      caches?.pinned?.has(path) ?? (parentScripts ?? scripts).has(path)
-
-    const before = files.length
-    const ignoredBefore = caches?.ignored.size ?? 0
-
-    for (const entry of entries) {
-      const path = prefix + entry.name
-
-      if (mode === 'installed' && path === marker) continue
-
-      if (!isResourcePath(path) || path === marker || entry.name === '.git') {
-        throw new UnsupportedSkillResource(
-          `Invalid skill resource "${portablePath(path)}".`,
-        )
-      }
-
-      const location = join(dir, entry.name)
-
-      if (entry.isDirectory()) {
-        visit(
-          location,
-          path + '/',
-          entry.name === pythonCacheDirectory ? scripts : undefined,
-        )
-
-        continue
-      }
-
-      const info = read(location, 'file', () => stat(location))
-
-      if (!info?.isFile())
-        throw new UnsupportedSkillResource(
-          `Skill resource "${portablePath(path)}" must be a regular file. Links are unsupported.`,
-        )
-      if (user && info.nlink > 1)
-        throw new HardLinkedResource(
-          `Skill resource "${portablePath(location)}" has multiple hard links. Replace it with a standalone file.`,
-        )
-
-      if (
-        caches &&
-        info.nlink === 1 &&
-        !pinnedPaths?.has(path.toLowerCase()) &&
-        isPythonBytecode(path, hasSource)
-      ) {
-        caches.ignored.add(path)
-        continue
-      }
-
-      bytes += info.size
-
-      if (files.length >= maxFiles || bytes > maxBytes)
-        throw new UnsupportedSkillResource(skillLimitMessage)
-
-      files.push({
-        path,
-        bytes: read(location, 'file', () => readFileSync(location)),
-        ...(path === 'SKILL.md' ? { label: location } : {}),
-        executable: process.platform !== 'win32' && (info.mode & 0o111) !== 0,
-      })
-    }
-
-    if (mode === 'source' || !prefix || files.length !== before) return
-
-    const emptyCache =
-      caches &&
-      parentScripts !== undefined &&
-      [...parentScripts].some(hasSource) &&
-      (entries.length === 0 || caches.ignored.size > ignoredBefore)
-
-    if (emptyCache) {
-      caches.ignored.add(prefix.slice(0, -1))
-    } else if (entries.length === 0) {
-      throw new UnsupportedSkillResource(
-        `Unexpected empty skill directory "${portablePath(dir)}".`,
-      )
-    }
-  }
-
-  let entry
-
-  try {
-    entry = read(directory, 'directory', () => stat(directory))
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
-    const blocked = code === 'ENOTDIR' || code === 'ELOOP'
-
-    if (mode !== 'source' || !blocked) throw error
-  }
-
-  if (!entry?.isDirectory()) {
-    throw new Error(
-      `Skill directory "${portablePath(directory)}" must be a real directory.`,
-    )
-  }
-
-  visit(directory)
-
-  return files
-}
+export {
+  collectLocal,
+  marker,
+  inspectLocalResources,
+  HardLinkedResource,
+  UnsupportedSkillResource,
+} from './local-resources.ts'
 
 export async function collectGithub(
   source: GithubSource,
@@ -233,7 +93,7 @@ export async function collectGithub(
   return files
 }
 
-export function digest(files: SkillFile[]): string {
+function orderedResources(files: SkillFile[]): SkillFile[] {
   if (
     files.length > maxFiles ||
     files.reduce((bytes, file) => bytes + file.bytes.length, 0) > maxBytes
@@ -241,19 +101,50 @@ export function digest(files: SkillFile[]): string {
     throw new UnsupportedSkillResource(skillLimitMessage)
   }
 
+  return [...files].sort((a, b) =>
+    a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+  )
+}
+
+function checkResourcePaths(
+  files: SkillFile[],
+  report: (path: string, error: UnsupportedSkillResource) => void,
+): void {
   const paths = new Set<string>()
+
+  for (const file of files) {
+    const key = file.path.toLowerCase()
+
+    if (paths.has(key)) {
+      report(
+        file.path,
+        new UnsupportedSkillResource(
+          `Skill has conflicting resource paths at "${file.path}".`,
+        ),
+      )
+    }
+
+    paths.add(key)
+  }
+}
+
+export function inspectSkillResourcePaths(
+  files: SkillFile[],
+  report: (path: string, error: UnsupportedSkillResource) => void,
+): void {
+  checkResourcePaths(orderedResources(files), report)
+}
+
+export function digest(files: SkillFile[]): string {
+  const ordered = orderedResources(files)
+
+  checkResourcePaths(ordered, (_path, error) => {
+    throw error
+  })
+
   const hash = createHash('sha256')
 
-  for (const file of [...files].sort((a, b) =>
-    a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
-  )) {
-    if (paths.has(file.path.toLowerCase()))
-      throw new UnsupportedSkillResource(
-        `Skill has conflicting resource paths at "${file.path}".`,
-      )
-
-    paths.add(file.path.toLowerCase())
-
+  for (const file of ordered) {
     hash.update(
       JSON.stringify([
         file.path,

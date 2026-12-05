@@ -25,3 +25,4 @@ export {
 } from './protected-paths.ts'
 export { SkillMarkerStop } from './marker-messages.ts'
 export { BlockedSkillCopy } from './copy-obstruction.ts'
+export { inspectCatalogSkill } from './catalog-validation.ts'
