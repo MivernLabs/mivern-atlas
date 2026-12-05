@@ -1,5 +1,5 @@
 import { version } from '../package.json'
-import { withGithubSignal } from './github/index.ts'
+import { withGithubSession, withGithubSignal } from './github/index.ts'
 import {
   completeFromShell,
   completionCallback,
@@ -41,7 +41,13 @@ async function main(signal: AbortSignal): Promise<void> {
     invocation.values.home,
   )
 
-  await runCommand(invocation, project, started, signal)
+  await withGithubSession(
+    async () => runCommand(invocation, project, started, signal),
+    {
+      useLocalTools: true,
+      projectRoot: project.scope === 'project' ? project.root : undefined,
+    },
+  )
 }
 
 if (Bun.argv[2] === completionCallback) {

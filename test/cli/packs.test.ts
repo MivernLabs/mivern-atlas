@@ -8,6 +8,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
+import { githubFixtureEnvironment } from '../support/child-environment.ts'
 import { cliSupport } from '../support/index.ts'
 
 const { cli, fixture, run, removeFixtures } = cliSupport
@@ -278,7 +279,7 @@ test('checks local catalog folders before listing earlier GitHub sources', () =>
     [process.execPath, '--preload', preload, cli, 'packs'],
     {
       cwd,
-      env: { ...process.env, GH_TOKEN: '', GITHUB_TOKEN: '' },
+      env: githubFixtureEnvironment(fixture()),
     },
   )
 

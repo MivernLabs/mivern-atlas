@@ -2,6 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, test } from 'bun:test'
+import { githubFixtureEnvironment } from '../support/child-environment.ts'
 import { withInterrupt } from '../../src/cli/interrupt.ts'
 import { cli, fixture, removeFixtures, run } from '../support/cli.ts'
 
@@ -164,12 +165,7 @@ test.skipIf(process.platform === 'win32')(
       ],
       {
         cwd,
-        env: {
-          ...process.env,
-          GH_TOKEN: '',
-          GITHUB_TOKEN: '',
-          NO_PROXY: '127.0.0.1',
-        },
+        env: githubFixtureEnvironment(fixture(), { NO_PROXY: '127.0.0.1' }),
         stdout: 'pipe',
         stderr: 'pipe',
       },
