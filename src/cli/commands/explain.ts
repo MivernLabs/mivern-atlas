@@ -99,8 +99,10 @@ function explanationLines(result: ExplainResult): OutputLine[] {
       const discovery = discoveryLabel(file.discovery)
       const group = file.group === null ? undefined : result.groups[file.group]
 
+      const defaultGroupLabel = result.scope === 'user' ? 'personal' : 'root'
+
       const applies = group
-        ? `, ${terminalText(group.folder ?? (result.scope === 'user' ? 'personal' : 'root'))} guidance`
+        ? `, ${terminalText(group.folder ?? defaultGroupLabel)} guidance`
         : ''
 
       lines.push([

@@ -34,12 +34,12 @@ export function explainLocation(options: {
 
   for (;;) {
     const atHome = root === personalHome
-    const manifest = stat(join(root, 'atlas.json'))
+    const manifest = isManifestFile(join(root, 'atlas.json'))
 
     const legacy =
       !atHome &&
       stat(join(root, '.atlas'))?.isDirectory() &&
-      stat(join(root, '.atlas', 'atlas.json'))
+      isManifestFile(join(root, '.atlas', 'atlas.json'))
 
     if (manifest || legacy) {
       return {
@@ -63,6 +63,16 @@ export function explainLocation(options: {
       next: [['Run ', mark('command', 'atlas init'), ' in the project root.']],
     },
   )
+}
+
+function isManifestFile(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false
+  } catch (error) {
+    if (!isUnresolvable(error)) throw error
+
+    return false
+  }
 }
 
 function existingLocation(target: string): { path: string; directory: string } {

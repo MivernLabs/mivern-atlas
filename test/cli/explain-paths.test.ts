@@ -2,6 +2,8 @@ import { mkdirSync, renameSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { explain } from '../../src/explain/index.ts'
+import { portablePath } from '../../src/files/index.ts'
+
 import { removeFixtures } from '../support/cli.ts'
 import { explainFixture, explanationJson, put } from '../support/explain.ts'
 
@@ -168,5 +170,46 @@ test.skipIf(process.platform === 'win32')(
     expect(other.hosts[0]?.files.map(({ path }) => path)).not.toContain(
       'web/more/CLAUDE.md',
     )
+  },
+)
+
+test('skips atlas.json directories while locating the project manifest', () => {
+  const { cwd, home, invoke } = explainFixture()
+
+  mkdirSync(join(home, 'atlas.json'))
+  mkdirSync(join(cwd, 'work/atlas.json'), { recursive: true })
+  put(cwd, 'work/src/index.ts', 'export {}\n')
+  put(cwd, 'atlas.json', JSON.stringify({ schema: 2, packs: {} }))
+
+  const result = explanationJson(
+    invoke(['explain', 'work/src/index.ts', '--host', 'claude', '--json']),
+  )
+
+  expect(result.root).toBe(portablePath(cwd))
+})
+
+test.skipIf(process.platform === 'win32')(
+  'associates a Claude link with root guidance when AGENTS.md is also a link',
+  () => {
+    const { cwd, invoke } = explainFixture()
+    const guide = '# Root guidance\n'
+
+    put(cwd, 'atlas.json', JSON.stringify({ schema: 2, packs: {} }))
+    put(cwd, 'docs/guide.md', guide)
+    symlinkSync('docs/guide.md', join(cwd, 'AGENTS.md'))
+    symlinkSync('AGENTS.md', join(cwd, 'CLAUDE.md'))
+
+    const result = explanationJson(
+      invoke(['explain', '--host', 'claude', '--json']),
+    )
+
+    expect(result.hosts[0]?.files).toEqual([
+      {
+        path: 'CLAUDE.md',
+        bytes: Buffer.byteLength(guide),
+        group: 0,
+        discovery: 'automatic',
+      },
+    ])
   },
 )

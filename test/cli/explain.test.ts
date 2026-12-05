@@ -145,7 +145,7 @@ test('reports a missing GitHub cache and reads a verified cache without writes o
   const { cwd, home, invoke } = explainFixture()
 
   const source = {
-    repo: 'Example/Handbook',
+    repo: 'https://github.com/Example/Handbook.git',
     ref: 'a'.repeat(40),
     path: 'packs',
   }

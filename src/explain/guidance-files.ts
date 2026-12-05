@@ -69,8 +69,9 @@ export function projectGuidanceFiles(
   }
 
   if (host.id === 'claude') {
-    for (const directory of directories)
+    for (const directory of directories) {
       claudeFiles(directory, groups, { read, add })
+    }
 
     return files
   }
@@ -93,8 +94,9 @@ export function projectGuidanceFiles(
   }
 
   if (guidance?.nestedAgents) {
-    for (const directory of directories.slice(1))
+    for (const directory of directories.slice(1)) {
       add(join(directory, 'AGENTS.md'))
+    }
   } else {
     for (const directory of scopeDirectories) {
       add(join(directory, 'AGENTS.md'), { discovery: 'manual' })
@@ -129,7 +131,7 @@ function claudeFiles(
 
     hasClaudeFile = true
 
-    if (file.physical === agents) {
+    if (file.physical === read.file(agents)?.physical) {
       add(path, { group: groups.get(agents) ?? null })
       readsAgentsThroughLink = true
     } else {
@@ -198,8 +200,9 @@ export function personalGuidanceFiles(
 
   if (fallback && files.length === 0) add(join(context.root, fallback), null)
 
-  for (const extra of host.userGuidance?.extra ?? [])
+  for (const extra of host.userGuidance?.extra ?? []) {
     add(join(context.root, extra), null)
+  }
 
   return files
 }

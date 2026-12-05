@@ -45,12 +45,5 @@ export { manifestLocation, readManifest } from './manifest-file.ts'
 export { readLock } from './lockfile.ts'
 export { resolveRulePacks } from './guidance-rules.ts'
 export { projectPathChain } from './scopes/index.ts'
-export {
-  hostDestination,
-  targets,
-  targetHosts,
-  claudeFiles,
-  claudeInstructionPaths,
-  claudeImportsAgents,
-} from './host-targets.ts'
-export { codexGuidanceChain, guidanceBudget } from './guidance-budgets.ts'
+export { targets, targetHosts, claudeInstructionPaths } from './host-targets.ts'
+export { guidanceBudget } from './guidance-budgets.ts'

@@ -5,6 +5,7 @@ import {
   scopeRules,
 } from '../guidance/index.ts'
 import {
+  githubPackRepository,
   isSplitSource,
   type Manifest,
   type Selection,
@@ -30,14 +31,10 @@ function packSource(
     throw new Error(`Missing resolved source for "${name}".`)
   }
 
-  const repository = source.repo
-    .replace(/^https:\/\/github\.com\//, '')
-    .replace(/\.git$/, '')
-
   return {
     kind: 'github',
     alias,
-    repository,
+    repository: githubPackRepository(source.repo),
     path: source.path ?? '',
     commit: lock.commit,
   }
