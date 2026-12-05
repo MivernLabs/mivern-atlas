@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { childEnvironment } from './child-environment.ts'
+import { githubFixtureEnvironment } from './child-environment.ts'
 import { cli, fixture } from './cli.ts'
 
 type PickerFixture = ReturnType<typeof pickerFixture>
@@ -12,9 +12,8 @@ export function pickerFixture({ initialize = true } = {}) {
   const stdout = join(home, 'stdout')
   const preload = join(home, 'capture.ts')
 
-  const env = childEnvironment({
-    HOME: home,
-    USERPROFILE: home,
+  const env = githubFixtureEnvironment(home, {
+    PATH: process.env.PATH,
     CODEX_HOME: undefined,
     CI: undefined,
     FORCE_COLOR: undefined,
@@ -58,7 +57,7 @@ export function pickerFixture({ initialize = true } = {}) {
 }
 
 export async function runPickerPty(
-  { cwd, env, preload, stdout }: PickerFixture,
+  { cwd, home, env, preload, stdout }: PickerFixture,
   args: string[],
   options: {
     columns?: number
@@ -84,7 +83,9 @@ export async function runPickerPty(
       : command,
     {
       cwd,
-      env: { ...env, ...options.env },
+      env: options.preload
+        ? githubFixtureEnvironment(home, { ...env, ...options.env, PATH: '' })
+        : { ...env, ...options.env },
       timeout: 4000,
       killSignal: 'SIGKILL',
       terminal: {

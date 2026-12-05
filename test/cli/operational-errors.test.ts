@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
+import { githubFixtureEnvironment } from '../support/child-environment.ts'
 import { version } from '../../package.json'
 import { takeLock } from '../../src/files/index.ts'
 import { cli, fixture, removeFixtures, run } from '../support/cli.ts'
@@ -20,14 +21,14 @@ function capture(
 
   return Bun.spawnSync([process.execPath, ...prefix, cli, ...args], {
     cwd,
-    env: {
-      ...process.env,
+    env: githubFixtureEnvironment(fixture(), {
+      PATH: '',
       GH_TOKEN: '',
       GITHUB_TOKEN: '',
       ATLAS_DEBUG: options.debug ? '1' : '',
       NO_COLOR: color ? '' : '1',
       FORCE_COLOR: '1',
-    },
+    }),
   })
 }
 
@@ -175,7 +176,11 @@ test('reports the GitHub rate limit and reset time without a version or debug st
   )
 
   expect(stderr).toContain('It resets at 2027-01-15T08:00:00.000Z.')
-  expect(stderr).toContain('Set GH_TOKEN or GITHUB_TOKEN for a higher limit')
+
+  expect(stderr).toContain(
+    'Set GH_TOKEN or GITHUB_TOKEN or sign in with gh for a higher limit',
+  )
+
   expect(stderr).not.toContain(version)
   expect(stderr).not.toContain('at getJson')
 })

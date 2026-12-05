@@ -4,6 +4,7 @@
 
 ### Added
 
+- Atlas reads private GitHub catalogs and skills using, in this order, `GH_TOKEN`, `GITHUB_TOKEN`, the `gh` login for `github.com`, then Git over HTTPS or SSH. Credential errors name the source used and Atlas never prompts for credentials.
 - Run `atlas pack validate [<dir>]` to check every version in a local catalog before publishing. Atlas reports descriptor, instruction and skill problems with their paths and fixes. Use `--json` to read the validation report in CI.
 
 ## [0.3.1]

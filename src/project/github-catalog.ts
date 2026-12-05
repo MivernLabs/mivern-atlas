@@ -6,7 +6,7 @@ import {
 import {
   GithubRateLimitError,
   GithubCatalogArchiveMismatch,
-  githubCatalogFiles,
+  withGithubCatalogFiles,
   checkGithubInterrupt,
   type GithubSource,
 } from '../github/index.ts'
@@ -120,68 +120,83 @@ async function readGithubCatalog(
   source: GithubSource,
   listing: (repository: string) => void,
 ): Promise<GithubCatalog> {
-  const { files, read } = await githubCatalogFiles(source, undefined, listing)
-  const folders = new Map<string, string[]>()
+  return withGithubCatalogFiles(
+    source,
+    async ({ files, read }) => {
+      const folders = new Map<string, string[]>()
 
-  for (const path of files.keys()) {
-    const [folder, descriptor, ...rest] = path.split('/')
+      for (const path of files.keys()) {
+        const [folder, descriptor, ...rest] = path.split('/')
 
-    if (
-      !folder ||
-      !isSourceAlias(folder) ||
-      !descriptor?.endsWith('.json') ||
-      rest.length
-    )
-      continue
+        if (
+          !folder ||
+          !isSourceAlias(folder) ||
+          !descriptor?.endsWith('.json') ||
+          rest.length
+        )
+          continue
 
-    const versions = folders.get(folder) ?? []
-    versions.push(descriptor)
-    folders.set(folder, versions)
-  }
-
-  const versions = [...folders.keys()].sort().flatMap((name) => {
-    const paths = folders.get(name)!
-    const version = latestPackVersion(paths)
-
-    return version === undefined ? [] : [{ name, version }]
-  })
-
-  const catalog: GithubCatalog = { packs: [], skipped: [] }
-
-  if (versions.length === 0) return catalog
-
-  const readText = await read()
-
-  for (const { name, version } of versions) {
-    checkGithubInterrupt()
-
-    try {
-      const path = `${name}/${version}.json`
-
-      const descriptor = packDescriptor(
-        await readText(path),
-        path,
-        name,
-        version,
-      )
-
-      const rules = new Map<string, string>()
-
-      for (const resource of descriptor.resources) {
-        if (resource.kind === 'instructions')
-          rules.set(resource.path, await readText(`${name}/${resource.path}`))
+        const versions = folders.get(folder) ?? []
+        versions.push(descriptor)
+        folders.set(folder, versions)
       }
 
-      const pack = materializeDescriptor(descriptor, (path) => rules.get(path)!)
-      catalog.packs.push({ name, version, description: packDescription(pack) })
-    } catch (error) {
-      checkGithubInterrupt()
+      const versions = [...folders.keys()].sort().flatMap((name) => {
+        const paths = folders.get(name)!
+        const version = latestPackVersion(paths)
 
-      if (error instanceof GithubCatalogArchiveMismatch) throw error
+        return version === undefined ? [] : [{ name, version }]
+      })
 
-      catalog.skipped.push({ name, reason: errorMessage(error) })
-    }
-  }
+      const catalog: GithubCatalog = { packs: [], skipped: [] }
 
-  return catalog
+      if (versions.length === 0) return catalog
+
+      const readText = await read()
+
+      for (const { name, version } of versions) {
+        checkGithubInterrupt()
+
+        try {
+          const path = `${name}/${version}.json`
+
+          const descriptor = packDescriptor(
+            await readText(path),
+            path,
+            name,
+            version,
+          )
+
+          const rules = new Map<string, string>()
+
+          for (const resource of descriptor.resources) {
+            if (resource.kind === 'instructions')
+              rules.set(
+                resource.path,
+                await readText(`${name}/${resource.path}`),
+              )
+          }
+
+          const pack = materializeDescriptor(descriptor, (path) =>
+            rules.get(path)!,
+          )
+
+          catalog.packs.push({
+            name,
+            version,
+            description: packDescription(pack),
+          })
+        } catch (error) {
+          checkGithubInterrupt()
+
+          if (error instanceof GithubCatalogArchiveMismatch) throw error
+
+          catalog.skipped.push({ name, reason: errorMessage(error) })
+        }
+      }
+
+      return catalog
+    },
+    listing,
+  )
 }

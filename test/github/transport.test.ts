@@ -1,5 +1,8 @@
 import { beforeEach, afterEach, test, expect } from 'bun:test'
-import { resolveGithubCommit } from '../../src/github/index.ts'
+import {
+  resolveGithubCommit,
+  withGithubCatalogFiles,
+} from '../../src/github/index.ts'
 import { githubSupport } from '../support/index.ts'
 
 const { clearTokens, restoreTokens, github, repoRoute, commit, source } =
@@ -180,6 +183,25 @@ test('reports HTTP, rate limit, timeout and network failures actionably', async 
   })
 
   await expect(resolveGithubCommit(qualified, fetcher)).rejects.toThrow(
-    'Set GH_TOKEN or GITHUB_TOKEN for a higher limit',
+    'Set GH_TOKEN or GITHUB_TOKEN or sign in with gh for a higher limit',
   )
+})
+
+test('reports a corrupt archive without claiming it exceeded the limit', async () => {
+  const { fetcher } = github({
+    [`${repoRoute}/git/trees/${commit}?recursive=1`]: {
+      tree: [],
+      truncated: false,
+    },
+    [`${repoRoute}/tarball/${commit}`]: () => new Response('not gzip'),
+  })
+
+  await expect(
+    withGithubCatalogFiles(
+      { ...source, ref: commit },
+      ({ read }) => read(),
+      undefined,
+      fetcher,
+    ),
+  ).rejects.toThrow('The GitHub archive is invalid or expands beyond 64 MiB.')
 })

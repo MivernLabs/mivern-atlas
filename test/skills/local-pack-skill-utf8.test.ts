@@ -1,12 +1,8 @@
 import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import {
-  childEnvironment,
-  homesSupport,
-  shownPath,
-  skillsSupport,
-} from '../support/index.ts'
+import { githubFixtureEnvironment } from '../support/child-environment.ts'
+import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
 
 const { test } = homesSupport
 const { expectNoOutput, fixture, run, success } = skillsSupport
@@ -130,7 +126,7 @@ test('skill add names a Latin-1 SKILL.md from GitHub', () => {
     ],
     {
       cwd,
-      env: childEnvironment({ GH_TOKEN: '', GITHUB_TOKEN: '', PATH: '' }),
+      env: githubFixtureEnvironment(fixture()),
     },
   )
 
