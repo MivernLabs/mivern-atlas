@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, win32 } from 'node:path'
 import { runTool, toolEnvironment, type CommandResult } from '../git/index.ts'
 import { checkGithubInterrupt, githubSignal } from './cancellation.ts'
 import { maxArchiveBytes } from './limits.ts'
@@ -87,18 +87,55 @@ export const runGithubGit: GithubGitCommand = async ({
       ? "'" + sshExecutable.replaceAll("'", "'\\''") + "'"
       : 'ssh'
 
-    const command =
+    const shellCommand =
       sshCommand ??
       (configured?.kind === 'ok'
         ? configured.stdout.toString().trim()
-        : executable)
+        : undefined)
+
+    const command = shellCommand ?? executable
+
+    const configuredVariant =
+      env.GIT_SSH_VARIANT === undefined
+        ? await run(['config', '--get', 'ssh.variant'])
+        : undefined
+
+    const variant =
+      env.GIT_SSH_VARIANT ??
+      (configuredVariant?.kind === 'ok'
+        ? configuredVariant.stdout.toString().trim()
+        : undefined)
 
     env.GIT_SSH_COMMAND =
-      command + ' -oBatchMode=yes -oStrictHostKeyChecking=yes'
+      command + sshBatchOptions(variant, shellCommand, sshExecutable)
   }
 
   const result = await run(args)
   checkGithubInterrupt()
 
   return result
+}
+
+function sshBatchOptions(
+  variant: string | undefined,
+  command: string | undefined,
+  executable: string | undefined,
+): string {
+  const word = command?.trimStart().match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/)
+
+  const program =
+    command === undefined
+      ? (executable ?? 'ssh')
+      : (word?.[1] ?? word?.[2] ?? word?.[3] ?? '')
+
+  const basename = win32
+    .basename(program)
+    .toLowerCase()
+    .replace(/\.exe$/, '')
+
+  const kind = variant === undefined || variant === 'auto' ? basename : variant
+
+  return kind === 'plink' || kind === 'tortoiseplink'
+    ? ' -batch'
+    : ' -oBatchMode=yes -oStrictHostKeyChecking=yes'
 }

@@ -134,3 +134,71 @@ test('skips an undecodable tree path without losing an adjacent valid file', () 
 
   expect([...entries.keys()]).toEqual(['notes.md'])
 })
+
+test.skipIf(process.platform === 'win32').each([
+  { name: 'plink', setting: 'GIT_SSH', variant: undefined, batch: true },
+  {
+    name: 'TortoisePlink.EXE',
+    setting: 'core.sshCommand',
+    variant: undefined,
+    batch: true,
+  },
+  {
+    name: 'custom-ssh',
+    setting: 'core.sshCommand',
+    variant: 'plink',
+    batch: true,
+  },
+  {
+    name: 'custom-ssh',
+    setting: 'core.sshCommand',
+    variant: 'tortoiseplink',
+    batch: true,
+  },
+  { name: 'plink', setting: 'GIT_SSH', variant: 'ssh', batch: false },
+])(
+  'chooses SSH options for $name from $setting with variant $variant',
+  async ({ name, setting, variant, batch }) => {
+    const sha = createRepository()
+    const folder = join(fixtures.bin, 'SSH tools')
+    mkdirSync(folder)
+    const executable = join(folder, name)
+    const marker = join(fixtures.fixture, 'plink-args')
+
+    writeFileSync(
+      executable,
+      `#!/bin/sh\nprintf '%s\n' "$@" > '${marker}'\nexec '${fixtureGit}' upload-pack '${fixtures.repository}'\n`,
+      { mode: 0o755 },
+    )
+
+    delete process.env.GIT_SSH_COMMAND
+    delete process.env.GIT_SSH
+
+    if (variant === undefined) delete process.env.GIT_SSH_VARIANT
+    else process.env.GIT_SSH_VARIANT = variant
+
+    if (setting === 'GIT_SSH') process.env.GIT_SSH = executable
+    else git('config', '--global', setting, `"${executable}"`)
+
+    const result = await runGithubGit({
+      cwd: fixtures.temp,
+      protocol: 'ssh',
+      args: [
+        'ls-remote',
+        '--',
+        'git@github.com:mivern/handbook.git',
+        'refs/heads/main',
+      ],
+    })
+
+    expect(result).toEqual({
+      kind: 'ok',
+      stdout: Buffer.from(`${sha}\trefs/heads/main\n`),
+    })
+
+    const args = (await Bun.file(marker).text()).split('\n')
+    expect(args.includes('-batch')).toBe(batch)
+    expect(args.includes('-oBatchMode=yes')).toBe(!batch)
+    expect(args.includes('-oStrictHostKeyChecking=yes')).toBe(!batch)
+  },
+)

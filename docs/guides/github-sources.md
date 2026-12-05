@@ -9,7 +9,7 @@ For a private repository, Atlas checks these credential sources in order.
 
 1. The first nonempty value in `GH_TOKEN` or `GITHUB_TOKEN`. The token needs read access to repository contents.
 2. The active `gh` login for `github.com`.
-3. Git over HTTPS with your configured credential helpers, then Git over SSH with your existing keys or SSH agent. SSH needs a trusted GitHub host key. Atlas uses your configured SSH command and adds noninteractive options.
+3. Git over HTTPS with your configured credential helpers, then Git over SSH with your existing keys or SSH agent. SSH needs a trusted GitHub host key. Atlas uses your configured SSH command and adds noninteractive options. PuTTY Plink and TortoisePlink use batch mode, which refuses unknown host keys without prompting.
 
 Without a token, Atlas tries the public GitHub API before starting Git. If GitHub rejects a token, fix or remove the credential named in the error and retry. Atlas never prompts for credentials.
 

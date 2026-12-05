@@ -1,22 +1,19 @@
 import { mkdtemp, readdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type CommandResult } from '../git/index.ts'
-import { GitAccessFailed } from './access-errors.ts'
-import { checkGithubInterrupt } from './cancellation.ts'
-import { privateCredentials } from './credentials.ts'
 import { archiveTooLarge, maxArchiveBytes, maxFileBytes } from './limits.ts'
 import { removeSnapshot, removeTemporary } from './git-temporary.ts'
-import { acceptsGitRemote } from './git-remote.ts'
-import { parseGitTree, type GitEntry } from './git-tree.ts'
 import {
-  runGithubGit,
-  type GithubGitCommand,
-  type GitProtocol,
-} from './git-command.ts'
+  tryRemotes,
+  gitFailure,
+  unavailable,
+  type GitRemote,
+} from './git-remote-attempts.ts'
+import { parseGitTree, type GitEntry } from './git-tree.ts'
+import { runGithubGit, type GithubGitCommand } from './git-command.ts'
 import { commitPattern, type Target } from './source.ts'
 
-export type GitRemote = (label: string, protocol: GitProtocol) => string
+export type { GitRemote } from './git-remote-attempts.ts'
 export type GithubGitOptions = {
   remote?: GitRemote
   projectRoot?: string
@@ -66,11 +63,14 @@ export class GithubGit {
     const context = `list refs in ${target.label}`
 
     try {
-      return await this.tryRemotes(
+      return await tryRemotes({
         target,
         cwd,
         context,
-        async (url, protocol) => {
+        command: this.command,
+        remote: this.remote,
+        httpsFailures: this.httpsFailures,
+        read: async (url, protocol) => {
           const output = await this.command({
             cwd,
             protocol,
@@ -96,7 +96,7 @@ export class GithubGit {
 
           return { kind: 'ok', value: found }
         },
-      )
+      })
     } finally {
       await removeTemporary(cwd)
     }
@@ -134,193 +134,109 @@ export class GithubGit {
         gitFailure('ssh', initialized.kind),
       ])
 
-    return this.tryRemotes(target, cwd, context, async (url, protocol) => {
-      const fetched = await this.command({
-        cwd,
-        protocol,
-        args: [
-          '-c',
-          'fetch.unpackLimit=1',
-          'fetch',
-          '--depth=1',
-          '--no-tags',
-          '--no-auto-maintenance',
-          '--',
-          url,
-          sha,
-        ],
-      })
+    return tryRemotes({
+      target,
+      cwd,
+      context,
+      command: this.command,
+      remote: this.remote,
+      httpsFailures: this.httpsFailures,
+      read: async (url, protocol) => {
+        const fetched = await this.command({
+          cwd,
+          protocol,
+          args: [
+            '-c',
+            'fetch.unpackLimit=1',
+            'fetch',
+            '--depth=1',
+            '--no-tags',
+            '--no-auto-maintenance',
+            '--',
+            url,
+            sha,
+          ],
+        })
 
-      const source = `Git over ${protocol === 'https' ? 'HTTPS' : 'SSH'}`
+        const source = `Git over ${protocol === 'https' ? 'HTTPS' : 'SSH'}`
 
-      const oversized = () =>
-        new Error(`${archiveTooLarge(context)} Atlas used ${source}.`)
+        const oversized = () =>
+          new Error(`${archiveTooLarge(context)} Atlas used ${source}.`)
 
-      const packDir = join(cwd, 'objects', 'pack')
-      let packed = 0
+        const packDir = join(cwd, 'objects', 'pack')
+        let packed = 0
 
-      for (const name of await readdir(packDir)) {
-        if (name.endsWith('.pack'))
-          packed += (await stat(join(packDir, name))).size
-        if (packed > maxArchiveBytes) throw oversized()
-      }
-
-      if (fetched.kind !== 'ok') return fetched
-
-      const type = await this.command({
-        cwd,
-        protocol,
-        args: ['cat-file', '-t', sha],
-      })
-
-      if (type.kind !== 'ok') return type
-      if (type.stdout.toString().trim() !== 'commit')
-        throw new GitObjectNotCommit(
-          `Cannot find commit ${sha} in ${target.label}. Check the SHA.`,
-        )
-
-      const base = target.base.join('/')
-
-      const listing = await this.command({
-        cwd,
-        protocol,
-        args: [
-          '--literal-pathspecs',
-          'ls-tree',
-          '-r',
-          '-t',
-          '-l',
-          '-z',
-          '--full-tree',
-          sha,
-          '--',
-          ...(base ? [base] : []),
-        ],
-      })
-
-      if (listing.kind !== 'ok') return listing
-
-      const command = this.command
-
-      const entries = parseGitTree(
-        listing.stdout,
-        () => rejected(context),
-        oversized,
-      )
-
-      return {
-        kind: 'ok',
-        value: {
-          entries,
-          async read(entry) {
-            const blob = await command({
-              cwd,
-              protocol,
-              args: ['cat-file', 'blob', entry.sha],
-              maxBuffer: maxFileBytes,
-            })
-
-            if (blob.kind !== 'ok')
-              throw unavailable(`read ${entry.path} in ${target.label}`, [
-                gitFailure(protocol, blob.kind),
-              ])
-
-            return blob.stdout
-          },
-        },
-      }
-    })
-  }
-
-  private async tryRemotes<T>(
-    target: Target,
-    cwd: string,
-    context: string,
-    read: (
-      url: string,
-      protocol: GitProtocol,
-    ) => Promise<
-      { kind: 'ok'; value: T } | Exclude<CommandResult, { kind: 'ok' }>
-    >,
-  ): Promise<T> {
-    const previousHttpsFailure = this.httpsFailures.get(target.label)
-    const failures = previousHttpsFailure ? [previousHttpsFailure] : []
-
-    const protocols: GitProtocol[] = previousHttpsFailure
-      ? ['ssh']
-      : ['https', 'ssh']
-
-    const recordFailure = (
-      protocol: GitProtocol,
-      reason: Parameters<typeof gitFailure>[1],
-    ) => {
-      const failure = gitFailure(protocol, reason)
-      failures.push(failure)
-
-      if (protocol === 'https') this.httpsFailures.set(target.label, failure)
-    }
-
-    for (const protocol of protocols) {
-      checkGithubInterrupt()
-      const url = this.remote(target.label, protocol)
-
-      const effective = await this.command({
-        cwd,
-        protocol,
-        args: ['ls-remote', '--get-url', '--', url],
-      })
-
-      if (effective.kind !== 'ok') {
-        recordFailure(protocol, effective.kind)
-
-        if (effective.kind === 'missing') {
-          if (protocol === 'https') failures.push(gitFailure('ssh', 'missing'))
-
-          break
+        for (const name of await readdir(packDir)) {
+          if (name.endsWith('.pack'))
+            packed += (await stat(join(packDir, name))).size
+          if (packed > maxArchiveBytes) throw oversized()
         }
 
-        continue
-      }
+        if (fetched.kind !== 'ok') return fetched
 
-      if (
-        !acceptsGitRemote(
-          url,
-          effective.stdout.toString().trim(),
-          target.label,
+        const type = await this.command({
+          cwd,
           protocol,
+          args: ['cat-file', '-t', sha],
+        })
+
+        if (type.kind !== 'ok') return type
+        if (type.stdout.toString().trim() !== 'commit')
+          throw new GitObjectNotCommit(
+            `Cannot find commit ${sha} in ${target.label}. Check the SHA.`,
+          )
+
+        const base = target.base.join('/')
+
+        const listing = await this.command({
+          cwd,
+          protocol,
+          args: [
+            '--literal-pathspecs',
+            'ls-tree',
+            '-r',
+            '-t',
+            '-l',
+            '-z',
+            '--full-tree',
+            sha,
+            '--',
+            ...(base ? [base] : []),
+          ],
+        })
+
+        if (listing.kind !== 'ok') return listing
+
+        const command = this.command
+
+        const entries = parseGitTree(
+          listing.stdout,
+          () => rejected(context),
+          oversized,
         )
-      ) {
-        recordFailure(protocol, 'rewritten')
-        continue
-      }
 
-      const result = await read(url, protocol)
+        return {
+          kind: 'ok',
+          value: {
+            entries,
+            async read(entry) {
+              const blob = await command({
+                cwd,
+                protocol,
+                args: ['cat-file', 'blob', entry.sha],
+                maxBuffer: maxFileBytes,
+              })
 
-      if (result.kind === 'ok') return result.value
+              if (blob.kind !== 'ok')
+                throw unavailable(`read ${entry.path} in ${target.label}`, [
+                  gitFailure(protocol, blob.kind),
+                ])
 
-      recordFailure(protocol, result.kind)
-    }
-
-    throw unavailable(context, failures)
+              return blob.stdout
+            },
+          },
+        }
+      },
+    })
   }
-}
-
-function gitFailure(
-  protocol: GitProtocol,
-  reason: 'missing' | 'failed' | 'timeout' | 'rewritten',
-): string {
-  const source = `Git over ${protocol === 'https' ? 'HTTPS' : 'SSH'}`
-
-  if (reason === 'missing')
-    return `${source} unavailable because Git is missing`
-  if (reason === 'rewritten')
-    return `${source} skipped because Git rewrote the URL`
-
-  return reason === 'timeout' ? `${source} timed out` : `${source} failed`
-}
-
-function unavailable(context: string, failures: string[]): GitAccessFailed {
-  return new GitAccessFailed(
-    `Could not ${context}. ${failures.join('; ')}. ${privateCredentials}`,
-  )
 }
