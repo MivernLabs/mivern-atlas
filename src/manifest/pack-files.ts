@@ -218,11 +218,12 @@ export function packDescriptorNotFile(path: string): Error {
   )
 }
 
+export function githubPackRepository(repo: string): string {
+  return repo.replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '')
+}
+
 export function githubPackLocation(source: GithubSource): string {
-  const repo = source.repo
-    .replace(/^https:\/\/github\.com\//, '')
-    .replace(/\.git$/, '')
-    .toLowerCase()
+  const repo = githubPackRepository(source.repo).toLowerCase()
 
   return `github:${repo}:${source.path ?? ''}`
 }

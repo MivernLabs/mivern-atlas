@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { realpathSync } from 'node:fs'
 import { escapeHidden } from '../../guidance/index.ts'
 import { guidanceLimits } from '../../hosts/index.ts'
 import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
@@ -16,10 +15,13 @@ import {
   GuidanceEditError,
   hasLegacyLink,
   planGuidance,
-  hasClaudeImport,
 } from '../../guidance/index.ts'
-import { readBytes, stat, readOptional } from '../../files/index.ts'
-import { hostDestination, claudeFiles } from '../host-targets.ts'
+import { readBytes, stat } from '../../files/index.ts'
+import {
+  hostDestination,
+  claudeFiles,
+  claudeImportsAgents,
+} from '../host-targets.ts'
 import { type SyncStops } from './sync-stops.ts'
 
 // Sync's guidance plan stops on a guidance file it cannot read or that has
@@ -41,7 +43,7 @@ export function checkTarget(
     if (context.scope === 'project') {
       const bytes = current?.length ?? 0
 
-      if (bytes > guidanceLimits.antigravity)
+      if (bytes > guidanceLimits.antigravity) {
         diagnostics.push(
           diagnostic(
             'warn',
@@ -49,7 +51,9 @@ export function checkTarget(
             `${bytes} bytes exceeds Antigravity's ${guidanceLimits.antigravity.toLocaleString('en-US')}-byte per-file limit. Antigravity truncates the file.`,
           ),
         )
-      if (bytes > guidanceLimits.codex)
+      }
+
+      if (bytes > guidanceLimits.codex) {
         diagnostics.push(
           diagnostic(
             'warn',
@@ -57,6 +61,7 @@ export function checkTarget(
             `${bytes} bytes exceeds Codex's ${guidanceLimits.codex.toLocaleString('en-US')}-byte default project_doc_max_bytes budget, which also counts nested AGENTS.md files on the current path.`,
           ),
         )
+      }
 
       if (target.folder === undefined && current && hasLegacyLink(current)) {
         diagnostics.push(
@@ -128,7 +133,7 @@ export function checkProjectFiles(
 
   if (stat(context.directory)?.isDirectory()) {
     try {
-      if (legacyGuidance(context))
+      if (legacyGuidance(context)) {
         diagnostics.push(
           diagnostic('warn', label(context, legacy), [
             'Run ',
@@ -138,6 +143,7 @@ export function checkProjectFiles(
             '.',
           ]),
         )
+      }
     } catch (error) {
       if (isProgrammingError(error)) throw error
 
@@ -162,13 +168,7 @@ export function checkClaude(
   try {
     const files = claudeFiles(context, directory)
 
-    const bridge = files.find((path) => {
-      if (stat(path)?.isSymbolicLink()) {
-        return realpathSync(path) === join(realpathSync(directory), 'AGENTS.md')
-      }
-
-      return hasClaudeImport(readOptional(path) ?? '', path !== claude)
-    })
+    const bridge = files.find((path) => claudeImportsAgents(path, directory))
 
     return bridge
       ? diagnostic('ok', label(context, bridge), [

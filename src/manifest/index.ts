@@ -32,6 +32,7 @@ export { manifestRoutes, generatedAlias, planUpgrade } from './upgrade.ts'
 export { validateScopePath, reservedScopeFolders } from './scope-path.ts'
 export {
   githubPackLocation,
+  githubPackRepository,
   latestPackVersion,
   packFileVersions,
   localPackFiles,

@@ -10,6 +10,7 @@ export {
   skillDirs,
   coverSkillDirs,
   activeCodexInstructions,
+  codexInstructionPaths,
   userInstruction,
   legacyCodexSkillDirs,
 } from './targets.ts'

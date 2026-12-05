@@ -147,6 +147,25 @@ export const commands = [
     examples: ['atlas doctor', 'atlas doctor --json'],
   },
   {
+    name: 'explain',
+    description: 'Show which guidance and skills apply at a path',
+    forms: [
+      {
+        label: 'explain [<path>]',
+        options: [host, ['--json', 'Print guidance and provenance as JSON']],
+      },
+    ],
+    notes: [
+      'The path defaults to the current directory. Atlas reads local state and caches without writing or using the network.',
+      'Project scope defaults to all hosts. User scope defaults to the hosts in the profile or to detected hosts.',
+    ],
+    examples: [
+      'atlas explain',
+      'atlas explain apps/web --host codex --host claude',
+      'atlas explain --scope user --json',
+    ],
+  },
+  {
     name: 'scope',
     description: 'List or remove per-path scopes',
     forms: [
