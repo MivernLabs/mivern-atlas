@@ -72,6 +72,7 @@ export type FileWrite = {
   folder?: string
   bridge?: boolean
   removeIdentity?: string
+  owned?: FileChange['content']
 }
 
 export function writePlan(
@@ -283,7 +284,10 @@ export function writePlan(
       if (legacy)
         changes.push(fileChange(legacy.path, legacy.current, undefined))
       if (manifestChanged)
-        changes.push(fileChange(manifestPath, currentManifest, serialized))
+        changes.push({
+          path: manifestPath,
+          action: currentManifest === undefined ? 'create' : 'change',
+        })
       if (lockChanged) changes.push(fileChange(lockPath, currentLock, nextLock))
       if (stateIgnore) changes.push(stateIgnoreChange(stateIgnore))
 

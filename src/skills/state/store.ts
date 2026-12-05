@@ -278,7 +278,12 @@ export class SkillState {
   ): FileChange[] {
     const changes = [...this.#planPins(state, routeExists)]
 
-    if (selectionsChanged) changes.push(this.#planSelections(state.selections))
+    if (selectionsChanged) {
+      const manifest = this.#planSelections(state.selections)
+
+      if (manifest)
+        changes.push({ path: manifest.path, action: manifest.action })
+    }
 
     return changes.filter((change) => change !== undefined)
   }

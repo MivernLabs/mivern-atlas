@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { hostname } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { join } from 'node:path'
 import {
   mkdirSync,
   readFileSync,
@@ -10,80 +10,15 @@ import {
 } from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, skillsSupport } from '../support/index.ts'
+import {
+  type Change,
+  checkThenApply,
+  files,
+  put,
+} from '../support/sync-check.ts'
 
 const { test } = homesSupport
 const { fixture, interrupt, localSkill, run, success } = skillsSupport
-
-type Change = { path: string; action: string; diff?: string }
-
-function files(root: string, folder = root): Map<string, string> {
-  const result = new Map<string, string>()
-
-  for (const entry of readdirSync(folder, { withFileTypes: true })) {
-    const path = join(folder, entry.name)
-
-    if (entry.isDirectory()) {
-      for (const [file, contents] of files(root, path))
-        result.set(file, contents)
-    } else if (entry.isFile()) {
-      result.set(
-        relative(root, path).replaceAll('\\', '/'),
-        readFileSync(path).toString('base64'),
-      )
-    }
-  }
-
-  return result
-}
-
-function checkThenApply(cwd: string): Change[] {
-  const before = files(cwd)
-  const checked = run(cwd, 'sync', '--check', '--diff', '--json')
-
-  expect(checked.stderr).toBe('')
-  expect(checked.code).toBe(3)
-
-  const pending: { status: string; changes: Change[] } = JSON.parse(
-    checked.stdout,
-  )
-
-  expect(pending.status).toBe('pending')
-
-  const dry = success(cwd, 'sync', '--dry-run', '--json')
-  expect(JSON.parse(dry.stdout)).toEqual(pending)
-  expect(files(cwd)).toEqual(before)
-
-  success(cwd, 'sync')
-
-  const after = files(cwd)
-
-  const changes = [...new Set([...before.keys(), ...after.keys()])]
-    .filter((path) => before.get(path) !== after.get(path))
-    .map((path) => ({
-      path,
-      action: !before.has(path)
-        ? 'create'
-        : !after.has(path)
-          ? 'delete'
-          : 'change',
-    }))
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
-
-  expect(pending.changes).toEqual(changes)
-
-  expect(JSON.parse(success(cwd, 'sync', '--check', '--json').stdout)).toEqual({
-    status: 'clean',
-    changes: [],
-  })
-
-  return changes
-}
-
-function put(cwd: string, file: string, contents: string): void {
-  const path = join(cwd, file)
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, contents)
-}
 
 test('sync previews disabled sections and prints content only with --diff-text', () => {
   const cwd = fixture()

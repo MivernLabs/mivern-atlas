@@ -50,6 +50,7 @@ import {
 } from './skill-failure.ts'
 
 type SyncReport = ProjectReport & {
+  readonly notice?: OutputLine | undefined
   readonly changes?: readonly FileChange[] | undefined
 }
 
@@ -72,19 +73,19 @@ export async function reconcileProject(
   const { offline, dryRun, remove } = options
   validateState(context)
 
-  const noProfile = (): ProjectReport => {
+  const noProfile = (): SyncReport => {
     const hosts = targetHosts(context, { schema: 1, packs: {} })
+
+    const notice = toned('info', [
+      'No personal guidance profile. Run ',
+      ...scopedStep(context, 'atlas init'),
+      '.',
+    ])
 
     return {
       counts: { packs: 0, hosts: 0 },
-      lines: [
-        toned('info', [
-          'No personal guidance profile. Run ',
-          ...scopedStep(context, 'atlas init'),
-          '.',
-        ]),
-        ...unsupported(context, hosts),
-      ],
+      notice,
+      lines: [notice, ...unsupported(context, hosts)],
     }
   }
 
@@ -125,6 +126,7 @@ export async function reconcileProject(
   const operation = async (skillPaths: ReadSkillPaths) => {
     const destinations = new DestinationPlan(context.root)
     const location = manifestLocation(context)
+    let notice: OutputLine | undefined
     let guidance: readonly OutputLine[]
     let counts: ProjectCounts
     let previewGuidance: (() => FileChange[]) | undefined
@@ -135,6 +137,7 @@ export async function reconcileProject(
       const report = noProfile()
       counts = report.counts
       guidance = report.lines
+      notice = report.notice
       const ignore = planStateIgnore(context.root, true)
       applyGuidance = ignore?.apply
 
@@ -221,6 +224,7 @@ export async function reconcileProject(
       return {
         counts,
         lines: guidance,
+        notice,
         changes: dryRun ? combineFileChanges(guidanceChanges()) : undefined,
         failure: skippedSkillLines(context, planned.failure.failures, removed, {
           unreadablePaths: planned.failure.unreadablePaths.values(),
@@ -232,6 +236,7 @@ export async function reconcileProject(
       return {
         counts,
         lines: [...guidance, ...skills.preview(planned.value)],
+        notice,
         changes: combineFileChanges([
           ...guidanceChanges(),
           ...skills.changes(planned.value),

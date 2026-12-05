@@ -6,6 +6,7 @@ export type FileChange = {
   readonly content?: {
     readonly before: string | Uint8Array | undefined
     readonly after: string | Uint8Array | undefined
+    readonly context?: 0
   }
 }
 
@@ -63,7 +64,5 @@ export function combineFileChanges(
     })
   }
 
-  return [...byPath.values()].sort((a, b) =>
-    a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
-  )
+  return [...byPath.values()]
 }

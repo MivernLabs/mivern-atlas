@@ -33,10 +33,11 @@ export function textDiff(
   )
     end++
 
-  const first = Math.max(0, start - 3)
+  const contextLines = content.context ?? 3
+  const first = Math.max(0, start - contextLines)
   const lastOld = oldLines.length - end
   const lastNew = newLines.length - end
-  const context = Math.min(end, 3)
+  const context = Math.min(end, contextLines)
   const oldCount = lastOld + context - first
   const newCount = lastNew + context - first
 

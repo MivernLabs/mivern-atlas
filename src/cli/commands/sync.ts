@@ -1,6 +1,6 @@
 import { inside, pathValue } from '../../files/index.ts'
 import { writeProjectReport, writeReportFailure } from '../operation-report.ts'
-import { writeStatusLines } from '../status.ts'
+import { writeErrorLines, writeStatusLines } from '../status.ts'
 import { mark, toned, type RunWithProgress } from '../../output/index.ts'
 import { writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
@@ -72,6 +72,7 @@ export async function runSync(
     }
   })
 
+  changes.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   const pending = changes.length > 0
 
   writeStatusLines(
@@ -82,9 +83,13 @@ export async function runSync(
   )
 
   if (json) {
+    if (report.notice) writeErrorLines([report.notice])
+
     const status = report.failure ? 'failed' : pending ? 'pending' : 'clean'
     writeStdoutLine(JSON.stringify({ status, changes }, null, 2))
   } else {
+    if (report.notice) writeStatusLines([report.notice])
+
     if (diff) {
       for (const { path, action, diff: patch } of changes) {
         writeStatusLines([
@@ -95,7 +100,7 @@ export async function runSync(
       }
     }
 
-    if (!report.failure) {
+    if (!report.failure && (pending || !report.notice)) {
       const count = `${changes.length} file${changes.length === 1 ? '' : 's'}`
 
       writeStatusLines([

@@ -2,7 +2,6 @@ import { join, relative } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { stat, type FileChange } from '../../files/index.ts'
 import { marker } from '../resources.ts'
-import { previewInPlace } from '../install/index.ts'
 import { type Recovery } from './recovery.ts'
 
 // Recovery and retirement have already verified these trees. List only
@@ -64,8 +63,6 @@ export function recoveryChanges(
 
   if (removal || entry.copied || transaction.identity === undefined)
     return changes
-
-  if (entry.resume) changes.push(...previewInPlace(entry, staged))
 
   changes.push(...deletedFiles(staged))
 

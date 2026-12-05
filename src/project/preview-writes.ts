@@ -12,7 +12,13 @@ import { planReceipt } from './publish/index.ts'
 export function stateIgnoreChange(
   ignore: NonNullable<ReturnType<typeof planStateIgnore>>,
 ): FileChange {
-  return fileChange(ignore.path, ignore.current, ignore.next)
+  const { path, action } = fileChange(ignore.path, ignore.current, ignore.next)
+
+  return {
+    path,
+    action,
+    content: { before: undefined, after: ignore.added, context: 0 },
+  }
 }
 
 export function previewGuidanceWrites(
@@ -20,8 +26,12 @@ export function previewGuidanceWrites(
   receipts: ScopeReceipts,
   receiptsPath: string,
 ): FileChange[] {
-  const changes = writes.map(({ destination, current, value }) =>
-    fileChange(destination, current, value),
+  const changes = writes.map(
+    ({ destination, current, value, owned }): FileChange => {
+      const { path, action } = fileChange(destination, current, value)
+
+      return { path, action, ...(owned && { content: owned }) }
+    },
   )
 
   if (

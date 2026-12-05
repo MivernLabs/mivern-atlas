@@ -204,7 +204,11 @@ export function guidancePlan(
   bytes: Buffer | undefined,
   command: CommandScope,
   migrating = false,
-): { newline: string; value: Buffer | undefined } {
+): {
+  newline: string
+  value: Buffer | undefined
+  owned?: { before: Buffer | undefined; after: Buffer }
+} {
   const current = bytes ?? Buffer.alloc(0)
   const offset = bomLength(current)
 
@@ -234,6 +238,7 @@ export function guidancePlan(
 
     return {
       newline,
+      owned: { before: originalSection, after: rendered },
       value: Buffer.concat([
         prefix,
         rendered,
@@ -252,6 +257,7 @@ export function guidancePlan(
 
   return {
     newline,
+    owned: { before: undefined, after: rendered },
     value: Buffer.concat([
       prefix,
       Buffer.from(gap),

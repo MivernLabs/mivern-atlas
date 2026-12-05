@@ -1,13 +1,7 @@
 import { join } from 'node:path'
 import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import {
-  portablePath,
-  stat,
-  fileIdentity,
-  plannedWrite,
-  type FileChange,
-} from '../../files/index.ts'
+import { portablePath, stat, fileIdentity } from '../../files/index.ts'
 import {
   type Journal,
   writeJournal,
@@ -229,32 +223,19 @@ function deletedDuringUpdate(entry: InPlaceJournal, path: string): Error {
   )
 }
 
-export function previewInPlace(
-  entry: InPlaceJournal,
-  staged: string,
-): FileChange[] {
+export function previewInPlace(entry: InPlaceJournal): {
+  before: Tree
+  after: Tree
+} {
   const { previous, publication } = entry.transaction
-  const { destination } = entry.route
-  const { caches } = readCopyTree(destination, [previous!, publication!.tree])
+  const after = publication!.tree
 
-  const moves = publication!.tree.filter(
-    (file) => isFile(file) && stat(join(staged, file.path)) !== undefined,
-  )
+  const { files, caches } = readCopyTree(entry.route.destination, [
+    previous!,
+    after,
+  ])
 
-  const deletes = [
-    ...caches,
-    ...dropping(previous!, byPath(publication!.tree)),
-  ].filter(
-    (file) => isFile(file) && stat(join(destination, file.path)) !== undefined,
-  )
-
-  return [
-    ...moves.map((file) => plannedWrite(join(destination, file.path))),
-    ...deletes.map((file): FileChange => ({
-      path: join(destination, file.path),
-      action: 'delete',
-    })),
-  ]
+  return { before: [...files, ...caches], after }
 }
 
 // Moves the staged files into the folder from any point the update reached.

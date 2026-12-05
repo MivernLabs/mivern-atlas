@@ -2,7 +2,6 @@ import { join, relative } from 'node:path'
 import {
   fileChange,
   fileIdentity,
-  portablePath,
   type FileChange,
   type PathValue,
 } from '../../files/index.ts'
@@ -13,7 +12,11 @@ import {
   type SkillPin,
   type Skill,
 } from '../state/index.ts'
-import { type InstallPlan, installRecord } from '../install/index.ts'
+import {
+  type InstallPlan,
+  installRecord,
+  previewInPlace,
+} from '../install/index.ts'
 import { type ObsoleteCopy } from '../retirement/index.ts'
 import {
   recoveryChanges,
@@ -24,6 +27,12 @@ import {
 import { marker } from '../resources.ts'
 import { markerText } from '../ownership.ts'
 import { skillSyncState } from './state-write.ts'
+import {
+  copyChanges,
+  installedFiles,
+  journalFiles,
+  publishedFiles,
+} from './copy-changes.ts'
 
 export function previewSkillWrites(options: {
   root: PathValue
@@ -54,8 +63,12 @@ export function previewSkillWrites(options: {
   )
 
   const copyLocations = new Map<string, boolean>()
+  const resumed = new Map<string, ReturnType<typeof previewInPlace>>()
 
-  for (const { route, backup, removal } of recoveries) {
+  for (const entry of recoveries) {
+    const { route, backup, removal } = entry
+
+    if (entry.resume) resumed.set(route.destination, previewInPlace(entry))
     if (backup) copyLocations.set(route.destination, true)
     if (removal?.action === 'finish' && !removal.leaves)
       copyLocations.set(route.destination, false)
@@ -93,35 +106,17 @@ export function previewSkillWrites(options: {
           identity = ''
         }
 
-        const files = [
-          ...skill.files,
-          { path: marker, bytes: Buffer.from(markerText(copy)) },
-        ]
+        const after = publishedFiles(skill.files, markerText(copy))
+        const recovery = resumed.get(destination)
 
-        const next = new Set(files.map(({ path }) => path))
+        const before = recovery
+          ? journalFiles(recovery.before)
+          : installedFiles(existing, action === 'update' ? after : undefined)
 
-        const previous = new Set(
-          action === 'update'
-            ? copyFiles(existing).map((path) =>
-                portablePath(relative(existing, path)),
-              )
-            : [],
-        )
-
-        for (const path of previous) {
-          if (!next.has(path))
-            changes.push({ path: join(destination, path), action: 'delete' })
-        }
-
-        for (const { path, bytes } of files) {
-          const target = join(destination, path)
-
-          changes.push(
-            previous.has(path)
-              ? { path: target, action: 'change' }
-              : fileChange(target, undefined, bytes),
-          )
-        }
+        // An update after recovery replaces the completed publication. Compare
+        // what sync leaves against the live files before either operation.
+        changes.push(...copyChanges(destination, before, after))
+        resumed.delete(destination)
       }
 
       paths.push(installRecord(root, item, copy, identity))
@@ -138,6 +133,21 @@ export function previewSkillWrites(options: {
 
     copyLocations.set(copy.destination, false)
 
+    const recovery = resumed.get(copy.destination)
+
+    if (recovery) {
+      changes.push(
+        ...copyChanges(
+          copy.destination,
+          journalFiles(recovery.before),
+          new Map(),
+        ),
+      )
+
+      resumed.delete(copy.destination)
+      continue
+    }
+
     const backup = recoveries.find(
       (entry) => entry.route.destination === copy.destination,
     )?.backup
@@ -149,6 +159,16 @@ export function previewSkillWrites(options: {
           path: join(copy.destination, relative(backup, file)),
           action: 'delete',
         })
+  }
+
+  for (const [destination, recovery] of resumed) {
+    changes.push(
+      ...copyChanges(
+        destination,
+        journalFiles(recovery.before),
+        journalFiles(recovery.after),
+      ),
+    )
   }
 
   const { next, pinsChanged, selectionsChanged } = skillSyncState(

@@ -26,9 +26,9 @@ atlas sync --offline --diff --diff-text
 
 All preview modes use the sync plan and leave files untouched. You can combine `--check` with `--diff` to list changes and signal them with exit code 3. Use `--dry-run` separately from those two flags. Every preview works with `--offline`.
 
-The file list includes generated guidance, locks, local records, caches and files affected by skill recovery. It omits temporary files that sync creates and removes in the same run. Paths are relative to the project or start with `~/` for the selected home. When a personal host path is linked, Atlas shows the file it would write.
+The file list includes generated guidance, locks, local records, caches and files that skill recovery changes. It omits temporary files that sync creates and removes in the same run. Paths are relative to the project or start with `~/` for the selected home. When a personal host path is linked, Atlas shows the file it would write.
 
-Without `--diff-text`, Atlas prints paths and actions. With it, Atlas shows text changes where it has the before and after contents in the plan. Files whose content depends on publication, such as scope ownership records, still appear in the list. The text can include private rules, so keep this flag out of shared CI logs.
+Without `--diff-text`, Atlas prints paths and actions. With it, Atlas shows available UTF-8 changes to text it owns. Guidance diffs cover the managed section, including its markers. In files that Atlas edits in part, such as `config.toml` and `.atlas/.gitignore`, the diff shows only the lines Atlas adds or removes, with no surrounding context. Binary files, text that is not valid UTF-8 and records whose contents depend on publication still appear in the file list. The output can include private rules that Atlas generated, so keep this flag out of shared CI logs.
 
 Atlas aligns the guidance paths and their `updated` or `unchanged` status on stdout. It prints its operation header, elapsed time and warnings on stderr. Previews omit the header and timing. When a skill fails, sync prints the failure on stderr in place of the elapsed time.
 
