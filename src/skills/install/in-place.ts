@@ -1,7 +1,13 @@
 import { join } from 'node:path'
 import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { portablePath, stat, fileIdentity } from '../../files/index.ts'
+import {
+  portablePath,
+  stat,
+  fileIdentity,
+  plannedWrite,
+  type FileChange,
+} from '../../files/index.ts'
 import {
   type Journal,
   writeJournal,
@@ -221,6 +227,34 @@ function deletedDuringUpdate(entry: InPlaceJournal, path: string): Error {
   return new Error(
     `${portablePath(join(copy, path))} was deleted after an interrupted in-place update of the skill copy at ${portablePath(copy)}. Atlas does not put it back. Move the copy aside to keep it as it is, then rerun the command.`,
   )
+}
+
+export function previewInPlace(
+  entry: InPlaceJournal,
+  staged: string,
+): FileChange[] {
+  const { previous, publication } = entry.transaction
+  const { destination } = entry.route
+  const { caches } = readCopyTree(destination, [previous!, publication!.tree])
+
+  const moves = publication!.tree.filter(
+    (file) => isFile(file) && stat(join(staged, file.path)) !== undefined,
+  )
+
+  const deletes = [
+    ...caches,
+    ...dropping(previous!, byPath(publication!.tree)),
+  ].filter(
+    (file) => isFile(file) && stat(join(destination, file.path)) !== undefined,
+  )
+
+  return [
+    ...moves.map((file) => plannedWrite(join(destination, file.path))),
+    ...deletes.map((file): FileChange => ({
+      path: join(destination, file.path),
+      action: 'delete',
+    })),
+  ]
 }
 
 // Moves the staged files into the folder from any point the update reached.

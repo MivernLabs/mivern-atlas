@@ -80,9 +80,16 @@ export { machineIdentity } from './machine.ts'
 export {
   type HeldLock,
   takeLock,
+  lockCleanupChanges,
   staleLock,
   staleLockMessage,
 } from './write-lock.ts'
 export { skillJournalFolders } from './skill-state-paths.ts'
 export { heldLockError } from './held-lock-error.ts'
 export { checkWriteLockParent, keptLeftovers } from './lock-folders.ts'
+export {
+  type FileChange,
+  fileChange,
+  plannedWrite,
+  combineFileChanges,
+} from './file-change.ts'

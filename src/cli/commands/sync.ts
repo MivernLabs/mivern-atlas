@@ -1,25 +1,114 @@
+import { inside, pathValue } from '../../files/index.ts'
 import { writeProjectReport, writeReportFailure } from '../operation-report.ts'
 import { writeStatusLines } from '../status.ts'
-import { type RunWithProgress } from '../../output/index.ts'
+import { mark, toned, type RunWithProgress } from '../../output/index.ts'
+import { writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
-import { type ProjectContext, syncProject } from '../../project/index.ts'
+import { usageError } from '../usage.ts'
+import {
+  type ProjectContext,
+  projectPathLabel,
+  scopedStep,
+  syncProject,
+} from '../../project/index.ts'
+import { textDiff, visiblePath } from './sync-diff.ts'
 
 export async function runSync(
-  { values }: Invocation,
+  { values, command }: Invocation,
   project: ProjectContext,
   started: number,
   progress: RunWithProgress,
 ): Promise<void> {
+  const {
+    check,
+    diff,
+    json,
+    offline,
+    'dry-run': dryRun,
+    'diff-text': includeText,
+  } = values
+
+  if (includeText && !diff)
+    return usageError('--diff-text requires --diff.', command)
+
+  if (dryRun && (check || diff))
+    return usageError('Remove --dry-run when using --check or --diff.', command)
+
+  const preview = dryRun || check || diff
+
+  if (json && !preview)
+    return usageError(
+      '--json requires --dry-run, --check or --diff for atlas sync.',
+      command,
+    )
+
   const report = await progress((onProgress) =>
-    syncProject({ ...project, onProgress }, values.offline, values['dry-run']),
+    syncProject({ ...project, onProgress }, offline, preview),
   )
 
-  if (!values['dry-run']) {
-    writeProjectReport(report, started)
+  if (!preview) return writeProjectReport(report, started)
+
+  if (dryRun && !json) {
+    writeStatusLines(report.lines)
+    writeReportFailure(report)
 
     return
   }
 
-  writeStatusLines(report.lines)
-  writeReportFailure(report)
+  const root = pathValue(project.root).resolved
+
+  const changes = (report.changes ?? []).map((change) => {
+    const context = inside(project.root, change.path)
+      ? project
+      : { ...project, root }
+
+    const path = projectPathLabel(context, change.path)
+    const patch = includeText ? textDiff(visiblePath(path), change) : undefined
+
+    return {
+      path,
+      action: change.action,
+      ...(patch === undefined ? {} : { diff: patch }),
+    }
+  })
+
+  const pending = changes.length > 0
+
+  writeStatusLines(
+    report.lines.filter(
+      (line) =>
+        typeof line !== 'string' && 'tone' in line && line.tone === 'warning',
+    ),
+  )
+
+  if (json) {
+    const status = report.failure ? 'failed' : pending ? 'pending' : 'clean'
+    writeStdoutLine(JSON.stringify({ status, changes }, null, 2))
+  } else {
+    if (diff) {
+      for (const { path, action, diff: patch } of changes) {
+        writeStatusLines([
+          [mark('verb', action), '  ', mark('path', visiblePath(path))],
+        ])
+
+        if (patch) writeStdoutLine(patch)
+      }
+    }
+
+    if (!report.failure) {
+      const count = `${changes.length} file${changes.length === 1 ? '' : 's'}`
+
+      writeStatusLines([
+        pending
+          ? toned('info', [
+              `Sync would change ${count}. Run `,
+              ...scopedStep(project, 'atlas sync'),
+              ' to apply the changes.',
+            ])
+          : toned('success', 'Sync is up to date.'),
+      ])
+    }
+  }
+
+  if (!writeReportFailure(report) && check && pending) process.exitCode = 3
 }

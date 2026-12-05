@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `atlas sync --check` exits with 3 when sync would change files, including caches, local records or interrupted skill journals. `--diff` lists planned file changes, and `--diff-text` adds available text diffs. Both previews leave files untouched and support `--json`.
+
 ## [0.3.1]
 
 ### Added

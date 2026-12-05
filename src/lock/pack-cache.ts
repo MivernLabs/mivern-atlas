@@ -11,7 +11,12 @@ import {
   renameSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { portablePath, fileIdentity } from '../files/index.ts'
+import {
+  portablePath,
+  fileIdentity,
+  fileChange,
+  type FileChange,
+} from '../files/index.ts'
 import { type LockedPack, digestPattern } from './lockfile.ts'
 import {
   type Identify,
@@ -75,6 +80,26 @@ export function ensureIgnoredPackCache(directory: string): void {
 
 type CacheOptions = { limit?: number; identify?: Identify }
 
+// Both caches store digest-named files and create their ignore file once.
+export function cacheIgnoreChange(directory: string): FileChange | undefined {
+  const path = join(directory, '.gitignore')
+
+  if (!entry(path)) return fileChange(path, undefined, '*\n')
+}
+
+export function cachedPackChange(
+  directory: string,
+  pin: LockedPack,
+  markdown: string,
+  limit = maxCacheBytes,
+): FileChange | undefined {
+  const data = cacheData(pin, markdown, limit)
+
+  if (readCachedPack(directory, pin, { limit }) !== undefined) return
+
+  return fileChange(cachePath(directory, pin.sha256), undefined, data)
+}
+
 /** Returns verified Markdown for the pin, or undefined when it is not cached. Throws on corrupt, edited or unsafe entries. */
 export function readCachedPack(
   directory: string,
@@ -135,6 +160,19 @@ export function writeCachedPack(
   markdown: string,
   limit = maxCacheBytes,
 ): void {
+  const data = cacheData(pin, markdown, limit)
+  const digest = pin.sha256
+  const target = cachePath(directory, digest)
+
+  publishCacheFile(
+    directory,
+    target,
+    data,
+    () => readVerified(target, digest, { limit, identify: fileIdentity })?.text,
+  )
+}
+
+function cacheData(pin: LockedPack, markdown: string, limit: number): Buffer {
   const digest = validDigest(pin)
 
   if (guidanceDigest(markdown) !== digest) {
@@ -153,14 +191,7 @@ export function writeCachedPack(
       `Refusing to cache pack content larger than ${limit} bytes.`,
     )
 
-  const target = cachePath(directory, digest)
-
-  publishCacheFile(
-    directory,
-    target,
-    data,
-    () => readVerified(target, digest, { limit, identify: fileIdentity })?.text,
-  )
+  return data
 }
 
 export function readCachedCatalog<T>(

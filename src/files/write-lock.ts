@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { linkSync, readdirSync, rmSync } from 'node:fs'
+import { type FileChange } from './file-change.ts'
 import { stat, readBytes, NotRegularFile } from './writes.ts'
 import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
@@ -23,6 +24,7 @@ import {
   buildLock,
   removeOwned,
   removeLeftovers,
+  abandonedLocks,
 } from './lock-folders.ts'
 import {
   busy,
@@ -141,6 +143,28 @@ export function staleLock(path: string): boolean {
   } catch {
     return false
   }
+}
+
+export function lockCleanupChanges(
+  folder: string,
+  locks: readonly string[],
+): FileChange[] {
+  const changes: FileChange[] = []
+
+  for (const lock of locks) {
+    if (!stat(lock)?.isDirectory() || !staleLock(lock)) continue
+
+    for (const name of readdirSync(lock)) {
+      changes.push({ path: join(lock, name), action: 'delete' })
+    }
+  }
+
+  for (const { path, names } of abandonedLocks(folder)) {
+    for (const name of names)
+      changes.push({ path: join(path, name), action: 'delete' })
+  }
+
+  return changes
 }
 
 // What a takeover of the lock at path starts from, or undefined when the
