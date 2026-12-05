@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { childEnvironment } from '../support/child-environment.ts'
+import { githubFixtureEnvironment } from '../support/child-environment.ts'
 import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
 import { withoutAccess } from '../support/access.ts'
 import { editState, unpinnedCatalog } from '../support/unpinned-catalog.ts'
@@ -127,9 +127,7 @@ test('skill add names a missing GitHub catalog path and commit', () => {
     ],
     {
       cwd,
-      env: childEnvironment({
-        GH_TOKEN: '',
-        GITHUB_TOKEN: '',
+      env: githubFixtureEnvironment(fixture(), {
         NODE_DISABLE_COLORS: '1',
       }),
     },

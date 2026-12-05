@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Atlas reads private GitHub catalogs and skills using, in this order, `GH_TOKEN`, `GITHUB_TOKEN`, the `gh` login for `github.com`, then Git over HTTPS or SSH. Credential errors name the source used and Atlas never prompts for credentials.
+
 ## [0.3.1]
 
 ### Added

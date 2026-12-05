@@ -17,3 +17,19 @@ export function childEnvironment(overrides: Environment): Environment {
 
   return { ...Object.fromEntries(inherited), ...overrides }
 }
+
+export function githubFixtureEnvironment(
+  home: string,
+  overrides: Environment = {},
+): Environment {
+  return childEnvironment({
+    HOME: home,
+    USERPROFILE: home,
+    XDG_CONFIG_HOME: home,
+    GH_CONFIG_DIR: home,
+    GH_TOKEN: '',
+    GITHUB_TOKEN: '',
+    PATH: '',
+    ...overrides,
+  })
+}

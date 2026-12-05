@@ -1,4 +1,4 @@
-Use `add` to register a local pack catalog or GitHub repository under an alias. An alias starts with a lowercase letter and uses lowercase letters, digits and hyphens. Select packs from the catalog later by passing `alias/name` to `atlas add`. Existing GitHub aliases cannot be registered again. See [updating a GitHub catalog](https://docs.mivern.ai/atlas/guides/update-packs).
+Use `add` to register a local pack catalog or GitHub repository under an alias. An alias starts with a lowercase letter and uses lowercase letters, digits and hyphens. Select packs from the catalog later by passing `alias/name` to `atlas add`. Existing GitHub aliases cannot be registered again. See [credentials for private repositories](https://docs.mivern.ai/atlas/guides/github-sources) and [updating a GitHub catalog](https://docs.mivern.ai/atlas/guides/update-packs).
 
 - `--ref <revision>` selects a GitHub branch, tag or commit. It is required for GitHub. Atlas resolves it to a full commit SHA.
 - `--path <dir>` selects the repository-relative catalog directory on GitHub. The default is the repository root. Use a local directory operand by itself for local catalogs.
