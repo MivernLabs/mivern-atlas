@@ -10,9 +10,10 @@ description: Find shared configuration, authored rules, generated output and mac
 | Authored rules | `.atlas/rules/*.md` and `.atlas/scopes/<path>/*.md` | `~/.atlas/rules/*.md` |
 | Generated instructions | Root and scoped `AGENTS.md` and Claude bridges | [Host instruction files](https://docs.mivern.ai/atlas/reference/hosts) |
 | Installed skills | [Project skill directories](https://docs.mivern.ai/atlas/reference/hosts) | [User skill directories](https://docs.mivern.ai/atlas/reference/hosts) |
+| Git attributes | `.gitattributes` | `~/.atlas/.gitattributes` |
 | Ignore file | `.atlas/.gitignore` | `~/.atlas/.gitignore` |
 
-Commit the project configuration, authored rules, ignore file, `AGENTS.md` and Claude bridge. Commit installed skill copies under `.agents/skills/`, `.claude/skills/`, `.kiro/skills/` and any other host skill directories Atlas used. The skill manifest and lock are the shared records used to restore installs. A personal profile repository contains its configuration, authored rules, ignore file and local sources. Host outputs live outside it.
+Commit the project configuration, authored rules, `.gitattributes`, ignore file, `AGENTS.md` and Claude bridge. Commit installed skill copies under `.agents/skills/`, `.claude/skills/`, `.kiro/skills/` and any other host skill directories Atlas used. The skill manifest and lock are the shared records used to restore installs. A personal profile repository contains its configuration, authored rules, `.gitattributes`, ignore file and local sources. Host outputs live outside it.
 
 Atlas stores machine-local state in the project's `.atlas/` or the selected home's `.atlas/`. Both require a real directory.
 

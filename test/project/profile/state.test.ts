@@ -125,7 +125,7 @@ homeTest(
 
     const expected = Buffer.concat([
       withMissingRule,
-      Buffer.from('\n/skill-installs.json\n'),
+      Buffer.from('\r\n/skill-installs.json\r\n'),
     ])
 
     expect(readFileSync(ignore)).toEqual(expected)

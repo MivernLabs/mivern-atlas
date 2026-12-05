@@ -85,7 +85,8 @@ export {
   staleLock,
   staleLockMessage,
 } from './write-lock.ts'
-export { skillJournalFolders } from './skill-state-paths.ts'
+export { lineEnding, toLf, serializedText } from './line-endings.ts'
+export { skillStateFiles, skillJournalFolders } from './skill-state-paths.ts'
 export { heldLockError } from './held-lock-error.ts'
 export { checkWriteLockParent, keptLeftovers } from './lock-folders.ts'
 export {

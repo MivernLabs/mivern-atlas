@@ -12,6 +12,10 @@
 - `atlas explain [<path>]` shows applicable rules, pack sources and section status, host guidance files and byte limits, and installed Atlas skills. Use repeatable `--host` to narrow the report and `--json` to read it from a script. Atlas reads local state and verified caches without writing or making network requests.
 - `atlas import` previews authored instructions from existing agent files. Apply the import to create rule files for a project, a configured path or a personal profile. Atlas skips generated guidance and reports which source lines you can remove after review.
 
+### Fixed
+
+- Sync leaves CRLF checkouts of current Atlas state and guidance unchanged and preserves their line endings when updating them. Init adds Git attributes to preserve the bytes of shared state and local skills. If a local source differs from its pin only in line endings, Atlas shows how to restore the pinned bytes.
+
 ## [0.3.1]
 
 ### Added

@@ -16,6 +16,7 @@ import {
   readStateBytes,
   readStateText,
   stat,
+  serializedText,
 } from '../files/index.ts'
 import {
   type LockedPack,
@@ -38,6 +39,7 @@ import { type ManifestLocation } from './manifest-file.ts'
 import { guidanceStatePaths, retirePackCache } from './lockfile.ts'
 import { validateState } from './write-lock.ts'
 import { legacyGuidance } from './legacy-guidance.ts'
+import { type InitAttributes } from './init-attributes.ts'
 import { type Scaffold } from './init.ts'
 import {
   targetHosts,
@@ -86,6 +88,7 @@ export function writePlan(
     listFiles?: boolean
     scaffold?: Scaffold
     bridge?: Scaffold
+    attributes?: InitAttributes | undefined
     destinations?: DestinationPlan
     removeFolder?: string
     retiredPack?: LockedPack
@@ -100,6 +103,7 @@ export function writePlan(
     dryRun,
     scaffold,
     bridge,
+    attributes,
     removeFolder,
     destinations = new DestinationPlan(context.root),
   } = options
@@ -179,11 +183,13 @@ export function writePlan(
     files: options.listFiles ? files : undefined,
   })
 
+  if (attributes && context.scope === 'project')
+    destinations.add(attributes.path, attributes.destination)
+
   destinations.refuse(options.skillPaths)
 
   const { lockPath, manifestPath } = guidanceStatePaths(context, location)
   const nextPins = lockSelections(resolved)
-  const nextLock = serializeLockfile(nextPins)
 
   const removeCached = retirePackCache(context, options.retiredPack, nextPins)
 
@@ -195,15 +201,18 @@ export function writePlan(
     lockLabel,
   )
 
+  const nextLock = serializedText(serializeLockfile(nextPins), currentLock)
   const lockChanged = currentLock !== nextLock
-
-  const serialized =
-    JSON.stringify(orderedDisabled(manifest, groups), null, 2) + '\n'
 
   const currentManifest = readStateText(
     manifestPath,
     (cause) => invalidManifestJson(location.label, cause),
     location.label,
+  )
+
+  const serialized = serializedText(
+    JSON.stringify(orderedDisabled(manifest, groups), null, 2) + '\n',
+    currentManifest,
   )
 
   const onDisk =
@@ -272,6 +281,7 @@ export function writePlan(
     files,
     changed:
       stateIgnore !== undefined ||
+      attributes !== undefined ||
       writes.length > 0 ||
       lockChanged ||
       manifestChanged ||
@@ -297,6 +307,11 @@ export function writePlan(
         changes.push(fileChange(path, readStateBytes(path), text))
       }
 
+      if (attributes)
+        changes.push(
+          fileChange(attributes.path, attributes.current, attributes.value),
+        )
+
       if (stateIgnore) changes.push(stateIgnoreChange(stateIgnore))
 
       return [...changes, ...cacheChanges]
@@ -305,6 +320,7 @@ export function writePlan(
       publishWrites(context, {
         location,
         stateIgnore,
+        attributes,
         writes,
         receipts,
         receiptsPath,
