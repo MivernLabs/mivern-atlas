@@ -64,8 +64,10 @@ export async function runSource(
               name,
               [
                 '  ',
-                mark('path', row.repo),
-                row.path === undefined ? '' : `/${row.path}`,
+                mark(
+                  'path',
+                  row.path === undefined ? row.repo : `${row.repo}/${row.path}`,
+                ),
                 ` @ ${row.ref}`,
               ],
             ]

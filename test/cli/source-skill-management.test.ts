@@ -1,5 +1,6 @@
 import {
   existsSync,
+  renameSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -149,49 +150,69 @@ test('previews and refreshes a local selection, then refuses to replace an edite
   expect(run('skill', 'update', 'missing').code).toBe(1)
 })
 
-test('advances a pack skill independently of the guidance pin', () => {
-  const { put, read, run } = workspace()
+test.each(['review', 'renamed'])(
+  'advances a pack skill when a later version adds a second skill (folder: %s)',
+  (folder) => {
+    const { put, read, run } = workspace()
 
-  const publish = (version: string) => {
-    put(
-      `catalog/review/${version}.json`,
-      JSON.stringify({
-        schema: 1,
-        name: 'review',
-        version,
-        resources: [
-          { kind: 'instructions', path: 'rules.md' },
-          { kind: 'skill', path: `skills/${version}/review` },
-        ],
-      }),
+    const publish = (
+      version: string,
+      folderName: string,
+      addSecond = false,
+    ) => {
+      const path = `skills/${version}/${folderName}`
+      const otherPath = `skills/${version}/other`
+
+      put(
+        `catalog/review/${version}.json`,
+        JSON.stringify({
+          schema: 1,
+          name: 'review',
+          version,
+          resources: [
+            { kind: 'instructions', path: 'rules.md' },
+            { kind: 'skill', path },
+            ...(addSecond ? [{ kind: 'skill', path: otherPath }] : []),
+          ],
+        }),
+      )
+
+      put(`catalog/review/${path}/SKILL.md`, skill('review', version))
+
+      if (addSecond)
+        put(`catalog/review/${otherPath}/SKILL.md`, skill('other', version))
+    }
+
+    put('catalog/review/rules.md', '# Review\n')
+    publish('1.0.0', 'review')
+    publish('1.1.0', folder, true)
+    expect(run('init').code).toBe(0)
+    expect(run('source', 'add', 'team', './catalog').code).toBe(0)
+    expect(run('add', 'team/review@1.0.0').code).toBe(0)
+    expect(run('skill', 'add', 'team/review', '--host', 'codex').code).toBe(0)
+    const manifest = read('atlas.json')
+
+    const updated = run('skill', 'update', 'review')
+    expect(updated.code).toBe(0)
+    expect(read('.agents/skills/review/SKILL.md')).toContain('1.1.0')
+
+    expect(JSON.parse(run('skill', 'list', '--json').stdout)[0].revision).toBe(
+      '1.1.0',
     )
 
-    put(
-      `catalog/review/skills/${version}/review/SKILL.md`,
-      skill('review', version),
+    expect(read('atlas.json')).toBe(manifest)
+
+    expect(JSON.parse(read('atlas.skills.json')).skills.review.name).toBe(
+      folder,
     )
-  }
 
-  put('catalog/review/rules.md', '# Review\n')
-  publish('1.0.0')
-  publish('1.1.0')
-  expect(run('init').code).toBe(0)
-  expect(run('source', 'add', 'team', './catalog').code).toBe(0)
-  expect(run('add', 'team/review@1.0.0').code).toBe(0)
-  expect(run('skill', 'add', 'team/review', '--host', 'codex').code).toBe(0)
-  const manifest = read('atlas.json')
+    expect(run('sync', '--offline').code).toBe(0)
 
-  const updated = run('skill', 'update', 'review')
-  expect(updated.code).toBe(0)
-  expect(read('.agents/skills/review/SKILL.md')).toContain('1.1.0')
-
-  expect(JSON.parse(run('skill', 'list', '--json').stdout)[0].revision).toBe(
-    '1.1.0',
-  )
-
-  expect(read('atlas.json')).toBe(manifest)
-  expect(run('sync', '--offline').code).toBe(0)
-})
+    expect(run('skill', 'update', 'review').stdout).toContain(
+      'review is current.',
+    )
+  },
+)
 
 test('lists and updates personal skills from an explicit home', () => {
   const { cwd, home, put, run } = workspace()
@@ -317,4 +338,73 @@ test('removes an unused source from the chosen user profile', () => {
   expect(run('source', 'add', 'team', './catalog', ...flags).code).toBe(0)
   expect(run('source', 'remove', 'team', ...flags).code).toBe(0)
   expect(run('source', 'list', '--json', ...flags).stdout.trim()).toBe('[]')
+
+  expect(
+    JSON.parse(readFileSync(join(home, '.atlas/atlas.json'), 'utf8')).sources,
+  ).toBeUndefined()
+})
+
+test('repairs a stale selection digest and leaves an already current skill alone', () => {
+  const { cwd, put, read, run } = workspace()
+
+  put('local/SKILL.md', skill('notes', 'First.'))
+  expect(run('skill', 'add', './local', '--host', 'codex').code).toBe(0)
+
+  const original = read('atlas.skills.lock.json')
+  const lock = JSON.parse(original)
+  lock.skills.notes.selection = 'f'.repeat(64)
+  put('atlas.skills.lock.json', JSON.stringify(lock))
+
+  const repaired = run('skill', 'update', 'notes')
+  expect(repaired.code).toBe(0)
+  expect(repaired.stdout).toContain('Refreshed notes.')
+  expect(read('atlas.skills.lock.json')).toBe(original)
+
+  const bundle = join(cwd, '.atlas/skill-cache')
+  renameSync(bundle, join(cwd, 'cache-aside'))
+
+  const current = run('skill', 'update', 'notes')
+  expect(current.code).toBe(0)
+  expect(current.stdout).toContain('notes is current.')
+  expect(existsSync(bundle)).toBe(false)
+})
+
+test('personal skill update names the original project manifest in an error', () => {
+  const origin = workspace()
+  const caller = workspace()
+  const profile = ['--scope', 'user', '--home', origin.home]
+
+  origin.put(
+    'catalog/review/1.0.0.json',
+    JSON.stringify({
+      schema: 1,
+      name: 'review',
+      version: '1.0.0',
+      resources: [{ kind: 'skill', path: 'skills/review' }],
+    }),
+  )
+
+  origin.put('catalog/review/skills/review/SKILL.md', skill('review', 'First.'))
+  expect(origin.run('init').code).toBe(0)
+  expect(origin.run('source', 'add', 'team', './catalog').code).toBe(0)
+
+  expect(
+    origin.run(
+      'skill',
+      'add',
+      'team/review@1.0.0',
+      '--host',
+      'codex',
+      ...profile,
+    ).code,
+  ).toBe(0)
+
+  origin.put('atlas.json', JSON.stringify({ schema: 2, packs: {} }))
+
+  const update = caller.run('skill', 'update', 'review', ...profile)
+  expect(update.code).toBe(1)
+
+  expect(update.stderr).toContain(
+    join(origin.cwd, 'atlas.json').replaceAll('\\', '/'),
+  )
 })

@@ -99,6 +99,7 @@ export async function checkSourceSkillPins(
       ) {
         failures.push({ name, selection, reason: 'missing' })
       } else {
+        // Report transport and credential failures with their own advice.
         throw error
       }
     }

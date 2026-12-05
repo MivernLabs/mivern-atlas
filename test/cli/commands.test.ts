@@ -131,7 +131,7 @@ test('help lines align and each command has contextual examples in both color mo
   )
 
   expect(help(false, 'skill')).toContain(
-    'For skill add with a direct GitHub URL, pass both --ref and --path.',
+    'For `skill add` with a direct GitHub URL, pass both --ref and --path. For `skill update`, pass --ref and Atlas reuses the recorded path.',
   )
 
   expect(help(false, 'doctor')).toContain('Print diagnostics as JSON')

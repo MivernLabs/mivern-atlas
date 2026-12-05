@@ -353,3 +353,67 @@ test.skipIf(!fixtureGit)(
     }, remote)
   },
 )
+
+test.skipIf(!fixtureGit)(
+  'source update stops at the first rate-limited pin and keeps GitHub advice',
+  async () => {
+    const { initial, project } = setup()
+    const next = 'b'.repeat(40)
+
+    await githubFixture(async () => {
+      await initProject(project)
+
+      await addSource(
+        project,
+        'team',
+        'https://github.com/mivern/handbook',
+        initial,
+        'packs',
+      )
+
+      await addPack(project, 'team/review')
+      await addPack(project, 'team/other', 'app')
+    }, remote)
+
+    const requests: string[] = []
+    const reset = 2_000_000_000
+
+    fetchMock.mockImplementation(
+      Object.assign(
+        async (input: string | URL | Request) => {
+          const url = new URL(input instanceof Request ? input.url : input)
+          requests.push(url.pathname)
+
+          if (url.pathname.endsWith(`/git/commits/${next}`))
+            return Response.json({ sha: next })
+
+          return new Response(null, {
+            status: 429,
+            headers: {
+              'x-ratelimit-remaining': '0',
+              'x-ratelimit-reset': String(reset),
+            },
+          })
+        },
+        { preconnect: fetch.preconnect },
+      ),
+    )
+
+    const original = readFileSync(project.manifest, 'utf8')
+
+    const rejected = await updateSource(project, 'team', {
+      ref: next,
+      dryRun: false,
+    }).catch((error: Error) => error.message)
+
+    expect(rejected).toContain('The GitHub API rate limit was reached.')
+    expect(rejected).toContain(new Date(reset * 1000).toISOString())
+    expect(rejected).not.toContain('atlas remove')
+
+    expect(
+      requests.map((path) => path.split('/repos/mivern/handbook')[1]),
+    ).toEqual([`/git/commits/${next}`, '/contents/packs/review/1.0.0.json'])
+
+    expect(readFileSync(project.manifest, 'utf8')).toBe(original)
+  },
+)

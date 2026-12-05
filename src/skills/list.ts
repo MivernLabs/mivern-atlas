@@ -31,7 +31,11 @@ export function listSkills(
   )
 
   return Object.entries(state.selections)
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => {
+      if (a === b) return 0
+
+      return a < b ? -1 : 1
+    })
     .map(([name, selection]) => {
       const pin = matchingPin(state, name, selection)
 

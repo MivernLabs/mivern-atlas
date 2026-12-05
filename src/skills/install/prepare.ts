@@ -1,4 +1,4 @@
-import { isAbsolute } from 'node:path'
+import { basename, isAbsolute } from 'node:path'
 import { routePlanCause } from '../route-plan-error.ts'
 import { AtlasError } from '../../errors/index.ts'
 import {
@@ -85,13 +85,23 @@ export async function prepareInstall(
     !request.startsWith('https://')
 
   const skillRequest = packUpdate ? packRequest(request).name : request
+  const pinned = packUpdate ? ledger.read().pins[update.name] : undefined
+
+  const catalogUpdate = packUpdate
+    ? {
+        name: update.name,
+        folder: options.name ?? (pinned && basename(pinned.source)),
+        pack: skillRequest,
+        flags: options.flags,
+      }
+    : undefined
 
   const skill = await loadSkill(
     sourceRoot,
     skillRequest,
     options,
     home,
-    packUpdate ? { latest: true } : undefined,
+    catalogUpdate ? { update: catalogUpdate } : undefined,
   ).catch((error: unknown) => {
     if (!(error instanceof MissingSkillCatalog)) throw error
 
@@ -134,6 +144,7 @@ export async function prepareInstall(
           ...update.selection,
           request: packUpdate ? exact.request : request,
           ref: exact.ref,
+          name: packUpdate ? skill.resourceName : update.selection.name,
         }
 
   const respelling = await recordedSpelling(
@@ -142,7 +153,7 @@ export async function prepareInstall(
       name,
       skill,
       next,
-      options,
+      options: { ...options, name: next.name },
       root,
       scope,
       home,
@@ -233,6 +244,19 @@ export async function prepareInstall(
       { state, loading: sources },
     )
 
+    const earlierSources = new Map(
+      movedPackSources({
+        root: sourceRoot,
+        selection,
+        skill: chosen,
+        records: installRecords(state, name),
+        home,
+      }),
+    )
+
+    if (update !== undefined && moved && oldPin?.revision !== undefined)
+      earlierSources.set(oldPin.revision, oldPin.source)
+
     let install
 
     try {
@@ -256,13 +280,7 @@ export async function prepareInstall(
             ? machineHosts
             : undefined,
         legacySource: raw.pins[name]?.source,
-        moved: movedPackSources({
-          root: sourceRoot,
-          selection,
-          skill: chosen,
-          records: installRecords(state, name),
-          home,
-        }),
+        moved: earlierSources,
         catalogRoot:
           home === undefined
             ? undefined

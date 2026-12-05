@@ -16,7 +16,12 @@ import {
 } from '../../output/index.ts'
 import { scopeDirectory, skillResources } from '../routes.ts'
 import { personalManifest } from '../sources.ts'
-import { SkillState, migrateSkillState } from '../state/index.ts'
+import {
+  SkillState,
+  matchingPin,
+  migrateSkillState,
+  selectionDigest,
+} from '../state/index.ts'
 import { snapshot } from '../transactions/index.ts'
 import { matchingCopy } from '../resources.ts'
 import { pinnedFiles } from '../ownership.ts'
@@ -112,6 +117,7 @@ export function updateSkills(
           home: options.home,
           dryRun: options.dryRun,
           onProgress: options.onProgress,
+          projectRoot: root,
           name: selection.name,
           path: selection.path,
           hosts: selection.hosts.length > 0 ? selection.hosts : undefined,
@@ -173,7 +179,7 @@ export function updateSkills(
         ])
           destinations.add(requested, destination)
 
-        ready.push({ name, installOptions, prepared, planned })
+        ready.push({ name, selection, installOptions, prepared, planned })
       } catch (error) {
         checkGithubInterrupt()
 
@@ -207,33 +213,29 @@ export function updateSkills(
 
     const batch = { state, recovered: new Set<string>() }
 
-    for (const { name, installOptions, prepared, planned } of ready) {
-      const { install, recoveries, oldPin, chosen } = planned
+    for (const {
+      name,
+      selection,
+      installOptions,
+      prepared,
+      planned,
+    } of ready) {
+      const { install, recoveries, chosen } = planned
+      const pin = matchingPin(state, name, selection)
 
       const current =
-        oldPin?.revision === chosen.revision &&
-        oldPin?.sha256 === prepared.sha256 &&
+        pin?.source === chosen.source &&
+        pin.revision === chosen.revision &&
+        pin.sha256 === prepared.sha256 &&
+        pin.selection === selectionDigest(planned.selection) &&
         recoveries.length === 0 &&
         install.obsolete.length === 0 &&
         install.items.every(({ action }) => action === 'current')
 
-      const lines = options.dryRun
-        ? previewInstall(planned, installOptions)
-        : publishInstall(
-            scope,
-            ledger,
-            installOptions,
-            prepared,
-            planned,
-            undefined,
-            undefined,
-            batch,
-          )
-
       if (current) {
         report([
           toned('info', [mark('skill', name), ' is current.']),
-          ...lines.filter(
+          ...install.summary.filter(
             (line) =>
               typeof line === 'object' &&
               'tone' in line &&
@@ -241,6 +243,19 @@ export function updateSkills(
           ),
         ])
       } else {
+        const lines = options.dryRun
+          ? previewInstall(planned, installOptions)
+          : publishInstall(
+              scope,
+              ledger,
+              installOptions,
+              prepared,
+              planned,
+              undefined,
+              undefined,
+              batch,
+            )
+
         report([
           toned('info', [
             options.dryRun ? 'Would refresh ' : 'Refreshed ',

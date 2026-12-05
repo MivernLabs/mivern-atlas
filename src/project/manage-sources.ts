@@ -1,7 +1,11 @@
 import { resolveGithubCommit } from '../github/index.ts'
 import { AtlasError, suggest } from '../errors/index.ts'
 import { replaceFile } from '../files/index.ts'
-import { isSplitSource, type Manifest } from '../manifest/index.ts'
+import {
+  isSplitSource,
+  type Manifest,
+  type SourceSpec,
+} from '../manifest/index.ts'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import { type ReadSkillPaths } from '../skills/index.ts'
 import {
@@ -30,13 +34,15 @@ import {
 } from './write-lock.ts'
 import { writePlan } from './write-plan.ts'
 
-export function listSources(context: ProjectContext) {
+export function listSources(context: ProjectContext): [string, SourceSpec][] {
   validateState(context)
   const manifest = rawManifest(context, manifestLocation(context))
 
-  return Object.entries(manifest.sources ?? {}).sort(([a], [b]) =>
-    a.localeCompare(b),
-  )
+  return Object.entries(manifest.sources ?? {}).sort(([a], [b]) => {
+    if (a === b) return 0
+
+    return a < b ? -1 : 1
+  })
 }
 
 function sourceByAlias(
@@ -98,12 +104,18 @@ export function removeSource(
         },
       )
 
-    const sources = { ...manifest.sources }
+    const { sources: original, ...manifestWithoutSources } = manifest
+    const sources = { ...original }
     delete sources[alias]
+
+    const next =
+      Object.keys(sources).length > 0
+        ? { ...manifest, sources }
+        : manifestWithoutSources
 
     replaceFile(
       destination(context, location.path),
-      JSON.stringify({ ...manifest, sources }, null, 2) + '\n',
+      JSON.stringify(next, null, 2) + '\n',
       () => validateState(context),
     )
 

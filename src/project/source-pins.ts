@@ -93,6 +93,7 @@ export async function verifySourcePins(
         error.code === 'github-pack-changed'
       )
         reason = 'changed'
+      // Access failures keep their own advice and stop further requests.
       else throw error
 
       const place = folder === undefined ? 'root' : `scope "${folder}"`

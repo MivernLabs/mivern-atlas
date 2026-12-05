@@ -258,7 +258,7 @@ export const commands = [
       },
     ],
     notes: [
-      'For skill add with a direct GitHub URL, pass both --ref and --path.',
+      'For `skill add` with a direct GitHub URL, pass both --ref and --path. For `skill update`, pass --ref and Atlas reuses the recorded path.',
       'Project scope defaults to all hosts. User scope defaults to the hosts in the profile or to detected hosts. Run atlas hosts for supported IDs.',
       'For removal, use the name from SKILL.md. With --host, Atlas removes only copies that no remaining host reads.',
     ],
