@@ -1,6 +1,13 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, toNamespacedPath } from 'node:path'
 import { expect } from 'bun:test'
+import { replaceFile } from '../../../src/files/index.ts'
 import { githubFixtureEnvironment } from '../../support/child-environment.ts'
 import { cli } from '../../support/scopes.ts'
 import { homesSupport } from '../../support/index.ts'
@@ -33,6 +40,7 @@ test.skipIf(process.platform !== 'win32')(
         { cwd, env: githubFixtureEnvironment(home) },
       )
 
+      expect(result.stdout.toString()).not.toContain('\\\\?\\')
       expect(result.stderr.toString()).not.toContain('\\\\?\\')
       expect(result.exitCode, result.stderr.toString()).toBe(0)
     }
@@ -43,6 +51,8 @@ test.skipIf(process.platform !== 'win32')(
       '<!-- atlas:begin',
     )
 
+    chmodSync(toNamespacedPath(target), 0o444)
+
     const rules = toNamespacedPath(join(cwd, '.atlas/scopes', scope))
     mkdirSync(rules, { recursive: true })
     writeFileSync(join(rules, 'local.md'), 'Long scope rules.\n')
@@ -51,5 +61,12 @@ test.skipIf(process.platform !== 'win32')(
     expect(readFileSync(toNamespacedPath(target), 'utf8')).toContain(
       'Long scope rules.',
     )
+
+    expect(statSync(target).mode & 0o200).toBe(0)
+
+    const nested = join(cwd, scope, '.claude', 'CLAUDE.md')
+    expect(nested.length).toBeGreaterThan(260)
+    replaceFile(nested, '@../AGENTS.md\n')
+    expect(readFileSync(nested, 'utf8')).toBe('@../AGENTS.md\n')
   },
 )

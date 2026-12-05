@@ -1,7 +1,7 @@
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import { expect, spyOn } from 'bun:test'
-import { fileIdentity, stageFile } from '../../src/files/index.ts'
+import { fileIdentity, stageFile, writePath } from '../../src/files/index.ts'
 import { homesSupport, guidanceSupport } from '../support/index.ts'
 
 const { test } = homesSupport
@@ -54,7 +54,7 @@ test('without hard links, restore puts back the bytes and the mode', () => {
     throw Object.assign(new Error('Hard link unavailable'), { code: 'ENOTSUP' })
   }
 
-  const staged = stageFile(path, 'replace', before, unsupported)
+  const staged = stageFile(path, 'replace', before, { link: unsupported })
   staged.write('# New\n')
   staged.publish()
   staged.restore()
@@ -293,7 +293,11 @@ test('a second link that Atlas cannot remove is named with its folder', () => {
 
 test('a restore that cannot set the mode says the bytes are back', () => {
   const { path, before } = guide()
-  const staged = stageFile(path, 'replace', before, failing('ENOTSUP'))
+
+  const staged = stageFile(path, 'replace', before, {
+    link: failing('ENOTSUP'),
+  })
+
   staged.write('# New\n')
   staged.publish()
   const clear = fs.chmodSync
@@ -318,57 +322,91 @@ test('a restore that cannot set the mode says the bytes are back', () => {
   expect(fs.readFileSync(path)).toEqual(before)
 })
 
-test.skipIf(process.platform !== 'win32')(
-  'retries a busy journal rename and leaves no staged file',
-  () => {
-    const { cwd } = guide()
-    const path = join(cwd, 'journal.json')
-    fs.writeFileSync(path, '{}\n')
-    const staged = stageFile(path, 'replace', undefined)
-    staged.write('{"published":true}\n')
-
-    const rename = spyOn(fs, 'renameSync').mockImplementationOnce(
-      failing('EPERM'),
-    )
-
-    try {
-      staged.publish()
-      expect(rename).toHaveBeenCalledTimes(2)
-    } finally {
-      rename.mockRestore()
-      staged.discard()
-    }
-
-    expect(fs.readFileSync(path, 'utf8')).toBe('{"published":true}\n')
-    expect(fs.readdirSync(cwd).sort()).toEqual(['AGENTS.md', 'journal.json'])
-  },
-)
-
-test.skipIf(process.platform !== 'win32')(
-  'keeps a replacement journal that arrived while the rename was busy',
-  () => {
-    const { cwd } = guide()
-    const path = join(cwd, 'journal.json')
-    const other = join(cwd, 'replacement.json')
-    fs.writeFileSync(path, '{}\n')
-    fs.writeFileSync(other, '{"other":true}\n')
-    const staged = stageFile(path, 'replace', undefined)
-    staged.write('{"published":true}\n')
+test.each(['publish', 'restore'] as const)(
+  'retries a busy read-only destination during %s before undoing preparation',
+  (phase) => {
+    const { cwd, path, before } = guide()
+    let calls = 0
     const move = fs.renameSync
 
-    const rename = spyOn(fs, 'renameSync').mockImplementationOnce(() => {
-      move(other, path)
-      failing('EPERM')()
+    const staged = stageFile(path, 'replace', before, {
+      platform: 'win32',
+      rename(from, to) {
+        if (++calls === (phase === 'publish' ? 1 : 2)) failing('EPERM')()
+
+        move(from, to)
+      },
+    })
+
+    staged.write('# New\n')
+
+    // Either cleanup would fail while the mocked rename still sees a lock.
+    const unlink = spyOn(fs, 'unlinkSync').mockImplementation(failing('EBUSY'))
+    const chmod = fs.chmodSync
+
+    const setMode = spyOn(fs, 'chmodSync').mockImplementation((file, mode) => {
+      if (file === path && mode !== 0o666 && calls < 3) failing('EPERM')()
+
+      chmod(file, mode)
     })
 
     try {
-      expect(() => staged.publish()).toThrow('changed during publication')
-      expect(rename).toHaveBeenCalledTimes(1)
+      staged.publish((originalLink) => {
+        if (originalLink !== undefined)
+          expect(() => writePath(cwd, path, true)).toThrow(
+            'multiple hard links',
+          )
+
+        expect(writePath(cwd, path, true, { originalLink })).toBe(path)
+      })
+
+      if (phase === 'restore') expect(staged.restore()).toBe(true)
+
+      expect(calls).toBe(phase === 'publish' ? 2 : 3)
+      expect(unlink).not.toHaveBeenCalled()
     } finally {
-      rename.mockRestore()
+      setMode.mockRestore()
+      unlink.mockRestore()
       staged.discard()
     }
 
-    expect(fs.readFileSync(path, 'utf8')).toBe('{"other":true}\n')
+    expect(fs.readFileSync(path, 'utf8')).toBe(
+      phase === 'publish' ? '# New\n' : before.toString(),
+    )
+
+    expect(readOnly(path)).toBe(true)
+    expect(fs.lstatSync(path).nlink).toBe(1)
   },
 )
+
+test('keeps a replacement journal that arrived while the rename was busy', () => {
+  const { cwd } = guide()
+  const path = join(cwd, 'journal.json')
+  const other = join(cwd, 'replacement.json')
+  fs.writeFileSync(path, '{}\n')
+  fs.writeFileSync(other, '{"other":true}\n')
+  let calls = 0
+
+  const staged = stageFile(path, 'replace', undefined, {
+    platform: 'win32',
+    rename() {
+      calls++
+      fs.renameSync(other, path)
+      failing('EPERM')()
+    },
+  })
+
+  staged.write('{"published":true}\n')
+
+  try {
+    expect(() => staged.publish()).toThrow(
+      'changed during publication. Rerun the command.',
+    )
+
+    expect(calls).toBe(1)
+  } finally {
+    staged.discard()
+  }
+
+  expect(fs.readFileSync(path, 'utf8')).toBe('{"other":true}\n')
+})

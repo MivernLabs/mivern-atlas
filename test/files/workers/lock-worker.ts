@@ -54,6 +54,15 @@ if (mode === 'no-renames' || mode === 'busy-probe' || mode === 'busy-source')
     bindNativeRenames: () => undefined,
   }))
 
+const nativeBusy = mode === 'WIN32_5' || mode === 'WIN32_32'
+
+if (nativeBusy)
+  mock.module('../../../src/files/native-rename.ts', () => ({
+    bindNativeRenames: () => ({
+      noReplace: () => ({ error: 'Native folder is busy.', code: mode }),
+    }),
+  }))
+
 // The busy modes run as on Windows, which reports EPERM for an entry that
 // another command is deleting, and busy() takes EPERM as busy on any
 // platform. busy-target in signals names the entry. busy-leftover,
@@ -104,15 +113,14 @@ const refused = (code: string, call: string, path: string) =>
     },
   )
 
-if (busyMode) {
+if (busyMode || nativeBusy) {
   const retry = await import('../../../src/files/rename-retry.ts')
+
+  const isBusy = retry.busy
 
   mock.module('../../../src/files/rename-retry.ts', () => ({
     ...retry,
-    busy: (error: unknown) =>
-      ['EPERM', 'EACCES', 'EBUSY'].includes(
-        (error as NodeJS.ErrnoException).code ?? '',
-      ),
+    busy: (error: unknown) => isBusy(error, 'win32'),
   }))
 }
 

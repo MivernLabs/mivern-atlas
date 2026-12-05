@@ -8,6 +8,7 @@ import {
   readlinkSync,
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { fileIdentity } from './file-identity.ts'
 import {
   portablePath,
   contains,
@@ -66,7 +67,10 @@ export function writePath(
   root: string | PathValue,
   path: string,
   user: boolean,
-  options: { projectLinkError?: ((path: string) => Error) | undefined } = {},
+  options: {
+    projectLinkError?: ((path: string) => Error) | undefined
+    originalLink?: string | undefined
+  } = {},
 ): string {
   if (!user) {
     // Project paths may be spelled from either form of the root, and no link may follow it.
@@ -138,6 +142,16 @@ export function writePath(
   const entry = statForRead(destination)
 
   if (entry?.isFile() && entry.nlink > 1) {
+    const { originalLink } = options
+
+    // During a retry the staged write still holds its own second link.
+    if (entry.nlink === 2 && originalLink !== undefined) {
+      const identity = fileIdentity(destination)
+
+      if (identity !== undefined && fileIdentity(originalLink) === identity)
+        return destination
+    }
+
     throw new UnsafeDestination(
       `Refusing to write ${portablePath(path)}${destination === path ? '' : ` -> ${portablePath(destination)}`} because it has multiple hard links. Replace it with a standalone file.`,
     )
@@ -175,7 +189,7 @@ export function createFile(
   value: string | Uint8Array,
   link = linkSync,
 ): boolean {
-  const staged = stageFile(path, 'create', undefined, link)
+  const staged = stageFile(path, 'create', undefined, { link })
 
   return publishStaged(staged, value)
 }

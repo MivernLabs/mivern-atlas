@@ -30,4 +30,4 @@ Use forward slashes in `atlas.json` and pack descriptors. Atlas converts CLI sco
 
 On Windows, each scope path component must avoid `: < > | ? * "` and must end in neither a period nor a space. Use an existing project-relative directory. Drive-qualified paths and UNC paths fail the project-relative validation.
 
-Atlas can write scoped guidance at paths longer than 260 characters even when the Windows `LongPathsEnabled` setting is off. The agent's own Windows path support determines whether it can read the generated file. [Windows path limits](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation).
+Atlas can write scoped guidance at paths longer than 260 characters even when the Windows `LongPathsEnabled` setting is off. The agent's own Windows path support determines whether it can read the generated file. See how Windows applies [path limits to each application](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation).

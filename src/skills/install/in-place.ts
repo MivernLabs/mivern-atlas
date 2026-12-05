@@ -6,6 +6,7 @@ import {
   stat,
   fileIdentity,
   retryRename,
+  type RenameOptions,
 } from '../../files/index.ts'
 import {
   type Journal,
@@ -287,16 +288,28 @@ export function moveInPlace(
   entry: InPlaceJournal,
   staged: string,
   checkRoute: () => void,
-  afterMove?: (file: string) => void,
+  {
+    platform,
+    rename = renameSync,
+    afterMove,
+  }: RenameOptions & { afterMove?: ((file: string) => void) | undefined } = {},
 ): void {
   const { previous, publication } = entry.transaction
   const destination = entry.route.destination
-  const old = byPath(previous!)
-  const next = byPath(publication!.tree)
+  const destinationRoot = previous?.[0]
+  const stagedRoot = publication?.tree[0]
 
-  const changed = (path: string) =>
+  if (!previous || !publication || !destinationRoot || !stagedRoot)
+    throw new Error(
+      `Skill transaction ${portablePath(entry.record)} is missing an in-place update tree.`,
+    )
+
+  const old = byPath(previous)
+  const next = byPath(publication.tree)
+
+  const changed = (path: string, kind = 'file') =>
     new Error(
-      `Skill file ${portablePath(path)} changed during an in-place update. Inspect ${portablePath(entry.record)} for manual recovery.`,
+      `Skill ${kind} ${portablePath(path)} changed during an in-place update. Inspect ${portablePath(entry.record)} for manual recovery.`,
     )
 
   const place = (wanted: Entry) => {
@@ -319,35 +332,36 @@ export function moveInPlace(
     const destinationParent = fileIdentity(toFolder)
 
     retryRename(
-      () => renameSync(from, to),
+      () => rename(from, to),
       () => {
         checkRoute()
 
-        if (
-          fileIdentity(destination) !== previous![0]!.identity ||
-          fileIdentity(toFolder) !== destinationParent ||
-          (stat(to) && !(replaced && matches(to, replaced)))
-        )
-          throw changed(to)
-        if (
-          fileIdentity(staged) !== publication!.tree[0]!.identity ||
-          fileIdentity(fromFolder) !== sourceParent ||
-          !matches(from, wanted)
-        )
-          throw changed(from)
+        if (fileIdentity(destination) !== destinationRoot.identity)
+          throw changed(destination, 'folder')
+        if (fileIdentity(staged) !== stagedRoot.identity)
+          throw changed(staged, 'folder')
+        if (fileIdentity(toFolder) !== destinationParent)
+          throw changed(toFolder, 'folder')
+        if (fileIdentity(fromFolder) !== sourceParent)
+          throw changed(fromFolder, 'folder')
+        if (stat(to) && !(replaced && matches(to, replaced))) throw changed(to)
+        if (!matches(from, wanted)) throw changed(from)
+
+        return true
       },
+      { platform },
     )
 
     afterMove?.(to)
   }
 
-  const { caches } = readCopyTree(destination, [previous!, publication!.tree])
+  const { caches } = readCopyTree(destination, [previous, publication.tree])
   removeTree(destination, caches)
 
-  for (const wanted of publication!.tree.slice(1))
+  for (const wanted of publication.tree.slice(1))
     if (wanted.path !== marker) place(wanted)
 
-  for (const [index, dropped] of dropping(previous!, next).entries()) {
+  for (const [index, dropped] of dropping(previous, next).entries()) {
     const path = join(destination, dropped.path)
 
     if (!stat(path)) continue

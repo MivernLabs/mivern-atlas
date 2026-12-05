@@ -1,6 +1,11 @@
 // Windows can refuse a rename while another process holds an open handle.
 // MoveFileExW reports access denied or a sharing violation for the same case.
-const busyCodes = new Set(['EPERM', 'EACCES', 'EBUSY'])
+const busyCodes = new Set(['EPERM', 'EACCES', 'EBUSY', 'WIN32_5', 'WIN32_32'])
+
+export type RenameOptions = {
+  platform?: NodeJS.Platform | undefined
+  rename?: ((from: string, to: string) => void) | undefined
+}
 
 export function busy(error: unknown, platform = process.platform): boolean {
   const code = (error as NodeJS.ErrnoException | undefined)?.code
@@ -8,37 +13,42 @@ export function busy(error: unknown, platform = process.platform): boolean {
   return platform === 'win32' && code !== undefined && busyCodes.has(code)
 }
 
-// Returns false when the caller's check no longer permits the move. Check
-// failures propagate immediately. Only the rename can start another attempt.
+// A false check stops the move. Only errors from the move itself enter the
+// retry loop or reach the caller's error mapper.
 export function retryRename(
   rename: () => void,
-  check: () => boolean | void,
-  platform = process.platform,
+  check: () => boolean,
+  {
+    platform = process.platform,
+    mapError = (error) => error,
+  }: {
+    platform?: NodeJS.Platform | undefined
+    mapError?: (error: unknown) => unknown
+  } = {},
 ): boolean {
-  const deadline = performance.now() + 1000
+  let deadline: number | undefined
   let firstFailure: unknown
 
   for (let delay = 1; ; delay = Math.min(delay * 2, 50)) {
-    if (firstFailure !== undefined && performance.now() >= deadline)
-      throw firstFailure
-    if (check() === false) return false
+    if (!check()) return false
 
     try {
       rename()
 
       return true
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException | undefined)?.code
+      if (!busy(error, platform)) throw mapError(error)
 
-      const nativeBusy =
-        platform === 'win32' && (code === 'WIN32_5' || code === 'WIN32_32')
+      const now = performance.now()
 
-      if (!busy(error, platform) && !nativeBusy) throw error
+      if (deadline === undefined) {
+        deadline = now + 1000
+        firstFailure = error
+      }
 
-      firstFailure ??= error
-      const remaining = deadline - performance.now()
+      const remaining = deadline - now
 
-      if (remaining <= 0) throw firstFailure
+      if (remaining <= 0) throw mapError(firstFailure)
 
       Bun.sleepSync(Math.min(delay, remaining))
     }

@@ -4,7 +4,7 @@ import { writeStderr } from '../terminal/index.ts'
 import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import { stat } from './writes.ts'
-import { busy, retryRename } from './rename-retry.ts'
+import { busy, retryRename, type RenameOptions } from './rename-retry.ts'
 
 // What a move of a lock folder did. "changed" means the folder at from was
 // no longer the expected one, so nothing moved. "other" means a folder
@@ -14,24 +14,21 @@ export type LockMove = 'moved' | 'changed' | 'other'
 
 // Moves the lock folder at from to to while from still holds the folder with
 // the expected identity. On Windows a busy rename tries again for up to a
-// second, as graceful-fs does for npm, and Atlas checks the folder again
+// second, and Atlas checks the folder again
 // before each attempt, because another command may take the path meanwhile.
 // Tests pass the platform and the rename.
 export function moveLockFolder(
   from: string,
   to: string,
   expected: string,
-  options: {
-    platform?: NodeJS.Platform
-    rename?: (from: string, to: string) => void
-  } = {},
+  options: RenameOptions = {},
 ): LockMove {
   const { platform = process.platform, rename = renameSync } = options
 
   const moved = retryRename(
     () => rename(from, to),
     () => fileIdentity(from) === expected,
-    platform,
+    { platform },
   )
 
   if (!moved) return 'changed'

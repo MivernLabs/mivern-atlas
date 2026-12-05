@@ -10,6 +10,11 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { pathValue } from '../../src/files/index.ts'
+import { openJournal } from '../../src/skills/recovery/index.ts'
+import { applyRemoval } from '../../src/skills/removal/index.ts'
+import { SourceFolders } from '../../src/skills/source-holders.ts'
+import { transactionRecords } from '../../src/skills/transactions/index.ts'
 import {
   folderDeleteCommand,
   homesSupport,
@@ -260,4 +265,57 @@ test('recovery keeps an unmoved copy that holds the source skill add loads', () 
   expect(journals(cwd)).toEqual([])
   success(cwd, 'sync')
   expect(existsSync(join(copy, 'nested/SKILL.md'))).toBe(true)
+})
+
+test('restore of a kept removal reports the entry that arrived during a busy move', () => {
+  const setup = installed(false)
+  removeStopped(setup, 'afterWrite')
+  const root = pathValue(setup.cwd)
+  const record = transactionRecords(root, 'project')[0]
+
+  if (!record) throw new Error('Missing removal record.')
+
+  const journal = openJournal(root, 'project', record)
+
+  if (!journal) throw new Error('Missing removal journal.')
+
+  renameSync(setup.copy, journal.backup)
+  let calls = 0
+
+  let thrown: unknown
+
+  try {
+    applyRemoval(root, { scope: 'project', flags: undefined }, journal, {
+      readers: () => new Set(),
+      loading: new SourceFolders().add(journal.backup, 'another-skill'),
+      move: {
+        platform: 'win32',
+        rename(_, to) {
+          calls++
+          mkdirSync(to)
+          writeFileSync(join(to, 'notes.md'), 'Mine.\n')
+          throw Object.assign(new Error('busy'), { code: 'WIN32_32' })
+        },
+      },
+    })
+  } catch (error) {
+    thrown = error
+  }
+
+  expect(thrown).toBeInstanceOf(Error)
+
+  expect((thrown as Error).message).toContain(
+    `Check this entry: ${shownPath(setup.copy)}. Atlas keeps the journal.`,
+  )
+
+  expect((thrown as Error).message).toContain('Then run atlas sync')
+
+  expect(calls).toBe(1)
+  expect(readFileSync(join(setup.copy, 'notes.md'), 'utf8')).toBe('Mine.\n')
+
+  expect(readFileSync(join(journal.backup, 'SKILL.md'), 'utf8')).toBe(
+    instructions,
+  )
+
+  expect(journals(setup.home)).toHaveLength(1)
 })

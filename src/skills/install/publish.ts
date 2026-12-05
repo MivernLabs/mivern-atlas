@@ -13,6 +13,7 @@ import {
   type PathValue,
   renameDirectoryNoReplace,
   retryRename,
+  type RenameOptions,
   fileIdentity,
   stat,
   createFile,
@@ -48,9 +49,8 @@ import { checkInPlace, moveInPlace } from './in-place.ts'
 
 export type BeforeSkillPublish = (staged: string, target: string) => void
 
-export type PublicationHooks = {
+export type PublicationHooks = RenameOptions & {
   exchange?: typeof exchangeDirectories
-  rename?: (from: string, to: string) => void
   beforeNoReplace?: (target: string) => void
   afterStaging?: () => void
   afterStagedFile?: (file: string) => void
@@ -90,7 +90,10 @@ export function applyInstall(options: {
           attempted = true
           hooks?.beforeNoReplace?.(to)
         }
+
+        return true
       },
+      { platform: hooks?.platform },
     )
   }
 
@@ -314,9 +317,7 @@ export function applyInstall(options: {
 
       const checkStaged = () => {
         if (!matchesTree(staged, publication.tree))
-          throw new Error(
-            `Skill staging at ${portablePath(staging)} changed during publication. Inspect its transaction before retrying.`,
-          )
+          throw changedStaging(staging)
       }
 
       const checkPublication = () => {
@@ -327,10 +328,7 @@ export function applyInstall(options: {
           { scope, flags },
         )
 
-        if (stat(backup))
-          throw new Error(
-            `Skill staging at ${portablePath(staging)} changed during publication. Inspect its transaction before retrying.`,
-          )
+        if (stat(backup)) throw changedStaging(staging)
 
         checkStaged()
         checkRoute()
@@ -343,7 +341,7 @@ export function applyInstall(options: {
           { record, transaction, route: item },
           staged,
           checkRoute,
-          hooks?.afterMove,
+          hooks,
         )
 
         remember(transaction.previous![0]!.identity)
@@ -352,15 +350,35 @@ export function applyInstall(options: {
       }
 
       if (item.action === 'update') {
-        checkPublication()
+        let triedExchange = false
+        let exchanged = false
 
-        if (exchange(staged, item.destination)) {
+        retryRename(
+          () => {
+            if (!triedExchange) {
+              exchanged = exchange(staged, item.destination)
+
+              if (exchanged) return
+
+              triedExchange = true
+            }
+
+            rename(item.destination, backup)
+          },
+          () => {
+            checkPublication()
+
+            return true
+          },
+          { platform: hooks?.platform },
+        )
+
+        if (exchanged) {
           remember(publication.tree[0]!.identity)
           completed.push({ record, transaction })
           continue
         }
 
-        retryRename(() => rename(item.destination, backup), checkPublication)
         moved = true
       }
 
@@ -374,10 +392,7 @@ export function applyInstall(options: {
           { scope, flags },
         )
 
-        if (verified.backup !== backup)
-          throw new Error(
-            `Skill staging at ${portablePath(staging)} changed during publication. Inspect its transaction before retrying.`,
-          )
+        if (verified.backup !== backup) throw changedStaging(staging)
 
         checkStaged()
       })
@@ -405,10 +420,7 @@ export function applyInstall(options: {
               { scope, flags },
             )
 
-            if (verified.backup !== backup)
-              throw new Error(
-                `Skill staging at ${portablePath(staging)} changed during publication. Inspect its transaction before retrying.`,
-              )
+            if (verified.backup !== backup) throw changedStaging(staging)
           })
         }
 
@@ -443,6 +455,12 @@ export function applyInstall(options: {
   }
 
   return completed
+}
+
+function changedStaging(staging: string): Error {
+  return new Error(
+    `Skill staging at ${portablePath(staging)} changed during publication. Inspect its transaction before retrying.`,
+  )
 }
 
 function verifiedStaging(

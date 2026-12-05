@@ -1,7 +1,12 @@
 import { join } from 'node:path'
 import { rmSync } from 'node:fs'
 import { type CommandScope } from '../../output/index.ts'
-import { type PathValue, fileIdentity, stat } from '../../files/index.ts'
+import {
+  type PathValue,
+  type RenameOptions,
+  fileIdentity,
+  stat,
+} from '../../files/index.ts'
 import { type SkillScope } from '../state/index.ts'
 import { checkSkillRoute } from '../routes.ts'
 import {
@@ -38,6 +43,7 @@ export function applyRemoval(
     loading?: SourceFolders
     planned?: RemovalStep
     afterRemove?: (file: string) => void
+    move?: RenameOptions
   },
 ): RemovalStep {
   const { scope, flags } = command
@@ -102,33 +108,38 @@ export function applyRemoval(
     checkSkillRoute(root, scope, route)
     tree = recordTree(root, scope, entry)
 
-    moveStagingEntry({
-      from: route.destination,
-      to: backup,
-      stagingEntry: backup,
-      flags,
-      check: () => {
-        checkJournal(root, scope, entry)
-        checkSkillRoute(root, scope, route)
-        inspectRemoval(entry, flags)
+    moveStagingEntry(
+      {
+        from: route.destination,
+        to: backup,
+        stagingEntry: backup,
+        flags,
+        check: () => {
+          checkJournal(root, scope, entry)
+          checkSkillRoute(root, scope, route)
+          inspectRemoval(entry, flags)
 
-        const latest = removalStep(
-          root,
-          command,
-          entry,
-          options.readers(transaction.name),
-          options.loading,
-        )
+          const latest = removalStep(
+            root,
+            command,
+            entry,
+            options.readers(transaction.name),
+            options.loading,
+          )
 
-        if (
-          latest.action !== 'finish' ||
-          latest.leaves ||
-          fileIdentity(staging) !== transaction.identity ||
-          !matchesTree(route.destination, tree)
-        )
-          throw unexpectedTransactionContent(entry, flags, [route.destination])
+          if (
+            latest.action !== 'finish' ||
+            latest.leaves ||
+            fileIdentity(staging) !== transaction.identity ||
+            !matchesTree(route.destination, tree)
+          )
+            throw unexpectedTransactionContent(entry, flags, [
+              route.destination,
+            ])
+        },
       },
-    })
+      options.move,
+    )
   }
 
   if (stat(backup)) {
@@ -181,7 +192,11 @@ function keepCopy(
   command: CommandScope,
   entry: RemovalJournal,
   unmark: boolean,
-  { readers, loading }: { readers: Readers; loading?: SourceFolders },
+  {
+    readers,
+    loading,
+    move,
+  }: { readers: Readers; loading?: SourceFolders; move?: RenameOptions },
 ): void {
   const { scope, flags } = command
   const { staging, route, transaction } = entry
@@ -190,37 +205,40 @@ function keepCopy(
   const backup = join(staging, 'previous')
 
   if (stat(backup)) {
-    if (stat(route.destination))
-      throw unexpectedTransactionContent(entry, flags, [route.destination])
+    moveStagingEntry(
+      {
+        from: backup,
+        to: route.destination,
+        stagingEntry: backup,
+        flags,
+        check: () => {
+          if (stat(route.destination))
+            throw unexpectedTransactionContent(entry, flags, [
+              route.destination,
+            ])
 
-    checkSkillRoute(root, scope, route)
+          checkJournal(root, scope, entry)
+          checkSkillRoute(root, scope, route)
+          inspectRemoval(entry, flags)
 
-    moveStagingEntry({
-      from: backup,
-      to: route.destination,
-      stagingEntry: backup,
-      flags,
-      check: () => {
-        checkJournal(root, scope, entry)
-        checkSkillRoute(root, scope, route)
-        inspectRemoval(entry, flags)
+          const latest = removalStep(
+            root,
+            command,
+            entry,
+            readers(transaction.name),
+            loading,
+          )
 
-        const latest = removalStep(
-          root,
-          command,
-          entry,
-          readers(transaction.name),
-          loading,
-        )
-
-        if (
-          fileIdentity(staging) !== transaction.identity ||
-          latest.action !== 'keep' ||
-          latest.unmark !== unmark
-        )
-          throw unexpectedTransactionContent(entry, flags, [backup])
+          if (
+            fileIdentity(staging) !== transaction.identity ||
+            latest.action !== 'keep' ||
+            latest.unmark !== unmark
+          )
+            throw unexpectedTransactionContent(entry, flags, [backup])
+        },
       },
-    })
+      move,
+    )
   }
 
   if (stat(staging)) removeStagingFolder(staging, flags)

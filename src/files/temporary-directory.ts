@@ -1,26 +1,25 @@
 import { mkdtempSync } from 'node:fs'
-import { basename, dirname, join, toNamespacedPath } from 'node:path'
+import nativePath from 'node:path'
+import { withWindowsIoPath } from './windows-io-path.ts'
 
 // Bun passes the mkdtemp template to libuv without converting it to a
 // Windows extended-length path. Keep that spelling inside this call.
-export function temporaryDirectory(prefix: string): string {
-  const namespaced = toNamespacedPath(prefix)
+export function temporaryDirectory(
+  prefix: string,
+  {
+    path = nativePath,
+    make = (prefix) => mkdtempSync(prefix),
+  }: { path?: typeof nativePath.win32; make?: (prefix: string) => string } = {},
+): string {
+  return withWindowsIoPath(
+    prefix,
+    (input) => {
+      const created = make(input)
 
-  if (namespaced === prefix) return mkdtempSync(prefix)
-
-  try {
-    return join(dirname(prefix), basename(mkdtempSync(namespaced)))
-  } catch (error) {
-    const failure = error as NodeJS.ErrnoException
-    const escaped = (path: string) => path.replaceAll('\\', '\\\\')
-
-    failure.message = failure.message
-      .replaceAll(escaped(namespaced), () => escaped(prefix))
-      .replaceAll(namespaced, () => prefix)
-
-    if (failure.path !== undefined)
-      failure.path = failure.path.replace(namespaced, () => prefix)
-
-    throw failure
-  }
+      return input === prefix
+        ? created
+        : path.join(path.dirname(prefix), path.basename(created))
+    },
+    path,
+  )
 }

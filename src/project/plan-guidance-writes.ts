@@ -59,7 +59,10 @@ export async function checkGuidanceEdits(
   const rendered = new Map<string | undefined, string>()
 
   for (const target of guidance) {
-    const path = hostDestination(context, target.path, target.boundary)
+    const path = hostDestination(context, target.path, {
+      boundary: target.boundary,
+    })
+
     const current = readBytes(path)
 
     try {
@@ -144,7 +147,10 @@ export function planGuidanceWrites(
   const command = { scope: context.scope, flags: scopeFlags(context) }
 
   for (const target of guidance) {
-    const destination = hostDestination(context, target.path, target.boundary)
+    const destination = hostDestination(context, target.path, {
+      boundary: target.boundary,
+    })
+
     destinations.add(target.path, destination)
     const current = readBytes(destination)
 

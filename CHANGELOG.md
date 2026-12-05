@@ -14,7 +14,7 @@
 
 ### Fixed
 
-- On Windows, Atlas retries busy staged-file and skill renames for up to one second. It checks that the entries still match before each attempt.
+- On Windows, Atlas retries moving a file or skill folder for up to 1 second when another program, such as antivirus software, holds it. Before each attempt it checks that the source and destination are still the entries it expects.
 - `atlas sync` writes scoped guidance on Windows when its path exceeds 260 characters, including with `LongPathsEnabled` off.
 
 ## [0.3.1]

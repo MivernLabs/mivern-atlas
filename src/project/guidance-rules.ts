@@ -249,7 +249,9 @@ function projectFileSize(
   target: GuidanceTarget,
   migrating = false,
 ): { bytes: number; newline: string } {
-  const file = readBytes(hostDestination(context, target.path, target.boundary))
+  const file = readBytes(
+    hostDestination(context, target.path, { boundary: target.boundary }),
+  )
 
   const { value, newline } = guidancePlan(
     target,

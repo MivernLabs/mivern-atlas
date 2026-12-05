@@ -225,3 +225,46 @@ test.each([
     expect(fileIdentity(folder)).toBe(identity)
   },
 )
+
+test('in-place publication names the folder that replaced a parent during a busy move', async () => {
+  const cwd = fixture()
+  const source = twoFileSkill(cwd)
+  const folder = adoptedFolder(cwd)
+  success(cwd, 'init')
+  expect(success(cwd, ...add).stdout).toContain('adopt:')
+  writeFileSync(join(source, 'SKILL.md'), instructions + '\nUpdated.\n')
+  let calls = 0
+
+  await expect(
+    installSkillLines(
+      cwd,
+      './review-check',
+      {
+        scope: 'project',
+        flags: '',
+        hosts: ['codex'],
+      },
+      undefined,
+      {
+        platform: 'win32',
+        rename(_, to) {
+          calls++
+          expect(to.startsWith(folder)).toBe(true)
+          renameSync(folder, join(cwd, 'old-copy'))
+          mkdirSync(folder)
+          writeFileSync(join(folder, 'notes.md'), 'Mine.\n')
+          throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+        },
+      },
+    ),
+  ).rejects.toThrow(
+    `Skill folder ${folder.replaceAll('\\', '/')} changed during an in-place update`,
+  )
+
+  expect(calls).toBe(1)
+  expect(readFileSync(join(folder, 'notes.md'), 'utf8')).toBe('Mine.\n')
+
+  expect(readFileSync(join(cwd, 'old-copy', 'SKILL.md'), 'utf8')).toBe(
+    instructions,
+  )
+})
