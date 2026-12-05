@@ -47,9 +47,10 @@ description: Review a change and report which checks exercised the changed behav
 Read the changed files. Run the project's targeted checks and record what passed.
 ```
 
-Register the catalog, render the rule, then install the skill for Codex.
+Validate the catalog, register it, render the rule, then install the skill for Codex. Run validation again before publishing each version.
 
 ```sh
+atlas pack validate ./team-packs
 atlas source add team ./team-packs
 atlas add team/review@1.0.0
 atlas skill add team/review@1.0.0 --host codex

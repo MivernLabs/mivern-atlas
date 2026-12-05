@@ -11,7 +11,7 @@ import {
   bundledSkills,
   isResourcePath,
   resolvePack,
-  parseDescriptor,
+  packDescriptor,
 } from '../catalog/index.ts'
 import { resolveGithubCommit, readGithubText } from '../github/index.ts'
 import { type OnProgress } from '../output/index.ts'
@@ -27,6 +27,7 @@ import {
   readLocalSkillDescriptor,
   loadLocalCatalogSkill,
 } from './local-catalog.ts'
+import { skillFolderConflicts } from './resource-selection.ts'
 import { collectGithub, collectLocal } from './resources.ts'
 import { personalManifest, isLocalRequest, isHome } from './sources.ts'
 import { type SkillScope, type SkillHost, type Skill } from './state/index.ts'
@@ -68,10 +69,16 @@ export function selectResource<T extends { path: string }>(
         ? `This pack has no skill named "${name}".`
         : 'This pack has no skills at the selected version.',
     )
-  if (matches.length !== 1)
+
+  if (matches.length !== 1) {
+    const [conflict] = skillFolderConflicts(matches)
+
+    if (conflict) throw conflict
+
     throw new Error(
       `Select one skill with --name. Available: ${resources.map((item) => basename(item.path)).join(', ')}.`,
     )
+  }
 
   return match
 }
@@ -293,10 +300,7 @@ export async function loadSkill(
             options.onProgress?.([`Resolving ${name} from ${repository}`]),
         )
 
-  const descriptor = parseDescriptor(raw, descriptorPath)
-
-  if (descriptor.name !== packName || descriptor.version !== selected)
-    throw new Error(`Identity mismatch in ${descriptorPath}.`)
+  const descriptor = packDescriptor(raw, descriptorPath, packName, selected)
 
   const skill = selectResource(
     descriptor.resources.filter((resource) => resource.kind === 'skill'),

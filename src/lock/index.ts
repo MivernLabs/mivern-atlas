@@ -13,6 +13,7 @@ export {
   readCachedPack,
   planCachedPackRemoval,
   writeCachedPack,
+  checkedPackCacheText,
   readCachedCatalog,
   writeCachedCatalog,
 } from './pack-cache.ts'
