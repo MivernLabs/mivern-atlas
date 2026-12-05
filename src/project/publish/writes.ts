@@ -22,9 +22,10 @@ import {
 } from '../context.ts'
 import { type ManifestLocation } from '../manifest-file.ts'
 import { type LegacyGuidance } from '../legacy-guidance.ts'
-import { type planInitAttributes } from '../init-attributes.ts'
+import { type InitAttributes } from '../init-attributes.ts'
 import { type FileWrite } from '../write-plan.ts'
 import { type ScopeReceipts } from '../scopes/index.ts'
+import { stageAttributes } from './attributes.ts'
 import { raceMessage, refusedFolder, rolledBack } from './failure.ts'
 import { validatePublishState } from './state.ts'
 import {
@@ -49,7 +50,7 @@ export function publishWrites(
   options: {
     location: ManifestLocation
     stateIgnore: ReturnType<typeof planStateIgnore>
-    attributes?: ReturnType<typeof planInitAttributes>
+    attributes?: InitAttributes | undefined
     writes: FileWrite[]
     receipts: ScopeReceipts
     receiptsPath?: string
@@ -185,28 +186,8 @@ export function publishWrites(
       ignoreStep = { staged: file, file: label(context, path), beforePublish }
     }
 
-    let attributesStep: Step | undefined
-
-    if (attributes) {
-      const { path, destination, file, current, value } = attributes
-
-      const beforePublish = () => {
-        const latest = readStateBytes(path, file)
-
-        if (
-          projectDestination(context, path) !== destination ||
-          (current === undefined
-            ? latest !== undefined
-            : !latest?.equals(current))
-        )
-          throw new Error(raceMessage(file))
-      }
-
-      beforePublish()
-      const staged = stage(destination, 'replace', current)
-      staged.write(value)
-      attributesStep = { staged, file, beforePublish }
-    }
+    const attributesStep =
+      attributes && stageAttributes(context, attributes, stage)
 
     if (sourced.length > 0) {
       const ignore = join(context.cache, '.gitignore')

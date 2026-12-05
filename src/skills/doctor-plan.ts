@@ -1,6 +1,7 @@
 import {
   type CommandScope,
   type Diagnostic,
+  type DiagnosticRecovery,
   type OutputLine,
 } from '../output/index.ts'
 import {
@@ -41,6 +42,7 @@ export type DoctorSyncPlan = {
     message: OutputLine
     name?: string
     markerPath?: string
+    recovery?: DiagnosticRecovery
   }
   // A skill the planner rejected without naming a route, with sync's message
   // and the error of the route it rejected.

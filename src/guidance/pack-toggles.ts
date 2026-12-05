@@ -1,10 +1,10 @@
+import { toLf } from '../files/index.ts'
 import { type DisabledSection, type Selection } from '../manifest/index.ts'
 import {
   type PackSection,
   packSections,
   sectionKey,
 } from './pack-sections/index.ts'
-import { normalize } from './sections.ts'
 import { type PackRemoval, removeSections } from './filtered-pack.ts'
 
 // A titled pack section with its place among sections of the same heading.
@@ -58,7 +58,7 @@ export function resolvePackToggles(
   markdown: string,
   entries: readonly DisabledSection[],
 ): Omit<PackToggles, 'removal'> {
-  const text = normalize(markdown).trim()
+  const text = toLf(markdown).trim()
   const parsed = packSections(text)
   const intro = parsed[0]?.heading === undefined ? parsed[0]!.text : ''
   const sections = keyedSections(parsed)

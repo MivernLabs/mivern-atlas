@@ -9,6 +9,7 @@ import {
   shellWord,
   tryPhysicalPath,
 } from '../files/index.ts'
+import { gitWorkTree } from './work-tree.ts'
 import { type GitSearch, runGit } from './command.ts'
 import { deleteFolderPath } from './delete-path.ts'
 import { linksBelow } from './delete-tree-scan.ts'
@@ -204,20 +205,9 @@ function trackedWorkTree(
 
   if (!listed || listed.length === 0) return undefined
 
-  // The work tree lies one folder above cwd for each folder in the prefix
-  // git reports, so Atlas names it in the path's spelling. git prints the
-  // work tree's own path in git's spelling, which on Windows can differ, as
-  // C:/Users/runneradmin does from the short name C:/Users/RUNNER~1 in the
-  // same path. Atlas would then fail to see that the path lies inside it. The
-  // prefix ends each folder with a "/", and git adds a newline.
-  const prefix = git(['rev-parse', '--show-prefix'])?.toString('utf8')
+  const work = gitWorkTree(cwd, git)
 
-  if (prefix === undefined) return undefined
-
-  const levels = prefix.split('/').length - 1
-  let work = cwd
-
-  for (let level = 0; level < levels; level++) work = dirname(work)
+  if (work === undefined) return undefined
 
   // -v tags each entry. A lowercase tag marks an assume-unchanged entry,
   // whose edit git does not see, and S marks a skip-worktree entry. git rm

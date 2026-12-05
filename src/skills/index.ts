@@ -36,3 +36,4 @@ export {
   personalCatalogSkills,
 } from './catalog-pins.ts'
 export { localSourceFolders } from './local-source-folders.ts'
+export { SkillLineEndingError } from './checkout-line-endings.ts'

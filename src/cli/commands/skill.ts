@@ -20,6 +20,8 @@ import {
   updateSkills,
   removeSkill,
   isLocalRequest,
+  SkillLineEndingError,
+  routePlanCause,
 } from '../../skills/index.ts'
 
 export async function runSkill(
@@ -142,7 +144,13 @@ export async function runSkill(
       home: values.home,
       onProgress,
     }),
-  )
+  ).catch((error: unknown) => {
+    const cause = routePlanCause(error)
+
+    if (cause instanceof SkillLineEndingError) throw cause
+
+    throw error
+  })
 
   writeStatusLines(lines)
 }

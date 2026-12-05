@@ -1,13 +1,8 @@
-import { decodeStateText } from '../files/index.ts'
+import { decodeStateText, toLf } from '../files/index.ts'
 import { record } from '../json/index.ts'
 import { legacyRouterLines } from './legacy-router.ts'
 import { claudeBridgeLines, scopeClaudeBridgeMarker } from './claude.ts'
-import {
-  bomLength,
-  isLegacyGenerated,
-  normalize,
-  sectionLocation,
-} from './sections.ts'
+import { bomLength, isLegacyGenerated, sectionLocation } from './sections.ts'
 
 export type ImportFormat = 'markdown' | 'claude' | 'claude-nested' | 'cursor'
 export type ImportLines = { start: number; end: number }
@@ -23,9 +18,7 @@ export function importContent(
   file: string,
   format: ImportFormat,
 ): ImportContent {
-  const text = normalize(
-    decodeStateText(bytes.subarray(bomLength(bytes)), file),
-  )
+  const text = toLf(decodeStateText(bytes.subarray(bomLength(bytes)), file))
 
   if (isLegacyGenerated(text)) return { text: '', lines: [], warnings: [] }
 

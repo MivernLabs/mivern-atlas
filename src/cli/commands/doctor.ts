@@ -33,7 +33,7 @@ export async function runDoctor(
   const failed = diagnostics.filter((item) => !item.ok).length
 
   if (values.json) {
-    const json = diagnostics.map(({ action, ...item }) => {
+    const json = diagnostics.map(({ action, recovery, ...item }) => {
       const text = action === undefined ? undefined : renderLine(action)
       const message = renderLine(item.message)
 
@@ -41,6 +41,12 @@ export async function runDoctor(
         ...item,
         message: text === undefined ? message : `${message} ${text}`,
         ...(text === undefined ? {} : { action: text }),
+        ...(recovery && {
+          ...(recovery.why && { why: recovery.why }),
+          next: recovery.next.map((step) =>
+            typeof step === 'string' ? step : renderLine(step),
+          ),
+        }),
       }
     })
 
@@ -71,7 +77,7 @@ function printDiagnostics(
     `${style.bold('Atlas doctor')} ${style.hint(symbols.info)} ${scope}\n`,
   )
 
-  for (const { file, level, message, action } of diagnostics) {
+  for (const { file, level, message, action, recovery } of diagnostics) {
     const visible = escapeHidden(file)
     const gap = ' '.repeat(fileWidth - Bun.stringWidth(visible) + 2)
 
@@ -80,7 +86,15 @@ function printDiagnostics(
       style,
     )
 
-    writeStdoutLine(`  ${label}${gap}${renderLine(message, style)}`)
+    const text = renderLine(message, style)
+    writeStdoutLine(`  ${label}${gap}${recovery ? style.error(text) : text}`)
+
+    if (recovery?.why) writeStdoutLine(`${indent}${style.dim(recovery.why)}`)
+
+    for (const step of recovery?.next ?? []) {
+      const text = typeof step === 'string' ? step : renderLine(step, style)
+      writeStdoutLine(`${indent}${style.hint(symbols.next)} ${text}`)
+    }
 
     if (action !== undefined) {
       writeStdoutLine(

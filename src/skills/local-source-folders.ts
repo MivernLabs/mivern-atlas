@@ -5,15 +5,24 @@ import { type SkillScope, SkillState } from './state/index.ts'
 export function localSourceFolders(
   root: PathValue,
   scope: SkillScope,
-): string[] {
-  const { pins } = new SkillState(root, scope).read()
+): { folder: string; pinnedFiles: () => string[] }[] {
+  const ledger = new SkillState(root, scope)
+  const { pins } = ledger.read()
 
   const locate = (route: string) =>
     locateSource(root.resolved, root, scope === 'user', route)
 
-  return Object.values(pins).flatMap(({ source }) => {
-    const folder = sourceFolder(source, locate)
+  return Object.values(pins).flatMap((pin) => {
+    const folder = sourceFolder(pin.source, locate)
 
-    return folder === undefined ? [] : [folder]
+    if (folder === undefined) return []
+
+    return [
+      {
+        folder,
+        pinnedFiles: () =>
+          ledger.cached(pin)?.files.map(({ path }) => path) ?? [],
+      },
+    ]
   })
 }

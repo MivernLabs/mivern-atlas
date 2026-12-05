@@ -1,7 +1,6 @@
-import { join } from 'node:path'
 import { scopedCommand, type OnProgress } from '../../output/index.ts'
 import { type GithubSource } from '../../github/index.ts'
-import { sameSkillSource, locateSource } from '../sources.ts'
+import { sameSkillSource, locateSource, sourceFolder } from '../sources.ts'
 import { type PathValue } from '../../files/index.ts'
 import { OfflineSkillError, SkillResourceMissing, loadSkill } from '../load.ts'
 import {
@@ -138,14 +137,17 @@ export async function loadLockedSkill(options: {
       declared === name
     ) {
       const lineEndings = skillLineEndingMismatch({
-        scopeRoot: user ? join(scope.resolved, '.atlas') : scope.resolved,
-        source: pin.source,
-        locate: (route) => locateSource(root, scope, user, route),
+        name,
+        root: scope,
+        scope: scopeType,
+        folder: sourceFolder(pin.source, (route) =>
+          locateSource(root, scope, user, route),
+        ),
         files: skill.files,
         pinned: pin.sha256,
       })
 
-      if (lineEndings !== undefined) throw new LockedSkillChanged(lineEndings)
+      if (lineEndings !== undefined) throw lineEndings
     }
 
     const update = scopedCommand(`atlas skill update ${name}`, flags)

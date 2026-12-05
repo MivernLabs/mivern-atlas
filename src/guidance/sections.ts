@@ -10,7 +10,7 @@ import {
   countLineFeeds,
   decodeStateText,
   lineEnding,
-  toLf as normalize,
+  toLf,
   portablePath,
 } from '../files/index.ts'
 import { oldRouter } from './legacy-router.ts'
@@ -29,8 +29,6 @@ export function sha256(value: string | Uint8Array): string {
   return createHash('sha256').update(value).digest('hex')
 }
 
-export { normalize }
-
 export function assertLegacyGuidance(bytes: Uint8Array, path: string): void {
   const invalid = (cause?: unknown) =>
     new Error(
@@ -38,7 +36,7 @@ export function assertLegacyGuidance(bytes: Uint8Array, path: string): void {
       { cause },
     )
 
-  const current = normalize(decodeStateText(bytes, path, invalid))
+  const current = toLf(decodeStateText(bytes, path, invalid))
   const match = oldHeader.exec(current)
 
   if (match === null || sha256(current.slice(match[0].length)) !== match[1]) {
@@ -103,7 +101,7 @@ export function sectionLocation(
 }
 
 export function isLegacyGenerated(text: string): boolean {
-  const content = normalize(text).trim()
+  const content = toLf(text).trim()
 
   return content.startsWith(legacyMarker) || content === oldRouter.trimEnd()
 }
@@ -123,7 +121,7 @@ export function readSection(
 
   const body = sha256(
     Buffer.from(
-      normalize(content.toString('latin1', bodyStart, endStart)),
+      toLf(content.toString('latin1', bodyStart, endStart)),
       'latin1',
     ),
   )
@@ -261,7 +259,7 @@ export function guidancePlan(
   const authored = current.subarray(offset, location?.start ?? current.length)
 
   const removeRouter =
-    migrating && normalize(authored.toString('latin1')) === oldRouter
+    migrating && toLf(authored.toString('latin1')) === oldRouter
 
   const prefix = removeRouter
     ? current.subarray(0, offset)
@@ -270,7 +268,7 @@ export function guidancePlan(
   if (location) {
     if (
       !removeRouter &&
-      normalize(originalSection.toString('latin1')) ===
+      toLf(originalSection.toString('latin1')) ===
         Buffer.from(target.section).toString('latin1')
     )
       return { newline, value: undefined }

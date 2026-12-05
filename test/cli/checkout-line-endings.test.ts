@@ -1,9 +1,8 @@
-import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { childEnvironment } from '../support/child-environment.ts'
-import { cli, fixture } from '../support/personal-profile.ts'
+import { checkoutCommands as commands } from '../support/checkout.ts'
+import { fixture } from '../support/personal-profile.ts'
 import { test } from '../support/homes.ts'
 
 const skill =
@@ -15,75 +14,6 @@ const jsonFiles = [
   'atlas.skills.json',
   'atlas.skills.lock.json',
 ]
-
-function commands(home = fixture()) {
-  const env = childEnvironment({
-    HOME: home,
-    USERPROFILE: home,
-    XDG_CONFIG_HOME: home,
-    CODEX_HOME: '',
-    COPILOT_HOME: '',
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: join(home, 'gitconfig'),
-    NO_COLOR: '1',
-    CI: '1',
-  })
-
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync('git', args, { cwd, env, stdio: 'pipe', encoding: 'utf8' })
-
-  const run = (cwd: string, ...args: string[]) => {
-    const result = Bun.spawnSync(
-      [process.execPath, cli, ...args, '--no-input'],
-      { cwd, env },
-    )
-
-    return {
-      code: result.exitCode,
-      output: result.stdout.toString() + result.stderr.toString(),
-    }
-  }
-
-  const success = (cwd: string, ...args: string[]) => {
-    const result = run(cwd, ...args)
-    expect(result).toMatchObject({ ...result, code: 0 })
-
-    return result.output
-  }
-
-  const commit = (root: string) => {
-    git(root, 'init', '--quiet')
-    git(root, 'config', 'core.autocrlf', 'true')
-    git(root, 'add', '--all')
-
-    git(
-      root,
-      '-c',
-      'user.name=Atlas Test',
-      '-c',
-      'user.email=atlas@example.invalid',
-      'commit',
-      '--quiet',
-      '-m',
-      'Add fixture',
-    )
-  }
-
-  const clone = (from: string, to: string) =>
-    git(
-      from,
-      'clone',
-      '--quiet',
-      '--no-local',
-      '--config',
-      'core.autocrlf=true',
-      '--',
-      from,
-      to,
-    )
-
-  return { run, success, git, commit, clone }
-}
 
 test('sync leaves CRLF state and generated guidance from an existing checkout alone', () => {
   const { git, success, commit, clone } = commands()
@@ -99,7 +29,11 @@ test('sync leaves CRLF state and generated guidance from an existing checkout al
 
   // Protect the skill and its installed copy, leaving the JSON and guidance
   // files subject to checkout conversion for this test.
-  writeFileSync(join(root, '.gitattributes'), '**/skills/** -text\n')
+  writeFileSync(
+    join(root, '.gitattributes'),
+    '/skills/checkout/** -text\n/.agents/skills/** -text\n',
+  )
+
   commit(root)
   clone(root, checkout)
 
@@ -124,6 +58,8 @@ test('sync leaves CRLF state and generated guidance from an existing checkout al
     expect(statSync(path, { bigint: true }).ino).toBe(identity)
   }
 
+  success(checkout, 'sync', '--check')
+  success(checkout, 'doctor')
   success(checkout, 'skill', 'update', 'checkout')
   expect(git(checkout, 'status', '--porcelain')).toBe('')
 
@@ -149,12 +85,12 @@ test('sync leaves CRLF state and generated guidance from an existing checkout al
   expect(lock.replaceAll('\r\n', '')).not.toContain('\n')
 })
 
-test('project init preserves authored attributes and protects conventional and pinned custom skill folders', () => {
+test('project init preserves authored attributes and protects host install folders and pinned custom sources', () => {
   const { git, success, commit, clone } = commands()
   const root = fixture()
   const checkout = fixture()
   const attributes = join(root, '.gitattributes')
-  const original = '* text=auto\r\n/atlas.lock.json\t-text -diff\r\n# Keep this'
+  const original = '* text=auto\r\n/atlas.lock.json\tbinary\r\n# Keep this'
   writeFileSync(attributes, original)
   success(root, 'init')
 
@@ -174,7 +110,21 @@ test('project init preserves authored attributes and protects conventional and p
   expect(written.match(/\/atlas\.lock\.json\b/g)).toHaveLength(1)
   for (const file of jsonFiles.filter((file) => file !== 'atlas.lock.json'))
     expect(written).toContain(`/${file} -text\r\n`)
-  expect(written).toContain('**/skills/** -text\r\n')
+  const hosts = ['.agents/skills', '.claude/skills', '.kiro/skills']
+
+  for (const host of hosts) {
+    expect(written).toContain(`/${host}/** -text\r\n`)
+    mkdirSync(join(root, host), { recursive: true })
+    writeFileSync(join(root, host, 'fixture.txt'), 'host fixture\n')
+  }
+
+  mkdirSync(join(root, 'src/skills'), { recursive: true })
+  writeFileSync(join(root, 'src/skills/index.ts'), 'export {}\n')
+  expect(git(root, 'init', '--quiet')).toBe('')
+
+  expect(
+    git(root, 'check-attr', 'text', '--', 'src/skills/index.ts'),
+  ).toContain(': text: auto')
 
   expect(written).toContain(
     '"/custom \\[team]/checkout/**"'.replace('\\', '\\\\') + ' -text',
@@ -190,6 +140,15 @@ test('project init preserves authored attributes and protects conventional and p
   ).toContain(': text: unset')
 
   clone(root, checkout)
+
+  for (const host of hosts)
+    expect(readFileSync(join(checkout, host, 'fixture.txt'), 'utf8')).toBe(
+      'host fixture\n',
+    )
+
+  expect(readFileSync(join(checkout, 'src/skills/index.ts'), 'utf8')).toBe(
+    'export {}\r\n',
+  )
 
   expect(
     readFileSync(join(checkout, 'custom [team]/checkout/SKILL.md'), 'utf8'),
@@ -220,7 +179,7 @@ test('a Git profile clone diagnoses line endings in sync, doctor and skill comma
   const initialized = readFileSync(attributes, 'utf8')
   for (const file of jsonFiles)
     expect(initialized).toContain(`/${file} -text\n`)
-  expect(initialized).toContain('**/skills/** -text\n')
+  expect(initialized.split('\n').filter(Boolean)).toHaveLength(jsonFiles.length)
 
   const source = join(profile, 'skills/checkout')
   mkdirSync(source, { recursive: true })
@@ -239,6 +198,12 @@ test('a Git profile clone diagnoses line endings in sync, doctor and skill comma
     'user',
     '--home',
     home,
+  )
+
+  success(root, 'init', '--scope', 'user', '--home', home)
+
+  expect(readFileSync(attributes, 'utf8')).toContain(
+    '/skills/checkout/** -text',
   )
 
   commit(profile)
@@ -274,15 +239,34 @@ test('a Git profile clone diagnoses line endings in sync, doctor and skill comma
     expect(result.code).toBe(1)
 
     expect(result.output).toContain(
-      'The source differs from its lock only in LF and CRLF line endings.',
+      'Skill "checkout" differs from its lock only in line endings.',
     )
 
     expect(result.output).toContain('/skills/checkout/** -text')
+    expect(result.output).toContain('From ~/.atlas')
+
+    const refusal = result.output.slice(
+      result.output.indexOf('Skill "checkout" differs'),
+    )
+
+    expect(refusal).not.toContain(nextHome)
+    expect(refusal).not.toContain('Fix the skill, then run')
 
     expect(result.output).toMatch(
       /--literal-pathspecs restore --worktree (?:--|'--') skills\/checkout/,
     )
   }
+
+  writeFileSync(
+    checkedOutSkill,
+    converted.replace('Pinned contents.', 'Real edit.'),
+  )
+
+  const edited = run(root, 'sync', '--offline', '--dry-run', ...flags)
+  expect(edited.code).toBe(1)
+  expect(edited.output).toContain('differs from its lock.')
+  expect(edited.output).not.toContain('only in line endings')
+  writeFileSync(checkedOutSkill, converted)
 
   const oldAttributes = join(checkout, '.gitattributes')
 

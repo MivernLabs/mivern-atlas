@@ -9,6 +9,7 @@ import { AtlasError, errorMessage } from '../errors/index.ts'
 import {
   BlockedSkillCopy,
   SkillMarkerStop,
+  SkillLineEndingError,
   formatSkillFailure,
   skillFailurePrefix,
   type SkillFailure,
@@ -47,7 +48,9 @@ export function skippedSkillLines(
       ({ error, message }) =>
         message === undefined &&
         !(
-          error instanceof BlockedSkillCopy || error instanceof SkillMarkerStop
+          error instanceof BlockedSkillCopy ||
+          error instanceof SkillMarkerStop ||
+          error instanceof SkillLineEndingError
         ),
     )
       ? [

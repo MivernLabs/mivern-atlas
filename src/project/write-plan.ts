@@ -39,7 +39,7 @@ import { type ManifestLocation } from './manifest-file.ts'
 import { guidanceStatePaths, retirePackCache } from './lockfile.ts'
 import { validateState } from './write-lock.ts'
 import { legacyGuidance } from './legacy-guidance.ts'
-import { type planInitAttributes } from './init-attributes.ts'
+import { type InitAttributes } from './init-attributes.ts'
 import { type Scaffold } from './init.ts'
 import {
   targetHosts,
@@ -88,7 +88,7 @@ export function writePlan(
     listFiles?: boolean
     scaffold?: Scaffold
     bridge?: Scaffold
-    attributes?: ReturnType<typeof planInitAttributes>
+    attributes?: InitAttributes | undefined
     destinations?: DestinationPlan
     removeFolder?: string
     retiredPack?: LockedPack
@@ -306,6 +306,11 @@ export function writePlan(
         const { path, text } = options.skillLock
         changes.push(fileChange(path, readStateBytes(path), text))
       }
+
+      if (attributes)
+        changes.push(
+          fileChange(attributes.path, attributes.current, attributes.value),
+        )
 
       if (stateIgnore) changes.push(stateIgnoreChange(stateIgnore))
 

@@ -1,32 +1,41 @@
-import { relative } from 'node:path'
+import { join, relative } from 'node:path'
 import {
   commandWord,
   inside,
   portablePath,
   toLf,
   tryPhysicalPath,
+  unprintablePathReason,
+  type PathValue,
 } from '../files/index.ts'
-import { runGit, skillFolderAttribute } from '../git/index.ts'
+import { AtlasError } from '../errors/index.ts'
+import {
+  attributesPattern,
+  gitWorkTree,
+  runGit,
+  textAttributeRule,
+} from '../git/index.ts'
+import { mark, type OutputPart } from '../output/index.ts'
 import { digest } from './resources.ts'
-import { sourceFolder } from './sources.ts'
-import { maxBytes, type SkillFile } from './state/index.ts'
+import { maxBytes, type SkillFile, type SkillScope } from './state/index.ts'
+
+export class SkillLineEndingError extends AtlasError {}
 
 export function skillLineEndingMismatch(options: {
-  scopeRoot: string
-  source: string
-  locate: (route: string) => string
+  name: string
+  root: PathValue
+  scope: SkillScope
+  folder: string | undefined
   files: SkillFile[]
   pinned: string
-}): string | undefined {
-  const { scopeRoot, source, locate, files, pinned } = options
-  const folder = sourceFolder(source, locate)
+  copy?: boolean
+}): SkillLineEndingError | undefined {
+  const { name, root, scope, folder, files, pinned, copy } = options
 
   if (folder === undefined) return undefined
 
-  const headline =
-    'The source differs from its lock only in LF and CRLF line endings.'
-
-  const fallback = `${headline} Restore the pinned bytes in "${portablePath(folder)}", then rerun the command.`
+  const user = scope === 'user'
+  const scopeRoot = user ? join(root.resolved, '.atlas') : root.resolved
   const cwd = tryPhysicalPath(folder)
 
   const git = (args: string[]) =>
@@ -42,8 +51,7 @@ export function skillLineEndingMismatch(options: {
     !matchesLineEndings(files, pinned, () => '\n') &&
     !matchesLineEndings(files, pinned, () => '\r\n')
   ) {
-    // Git can convert some files while leaving others alone, including
-    // binary resources that also contain CRLF byte sequences.
+    // Git can leave binary resources alone while converting other files.
     const index = indexedLineEndings(
       git(['ls-files', '--eol', '-z', '--', '.']),
     )
@@ -52,29 +60,78 @@ export function skillLineEndingMismatch(options: {
       return undefined
   }
 
-  if (cwd === undefined) return fallback
+  const label = (path: string, fallback: string) => {
+    if (!inside(root.resolved, path)) return fallback
 
-  const output = git(['rev-parse', '--show-toplevel'])
-  const root = output?.toString('utf8').replace(/\r?\n$/, '')
+    const route = portablePath(relative(root.resolved, path))
 
-  if (!root || !inside(root, cwd)) return fallback
+    return user ? `~/${route}` : route || 'the project root (.)'
+  }
 
-  const route = portablePath(relative(root, cwd))
-  const gitRoot = commandWord(portablePath(root))
-  const gitRoute = commandWord(route || '.')
+  const sync = user ? 'atlas sync --scope user' : 'atlas sync'
+
+  const rerun: OutputPart[] = [
+    'Then run ',
+    mark('command', sync),
+    user ? ' with the same home option, if supplied.' : '.',
+  ]
+
+  const headline = `Skill "${name}" differs from its lock only in line endings.`
+  const detail = `Atlas found the difference in the ${copy ? 'installed copy' : 'source'} at ${label(cwd ?? folder, 'the selected skill folder')}.`
+  const work = cwd === undefined ? undefined : gitWorkTree(cwd, git)
+
+  if (work === undefined || cwd === undefined)
+    return new SkillLineEndingError('skill-line-endings', headline, {
+      why: detail,
+      next: ['Restore the pinned bytes from the original source.', rerun],
+    })
+
+  const route = portablePath(relative(work, cwd))
+
+  const names = route
+    ? [route]
+    : files
+        .map(({ path }) => path)
+        .filter((path) => path.toLowerCase() !== '.gitattributes')
+
+  const patterns = names.map((path) => attributesPattern(path, route !== ''))
+  const words = names.map((path) => commandWord(path))
   const end = process.platform === 'win32' ? "'--'" : '--'
+  const gitFolder = label(work, 'the Git work tree root')
+  const init = user ? 'atlas init --scope user' : 'atlas init'
+  const rule = patterns.length === 1 ? 'rule' : 'rules'
+  const addRule = `Add the following ${rule} to .gitattributes in ${gitFolder}`
 
-  if (gitRoot === undefined || gitRoute === undefined) return fallback
+  const next: (string | OutputPart[])[] = [
+    work === scopeRoot && route !== ''
+      ? [
+          addRule + ', or run ',
+          mark('command', init),
+          user ? ' with the same home option, if supplied.' : '.',
+        ]
+      : addRule + '.',
+    ...patterns.map(textAttributeRule),
+    'Save local edits. Restore only if the index contains the pinned bytes.',
+  ]
 
-  const rule = route ? skillFolderAttribute(route) : '/** -text'
+  if (words.includes(undefined)) next.push(unprintablePathReason())
+  else if (words.length > 0)
+    next.push(`From ${gitFolder}, run this command.`, [
+      mark(
+        'command',
+        `git --literal-pathspecs restore --worktree ${end} ${words.join(' ')}`,
+      ),
+    ])
 
-  return (
-    `${headline}\n` +
-    `If Git tracks the pinned bytes, add this rule to .gitattributes in "${portablePath(root)}".\n` +
-    `${rule}\n` +
-    'Save any local edits before restoring the indexed files. Then run:\n' +
-    `git -C ${gitRoot} --literal-pathspecs restore --worktree ${end} ${gitRoute}`
-  )
+  if (words.includes(undefined) || words.length === 0)
+    next.push('Restore the pinned files by hand.')
+
+  next.push(rerun)
+
+  return new SkillLineEndingError('skill-line-endings', headline, {
+    why: detail,
+    next,
+  })
 }
 
 function indexedLineEndings(output: Buffer | undefined): Map<string, string> {

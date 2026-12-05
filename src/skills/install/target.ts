@@ -1,4 +1,5 @@
 import { join, basename } from 'node:path'
+import { skillLineEndingMismatch } from '../checkout-line-endings.ts'
 import { portablePath, type PathValue, stat } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
 import { type Skill, skillStateLabel } from '../state/index.ts'
@@ -165,6 +166,21 @@ export function planTarget(options: {
     user,
     () => pinned(installed.sha256),
     onMissingBundle,
+    restored === undefined
+      ? (files) => {
+          const lineEndings = skillLineEndingMismatch({
+            name: basename(target),
+            root: options.root,
+            scope: user ? 'user' : 'project',
+            folder: target,
+            files,
+            pinned: installed.sha256,
+            copy: true,
+          })
+
+          if (lineEndings !== undefined) throw lineEndings
+        }
+      : undefined,
   )
 
   if (contents === undefined)

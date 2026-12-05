@@ -1,3 +1,5 @@
+import { SkillLineEndingError } from '../checkout-line-endings.ts'
+import { routePlanCause } from '../route-plan-error.ts'
 import {
   AtlasError,
   errorMessage,
@@ -103,6 +105,7 @@ export function updateSkills(
     const targets = requested.filter((entry) => !skipped.includes(entry))
 
     const failures: string[] = []
+    const lineEndings: SkillLineEndingError[] = []
     const ready = []
     const destinations = new DestinationPlan(scope)
 
@@ -191,6 +194,14 @@ export function updateSkills(
 
         if (isProgrammingError(error)) throw error
 
+        const cause = routePlanCause(error)
+
+        if (cause instanceof SkillLineEndingError) {
+          lineEndings.push(cause)
+
+          continue
+        }
+
         failures.push(
           error instanceof SkillLocalEdits
             ? error.message
@@ -208,8 +219,20 @@ export function updateSkills(
 
     if (skipLines.length > 0) report(skipLines)
 
-    if (failures.length > 0) {
+    if (failures.length > 0 || lineEndings.length > 0) {
       const untouched = ready.map(({ name }) => name)
+      const [single] = lineEndings
+
+      if (single && failures.length === 0 && lineEndings.length === 1)
+        throw new SkillLineEndingError(single.code, single.what, {
+          why: single.why,
+          next: single.next,
+          details: untouched.length
+            ? [`No update attempted for ${untouched.join(', ')}.`]
+            : [],
+        })
+
+      failures.push(...lineEndings.map(({ message }) => message))
 
       throw new AtlasError('skill-update-refused', 'Skill update refused.', {
         details:

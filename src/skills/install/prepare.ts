@@ -1,4 +1,4 @@
-import { basename, isAbsolute, join } from 'node:path'
+import { basename, isAbsolute } from 'node:path'
 import { routePlanCause } from '../route-plan-error.ts'
 import { AtlasError } from '../../errors/index.ts'
 import {
@@ -204,14 +204,17 @@ export async function prepareInstall(
       oldPin.sha256 !== sha256
     ) {
       const lineEndings = skillLineEndingMismatch({
-        scopeRoot: home ? join(home.resolved, '.atlas') : scope.resolved,
-        source: oldPin.source,
-        locate: (route) => locateSource(root, scope, home !== undefined, route),
+        name,
+        root: scope,
+        scope: options.scope,
+        folder: sourceFolder(oldPin.source, (route) =>
+          locateSource(root, scope, home !== undefined, route),
+        ),
         files: chosen.files,
         pinned: oldPin.sha256,
       })
 
-      if (lineEndings !== undefined) throw new Error(lineEndings)
+      if (lineEndings !== undefined) throw lineEndings
     }
 
     if (
