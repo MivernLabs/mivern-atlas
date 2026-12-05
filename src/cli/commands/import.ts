@@ -5,7 +5,7 @@ import {
   scopedStep,
   type ProjectContext,
 } from '../../project/index.ts'
-import { writeStdoutLine } from '../../terminal/index.ts'
+import { visibleTerminalText, writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { writeStatusLines } from '../status.ts'
 
@@ -23,10 +23,10 @@ export function runImport(
   }
 
   const lines: OutputLine[] = result.warnings.map(({ source, message }) =>
-    toned('warning', [mark('path', escapeHidden(source)), '. ', message]),
+    toned('warning', [mark('path', shownPath(source)), '. ', message]),
   )
 
-  for (const { source, destination, lines: ranges } of result.files) {
+  for (const { source, destination, aliases, lines: ranges } of result.files) {
     const from = ranges.map(({ start, end }) =>
       start === end ? String(start) : `${start}-${end}`,
     )
@@ -39,12 +39,22 @@ export function runImport(
     lines.push(
       toned(result.dryRun ? 'info' : 'success', [
         result.dryRun ? 'Would create ' : 'Created ',
-        mark('path', escapeHidden(destination)),
+        mark('path', shownPath(destination)),
         ' from ',
-        mark('path', escapeHidden(source)),
+        mark('path', shownPath(source)),
         ` (${location} ${from.join(', ')}).`,
       ]),
     )
+
+    if (aliases?.length)
+      lines.push([
+        '  Also reached through ',
+        ...aliases.flatMap((alias, index) => [
+          ...(index ? [', '] : []),
+          mark('path', shownPath(alias)),
+        ]),
+        '.',
+      ])
   }
 
   if (result.files.length === 0) lines.push('No authored instructions found.')
@@ -61,4 +71,8 @@ export function runImport(
   }
 
   writeStatusLines(lines)
+}
+
+function shownPath(path: string): string {
+  return escapeHidden(visibleTerminalText(path))
 }

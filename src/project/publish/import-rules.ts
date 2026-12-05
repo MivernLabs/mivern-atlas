@@ -1,8 +1,10 @@
 import { AtlasError, errorMessage } from '../../errors/index.ts'
+import { visibleTerminalText } from '../../terminal/index.ts'
 import { escapeHidden, type ImportLines } from '../../guidance/index.ts'
 
 export type ImportEntry = {
   source: string
+  aliases?: string[]
   destination: string
   lines: ImportLines[]
 }
@@ -31,7 +33,9 @@ export function publishImportRules(
         {
           next: [
             ['Review the rule files Atlas already created before retrying:'],
-            ...files.map(({ destination }) => escapeHidden(destination)),
+            ...files.map(({ destination }) =>
+              escapeHidden(visibleTerminalText(destination)),
+            ),
             ['Move those rules aside to retry the full import.'],
           ],
         },
@@ -50,7 +54,7 @@ export function publishImportRules(
 export function destinationExists(destination: string): AtlasError {
   return new AtlasError(
     'import-destination-exists',
-    `${escapeHidden(destination)} already exists.`,
+    `${escapeHidden(visibleTerminalText(destination))} already exists.`,
     {
       next: [
         'Move the existing rule aside, then repeat the import with the same options.',

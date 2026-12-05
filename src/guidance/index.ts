@@ -24,9 +24,9 @@ export {
 export {
   rootClaudeBridge,
   scopeClaudeBridge,
-  hasLegacyLink,
   hasClaudeImport,
 } from './claude.ts'
+export { hasLegacyLink } from './legacy-router.ts'
 export { renderGuidance, renderGuidanceContent } from './render.ts'
 export {
   type KeyedSection,

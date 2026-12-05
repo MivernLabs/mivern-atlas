@@ -1,5 +1,6 @@
 import { decodeStateText } from '../files/index.ts'
 import { record } from '../json/index.ts'
+import { legacyRouterLines } from './legacy-router.ts'
 import { claudeBridgeLines, scopeClaudeBridgeMarker } from './claude.ts'
 import {
   bomLength,
@@ -14,7 +15,7 @@ export type ImportLines = { start: number; end: number }
 type ImportContent = {
   text: string
   lines: ImportLines[]
-  warning?: string
+  warnings: string[]
 }
 
 export function importContent(
@@ -26,7 +27,7 @@ export function importContent(
     decodeStateText(bytes.subarray(bomLength(bytes)), file),
   )
 
-  if (isLegacyGenerated(text)) return { text: '', lines: [] }
+  if (isLegacyGenerated(text)) return { text: '', lines: [], warnings: [] }
 
   const sources = text.split('\n')
   const excluded = new Set<number>()
@@ -46,12 +47,19 @@ export function importContent(
     for (let line = first; line <= last; line++) excluded.add(line)
   }
 
-  if (format === 'claude' || format === 'claude-nested') {
-    // Hide managed text before looking for active Claude imports.
-    const authored = sources.map((line, index) =>
-      excluded.has(index + 1) ? '' : line,
-    )
+  const frontmatter =
+    format === 'cursor' ? cursorMetadata(text, file) : undefined
 
+  if (frontmatter) {
+    for (let line = 1; line <= frontmatter.lines; line++) excluded.add(line)
+  }
+
+  // Ignore excluded content when identifying active imports and router links.
+  const authored = sources.map((line, index) =>
+    excluded.has(index + 1) ? '' : line,
+  )
+
+  if (format === 'claude' || format === 'claude-nested') {
     for (const index of claudeBridgeLines(
       authored,
       format === 'claude-nested',
@@ -62,12 +70,9 @@ export function importContent(
     }
   }
 
-  const frontmatter =
-    format === 'cursor' ? cursorMetadata(text, file) : undefined
+  const router = legacyRouterLines(authored)
 
-  if (frontmatter) {
-    for (let line = 1; line <= frontmatter.lines; line++) excluded.add(line)
-  }
+  for (const index of router) excluded.add(index + 1)
 
   const lines: ImportLines[] = []
   let start = 0
@@ -96,11 +101,12 @@ export function importContent(
     .map(({ start, end }) => sources.slice(start - 1, end).join('\n'))
     .join('\n\n')
 
-  return {
-    text: body ? body + '\n' : '',
-    lines,
-    ...(frontmatter?.warning && { warning: frontmatter.warning }),
-  }
+  const warnings: string[] = []
+
+  if (router.length) warnings.push('Atlas left out the old router link.')
+  if (body && frontmatter?.warning) warnings.push(frontmatter.warning)
+
+  return { text: body ? body + '\n' : '', lines, warnings }
 }
 
 function cursorMetadata(
@@ -137,6 +143,9 @@ function cursorMetadata(
     return { lines, warning: `Atlas could not read Cursor metadata. ${scope}` }
 
   return value && Object.keys(value).length
-    ? { lines, warning: `Cursor metadata stays here. ${scope}` }
+    ? {
+        lines,
+        warning: `Atlas keeps the Cursor metadata in the source file. ${scope}`,
+      }
     : { lines }
 }

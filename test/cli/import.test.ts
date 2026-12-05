@@ -70,7 +70,9 @@ test('previews and imports authored project rules with source line ranges', () =
     'Would create .atlas/rules/imported-agents.md from AGENTS.md (lines 1, 7).',
   )
 
-  expect(preview.stderr).toContain('Cursor metadata stays here.')
+  expect(preview.stderr).toContain(
+    'Atlas keeps the Cursor metadata in the source file.',
+  )
 
   const apply = run('--apply', '--json', '--no-input')
   expect(apply.code).toBe(0)

@@ -3,26 +3,6 @@ export const scopeClaudeBridgeMarker = '<!-- Atlas scope bridge -->'
 export const scopeClaudeBridge =
   scopeClaudeBridgeMarker + '\n' + rootClaudeBridge
 
-export function hasLegacyLink(current: Buffer): boolean {
-  // Section validation belongs to the guidance diagnostic.
-  const authoredText = current
-    .toString('latin1')
-    .replace(/^<!-- atlas:begin[^\r\n]*\r?\n[\s\S]*?^<!-- atlas:end -->/gm, '')
-
-  let linked = false
-
-  Bun.markdown.render(authoredText, {
-    link: (text, { href }) => {
-      if (href === '.atlas/AGENTS.md' || href === './.atlas/AGENTS.md')
-        linked = true
-
-      return text
-    },
-  })
-
-  return linked
-}
-
 function activeClaudeMarkdown(markdown: string): string {
   return Bun.markdown.render(markdown, {
     code: () => ' ',

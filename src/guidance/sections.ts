@@ -7,6 +7,7 @@ import {
   scopedCommandParts,
 } from '../output/index.ts'
 import { decodeStateText, portablePath } from '../files/index.ts'
+import { oldRouter } from './legacy-router.ts'
 import { rulesLabel } from './rules.ts'
 
 const legacyMarker = '<!-- atlas-generated:'
@@ -17,9 +18,6 @@ export const sectionBegin = /^<!-- atlas:begin sha256=([^ ]*) -->$/
 const end = '<!-- atlas:end -->'
 
 const bom = Buffer.from([0xef, 0xbb, 0xbf])
-
-const oldRouter =
-  '# Project instructions\n\nRead [Atlas guidance](.atlas/AGENTS.md) for the selected packs.\n'
 
 export function sha256(value: string | Uint8Array): string {
   return createHash('sha256').update(value).digest('hex')

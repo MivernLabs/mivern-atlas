@@ -49,7 +49,10 @@ test('imports uppercase Cursor extensions and accepts spaced CRLF delimiters', (
   const result = run('--apply')
   expect(result.code).toBe(0)
   expect(result.stdout).toContain('API.MDC (line 4)')
-  expect(result.stderr).toContain('Cursor metadata stays here.')
+
+  expect(result.stderr).toContain(
+    'Atlas keeps the Cursor metadata in the source file.',
+  )
 
   expect(read(cwd, '.atlas/rules/imported-cursor-api.md')).toBe(
     'Use typed routes.\n',

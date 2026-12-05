@@ -4,11 +4,13 @@ import {
   inside,
   isUnresolvable,
   pathValue,
+  physicalPath,
   readStateDirectory,
   statForRead,
   writePath,
 } from '../files/index.ts'
 import { escapeHidden, type ImportFormat } from '../guidance/index.ts'
+import { visibleTerminalText } from '../terminal/index.ts'
 import { codexHome, hosts, userInstruction } from '../hosts/index.ts'
 import { type ProjectContext, label } from './context.ts'
 import {
@@ -25,21 +27,42 @@ type Source = {
 }
 
 type ReadableSource = Source & { readable: string }
+type ImportSource = ReadableSource & { aliases: string[] }
 
 export function importSources(
   context: ProjectContext,
   base: string,
   root: boolean,
-): ReadableSource[] {
-  return context.scope === 'user'
-    ? personalSources(context)
-    : projectSources(context, base, root)
+): ImportSource[] {
+  const sources =
+    context.scope === 'user'
+      ? personalSources(context)
+      : projectSources(context, base, root)
+
+  const files = new Map<string, ImportSource>()
+
+  for (const source of sources) {
+    const physical = physicalPath(source.readable)
+    const first = files.get(physical)
+
+    if (first === undefined) files.set(physical, { ...source, aliases: [] })
+    else if (source.path !== first.path && !first.aliases.includes(source.path))
+      first.aliases.push(source.path)
+  }
+
+  return [...files.values()]
 }
 
 export function importDirectory(
   context: ProjectContext,
   directory: string,
-  boundary = context.root,
+  {
+    boundary = context.root,
+    projectLinkError,
+  }: {
+    boundary?: string | undefined
+    projectLinkError?: ((path: string) => Error) | undefined
+  } = {},
 ): string {
   const user = context.scope === 'user'
 
@@ -48,7 +71,8 @@ export function importDirectory(
 
   const base = typeof root === 'string' ? root : root.resolved
 
-  if (!inside(base, directory)) return writePath(root, directory, user)
+  if (!inside(base, directory))
+    return writePath(root, directory, user, { projectLinkError })
 
   let current = base
   let physical = base
@@ -58,11 +82,11 @@ export function importDirectory(
     ...relative(base, directory).split(sep).filter(Boolean),
   ]) {
     current = join(current, component)
-    physical = writePath(root, current, user)
+    physical = writePath(root, current, user, { projectLinkError })
     const entry = statForRead(physical, 'directory')
 
     if (entry && !entry.isDirectory()) {
-      const shown = escapeHidden(label(context, current))
+      const shown = escapeHidden(visibleTerminalText(label(context, current)))
 
       throw new AtlasError(
         'import-directory-required',
@@ -85,7 +109,12 @@ function projectSources(
   root: boolean,
 ): ReadableSource[] {
   const dotClaude = join(base, '.claude')
-  importDirectory(context, dotClaude)
+
+  const paths = {
+    projectLinkError: (path: string) => linkedSource(context, path),
+  }
+
+  importDirectory(context, dotClaude, paths)
 
   const sources: Source[] = [
     { path: join(base, 'AGENTS.md'), name: 'agents', format: 'markdown' },
@@ -109,7 +138,7 @@ function projectSources(
       name: 'copilot',
       format: 'markdown',
     },
-    ...cursorSources(context, join(base, '.cursor', 'rules')),
+    ...cursorSources(context, join(base, '.cursor', 'rules'), paths),
   )
 
   if (root)
@@ -120,9 +149,12 @@ function projectSources(
     })
 
   return sources.map((source) => {
-    importDirectory(context, dirname(source.path))
+    importDirectory(context, dirname(source.path), paths)
 
-    return { ...source, readable: writePath(context.root, source.path, false) }
+    return {
+      ...source,
+      readable: writePath(context.root, source.path, false, paths),
+    }
   })
 }
 
@@ -150,13 +182,13 @@ function personalSources(context: ProjectContext): ReadableSource[] {
         : undefined
 
     if (id === 'codex')
-      importDirectory(context, codexHome(root, homeOverride), boundary)
+      importDirectory(context, codexHome(root, homeOverride), { boundary })
 
     const path = userInstruction(host, root, homeOverride)
 
     if (path === undefined) continue
 
-    importDirectory(context, dirname(path), boundary)
+    importDirectory(context, dirname(path), { boundary })
 
     sources.push({
       path,
@@ -172,19 +204,26 @@ function personalSources(context: ProjectContext): ReadableSource[] {
 function cursorSources(
   context: ProjectContext,
   directory: string,
-  prefix = '',
+  options: { projectLinkError: (path: string) => Error; prefix?: string },
 ): Source[] {
-  const path = importDirectory(context, directory)
+  const { prefix = '', projectLinkError } = options
+  const path = importDirectory(context, directory, options)
   const found: Source[] = []
 
   for (const name of readStateDirectory(path)?.sort() ?? []) {
     const entry = join(path, name)
     const info = statForRead(entry)
 
-    if (info?.isSymbolicLink()) writePath(context.root, entry, false)
+    if (info?.isSymbolicLink()) throw projectLinkError(entry)
 
     if (info?.isDirectory()) {
-      found.push(...cursorSources(context, entry, prefix + name + '-'))
+      found.push(
+        ...cursorSources(context, entry, {
+          projectLinkError,
+          prefix: prefix + name + '-',
+        }),
+      )
+
       continue
     }
 
@@ -204,4 +243,18 @@ function cursorSources(
   }
 
   return found
+}
+
+function linkedSource(context: ProjectContext, path: string): AtlasError {
+  const source = escapeHidden(visibleTerminalText(label(context, path)))
+
+  return new AtlasError(
+    'import-source-link',
+    `${source} is a symlink. Atlas imports only regular files.`,
+    {
+      next: [
+        'Import the file the link points to, or replace the link, then preview again.',
+      ],
+    },
+  )
 }

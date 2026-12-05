@@ -11,6 +11,7 @@ import {
   importContent,
   ruleDirectoryEntry,
 } from '../guidance/index.ts'
+import { visibleTerminalText } from '../terminal/index.ts'
 import { type ProjectContext, label } from './context.ts'
 import {
   type ImportEntry,
@@ -50,21 +51,23 @@ export function importRules(
   const planned = new Map<string, PlannedImport>()
   const warnings: ImportResult['warnings'] = []
 
-  for (const { path, name, format, readable } of sources) {
+  for (const { path, name, format, readable, aliases } of sources) {
     const source = label(context, path)
 
-    const bytes = readStateBytes(readable, escapeHidden(source))
+    const shownSource = escapeHidden(visibleTerminalText(source))
+    const bytes = readStateBytes(readable, shownSource)
 
     if (bytes === undefined) continue
 
-    const { text, lines, warning } = importContent(
-      bytes,
-      escapeHidden(source),
-      format,
-    )
+    const {
+      text,
+      lines,
+      warnings: sourceWarnings,
+    } = importContent(bytes, shownSource, format)
+
+    for (const message of sourceWarnings) warnings.push({ source, message })
 
     if (!text) continue
-    if (warning) warnings.push({ source, message: warning })
 
     const filename = `imported-${name}.md`
     const destination = label(context, join(directory, filename))
@@ -73,7 +76,7 @@ export function importRules(
     if (previous)
       throw new AtlasError(
         'import-source-collision',
-        `${escapeHidden(source)} and ${escapeHidden(previous.entry.source)} both map to ${escapeHidden(destination)}.`,
+        `${shownSource} and ${escapeHidden(visibleTerminalText(previous.entry.source))} both map to ${escapeHidden(visibleTerminalText(destination))}.`,
         {
           next: [
             'Rename one source rule, then repeat the import with the same options.',
@@ -86,7 +89,14 @@ export function importRules(
 
     planned.set(filename, {
       filename,
-      entry: { source, destination, lines },
+      entry: {
+        source,
+        destination,
+        lines,
+        ...(aliases.length && {
+          aliases: aliases.map((alias) => label(context, alias)),
+        }),
+      },
       text,
     })
   }
