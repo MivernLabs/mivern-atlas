@@ -228,10 +228,16 @@ export function previewInPlace(entry: InPlaceJournal): {
   after: Tree
 } {
   const { previous, publication } = entry.transaction
-  const after = publication!.tree
+
+  if (!previous || !publication)
+    throw new Error(
+      `Skill transaction ${portablePath(entry.record)} is missing an in-place update tree.`,
+    )
+
+  const after = publication.tree
 
   const { files, caches } = readCopyTree(entry.route.destination, [
-    previous!,
+    previous,
     after,
   ])
 

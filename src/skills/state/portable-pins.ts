@@ -20,18 +20,22 @@ export function portableSkillPins(
     Object.entries(pins).map(([name, { paths, ...pin }]) => {
       if (scope === 'user') {
         const routes =
-          lockRoutes && Object.hasOwn(lockRoutes, name) ? lockRoutes[name]! : []
+          lockRoutes && Object.hasOwn(lockRoutes, name)
+            ? lockRoutes[name]
+            : undefined
 
-        const kept = legacyRoutes(root, routes, local[name], routeExists)
+        const kept = legacyRoutes(root, routes ?? [], local[name], routeExists)
 
         return [name, kept.length > 0 ? { ...pin, paths: kept } : pin]
       }
 
       if (paths === undefined) return [name, pin]
 
-      const dirs = Object.hasOwn(selections, name)
-        ? coverSkillDirs(selections[name]!.hosts, 'project')
-        : []
+      const selection = Object.hasOwn(selections, name)
+        ? selections[name]
+        : undefined
+
+      const dirs = selection ? coverSkillDirs(selection.hosts, 'project') : []
 
       return [
         name,
