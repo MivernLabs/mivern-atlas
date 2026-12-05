@@ -8,6 +8,7 @@ export {
 export {
   sha256,
   assertLegacyGuidance,
+  assertNoSectionMarkers,
   assertGuidanceUnedited,
   geminiImport,
   type GuidanceTarget,

@@ -172,7 +172,7 @@ async function listSources(
       const warn = (name: string, error: unknown) =>
         warnings.push(skippedPack(`${alias}/${name}`, localPackProblem(error)))
 
-      for (const name of localPackFolders(directory, warn)) {
+      for (const name of localPackFolders(directory, { onUnreadable: warn })) {
         const qualified = `${alias}/${name}`
 
         try {
