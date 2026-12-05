@@ -6,7 +6,7 @@ Use `--json` for CI. Atlas writes one object on stdout for exit codes 0 and 1. I
 
 - `catalog` holds the absolute catalog directory.
 - `packs` lists each pack version with `path`, `name` and `version`. Atlas takes the name and version from the folder and filename, even when it cannot read the descriptor.
-- `skills` lists each declared skill Atlas can check with its `descriptor`, `path` and `name`. The name is `null` when Atlas cannot read it from valid skill front matter.
+- `skills` lists each skill entry that passes the descriptor's resource-entry checks, with its `descriptor`, `path` and `name`. The name is `null` when Atlas cannot read it from valid skill front matter.
 - `diagnostics` lists each problem with a `path`, `message` and `fix`. An empty array indicates success.
 - `warnings` lists nonblocking findings with the same fields as diagnostics.
 

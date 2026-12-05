@@ -95,10 +95,11 @@ export async function collectGithub(
 }
 
 function orderedResources(files: SkillFile[]): SkillFile[] {
-  if (
+  const exceedsLimit =
     files.length > maxFiles ||
     files.reduce((bytes, file) => bytes + file.bytes.length, 0) > maxBytes
-  ) {
+
+  if (exceedsLimit) {
     throw new SkillResourceLimit(skillLimitMessage)
   }
 

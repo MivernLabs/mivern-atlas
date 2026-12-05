@@ -11,7 +11,7 @@ import {
   bundledSkills,
   isResourcePath,
   resolvePack,
-  parseDescriptor,
+  packDescriptor,
 } from '../catalog/index.ts'
 import { resolveGithubCommit, readGithubText } from '../github/index.ts'
 import { type OnProgress } from '../output/index.ts'
@@ -300,10 +300,7 @@ export async function loadSkill(
             options.onProgress?.([`Resolving ${name} from ${repository}`]),
         )
 
-  const descriptor = parseDescriptor(raw, descriptorPath)
-
-  if (descriptor.name !== packName || descriptor.version !== selected)
-    throw new Error(`Identity mismatch in ${descriptorPath}.`)
+  const descriptor = packDescriptor(raw, descriptorPath, packName, selected)
 
   const skill = selectResource(
     descriptor.resources.filter((resource) => resource.kind === 'skill'),

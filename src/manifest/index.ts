@@ -44,5 +44,6 @@ export {
   packDescriptorNotFile,
   missingListedResource,
   localPackFolders,
+  catalogPackFolders,
 } from './pack-files.ts'
 export { missingLocalPackError } from './pack-refusals.ts'

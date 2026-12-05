@@ -9,8 +9,7 @@ import { portablePath } from '../files/index.ts'
 import { assertNoSectionMarkers } from '../guidance/index.ts'
 import { checkedPackCacheText } from '../lock/index.ts'
 import {
-  isSourceAlias,
-  localPackFolders,
+  catalogPackFolders,
   packFileVersions,
   readLegacyLocalPack,
   readLocalPackDescriptor,
@@ -55,20 +54,16 @@ export function validateCatalog(catalog: string): CatalogValidation {
   let folders
 
   try {
-    if (!statLocalPackPath(catalog, 'directory')?.isDirectory())
+    if (!statLocalPackPath(catalog, 'directory')?.isDirectory()) {
       throw new Error('The catalog path must be a directory.')
+    }
 
-    folders = localPackFolders(catalog, {
-      includeInvalidNames: true,
-      onUnreadable: (name, error) => {
-        if (isSourceAlias(name)) {
-          report(
-            join(catalog, name),
-            error,
-            'Restore read and search access to the pack directory.',
-          )
-        }
-      },
+    folders = catalogPackFolders(catalog, (name, error) => {
+      report(
+        join(catalog, name),
+        error,
+        'Restore read and search access to the pack directory.',
+      )
     })
   } catch (error) {
     report(catalog, error, 'Pass an existing, readable catalog directory.')
@@ -76,9 +71,8 @@ export function validateCatalog(catalog: string): CatalogValidation {
     return result
   }
 
-  for (const name of folders) {
+  for (const { name, validName } of folders) {
     const directory = join(catalog, name)
-    const validName = isSourceAlias(name)
     let files
 
     try {
@@ -148,13 +142,14 @@ export function validateCatalog(catalog: string): CatalogValidation {
         continue
       }
 
-      const { descriptor, identity, resources } = inspectDescriptor(
+      const { descriptor, identity, resources, problems } = inspectDescriptor(
         raw,
         label(path),
-        (message) => {
-          report(path, message, 'Correct the descriptor at this path.')
-        },
       )
+
+      for (const message of problems) {
+        report(path, message, 'Correct the descriptor at this path.')
+      }
 
       if (identity) {
         try {

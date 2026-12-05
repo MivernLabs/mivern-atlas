@@ -13,6 +13,11 @@ const { fixture, removeFixtures } = cliSupport
 
 afterEach(removeFixtures)
 
+function registerCatalog(cwd: string): void {
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'team', './catalog').code).toBe(0)
+}
+
 test('rejects reserved section markers in descriptor instructions and legacy packs', () => {
   const cwd = fixture()
 
@@ -35,22 +40,36 @@ test('rejects reserved section markers in descriptor instructions and legacy pac
       fix: expect.any(String),
     })),
   )
+
+  registerCatalog(cwd)
+
+  for (const request of ['team/review@1.0.0', 'team/legacy@1.0.0']) {
+    const install = run(cwd, 'add', request)
+
+    expect(install.code).toBe(result.code)
+    expect(install.stderr).toContain('reserved Atlas section markers')
+  }
 })
 
 test('checks the normalized combined UTF-8 bytes and the cache newline', () => {
   const cwd = fixture()
   const half = 'é'.repeat(2 * 1024 * 1024)
 
-  descriptor(cwd, 'review/1.0.0.json', {
+  descriptor(cwd, 'catalog/review/1.0.0.json', {
     resources: [instructions('one.md'), instructions('two.md')],
   })
 
-  save(cwd, 'review/one.md', half)
-  save(cwd, 'review/two.md', half)
-  save(cwd, 'legacy/1.0.0.md', half + half)
-  save(cwd, 'legacy/2.0.0.md', half + half.slice(1) + 'x' + ' '.repeat(20))
+  save(cwd, 'catalog/review/one.md', half)
+  save(cwd, 'catalog/review/two.md', half)
+  save(cwd, 'catalog/legacy/1.0.0.md', half + half)
 
-  const result = run(cwd, 'pack', 'validate', '--json')
+  save(
+    cwd,
+    'catalog/legacy/2.0.0.md',
+    half + half.slice(1) + 'x' + ' '.repeat(20),
+  )
+
+  const result = run(cwd, 'pack', 'validate', 'catalog', '--json')
 
   expect(result.code).toBe(1)
 
@@ -61,6 +80,15 @@ test('checks the normalized combined UTF-8 bytes and the cache newline', () => {
       fix: expect.any(String),
     })),
   )
+
+  registerCatalog(cwd)
+
+  for (const request of ['team/review@1.0.0', 'team/legacy@1.0.0']) {
+    const install = run(cwd, 'add', request)
+
+    expect(install.code).toBe(result.code)
+    expect(install.stderr).toContain('larger than 8388608 bytes')
+  }
 })
 
 test('reports each oversized skill once at the folder and continues with its other checks', () => {
@@ -149,5 +177,68 @@ test('names duplicate skill folders once in validation and in skill add', () => 
   )
 
   expect(install.code).toBe(1)
+  expect(install.stderr).toContain(message)
+})
+
+test('validation, pack add and skill add accept the same catalog with stray JSON', () => {
+  const cwd = fixture()
+
+  descriptor(cwd, 'catalog/review/1.0.0.json')
+  save(cwd, 'catalog/review/rules.md', '# Review rules')
+  save(cwd, 'catalog/review/skills/review/SKILL.md', skillText)
+  save(cwd, 'catalog/review/package.json', 'not a descriptor')
+  save(cwd, 'catalog/.vscode/settings.json', 'not a descriptor')
+
+  const validation = run(cwd, 'pack', 'validate', 'catalog', '--json')
+
+  expect(validation.code).toBe(0)
+
+  expect(JSON.parse(validation.stdout)).toMatchObject({
+    diagnostics: [],
+    warnings: [],
+    packs: [{ name: 'review', version: '1.0.0' }],
+    skills: [{ name: 'review' }],
+  })
+
+  registerCatalog(cwd)
+
+  expect(run(cwd, 'add', 'team/review@1.0.0').code).toBe(validation.code)
+
+  expect(
+    run(cwd, 'skill', 'add', 'team/review@1.0.0', '--host', 'codex').code,
+  ).toBe(validation.code)
+})
+
+test('validation and skill add report the same descriptor identity mismatch', () => {
+  const cwd = fixture()
+
+  descriptor(cwd, 'catalog/review/1.0.0.json', {
+    name: 'another',
+    resources: [skill('skills/review')],
+  })
+
+  save(cwd, 'catalog/review/skills/review/SKILL.md', skillText)
+
+  const validation = run(cwd, 'pack', 'validate', 'catalog', '--json')
+  const message = 'Descriptor review/1.0.0.json does not identify review@1.0.0.'
+
+  expect(validation.code).toBe(1)
+
+  expect(JSON.parse(validation.stdout).diagnostics).toEqual([
+    { path: 'review/1.0.0.json', message, fix: expect.any(String) },
+  ])
+
+  registerCatalog(cwd)
+
+  const install = run(
+    cwd,
+    'skill',
+    'add',
+    'team/review@1.0.0',
+    '--host',
+    'codex',
+  )
+
+  expect(install.code).toBe(validation.code)
   expect(install.stderr).toContain(message)
 })

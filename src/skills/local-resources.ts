@@ -82,8 +82,9 @@ function readLocalResources(
       readdirSync(dir, { withFileTypes: true }),
     )
 
-    if (report)
+    if (report) {
       entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    }
 
     const scripts = new Set(
       caches
@@ -125,29 +126,35 @@ function readLocalResources(
 
         const info = read(location, 'file', () => stat(location))
 
-        if (!info?.isFile())
+        if (!info?.isFile()) {
           throw new UnsupportedSkillResource(
             `Skill resource "${portablePath(path)}" must be a regular file. Links are unsupported.`,
           )
-        if (user && info.nlink > 1)
+        }
+
+        if (user && info.nlink > 1) {
           throw new HardLinkedResource(
             `Skill resource "${portablePath(location)}" has multiple hard links. Replace it with a standalone file.`,
           )
+        }
 
-        if (
+        const generatedBytecode =
           caches &&
           info.nlink === 1 &&
           !pinnedPaths?.has(path.toLowerCase()) &&
           isPythonBytecode(path, hasSource)
-        ) {
+
+        if (generatedBytecode) {
           caches.ignored.add(path)
           continue
         }
 
         if (files.length >= maxFiles || bytes + info.size > maxBytes) {
           if (!report) throw new SkillResourceLimit(skillLimitMessage)
-          if (!limitReported)
+
+          if (!limitReported) {
             report(directory, new SkillResourceLimit(skillLimitMessage))
+          }
 
           limitReported = true
           continue

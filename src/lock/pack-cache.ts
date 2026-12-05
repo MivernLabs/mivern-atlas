@@ -130,10 +130,11 @@ export function checkedPackCacheText(
 ): string {
   const text = markdown.replaceAll('\r\n', '\n').trim() + '\n'
 
-  if (Buffer.byteLength(text, 'utf8') > limit)
+  if (Buffer.byteLength(text, 'utf8') > limit) {
     throw new Error(
       `Refusing to cache pack content larger than ${limit} bytes.`,
     )
+  }
 
   return text
 }

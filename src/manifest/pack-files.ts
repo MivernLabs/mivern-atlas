@@ -1,4 +1,4 @@
-import { readdirSync, realpathSync, type Stats } from 'node:fs'
+import { readdirSync, realpathSync, type Dirent, type Stats } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   inside,
@@ -26,16 +26,31 @@ export function latestPackVersion(
   return packFileVersions(files)[0]
 }
 
+type UnreadablePackFolder = (name: string, error: unknown) => void
+
 export function localPackFolders(
   catalog: string,
-  {
-    onUnreadable,
-    includeInvalidNames = false,
-  }: {
-    onUnreadable?: (name: string, error: unknown) => void
-    includeInvalidNames?: boolean
-  } = {},
+  { onUnreadable }: { onUnreadable?: UnreadablePackFolder } = {},
 ): string[] {
+  const entries = readCatalogEntries(catalog).filter(({ name }) =>
+    identifier.test(name),
+  )
+
+  return packFolderNames(catalog, entries, onUnreadable)
+}
+
+export function catalogPackFolders(
+  catalog: string,
+  onUnreadable: UnreadablePackFolder,
+): { name: string; validName: boolean }[] {
+  const entries = readCatalogEntries(catalog)
+
+  return packFolderNames(catalog, entries, (name, error) => {
+    if (identifier.test(name)) onUnreadable(name, error)
+  }).map((name) => ({ name, validName: identifier.test(name) }))
+}
+
+function readCatalogEntries(catalog: string): Dirent[] {
   let entries
 
   try {
@@ -47,10 +62,17 @@ export function localPackFolders(
   }
 
   return entries
+    .filter(({ name }) => !name.startsWith('.'))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+}
+
+function packFolderNames(
+  catalog: string,
+  entries: Dirent[],
+  onUnreadable: UnreadablePackFolder | undefined,
+): string[] {
+  return entries
     .filter((entry) => {
-      if (entry.name.startsWith('.')) return false
-      if (!includeInvalidNames && !identifier.test(entry.name)) return false
       if (entry.isDirectory()) return true
       if (!entry.isSymbolicLink()) return false
 
@@ -167,8 +189,9 @@ export function missingListedResource(
 }
 
 export function readLocalPackDescriptor(path: string): string {
-  if (!statLocalPackPath(path, 'file')?.isFile())
+  if (!statLocalPackPath(path, 'file')?.isFile()) {
     throw packDescriptorNotFile(path)
+  }
 
   return readLocalPackText(path)
 }

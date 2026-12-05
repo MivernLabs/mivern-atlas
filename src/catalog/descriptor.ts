@@ -37,14 +37,15 @@ type PackIdentity = Pick<PackDescriptor, 'name' | 'version'>
 
 type DescriptorInspection = {
   identity: PackIdentity | undefined
-  descriptor: PackDescriptor | undefined
   resources: PackDescriptor['resources']
-}
+} & (
+  | { descriptor: PackDescriptor; problems: readonly [] }
+  | { descriptor: undefined; problems: readonly [string, ...string[]] }
+)
 
 export function inspectDescriptor(
   raw: string,
   label: string,
-  report: (message: string) => void,
 ): DescriptorInspection {
   const resources: PackDescriptor['resources'][number][] = []
   let value: unknown
@@ -52,17 +53,25 @@ export function inspectDescriptor(
   try {
     value = JSON.parse(raw)
   } catch {
-    report(`Invalid pack descriptor ${portablePath(label)}. Expected JSON.`)
-
-    return { identity: undefined, descriptor: undefined, resources }
+    return {
+      identity: undefined,
+      descriptor: undefined,
+      resources,
+      problems: [
+        `Invalid pack descriptor ${portablePath(label)}. Expected JSON.`,
+      ],
+    }
   }
 
   const invalidHeader = `Invalid pack descriptor ${portablePath(label)}. Expected schema 1, a lowercase pack name, an exact stable version and at least one resource. Keep only the supported fields.`
 
   if (!record(value)) {
-    report(invalidHeader)
-
-    return { identity: undefined, descriptor: undefined, resources }
+    return {
+      identity: undefined,
+      descriptor: undefined,
+      resources,
+      problems: [invalidHeader],
+    }
   }
 
   const { name, version } = value
@@ -85,8 +94,6 @@ export function inspectDescriptor(
     exactVersion.test(identity.version) &&
     entries.length > 0
 
-  if (!validHeader) report(invalidHeader)
-
   const description = value.description
 
   const validDescription =
@@ -99,24 +106,13 @@ export function inspectDescriptor(
         description,
       ))
 
-  if (!validDescription) {
-    report(
-      `Invalid description in pack descriptor ${portablePath(label)}. Use one plain line of 1 to 120 Unicode code points. Exclude leading and trailing whitespace, unpaired surrogates, and control and format characters.`,
-    )
-  }
-
+  const invalidDescription = `Invalid description in pack descriptor ${portablePath(label)}. Use one plain line of 1 to 120 Unicode code points. Exclude leading and trailing whitespace, unpaired surrogates, and control and format characters.`
+  const resourceProblems: string[] = []
   const paths = new Set<string>()
 
   for (const [index, resource] of entries.entries()) {
-    if (
-      !record(resource) ||
-      Object.keys(resource).length !== 2 ||
-      (resource.kind !== 'instructions' && resource.kind !== 'skill') ||
-      typeof resource.path !== 'string' ||
-      !isResourcePath(resource.path) ||
-      (resource.kind === 'instructions' && !resource.path.endsWith('.md'))
-    ) {
-      report(
+    if (!isPackResource(resource)) {
+      resourceProblems.push(
         `Invalid resource in pack descriptor ${portablePath(label)}. Entry ${index + 1} needs a safe relative path to an instructions Markdown file (.md) or skill directory.`,
       )
 
@@ -126,7 +122,7 @@ export function inspectDescriptor(
     const key = resource.path.toLowerCase()
 
     if (paths.has(key)) {
-      report(
+      resourceProblems.push(
         `Duplicate resource path "${portablePath(resource.path)}" in pack descriptor ${portablePath(label)}. Give each resource a distinct path.`,
       )
 
@@ -137,26 +133,69 @@ export function inspectDescriptor(
     resources.push({ kind: resource.kind, path: resource.path })
   }
 
-  const descriptor =
-    validHeader && validDescription && resources.length === entries.length
-      ? {
-          schema: 1 as const,
-          ...identity,
-          ...(description !== undefined ? { description } : {}),
-          resources,
-        }
-      : undefined
+  const inspected = { identity, resources }
 
-  return { identity, descriptor, resources }
+  if (!validHeader) {
+    return {
+      ...inspected,
+      descriptor: undefined,
+      problems: [
+        invalidHeader,
+        ...(validDescription ? [] : [invalidDescription]),
+        ...resourceProblems,
+      ],
+    }
+  }
+
+  if (!validDescription) {
+    return {
+      ...inspected,
+      descriptor: undefined,
+      problems: [invalidDescription, ...resourceProblems],
+    }
+  }
+
+  const [first, ...remaining] = resourceProblems
+
+  if (first !== undefined) {
+    return {
+      ...inspected,
+      descriptor: undefined,
+      problems: [first, ...remaining],
+    }
+  }
+
+  return {
+    ...inspected,
+    descriptor: {
+      schema: 1,
+      ...identity,
+      ...(description !== undefined ? { description } : {}),
+      resources,
+    },
+    problems: [],
+  }
+}
+
+function isPackResource(
+  resource: unknown,
+): resource is PackDescriptor['resources'][number] {
+  return (
+    record(resource) &&
+    Object.keys(resource).length === 2 &&
+    (resource.kind === 'instructions' || resource.kind === 'skill') &&
+    typeof resource.path === 'string' &&
+    isResourcePath(resource.path) &&
+    (resource.kind !== 'instructions' || resource.path.endsWith('.md'))
+  )
 }
 
 export function parseDescriptor(raw: string, label: string): PackDescriptor {
-  const { descriptor } = inspectDescriptor(raw, label, (message) => {
-    throw new Error(message)
-  })
+  const { descriptor, problems } = inspectDescriptor(raw, label)
 
-  if (!descriptor)
-    throw new Error('Descriptor inspection returned no descriptor.')
+  if (descriptor === undefined) {
+    throw new Error(problems[0])
+  }
 
   return descriptor
 }
@@ -166,10 +205,10 @@ export function checkPackIdentity(
   label: string,
   expected: PackIdentity,
 ): void {
-  if (
-    identity.name !== expected.name ||
-    identity.version !== expected.version
-  ) {
+  const mismatch =
+    identity.name !== expected.name || identity.version !== expected.version
+
+  if (mismatch) {
     throw new Error(
       `Descriptor ${label} does not identify ${expected.name}@${expected.version}.`,
     )

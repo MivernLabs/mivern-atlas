@@ -62,10 +62,11 @@ export function inspectCatalogSkill({
 
   let name = null
 
-  if (
+  const canCheckMetadata =
     !metadataUnreadable &&
     (!limitReported || files.some(({ path }) => path === 'SKILL.md'))
-  ) {
+
+  if (canCheckMetadata) {
     try {
       name = skillName(files)
     } catch (error) {
