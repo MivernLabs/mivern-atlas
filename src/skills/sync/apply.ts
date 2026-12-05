@@ -12,6 +12,7 @@ import { applyInstall, type InstallPlan } from '../install/index.ts'
 import { finishTransactions } from '../transactions/index.ts'
 import { type Recovery, recoverSkills } from '../recovery/index.ts'
 import { type SourceFolders } from '../source-holders.ts'
+import { skillSyncState } from './state-write.ts'
 
 export function applySkillSync(options: {
   scope: PathValue
@@ -87,31 +88,18 @@ export function applySkillSync(options: {
     }),
   )
 
-  const pins = { ...state.pins }
-  const records = { ...state.installs }
+  const { next, pinsChanged, selectionsChanged } = skillSyncState(
+    raw,
+    state,
+    prepared.copies.map(({ name, pin, plan }) => ({
+      name,
+      pin,
+      paths: plan.paths,
+    })),
+  )
 
-  for (const { name, pin, plan } of prepared.copies) {
-    pins[name] = { ...pin, paths: plan.paths }
-    records[name] = plan.paths
-  }
-
-  // A skipped personal selection keeps its install records, and the lock
-  // keeps the routes an older version listed while their copies exist.
-  const next = {
-    selections: state.selections,
-    pins,
-    installs: records,
-    lockRoutes: state.lockRoutes,
-  }
-
-  const changed =
-    raw.legacyRoutes ||
-    JSON.stringify(pins) !== JSON.stringify(raw.pins) ||
-    JSON.stringify(records) !== JSON.stringify(raw.installs)
-
-  if (JSON.stringify(state.selections) !== JSON.stringify(raw.selections))
-    ledger.write(next)
-  else if (changed) ledger.writePins(next)
+  if (selectionsChanged) ledger.write(next)
+  else if (pinsChanged) ledger.writePins(next)
 
   finishTransactions(
     scope,

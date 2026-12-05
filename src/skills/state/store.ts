@@ -1,4 +1,4 @@
-import { join, dirname } from 'node:path'
+import { join } from 'node:path'
 import { mkdirSync, lstatSync } from 'node:fs'
 import {
   portablePath,
@@ -9,13 +9,13 @@ import {
   writePath,
   validateAtlasState,
   takeLock,
+  fileChange,
+  type FileChange,
 } from '../../files/index.ts'
-import { coverSkillDirs } from '../../hosts/index.ts'
 import {
   type ReadSkillPaths,
   readProtectedSkillPaths,
 } from '../protected-paths.ts'
-import { statOptionalSkillPath } from '../link-limits.ts'
 import {
   type SkillScope,
   type State,
@@ -27,10 +27,16 @@ import {
   type Skill,
   type SkillSelection,
 } from './records.ts'
-import { encodeBundle, writeBundle, readBundle } from './bundle-cache.ts'
+import {
+  encodeBundle,
+  writeBundle,
+  readBundle,
+  bundleChanges,
+} from './bundle-cache.ts'
 import { invalidSkillStateJson, readMap } from './state-map.ts'
 import { skillStateLabel } from './label.ts'
 import { mergeInstallRoutes } from './install-routes.ts'
+import { portableSkillPins, skillRouteExists } from './portable-pins.ts'
 
 // What a write saves. pins[name].paths gives the project lock its routes, and
 // installs gives this machine's install records.
@@ -39,12 +45,11 @@ export type StateWrite = Pick<
   'selections' | 'pins' | 'installs' | 'lockRoutes'
 >
 
-function writeJson(
+function planJson(
   path: string,
   { label, key }: { label: string; key: string },
   items: Record<string, unknown>,
-  beforeRename: () => void,
-) {
+): FileChange | undefined {
   const sorted = Object.fromEntries(
     Object.keys(items)
       .sort()
@@ -59,7 +64,7 @@ function writeJson(
     label,
   )
 
-  if (current !== next) replaceFile(path, next, beforeRename)
+  if (current !== next) return fileChange(path, current, next)
 }
 
 export function skillWriteLockMessage(lockLabel: string): string {
@@ -115,9 +120,13 @@ export class SkillState {
     )
 
     const routes = readMap(
-      this.#routes,
+      this.installRecordsPath,
       {
-        label: skillStateLabel(this.#root, this.#scope, this.#routes),
+        label: skillStateLabel(
+          this.#root,
+          this.#scope,
+          this.installRecordsPath,
+        ),
         key: 'skills',
       },
       (value): value is InstallPath[] =>
@@ -145,7 +154,7 @@ export class SkillState {
     validateAtlasState(this.#root.resolved, this.#scope === 'user')
   }
 
-  get #routes() {
+  get installRecordsPath() {
     return join(this.#directory, 'skill-installs.json')
   }
 
@@ -197,7 +206,14 @@ export class SkillState {
   // from installs, never from routes the lock lists, so a route from a clone
   // or an older version never becomes a record of this machine.
   writePins(state: StateWrite) {
-    const { pins, selections, installs = {} } = state
+    this.#writeChanges(this.#planPins(state))
+  }
+
+  *#planPins(
+    state: StateWrite,
+    routeExists = skillRouteExists,
+  ): Generator<FileChange | undefined> {
+    const { pins, installs = {} } = state
     this.#validatePaths()
     const user = this.#scope === 'user'
     const lock = writePath(this.#root, this.#lock, user)
@@ -212,92 +228,76 @@ export class SkillState {
     // leaves no install record behind.
     if (
       Object.keys(local).length > 0 ||
-      lstatSync(this.#routes, { throwIfNoEntry: false })
+      lstatSync(this.installRecordsPath, { throwIfNoEntry: false })
     )
-      writeJson(
-        this.#routes,
+      yield planJson(
+        this.installRecordsPath,
         {
-          label: skillStateLabel(this.#root, this.#scope, this.#routes),
+          label: skillStateLabel(
+            this.#root,
+            this.#scope,
+            this.installRecordsPath,
+          ),
           key: 'skills',
         },
         local,
-        this.#validatePaths,
       )
 
-    const portable = Object.fromEntries(
-      Object.entries(pins).map(([name, { paths, ...pin }]) => {
-        if (user) {
-          const kept = this.#legacyRoutes(state, name, local[name])
-
-          return [name, kept.length > 0 ? { ...pin, paths: kept } : pin]
-        }
-
-        if (paths === undefined) return [name, pin]
-
-        const dirs = Object.hasOwn(selections, name)
-          ? coverSkillDirs(selections[name]!.hosts, 'project')
-          : []
-
-        return [
-          name,
-          {
-            ...pin,
-            paths: paths
-              .filter(({ requested }) => dirs.includes(dirname(requested)))
-              .map(({ requested, destination }) => ({
-                requested,
-                destination,
-              })),
-          },
-        ]
-      }),
-    )
-
-    writeJson(
+    yield planJson(
       lock,
       { label: skillStateLabel(this.#root, this.#scope, lock), key: 'skills' },
-      portable,
-      this.#validatePaths,
+      portableSkillPins(this.#root, this.#scope, state, local, routeExists),
     )
-  }
-
-  // A personal lock from a version before 0.2.0 lists the routes it installed.
-  // Each one stays in the lock while its copy exists and no install record of
-  // this machine covers its host route, so skill remove still finds the copy.
-  #legacyRoutes(
-    { lockRoutes = {} }: StateWrite,
-    name: string,
-    records: InstallPath[] | undefined,
-  ): InstallPath[] {
-    const routes = Object.hasOwn(lockRoutes, name) ? lockRoutes[name]! : []
-
-    return routes
-      .filter(
-        ({ requested, destination }) =>
-          !records?.some((record) => record.requested === requested) &&
-          statOptionalSkillPath(join(this.#root.resolved, destination)) !==
-            undefined,
-      )
-      .map(({ requested, destination }) => ({ requested, destination }))
   }
 
   // Adding a skill writes its lock entry before its selection, so a crash
   // between the two never leaves a selection without a pin.
   write(state: StateWrite) {
     this.writePins(state)
-    this.#writeSelections(state.selections)
+    this.#writeChanges([this.#planSelections(state.selections)])
   }
 
   // Removing a skill writes its selection first. A crash before the lock
   // write leaves a lock entry without a selection, which sync ignores and a
   // rerun of skill remove clears.
   writeRemoval(state: StateWrite, afterSelections?: () => void) {
-    this.#writeSelections(state.selections)
+    this.#writeChanges([this.#planSelections(state.selections)])
     afterSelections?.()
     this.writePins(state)
   }
 
-  #writeSelections(selections: State['selections']) {
+  previewWrites(
+    state: StateWrite,
+    {
+      selectionsChanged,
+      routeExists,
+    }: {
+      selectionsChanged: boolean
+      routeExists: (path: string) => boolean
+    },
+  ): FileChange[] {
+    const changes = [...this.#planPins(state, routeExists)]
+
+    if (selectionsChanged) {
+      const manifest = this.#planSelections(state.selections)
+
+      if (manifest)
+        changes.push({ path: manifest.path, action: manifest.action })
+    }
+
+    return changes.filter((change) => change !== undefined)
+  }
+
+  #writeChanges(changes: Iterable<FileChange | undefined>): void {
+    for (const change of changes) {
+      const next = change?.content?.after
+
+      if (change && next !== undefined)
+        replaceFile(change.path, next, this.#validatePaths)
+    }
+  }
+
+  #planSelections(selections: State['selections']): FileChange | undefined {
     this.#validatePaths()
 
     const manifest = writePath(
@@ -306,14 +306,13 @@ export class SkillState {
       this.#scope === 'user',
     )
 
-    writeJson(
+    return planJson(
       manifest,
       {
         label: skillStateLabel(this.#root, this.#scope, manifest),
         key: 'skills',
       },
       selections,
-      this.#validatePaths,
     )
   }
 
@@ -324,6 +323,10 @@ export class SkillState {
   cache(pin: SkillPin, text: string) {
     this.#validatePaths()
     writeBundle(this.#cache, pin, text)
+  }
+
+  previewCache(pin: SkillPin, text: string): FileChange[] {
+    return bundleChanges(this.#cache, pin, text)
   }
 
   cached(pin: SkillPin): Skill | undefined {

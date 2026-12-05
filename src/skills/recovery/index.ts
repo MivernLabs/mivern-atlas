@@ -20,3 +20,4 @@ export {
 } from './recovery.ts'
 export { recoveryMessage } from './message.ts'
 export { BrokenRoute } from './route.ts'
+export { recoveryChanges, copyFiles, deletedFiles } from './changes.ts'

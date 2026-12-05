@@ -223,6 +223,27 @@ function deletedDuringUpdate(entry: InPlaceJournal, path: string): Error {
   )
 }
 
+export function previewInPlace(entry: InPlaceJournal): {
+  before: Tree
+  after: Tree
+} {
+  const { previous, publication } = entry.transaction
+
+  if (!previous || !publication)
+    throw new Error(
+      `Skill transaction ${portablePath(entry.record)} is missing an in-place update tree.`,
+    )
+
+  const after = publication.tree
+
+  const { files, caches } = readCopyTree(entry.route.destination, [
+    previous,
+    after,
+  ])
+
+  return { before: [...files, ...caches], after }
+}
+
 // Moves the staged files into the folder from any point the update reached.
 export function moveInPlace(
   entry: InPlaceJournal,

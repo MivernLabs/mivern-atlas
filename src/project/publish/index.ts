@@ -5,3 +5,4 @@ export {
   type ImportEntry,
   type PlannedImport,
 } from './import-rules.ts'
+export { planReceipt } from './guidance.ts'

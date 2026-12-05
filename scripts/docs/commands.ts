@@ -42,7 +42,7 @@ export function commandPages(): Record<string, string> {
       'Use `--no-input` to prevent prompts in any command, even in a terminal.',
       'Use `--no-color` to turn off color or `--color` to force it, including in a pipe. A nonempty `NO_COLOR` takes precedence when both settings apply.',
       'Atlas shows its banner on Unicode-capable terminals even without color. Bare `atlas` shows the art above help. The first `atlas init` that creates `atlas.json` shows the art on stderr. On a terminal, `atlas --version` prints the banner and version line on stdout. In a pipe it prints the bare version.',
-      'When GitHub work takes longer than 200 ms, Atlas shows a progress spinner on stderr if stderr is a terminal. Atlas clears the line on success, failure or Ctrl+C. On macOS and Linux, SIGTERM clears it too. Set `CI` or use `TERM=dumb` to turn off the spinner. Atlas also skips the spinner with `--offline`, `--dry-run` or `--json`.',
+      'When GitHub work takes longer than 200 ms, Atlas shows a progress spinner on stderr if stderr is a terminal. Atlas clears the line on success, failure or Ctrl+C. On macOS and Linux, SIGTERM clears it too. Set `CI` or use `TERM=dumb` to turn off the spinner. Atlas also skips the spinner in preview modes and with `--offline` or `--json`.',
       'Atlas writes usage errors to stderr and exits with code 2. It shows what went wrong and how to fix it.',
       'For a typo, Atlas can suggest a command, option, pack, source alias, host ID or scope.',
       'When a command fails, read the error and any next steps on stderr. See the [troubleshooting guide](https://docs.mivern.ai/atlas/troubleshooting) for common failures.',

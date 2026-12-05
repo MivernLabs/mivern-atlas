@@ -164,16 +164,9 @@ export function removeOwned(folder: string, warned: Set<string>): void {
 // stay. Cleanup can remove a newly built folder before its owner is written.
 // When that happens, buildLock builds another one.
 export function removeLeftovers(folder: string, warned: Set<string>): void {
-  for (const name of readdirSync(folder)) {
-    if (!asideName.test(name)) continue
-
-    const leftover = join(folder, name)
-    const found = inspectLeftover(leftover)
-
-    if (found.state !== 'abandoned') continue
-
+  for (const { path: leftover, names } of abandonedLocks(folder)) {
     try {
-      for (const entry of found.names) {
+      for (const entry of names) {
         try {
           unlinkSync(join(leftover, entry))
         } catch (error) {
@@ -196,6 +189,19 @@ export function removeLeftovers(folder: string, warned: Set<string>): void {
 
       warnLeftLockFolder(leftover, `${failure}. ${advice}`, warned)
     }
+  }
+}
+
+export function* abandonedLocks(
+  folder: string,
+): Generator<{ path: string; names: string[] }> {
+  for (const name of readdirSync(folder)) {
+    if (!asideName.test(name)) continue
+
+    const path = join(folder, name)
+    const found = inspectLeftover(path)
+
+    if (found.state === 'abandoned') yield { path, names: found.names }
   }
 }
 
