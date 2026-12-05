@@ -115,12 +115,19 @@ export function validateArguments(
     (pack === 'list' && positionals.length === 2) ||
     (pack === 'remove' && positionals.length === 3)
 
+  const validPackArgs =
+    pack === 'validate' &&
+    (positionals.length === 2 ||
+      (positionals.length === 3 && positionals[2] !== ''))
+
   if (
     command.name === 'scope'
       ? !validScopeArgs
-      : command.name !== 'add' &&
-        command.name !== 'update' &&
-        positionals.length !== expectedArgs
+      : command.name === 'pack'
+        ? !validPackArgs
+        : command.name !== 'add' &&
+          command.name !== 'update' &&
+          positionals.length !== expectedArgs
   ) {
     const label =
       command.name === 'rules'

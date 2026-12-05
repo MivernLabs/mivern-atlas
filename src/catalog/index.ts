@@ -10,6 +10,8 @@ export {
   type PackDescriptor,
   isResourcePath,
   parseDescriptor,
+  inspectDescriptor,
+  checkPackIdentity,
   packDescriptor,
   materializeDescriptor,
 } from './descriptor.ts'

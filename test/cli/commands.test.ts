@@ -88,8 +88,11 @@ test('help lines align and each command has contextual examples in both color mo
         row.trimStart().search(/ {2,}/) +
         (row.trimStart().match(/ {2,}/)?.[0].length ?? 0),
     ),
-  ).toEqual(Array(18).fill('source add <alias> <path-or-repo>'.length + 2))
+  ).toEqual(
+    Array(rows.length).fill('source add <alias> <path-or-repo>'.length + 2),
+  )
 
+  expect(plain).toContain('  pack validate [<dir>]')
   expect(plain).toContain('  scope list')
   expect(plain).toContain('  scope remove <path>')
   expect(plain).toContain('  skill remove <name>')
@@ -108,6 +111,7 @@ test('help lines align and each command has contextual examples in both color mo
     'source',
     'skill',
     'hosts',
+    'pack',
     'packs',
     'rules',
     'completion',

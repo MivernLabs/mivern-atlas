@@ -35,10 +35,15 @@ export {
   latestPackVersion,
   packFileVersions,
   localPackFiles,
+  readLocalPackFiles,
+  readLocalPackResource,
+  readLocalPackDescriptor,
+  readLegacyLocalPack,
   statLocalPackPath,
   resolveLocalPackPath,
   packDescriptorNotFile,
   missingListedResource,
   localPackFolders,
+  catalogPackFolders,
 } from './pack-files.ts'
 export { missingLocalPackError } from './pack-refusals.ts'

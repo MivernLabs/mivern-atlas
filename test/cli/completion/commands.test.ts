@@ -28,6 +28,8 @@ test('completes commands, subcommands, options and shell names', () => {
     [['ru'], ['rules']],
     [['imp'], ['import']],
     [['import', '--ap'], ['--apply']],
+    [['pack', ''], ['validate']],
+    [['pack', 'validate', '--j'], ['--json']],
     [
       ['scope', ''],
       ['list', 'remove'],
