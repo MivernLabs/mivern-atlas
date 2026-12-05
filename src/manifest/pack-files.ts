@@ -1,4 +1,4 @@
-import { readdirSync, realpathSync, type Stats } from 'node:fs'
+import { readdirSync, realpathSync, type Dirent, type Stats } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   inside,
@@ -26,14 +26,53 @@ export function latestPackVersion(
   return packFileVersions(files)[0]
 }
 
+type UnreadablePackFolder = (name: string, error: unknown) => void
+
 export function localPackFolders(
   catalog: string,
-  onUnreadable?: (name: string, error: unknown) => void,
+  { onUnreadable }: { onUnreadable?: UnreadablePackFolder } = {},
 ): string[] {
-  return readdirSync(catalog, { withFileTypes: true })
+  const entries = readCatalogEntries(catalog).filter(({ name }) =>
+    identifier.test(name),
+  )
+
+  return packFolderNames(catalog, entries, onUnreadable)
+}
+
+export function catalogPackFolders(
+  catalog: string,
+  onUnreadable: UnreadablePackFolder,
+): { name: string; validName: boolean }[] {
+  const entries = readCatalogEntries(catalog)
+
+  return packFolderNames(catalog, entries, (name, error) => {
+    if (identifier.test(name)) onUnreadable(name, error)
+  }).map((name) => ({ name, validName: identifier.test(name) }))
+}
+
+function readCatalogEntries(catalog: string): Dirent[] {
+  let entries
+
+  try {
+    entries = readdirSync(catalog, { withFileTypes: true })
+  } catch (error) {
+    if (!isAccessDenied(error)) throw error
+
+    throw new Error(readLookupMessage(catalog, 'directory'), { cause: error })
+  }
+
+  return entries
+    .filter(({ name }) => !name.startsWith('.'))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+}
+
+function packFolderNames(
+  catalog: string,
+  entries: Dirent[],
+  onUnreadable: UnreadablePackFolder | undefined,
+): string[] {
+  return entries
     .filter((entry) => {
-      if (!identifier.test(entry.name)) return false
       if (entry.isDirectory()) return true
       if (!entry.isSymbolicLink()) return false
 
@@ -147,6 +186,30 @@ export function missingListedResource(
     `Cannot find the ${resource} "${portablePath(location)}" listed in pack descriptor "${portablePath(descriptor)}". Restore the ${entry} or correct its path in the descriptor.`,
     { cause },
   )
+}
+
+export function readLocalPackDescriptor(path: string): string {
+  if (!statLocalPackPath(path, 'file')?.isFile()) {
+    throw packDescriptorNotFile(path)
+  }
+
+  return readLocalPackText(path)
+}
+
+export function readLegacyLocalPack(
+  directory: string,
+  name: string,
+  version: string,
+): string {
+  const path = join(directory, `${version}.md`)
+
+  if (!statLocalPackPath(path, 'file')?.isFile()) {
+    throw new Error(
+      `Local pack ${name}@${version} must resolve to a regular Markdown file or descriptor. Check ${version}.md in the pack directory, including any link target.`,
+    )
+  }
+
+  return readLocalPackText(path)
 }
 
 export function packDescriptorNotFile(path: string): Error {

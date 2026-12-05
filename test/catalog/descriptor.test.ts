@@ -4,6 +4,7 @@ import {
   resolvePack,
   materializeDescriptor,
   parseDescriptor,
+  inspectDescriptor,
 } from '../../src/catalog/index.ts'
 
 const example = {
@@ -187,4 +188,41 @@ test('bundled declarative packs preserve the previous version and instruction te
       ...metadata,
     })
   }
+})
+
+test('keeps usable resources for inspection without returning an invalid descriptor', () => {
+  for (const fields of [
+    { description: ' invalid' },
+    { resources: [...example.resources, example.resources[0]] },
+    { resources: [{ kind: 'instructions', path: '../outside.md' }] },
+  ]) {
+    const result = inspectDescriptor(
+      JSON.stringify({ ...example, ...fields }),
+      'review/1.2.0.json',
+    )
+
+    expect(result.problems).toHaveLength(1)
+    expect(result.descriptor).toBeUndefined()
+    expect(result.identity).toEqual({ name: 'review', version: '1.2.0' })
+  }
+})
+
+test('returns descriptor problems in the order installation reports them', () => {
+  const raw = JSON.stringify({
+    ...example,
+    schema: 2,
+    description: ' invalid',
+    resources: [{ kind: 'instructions', path: '../outside.md' }],
+  })
+
+  const label = 'review/1.2.0.json'
+  const result = inspectDescriptor(raw, label)
+
+  expect(result.problems).toEqual([
+    expect.stringContaining('Expected schema 1'),
+    expect.stringContaining('Invalid description'),
+    expect.stringContaining('Entry 1 needs a safe relative path'),
+  ])
+
+  expect(() => parseDescriptor(raw, label)).toThrow(result.problems[0])
 })

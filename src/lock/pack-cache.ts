@@ -124,6 +124,21 @@ export function planCachedPackRemoval(
   }
 }
 
+export function checkedPackCacheText(
+  markdown: string,
+  limit = maxCacheBytes,
+): string {
+  const text = markdown.replaceAll('\r\n', '\n').trim() + '\n'
+
+  if (Buffer.byteLength(text, 'utf8') > limit) {
+    throw new Error(
+      `Refusing to cache pack content larger than ${limit} bytes.`,
+    )
+  }
+
+  return text
+}
+
 /**
  * Stores Markdown under its digest. Refuses content that does not match the pin, never replaces an existing
  * entry (a matching one is kept; any other is reported and preserved), and publishes atomically via a hard link
@@ -143,15 +158,7 @@ export function writeCachedPack(
     )
   }
 
-  const data = Buffer.from(
-    markdown.replaceAll('\r\n', '\n').trim() + '\n',
-    'utf8',
-  )
-
-  if (data.length > limit)
-    throw new Error(
-      `Refusing to cache pack content larger than ${limit} bytes.`,
-    )
+  const data = Buffer.from(checkedPackCacheText(markdown, limit), 'utf8')
 
   const target = cachePath(directory, digest)
 

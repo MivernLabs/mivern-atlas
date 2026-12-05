@@ -233,6 +233,18 @@ export const commands = [
     ],
   },
   {
+    name: 'pack',
+    description: 'Validate a local pack catalog',
+    forms: [
+      {
+        label: 'pack validate [<dir>]',
+        options: [['--json', 'Print the validation report as JSON']],
+      },
+    ],
+    notes: ['The catalog directory defaults to the current directory.'],
+    examples: ['atlas pack validate', 'atlas pack validate ./packs --json'],
+  },
+  {
     name: 'packs',
     description: 'List available packs and mark selected ones',
     forms: [
@@ -318,7 +330,9 @@ export const commands = [
 export type Command = (typeof commands)[number]
 
 export function commandProfileOptions(command?: Command): readonly HelpRow[] {
-  return command?.name === 'scope' || command?.name === 'completion'
+  return command?.name === 'scope' ||
+    command?.name === 'completion' ||
+    command?.name === 'pack'
     ? []
     : profileOptions
 }

@@ -116,6 +116,27 @@ export function loadLocalCatalogSkill(options: {
 }): Skill {
   const { catalog, descriptor, skillPath, version, home } = options
   const path = join(catalog.folder, descriptor)
+  const directory = localCatalogSkillDirectory(path, skillPath)
+
+  const source =
+    home === undefined ? catalog.route : anchorRoute(home, catalog.folder)
+
+  return {
+    // Name SKILL.md under the catalog path as written, like the other errors.
+    files: collectLocal(directory).map((file) =>
+      file.path === 'SKILL.md'
+        ? { ...file, label: join(dirname(path), skillPath, 'SKILL.md') }
+        : file,
+    ),
+    source: `catalog:${source}:${basename(dirname(descriptor))}/${skillPath}`,
+    revision: version,
+  }
+}
+
+export function localCatalogSkillDirectory(
+  path: string,
+  skillPath: string,
+): string {
   const pack = resolveLocalPackPath(dirname(path), 'directory')
   const directory = join(pack, skillPath)
 
@@ -131,19 +152,7 @@ export function loadLocalCatalogSkill(options: {
     throw new Error('Skill directory must be inside its pack directory.')
   }
 
-  const source =
-    home === undefined ? catalog.route : anchorRoute(home, catalog.folder)
-
-  return {
-    // Name SKILL.md under the catalog path as written, like the other errors.
-    files: collectLocal(directory).map((file) =>
-      file.path === 'SKILL.md'
-        ? { ...file, label: join(dirname(path), skillPath, 'SKILL.md') }
-        : file,
-    ),
-    source: `catalog:${source}:${basename(dirname(descriptor))}/${skillPath}`,
-    revision: version,
-  }
+  return directory
 }
 
 function resolveLocalSkillFolder(options: {

@@ -21,11 +21,7 @@ import {
   type GithubSource,
   type GithubProgress,
 } from '../github/index.ts'
-import {
-  type SourcePaths,
-  isSplitSource,
-  readLocalPackText,
-} from './sources.ts'
+import { type SourcePaths, isSplitSource } from './sources.ts'
 import { type Pin } from './parse.ts'
 import { identifier, qualified } from './pack-name.ts'
 import {
@@ -40,7 +36,8 @@ import {
   readLocalPackFiles,
   resolveLocalPackPath,
   readLocalPackResource,
-  packDescriptorNotFile,
+  readLocalPackDescriptor,
+  readLegacyLocalPack,
   statLocalPackPath,
 } from './pack-files.ts'
 
@@ -223,12 +220,8 @@ export function preparePack(
     const descriptorPath = join(directory, `${version}.json`)
 
     if (files.includes(`${version}.json`)) {
-      if (!statLocalPackPath(descriptorPath, 'file')?.isFile()) {
-        throw packDescriptorNotFile(descriptorPath)
-      }
-
       const descriptor = packDescriptor(
-        readLocalPackText(descriptorPath),
+        readLocalPackDescriptor(descriptorPath),
         `${name}/${version}.json`,
         packName,
         version,
@@ -247,15 +240,11 @@ export function preparePack(
       return finish(pack, skillPaths)
     }
 
-    const path = join(directory, `${version}.md`)
-
-    if (!statLocalPackPath(path, 'file')?.isFile()) {
-      throw new Error(
-        `Local pack ${name}@${version} must resolve to a regular Markdown file or descriptor. Check ${version}.md in the pack directory, including any link target.`,
-      )
-    }
-
-    return finish({ name, version, markdown: readLocalPackText(path) })
+    return finish({
+      name,
+      version,
+      markdown: readLegacyLocalPack(directory, name, version),
+    })
   }
 
   const { ref } = source

@@ -117,6 +117,12 @@ export function validateArguments(
       (pack === 'list' && count === 2) || (pack === 'remove' && count === 3)
   }
 
+  if (command.name === 'pack') {
+    validArity =
+      pack === 'validate' &&
+      (count === 2 || (count === 3 && positionals[2] !== ''))
+  }
+
   if (command.name === 'explain') validArity = count <= 2
   if (command.name === 'add' || command.name === 'update') validArity = true
 

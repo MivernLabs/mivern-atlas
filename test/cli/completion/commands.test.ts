@@ -26,6 +26,8 @@ test('completes commands, subcommands, options and shell names', () => {
 
   for (const [args, values] of [
     [['ru'], ['rules']],
+    [['pack', ''], ['validate']],
+    [['pack', 'validate', '--j'], ['--json']],
     [
       ['scope', ''],
       ['list', 'remove'],

@@ -40,6 +40,7 @@ export { disabledChangesJson, disabledChangeNotes } from './toggles/index.ts'
 export { toggleRule } from './toggles/command.ts'
 export { ruleCandidates } from './completion/index.ts'
 export { prepareInteractiveRules, type RuleChoice } from './toggles/index.ts'
+export { validateCatalog } from './validate-catalog.ts'
 
 export { manifestLocation, readManifest } from './manifest-file.ts'
 export { readLock } from './lockfile.ts'
