@@ -220,7 +220,7 @@ export async function planRuleToggle(
 
   const resolved = await resolveSelections(context, next, lock, {
     ...options,
-    overrides,
+    overrides: overrides && new Map([[folder, overrides]]),
   })
 
   const packs =

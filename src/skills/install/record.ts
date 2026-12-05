@@ -9,11 +9,17 @@ export function installRecord(
   copy: { sha256: string; revision?: string | undefined },
   identity: string | undefined,
 ): InstallPath {
+  // Moving a catalog can advance the lock while a current copy keeps its marker.
+  const revision =
+    item.action === 'current'
+      ? (item.expected?.revision ?? copy.revision)
+      : copy.revision
+
   return {
     ...recordRoute(root, item),
     identity,
     adopted: item.adopted || undefined,
     sha256: identity === undefined ? undefined : copy.sha256,
-    revision: identity === undefined ? undefined : copy.revision,
+    revision: identity === undefined ? undefined : revision,
   }
 }

@@ -89,6 +89,7 @@ export function writePlan(
     destinations?: DestinationPlan
     removeFolder?: string
     retiredPack?: LockedPack
+    skillLock?: { path: string; text: string }
     // The skill paths no planned file may reach. Read them under the skill
     // lock, or directly for a dry run.
     skillPaths: ProtectedSkillPaths
@@ -274,6 +275,7 @@ export function writePlan(
       writes.length > 0 ||
       lockChanged ||
       manifestChanged ||
+      options.skillLock !== undefined ||
       legacy !== undefined ||
       cacheChanges.length > 0,
     messages,
@@ -289,6 +291,12 @@ export function writePlan(
           action: currentManifest === undefined ? 'create' : 'change',
         })
       if (lockChanged) changes.push(fileChange(lockPath, currentLock, nextLock))
+
+      if (options.skillLock) {
+        const { path, text } = options.skillLock
+        changes.push(fileChange(path, readStateBytes(path), text))
+      }
+
       if (stateIgnore) changes.push(stateIgnoreChange(stateIgnore))
 
       return [...changes, ...cacheChanges]
@@ -310,6 +318,7 @@ export function writePlan(
         serialized,
         lockChanged,
         nextLock,
+        skillLock: options.skillLock,
         beforeRename,
       }),
   }

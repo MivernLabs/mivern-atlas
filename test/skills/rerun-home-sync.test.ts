@@ -149,8 +149,8 @@ test('offline sync repeats the home when a GitHub skill is not cached', () => {
   )
 })
 
-// When an uncached local skill differs from its lock, sync prints a skill add
-// step with --home and names the source and hosts to supply.
+// When an uncached local skill differs from its lock, sync prints a skill
+// update step with --home.
 test.skipIf(process.platform === 'win32')(
   'sync repeats the home when a locked skill differs from its lock',
   () => {
@@ -173,14 +173,14 @@ test.skipIf(process.platform === 'win32')(
 
     const step = printed(
       sync.stderr,
-      /Restore the pinned source or rerun (atlas skill add [^\n]*?) with the skill's source and hosts to select a new version\./,
+      /Restore the pinned source or run (atlas skill update [^\n]*?) to select a new version\./,
     )
 
     expect(step).toBe(
-      `atlas skill add --scope user --home ${shellArgument(home)}`,
+      `atlas skill update review-check --scope user --home ${shellArgument(home)}`,
     )
 
-    paste(cwd, `${step} ./review-check --host claude`)
+    paste(cwd, step)
     expect(run(cwd, 'sync', ...scope).code).toBe(0)
 
     expect(

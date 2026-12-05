@@ -255,7 +255,7 @@ test('doctor fails like sync when a supporting file is added to a managed copy',
   expect(doctor.code).toBe(1)
 
   expect(doctor.stdout).toContain(
-    'has local edits. Back it up before reinstalling.',
+    'has local edits, so back it up before reinstalling.',
   )
 })
 

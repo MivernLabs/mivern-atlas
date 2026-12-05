@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { portablePath, stat, fileIdentity } from '../../files/index.ts'
@@ -36,28 +36,61 @@ type Entry = Tree[number]
 // zeta.md to Zeta.md on a case-insensitive disk, because the new file would
 // land on the old one. Atlas checks both before it moves anything.
 export function checkInPlace(destination: string, previous: Tree, next: Tree) {
+  checkEntryKinds(
+    destination,
+    previous,
+    new Map(next.map((entry) => [entry.path, isFile(entry)])),
+  )
+}
+
+export function checkAdoptedUpdate(
+  destination: string,
+  previous: Tree,
+  resources: readonly string[],
+): void {
+  const kinds = new Map<string, boolean>([['', false]])
+
+  for (const path of resources) {
+    kinds.set(path, true)
+
+    for (
+      let parent = posix.dirname(path);
+      parent !== '.';
+      parent = posix.dirname(parent)
+    )
+      kinds.set(parent, false)
+  }
+
+  checkEntryKinds(destination, previous, kinds)
+}
+
+function checkEntryKinds(
+  destination: string,
+  previous: Tree,
+  next: ReadonlyMap<string, boolean>,
+): void {
   const kinds = new Map(previous.map((entry) => [entry.path, isFile(entry)]))
 
-  for (const entry of next) {
-    const kind = kinds.get(entry.path)
+  for (const [path, file] of next) {
+    const kind = kinds.get(path)
 
-    if (kind !== undefined && kind !== isFile(entry))
+    if (kind !== undefined && kind !== file)
       throw new Error(
-        `The new version of the skill at ${portablePath(destination)} turns ${entry.path} into a ${isFile(entry) ? 'file' : 'folder'}. Move the adopted copy aside, then rerun the command.`,
+        `The new version of the skill at ${portablePath(destination)} turns ${path} into a ${file ? 'file' : 'folder'}. Move the adopted copy aside, then rerun the command.`,
       )
   }
 
-  for (const entry of next) {
-    if (kinds.has(entry.path)) continue
+  for (const path of next.keys()) {
+    if (kinds.has(path)) continue
 
-    const identity = fileIdentity(join(destination, entry.path))
+    const identity = fileIdentity(join(destination, path))
 
     if (identity === undefined) continue
 
     const alias = previous.find((old) => old.identity === identity)
 
     throw new Error(
-      `The new version of the skill at ${portablePath(destination)} renames ${alias?.path ?? 'an entry'} to ${entry.path}, and this disk treats both names as the same entry. Atlas changed nothing. Move the adopted copy aside, then rerun the command.`,
+      `The new version of the skill at ${portablePath(destination)} renames ${alias?.path ?? 'an entry'} to ${path}, and this disk treats both names as the same entry. Atlas changed nothing. Move the adopted copy aside, then rerun the command.`,
     )
   }
 }

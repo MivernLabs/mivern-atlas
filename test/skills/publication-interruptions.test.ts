@@ -163,7 +163,7 @@ test('an update refuses an adopted copy with an edited file and changes nothing'
   writeFileSync(join(source, 'SKILL.md'), instructions + '\nVersion two.\n')
   const result = run(cwd, ...add)
   expect(result.code).toBe(1)
-  expect(result.stderr).toContain('has local edits. Back it up before')
+  expect(result.stderr).toContain('has local edits, so back it up before')
   expect(readFileSync(join(folder, 'extra.md'), 'utf8')).toBe('Mine.\n')
   expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(instructions)
   expect(staging(cwd)).toEqual([])

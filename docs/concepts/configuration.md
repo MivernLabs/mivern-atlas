@@ -15,9 +15,9 @@ Skills use [their own files](https://docs.mivern.ai/atlas/reference/skill-files)
 | --- | --- |
 | Local rules | Edit `.atlas/rules/` in the relevant scope. For nested project rules, use `.atlas/scopes/<path>/`. |
 | Selected packs | Use `atlas add` and `atlas remove`. Run `atlas update` when you want newer pins. |
-| Where Atlas reads a GitHub catalog | Change the source's commit in `atlas.json` using the [update guide](https://docs.mivern.ai/atlas/guides/update-packs). |
+| Where Atlas reads a GitHub catalog | Use `atlas source update` to move a GitHub catalog and `atlas source remove` to unregister an unused alias. See the [update guide](https://docs.mivern.ai/atlas/guides/update-packs). |
 | Which hosts receive personal guidance | Set `hosts` in `~/.atlas/atlas.json`. Omit it for detection or use an empty array to select none. |
-| Installed skills | Use `atlas skill add` to install or refresh and `atlas skill remove` to remove. See [remove a skill](https://docs.mivern.ai/atlas/guides/install-skills#remove-a-skill-or-change-its-source) to change a source. |
+| Installed skills | Use `atlas skill add` to install, `atlas skill update` to refresh and `atlas skill remove` to remove. |
 
 A route is a path Atlas records to a source or an installed copy. A receipt is the machine-local record of installed destinations that Atlas uses to track ownership. Keep receipts out of Git. Commit the project manifests, locks, authored rules and generated artifacts listed in [file locations](https://docs.mivern.ai/atlas/reference/files).
 

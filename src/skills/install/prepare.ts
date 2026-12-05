@@ -1,4 +1,4 @@
-import { isAbsolute } from 'node:path'
+import { basename, isAbsolute } from 'node:path'
 import { routePlanCause } from '../route-plan-error.ts'
 import { AtlasError } from '../../errors/index.ts'
 import {
@@ -6,12 +6,14 @@ import {
   DestinationPlan,
   anchorPath,
 } from '../../files/index.ts'
+import { packRequest } from '../../manifest/index.ts'
 import { type CommandScope, scopedCommand } from '../../output/index.ts'
 import { detectHosts, allHosts } from '../../hosts/index.ts'
 import { MissingSkillCatalog } from '../local-catalog.ts'
 import { loadSkill, type Options } from '../load.ts'
 import {
   type SkillState,
+  type SkillSelection,
   migrateSkillState,
   installRecords,
 } from '../state/index.ts'
@@ -22,8 +24,10 @@ import {
   movedPackSkill,
   locateSource,
   sourceFolder,
+  isLocalRequest,
 } from '../sources.ts'
 import { digest } from '../resources.ts'
+import { selectionRoot } from '../routes.ts'
 import { skillName } from '../metadata.ts'
 import { planRecovery } from '../recovery/index.ts'
 import { selectedReaders } from '../readers.ts'
@@ -38,6 +42,11 @@ export async function prepareInstall(
   options: Options & CommandScope,
   scope: PathValue,
   ledger: SkillState,
+  update?: {
+    name: string
+    selection: SkillSelection
+    source: string | undefined
+  },
 ) {
   const home = options.scope === 'user' ? scope : undefined
 
@@ -67,38 +76,80 @@ export async function prepareInstall(
     !request.startsWith('https://') &&
     Object.hasOwn(manifest.sources, request.split('/')[0]!)
 
-  const sourceRoot = catalog ? home!.written : root
+  const sourceRoot =
+    home !== undefined && update !== undefined
+      ? selectionRoot(home, update.selection)
+      : catalog
+        ? home!.written
+        : root
 
-  const skill = await loadSkill(sourceRoot, request, options, home).catch(
-    (error: unknown) => {
-      if (!(error instanceof MissingSkillCatalog)) throw error
+  const packUpdate =
+    update !== undefined &&
+    !isLocalRequest(request) &&
+    !request.startsWith('https://')
 
-      const advice = stagedCatalogAdvice({
-        folder: error.folder,
-        root: scope,
-        command: options,
-        state: migrateSkillState(ledger.read(), home, manifest !== undefined),
-        machineHosts,
-        profile: manifest !== undefined,
-      })
+  const skillRequest = packUpdate ? packRequest(request).name : request
 
-      if (advice === undefined) throw error
+  const catalogUpdate = packUpdate
+    ? {
+        name: update.name,
+        folder: options.name ?? (update.source && basename(update.source)),
+        pack: skillRequest,
+        origin: update.selection.from !== undefined ? sourceRoot : undefined,
+        flags: options.flags,
+      }
+    : undefined
 
-      throw new AtlasError(error.code, error.what, { next: [advice] })
-    },
-  )
+  const skill = await loadSkill(
+    sourceRoot,
+    skillRequest,
+    options,
+    home,
+    catalogUpdate ? { update: catalogUpdate } : undefined,
+  ).catch((error: unknown) => {
+    if (!(error instanceof MissingSkillCatalog)) throw error
+
+    const advice = stagedCatalogAdvice({
+      folder: error.folder,
+      root: scope,
+      command: options,
+      state: migrateSkillState(ledger.read(), home, manifest !== undefined),
+      machineHosts,
+      profile: manifest !== undefined,
+    })
+
+    if (advice === undefined) throw error
+
+    throw new AtlasError(error.code, error.what, { next: [advice] })
+  })
 
   const name = skillName(skill.files)
+
+  if (update !== undefined && update.name !== name)
+    throw new Error(
+      `The source for skill "${update.name}" now declares "${name}". Restore its name, or remove the old selection and add the new skill.`,
+    )
+
   const sha256 = digest(skill.files)
 
-  const next = exactSelection(
+  const exact = exactSelection(
     sourceRoot,
-    request,
+    skillRequest,
     skill,
     options,
     home !== undefined && options.hosts === undefined ? [] : hosts,
     home,
   )
+
+  const next =
+    update === undefined
+      ? exact
+      : {
+          ...update.selection,
+          request: packUpdate ? exact.request : request,
+          ref: exact.ref,
+          name: packUpdate ? skill.resourceName : update.selection.name,
+        }
 
   const respelling = await recordedSpelling(
     migrateSkillState(ledger.read(), home, manifest !== undefined),
@@ -106,7 +157,7 @@ export async function prepareInstall(
       name,
       skill,
       next,
-      options,
+      options: { ...options, name: next.name },
       root,
       scope,
       home,
@@ -197,6 +248,19 @@ export async function prepareInstall(
       { state, loading: sources },
     )
 
+    const earlierSources = new Map(
+      movedPackSources({
+        root: sourceRoot,
+        selection,
+        skill: chosen,
+        records: installRecords(state, name),
+        home,
+      }),
+    )
+
+    if (update !== undefined && moved && oldPin?.revision !== undefined)
+      earlierSources.set(oldPin.revision, oldPin.source)
+
     let install
 
     try {
@@ -220,13 +284,7 @@ export async function prepareInstall(
             ? machineHosts
             : undefined,
         legacySource: raw.pins[name]?.source,
-        moved: movedPackSources({
-          root: sourceRoot,
-          selection,
-          skill: chosen,
-          records: installRecords(state, name),
-          home,
-        }),
+        moved: earlierSources,
         catalogRoot:
           home === undefined
             ? undefined

@@ -178,11 +178,17 @@ export function skillSourceUses(
   scope: SkillScope,
   home?: string,
 ): Map<string, string[]> {
+  return catalogSkillUses(
+    new SkillState(scopeDirectory(root, scope, home), scope).read().selections,
+  )
+}
+
+export function catalogSkillUses(
+  selections: Record<string, SkillSelection>,
+): Map<string, string[]> {
   const uses = new Map<string, string[]>()
 
-  for (const [name, selection] of Object.entries(
-    new SkillState(scopeDirectory(root, scope, home), scope).read().selections,
-  )) {
+  for (const [name, selection] of Object.entries(selections)) {
     if (
       selection.from !== undefined ||
       isLocalRequest(selection.request) ||

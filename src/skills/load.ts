@@ -13,7 +13,11 @@ import {
   resolvePack,
   packDescriptor,
 } from '../catalog/index.ts'
-import { resolveGithubCommit, readGithubText } from '../github/index.ts'
+import {
+  resolveGithubCommit,
+  readGithubText,
+  type GithubSource,
+} from '../github/index.ts'
 import { type OnProgress } from '../output/index.ts'
 import {
   parseManifest,
@@ -27,7 +31,8 @@ import {
   readLocalSkillDescriptor,
   loadLocalCatalogSkill,
 } from './local-catalog.ts'
-import { skillFolderConflicts } from './resource-selection.ts'
+import { choosePackSkill, type PackSkillUpdate } from './resource-selection.ts'
+export { selectResource, SkillResourceMissing } from './resource-selection.ts'
 import { collectGithub, collectLocal } from './resources.ts'
 import { personalManifest, isLocalRequest, isHome } from './sources.ts'
 import { type SkillScope, type SkillHost, type Skill } from './state/index.ts'
@@ -50,37 +55,6 @@ export type Options = {
   home?: string
   projectRoot?: string
   onProgress?: OnProgress | undefined
-}
-
-export function selectResource<T extends { path: string }>(
-  resources: readonly T[],
-  name?: string,
-): T {
-  const matches =
-    name === undefined
-      ? resources
-      : resources.filter((resource) => basename(resource.path) === name)
-
-  const match = matches[0]
-
-  if (!match)
-    throw new Error(
-      name
-        ? `This pack has no skill named "${name}".`
-        : 'This pack has no skills at the selected version.',
-    )
-
-  if (matches.length !== 1) {
-    const [conflict] = skillFolderConflicts(matches)
-
-    if (conflict) throw conflict
-
-    throw new Error(
-      `Select one skill with --name. Available: ${resources.map((item) => basename(item.path)).join(', ')}.`,
-    )
-  }
-
-  return match
 }
 
 function readProjectManifest(root: string, projectRoot = root) {
@@ -157,7 +131,8 @@ export async function loadSkill(
   request: string,
   options: Options,
   home?: PathValue,
-): Promise<Skill> {
+  catalog?: { update?: PackSkillUpdate; source?: GithubSource },
+): Promise<Skill & { resourceName?: string }> {
   if (request.startsWith('https://')) {
     if (options.offline) throw new OfflineSkillError()
 
@@ -219,25 +194,27 @@ export async function loadSkill(
   if (!name.includes('/')) {
     const pack = resolvePack(
       name,
-      version ?? (typeof pinned === 'string' ? pinned : undefined),
+      version ??
+        (!catalog?.update && typeof pinned === 'string' ? pinned : undefined),
     )
 
-    const entry = selectResource(
-      bundledSkills.filter(
+    return choosePackSkill({
+      resources: bundledSkills.filter(
         (skill) => skill.pack === pack.name && skill.version === pack.version,
       ),
-      options.name,
-    )
-
-    return {
-      source: `atlas:${name}/skills/${basename(entry.path)}`,
-      revision: pack.version,
-      files: entry.files.map((file) => ({
-        path: file.path,
-        bytes: Buffer.from(file.data, 'base64'),
-        executable: file.executable,
-      })),
-    }
+      explicit: options.name,
+      version: pack.version,
+      update: catalog?.update,
+      load: (entry) => ({
+        source: `atlas:${name}/skills/${basename(entry.path)}`,
+        revision: pack.version,
+        files: entry.files.map((file) => ({
+          path: file.path,
+          bytes: Buffer.from(file.data, 'base64'),
+          executable: file.executable,
+        })),
+      }),
+    })
   }
 
   const [alias, packName] = name.split('/')
@@ -253,7 +230,7 @@ export async function loadSkill(
 
   // Skills read the skills route of a split source.
   const sources = skillSources(manifest.sources)!
-  const source = sources[alias]!
+  const source = catalog?.source ?? sources[alias]!
 
   if (typeof source !== 'string' && options.offline)
     throw new OfflineSkillError()
@@ -269,16 +246,22 @@ export async function loadSkill(
     alias,
   })
 
-  let selected = version ?? pinnedVersion
+  let selected = version ?? (catalog?.update ? undefined : pinnedVersion)
 
   if (typeof source === 'string') {
     checkLocalCatalog(localCatalog(source))
   }
 
   if (selected === undefined) {
-    const { pack } = await selectPack(sourceRoot, sources, name, undefined, {
-      onProgress: options.onProgress,
-    })
+    const { pack } = await selectPack(
+      sourceRoot,
+      { [alias]: source },
+      name,
+      undefined,
+      {
+        onProgress: options.onProgress,
+      },
+    )
 
     selected = pack.version
   }
@@ -302,14 +285,25 @@ export async function loadSkill(
 
   const descriptor = packDescriptor(raw, descriptorPath, packName, selected)
 
-  const skill = selectResource(
-    descriptor.resources.filter((resource) => resource.kind === 'skill'),
-    options.name,
-  )
+  return choosePackSkill({
+    resources: descriptor.resources.filter(
+      (resource) => resource.kind === 'skill',
+    ),
+    explicit: options.name,
+    version: selected,
+    update: catalog?.update,
+    async load(skill) {
+      if (typeof source === 'string') {
+        return loadLocalCatalogSkill({
+          catalog: localCatalog(source),
+          descriptor: descriptorPath,
+          skillPath: skill.path,
+          version: selected,
+          home,
+        })
+      }
 
-  if (typeof source !== 'string') {
-    return {
-      files: await collectGithub(
+      const files = await collectGithub(
         source,
         source.ref,
         `${packName}/${skill.path}`,
@@ -317,17 +311,13 @@ export async function loadSkill(
           options.onProgress?.([
             `Downloading the ${basename(skill.path)} skill`,
           ]),
-      ),
-      source: `github:${source.repo}:${source.path ?? ''}:${packName}/${skill.path}`,
-      revision: `${selected}@${source.ref}`,
-    }
-  }
+      )
 
-  return loadLocalCatalogSkill({
-    catalog: localCatalog(source),
-    descriptor: descriptorPath,
-    skillPath: skill.path,
-    version: selected,
-    home,
+      return {
+        files,
+        source: `github:${source.repo}:${source.path ?? ''}:${packName}/${skill.path}`,
+        revision: `${selected}@${source.ref}`,
+      }
+    },
   })
 }

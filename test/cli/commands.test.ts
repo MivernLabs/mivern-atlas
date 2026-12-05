@@ -16,6 +16,17 @@ test('supports contextual help and distinguishes usage errors', () => {
   expect(missing.code).toBe(2)
   expect(missing.stderr).toContain('atlas add <pack>')
   expect(run(cwd, '--json').code).toBe(2)
+
+  const home = run(cwd, 'add', 'core', '--home', cwd)
+  expect(home.code).toBe(2)
+
+  expect(home.stderr).toContain(
+    '--home requires --scope user except with atlas hosts, atlas source update or atlas source remove.',
+  )
+
+  expect(run(cwd, 'hosts', '--home', cwd).code).toBe(0)
+  expect(run(cwd, 'source', 'update', 'missing', '--home', cwd).code).toBe(1)
+  expect(run(cwd, 'source', 'remove', 'missing', '--home', cwd).code).toBe(1)
 })
 
 // Sync stops at .atlas first, so the unreadable AGENTS.md is a later stop.
@@ -80,7 +91,7 @@ test('help lines align and each command has contextual examples in both color mo
   expect(Bun.stripANSI(colored)).toBe(plain)
   const list = plain.split('Commands\n')[1]?.split('\n\n')[0]
   const rows = list?.split('\n') ?? []
-  expect(rows).toHaveLength(20)
+  expect(rows).toHaveLength(25)
 
   expect(
     rows.map(
@@ -92,9 +103,15 @@ test('help lines align and each command has contextual examples in both color mo
     Array(rows.length).fill('source add <alias> <path-or-repo>'.length + 2),
   )
 
+  expect(plain).toContain('  explain [<path>]')
   expect(plain).toContain('  pack validate [<dir>]')
   expect(plain).toContain('  scope list')
   expect(plain).toContain('  scope remove <path>')
+  expect(plain).toContain('  source list')
+  expect(plain).toContain('  source update <alias>')
+  expect(plain).toContain('  source remove <alias>')
+  expect(plain).toContain('  skill list')
+  expect(plain).toContain('  skill update [<name>...]')
   expect(plain).toContain('  skill remove <name>')
   expect(plain).toContain('  rules disable <pack> <heading>')
   expect(plain).toContain('  rules enable <pack> <heading>')
@@ -128,7 +145,7 @@ test('help lines align and each command has contextual examples in both color mo
   )
 
   expect(help(false, 'skill')).toContain(
-    'For a direct GitHub URL, pass both --ref and --path.',
+    'For `skill add` with a direct GitHub URL, pass both --ref and --path. For `skill update`, pass --ref and Atlas reuses the recorded path.',
   )
 
   expect(help(false, 'doctor')).toContain('Print diagnostics as JSON')

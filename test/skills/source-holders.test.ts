@@ -3,7 +3,7 @@
 // and recovery keep such a copy without a delete command and tell the user
 // to leave it in place, because deleting it deletes that skill's source.
 
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
@@ -183,6 +183,10 @@ test('recovery keeps the marker of a copy that a selected host reads again', () 
 
   expectNoOutput(added, 'Removed the .atlas-skill.json')
   expect(existsSync(join(copy, '.atlas-skill.json'))).toBe(true)
-  expect(success(cwd, 'sync').stdout).toContain(`current: ${shownPath(copy)}`)
+
+  expect(success(cwd, 'sync').stdout).toContain(
+    `current: ${relative(cwd, copy).replaceAll('\\', '/')}`,
+  )
+
   expect(existsSync(source)).toBe(true)
 })

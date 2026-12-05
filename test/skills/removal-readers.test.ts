@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import {
   existsSync,
   readdirSync,
@@ -84,7 +84,10 @@ test.each([1, 3])(
       `Finished interrupted removal of skill copy at ${shownPath(folder)}.`,
     )
 
-    expect(sync.stdout).toContain(`install: ${shownPath(folder)}`)
+    expect(sync.stdout).toContain(
+      `install: ${relative(cwd, folder).replaceAll('\\', '/')}`,
+    )
+
     expectNoOutput(sync, 'left the rest')
     expect(staging(cwd)).toEqual([])
     expect(readdirSync(join(cwd, '.atlas/skill-removals'))).toEqual([])

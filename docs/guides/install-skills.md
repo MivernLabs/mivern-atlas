@@ -30,9 +30,21 @@ atlas skill add https://github.com/MivernLabs/mivern-atlas --ref "$atlas_ref" --
 
 For a personal installation, add `--scope user`. With no `--host` option, Atlas uses the profile's `hosts` array when present and otherwise detects hosts from the selected home and `PATH`. When you install with explicit `--host` options, personal sync restores those copies on the machine that installed them, using its local install records. On another machine that shares the profile, sync installs an explicit host only when the profile's `hosts` array pins it or, when the field is absent, Atlas detects it. Use `--home <dir>` for an isolated profile.
 
-Repeat `atlas skill add` with the same source to refresh an Atlas-managed copy. For a folder Atlas adopted, the update replaces only files whose content still matches the old pin, inside the same folder, and the folder stays recorded as adopted. If any file differs, Atlas refuses the update as it does for an edited copy. For a bundled or catalog skill, specify the new pack version. A new pack version can move the skill to another folder. Atlas treats that as an update while the skill name, pack and catalog stay the same. For a direct GitHub skill, specify the new ref. For a local directory, keep the source path and rerun the command after changing its files.
+## Refresh selected skills
 
-Commit `atlas.skills.json`, `atlas.skills.lock.json` and `.atlas/.gitignore` from a project install. Commit the installed copies under `.agents/skills/`, `.claude/skills/`, `.kiro/skills/` and any other host skill directories Atlas used, alongside `AGENTS.md` and the Claude bridge. In a fresh checkout, `atlas sync` restores missing copies from the skill pins. Personal skills sync independently through `atlas sync --scope user`.
+List your selections and preview a refresh by the name from `SKILL.md`.
+
+```sh
+atlas skill list
+atlas skill update review-checklist --dry-run
+atlas skill update review-checklist
+```
+
+Omit the names to refresh all selected skills in the scope. If you also omit the ref, Atlas skips direct GitHub skills. Atlas reads local folders again and checks the recorded pack sources for their latest versions. If you need a newer GitHub catalog snapshot, run [`atlas source update`](https://docs.mivern.ai/atlas/guides/update-packs#update-a-github-catalog) first. For a direct GitHub skill, pass the new branch, tag or commit with `--ref`. Atlas reads the skill from the repository and directory you selected at install time. If you pass several direct GitHub skills, Atlas uses the same ref for each.
+
+Atlas keeps the selected hosts. For a folder Atlas adopted, the update replaces files inside that folder only while they still match the old pin. Atlas refuses to update edited copies. A new pack version can move a skill to another folder while keeping the same skill name, pack and catalog.
+
+Commit `atlas.skills.json`, `atlas.skills.lock.json` and `.atlas/.gitignore` from a project install or update. Commit the installed copies under `.agents/skills/`, `.claude/skills/`, `.kiro/skills/` and any other host skill directories Atlas used, alongside `AGENTS.md` and the Claude bridge. In a fresh checkout, `atlas sync` restores missing copies from the skill pins. Personal skills sync independently through `atlas sync --scope user`.
 
 ## Remove a skill or change its source
 

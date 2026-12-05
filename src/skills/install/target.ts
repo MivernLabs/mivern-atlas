@@ -1,7 +1,7 @@
 import { join, basename } from 'node:path'
 import { portablePath, type PathValue, stat } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
-import { type Skill } from '../state/index.ts'
+import { type Skill, skillStateLabel } from '../state/index.ts'
 import {
   marker,
   matchingCopy,
@@ -13,7 +13,7 @@ import {
   editedMarker,
   type InstalledPin,
   readMarker,
-  localEditsMessage,
+  SkillLocalEdits,
   missingBundleMessage,
   markerSourceMatches,
   pinnedFiles,
@@ -23,6 +23,7 @@ import {
   foreignMarkerStop,
   SkillMarkerStop,
 } from '../marker-messages.ts'
+import { sameCatalogVersion } from '../catalog-revision.ts'
 import { type InstallItem } from './plan.ts'
 
 // What an install does at a skill destination: install where nothing is,
@@ -166,7 +167,10 @@ export function planTarget(options: {
     onMissingBundle,
   )
 
-  if (contents === undefined) throw new Error(localEditsMessage(target))
+  if (contents === undefined)
+    throw new SkillLocalEdits(
+      skillStateLabel(options.root, user ? 'user' : 'project', target),
+    )
 
   return versionAction(installed, options)
 }
@@ -200,7 +204,9 @@ function versionAction(
     )
   }
 
-  return unchanged && skill.revision === installed.revision
+  return unchanged &&
+    (skill.revision === installed.revision ||
+      sameCatalogVersion(installed, skill))
     ? 'current'
     : 'update'
 }

@@ -3,11 +3,13 @@ import { portablePath } from '../../files/index.ts'
 import { hosts } from '../../hosts/index.ts'
 import {
   createProject,
+  listSources,
   projectCandidates,
   ruleCandidates,
   type Candidate,
   type ProjectCompletion,
 } from '../../project/index.ts'
+import { listSkills } from '../../skills/index.ts'
 import { parseOptions } from '../options.ts'
 
 export function completionPathPrefix(prefix: string): string {
@@ -64,7 +66,15 @@ export async function valueCandidates(words: string[], current: string) {
         }).catch(() => [])
       : []
 
-  return (kind: ProjectCompletion | 'host' | 'scope' | 'rule'): Candidate[] => {
+  return (
+    kind:
+      | ProjectCompletion
+      | 'host'
+      | 'scope'
+      | 'rule'
+      | 'source alias'
+      | 'skill update',
+  ): Candidate[] => {
     if (kind === 'rule') return rules
 
     if (kind === 'host') {
@@ -85,6 +95,18 @@ export async function valueCandidates(words: string[], current: string) {
     if (scope === 'user' && (kind === 'paths' || path !== undefined)) return []
 
     const context = createProject(process.cwd(), scope, home)
+
+    if (kind === 'source alias' || kind === 'skill update') {
+      try {
+        return kind === 'source alias'
+          ? listSources(context).map(([value]) => ({ value }))
+          : listSkills(context.cwd, scope, home)
+              .filter(({ name }) => !positionals.slice(2).includes(name))
+              .map(({ name }) => ({ value: name }))
+      } catch {
+        return []
+      }
+    }
 
     const prefix =
       kind === 'paths'

@@ -40,6 +40,9 @@ test('completes commands, subcommands, options and shell names', () => {
     ],
     [['skill', 'remove', '--na'], []],
     [['source', 'add', '--r'], ['--ref']],
+    [['source', 'list', '--j'], ['--json']],
+    [['source', 'update', '--d'], ['--dry-run']],
+    [['skill', 'update', '--r'], ['--ref']],
     [['update', '-i'], ['-i']],
     [['rules', '-i'], ['-i']],
     [['rules', 'disable', '-i'], []],
@@ -162,7 +165,7 @@ const smoke = [
     executable: 'fish',
     args: ['--no-config', '-c'],
     load: `function atlas; "$ATLAS_BUN" "$ATLAS_CLI" $argv; end; ${shellSetup.fish}; complete -C "atlas skil"`,
-    expected: ['skill\tInstall or remove a skill'],
+    expected: ['skill\tManage selected skills and their host copies'],
   },
   {
     shell: 'powershell',
@@ -257,4 +260,58 @@ test.skipIf(!zsh)('registers the Zsh script when autoloaded from fpath', () => {
   expect(result.exitCode).toBe(0)
   expect(result.stderr.toString()).toBe('')
   expect(result.stdout.toString().trim()).toBe('_atlas')
+})
+
+test('completes source aliases in each scope and offers each selected skill once', () => {
+  const cwd = fixture()
+  const home = fixture()
+  const profile = ['--scope', 'user', '--home', home]
+
+  expect(run(cwd, 'init').code).toBe(0)
+  expect(run(cwd, 'init', ...profile).code).toBe(0)
+  expect(run(cwd, 'source', 'add', 'project-team', './catalog').code).toBe(0)
+
+  expect(
+    run(cwd, 'source', 'add', 'personal-team', './catalog', ...profile).code,
+  ).toBe(0)
+
+  writeFileSync(
+    join(cwd, 'atlas.skills.json'),
+    JSON.stringify({
+      schema: 1,
+      skills: {
+        'review-first': { request: './one', hosts: ['codex'] },
+        'review-second': { request: './two', hosts: ['codex'] },
+      },
+    }),
+  )
+
+  const candidates = (...words: string[]) => {
+    const result = run(cwd, '__complete', '--', ...words)
+    expect(result.code).toBe(0)
+    expect(result.stderr).toBe('')
+
+    return result.stdout
+      .trimEnd()
+      .split('\n')
+      .slice(0, -1)
+      .map((line) => line.split('\t')[0])
+  }
+
+  for (const action of ['update', 'remove']) {
+    expect(candidates('source', action, 'pro')).toEqual(['project-team'])
+
+    expect(candidates('source', action, ...profile, 'per')).toEqual([
+      'personal-team',
+    ])
+  }
+
+  expect(candidates('skill', 'update', 'review-')).toEqual([
+    'review-first',
+    'review-second',
+  ])
+
+  expect(candidates('skill', 'update', 'review-first', 'review-')).toEqual([
+    'review-second',
+  ])
 })

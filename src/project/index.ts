@@ -42,6 +42,7 @@ export { toggleRule } from './toggles/command.ts'
 export { ruleCandidates } from './completion/index.ts'
 export { prepareInteractiveRules, type RuleChoice } from './toggles/index.ts'
 export { validateCatalog } from './validate-catalog.ts'
+export { listSources, updateSource, removeSource } from './manage-sources.ts'
 
 export { manifestLocation, readManifest } from './manifest-file.ts'
 export { readLock } from './lockfile.ts'

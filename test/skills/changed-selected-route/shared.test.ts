@@ -6,7 +6,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { expect } from 'bun:test'
 import {
   diagnosticRow,
@@ -69,7 +69,7 @@ test('doctor succeeds with sync when another selected host keeps a clean shared 
   expect(doctor.stdout).not.toContain('drops this record')
   expect(sync.code).toBe(0)
   expect(sync.stderr).toBe('')
-  expect(sync.stdout).toContain(`current: ${shownPath(copy)}`)
+  expect(sync.stdout).toContain(`current: ~/${shownPath(relative(root, copy))}`)
   expect(existsSync(join(empty, 'review-check/SKILL.md'))).toBe(true)
   expect(existsSync(join(copy, 'SKILL.md'))).toBe(true)
 })
@@ -158,7 +158,7 @@ test('doctor warns that sync reinstalls a missing shared copy after the old host
   expect(dry.code).toBe(0)
   expect(sync.code).toBe(0)
   expect(sync.stderr).toBe('')
-  expect(sync.stdout).toContain(`install: ${shownPath(copy)}`)
+  expect(sync.stdout).toContain(`install: ~/${shownPath(relative(root, copy))}`)
 
   expect(doctor.stdout).toMatch(
     diagnosticRow(

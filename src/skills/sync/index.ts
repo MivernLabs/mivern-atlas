@@ -8,3 +8,4 @@ export {
   unpinnedCopyPaths,
   unpinnedLockMessage,
 } from './failure.ts'
+export { loadLockedSkill, LockedSkillChanged } from './locked-skill.ts'

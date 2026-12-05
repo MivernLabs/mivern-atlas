@@ -175,9 +175,8 @@ export function addPacks(
     const warnings = packSourceWarnings(context, next, directPacks)
 
     const resolved = await resolveSelections(context, next, lock, {
-      overrides: selections,
+      overrides: new Map([[folder, selections]]),
       beforeRemote,
-      folder,
     })
 
     const { messages, counts } = write(context, location, next, resolved, {

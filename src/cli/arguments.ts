@@ -99,46 +99,30 @@ export function validateArguments(
     return
   }
 
-  const togglesRules =
-    command.name === 'rules' && (pack === 'enable' || pack === 'disable')
+  const form =
+    command.forms.find((entry) => 'action' in entry && entry.action === pack) ??
+    command.forms.find((entry) => !('action' in entry))
 
-  const count = positionals.length
-  let validArity = count === 1
+  const count = positionals.length - (form && 'action' in form ? 2 : 1)
+  const bounds = form?.operands
 
-  if (command.name === 'source' || togglesRules) validArity = count === 4
-  if (command.name === 'skill') validArity = count === 3
+  let validOperands = false
 
-  if (command.name === 'remove' || command.name === 'completion') {
-    validArity = count === 2
+  if (typeof bounds === 'number') {
+    validOperands = count === bounds
+  } else if (bounds !== undefined) {
+    const [min, max] = bounds
+    validOperands = count >= min && (max === undefined || count <= max)
   }
 
-  if (command.name === 'scope') {
-    validArity =
-      (pack === 'list' && count === 2) || (pack === 'remove' && count === 3)
-  }
+  if (!validOperands || (command.name === 'pack' && positionals[2] === '')) {
+    const usage = commandUsage(
+      command,
+      form?.label,
+      values.interactive ?? false,
+    )
 
-  if (command.name === 'pack') {
-    validArity =
-      pack === 'validate' &&
-      (count === 2 || (count === 3 && positionals[2] !== ''))
-  }
-
-  if (command.name === 'explain') validArity = count <= 2
-  if (command.name === 'add' || command.name === 'update') validArity = true
-
-  if (!validArity) {
-    const label =
-      command.name === 'rules'
-        ? togglesRules
-          ? `rules ${pack} <pack> <heading>`
-          : 'rules'
-        : undefined
-
-    const usage = commandUsage(command, label, values.interactive ?? false)
-
-    usageError(`Usage: atlas ${usage}.`, command)
-
-    return
+    return usageError(`Usage: atlas ${usage}.`, command)
   }
 
   const occurrence = values.occurrence
@@ -201,12 +185,14 @@ export function validateArguments(
     }
   }
 
-  const projectHomeOverride =
-    values.home !== undefined && scope !== 'user' && command.name !== 'hosts'
-
-  if (projectHomeOverride) {
+  if (
+    values.home !== undefined &&
+    scope !== 'user' &&
+    command.name !== 'hosts' &&
+    !(command.name === 'source' && (pack === 'remove' || pack === 'update'))
+  ) {
     return usageError(
-      '--home requires --scope user except when listing hosts.',
+      '--home requires --scope user except with atlas hosts, atlas source update or atlas source remove.',
       command,
     )
   }

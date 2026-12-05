@@ -1,11 +1,23 @@
+import { writeStdoutLine } from '../../terminal/index.ts'
 import { writeStatusLines } from '../status.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { parseHosts } from '../host-options.ts'
-import { type OutputLine, type RunWithProgress } from '../../output/index.ts'
-import { type ProjectContext, scopeFlags } from '../../project/index.ts'
+import { AtlasError } from '../../errors/index.ts'
+import {
+  mark,
+  type OutputLine,
+  type RunWithProgress,
+} from '../../output/index.ts'
+import {
+  type ProjectContext,
+  requirePackManifest,
+  scopeFlags,
+} from '../../project/index.ts'
 import {
   installSkillLines,
+  listSkills,
+  updateSkills,
   removeSkill,
   isLocalRequest,
 } from '../../skills/index.ts'
@@ -18,9 +30,64 @@ export async function runSkill(
 ): Promise<void> {
   const [, pack, alias] = positionals
 
-  if ((pack !== 'add' && pack !== 'remove') || alias === undefined) {
-    return usageError('Expected skill add or skill remove.', command)
+  if (pack === 'list') {
+    if (scope === 'project') requirePackManifest(project)
+
+    const rows = listSkills(project.cwd, scope, values.home)
+
+    if (values.json) {
+      writeStdoutLine(JSON.stringify(rows, null, 2))
+
+      return
+    }
+
+    writeStatusLines(
+      rows.length === 0
+        ? ['No skills selected.']
+        : rows.flatMap(({ name, source, revision, hosts }): OutputLine[] => [
+            [mark('skill', name), revision === null ? '' : `  ${revision}`],
+            ['  ', mark('path', source)],
+            [
+              `  Hosts  ${hosts === null ? 'detected at install time' : hosts.join(', ') || 'none'}`,
+            ],
+          ]),
+    )
+
+    return
   }
+
+  if (pack === 'update') {
+    try {
+      await progress((onProgress) =>
+        updateSkills(
+          project.cwd,
+          {
+            scope,
+            flags: scopeFlags(project),
+            names: positionals.slice(2),
+            dryRun: values['dry-run'],
+            ref: values.ref,
+            home: values.home,
+            onProgress,
+          },
+          writeStatusLines,
+        ),
+      )
+    } catch (error) {
+      if (
+        error instanceof AtlasError &&
+        error.code === 'skill-update-ref-unused'
+      )
+        return usageError(error.what, command)
+
+      throw error
+    }
+
+    return
+  }
+
+  if ((pack !== 'add' && pack !== 'remove') || alias === undefined)
+    return usageError('Expected skill add, list, update or remove.', command)
 
   // A local directory or GitHub URL already names one skill folder, so
   // --name has nothing to select.

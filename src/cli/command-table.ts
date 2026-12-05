@@ -7,10 +7,7 @@ const scopeOption = [
   'Choose project (default) or user scope',
 ] as const
 
-const homeOption = [
-  '--home <dir>',
-  'Override the home directory for user scope or host listing',
-] as const
+const homeOption = ['--home <dir>', 'Override the home directory'] as const
 
 export const commonOptions: readonly HelpRow[] = [
   ['--no-input', 'Never prompt'],
@@ -47,6 +44,8 @@ const toggleOptions = [
 
 type CommandForm = {
   readonly label: string
+  readonly action?: string
+  readonly operands: number | readonly [min: number, max?: number]
   readonly description?: string
   readonly options?: readonly HelpRow[]
 }
@@ -63,7 +62,7 @@ export const commands = [
   {
     name: 'init',
     description: 'Set up project or personal guidance',
-    forms: [{ label: 'init' }],
+    forms: [{ label: 'init', operands: 0 }],
     examples: ['atlas init', 'atlas init --scope user'],
   },
   {
@@ -72,6 +71,7 @@ export const commands = [
     forms: [
       {
         label: 'import',
+        operands: 0,
         options: [
           scopePath,
           dryRun,
@@ -86,7 +86,7 @@ export const commands = [
   {
     name: 'add',
     description: 'Select packs and sync guidance',
-    forms: [{ label: 'add [<pack>...]', options: [scopePath] }],
+    forms: [{ label: 'add [<pack>...]', operands: [0], options: [scopePath] }],
     notes: [
       'Run without pack names to choose from the catalog in a terminal.',
       'Pass a bundled pack name, a sourced pack name or a local descriptor ending in .json. Add @version to a pack name to choose an exact version.',
@@ -103,7 +103,7 @@ export const commands = [
   {
     name: 'remove',
     description: 'Remove a pack selection and sync guidance',
-    forms: [{ label: 'remove <pack>', options: [scopePath] }],
+    forms: [{ label: 'remove <pack>', operands: 1, options: [scopePath] }],
     examples: ['atlas remove react', 'atlas remove rails --path control-plane'],
   },
   {
@@ -113,6 +113,7 @@ export const commands = [
     forms: [
       {
         label: 'update [<pack>...]',
+        operands: [0],
         options: [
           ['--path <scope>', 'Limit updates to a configured project scope'],
           ['-i, --interactive', 'Choose which pack pins to update'],
@@ -135,6 +136,7 @@ export const commands = [
     forms: [
       {
         label: 'sync',
+        operands: 0,
         options: [
           ['--offline', 'Read GitHub resources from the verified local cache'],
           dryRun,
@@ -155,7 +157,11 @@ export const commands = [
     name: 'doctor',
     description: 'Check pins, managed guidance, size budgets and skills',
     forms: [
-      { label: 'doctor', options: [['--json', 'Print diagnostics as JSON']] },
+      {
+        label: 'doctor',
+        operands: 0,
+        options: [['--json', 'Print diagnostics as JSON']],
+      },
     ],
     notes: [
       'Doctor checks for leftover scoped guidance in AGENTS.md. In a Git work tree it checks tracked files and untracked files that Git does not ignore.',
@@ -169,6 +175,7 @@ export const commands = [
     forms: [
       {
         label: 'explain [<path>]',
+        operands: [0, 1],
         options: [host, ['--json', 'Print guidance and provenance as JSON']],
       },
     ],
@@ -188,10 +195,14 @@ export const commands = [
     forms: [
       {
         label: 'scope list',
+        action: 'list',
+        operands: 0,
         description: 'List per-path scopes in the project',
       },
       {
         label: 'scope remove <path>',
+        action: 'remove',
+        operands: 1,
         description: 'Remove a per-path scope and its managed guidance',
       },
     ],
@@ -202,10 +213,13 @@ export const commands = [
   },
   {
     name: 'source',
-    description: 'Register a local or GitHub catalog',
+    description: 'Manage local and GitHub catalogs',
     forms: [
       {
         label: 'source add <alias> <path-or-repo>',
+        action: 'add',
+        operands: 2,
+        description: 'Register a local or GitHub catalog',
         options: [
           ref,
           [
@@ -214,18 +228,44 @@ export const commands = [
           ],
         ],
       },
+      {
+        label: 'source list',
+        action: 'list',
+        operands: 0,
+        description: 'List configured catalog sources',
+        options: [['--json', 'Print sources as JSON']],
+      },
+      {
+        label: 'source update <alias>',
+        action: 'update',
+        operands: 1,
+        description:
+          'Move a GitHub catalog to a commit that preserves all pins',
+        options: [ref, dryRun],
+      },
+      {
+        label: 'source remove <alias>',
+        action: 'remove',
+        operands: 1,
+        description: 'Remove an unused catalog alias',
+      },
     ],
     examples: [
       'atlas source add team ./catalog',
+      'atlas source list --json',
+      'atlas source update team --ref main --dry-run',
+      'atlas source remove team',
       'atlas source add team https://github.com/acme/guidance --ref main --path packs',
     ],
   },
   {
     name: 'skill',
-    description: 'Install or remove a skill',
+    description: 'Manage selected skills and their host copies',
     forms: [
       {
         label: 'skill add <source>',
+        action: 'add',
+        operands: 1,
         description: 'Install a skill from a pack, local directory or GitHub',
         options: [
           host,
@@ -242,18 +282,36 @@ export const commands = [
         ],
       },
       {
+        label: 'skill list',
+        action: 'list',
+        operands: 0,
+        description: 'List selected skills, their revisions and hosts',
+        options: [['--json', 'Print selected skills as JSON']],
+      },
+      {
+        label: 'skill update [<name>...]',
+        action: 'update',
+        operands: [0],
+        description: 'Refresh selected skills from their recorded sources',
+        options: [ref, dryRun],
+      },
+      {
         label: 'skill remove <name>',
+        action: 'remove',
+        operands: 1,
         description: 'Remove a skill selection and eligible copies',
         options: [host, dryRun],
       },
     ],
     notes: [
-      'For a direct GitHub URL, pass both --ref and --path.',
+      'For `skill add` with a direct GitHub URL, pass both --ref and --path. For `skill update`, pass --ref and Atlas reuses the recorded path.',
       'Project scope defaults to all hosts. User scope defaults to the hosts in the profile or to detected hosts. Run atlas hosts for supported IDs.',
       'For removal, use the name from SKILL.md. With --host, Atlas removes only copies that no remaining host reads.',
     ],
     examples: [
       'atlas skill add react@1.0.0 --host codex --host claude',
+      'atlas skill list',
+      'atlas skill update remote-data-ownership --dry-run',
       'atlas skill remove remote-data-ownership --dry-run',
     ],
   },
@@ -263,6 +321,8 @@ export const commands = [
     forms: [
       {
         label: 'pack validate [<dir>]',
+        action: 'validate',
+        operands: [0, 1],
         options: [['--json', 'Print the validation report as JSON']],
       },
     ],
@@ -275,6 +335,7 @@ export const commands = [
     forms: [
       {
         label: 'packs',
+        operands: 0,
         options: [
           [
             '--path <scope>',
@@ -297,6 +358,7 @@ export const commands = [
     forms: [
       {
         label: 'rules',
+        operands: 0,
         options: [
           ['--path <scope>', 'Show rules for a configured project scope'],
           ['--json', 'Print rules and budgets as JSON'],
@@ -308,11 +370,15 @@ export const commands = [
       },
       {
         label: 'rules disable <pack> <heading>',
+        action: 'disable',
+        operands: 2,
         description: 'Disable a pack section and sync guidance',
         options: toggleOptions,
       },
       {
         label: 'rules enable <pack> <heading>',
+        action: 'enable',
+        operands: 2,
         description: 'Enable a pack section and sync guidance',
         options: toggleOptions,
       },
@@ -330,14 +396,18 @@ export const commands = [
     name: 'hosts',
     description: 'List host detection, instruction paths and skill directories',
     forms: [
-      { label: 'hosts', options: [['--json', 'Print host details as JSON']] },
+      {
+        label: 'hosts',
+        operands: 0,
+        options: [['--json', 'Print host details as JSON']],
+      },
     ],
     examples: ['atlas hosts', 'atlas hosts --json'],
   },
   {
     name: 'completion',
     description: 'Print a shell completion script',
-    forms: [{ label: 'completion <shell>' }],
+    forms: [{ label: 'completion <shell>', operands: 1 }],
     notes: [
       'Use bash, zsh, fish or powershell for <shell>. Atlas does not edit startup files.',
       'Add the line for your shell to its startup file. Open a new shell to load it.',

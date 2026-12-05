@@ -23,10 +23,12 @@ import {
 import {
   type CopyPin,
   checkObsolete,
+  ownershipAt,
   editedMarker,
   withPinFiles,
 } from '../ownership.ts'
 import {
+  skillStateLabel,
   type InstallPath,
   type SkillScope,
   type SkillHost,
@@ -41,6 +43,7 @@ import {
 import { transactionPaths } from '../transactions/index.ts'
 import { type SourceFolders } from '../source-holders.ts'
 import { planRoute } from '../route-plan-error.ts'
+import { sameCatalogVersion } from '../catalog-revision.ts'
 import { planTarget } from './target.ts'
 
 export type InstallItem = SkillRoute & {
@@ -203,7 +206,7 @@ export function planInstall(options: {
       // machine for this folder, as in a fresh clone or a copied profile, at a
       // route the lock lists or for a lock without routes. It records the copy
       // as adopted, because nothing on this machine shows that Atlas created it.
-      const adoptionPin =
+      const adoptionBaseline =
         options.adoptRecorded &&
         action === 'current' &&
         previous &&
@@ -212,6 +215,15 @@ export function planInstall(options: {
         !lockedCopy
           ? withPinFiles(previous, options)
           : undefined
+
+      const marker = adoptionBaseline && ownershipAt(existing, user)
+
+      const adoptionPin =
+        marker &&
+        marker.sha256 === adoptionBaseline?.sha256 &&
+        sameCatalogVersion(marker, adoptionBaseline)
+          ? { ...adoptionBaseline, revision: marker.revision }
+          : adoptionBaseline
 
       const expected = recoveredCopy ?? lockedCopy ?? adoptionPin
 
@@ -294,8 +306,8 @@ export function planInstall(options: {
           ': ',
           ...(requested === destination
             ? []
-            : [mark('path', portablePath(requested)), ' -> ']),
-          mark('path', portablePath(destination)),
+            : [mark('path', skillStateLabel(root, scope, requested)), ' -> ']),
+          mark('path', skillStateLabel(root, scope, destination)),
         ]),
       )
 

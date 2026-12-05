@@ -35,8 +35,16 @@ Run `atlas add` without pack names to browse available packs. Pass `--path` or `
 
 ## Update a GitHub catalog
 
-For a GitHub catalog, `update` searches within the configured commit. To move to a newer commit, edit `sources.<alias>.ref` in `atlas.json`. Use the new full lowercase 40-character commit SHA. Keep the old commit reachable, for example under a tag, so older checkouts and existing locks can still fetch it. The new snapshot must also contain the unchanged old pack versions needed by your pins. Then run `atlas update` and `atlas doctor`.
+For a GitHub catalog, `atlas update` searches within the configured commit. List your sources, then preview moving the alias to a branch, tag or full commit SHA.
 
-Registering the same alias again fails with `Source "<alias>" already exists in atlas.json.`
+```sh
+atlas source list
+atlas source update team --ref main --dry-run
+atlas source update team --ref main
+atlas update
+atlas doctor
+```
 
-For installed skills, repeat [the skill install command](https://docs.mivern.ai/atlas/guides/install-skills) at the desired version or revision.
+The new commit must contain the unchanged content of every pack and skill pinned from that alias. If a pin changed, ask the catalog maintainer to restore it, or remove that selection and add it back after the move. Keep the old commit reachable under a tag so older checkouts can still fetch it. Use [`atlas skill update`](https://docs.mivern.ai/atlas/guides/install-skills#refresh-selected-skills) to advance skill pins.
+
+Use `atlas source remove team` to unregister an unused source. Atlas lists the selections to remove first if the alias is still in use.

@@ -13,7 +13,6 @@ import {
   personalProfileSupport,
   homesSupport,
   shellArgument,
-  shownPath,
 } from '../support/index.ts'
 
 const { fixture, homeFixture, runner, put, json } = personalProfileSupport
@@ -236,7 +235,10 @@ homeTest(
     expect(synced.stderr).toBe('')
     expect(synced.code).toBe(0)
     expect(synced.stdout).toContain('Guidance is up to date.')
-    expect(synced.stdout).toContain(`current: ${shownPath(copy)}`)
+
+    expect(synced.stdout).toContain(
+      `current: ~/${relative(home, copy).replaceAll('\\', '/')}`,
+    )
 
     const again = run(['remove', 'personal/council'])
     expect(again.code).toBe(1)

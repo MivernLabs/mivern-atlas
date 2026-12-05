@@ -179,7 +179,7 @@ test('the restore steps reinstall a skill with edits from the staged copy', () =
   expect(refused.code).toBe(1)
 
   expect(refused.stderr).toContain(
-    'has local edits. Back it up before reinstalling.',
+    'has local edits, so back it up before reinstalling.',
   )
 
   const backup = join(copied, 'review-check-backup')

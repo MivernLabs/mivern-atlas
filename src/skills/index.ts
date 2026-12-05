@@ -28,3 +28,10 @@ export { BlockedSkillCopy } from './copy-obstruction.ts'
 export { installedSkills, type InstalledSkill } from './installed.ts'
 export { inspectCatalogSkill } from './catalog-validation.ts'
 export { skillFolderConflicts } from './resource-selection.ts'
+export { updateSkills } from './install/index.ts'
+export { listSkills } from './list.ts'
+export {
+  checkSourceSkillPins,
+  readCatalogSkills,
+  personalCatalogSkills,
+} from './catalog-pins.ts'
