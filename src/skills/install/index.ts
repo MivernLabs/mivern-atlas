@@ -1,4 +1,9 @@
-export { inPlaceState, moveInPlace, checkInPlace } from './in-place.ts'
+export {
+  inPlaceState,
+  moveInPlace,
+  previewInPlace,
+  checkInPlace,
+} from './in-place.ts'
 export {
   installSkillLines,
   withSkillWriteLock,
@@ -11,3 +16,4 @@ export {
 } from './plan.ts'
 export { applyInstall } from './publish.ts'
 export { planTarget } from './target.ts'
+export { installRecord } from './record.ts'

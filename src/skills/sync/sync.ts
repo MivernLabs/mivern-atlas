@@ -30,7 +30,9 @@ import { selectedSources } from '../kept-copy.ts'
 import { movedPackSources } from '../moved-sources.ts'
 import { statOptionalSkillPath } from '../link-limits.ts'
 import { type ReadSkillPaths } from '../protected-paths.ts'
+import { type FileChange } from '../../files/index.ts'
 import { applySkillSync } from './apply.ts'
+import { previewSkillWrites } from './preview.ts'
 import { readSkillSyncState } from './state-read.ts'
 import { loadLockedSkill } from './locked-skill.ts'
 import {
@@ -269,6 +271,9 @@ export async function prepareSkillSync(
   }
 
   return {
+    changes(prepared: ReturnType<typeof validate>): FileChange[] {
+      return previewSkillWrites({ root: scope, ledger, raw, state, prepared })
+    },
     preview(prepared: ReturnType<typeof validate>): OutputLine[] {
       return [
         migrationMessage,

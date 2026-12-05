@@ -23,7 +23,7 @@ The profile starts with no packs unless you already selected some. The second co
 Open `~/.atlas/rules/personal.md` and add a preference. Preview the resulting change, then render it.
 
 ```sh
-atlas sync --scope user --dry-run
+atlas sync --scope user --diff
 atlas sync --scope user
 atlas explain --scope user
 atlas doctor --scope user

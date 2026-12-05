@@ -23,6 +23,16 @@ import { readLookupMessage, statForRead } from './read-access.ts'
 import { type StagedFile, stageFile } from './staged-file.ts'
 import { isSkillJournal, isSkillRecoveryRecord } from './skill-state-paths.ts'
 
+export function countLineFeeds(bytes: Uint8Array): number {
+  let count = 0
+
+  for (const byte of bytes) {
+    if (byte === 10) count++
+  }
+
+  return count
+}
+
 export function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false })
 }

@@ -49,7 +49,9 @@ export function runCommand(
     invocation.command.name !== 'explain' &&
     !values.json &&
     !values['dry-run'] &&
-    !values.offline
+    !values.offline &&
+    !values.check &&
+    !values.diff
 
   const progress: RunWithProgress = (run) =>
     withProgress({ signal, enabled }, run)

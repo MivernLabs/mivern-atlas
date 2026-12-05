@@ -57,7 +57,6 @@ export function stageGuidance(
     const checkCurrent = () => checkGuidance(context, write)
 
     checkCurrent()
-    const prior = receipts[file]
 
     const identity =
       folder === undefined ? undefined : fileIdentity(destination)
@@ -65,26 +64,12 @@ export function stageGuidance(
     if (write.removeIdentity !== undefined && write.removeIdentity !== identity)
       throw new Error(raceMessage(file))
 
-    const recorded = prior && prior.identity === identity ? prior : undefined
-
     const change: StagedChange =
       value === undefined ? 'remove' : bridge ? 'create' : 'replace'
 
     const staged = stage(destination, change, current)
 
     if (value !== undefined) staged.write(value)
-
-    const scoped =
-      folder !== undefined && folder !== removeFolder && value !== undefined
-
-    const insertion =
-      scoped && !bridge
-        ? sectionInsertion(current, Buffer.from(value), file, folder)
-        : undefined
-
-    const receipted =
-      scoped &&
-      (recorded !== undefined || insertion !== undefined || bridge === true)
 
     steps.push({
       staged,
@@ -97,19 +82,40 @@ export function stageGuidance(
         if (folder !== undefined && fileIdentity(destination) !== identity)
           throw new Error(raceMessage(file))
       },
-      receipt: receipted
-        ? (published) => ({
-            identity: published,
-            created: insertion
-              ? current === undefined
-              : (recorded?.created ?? current === undefined),
-            insertion: insertion ?? recorded?.insertion,
-          })
-        : undefined,
+      receipt: planReceipt(write, receipts, removeFolder, identity),
     })
   }
 
   return steps
+}
+
+// Receipts are written only for a managed insertion, a bridge or a file
+// whose existing receipt still identifies it.
+export function planReceipt(
+  { file, folder, bridge, value, current }: FileWrite,
+  receipts: ScopeReceipts,
+  removeFolder: string | undefined,
+  identity: string | undefined,
+): GuidanceStep['receipt'] {
+  if (folder === undefined || folder === removeFolder || value === undefined)
+    return
+
+  const prior = receipts[file]
+  const recorded = prior?.identity === identity ? prior : undefined
+
+  const insertion = bridge
+    ? undefined
+    : sectionInsertion(current, Buffer.from(value), file, folder)
+
+  if (!recorded && !insertion && !bridge) return
+
+  return (published) => ({
+    identity: published,
+    created: insertion
+      ? current === undefined
+      : (recorded?.created ?? current === undefined),
+    insertion: insertion ?? recorded?.insertion,
+  })
 }
 
 // The scope records after the steps publish, with each file's identity from

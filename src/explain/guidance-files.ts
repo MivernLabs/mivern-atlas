@@ -8,7 +8,7 @@ import {
 import {
   type ProjectContext,
   claudeInstructionPaths,
-  label,
+  projectPathLabel,
   targets,
 } from '../project/index.ts'
 import { type GuidanceReader } from './guidance-read.ts'
@@ -55,7 +55,7 @@ export function projectGuidanceFiles(
     if (!entry) return
 
     files.push({
-      path: label(context, path),
+      path: projectPathLabel(context, path),
       bytes: entry.bytes,
       group: options?.group ?? groups.get(path) ?? null,
       discovery: options?.discovery ?? 'automatic',
@@ -168,7 +168,7 @@ export function personalGuidanceFiles(
 
     if (file) {
       files.push({
-        path: label(context, path),
+        path: projectPathLabel(context, path),
         bytes: file.bytes,
         group,
         discovery,

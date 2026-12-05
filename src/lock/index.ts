@@ -8,6 +8,8 @@ export {
 export { guidanceDigest } from './cache-file.ts'
 export {
   ensureIgnoredPackCache,
+  cacheIgnoreChange,
+  cachedPackChange,
   readCachedPack,
   planCachedPackRemoval,
   writeCachedPack,

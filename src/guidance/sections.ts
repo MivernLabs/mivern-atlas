@@ -6,7 +6,11 @@ import {
   scopedCommand,
   scopedCommandParts,
 } from '../output/index.ts'
-import { decodeStateText, portablePath } from '../files/index.ts'
+import {
+  countLineFeeds,
+  decodeStateText,
+  portablePath,
+} from '../files/index.ts'
 import { rulesLabel } from './rules.ts'
 
 const oldHeader = /^<!-- atlas-generated: sha256=([a-f0-9]{64}) -->\n/
@@ -208,7 +212,15 @@ export function guidancePlan(
   bytes: Buffer | undefined,
   command: CommandScope,
   migrating = false,
-): { newline: string; value: Buffer | undefined } {
+): {
+  newline: string
+  value: Buffer | undefined
+  owned?: {
+    before: Buffer | undefined
+    after: Buffer
+    linesBefore: { old: number; new: number }
+  }
+} {
   const current = bytes ?? Buffer.alloc(0)
   const offset = bomLength(current)
 
@@ -236,13 +248,27 @@ export function guidancePlan(
     )
       return { newline, value: undefined }
 
+    const suffix = current.subarray(location.finish)
+
+    const ending =
+      /^(?:\r\n|\n)/.exec(suffix.subarray(0, 2).toString('latin1'))?.[0] ?? ''
+
+    const ownedEnding = Buffer.from(ending)
+
     return {
       newline,
-      value: Buffer.concat([
-        prefix,
-        rendered,
-        current.subarray(location.finish),
-      ]),
+      owned: {
+        before: current.subarray(
+          location.start,
+          location.finish + ownedEnding.length,
+        ),
+        after: Buffer.concat([rendered, ownedEnding]),
+        linesBefore: {
+          old: countLineFeeds(current.subarray(0, location.start)),
+          new: countLineFeeds(prefix),
+        },
+      },
+      value: Buffer.concat([prefix, rendered, suffix]),
     }
   }
 
@@ -254,13 +280,28 @@ export function guidancePlan(
         ? newline
         : newline + newline
 
+  const appended = Buffer.concat([
+    Buffer.from(gap),
+    rendered,
+    Buffer.from(newline),
+  ])
+
+  // The first line break can terminate authored prose. The diff starts on
+  // the next line and includes any blank separator that Atlas adds there.
+  const terminatesPrefix = prefix.length > offset && prefix.at(-1) !== 10
+
   return {
     newline,
-    value: Buffer.concat([
-      prefix,
-      Buffer.from(gap),
-      rendered,
-      Buffer.from(newline),
-    ]),
+    owned: {
+      before: undefined,
+      after: appended.subarray(terminatesPrefix ? newline.length : 0),
+      linesBefore: {
+        old:
+          countLineFeeds(current) +
+          (current.length > offset && current.at(-1) !== 10 ? 1 : 0),
+        new: countLineFeeds(prefix) + Number(terminatesPrefix),
+      },
+    },
+    value: Buffer.concat([prefix, appended]),
   }
 }

@@ -42,6 +42,7 @@ import { cleanTransaction, inspectTransaction } from '../recovery/index.ts'
 import { emptyFolder } from '../removal/index.ts'
 import { planTarget } from './target.ts'
 import { type InstallPlan } from './plan.ts'
+import { installRecord } from './record.ts'
 import { checkInPlace, moveInPlace } from './in-place.ts'
 
 export type BeforeSkillPublish = (staged: string, target: string) => void
@@ -91,13 +92,7 @@ export function applyInstall(options: {
     const inPlace = item.action === 'update' && item.adopted
 
     const remember = (identity?: string) =>
-      plan.paths.push({
-        ...recordRoute(root, item),
-        identity,
-        adopted: item.adopted || undefined,
-        sha256: identity === undefined ? undefined : sha256,
-        revision: identity === undefined ? undefined : skill.revision,
-      })
+      plan.paths.push(installRecord(root, item, copy, identity))
 
     const check = () => {
       checkSkillRoute(root, scope, item)

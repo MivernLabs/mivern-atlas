@@ -2,7 +2,7 @@ export { type ProjectReport } from './report.ts'
 export {
   type ProjectContext,
   createProject,
-  label,
+  label as projectPathLabel,
   scopeFlags,
   scopedStep,
 } from './context.ts'

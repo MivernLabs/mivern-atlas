@@ -4,7 +4,7 @@ import { hosts as registry, type RegisteredHost } from '../hosts/index.ts'
 import { type Manifest } from '../manifest/index.ts'
 import {
   guidanceBudget,
-  label,
+  projectPathLabel,
   manifestLocation,
   projectPathChain,
   readLock,
@@ -70,7 +70,7 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
     folder: scopeFolders.at(-1) ?? null,
     groups,
     hosts: hosts.map((host): ExplainedHost => {
-      const read = guidanceReader((path) => label(context, path))
+      const read = guidanceReader((path) => projectPathLabel(context, path))
 
       const files =
         scopeKind === 'project'
@@ -85,7 +85,7 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
 
       const skills = (copies?.skills ?? []).map((skill) => ({
         ...skill,
-        path: label(context, skill.path),
+        path: projectPathLabel(context, skill.path),
       }))
 
       const budgets = hostBudgets(context, host, files)
@@ -93,7 +93,7 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
       const diagnostics = [
         ...read.diagnostics,
         ...Array.from(copies?.unreadable ?? [], (path) => ({
-          path: label(context, path),
+          path: projectPathLabel(context, path),
           message: 'Could not read the skill path.',
         })),
       ]

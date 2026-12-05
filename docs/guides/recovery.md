@@ -35,7 +35,7 @@ When Atlas reports `The Atlas section in <file> was edited.`, back up the file a
 
 ## An edited skill copy
 
-When sync reports `"<path>" has local edits. Back it up before reinstalling.`, back up the entire installed directory to a location outside the host's skill directories. Delete the installed copy at the reported path. Run `atlas sync` to restore it from the saved lock. Run `atlas sync --dry-run` and `atlas doctor` again.
+When sync reports `"<path>" has local edits. Back it up before reinstalling.`, back up the entire installed directory to a location outside the host's skill directories. Delete the installed copy at the reported path. Run `atlas sync` to restore it from the saved lock. Run `atlas sync --check --diff` and `atlas doctor` again.
 
 Atlas ignores generated Python bytecode that matches a script in the pin. Other files in `__pycache__` still count as edits. So do bytecode without a matching pinned script, a hard-linked `.pyc`, a case variant of a pinned file and a link in place of the cache folder.
 

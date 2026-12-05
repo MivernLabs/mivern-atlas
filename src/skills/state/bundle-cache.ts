@@ -1,8 +1,12 @@
 import { join } from 'node:path'
 import { mkdirSync, lstatSync, writeFileSync } from 'node:fs'
+import { type FileChange } from '../../files/index.ts'
 import { isResourcePath } from '../../catalog/index.ts'
 import {
   guidanceDigest,
+  cacheIgnoreChange,
+  cachedPackChange,
+  type LockedPack,
   writeCachedPack,
   readCachedPack,
 } from '../../lock/index.ts'
@@ -58,23 +62,29 @@ export function writeBundle(cache: string, pin: SkillPin, text: string): void {
   if (!lstatSync(ignore, { throwIfNoEntry: false }))
     writeFileSync(ignore, '*\n', { flag: 'wx' })
 
-  writeCachedPack(
-    cache,
-    { version: '1.0.0', source: pin.source, sha256: pin.cache },
-    text,
-    maxBundleBytes,
-  )
+  writeCachedPack(cache, bundlePin(pin), text, maxBundleBytes)
+}
+
+export function bundleChanges(
+  cache: string,
+  pin: SkillPin,
+  text: string,
+): FileChange[] {
+  return [
+    cacheIgnoreChange(cache),
+    cachedPackChange(cache, bundlePin(pin), text, maxBundleBytes),
+  ].filter((change) => change !== undefined)
+}
+
+function bundlePin(pin: Pick<SkillPin, 'source' | 'cache'>): LockedPack {
+  return { version: '1.0.0', source: pin.source, sha256: pin.cache }
 }
 
 export function readBundle(
   cache: string,
   pin: Pick<SkillPin, 'source' | 'revision' | 'cache'>,
 ): Skill | undefined {
-  const data = readCachedPack(
-    cache,
-    { version: '1.0.0', source: pin.source, sha256: pin.cache },
-    { limit: maxBundleBytes },
-  )
+  const data = readCachedPack(cache, bundlePin(pin), { limit: maxBundleBytes })
 
   if (data === undefined) return undefined
 
