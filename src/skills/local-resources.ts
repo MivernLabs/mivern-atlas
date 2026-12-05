@@ -21,6 +21,8 @@ export const marker = '.atlas-skill.json'
 
 export class UnsupportedSkillResource extends Error {}
 
+export class SkillResourceLimit extends UnsupportedSkillResource {}
+
 export class HardLinkedResource extends UnsupportedSkillResource {}
 
 type Mode = 'source' | 'adopt' | 'installed'
@@ -59,6 +61,7 @@ function readLocalResources(
 ): SkillFile[] {
   const files: SkillFile[] = []
   let bytes = 0
+  let limitReported = false
 
   const pinnedPaths =
     caches?.pinned &&
@@ -141,8 +144,14 @@ function readLocalResources(
           continue
         }
 
-        if (files.length >= maxFiles || bytes + info.size > maxBytes)
-          throw new UnsupportedSkillResource(skillLimitMessage)
+        if (files.length >= maxFiles || bytes + info.size > maxBytes) {
+          if (!report) throw new SkillResourceLimit(skillLimitMessage)
+          if (!limitReported)
+            report(directory, new SkillResourceLimit(skillLimitMessage))
+
+          limitReported = true
+          continue
+        }
 
         files.push({
           path,

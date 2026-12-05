@@ -1,7 +1,13 @@
 import { join, relative } from 'node:path'
-import { checkPackIdentity, inspectDescriptor } from '../catalog/index.ts'
+import {
+  checkPackIdentity,
+  inspectDescriptor,
+  materializeDescriptor,
+} from '../catalog/index.ts'
 import { errorMessage, isProgrammingError } from '../errors/index.ts'
 import { portablePath } from '../files/index.ts'
+import { assertNoSectionMarkers } from '../guidance/index.ts'
+import { checkedPackCacheText } from '../lock/index.ts'
 import {
   isSourceAlias,
   localPackFolders,
@@ -13,7 +19,7 @@ import {
   resolveLocalPackPath,
   statLocalPackPath,
 } from '../manifest/index.ts'
-import { inspectCatalogSkill } from '../skills/index.ts'
+import { inspectCatalogSkill, skillFolderConflicts } from '../skills/index.ts'
 
 type Diagnostic = { path: string; message: string; fix: string }
 
@@ -22,6 +28,7 @@ type CatalogValidation = {
   packs: { path: string; name: string; version: string }[]
   skills: { descriptor: string; path: string; name: string | null }[]
   diagnostics: Diagnostic[]
+  warnings: Diagnostic[]
 }
 
 export function validateCatalog(catalog: string): CatalogValidation {
@@ -30,6 +37,7 @@ export function validateCatalog(catalog: string): CatalogValidation {
     packs: [],
     skills: [],
     diagnostics: [],
+    warnings: [],
   }
 
   const label = (path: string) => portablePath(relative(catalog, path)) || '.'
@@ -52,12 +60,15 @@ export function validateCatalog(catalog: string): CatalogValidation {
 
     folders = localPackFolders(catalog, {
       includeInvalidNames: true,
-      onUnreadable: (name, error) =>
-        report(
-          join(catalog, name),
-          error,
-          'Restore read and search access to the pack directory.',
-        ),
+      onUnreadable: (name, error) => {
+        if (isSourceAlias(name)) {
+          report(
+            join(catalog, name),
+            error,
+            'Restore read and search access to the pack directory.',
+          )
+        }
+      },
     })
   } catch (error) {
     report(catalog, error, 'Pass an existing, readable catalog directory.')
@@ -67,11 +78,14 @@ export function validateCatalog(catalog: string): CatalogValidation {
 
   for (const name of folders) {
     const directory = join(catalog, name)
+    const validName = isSourceAlias(name)
     let files
 
     try {
       files = readLocalPackFiles(directory).sort()
     } catch (error) {
+      if (!validName && !isProgrammingError(error)) continue
+
       report(
         directory,
         error,
@@ -81,12 +95,49 @@ export function validateCatalog(catalog: string): CatalogValidation {
       continue
     }
 
-    const descriptors = files.filter((file) => file.endsWith('.json'))
+    const versions = packFileVersions(files).sort()
 
-    for (const file of descriptors) {
-      const path = join(directory, file)
-      const version = file.slice(0, -'.json'.length)
+    if (!validName) {
+      if (versions.length) {
+        result.warnings.push({
+          path: label(directory),
+          message: 'Invalid pack folder name.',
+          fix: 'Use a lowercase letter followed by lowercase letters, digits or hyphens.',
+        })
+      }
+
+      continue
+    }
+
+    for (const version of versions) {
+      const hasDescriptor = files.includes(`${version}.json`)
+
+      const path = join(
+        directory,
+        `${version}.${hasDescriptor ? 'json' : 'md'}`,
+      )
+
       result.packs.push({ path: label(path), name, version })
+
+      if (!hasDescriptor) {
+        let markdown
+
+        try {
+          markdown = readLegacyLocalPack(directory, name, version)
+        } catch (error) {
+          report(
+            path,
+            error,
+            'Restore a readable legacy pack file saved as UTF-8.',
+          )
+
+          continue
+        }
+
+        checkMarkers(path, markdown.trimStart(), report)
+        checkCacheSize(path, markdown, report)
+        continue
+      }
 
       let raw
 
@@ -97,7 +148,7 @@ export function validateCatalog(catalog: string): CatalogValidation {
         continue
       }
 
-      const { identity, resources } = inspectDescriptor(
+      const { descriptor, identity, resources } = inspectDescriptor(
         raw,
         label(path),
         (message) => {
@@ -119,6 +170,18 @@ export function validateCatalog(catalog: string): CatalogValidation {
 
       const skills = resources.filter(({ kind }) => kind === 'skill')
 
+      for (const error of skillFolderConflicts(skills)) {
+        report(
+          path,
+          error,
+          'Rename the skill folders and update their paths in the descriptor.',
+        )
+      }
+
+      const instructions = new Map<string, string>()
+      let firstContent = true
+      let unreadableInstructions = false
+
       for (const resource of resources) {
         const location = join(directory, resource.path)
 
@@ -126,7 +189,6 @@ export function validateCatalog(catalog: string): CatalogValidation {
           const skillName = inspectCatalogSkill({
             descriptor: path,
             path: resource.path,
-            skills,
             report,
           })
 
@@ -139,56 +201,70 @@ export function validateCatalog(catalog: string): CatalogValidation {
           continue
         }
 
+        let markdown
+
         try {
           const base = resolveLocalPackPath(directory, 'directory')
-          readLocalPackResource(base, path, resource.path)
+          markdown = readLocalPackResource(base, path, resource.path)
         } catch (error) {
+          unreadableInstructions = true
+
           report(
             location,
             error,
             'Restore a readable UTF-8 Markdown file inside the pack or correct its descriptor path.',
           )
+
+          continue
         }
+
+        instructions.set(resource.path, markdown)
+
+        checkMarkers(
+          location,
+          firstContent ? markdown.trimStart() : markdown,
+          report,
+        )
+
+        if (markdown.trimStart()) firstContent = false
+      }
+
+      if (descriptor && !unreadableInstructions) {
+        const pack = materializeDescriptor(
+          descriptor,
+          (file) => instructions.get(file) ?? '',
+        )
+
+        checkCacheSize(path, pack.markdown, report)
       }
     }
-
-    const legacyVersions = packFileVersions(
-      files.filter((file) => file.endsWith('.md')),
-    )
-
-    for (const version of legacyVersions) {
-      if (descriptors.includes(`${version}.json`)) continue
-
-      const path = join(directory, `${version}.md`)
-      result.packs.push({ path: label(path), name, version })
-
-      if (!isSourceAlias(name)) {
-        report(
-          directory,
-          'Invalid pack folder name.',
-          'Use a lowercase letter followed by lowercase letters, digits or hyphens.',
-        )
-      }
-
-      try {
-        readLegacyLocalPack(directory, name, version)
-      } catch (error) {
-        report(
-          path,
-          error,
-          'Restore a readable legacy pack file saved as UTF-8.',
-        )
-      }
-    }
-  }
-
-  if (result.packs.length === 0 && result.diagnostics.length === 0) {
-    report(
-      catalog,
-      'The catalog has no versioned pack files.',
-      'Add a descriptor at <pack>/<version>.json or pass a catalog directory with packs.',
-    )
   }
 
   return result
+}
+
+type Report = (path: string, error: unknown, fix: string) => void
+
+function checkMarkers(path: string, markdown: string, report: Report): void {
+  try {
+    assertNoSectionMarkers(markdown)
+  } catch (error) {
+    report(
+      path,
+      error,
+      'Remove the reserved Atlas markers from this Markdown file.',
+    )
+  }
+}
+
+function checkCacheSize(path: string, markdown: string, report: Report): void {
+  try {
+    checkedPackCacheText(markdown)
+  } catch (error) {
+    report(
+      path,
+      error,
+      'Reduce the combined instructions to fit within the pack cache limit.',
+    )
+  }
 }

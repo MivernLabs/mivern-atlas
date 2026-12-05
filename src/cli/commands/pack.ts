@@ -18,7 +18,7 @@ export function runPack(
 ): void {
   const dir = positionals[2] ?? '.'
   const result = validateCatalog(resolve(cwd, dir))
-  const { packs, skills, diagnostics } = result
+  const { packs, skills, diagnostics, warnings } = result
 
   if (diagnostics.length) process.exitCode = 1
 
@@ -27,6 +27,15 @@ export function runPack(
 
     return
   }
+
+  writeStatusLines(
+    warnings.map(({ path, message, fix }) =>
+      toned('warning', [
+        mark('path', terminalText(path)),
+        `  ${terminalText(message)}\n  ${fix}`,
+      ]),
+    ),
+  )
 
   if (diagnostics.length) {
     writeErrorLines(

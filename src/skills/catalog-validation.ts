@@ -1,4 +1,4 @@
-import { basename, dirname, join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { isProgrammingError } from '../errors/index.ts'
 import { localCatalogSkillDirectory } from './local-catalog.ts'
 import { skillName } from './metadata.ts'
@@ -6,41 +6,38 @@ import {
   inspectSkillResourcePaths,
   inspectLocalResources,
 } from './resources.ts'
-import { selectResource } from './load.ts'
+import { SkillResourceLimit } from './local-resources.ts'
+
+const limitFix = 'Reduce the skill to at most 512 files and 16 MiB.'
 
 export function inspectCatalogSkill({
   descriptor,
   path,
-  skills,
   report,
 }: {
   descriptor: string
   path: string
-  skills: readonly { path: string }[]
   report: (path: string, error: unknown, fix: string) => void
 }): string | null {
   const folder = join(dirname(descriptor), path)
   const metadata = join(folder, 'SKILL.md')
 
-  try {
-    selectResource(skills, basename(path))
-  } catch (error) {
-    if (isProgrammingError(error)) throw error
-
-    report(
-      folder,
-      error,
-      'Give each skill folder in the descriptor a distinct name.',
-    )
-  }
-
   let files
   let metadataUnreadable = false
+  let limitReported = false
 
   try {
     const directory = localCatalogSkillDirectory(descriptor, path)
 
     files = inspectLocalResources(directory, (file, error) => {
+      if (error instanceof SkillResourceLimit) {
+        limitReported = true
+
+        report(folder, error, limitFix)
+
+        return
+      }
+
       const route = join(folder, relative(directory, file))
 
       if (route === metadata) metadataUnreadable = true
@@ -65,7 +62,10 @@ export function inspectCatalogSkill({
 
   let name = null
 
-  if (!metadataUnreadable) {
+  if (
+    !metadataUnreadable &&
+    (!limitReported || files.some(({ path }) => path === 'SKILL.md'))
+  ) {
     try {
       name = skillName(files)
     } catch (error) {
@@ -88,9 +88,10 @@ export function inspectCatalogSkill({
       )
     })
   } catch (error) {
-    if (isProgrammingError(error)) throw error
+    if (!(error instanceof SkillResourceLimit)) throw error
+    if (limitReported) return name
 
-    report(folder, error, 'Reduce the skill to at most 512 files and 16 MiB.')
+    report(folder, error, limitFix)
   }
 
   return name

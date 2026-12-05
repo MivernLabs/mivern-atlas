@@ -1,58 +1,20 @@
-import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { mkdirSync, readdirSync, symlinkSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, test } from 'bun:test'
-import { childEnvironment, cliSupport } from '../support/index.ts'
+import { cliSupport, withoutAccess } from '../support/index.ts'
+import {
+  descriptor,
+  instructions,
+  run,
+  save,
+  skill,
+  skillText,
+} from '../support/pack-validation.ts'
 
-const { cli, fixture, removeFixtures } = cliSupport
-const instructions = (path: string) => ({ kind: 'instructions', path })
-const skill = (path: string) => ({ kind: 'skill', path })
-const skillText = '---\nname: review\ndescription: Review changes.\n---\n'
+const { fixture, removeFixtures } = cliSupport
 
 afterEach(removeFixtures)
-
-function save(cwd: string, path: string, contents: string | Uint8Array): void {
-  const file = join(cwd, path)
-
-  mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, contents)
-}
-
-function descriptor(cwd: string, path: string, fields: object = {}): void {
-  save(
-    cwd,
-    path,
-    JSON.stringify({
-      schema: 1,
-      name: 'review',
-      version: '1.0.0',
-      resources: [instructions('rules.md'), skill('skills/review')],
-      ...fields,
-    }),
-  )
-}
-
-function run(cwd: string, ...args: string[]) {
-  const home = fixture()
-
-  const result = Bun.spawnSync([process.execPath, cli, ...args], {
-    cwd,
-    env: childEnvironment({
-      HOME: home,
-      USERPROFILE: home,
-      NO_COLOR: '1',
-      TERM: 'xterm-256color',
-    }),
-  })
-
-  expect(readdirSync(home)).not.toContain('.atlas')
-
-  return {
-    code: result.exitCode,
-    stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
-  }
-}
 
 test('accepts the bundled catalog and reports its versions and skills', () => {
   const cwd = fixture()
@@ -128,6 +90,7 @@ test('reports all independent descriptor, instruction and skill failures across 
 
   expect(JSON.parse(result.stdout)).toEqual({
     catalog: expect.stringContaining('/catalog'),
+    warnings: [],
     packs: [
       { path: 'another/1.0.0.json', name: 'another', version: '1.0.0' },
       { path: 'review/1.0.0.json', name: 'review', version: '1.0.0' },
@@ -200,7 +163,7 @@ test.skipIf(process.platform === 'win32')(
   },
 )
 
-test('reports a missing, empty or misnamed catalog and rejects invalid syntax', () => {
+test('reports a missing catalog and rejects invalid syntax', () => {
   const cwd = fixture()
 
   for (const args of [
@@ -217,28 +180,88 @@ test('reports a missing, empty or misnamed catalog and rejects invalid syntax', 
     expect(result.stderr).toContain('atlas pack')
   }
 
-  for (const path of ['absent', '.']) {
-    const result = run(cwd, 'pack', 'validate', path, '--json')
+  const missing = run(cwd, 'pack', 'validate', 'absent', '--json')
 
-    expect(result.code).toBe(1)
-    expect(result.stderr).toBe('')
+  expect(missing.code).toBe(1)
+  expect(missing.stderr).toBe('')
 
-    expect(JSON.parse(result.stdout).diagnostics).toEqual([
-      { path: '.', message: expect.any(String), fix: expect.any(String) },
-    ])
-  }
-
-  descriptor(cwd, 'Review/draft.json', {
-    resources: [instructions('rules.md')],
-  })
-
-  save(cwd, 'Review/rules.md', '# Rules')
-  const result = run(cwd, 'pack', 'validate')
-
-  expect(result.code).toBe(1)
-  expect(result.stderr).toContain('Review/draft.json')
+  expect(JSON.parse(missing.stdout).diagnostics).toEqual([
+    { path: '.', message: expect.any(String), fix: expect.any(String) },
+  ])
 
   expect(run(cwd, 'pack', 'validate', '--help').stdout).toContain(
     'atlas pack validate [<dir>]',
   )
 })
+
+test('skips unrelated files and warns once for a misnamed versioned folder', () => {
+  const cwd = fixture()
+
+  save(cwd, 'review/package.json', '{')
+  save(cwd, 'review/draft.md', '# Draft')
+  save(cwd, '.vscode/1.0.0.json', '{')
+  save(cwd, '.vscode/settings.json', '{')
+  save(cwd, 'Draft/draft.json', '{')
+
+  const unrelated = run(cwd, 'pack', 'validate', '--json')
+
+  expect(unrelated.code).toBe(0)
+
+  expect(JSON.parse(unrelated.stdout)).toMatchObject({
+    packs: [],
+    warnings: [],
+    diagnostics: [],
+  })
+
+  save(cwd, 'Other/1.0.0.json', '{')
+  save(cwd, 'Other/1.0.0.md', '# Legacy')
+  save(cwd, 'Other/2.0.0.md', '# Another version')
+
+  const warned = run(cwd, 'pack', 'validate', '--json')
+
+  expect(warned.code).toBe(0)
+  expect(warned.stderr).toBe('')
+
+  expect(JSON.parse(warned.stdout)).toMatchObject({
+    packs: [],
+    warnings: [
+      {
+        path: 'Other',
+        message: 'Invalid pack folder name.',
+        fix: expect.stringContaining('lowercase'),
+      },
+    ],
+    diagnostics: [],
+  })
+
+  const human = run(cwd, 'pack', 'validate')
+
+  expect(human.code).toBe(0)
+  expect(human.stderr).toContain('Other  Invalid pack folder name.')
+  expect(human.stdout).toContain('Validated 0 pack versions')
+})
+
+test.skipIf(process.getuid?.() === 0)(
+  'reports an unreadable catalog root with a path and readable advice',
+  () => {
+    const cwd = fixture()
+
+    mkdirSync(join(cwd, 'catalog'))
+
+    const result = withoutAccess(join(cwd, 'catalog'), () =>
+      run(cwd, 'pack', 'validate', 'catalog', '--json'),
+    )
+
+    expect(result.code).toBe(1)
+
+    expect(JSON.parse(result.stdout).diagnostics).toEqual([
+      {
+        path: '.',
+        message: expect.stringContaining(
+          'Give your account read and search access',
+        ),
+        fix: expect.any(String),
+      },
+    ])
+  },
+)

@@ -137,16 +137,15 @@ export function inspectDescriptor(
     resources.push({ kind: resource.kind, path: resource.path })
   }
 
-  const descriptor = validHeader
-    ? {
-        schema: 1 as const,
-        ...identity,
-        ...(validDescription && description !== undefined
-          ? { description }
-          : {}),
-        resources,
-      }
-    : undefined
+  const descriptor =
+    validHeader && validDescription && resources.length === entries.length
+      ? {
+          schema: 1 as const,
+          ...identity,
+          ...(description !== undefined ? { description } : {}),
+          resources,
+        }
+      : undefined
 
   return { identity, descriptor, resources }
 }

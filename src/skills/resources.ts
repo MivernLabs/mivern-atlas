@@ -16,6 +16,7 @@ import {
 import {
   collectLocal,
   marker,
+  SkillResourceLimit,
   UnsupportedSkillResource,
 } from './local-resources.ts'
 
@@ -98,7 +99,7 @@ function orderedResources(files: SkillFile[]): SkillFile[] {
     files.length > maxFiles ||
     files.reduce((bytes, file) => bytes + file.bytes.length, 0) > maxBytes
   ) {
-    throw new UnsupportedSkillResource(skillLimitMessage)
+    throw new SkillResourceLimit(skillLimitMessage)
   }
 
   return [...files].sort((a, b) =>

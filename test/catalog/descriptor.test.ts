@@ -4,6 +4,7 @@ import {
   resolvePack,
   materializeDescriptor,
   parseDescriptor,
+  inspectDescriptor,
 } from '../../src/catalog/index.ts'
 
 const example = {
@@ -186,5 +187,25 @@ test('bundled declarative packs preserve the previous version and instruction te
       markdown: original,
       ...metadata,
     })
+  }
+})
+
+test('keeps usable resources for inspection without returning an invalid descriptor', () => {
+  for (const fields of [
+    { description: ' invalid' },
+    { resources: [...example.resources, example.resources[0]] },
+    { resources: [{ kind: 'instructions', path: '../outside.md' }] },
+  ]) {
+    const diagnostics: string[] = []
+
+    const result = inspectDescriptor(
+      JSON.stringify({ ...example, ...fields }),
+      'review/1.2.0.json',
+      (message) => diagnostics.push(message),
+    )
+
+    expect(diagnostics).toHaveLength(1)
+    expect(result.descriptor).toBeUndefined()
+    expect(result.identity).toEqual({ name: 'review', version: '1.2.0' })
   }
 })

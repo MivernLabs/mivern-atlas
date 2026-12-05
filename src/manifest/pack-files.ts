@@ -36,9 +36,20 @@ export function localPackFolders(
     includeInvalidNames?: boolean
   } = {},
 ): string[] {
-  return readdirSync(catalog, { withFileTypes: true })
+  let entries
+
+  try {
+    entries = readdirSync(catalog, { withFileTypes: true })
+  } catch (error) {
+    if (!isAccessDenied(error)) throw error
+
+    throw new Error(readLookupMessage(catalog, 'directory'), { cause: error })
+  }
+
+  return entries
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .filter((entry) => {
+      if (entry.name.startsWith('.')) return false
       if (!includeInvalidNames && !identifier.test(entry.name)) return false
       if (entry.isDirectory()) return true
       if (!entry.isSymbolicLink()) return false

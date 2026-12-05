@@ -47,11 +47,15 @@ function markerLines(text: string) {
   return [...text.matchAll(/^<!-- atlas:(?:begin|end)\b[^\r\n]*/gm)]
 }
 
-export function section(body: string): string {
+export function assertNoSectionMarkers(body: string): void {
   if (markerLines(body).length)
     throw new Error(
       'Guidance contains reserved Atlas section markers. Remove them from the authored rules or pack.',
     )
+}
+
+export function section(body: string): string {
+  assertNoSectionMarkers(body)
 
   return `<!-- atlas:begin sha256=${sha256(body)} -->\n${body}${end}`
 }
