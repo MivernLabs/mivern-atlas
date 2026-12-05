@@ -10,6 +10,8 @@ import {
 } from '../manifest/index.ts'
 import {
   DestinationPlan,
+  fileChange,
+  type FileChange,
   planStateIgnore,
   readStateBytes,
   readStateText,
@@ -19,7 +21,8 @@ import {
   type LockedPack,
   serializeLockfile,
   invalidLockJson,
-  readCachedPack,
+  cachedPackChange,
+  cacheIgnoreChange,
   type Lockfile,
 } from '../lock/index.ts'
 import { renderGuidance } from '../guidance/index.ts'
@@ -51,6 +54,7 @@ import {
 import { planGuidanceWrites } from './plan-guidance-writes.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { publishWrites } from './publish/index.ts'
+import { previewGuidanceWrites, stateIgnoreChange } from './preview-writes.ts'
 import {
   orderedDisabled,
   staleSections,
@@ -68,6 +72,7 @@ export type FileWrite = {
   folder?: string
   bridge?: boolean
   removeIdentity?: string
+  owned?: FileChange['content']
 }
 
 export function writePlan(
@@ -239,6 +244,8 @@ export function writePlan(
     .flatMap((packs) => Object.values(packs))
     .filter((selection) => selection.lock.source !== 'atlas')
 
+  const cacheChanges: FileChange[] = []
+
   if (sourced.length > 0) {
     destination(context, context.cache)
     const entry = stat(context.cache)
@@ -246,9 +253,18 @@ export function writePlan(
     if (entry && !entry.isDirectory())
       throw new Error('.atlas/cache must be a real directory.')
 
-    readStateBytes(destination(context, join(context.cache, '.gitignore')))
-    for (const selection of sourced)
-      readCachedPack(context.cache, selection.lock)
+    const ignorePath = join(context.cache, '.gitignore')
+    destination(context, ignorePath)
+    readStateBytes(ignorePath)
+    const ignore = cacheIgnoreChange(context.cache)
+
+    if (ignore) cacheChanges.push(ignore)
+
+    for (const { lock, pack } of sourced) {
+      const change = cachedPackChange(context.cache, lock, pack.markdown)
+
+      if (change) cacheChanges.push(change)
+    }
   }
 
   return {
@@ -260,9 +276,31 @@ export function writePlan(
       lockChanged ||
       manifestChanged ||
       options.skillLock !== undefined ||
-      legacy !== undefined,
+      legacy !== undefined ||
+      cacheChanges.length > 0,
     messages,
     writes,
+    preview(): FileChange[] {
+      const changes = previewGuidanceWrites(writes, receipts, receiptsPath)
+
+      if (legacy)
+        changes.push(fileChange(legacy.path, legacy.current, undefined))
+      if (manifestChanged)
+        changes.push({
+          path: manifestPath,
+          action: currentManifest === undefined ? 'create' : 'change',
+        })
+      if (lockChanged) changes.push(fileChange(lockPath, currentLock, nextLock))
+
+      if (options.skillLock) {
+        const { path, text } = options.skillLock
+        changes.push(fileChange(path, readStateBytes(path), text))
+      }
+
+      if (stateIgnore) changes.push(stateIgnoreChange(stateIgnore))
+
+      return [...changes, ...cacheChanges]
+    },
     apply: (beforeRename?: (path: string) => void) =>
       publishWrites(context, {
         location,

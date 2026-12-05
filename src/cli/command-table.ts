@@ -122,10 +122,18 @@ export const commands = [
         options: [
           ['--offline', 'Read GitHub resources from the verified local cache'],
           dryRun,
+          ['--check', 'Exit with code 3 if sync would change files'],
+          ['--diff', 'List planned file changes without applying them'],
+          ['--diff-text', 'Include text diffs. Requires --diff'],
+          ['--json', 'Print the preview as JSON. Requires a preview flag'],
         ],
       },
     ],
-    examples: ['atlas sync', 'atlas sync --offline --dry-run'],
+    examples: [
+      'atlas sync',
+      'atlas sync --offline --dry-run',
+      'atlas sync --check --diff',
+    ],
   },
   {
     name: 'doctor',

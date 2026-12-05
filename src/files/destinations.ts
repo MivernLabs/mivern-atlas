@@ -1,6 +1,12 @@
 import { join, relative, sep } from 'node:path'
 import { windowsSpelling } from './windows-spelling.ts'
-import { replaceFile, stat, UnsafeDestination, writePath } from './writes.ts'
+import {
+  countLineFeeds,
+  replaceFile,
+  stat,
+  UnsafeDestination,
+  writePath,
+} from './writes.ts'
 import {
   portablePath,
   inside,
@@ -88,9 +94,11 @@ export function planStateIgnore(root: string, user: boolean) {
 
   const separator = current?.length && current.at(-1) !== 10 ? '\n' : ''
 
+  const added = missing.join('\n') + '\n'
+
   const next = Buffer.concat([
     current ?? Buffer.alloc(0),
-    Buffer.from(separator + missing.join('\n') + '\n'),
+    Buffer.from(separator + added),
   ])
 
   const beforePublish = () => {
@@ -110,6 +118,8 @@ export function planStateIgnore(root: string, user: boolean) {
     path,
     current,
     next,
+    added,
+    linesBefore: current ? countLineFeeds(current) + separator.length : 0,
     beforePublish,
     apply() {
       validateAtlasState(root, user)

@@ -8,6 +8,7 @@
 - Run `atlas pack validate [<dir>]` to check every version in a local catalog before publishing. Atlas reports descriptor, instruction and skill problems with their paths and fixes. Use `--json` to read the validation report in CI.
 - `atlas source list` lists configured catalogs offline and supports JSON. `atlas source update` verifies every affected pack and skill pin before moving a GitHub alias. `atlas source remove` unregisters unused aliases.
 - `atlas skill list` shows selected skills, revisions and hosts offline and supports JSON. `atlas skill update` refreshes selections from their recorded sources, with a dry run and the same copy checks as `atlas skill add`.
+- `atlas sync --check` exits with 3 when sync would change files, including caches, local records or interrupted skill journals. `--diff` lists planned file changes, and `--diff-text` adds available text diffs. Both previews leave files untouched and support `--json`.
 
 ## [0.3.1]
 

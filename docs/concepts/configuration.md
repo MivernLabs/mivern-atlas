@@ -21,4 +21,4 @@ Skills use [their own files](https://docs.mivern.ai/atlas/reference/skill-files)
 
 A route is a path Atlas records to a source or an installed copy. A receipt is the machine-local record of installed destinations that Atlas uses to track ownership. Keep receipts out of Git. Commit the project manifests, locks, authored rules and generated artifacts listed in [file locations](https://docs.mivern.ai/atlas/reference/files).
 
-After editing a rule or manifest, review `atlas sync --dry-run`, run `atlas sync` and check `atlas doctor`. Pass `--scope user` for personal state. If using an alternate home, pass the same `--home <dir>` on each command.
+After editing a rule or manifest, review `atlas sync --diff`, run `atlas sync` and check `atlas doctor`. Pass `--scope user` for personal state. If using an alternate home, pass the same `--home <dir>` on each command.

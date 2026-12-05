@@ -49,10 +49,13 @@ export function codexConfig(raw: Buffer | undefined, file: string) {
 
   const newline = toml.includes('\r\n') ? '\r\n' : '\n'
 
+  const added = 'project_doc_max_bytes = 65536' + newline
+
   return {
+    added,
     replacement: Buffer.concat([
       content.subarray(0, offset),
-      Buffer.from('project_doc_max_bytes = 65536' + newline),
+      Buffer.from(added),
       content.subarray(offset),
     ]),
   }

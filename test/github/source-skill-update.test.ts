@@ -188,6 +188,10 @@ test.skipIf(!fixtureGit)(
         ).skills.review[0].revision,
       ).toBe(`1.0.0@${initial}`)
 
+      const pending = await syncProject(project, true, true)
+      expect(pending.failure).toBeUndefined()
+      expect(pending.changes).toEqual([])
+
       rmSync(join(root, '.atlas/skill-cache'), { recursive: true })
       rmSync(join(root, '.agents/skills/review'), { recursive: true })
       expect((await syncProject(project)).failure).toBeUndefined()

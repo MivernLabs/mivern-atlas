@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { type AtlasError } from '../errors/index.ts'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import {
@@ -8,9 +9,12 @@ import {
 } from '../skills/index.ts'
 import {
   checkStateReadAccess,
+  combineFileChanges,
+  lockCleanupChanges,
   DestinationPlan,
   stat,
   planStateIgnore,
+  type FileChange,
 } from '../files/index.ts'
 import { rootRules, scopeRules } from '../guidance/index.ts'
 import { type ProjectContext, scopeFlags, scopedStep } from './context.ts'
@@ -38,17 +42,23 @@ import {
   type ProjectReport,
 } from './report.ts'
 import { writePlan } from './write-plan.ts'
+import { stateIgnoreChange } from './preview-writes.ts'
 import {
   type RemovedPack,
   skippedSkillLines,
   unfinishedSkillLines,
 } from './skill-failure.ts'
 
+type SyncReport = ProjectReport & {
+  readonly notice?: OutputLine | undefined
+  readonly changes?: readonly FileChange[] | undefined
+}
+
 export function syncProject(
   context: ProjectContext,
   offline = false,
   dryRun = false,
-): Promise<ProjectReport> {
+): Promise<SyncReport> {
   return reconcileProject(context, { offline, dryRun })
 }
 
@@ -59,23 +69,23 @@ export async function reconcileProject(
     dryRun?: boolean
     remove?: { name: string; folder?: string }
   },
-): Promise<ProjectReport> {
+): Promise<SyncReport> {
   const { offline, dryRun, remove } = options
   validateState(context)
 
-  const noProfile = (): ProjectReport => {
+  const noProfile = (): SyncReport => {
     const hosts = targetHosts(context, { schema: 1, packs: {} })
+
+    const notice = toned('info', [
+      'No personal guidance profile. Run ',
+      ...scopedStep(context, 'atlas init'),
+      '.',
+    ])
 
     return {
       counts: { packs: 0, hosts: 0 },
-      lines: [
-        toned('info', [
-          'No personal guidance profile. Run ',
-          ...scopedStep(context, 'atlas init'),
-          '.',
-        ]),
-        ...unsupported(context, hosts),
-      ],
+      notice,
+      lines: [notice, ...unsupported(context, hosts)],
     }
   }
 
@@ -116,8 +126,10 @@ export async function reconcileProject(
   const operation = async (skillPaths: ReadSkillPaths) => {
     const destinations = new DestinationPlan(context.root)
     const location = manifestLocation(context)
+    let notice: OutputLine | undefined
     let guidance: readonly OutputLine[]
     let counts: ProjectCounts
+    let previewGuidance: (() => FileChange[]) | undefined
     let applyGuidance: (() => void) | undefined
     let removed: RemovedPack | undefined
 
@@ -125,7 +137,11 @@ export async function reconcileProject(
       const report = noProfile()
       counts = report.counts
       guidance = report.lines
-      applyGuidance = planStateIgnore(context.root, true)?.apply
+      notice = report.notice
+      const ignore = planStateIgnore(context.root, true)
+      applyGuidance = ignore?.apply
+
+      if (ignore) previewGuidance = () => [stateIgnoreChange(ignore)]
     } else {
       // Sync writes atlas.json only to remove a pack or to store absolute personal paths as routes.
       const writes =
@@ -181,6 +197,7 @@ export async function reconcileProject(
         skillPaths: skillPaths(),
       })
 
+      previewGuidance = plan.preview
       applyGuidance = () => plan.apply(context.beforeGuidanceRename)
       counts = plan.counts
 
@@ -193,20 +210,39 @@ export async function reconcileProject(
 
     const planned = validateSkills(() => skills.validate(destinations))
 
+    const guidanceChanges = () => [
+      ...lockCleanupChanges(context.directory, [
+        join(context.directory, '.write-lock'),
+        join(context.directory, '.skill-write-lock'),
+      ]),
+      ...(previewGuidance?.() ?? []),
+    ]
+
     if (planned.failure) {
       if (!dryRun) applyGuidance?.()
 
       return {
         counts,
         lines: guidance,
+        notice,
+        changes: dryRun ? combineFileChanges(guidanceChanges()) : undefined,
         failure: skippedSkillLines(context, planned.failure.failures, removed, {
           unreadablePaths: planned.failure.unreadablePaths.values(),
         }),
       }
     }
 
-    if (dryRun)
-      return { counts, lines: [...guidance, ...skills.preview(planned.value)] }
+    if (dryRun) {
+      return {
+        counts,
+        lines: [...guidance, ...skills.preview(planned.value)],
+        notice,
+        changes: combineFileChanges([
+          ...guidanceChanges(),
+          ...skills.changes(planned.value),
+        ]),
+      }
+    }
 
     applyGuidance?.()
 

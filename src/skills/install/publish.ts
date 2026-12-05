@@ -42,6 +42,7 @@ import { cleanTransaction, inspectTransaction } from '../recovery/index.ts'
 import { emptyFolder } from '../removal/index.ts'
 import { planTarget } from './target.ts'
 import { type InstallPlan } from './plan.ts'
+import { installRecord } from './record.ts'
 import { checkInPlace, moveInPlace } from './in-place.ts'
 
 export type BeforeSkillPublish = (staged: string, target: string) => void
@@ -90,14 +91,8 @@ export function applyInstall(options: {
     // Atlas updates a copy it adopted inside the user's folder.
     const inPlace = item.action === 'update' && item.adopted
 
-    const remember = (identity?: string, revision = skill.revision) =>
-      plan.paths.push({
-        ...recordRoute(root, item),
-        identity,
-        adopted: item.adopted || undefined,
-        sha256: identity === undefined ? undefined : sha256,
-        revision: identity === undefined ? undefined : revision,
-      })
+    const remember = (identity?: string) =>
+      plan.paths.push(installRecord(root, item, copy, identity))
 
     const check = () => {
       checkSkillRoute(root, scope, item)
@@ -141,11 +136,7 @@ export function applyInstall(options: {
     check()
 
     if (item.action === 'current') {
-      remember(
-        item.identity ?? item.editedMarker,
-        item.expected?.revision ?? skill.revision,
-      )
-
+      remember(item.identity ?? item.editedMarker)
       continue
     }
 
