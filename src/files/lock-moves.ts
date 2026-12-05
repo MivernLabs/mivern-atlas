@@ -4,7 +4,6 @@ import { writeStderr } from '../terminal/index.ts'
 import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import { stat } from './writes.ts'
-
 import { busy, retryRename } from './rename-retry.ts'
 
 // What a move of a lock folder did. "changed" means the folder at from was

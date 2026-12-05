@@ -105,10 +105,10 @@ const refused = (code: string, call: string, path: string) =>
   )
 
 if (busyMode) {
-  const moves = await import('../../../src/files/lock-moves.ts')
+  const retry = await import('../../../src/files/rename-retry.ts')
 
-  mock.module('../../../src/files/lock-moves.ts', () => ({
-    ...moves,
+  mock.module('../../../src/files/rename-retry.ts', () => ({
+    ...retry,
     busy: (error: unknown) =>
       ['EPERM', 'EACCES', 'EBUSY'].includes(
         (error as NodeJS.ErrnoException).code ?? '',
