@@ -1,7 +1,9 @@
 import { dirname, join, relative, sep } from 'node:path'
 import { AtlasError } from '../errors/index.ts'
 import {
+  inside,
   isUnresolvable,
+  pathValue,
   readStateDirectory,
   statForRead,
   writePath,
@@ -39,15 +41,24 @@ export function importDirectory(
   directory: string,
   boundary = context.root,
 ): string {
-  let current = boundary
-  let physical = boundary
+  const user = context.scope === 'user'
+
+  const root =
+    user && !inside(boundary, directory) ? pathValue(boundary) : boundary
+
+  const base = typeof root === 'string' ? root : root.resolved
+
+  if (!inside(base, directory)) return writePath(root, directory, user)
+
+  let current = base
+  let physical = base
 
   for (const component of [
     '',
-    ...relative(boundary, directory).split(sep).filter(Boolean),
+    ...relative(base, directory).split(sep).filter(Boolean),
   ]) {
     current = join(current, component)
-    physical = writePath(boundary, current, context.scope === 'user')
+    physical = writePath(root, current, user)
     const entry = statForRead(physical, 'directory')
 
     if (entry && !entry.isDirectory()) {
