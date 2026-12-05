@@ -1,6 +1,9 @@
 import { gunzipSync } from 'node:zlib'
 import { GithubRateLimitError } from './rate-limit.ts'
 import { checkGithubInterrupt, githubSignal } from './cancellation.ts'
+import { AnonymousAccessDenied } from './access-errors.ts'
+import { privateCredentials } from './credentials.ts'
+import { archiveTooLarge, maxArchiveBytes } from './limits.ts'
 import { type Target, type Token } from './source.ts'
 
 export type Fetch = typeof fetch
@@ -15,14 +18,18 @@ const timeoutSeconds = 20
 
 const maxResponseBytes = 4 * 1024 * 1024
 
-const maxArchiveBytes = 64 * 1024 * 1024
-
 const maxRedirects = 3
+
+function tokenLocation(token: Token): string {
+  return token.name === 'gh login'
+    ? 'from the gh login for github.com'
+    : `in ${token.name}`
+}
 
 export function privateHint(target: Target): string {
   return target.token
-    ? ` Check that the token in ${target.token.name} can read ${target.label}.`
-    : ' If the repository is private, set GH_TOKEN or GITHUB_TOKEN to a token with read access.'
+    ? ` Check that the token ${tokenLocation(target.token)} can read ${target.label}.`
+    : ` ${privateCredentials}`
 }
 
 function statusError(
@@ -34,12 +41,12 @@ function statusError(
   const { status, headers } = response
 
   if (archiveDownload && (status === 401 || status === 403))
-    return `Could not ${context}. GitHub denied the archive download (HTTP ${status}). Rerun your command.`
+    return `Could not ${context}. GitHub denied the archive download (HTTP ${status}).${token ? ` Atlas requested the archive with the token ${tokenLocation(token)}.` : ''} Rerun your command.`
 
   if (status === 401) {
     return token
-      ? `Could not ${context}. GitHub rejected the token in ${token.name}. Refresh it, or unset it for public repositories.`
-      : `Could not ${context}. GitHub requires authentication. Set GH_TOKEN or GITHUB_TOKEN.`
+      ? `Could not ${context}. GitHub rejected the token ${tokenLocation(token)}. ${token.name === 'gh login' ? 'Refresh the gh login or sign out and retry.' : 'Refresh it, or unset it for public repositories.'}`
+      : `Could not ${context}. GitHub requires authentication. ${privateCredentials}`
   }
 
   if (
@@ -61,7 +68,7 @@ function statusError(
   }
 
   if (status === 403) {
-    return `Could not ${context}. GitHub denied access (HTTP 403).${token ? ` Check that the token in ${token.name} has read access.` : ' Set GH_TOKEN or GITHUB_TOKEN if the repository is private.'}`
+    return `Could not ${context}. GitHub denied access (HTTP 403).${token ? ` Check that the token ${tokenLocation(token)} has read access.` : ` ${privateCredentials}`}`
   }
 
   if (status >= 500)
@@ -75,7 +82,9 @@ class TransportError extends Error {}
 
 async function readLimited(response: Response, context: string, limit: number) {
   const tooLarge = new TransportError(
-    `Could not ${context}. The GitHub response exceeds ${limit / 1024 / 1024} MiB.`,
+    limit === maxArchiveBytes
+      ? archiveTooLarge(context)
+      : `Could not ${context}. The GitHub response exceeds ${limit / 1024 / 1024} MiB.`,
   )
 
   if (Number(response.headers.get('content-length')) > limit) {
@@ -148,7 +157,7 @@ export function getArchive(
         return gunzipSync(compressed, { maxOutputLength: maxArchiveBytes })
       } catch {
         throw new TransportError(
-          `Could not ${context}. The GitHub archive is invalid or expands beyond ${maxArchiveBytes / 1024 / 1024} MiB.`,
+          `${archiveTooLarge(context)} The archive may also be invalid.`,
         )
       }
     },
@@ -229,13 +238,20 @@ async function request<T>(
         return undefined
       }
 
+      if (response.status === 401 && !target.token) {
+        await response.body?.cancel()
+        throw new AnonymousAccessDenied(
+          `Could not ${context}. GitHub requires authentication.`,
+        )
+      }
+
       if (!response.ok) {
         await response.body?.cancel()
 
         const failure = statusError(
           response,
           context,
-          url.origin === api ? target.token : undefined,
+          target.token,
           url.origin === codeload,
         )
 
@@ -252,6 +268,7 @@ async function request<T>(
   } catch (error) {
     checkGithubInterrupt()
 
+    if (error instanceof AnonymousAccessDenied) throw error
     if (error instanceof GithubRateLimitError) throw error
     if (error instanceof TransportError) throw new Error(error.message)
 
@@ -287,9 +304,12 @@ export async function repositoryMissing(
 ): Promise<Error | undefined> {
   const context = `check ${target.label}`
 
-  return (await getJson(fetcher, target, '', context, onProgress)) === undefined
-    ? new Error(
-        `Cannot find GitHub repository ${target.label}.${privateHint(target)}`,
-      )
-    : undefined
+  if ((await getJson(fetcher, target, '', context, onProgress)) !== undefined)
+    return undefined
+
+  const message = `Cannot find GitHub repository ${target.label}.`
+
+  return target.token
+    ? new Error(message + privateHint(target))
+    : new AnonymousAccessDenied(message)
 }

@@ -1,5 +1,5 @@
 import { version } from '../package.json'
-import { withGithubSignal } from './github/index.ts'
+import { withGithubSession, withGithubSignal } from './github/index.ts'
 import {
   completeFromShell,
   completionCallback,
@@ -45,10 +45,11 @@ async function main(signal: AbortSignal): Promise<void> {
 }
 
 if (Bun.argv[2] === completionCallback) {
-  await completeFromShell(Bun.argv.slice(3))
+  await withGithubSession(() => completeFromShell(Bun.argv.slice(3)))
 } else
   await withInterrupt(
-    (signal) => withGithubSignal(signal, () => main(signal)),
+    (signal) =>
+      withGithubSignal(signal, () => withGithubSession(() => main(signal))),
     (error) => {
       reportFailure(error)
       process.exitCode = 1

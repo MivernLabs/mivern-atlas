@@ -268,7 +268,7 @@ test('distinguishes a missing ref from a missing or private repository', async (
   const missing = github({})
 
   await expect(resolveGithubCommit(source, missing.fetcher)).rejects.toThrow(
-    'set GH_TOKEN or GITHUB_TOKEN',
+    'GH_TOKEN, GITHUB_TOKEN, the gh login for github.com',
   )
 
   process.env.GITHUB_TOKEN = 'ghp_private'

@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { join } from 'node:path'
 import { inside, tryPhysicalPath } from '../files/index.ts'
 
 // How Atlas runs git: the PATH it resolves git from and how long it waits.
@@ -29,12 +30,9 @@ export function runGit(options: {
 }): Buffer | undefined {
   const { root, cwd, args, search = {} } = options
   const { path = process.env.PATH ?? '', timeout = 10_000 } = search
-  const real = tryPhysicalPath(root) ?? root
-  const git = path === '' ? null : Bun.which('git', { PATH: path, cwd: root })
-  const resolved = git === null ? undefined : tryPhysicalPath(git)
+  const resolved = executable('git', root, path)
 
-  if (resolved === undefined || inside(real, resolved) || inside(root, git!))
-    return undefined
+  if (!resolved) return undefined
 
   const result = spawnSync(resolved, [...readOnly, ...args], {
     cwd,
@@ -51,4 +49,116 @@ export function runGit(options: {
   if (result.error || result.status !== 0) return undefined
 
   return result.stdout
+}
+
+function executable(
+  name: 'git' | 'gh',
+  root: string,
+  path: string,
+): string | undefined {
+  if (!path) return undefined
+
+  const found = Bun.which(name, { PATH: path, cwd: root })
+
+  if (!found) return undefined
+
+  const real = tryPhysicalPath(root) ?? root
+  const resolved = tryPhysicalPath(found)
+
+  return resolved && !inside(real, resolved) && !inside(root, found)
+    ? resolved
+    : undefined
+}
+
+export type CommandResult =
+  { kind: 'ok'; stdout: Buffer } | { kind: 'missing' | 'failed' | 'timeout' }
+
+export async function runGitCommand(options: {
+  name: 'git' | 'gh'
+  cwd: string
+  args: string[]
+  env: NodeJS.ProcessEnv
+  signal: AbortSignal
+  maxBuffer: number
+}): Promise<CommandResult> {
+  const { name, cwd, args, env, signal, maxBuffer } = options
+
+  const command = executable(
+    name,
+    process.cwd(),
+    env.PATH ?? process.env.PATH ?? '',
+  )
+
+  if (signal.aborted) return { kind: 'timeout' }
+  if (!command) return { kind: 'missing' }
+
+  const windows = process.platform === 'win32'
+
+  const child = spawn(command, name === 'git' ? [...readOnly, ...args] : args, {
+    cwd,
+    env,
+    detached: !windows,
+    stdio: ['ignore', 'pipe', 'ignore'],
+    windowsHide: true,
+  })
+
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    let failure: 'failed' | 'timeout' | undefined
+
+    const stop = (reason: 'failed' | 'timeout') => {
+      if (failure) return
+
+      failure = reason
+      const pid = child.pid
+
+      if (pid !== undefined) {
+        if (windows) {
+          const system = process.env.SystemRoot ?? 'C:\\Windows'
+
+          spawnSync(
+            join(system, 'System32', 'taskkill.exe'),
+            ['/pid', String(pid), '/t', '/f'],
+            {
+              stdio: 'ignore',
+              timeout: 3000,
+              windowsHide: true,
+            },
+          )
+        } else {
+          try {
+            process.kill(-pid, 'SIGKILL')
+          } catch {
+            // The group may already have exited.
+          }
+        }
+
+        child.kill('SIGKILL')
+      }
+
+      child.stdout?.destroy()
+    }
+
+    const abort = () => stop('timeout')
+    signal.addEventListener('abort', abort, { once: true })
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      size += chunk.length
+
+      if (size > maxBuffer) stop('failed')
+      else chunks.push(chunk)
+    })
+
+    child.on('error', () => {
+      failure ??= 'failed'
+    })
+
+    child.on('close', (code) => {
+      signal.removeEventListener('abort', abort)
+
+      if (failure || code !== 0) resolve({ kind: failure ?? 'failed' })
+      else resolve({ kind: 'ok', stdout: Buffer.concat(chunks, size) })
+    })
+  })
 }

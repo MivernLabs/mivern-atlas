@@ -3,7 +3,15 @@ title: Use a GitHub catalog
 description: Register a GitHub catalog at an exact commit and verify that the project syncs offline.
 ---
 
-Push the descriptors and resources from [your pack catalog](https://docs.mivern.ai/atlas/guides/write-a-pack) to GitHub. Each pack needs a versioned JSON descriptor. For a private repository, set `GH_TOKEN` or `GITHUB_TOKEN` to a token with read access to repository contents. Atlas uses the first nonempty token in that order.
+Push the descriptors and resources from [your pack catalog](https://docs.mivern.ai/atlas/guides/write-a-pack) to GitHub. Each pack needs a versioned JSON descriptor.
+
+For a private repository, Atlas checks these credential sources in order.
+
+1. The first nonempty value in `GH_TOKEN` or `GITHUB_TOKEN`. The token needs read access to repository contents.
+2. The active `gh` login for `github.com`.
+3. Git over HTTPS with your configured credential helpers, then Git over SSH with your existing keys or SSH agent. SSH needs a trusted GitHub host key.
+
+Without a token, Atlas tries the public GitHub API before starting Git. If GitHub rejects a token, fix or remove the credential named in the error and retry. Atlas never prompts for credentials.
 
 From an initialized project, register a repository and choose a versioned pack. The example uses the Mivern Atlas repository, which requires repository access. The example uses the tag that matches your installed release. Substitute the repository, ref, catalog directory and pack name for your own catalog.
 

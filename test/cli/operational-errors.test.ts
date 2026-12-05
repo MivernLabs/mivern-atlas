@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { version } from '../../package.json'
 import { takeLock } from '../../src/files/index.ts'
+import { childEnvironment } from '../support/child-environment.ts'
 import { cli, fixture, removeFixtures, run } from '../support/cli.ts'
 
 afterEach(removeFixtures)
@@ -20,14 +21,14 @@ function capture(
 
   return Bun.spawnSync([process.execPath, ...prefix, cli, ...args], {
     cwd,
-    env: {
-      ...process.env,
+    env: childEnvironment({
+      PATH: '',
       GH_TOKEN: '',
       GITHUB_TOKEN: '',
       ATLAS_DEBUG: options.debug ? '1' : '',
       NO_COLOR: color ? '' : '1',
       FORCE_COLOR: '1',
-    },
+    }),
   })
 }
 
