@@ -115,7 +115,7 @@ test('sync and doctor name a project rule saved as Latin-1', () => {
   })
 })
 
-test('sync preserves a Latin-1 ignore comment and appends the missing entry', () => {
+test('sync preserves a Latin-1 ignore comment and uses its CRLF for the missing entry', () => {
   const cwd = skillsSupport.fixture()
   const { run } = skillsSupport
   expect(run(cwd, 'init').code).toBe(0)
@@ -136,7 +136,7 @@ test('sync preserves a Latin-1 ignore comment and appends the missing entry', ()
   expect(result.code).toBe(0)
 
   expect(readFileSync(path)).toEqual(
-    Buffer.concat([original, Buffer.from(entry)]),
+    Buffer.concat([original, Buffer.from(entry.replace('\n', '\r\n'))]),
   )
 })
 

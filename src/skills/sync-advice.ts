@@ -1,6 +1,7 @@
 import { basename, dirname, join } from 'node:path'
 import {
   type Diagnostic,
+  type DiagnosticRecovery,
   type OutputLine,
   type OutputPart,
   mark,
@@ -97,6 +98,7 @@ export type PlanningStop = {
   message: OutputLine
   display?: string
   first?: true
+  recovery?: DiagnosticRecovery
 }
 
 // Skill planning lines report stops and never name an earlier stop
@@ -153,6 +155,7 @@ export function targetDiagnostics(stops: SyncStops): TargetAdvice {
       level: 'fail',
       file: planning.file,
       message: planning.message,
+      ...(planning.recovery && { recovery: planning.recovery }),
     }
   }
 
@@ -175,6 +178,7 @@ export function targetDiagnostics(stops: SyncStops): TargetAdvice {
       origin,
       name: targetStop.name ?? line.name,
       message: targetStop.message,
+      ...(targetStop.recovery && { recovery: targetStop.recovery }),
       first: true,
     })
   }
@@ -196,6 +200,7 @@ export function targetDiagnostics(stops: SyncStops): TargetAdvice {
             targetStop.markerPath ?? join(targetStop.requested, 'SKILL.md'),
           ),
           message: targetStop.message,
+          ...(targetStop.recovery && { recovery: targetStop.recovery }),
           first: true,
         }),
       ]

@@ -1,7 +1,8 @@
+import { toLf } from '../files/index.ts'
 import { type Selection } from '../manifest/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { rulesLabel, rootRules, scopeRules } from './rules.ts'
-import { normalize, section } from './sections.ts'
+import { section } from './sections.ts'
 import { type PackToggles } from './pack-toggles.ts'
 import { disabledComment } from './filtered-pack.ts'
 
@@ -55,7 +56,7 @@ export function renderGuidanceContent(
   const items: RenderedItem[] = rules.map(({ file, text }) => ({
     kind: 'rule',
     name: file,
-    text: `<!-- rules: ${file} -->\n\n${normalize(text).trim()}`,
+    text: `<!-- rules: ${file} -->\n\n${toLf(text).trim()}`,
   }))
 
   for (const [name, { pack }] of Object.entries(resolved)) {
@@ -111,7 +112,7 @@ function renderPack(
   const removal = toggles?.removal
 
   if (!removal?.safe)
-    return { ...item, text: `${marker}\n\n${normalize(pack.markdown).trim()}` }
+    return { ...item, text: `${marker}\n\n${toLf(pack.markdown).trim()}` }
 
   const { intro, sections } = removal
 

@@ -28,6 +28,10 @@ User paths are relative to the selected home unless an environment variable over
 
 Atlas renders the root and configured scopes to `AGENTS.md`. For Claude Code, keep `@AGENTS.md` in `CLAUDE.md` at that level, or keep `@../AGENTS.md` in its `.claude/CLAUDE.md`. Atlas creates the root bridge on initialization and the scoped bridge when it creates scoped guidance, if neither Claude file exists.
 
+Claude Code loads `CLAUDE.md` from its starting folder and every folder above it. On every platform, Claude Code treats any `@` import in a parent `CLAUDE.md` whose target lies outside the starting folder as external. When you start Claude Code in a scoped folder such as `packages/api/`, Claude Code loads the root `CLAUDE.md`, but the root bridge's `@AGENTS.md` points outside that folder. Until you allow external imports, Claude Code skips the root `AGENTS.md` and loads only the scoped guidance. When you start Claude Code below a scope, Claude Code skips that scope's `AGENTS.md` as well.
+
+Claude Code asks once per clone whether to allow external imports and highlights "No, disable external imports". Pressing Enter turns external imports off for that clone, and Claude Code does not ask again. Claude Code keeps that choice per clone and asks again in a new clone at another path. To load root guidance, start Claude Code at the repository root, or allow external imports in one interactive session per clone by choosing Yes instead of pressing Enter. `claude -p` shows no dialog, so it loads root guidance from a scoped folder only after one interactive session allows external imports in that clone. See the Claude Code memory docs on [loading `CLAUDE.md` files](https://code.claude.com/docs/en/memory.md#how-claudemd-files-load) and [importing additional files](https://code.claude.com/docs/en/memory.md#import-additional-files).
+
 For Gemini CLI project discovery, include `AGENTS.md` in Gemini's `context.fileName` setting or import it from project `GEMINI.md`. Atlas leaves project `GEMINI.md` to you. See [Gemini CLI instruction configuration](https://geminicli.com/docs/cli/gemini-md).
 
 ## Personal instructions

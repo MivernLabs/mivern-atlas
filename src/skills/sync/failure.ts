@@ -1,3 +1,4 @@
+import { SkillLineEndingError } from '../checkout-line-endings.ts'
 import { AtlasError, errorMessage } from '../../errors/index.ts'
 import {
   UnsafeDestination,
@@ -41,7 +42,8 @@ export type SkillFailure = {
 
 export function skillFailurePrefix(failure: SkillFailure): string {
   return failure.message === undefined &&
-    failure.error instanceof BlockedSkillCopy
+    (failure.error instanceof BlockedSkillCopy ||
+      failure.error instanceof SkillLineEndingError)
     ? ''
     : `Skill "${failure.name}" did not sync. `
 }
@@ -50,6 +52,8 @@ export function formatSkillFailure(failure: SkillFailure): OutputPart[] {
   const prefix = skillFailurePrefix(failure)
 
   if (failure.message !== undefined) return [prefix, ...failure.message]
+
+  if (failure.error instanceof SkillLineEndingError) return [failure.error.what]
 
   const cause =
     failure.error instanceof AtlasError

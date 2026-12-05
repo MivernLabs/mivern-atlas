@@ -10,6 +10,7 @@ import {
   errorMessage,
   isProgrammingError,
 } from '../errors/index.ts'
+import { SkillLineEndingError } from './checkout-line-endings.ts'
 import { routePlanCause, routePlanError } from './route-plan-error.ts'
 import {
   type SkillHost,
@@ -59,6 +60,9 @@ export function planFailure(
         file: options.label(requested),
         message,
         name: failure?.name,
+        ...(targetError instanceof SkillLineEndingError
+          ? { recovery: { why: targetError.why, next: targetError.next } }
+          : {}),
         ...(targetError instanceof EditedMarkerUpdateStop
           ? { markerPath: targetError.markerPath }
           : {}),
@@ -167,6 +171,9 @@ function loadFailureDiagnostics(
       level: 'fail',
       file: manifestLabel,
       message: formatSkillFailure(failure),
+      ...(error instanceof SkillLineEndingError
+        ? { recovery: { why: error.why, next: error.next } }
+        : {}),
     })
   }
 

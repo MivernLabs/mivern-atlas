@@ -22,6 +22,7 @@ import {
 } from './write-lock.ts'
 import { resolveSelections } from './selection.ts'
 import { claudeFiles, hostDestination } from './host-targets.ts'
+import { planInitAttributes } from './init-attributes.ts'
 import { writePlan } from './write-plan.ts'
 import { checkProjectFiles } from './doctor/index.ts'
 
@@ -85,6 +86,7 @@ export async function initProject(
     const options = {
       writeManifest: !hasManifest,
       skillPaths: readSkillPaths(),
+      attributes: planInitAttributes(context, location),
     }
 
     const plan = writePlan(context, location, manifest, resolved, {

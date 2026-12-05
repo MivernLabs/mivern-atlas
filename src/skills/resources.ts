@@ -170,6 +170,7 @@ export function matchingCopy(
   user: boolean,
   pinned?: () => ReadonlySet<string> | undefined,
   onMissingBundle?: () => void,
+  onMismatch?: (files: SkillFile[]) => void,
 ): Set<string> | undefined {
   if (!sha256 || !/^[a-f0-9]{64}$/.test(sha256)) return undefined
 
@@ -184,7 +185,11 @@ export function matchingCopy(
       return ignored
   }
 
-  if (ignored.size === 0) return undefined
+  if (ignored.size === 0) {
+    onMismatch?.(files)
+
+    return undefined
+  }
 
   // A shipped cache path can look generated. Consult the bundle when it is
   // available. The full copy can also match when it ships bytecode.
@@ -193,14 +198,24 @@ export function matchingCopy(
   if (paths !== undefined) {
     ignored.clear()
 
-    return digest(
-      collectLocal(target, mode, user, { ignored, pinned: paths }),
-    ) === sha256
-      ? ignored
-      : undefined
+    const resources = collectLocal(target, mode, user, {
+      ignored,
+      pinned: paths,
+    })
+
+    if (digest(resources) === sha256) return ignored
+
+    onMismatch?.(resources)
+
+    return undefined
   }
 
-  if (digest(collectLocal(target, mode, user)) === sha256) return new Set()
+  const all = collectLocal(target, mode, user)
+
+  if (digest(all) === sha256) return new Set()
+
+  onMismatch?.(all)
+  onMismatch?.(files)
 
   if ([...ignored].some((path) => path.endsWith('.pyc'))) onMissingBundle?.()
 
