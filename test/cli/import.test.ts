@@ -1,46 +1,11 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, symlinkSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
-import { childEnvironment, cliSupport } from '../support/index.ts'
+import { cliSupport } from '../support/index.ts'
+import { setup, put, read } from './import-fixture.ts'
 
-const { cli, fixture, removeFixtures } = cliSupport
+const { removeFixtures } = cliSupport
 afterEach(removeFixtures)
-
-function setup() {
-  const cwd = fixture()
-  const home = fixture()
-
-  const run = (...args: string[]) => {
-    const result = Bun.spawnSync([process.execPath, cli, 'import', ...args], {
-      cwd,
-      env: childEnvironment({ HOME: home, USERPROFILE: home, NO_COLOR: '1' }),
-    })
-
-    return {
-      code: result.exitCode,
-      stdout: result.stdout.toString(),
-      stderr: result.stderr.toString(),
-    }
-  }
-
-  return { cwd, home, run }
-}
-
-function put(root: string, path: string, value: string | Uint8Array): void {
-  const file = join(root, path)
-  mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, value)
-}
-
-function read(root: string, path: string): string {
-  return readFileSync(join(root, path), 'utf8')
-}
 
 test('previews and imports authored project rules with source line ranges', () => {
   const { cwd, run } = setup()
@@ -259,7 +224,7 @@ test('rejects unreadable instruction text and invalid arguments', () => {
   expect(run('--path', '../app').code).toBe(2)
 })
 
-test('rejects malformed markers and Cursor YAML before applying', () => {
+test('rejects malformed markers and unclosed Cursor frontmatter before applying', () => {
   const { cwd, run } = setup()
   put(cwd, 'AGENTS.md', 'Rule\n<!-- atlas:begin sha256=invalid -->\n')
 
@@ -268,10 +233,10 @@ test('rejects malformed markers and Cursor YAML before applying', () => {
   )
 
   put(cwd, 'AGENTS.md', 'Rule\n')
-  put(cwd, '.cursor/rules/broken.mdc', '---\nglobs: [\n---\nUse Bun.\n')
+  put(cwd, '.cursor/rules/broken.mdc', '---\nglobs: [\nUse Bun.\n')
 
   expect(run('--apply').stderr).toContain(
-    'Cannot read Cursor frontmatter in .cursor/rules/broken.mdc',
+    'Cannot find the closing Cursor frontmatter delimiter in .cursor/rules/broken.mdc',
   )
 
   expect(existsSync(join(cwd, '.atlas'))).toBe(false)

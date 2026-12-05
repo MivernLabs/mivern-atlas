@@ -2,6 +2,7 @@ export {
   personalRules,
   projectRules,
   rootRules,
+  ruleDirectoryEntry,
   rulesLabel,
   scopeRules,
 } from './rules.ts'

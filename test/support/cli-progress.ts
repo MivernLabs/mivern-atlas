@@ -199,7 +199,7 @@ export function writeProgressProbe(preload: string): void {
             process.stdout.write('probe finished' + String.fromCharCode(10))
           }
           export { probe as runSync, probe as runDoctor, probe as runAdd,
-            probe as runInit, probe as runRemove, probe as runScope,
+            probe as runInit, probe as runImport, probe as runRemove, probe as runScope,
             probe as runSource, probe as runHosts, probe as runPacks, probe as runSkill,
             probe as runUpdate, probe as runRules }
         \`,

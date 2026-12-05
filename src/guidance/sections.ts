@@ -59,7 +59,18 @@ export function section(body: string): string {
 
 export const geminiImport = section('@AGENTS.md\n')
 
-export function sectionLocation(content: Buffer, file: string) {
+type SectionLocation = {
+  start: number
+  bodyStart: number
+  endStart: number
+  finish: number
+  checksum: string | undefined
+}
+
+export function sectionLocation(
+  content: Buffer,
+  file: string,
+): SectionLocation | undefined {
   // Latin-1 gives the marker scan byte offsets, including when authored text
   // contains multibyte characters or bytes that cannot be decoded as UTF-8.
   const text = content.toString('latin1')

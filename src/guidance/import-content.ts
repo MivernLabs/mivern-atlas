@@ -107,36 +107,36 @@ function cursorMetadata(
   text: string,
   file: string,
 ): { lines: number; warning?: string } | undefined {
-  if (!text.startsWith('---\n')) return undefined
+  const opening = /^---[ \t]*\r?\n/.exec(text)
 
-  const closing = /^---[ \t]*$/gm
-  closing.lastIndex = 4
+  if (!opening) return undefined
+
+  const closing = /^---[ \t]*(?:\r?\n|$)/gm
+  closing.lastIndex = opening[0].length
   const end = closing.exec(text)
 
-  const invalid = (cause?: unknown) =>
-    new Error(
-      `Cannot read Cursor frontmatter in ${file}. Fix the YAML between the opening and closing --- lines, then rerun atlas import.`,
-      { cause },
+  if (!end)
+    throw new Error(
+      `Cannot find the closing Cursor frontmatter delimiter in ${file}. Add a closing --- line, then rerun atlas import.`,
     )
 
-  if (!end) throw invalid()
+  const lines = text.slice(0, end.index).split('\n').length
+  const metadata = text.slice(opening[0].length, end.index)
+  const scope = 'The rule applies to the entire selected scope.'
 
-  let metadata: unknown
+  let value: unknown
 
   try {
-    metadata = Bun.YAML.parse(text.slice(4, end.index))
-  } catch (error) {
-    throw invalid(error)
+    value = Bun.YAML.parse(metadata)
+  } catch {
+    // Cursor allows globs that YAML reads as aliases. Only the body is imported.
+    return { lines, warning: `Atlas could not read Cursor metadata. ${scope}` }
   }
 
-  if (metadata != null && !record(metadata)) throw invalid()
+  if (value != null && !record(value))
+    return { lines, warning: `Atlas could not read Cursor metadata. ${scope}` }
 
-  const lines = text.slice(0, end.index).split('\n').length
-
-  const warning =
-    metadata && Object.keys(metadata).length
-      ? 'Cursor metadata stays here. The rule applies to the entire selected scope.'
-      : undefined
-
-  return { lines, ...(warning && { warning }) }
+  return value && Object.keys(value).length
+    ? { lines, warning: `Cursor metadata stays here. ${scope}` }
+    : { lines }
 }

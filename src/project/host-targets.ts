@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import { type Manifest } from '../manifest/index.ts'
@@ -145,6 +146,13 @@ export function projectHostWarnings(
     context.root,
     context.homeOverride,
     selected.map(({ id }) => id),
+  )
+}
+
+export function isClaudeBridgeLink(path: string, directory: string): boolean {
+  return (
+    stat(path)?.isSymbolicLink() === true &&
+    realpathSync(path) === join(realpathSync(directory), 'AGENTS.md')
   )
 }
 
