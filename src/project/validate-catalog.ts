@@ -235,6 +235,14 @@ export function validateCatalog(catalog: string): CatalogValidation {
     }
   }
 
+  if (result.packs.length === 0 && result.diagnostics.length === 0) {
+    report(
+      catalog,
+      'The catalog has no versioned pack files.',
+      'Add a descriptor at <pack>/<version>.json or pass a catalog directory with packs.',
+    )
+  }
+
   return result
 }
 

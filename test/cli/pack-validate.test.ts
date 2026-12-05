@@ -194,8 +194,24 @@ test('reports a missing catalog and rejects invalid syntax', () => {
   )
 })
 
-test('skips unrelated files and warns once for a misnamed versioned folder', () => {
+const noVersions = {
+  path: '.',
+  message: 'The catalog has no versioned pack files.',
+  fix: 'Add a descriptor at <pack>/<version>.json or pass a catalog directory with packs.',
+}
+
+test('rejects catalogs with no versioned pack files', () => {
   const cwd = fixture()
+
+  const empty = run(cwd, 'pack', 'validate', '--json')
+
+  expect(empty.code).toBe(1)
+
+  expect(JSON.parse(empty.stdout)).toMatchObject({
+    packs: [],
+    warnings: [],
+    diagnostics: [noVersions],
+  })
 
   save(cwd, 'review/package.json', '{')
   save(cwd, 'review/draft.md', '# Draft')
@@ -205,13 +221,17 @@ test('skips unrelated files and warns once for a misnamed versioned folder', () 
 
   const unrelated = run(cwd, 'pack', 'validate', '--json')
 
-  expect(unrelated.code).toBe(0)
+  expect(unrelated.code).toBe(1)
 
   expect(JSON.parse(unrelated.stdout)).toMatchObject({
     packs: [],
     warnings: [],
-    diagnostics: [],
+    diagnostics: [noVersions],
   })
+})
+
+test('warns once for a misnamed folder and requires an installable pack version', () => {
+  const cwd = fixture()
 
   save(cwd, 'Other/1.0.0.json', '{')
   save(cwd, 'Other/1.0.0.md', '# Legacy')
@@ -219,7 +239,7 @@ test('skips unrelated files and warns once for a misnamed versioned folder', () 
 
   const warned = run(cwd, 'pack', 'validate', '--json')
 
-  expect(warned.code).toBe(0)
+  expect(warned.code).toBe(1)
   expect(warned.stderr).toBe('')
 
   expect(JSON.parse(warned.stdout)).toMatchObject({
@@ -231,14 +251,23 @@ test('skips unrelated files and warns once for a misnamed versioned folder', () 
         fix: expect.stringContaining('lowercase'),
       },
     ],
-    diagnostics: [],
+    diagnostics: [noVersions],
   })
 
   const human = run(cwd, 'pack', 'validate')
 
-  expect(human.code).toBe(0)
+  expect(human.code).toBe(1)
   expect(human.stderr).toContain('Other  Invalid pack folder name.')
-  expect(human.stdout).toContain('Validated 0 pack versions')
+  expect(human.stderr).toContain(noVersions.message)
+  expect(human.stdout).toBe('')
+
+  save(cwd, 'review/1.0.0.md', '# Review')
+
+  const valid = run(cwd, 'pack', 'validate')
+
+  expect(valid.code).toBe(0)
+  expect(valid.stderr).toContain('Other  Invalid pack folder name.')
+  expect(valid.stdout).toContain('Validated 1 pack version')
 })
 
 test.skipIf(process.getuid?.() === 0)(

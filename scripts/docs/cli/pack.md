@@ -1,6 +1,6 @@
 Run `atlas pack validate [<dir>]` before publishing a local catalog. Pass the directory containing the pack folders, or run the command from that directory. Atlas checks every descriptor version, the instructions and skill trees it references, and legacy versioned Markdown packs.
 
-Atlas reads the catalog without writing files or registering a source. It exits with 0 when the catalog passes, 1 when validation finds a problem and 2 for invalid syntax. Without `--json`, Atlas prints the success summary on stdout and warnings and problems on stderr. Atlas skips dot-folders and files without a versioned pack filename. A misnamed folder with versioned pack files produces one warning and leaves the exit code unchanged.
+Atlas reads the catalog without writing files or registering a source. It exits with 0 when the catalog passes, 1 when validation finds a problem and 2 for invalid syntax. Without `--json`, Atlas prints the success summary on stdout and warnings and problems on stderr. Atlas skips dot-folders and files without a versioned pack filename. A misnamed folder with versioned pack files produces one warning. The catalog must contain at least one versioned pack in a correctly named folder to pass.
 
 Use `--json` for CI. Atlas writes one object on stdout for exit codes 0 and 1. It contains these fields.
 
