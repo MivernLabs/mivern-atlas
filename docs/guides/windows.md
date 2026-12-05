@@ -29,3 +29,5 @@ atlas doctor
 Use forward slashes in `atlas.json` and pack descriptors. Atlas converts CLI scope paths and `--path` values from backslashes to forward slashes. Quote paths that contain spaces. See the [monorepo guide](https://docs.mivern.ai/atlas/guides/monorepo) for the rules common to all platforms.
 
 On Windows, each scope path component must avoid `: < > | ? * "` and must end in neither a period nor a space. Use an existing project-relative directory. Drive-qualified paths and UNC paths fail the project-relative validation.
+
+Atlas can write scoped guidance at paths longer than 260 characters even when the Windows `LongPathsEnabled` setting is off. The agent's own Windows path support determines whether it can read the generated file. See how Windows applies [path limits to each application](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation).

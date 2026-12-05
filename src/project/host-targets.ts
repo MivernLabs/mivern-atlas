@@ -121,9 +121,12 @@ export function overrideBoundary(
 export function hostDestination(
   context: ProjectContext,
   path: string,
-  boundary?: string,
+  options?: {
+    boundary?: string | undefined
+    originalLink?: string | undefined
+  },
 ): string {
-  return hostWritePath(context.root, path, context.scope === 'user', boundary)
+  return hostWritePath(context.root, path, context.scope === 'user', options)
 }
 
 export function unsupported(
@@ -203,7 +206,7 @@ export function planCodexConfig(
 
   if (configPath !== undefined) {
     const boundary = overrideBoundary(context, 'codex')
-    const destination = hostDestination(context, configPath, boundary)
+    const destination = hostDestination(context, configPath, { boundary })
     destinations.add(configPath, destination)
     const file = label(context, configPath)
     const current = readBytes(destination)

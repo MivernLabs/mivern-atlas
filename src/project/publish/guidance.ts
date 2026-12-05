@@ -18,7 +18,7 @@ import { validatePublishState } from './state.ts'
 export type Step = {
   staged: StagedFile
   file: string
-  beforePublish: () => void
+  beforePublish: (originalLink?: string) => void
 }
 
 // A staged guidance file. receipt builds its scope record from the identity
@@ -54,7 +54,9 @@ export function stageGuidance(
 
   for (const write of writes) {
     const { path, destination, file, current, value, folder, bridge } = write
-    const checkCurrent = () => checkGuidance(context, write)
+
+    const checkCurrent = (originalLink?: string) =>
+      checkGuidance(context, write, originalLink)
 
     checkCurrent()
 
@@ -74,10 +76,10 @@ export function stageGuidance(
     steps.push({
       staged,
       file,
-      beforePublish: () => {
+      beforePublish: (originalLink) => {
         beforeRename?.(path)
-        validatePublishState(context)
-        checkCurrent()
+        validatePublishState(context, originalLink)
+        checkCurrent(originalLink)
 
         if (folder !== undefined && fileIdentity(destination) !== identity)
           throw new Error(raceMessage(file))
@@ -162,7 +164,11 @@ export function nextReceipts(
 
 // Throws when the guidance file at write's destination no longer holds the
 // bytes the plan read, or when a Claude bridge appeared for its scope.
-function checkGuidance(context: ProjectContext, write: FileWrite): void {
+function checkGuidance(
+  context: ProjectContext,
+  write: FileWrite,
+  originalLink?: string,
+): void {
   const { path, destination, file, current, boundary, folder, bridge } = write
   let unchanged = false
 
@@ -179,7 +185,7 @@ function checkGuidance(context: ProjectContext, write: FileWrite): void {
 
     if (
       !hasBridge &&
-      hostDestination(context, path, boundary) === destination
+      hostDestination(context, path, { boundary, originalLink }) === destination
     ) {
       const latest = readBytes(destination)
 

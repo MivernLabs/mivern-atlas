@@ -12,6 +12,8 @@ import {
   exchangeDirectories,
   type PathValue,
   renameDirectoryNoReplace,
+  retryRename,
+  type RenameOptions,
   fileIdentity,
   stat,
   createFile,
@@ -47,9 +49,8 @@ import { checkInPlace, moveInPlace } from './in-place.ts'
 
 export type BeforeSkillPublish = (staged: string, target: string) => void
 
-export type PublicationHooks = {
+export type PublicationHooks = RenameOptions & {
   exchange?: typeof exchangeDirectories
-  rename?: (from: string, to: string) => void
   beforeNoReplace?: (target: string) => void
   afterStaging?: () => void
   afterStagedFile?: (file: string) => void
@@ -76,10 +77,24 @@ export function applyInstall(options: {
   const exchange = hooks?.exchange ?? exchangeDirectories
   const rename = hooks?.rename ?? renameSync
 
-  const publish = (from: string, to: string) => {
-    hooks?.beforeNoReplace?.(to)
+  const publish = (from: string, to: string, check: () => void): void => {
+    const move = hooks?.rename ?? renameDirectoryNoReplace
+    let attempted = false
 
-    ;(hooks?.rename ?? renameDirectoryNoReplace)(from, to)
+    retryRename(
+      () => move(from, to),
+      () => {
+        check()
+
+        if (!attempted) {
+          attempted = true
+          hooks?.beforeNoReplace?.(to)
+        }
+
+        return true
+      },
+      { platform: hooks?.platform },
+    )
   }
 
   const copy = { source: skill.source, revision: skill.revision, sha256 }
@@ -298,26 +313,35 @@ export function applyInstall(options: {
       })
 
       beforePublish?.(staged, item.destination)
-      check()
+      const checkRoute = () => checkSkillRoute(root, scope, item)
 
-      inspectTransaction(
-        { record, transaction, route: item, staging },
-        { scope, flags },
-      )
-
-      if (!matchesTree(staged, publication.tree) || stat(backup)) {
-        throw new Error(
-          `Skill staging at ${portablePath(staging)} changed during publication. Inspect its transaction before retrying.`,
-        )
+      const checkStaged = () => {
+        if (!matchesTree(staged, publication.tree))
+          throw changedStaging(staging)
       }
 
-      checkSkillRoute(root, scope, item)
+      const checkPublication = () => {
+        check()
+
+        inspectTransaction(
+          { record, transaction, route: item, staging },
+          { scope, flags },
+        )
+
+        if (stat(backup)) throw changedStaging(staging)
+
+        checkStaged()
+        checkRoute()
+      }
 
       if (inPlace) {
+        checkPublication()
+
         moveInPlace(
           { record, transaction, route: item },
           staged,
-          hooks?.afterMove,
+          checkRoute,
+          hooks,
         )
 
         remember(transaction.previous![0]!.identity)
@@ -326,17 +350,53 @@ export function applyInstall(options: {
       }
 
       if (item.action === 'update') {
-        if (exchange(staged, item.destination)) {
+        let triedExchange = false
+        let exchanged = false
+
+        retryRename(
+          () => {
+            if (!triedExchange) {
+              exchanged = exchange(staged, item.destination)
+
+              if (exchanged) return
+
+              triedExchange = true
+            }
+
+            rename(item.destination, backup)
+          },
+          () => {
+            checkPublication()
+
+            return true
+          },
+          { platform: hooks?.platform },
+        )
+
+        if (exchanged) {
           remember(publication.tree[0]!.identity)
           completed.push({ record, transaction })
           continue
         }
 
-        rename(item.destination, backup)
         moved = true
       }
 
-      publish(staged, item.destination)
+      publish(staged, item.destination, () => {
+        if (!moved) return checkPublication()
+
+        checkRoute()
+
+        const verified = inspectTransaction(
+          { record, transaction, route: item, staging },
+          { scope, flags },
+        )
+
+        if (verified.backup !== backup) throw changedStaging(staging)
+
+        checkStaged()
+      })
+
       moved = false
       remember(publication.tree[0]!.identity)
       completed.push({ record, transaction })
@@ -346,18 +406,22 @@ export function applyInstall(options: {
     } finally {
       try {
         if (moved) {
-          if (stat(item.destination)) {
-            throw new Error(
-              `Skill destination ${portablePath(item.destination)} appeared during publication. Inspect the recorded backup at ${portablePath(backup)}.`,
+          publish(backup, item.destination, () => {
+            if (stat(item.destination)) {
+              throw new Error(
+                `Skill destination ${portablePath(item.destination)} appeared during publication. Inspect the recorded backup at ${portablePath(backup)}.`,
+              )
+            }
+
+            checkSkillRoute(root, scope, item)
+
+            const verified = inspectTransaction(
+              { record, transaction, route: item, staging },
+              { scope, flags },
             )
-          }
 
-          inspectTransaction(
-            { record, transaction, route: item, staging },
-            { scope, flags },
-          )
-
-          publish(backup, item.destination)
+            if (verified.backup !== backup) throw changedStaging(staging)
+          })
         }
 
         if (transaction.identity)
@@ -365,7 +429,7 @@ export function applyInstall(options: {
             root,
             { scope, flags },
             { record, transaction, route: item, staging },
-            hooks?.afterRemove,
+            { afterRemove: hooks?.afterRemove },
           )
         else {
           // This run created the staging folder and removes it only while it
@@ -391,6 +455,12 @@ export function applyInstall(options: {
   }
 
   return completed
+}
+
+function changedStaging(staging: string): Error {
+  return new Error(
+    `Skill staging at ${portablePath(staging)} changed during publication. Inspect its transaction before retrying.`,
+  )
 }
 
 function verifiedStaging(

@@ -120,7 +120,8 @@ export function publishWrites(
       staged: file,
       write,
       file: label(context, path),
-      beforePublish: () => validatePublishState(context),
+      beforePublish: (originalLink?: string) =>
+        validatePublishState(context, originalLink),
     }
   }
 

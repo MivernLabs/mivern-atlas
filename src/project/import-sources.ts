@@ -194,7 +194,7 @@ function personalSources(context: ProjectContext): ReadableSource[] {
       path,
       name: id,
       format: 'markdown',
-      readable: hostDestination(context, path, boundary),
+      readable: hostDestination(context, path, { boundary }),
     })
   }
 

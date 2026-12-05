@@ -6,7 +6,6 @@ import {
   linkSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   readFileSync,
   renameSync,
@@ -19,6 +18,9 @@ import { portablePath } from './paths.ts'
 import { fileIdentity } from './file-identity.ts'
 import { createAt } from './create-at.ts'
 import { errorText } from './error-text.ts'
+import { retryRename, type RenameOptions } from './rename-retry.ts'
+import { temporaryDirectory } from './temporary-directory.ts'
+import { withWindowsIoPath } from './windows-io-path.ts'
 
 // This file holds one state machine, whose stage, publish, restore and
 // discard steps share their state, so it stays above 300 lines.
@@ -43,7 +45,7 @@ export type StagedFile = {
     options?: { syncForSkillRecovery: boolean },
   ): void
   // Returns false when create finds an entry at the destination.
-  publish(beforePublish?: () => void): boolean
+  publish(beforePublish?: (originalLink?: string) => void): boolean
   // Puts back what publish replaced or removed, and removes what it created.
   // Returns whether it changed the destination.
   restore(): boolean
@@ -52,12 +54,11 @@ export type StagedFile = {
   discard(): void
 }
 
-const windows = process.platform === 'win32'
-
-// Clears the read-only attribute on Windows, where a file's mode holds only
-// that attribute.
-function writable(path: string) {
-  chmodSync(path, 0o666)
+// Bun's Windows chmod reaches the C runtime with the path it was given.
+// Use an extended path once the terminating NUL would exceed MAX_PATH.
+function setMode(path: string, mode: number): void {
+  if (path.length < 260) chmodSync(path, mode)
+  else withWindowsIoPath(path, (input) => chmodSync(input, mode))
 }
 
 // Codes for a disk or system that cannot hard-link a file.
@@ -94,8 +95,13 @@ export function stageFile(
   destination: string,
   change: StagedChange,
   previous: Uint8Array | undefined,
-  link = linkSync,
+  {
+    link = linkSync,
+    platform = process.platform,
+    rename = (from, to) => renameSync(from, to),
+  }: RenameOptions & { link?: typeof linkSync } = {},
 ): StagedFile {
+  const windows = platform === 'win32'
   const existingMode = lstatSync(destination, { throwIfNoEntry: false })?.mode
   const mode = existingMode ?? 0o666
   const readOnly = windows && (mode & 0o200) === 0
@@ -104,7 +110,7 @@ export function stageFile(
   const directoryCreated =
     mkdirSync(directory, { recursive: true }) !== undefined
 
-  const temporary = mkdtempSync(join(directory, '.atlas-write-'))
+  const temporary = temporaryDirectory(join(directory, '.atlas-write-'))
   const copy = join(temporary, 'previous')
   const original = join(temporary, 'original')
   let temporaryIdentity: string | undefined
@@ -204,9 +210,11 @@ export function stageFile(
   // Sets the read-only attribute of the destination again after a rename
   // that failed once Atlas cleared it. When Windows refuses, the error says
   // so, because the destination keeps its bytes but loses the attribute.
-  function putBackReadOnly(error: unknown) {
+  function putBackReadOnly(error: unknown, expected: string | undefined) {
+    if (expected === undefined || fileIdentity(destination) !== expected) return
+
     try {
-      chmodSync(destination, mode & 0o7777)
+      setMode(destination, mode & 0o7777)
     } catch (failure) {
       throw new Error(
         `${errorText(error)} ${portablePath(destination)} is no longer read-only. Set the attribute again if you need it.`,
@@ -221,7 +229,8 @@ export function stageFile(
   // error names it.
   function dropOriginal(error: unknown) {
     try {
-      unlinkSync(original)
+      if (fileIdentity(original) === originalIdentity) unlinkSync(original)
+
       originalIdentity = undefined
     } catch (failure) {
       state = 'kept'
@@ -233,11 +242,40 @@ export function stageFile(
     }
   }
 
-  function publish(beforePublish?: () => void): boolean {
+  function checkIdentity(
+    path: string,
+    expected: string | undefined,
+    phase: 'publication' | 'restore',
+  ): void {
+    if (fileIdentity(path) !== expected)
+      throw new Error(
+        `${portablePath(path)} changed during ${phase}. Rerun the command.`,
+      )
+  }
+
+  function publish(beforePublish?: (originalLink?: string) => void): boolean {
     if (change === 'remove') {
-      beforePublish?.()
-      originalIdentity = fileIdentity(destination)
-      renameSync(destination, original)
+      let checked = false
+
+      retryRename(
+        () => rename(destination, original),
+        () => {
+          beforePublish?.()
+
+          if (!checked) {
+            originalIdentity = fileIdentity(destination)
+            checked = true
+          }
+
+          checkIdentity(temporary, temporaryIdentity, 'publication')
+          checkIdentity(destination, originalIdentity, 'publication')
+          checkIdentity(original, undefined, 'publication')
+
+          return true
+        },
+        { platform },
+      )
+
       state = 'published'
 
       return true
@@ -246,32 +284,48 @@ export function stageFile(
     if (value === undefined || next === undefined)
       throw new Error(`No content is staged for ${portablePath(destination)}.`)
 
-    beforePublish?.()
-
     if (change === 'replace') {
+      const source = next
+      const expected = fileIdentity(destination)
+      const parent = fileIdentity(directory)
+      let linked = false
       let cleared = false
 
       try {
-        if (previous !== undefined) originalIdentity = keepOriginal()
+        retryRename(
+          () => {
+            if (readOnly && !cleared) {
+              setMode(destination, 0o666)
+              cleared = true
+            }
 
-        if (readOnly) {
-          writable(destination)
-          cleared = true
-        }
+            rename(source, destination)
+          },
+          () => {
+            beforePublish?.(
+              originalIdentity === undefined ? undefined : original,
+            )
 
-        renameSync(next, destination)
+            checkIdentity(directory, parent, 'publication')
+            checkIdentity(temporary, temporaryIdentity, 'publication')
+            checkIdentity(source, nextIdentity, 'publication')
+            checkIdentity(destination, expected, 'publication')
+            checkIdentity(original, originalIdentity, 'publication')
+
+            // Keep the link and the writable attribute across attempts.
+            // Windows can refuse to undo either while the file is still busy.
+            if (previous !== undefined && !linked) {
+              originalIdentity = keepOriginal()
+              linked = true
+            }
+
+            return true
+          },
+          { platform },
+        )
       } catch (error) {
-        let failure = error
-
-        try {
-          if (originalIdentity !== undefined) dropOriginal(error)
-        } catch (kept) {
-          failure = kept
-        }
-
-        if (cleared) putBackReadOnly(failure)
-
-        throw failure
+        undoReplace(error, cleared, expected)
+        throw error
       }
 
       state = 'published'
@@ -280,11 +334,12 @@ export function stageFile(
       // Every link to the replaced file shares its attribute, so the
       // original gets it back, also for a link outside the folder.
       if (cleared && originalIdentity !== undefined)
-        chmodSync(original, mode & 0o7777)
+        setMode(original, mode & 0o7777)
 
       return true
     }
 
+    beforePublish?.()
     const created = createAt(destination, next, value, link)
 
     if (created === 'exists') return false
@@ -304,6 +359,23 @@ export function stageFile(
     return true
   }
 
+  function undoReplace(
+    error: unknown,
+    cleared: boolean,
+    expected: string | undefined,
+  ): void {
+    let failure = error
+
+    try {
+      if (originalIdentity !== undefined) dropOriginal(error)
+    } catch (kept) {
+      failure = kept
+    }
+
+    if (cleared) putBackReadOnly(failure, expected)
+    if (failure !== error) throw failure
+  }
+
   // Where restore found the earlier content, for a message that names it.
   function saved() {
     if (change === 'remove' || originalIdentity !== undefined) return original
@@ -317,36 +389,73 @@ export function stageFile(
 
     try {
       if (change === 'remove') {
-        if (lstatSync(destination, { throwIfNoEntry: false }))
-          throw new Error(`An entry appeared at ${portablePath(destination)}.`)
+        retryRename(
+          () => rename(original, destination),
+          () => {
+            if (lstatSync(destination, { throwIfNoEntry: false }))
+              throw new Error(
+                `An entry appeared at ${portablePath(destination)}.`,
+              )
 
-        renameSync(original, destination)
+            checkIdentity(temporary, temporaryIdentity, 'restore')
+            checkIdentity(original, originalIdentity, 'restore')
+
+            return true
+          },
+          { platform },
+        )
       } else {
         // Restore never replaces an entry or bytes that publish did not
         // leave there, such as an edit saved in place.
-        const latest = fileIdentity(destination)
-        const written = value === undefined ? undefined : Buffer.from(value)
+        const checkPublished = () => {
+          const latest = fileIdentity(destination)
+          const written = value === undefined ? undefined : Buffer.from(value)
 
-        if (
-          latest === undefined ||
-          latest !== published ||
-          written === undefined ||
-          !readFileSync(destination).equals(written)
-        )
-          throw new Error(
-            `${portablePath(destination)} changed after Atlas wrote it.`,
+          if (
+            latest === undefined ||
+            latest !== published ||
+            written === undefined ||
+            !readFileSync(destination).equals(written)
           )
+            throw new Error(
+              `${portablePath(destination)} changed after Atlas wrote it.`,
+            )
+        }
 
         const source = saved()
 
-        if (source === undefined) unlinkSync(destination)
-        else {
-          if (readOnly) writable(destination)
+        if (source === undefined) {
+          checkPublished()
+          unlinkSync(destination)
+        } else {
+          let cleared = false
 
           try {
-            renameSync(source, destination)
+            retryRename(
+              () => {
+                if (readOnly && !cleared) {
+                  setMode(destination, 0o666)
+                  cleared = true
+                }
+
+                rename(source, destination)
+              },
+              () => {
+                checkPublished()
+                checkIdentity(temporary, temporaryIdentity, 'restore')
+
+                checkIdentity(
+                  source,
+                  source === copy ? copyIdentity : originalIdentity,
+                  'restore',
+                )
+
+                return true
+              },
+              { platform },
+            )
           } catch (error) {
-            if (readOnly) putBackReadOnly(error)
+            if (cleared) putBackReadOnly(error, published)
 
             throw error
           }
@@ -374,7 +483,7 @@ export function stageFile(
     // already in place when that fails.
     if (fromCopy || (readOnly && change === 'replace')) {
       try {
-        chmodSync(destination, mode & 0o7777)
+        setMode(destination, mode & 0o7777)
       } catch (error) {
         throw new Error(
           `Atlas put back ${portablePath(destination)}, but not its mode. ${errorText(error)}`,

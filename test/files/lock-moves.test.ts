@@ -86,19 +86,64 @@ test('a move reports a folder that replaced the lock right before the rename', (
 })
 
 // Other platforms rename an open folder, so a failure there is not one to wait out.
-test('a failed move outside Windows does not try again', () => {
+test.each(['linux', 'darwin'] as const)(
+  'a failed move on %s does not try again',
+  (platform) => {
+    const { from, to, expected } = lock()
+    let calls = 0
+
+    const rename = () => {
+      calls++
+
+      throw busy()
+    }
+
+    expect(() =>
+      moveLockFolder(from, to, expected, { platform, rename }),
+    ).toThrow('busy')
+
+    expect(calls).toBe(1)
+  },
+)
+
+test('a move that stays busy reports its first error after the deadline', () => {
   const { from, to, expected } = lock()
+  const first = busy()
+  let calls = 0
+
+  const rename = () => {
+    if (++calls === 1) throw first
+
+    throw Object.assign(new Error('Still busy'), { code: 'EPERM' })
+  }
+
+  let thrown: unknown
+
+  try {
+    moveLockFolder(from, to, expected, { platform: 'win32', rename })
+  } catch (error) {
+    thrown = error
+  }
+
+  expect(thrown).toBe(first)
+  expect(calls).toBeGreaterThan(1)
+  expect(existsSync(to)).toBe(false)
+})
+
+test('a permanent Windows rename error stops after one attempt', () => {
+  const { from, to, expected } = lock()
+  const error = Object.assign(new Error('Missing parent'), { code: 'ENOENT' })
   let calls = 0
 
   const rename = () => {
     calls++
 
-    throw busy()
+    throw error
   }
 
   expect(() =>
-    moveLockFolder(from, to, expected, { platform: 'linux', rename }),
-  ).toThrow('busy')
+    moveLockFolder(from, to, expected, { platform: 'win32', rename }),
+  ).toThrow(error)
 
   expect(calls).toBe(1)
 })
