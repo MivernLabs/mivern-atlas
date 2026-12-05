@@ -1,15 +1,17 @@
-import { expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, toNamespacedPath } from 'node:path'
+import { expect } from 'bun:test'
 import { githubFixtureEnvironment } from '../../support/child-environment.ts'
 import { cli } from '../../support/scopes.ts'
 import { homesSupport } from '../../support/index.ts'
 
+const { test, directory } = homesSupport
+
 test.skipIf(process.platform !== 'win32')(
   'sync creates and updates guidance beyond MAX_PATH',
   () => {
-    const cwd = homesSupport.directory('atlas-project-')
-    const home = homesSupport.directory('atlas-home-')
+    const cwd = directory('atlas-project-')
+    const home = directory('atlas-home-')
     const scope = ['a'.repeat(96), 'b'.repeat(96), 'c'.repeat(96)].join('/')
     const target = join(cwd, scope, 'AGENTS.md')
     expect(target.length).toBeGreaterThan(260)
@@ -34,21 +36,19 @@ test.skipIf(process.platform !== 'win32')(
       expect(result.exitCode, result.stderr.toString()).toBe(0)
     }
 
-    try {
-      sync()
-      expect(readFileSync(toNamespacedPath(target), 'utf8')).toContain(
-        '<!-- atlas:begin',
-      )
+    sync()
 
-      const rules = toNamespacedPath(join(cwd, '.atlas/scopes', scope))
-      mkdirSync(rules, { recursive: true })
-      writeFileSync(join(rules, 'local.md'), 'Long scope rules.\n')
-      sync()
-      expect(readFileSync(toNamespacedPath(target), 'utf8')).toContain(
-        'Long scope rules.',
-      )
-    } finally {
-      homesSupport.removeFixtures()
-    }
+    expect(readFileSync(toNamespacedPath(target), 'utf8')).toContain(
+      '<!-- atlas:begin',
+    )
+
+    const rules = toNamespacedPath(join(cwd, '.atlas/scopes', scope))
+    mkdirSync(rules, { recursive: true })
+    writeFileSync(join(rules, 'local.md'), 'Long scope rules.\n')
+    sync()
+
+    expect(readFileSync(toNamespacedPath(target), 'utf8')).toContain(
+      'Long scope rules.',
+    )
   },
 )
