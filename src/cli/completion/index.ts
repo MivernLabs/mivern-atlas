@@ -1,3 +1,4 @@
+import { canWriteTerminal } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import { complete, completionCallback, completionScript } from './tab.ts'
@@ -31,5 +32,6 @@ export function runCompletion({ command, positionals }: Invocation): void {
     return
   }
 
-  process.stdout.write(completionScript(shell))
+  if (canWriteTerminal(process.stdout))
+    process.stdout.write(completionScript(shell))
 }

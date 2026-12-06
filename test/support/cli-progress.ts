@@ -123,7 +123,11 @@ export const frameText = 'Resolving team/review from github.com/acme/guidance'
 export async function runPty(
   args: string[],
   fixture: Pick<ReturnType<typeof setup>, 'cwd' | 'env'>,
-  options: { cols?: number; signal?: 'SIGINT' | 'SIGTERM' } = {},
+  options: {
+    cols?: number
+    signal?: 'SIGINT' | 'SIGTERM' | 'SIGHUP'
+    hangup?: true
+  } = {},
 ) {
   const chunks: Buffer[] = []
   const exited = Promise.withResolvers<void>()
@@ -136,17 +140,21 @@ export async function runPty(
     terminal: {
       cols: options.cols ?? 120,
       rows: 40,
-      data(_terminal, bytes) {
+      data(terminal, bytes) {
         chunks.push(Buffer.from(bytes))
 
         const shouldInterrupt =
-          options.signal &&
+          (options.signal || options.hangup) &&
           !interrupted &&
           Buffer.concat(chunks).includes(frameText)
 
         if (shouldInterrupt) {
           interrupted = true
-          child.kill(options.signal)
+
+          if (options.hangup) {
+            terminal.close()
+            exited.resolve()
+          } else child.kill(options.signal)
         }
       },
       exit() {
@@ -161,7 +169,7 @@ export async function runPty(
 
     return { code, trace }
   } finally {
-    child.terminal?.close()
+    if (!options.hangup || !interrupted) child.terminal?.close()
   }
 }
 

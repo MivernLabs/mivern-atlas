@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { cliSupport } from '../support/index.ts'
+import { childEnvironment, cliSupport } from '../support/index.ts'
 
 const { cli, fixture, removeFixtures } = cliSupport
 
@@ -7,18 +7,21 @@ afterEach(removeFixtures)
 
 test('global color flags and environment variables preserve command text', () => {
   const cwd = fixture()
+  const home = fixture()
 
   function help(
     args: string[],
     colors: { NO_COLOR?: string; FORCE_COLOR?: string } = {},
   ) {
-    const env = { ...process.env }
-    delete env.NO_COLOR
-    delete env.FORCE_COLOR
-
     const result = Bun.spawnSync([process.execPath, cli, ...args], {
       cwd,
-      env: { ...env, ...colors },
+      env: childEnvironment({
+        HOME: home,
+        USERPROFILE: home,
+        NO_COLOR: undefined,
+        FORCE_COLOR: undefined,
+        ...colors,
+      }),
     })
 
     expect(result.exitCode).toBe(0)
@@ -37,9 +40,10 @@ test('global color flags and environment variables preserve command text', () =>
   expect(Bun.stripANSI(forced)).toBe(plain)
   expect(help(['--color', '--help'], { FORCE_COLOR: '0' })).toBe(forced)
   expect(help(['--help', '--no-color'], { FORCE_COLOR: '1' })).toBe(plain)
-  expect(help(['--help', '--no-color', '--color'])).toBe(plain)
+  expect(help(['--help', '--no-color', '--color'])).toBe(forced)
+  expect(help(['--color', '--no-color', '--help'])).toBe(plain)
   expect(help(['--help'], { NO_COLOR: '1', FORCE_COLOR: '1' })).toBe(plain)
-  expect(help(['--color', '--help'], { NO_COLOR: '1' })).toBe(plain)
+  expect(help(['--color', '--help'], { NO_COLOR: '1' })).toBe(forced)
 
   const contextual = help(['doctor', '--help'])
   expect(help(['--color', 'doctor', '--help'])).toContain('\x1b[')
@@ -52,11 +56,17 @@ test('global color flags and environment variables preserve command text', () =>
 
 test('color flags apply before strict parsing reports an unknown option', () => {
   const cwd = fixture()
+  const home = fixture()
 
-  function invalid(args: string[], force: string) {
+  function invalid(args: string[], force: string, noColor = '') {
     const result = Bun.spawnSync([process.execPath, cli, ...args], {
       cwd,
-      env: { ...process.env, NO_COLOR: '', FORCE_COLOR: force },
+      env: childEnvironment({
+        HOME: home,
+        USERPROFILE: home,
+        NO_COLOR: noColor,
+        FORCE_COLOR: force,
+      }),
     })
 
     expect(result.exitCode).toBe(2)
@@ -73,4 +83,6 @@ test('color flags apply before strict parsing reports an unknown option', () => 
   expect(plain).not.toContain('\x1b[')
   expect(Bun.stripANSI(styled)).toBe(plain)
   expect(invalid(['--bogus', '--', '--color'], '0')).toBe(plain)
+  expect(invalid(['--no-color', '--color', '--bogus'], '0', '1')).toBe(styled)
+  expect(invalid(['--bogus', '--color=yes'], '0')).not.toContain('\x1b[')
 })

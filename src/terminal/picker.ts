@@ -1,3 +1,5 @@
+import { Writable } from 'node:stream'
+import { isatty } from 'node:tty'
 import type checkbox from '@inquirer/checkbox'
 import { type Separator } from '@inquirer/checkbox'
 import {
@@ -7,6 +9,7 @@ import {
 } from './picker-layout.ts'
 import { createStyle, type Style } from './style.ts'
 import { isUnicodeSupported, terminalSymbols } from './symbols.ts'
+import { canWriteTerminal } from './write.ts'
 
 type CheckboxConfig<Value> = Parameters<typeof checkbox<Value>>[0]
 export type PromptContext = NonNullable<Parameters<typeof checkbox>[1]>
@@ -200,6 +203,60 @@ export async function pick<Value>(
   }, context)
 }
 
+function pickerInput(input: NodeJS.ReadableStream): NodeJS.ReadableStream {
+  const stdin = process.stdin
+
+  if (process.platform !== 'linux' || input !== stdin || !stdin.isTTY)
+    return input
+
+  return new Proxy(stdin, {
+    get(terminal, property) {
+      if (property === 'setRawMode') {
+        return (enabled: boolean) => {
+          // Readline can reset raw mode before SIGHUP arrives. On Linux that
+          // reset raises EIO if the PTY has already closed.
+          if (!enabled && !isatty(terminal.fd)) return terminal
+
+          return terminal.setRawMode(enabled)
+        }
+      }
+
+      const value: unknown = Reflect.get(terminal, property)
+
+      return typeof value === 'function' ? value.bind(terminal) : value
+    },
+  })
+}
+
+function pickerOutput(
+  output: NonNullable<PromptContext['output']>,
+  input: NodeJS.ReadableStream,
+): NonNullable<PromptContext['output']> {
+  const terminal = process.stderr
+
+  if (output !== terminal || !terminal.isTTY) return output
+
+  // Readline can see the terminal's EOF before Bun dispatches SIGHUP.
+  const stdin = process.stdin
+
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, done) {
+      const terminalEnded =
+        input === stdin && stdin.isTTY && stdin.readableEnded
+
+      if (!terminalEnded && canWriteTerminal(terminal)) terminal.write(chunk)
+
+      done()
+    },
+  })
+
+  return Object.defineProperties(stream, {
+    isTTY: { value: true },
+    columns: { get: () => terminal.columns },
+    rows: { get: () => terminal.rows },
+  })
+}
+
 export async function runPicker<Value>(
   prompt: (context: PromptContext, style: Style) => Promise<Value>,
   context: PromptContext,
@@ -221,8 +278,8 @@ export async function runPicker<Value>(
   // Inquirer owns readline and handles Ctrl+C. Esc is an Atlas shortcut.
   const answer = prompt(
     {
-      input,
-      output,
+      input: pickerInput(input),
+      output: pickerOutput(output, input),
       signal: signal ? AbortSignal.any([signal, escape.signal]) : escape.signal,
       clearPromptOnDone: true,
     },

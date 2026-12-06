@@ -96,17 +96,38 @@ ptyTest('skips the prompt when the target has no pack sections', async () => {
 })
 
 ptyTest(
-  'suppresses color warnings when NO_COLOR and FORCE_COLOR are both set',
+  'closing the terminal cancels a picker with exit code 129',
   async () => {
     const project = rulesPickerFixture()
+    const before = snapshotPicks(project.cwd)
+    const result = await runPickerPty(project, args, { hangup: true })
 
-    const result = await runPickerPty(project, args, {
-      env: { NO_COLOR: '1', FORCE_COLOR: '1' },
-      onFrame: sendAfterPrompt('\r'),
-    })
-
-    expect(result.code).toBe(0)
-    expect(result.stderr).not.toContain('Warning: The')
-    expect(result.stderr).not.toMatch(/\x1b\[[0-9;]*m/)
+    expect(Bun.stripANSI(result.stderr)).toContain('esc/ctrl+c cancel')
+    expect(result.code).toBe(129)
+    expect(snapshotPicks(project.cwd)).toEqual(before)
   },
 )
+
+for (const flag of [undefined, '--color', '--no-color'] as const) {
+  ptyTest(
+    `respects ${flag ?? 'NO_COLOR'} when NO_COLOR and FORCE_COLOR are both set`,
+    async () => {
+      const project = rulesPickerFixture()
+
+      const result = await runPickerPty(
+        project,
+        flag ? [...args, flag] : args,
+        {
+          env: { NO_COLOR: '1', FORCE_COLOR: '1' },
+          onFrame: sendAfterPrompt('\r'),
+        },
+      )
+
+      expect(result.code).toBe(0)
+      expect(result.stderr).not.toContain('Warning: The')
+
+      if (flag === '--color') expect(result.stderr).toContain('\x1b[34m')
+      else expect(result.stderr).not.toMatch(/\x1b\[[0-9;]*m/)
+    },
+  )
+}

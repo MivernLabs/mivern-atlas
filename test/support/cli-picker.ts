@@ -62,6 +62,7 @@ export async function runPickerPty(
   options: {
     columns?: number
     rows?: number
+    hangup?: true
     env?: NodeJS.ProcessEnv
     onFrame?: (trace: string) => string | undefined
     preload?: string
@@ -71,6 +72,7 @@ export async function runPickerPty(
   writeFileSync(stdout, '')
   const chunks: Buffer[] = []
   const closed = Promise.withResolvers<void>()
+  let hungUp = false
   const base = [process.execPath, '--preload', preload]
 
   if (options.preload) base.push('--preload', options.preload)
@@ -94,6 +96,19 @@ export async function runPickerPty(
         data(terminal, data) {
           chunks.push(Buffer.from(data))
           const trace = Bun.stripANSI(Buffer.concat(chunks).toString())
+
+          if (
+            options.hangup &&
+            !hungUp &&
+            trace.includes('esc/ctrl+c cancel')
+          ) {
+            hungUp = true
+            terminal.close()
+            closed.resolve()
+
+            return
+          }
+
           const keys = options.onFrame?.(trace)
 
           if (keys !== undefined) terminal.write(keys)
@@ -114,7 +129,7 @@ export async function runPickerPty(
       stdout: readFileSync(stdout, 'utf8'),
     }
   } finally {
-    child.terminal?.close()
+    if (!hungUp) child.terminal?.close()
   }
 }
 

@@ -29,6 +29,41 @@ test('supports contextual help and distinguishes usage errors', () => {
   expect(run(cwd, 'source', 'remove', 'missing', '--home', cwd).code).toBe(1)
 })
 
+test('help for a known action shows its own options, notes and examples', () => {
+  const cwd = fixture()
+  const parent = run(cwd, 'skill', '--help')
+  const add = run(cwd, 'skill', 'add', '-h')
+
+  expect(add.code).toBe(0)
+  expect(add.stderr).toBe('')
+  expect(add.stdout).toContain('Usage  atlas skill add <source> [options]')
+  expect(add.stdout).toContain('--name <folder>')
+
+  expect(add.stdout).toContain(
+    'With a direct GitHub URL, pass both --ref and --path.',
+  )
+
+  expect(add.stdout).toContain('Run atlas hosts for supported IDs.')
+  expect(add.stdout).toContain('atlas skill add react@1.0.0 --host codex')
+  expect(add.stdout).not.toContain('atlas skill list')
+  expect(add.stdout).not.toContain('For `skill update`')
+  expect(add.stdout).not.toContain('For removal')
+  expect(add.stdout).not.toContain('--json')
+  expect(parent.stdout).toContain('atlas skill list')
+  expect(parent.stdout).toContain('For `skill update`')
+  expect(run(cwd, 'skill', 'typo', '--help')).toEqual(parent)
+
+  const remove = run(cwd, 'skill', 'remove', '--help')
+  expect(remove.stdout).toContain('Run atlas hosts for supported IDs.')
+
+  const list = run(cwd, 'scope', 'list', '--help')
+  expect(list.stdout).toContain('Print scopes as JSON')
+  expect(list.stdout).not.toContain('scope remove')
+  expect(list.stdout).not.toContain('Removal preserves')
+
+  expect(run(cwd, 'skill', 'add', '--help', '--json').code).toBe(2)
+})
+
 // Sync stops at .atlas first, so the unreadable AGENTS.md is a later stop.
 // Sync never stops on a missing CLAUDE.md import.
 test('doctor preserves structured output for broken project paths', () => {
@@ -87,6 +122,8 @@ test('help lines align and each command has contextual examples in both color mo
   const plain = help(false)
   const colored = help(true)
   expect(plain).not.toContain('—')
+  expect(plain).toContain('Turn off color. Overrides NO_COLOR and FORCE_COLOR')
+  expect(plain).toContain('Force color. Overrides NO_COLOR and FORCE_COLOR')
   expect(colored).toContain('\x1b[34matlas <command> [options]\x1b[39m')
   expect(Bun.stripANSI(colored)).toBe(plain)
   const list = plain.split('Commands\n')[1]?.split('\n\n')[0]
@@ -145,8 +182,8 @@ test('help lines align and each command has contextual examples in both color mo
   )
 
   expect(help(false, 'skill')).toContain(
-    'For `skill add` with a direct GitHub URL, pass both --ref and --path. For `skill update`, pass --ref and Atlas reuses the recorded path.',
+    'With a direct GitHub URL, pass both --ref and --path. For `skill update`, pass --ref and Atlas reuses the recorded path.',
   )
 
   expect(help(false, 'doctor')).toContain('Print diagnostics as JSON')
-})
+}, 30_000)

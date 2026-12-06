@@ -74,6 +74,7 @@ test('reports an error that follows Ctrl+C unless it is the abort itself', async
 // of the event loop. The child sends it to itself during a busy write and
 // never awaits, so the signal is still queued when the command settles.
 for (const [signal, code] of [
+  ['SIGHUP', 129],
   ['SIGINT', 130],
   ['SIGTERM', 143],
 ] as const) {
@@ -114,9 +115,12 @@ for (const [signal, code] of [
   )
 }
 
-test.skipIf(process.platform === 'win32')(
-  'Ctrl+C cancels a real fetch and releases a child process write lock',
-  async () => {
+test.skipIf(process.platform === 'win32').each([
+  ['SIGINT', 130],
+  ['SIGHUP', 129],
+] as const)(
+  '%s cancels a real fetch and releases a child process write lock',
+  async (signal, code) => {
     const cwd = fixture()
     expect(run(cwd, 'init').code).toBe(0)
     const lock = join(cwd, '.atlas/.write-lock')
@@ -183,8 +187,8 @@ test.skipIf(process.platform === 'win32')(
       ])
 
       expect(existsSync(lock)).toBe(true)
-      child.kill('SIGINT')
-      expect(await child.exited).toBe(130)
+      child.kill(signal)
+      expect(await child.exited).toBe(code)
       expect(await new Response(child.stdout).text()).toBe('fetch aborted\n')
       expect(await new Response(child.stderr).text()).toBe('')
       expect(existsSync(lock)).toBe(false)
