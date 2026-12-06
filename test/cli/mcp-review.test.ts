@@ -23,7 +23,11 @@ const git = Bun.which('git')
 
 test('groups skipped default hosts in human reports and preserves per-host JSON', () => {
   const { manifest, run, calls } = workspace()
-  const skippedHosts = allHosts.filter((id) => id !== 'claude')
+
+  const skippedHosts = allHosts.filter(
+    (id) => id !== 'claude' && id !== 'gemini',
+  )
+
   const group = `Skipped ${skippedHosts.length} default hosts without MCP management in project scope: ${skippedHosts.join(', ')}. Codex needs user scope and no environment references.`
   const added = run(['mcp', 'add', 'tools', '--', 'node', 'tools.js'])
   expect(added.code).toBe(0)
@@ -62,7 +66,9 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
     message:
       host === 'codex'
         ? 'Skipped default host. Codex supports MCP management only in user scope and without environment references. Its MCP CLI stores literal environment values.'
-        : `Skipped default host. MCP management is unsupported for ${host} in project scope.`,
+        : host === 'copilot'
+          ? 'Skipped default host. Copilot CLI reads the project .mcp.json, which Claude Code shares. The Copilot CLI writes MCP entries only in user scope.'
+          : `Skipped default host. MCP management is unsupported for ${host} in project scope.`,
   }))
 
   for (const flag of ['--check', '--diff']) {
@@ -103,7 +109,13 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
   expect(removed.code).toBe(0)
   expect(removed.out).toContain('MCP tools (claude)')
   expect(removed.out).not.toContain('Skipped ')
-  expect(calls().map((argv) => argv[1])).toEqual(['add', 'remove'])
+
+  expect(calls().map((argv) => argv[1])).toEqual([
+    'add',
+    'add',
+    'remove',
+    'remove',
+  ])
 })
 
 test('groups two servers separately and keeps the profile host order', () => {
@@ -132,7 +144,7 @@ test('groups two servers separately and keeps the profile host order', () => {
   expect(synced.code).toBe(0)
 
   const suffix =
-    'Skipped 2 default hosts without MCP management in user scope: gemini, codex. Codex needs user scope and no environment references.'
+    'Skipped 1 default host without MCP management in user scope: codex. Codex needs user scope and no environment references.'
 
   expect(
     synced.out.split('\n').filter((line) => line.includes('Skipped ')),

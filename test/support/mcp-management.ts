@@ -15,19 +15,19 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect } from 'bun:test'
 
 const cli = join(import.meta.dir, '../../src/main.ts')
-const fake = join(import.meta.dir, '../fixtures/fake-claude.ts')
+const fake = join(import.meta.dir, '../fixtures/fake-mcp-host.mjs')
+const hostBins = ['claude', 'codex', 'gemini', 'copilot'] as const
 
 export function mcpFixtures(): () => ReturnType<typeof workspace> {
   const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-mcp-')))
   const windows = process.platform === 'win32'
   const bin = join(fixture, 'bin')
-  const fakeBin = join(bin, windows ? 'claude.exe' : 'claude')
 
   beforeAll(async () => {
     mkdirSync(bin)
 
     if (windows) {
-      const output = join(fixture, 'fake-claude.exe')
+      const output = join(fixture, 'fake-mcp-host.exe')
 
       const result = await Bun.build({
         entrypoints: [fake],
@@ -35,13 +35,16 @@ export function mcpFixtures(): () => ReturnType<typeof workspace> {
       })
 
       expect(result.success).toBe(true)
-      copyFileSync(output, fakeBin)
+
+      for (const host of hostBins)
+        copyFileSync(output, join(bin, host + '.exe'))
     } else {
-      writeFileSync(
-        fakeBin,
-        '#!/bin/sh\nexec "$ATLAS_TEST_MCP_BUN" "$ATLAS_TEST_MCP_FAKE" "$@"\n',
-        { mode: 0o755 },
-      )
+      for (const host of hostBins)
+        writeFileSync(
+          join(bin, host),
+          `#!/bin/sh\nATLAS_TEST_MCP_HOST=${host} exec "$ATLAS_TEST_MCP_BUN" "$ATLAS_TEST_MCP_FAKE" "$@"\n`,
+          { mode: 0o755 },
+        )
     }
   }, 30_000)
 
@@ -127,6 +130,8 @@ function workspace(fixture: string, bin: string) {
 
   return {
     cwd,
+    root,
+    bin,
     home,
     manifest,
     config,

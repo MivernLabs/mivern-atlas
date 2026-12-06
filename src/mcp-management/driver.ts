@@ -8,10 +8,19 @@ export type DriverContext = {
   readonly homeOverride: string | undefined
 }
 
+type UnsupportedSelection = {
+  readonly reason: string
+  readonly shortReason?: string | undefined
+}
+
 export type DriverTarget = {
   readonly kind: 'supported'
   readonly file: string
-  readonly unavailable?: string
+  readonly unavailable?: string | undefined
+  unsupportedSelection?(
+    name: string,
+    selection: McpServerSelection,
+  ): UnsupportedSelection | undefined
   expectedEntry(selection: McpServerSelection): unknown
   read(): Readonly<Record<string, unknown>>
   add(
@@ -22,9 +31,8 @@ export type DriverTarget = {
   remove(name: string, signal: AbortSignal): Promise<void>
 }
 
-export type UnsupportedTarget = {
+export type UnsupportedTarget = UnsupportedSelection & {
   readonly kind: 'unsupported'
-  readonly reason: string
   readonly sharedFile?: string
 }
 

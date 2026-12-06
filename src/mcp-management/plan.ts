@@ -12,7 +12,7 @@ import {
   inspectRetired,
   inspectSelected,
 } from './inspection.ts'
-import { selectedHosts, targetLookup, unsupportedSelection } from './targets.ts'
+import { selectedHosts, targetLookup } from './targets.ts'
 
 export type Plan = {
   readonly entries: readonly PlanEntry[]
@@ -80,13 +80,14 @@ export function planMcp(
       continue
     }
 
-    const limited = unsupportedSelection(location.host, context, selection)
+    const limited =
+      target.kind === 'unsupported'
+        ? target
+        : target.unsupportedSelection?.(location.name, selection)
 
-    const reason =
-      limited?.reason ??
-      (target.kind === 'unsupported' ? target.reason : undefined)
+    if (limited !== undefined) {
+      const { reason, shortReason } = limited
 
-    if (reason !== undefined) {
       entries.push(
         explicit
           ? { ...location, kind: 'unsupported', reason }
@@ -94,7 +95,7 @@ export function planMcp(
               ...location,
               kind: 'skipped',
               reason,
-              ...(limited && { shortReason: limited.shortReason }),
+              ...(shortReason === undefined ? {} : { shortReason }),
             },
       )
 
