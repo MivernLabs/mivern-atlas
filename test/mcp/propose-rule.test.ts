@@ -290,3 +290,37 @@ function expectForm(params: ElicitRequestParams): void {
   expect(params.message).toContain('+Verify changes.\\u200b\\u202e')
   expect(params.message).not.toMatch(/[\u200b\u202e]/u)
 }
+
+for (const version of versions) {
+  test(`${version} ends an approved rule without a final line ending with one`, async () => {
+    const { cwd, home } = mcpFixture()
+
+    const pair = proposalClient({
+      cwd,
+      home,
+      version,
+      capabilities,
+      answer: () => accept,
+    })
+
+    try {
+      await pair.connect()
+
+      const approved = await pair.client.callTool({
+        name,
+        arguments: { ...arguments_, file: 'ending.md', content: '# Ending' },
+      })
+
+      expect(approved.structuredContent).toMatchObject({ status: 'approved' })
+      expect(proposalContent(approved).diff).not.toContain('No newline')
+
+      expect(readFileSync(join(cwd, rules, 'ending.md'), 'utf8')).toBe(
+        '# Ending\n',
+      )
+
+      expect(readdirSync(join(cwd, proposals))).toEqual([])
+    } finally {
+      await pair.close()
+    }
+  })
+}

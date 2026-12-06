@@ -18,7 +18,7 @@ All tools accept an optional `scope`, either `project` (the default) or `user` f
 
 ## Propose a rule
 
-`propose_rule` stages one new or revised authored rule. Pass the complete Markdown file in `content` (up to 32,768 characters, no NUL character and at least one non-whitespace character). Pass a `reason` of 1 to 500 characters for the owner. Set `file` to a filename of up to 100 characters matching `^[A-Za-z0-9][A-Za-z0-9._-]*\.md$`. The optional `path` selects a configured project scope, as in `rules`. Atlas rejects unknown fields.
+`propose_rule` stages one new or revised authored rule. Pass the complete Markdown file in `content` (up to 32,768 characters, no NUL character and at least one non-whitespace character). Atlas adds a final line ending when `content` lacks one. Pass a `reason` of 1 to 500 characters for the owner. Set `file` to a filename of up to 100 characters matching `^[A-Za-z0-9][A-Za-z0-9._-]*\.md$`. The optional `path` selects a configured project scope, as in `rules`. Atlas rejects unknown fields.
 
 Atlas stores proposals in `.atlas/proposals/` for the selected project or profile. If a pending proposal already exists for the same target, base and content, Atlas reuses its ID. The host can show an approval form with the target, reason and up to 8,000 characters of the diff. When the diff is longer, Atlas reports how many lines it omitted and includes the `--dry-run` command for the full diff. See [Register the MCP server](https://docs.mivern.ai/atlas/guides/mcp-server) for host support and CLI approval.
 

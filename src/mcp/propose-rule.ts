@@ -104,7 +104,13 @@ export function registerProposeRule(
             : located
 
         const folder = path === undefined ? null : portablePath(path)
-        const draft = { ...input, path: folder }
+
+        // Authored rule files end with a line ending, like every file Atlas writes.
+        const content = input.content.endsWith('\n')
+          ? input.content
+          : input.content + '\n'
+
+        const draft = { ...input, content, path: folder }
         const round = request.mcpReq.requestState<ProposalRound>()
 
         if (round !== undefined) {
