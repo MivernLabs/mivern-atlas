@@ -16,6 +16,7 @@ import { type Invocation } from '../arguments.ts'
 import {
   type Diagnostic,
   type ProjectContext,
+  doctorJson,
   doctorProject,
 } from '../../project/index.ts'
 
@@ -34,24 +35,7 @@ export async function runDoctor(
   const failed = diagnostics.filter((item) => !item.ok).length
 
   if (values.json) {
-    const json = diagnostics.map(({ action, recovery, ...item }) => {
-      const text = action === undefined ? undefined : renderLine(action)
-      const message = renderLine(item.message)
-
-      return {
-        ...item,
-        message: text === undefined ? message : `${message} ${text}`,
-        ...(text === undefined ? {} : { action: text }),
-        ...(recovery && {
-          ...(recovery.why && { why: recovery.why }),
-          next: recovery.next.map((step) =>
-            typeof step === 'string' ? step : renderLine(step),
-          ),
-        }),
-      }
-    })
-
-    writeStdoutLine(JSON.stringify(json, null, 2))
+    writeStdoutLine(JSON.stringify(doctorJson(diagnostics), null, 2))
   } else {
     printDiagnostics(diagnostics, scope, failed)
   }

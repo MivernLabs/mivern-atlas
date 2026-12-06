@@ -19,7 +19,12 @@ export {
 export { listScopes, removeScope } from './scopes/index.ts'
 export { addSource } from './sources.ts'
 export { pinnedHosts, requirePackManifest } from './manifest-file.ts'
-export { doctorProject, type Diagnostic } from './doctor/index.ts'
+export {
+  doctorJson,
+  doctorProject,
+  type Diagnostic,
+  type DiagnosticJson,
+} from './doctor/index.ts'
 export {
   previewPackUpdateLines,
   packVersionRows,
