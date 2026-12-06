@@ -21,7 +21,7 @@ test('supports contextual help and distinguishes usage errors', () => {
   expect(home.code).toBe(2)
 
   expect(home.stderr).toContain(
-    '--home requires --scope user except with atlas hosts, atlas source update or atlas source remove.',
+    '--home requires --scope user except with atlas hosts, atlas mcp serve, atlas source update or atlas source remove.',
   )
 
   expect(run(cwd, 'hosts', '--home', cwd).code).toBe(0)
@@ -62,6 +62,13 @@ test('help for a known action shows its own options, notes and examples', () => 
   expect(list.stdout).not.toContain('Removal preserves')
 
   expect(run(cwd, 'skill', 'add', '--help', '--json').code).toBe(2)
+})
+
+test('points mcp serve callers to the scope tool input', () => {
+  const result = run(fixture(), 'mcp', 'serve', '--scope', 'user')
+
+  expect(result.code).toBe(2)
+  expect(result.stderr).toContain('MCP tools take scope as a tool input.')
 })
 
 // Sync stops at .atlas first, so the unreadable AGENTS.md is a later stop.
@@ -128,7 +135,7 @@ test('help lines align and each command has contextual examples in both color mo
   expect(Bun.stripANSI(colored)).toBe(plain)
   const list = plain.split('Commands\n')[1]?.split('\n\n')[0]
   const rows = list?.split('\n') ?? []
-  expect(rows).toHaveLength(25)
+  expect(rows).toHaveLength(26)
 
   expect(
     rows.map(
@@ -141,6 +148,7 @@ test('help lines align and each command has contextual examples in both color mo
   )
 
   expect(plain).toContain('  explain [<path>]')
+  expect(plain).toContain('  mcp serve')
   expect(plain).toContain('  pack validate [<dir>]')
   expect(plain).toContain('  scope list')
   expect(plain).toContain('  scope remove <path>')
@@ -162,6 +170,7 @@ test('help lines align and each command has contextual examples in both color mo
     'sync',
     'doctor',
     'explain',
+    'mcp',
     'scope',
     'source',
     'skill',

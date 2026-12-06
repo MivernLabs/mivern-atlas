@@ -197,10 +197,11 @@ export function validateArguments(
     values.home !== undefined &&
     scope !== 'user' &&
     command.name !== 'hosts' &&
+    command.name !== 'mcp' &&
     !(command.name === 'source' && (action === 'remove' || action === 'update'))
   ) {
     return usageError(
-      '--home requires --scope user except with atlas hosts, atlas source update or atlas source remove.',
+      '--home requires --scope user except with atlas hosts, atlas mcp serve, atlas source update or atlas source remove.',
       command,
     )
   }

@@ -197,6 +197,24 @@ export const commands = [
     ],
   },
   {
+    name: 'mcp',
+    description: 'Serve Atlas tools over MCP',
+    forms: [
+      {
+        label: 'mcp serve',
+        action: 'serve',
+        operands: 0,
+        description: 'Start the read-only MCP server over stdio',
+        options: [homeOption],
+      },
+    ],
+    notes: [
+      'Start the server in the Atlas project or one of its subdirectories.',
+      'The server exposes explain, rules and doctor over standard input and output.',
+    ],
+    examples: ['atlas mcp serve'],
+  },
+  {
     name: 'scope',
     description: 'List or remove per-path scopes',
     forms: [
@@ -462,7 +480,8 @@ export type Command = (typeof commands)[number]
 export function commandProfileOptions(command?: Command): readonly HelpRow[] {
   return command?.name === 'scope' ||
     command?.name === 'completion' ||
-    command?.name === 'pack'
+    command?.name === 'pack' ||
+    command?.name === 'mcp'
     ? []
     : profileOptions
 }

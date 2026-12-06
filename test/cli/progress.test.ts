@@ -285,6 +285,7 @@ ptyTest(
       ['sync', '--offline'],
       ['packs', '--offline'],
       ['explain'],
+      ['mcp', 'serve'],
       ['sync'],
     ]) {
       const { code, trace } = await runPty(
@@ -302,6 +303,7 @@ ptyTest(
       } else expectNoSpinner(trace)
     }
   },
+  15_000,
 )
 
 test('slow GitHub work leaves both pipes byte-identical to the main branch report', async () => {

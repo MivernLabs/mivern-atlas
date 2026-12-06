@@ -4,6 +4,7 @@
 
 ### Added
 
+- `atlas mcp serve` lets coding agents call `explain`, `rules` and `doctor` over stdio. Atlas reads the launch project's state or your personal profile and writes no files.
 - Use `--help` with a command and an action to see that action's usage, options, notes and examples.
 - Use `atlas scope list --json` for configured paths, packs and rule files, and `atlas --version --json` for the installed version.
 
@@ -22,6 +23,10 @@
 ### Fixed
 
 - When an installed skill copy outside a Git work tree differs from its lock only in line endings, Atlas prints a delete command and a scoped `atlas sync` rerun. Atlas prints the delete command only when Git confirms the folder is outside a work tree, local install records prove Atlas created it, the path has no links and the folder neither is nor holds a selected or loaded skill source.
+
+### Changed
+
+- `atlas rules --json` includes `schema: 1`. Atlas keeps the number when it adds fields.
 
 ## [0.4.0]
 

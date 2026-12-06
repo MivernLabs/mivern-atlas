@@ -7,6 +7,7 @@ export type ExplainOptions = {
   readonly path?: string | undefined
   readonly home?: string | undefined
   readonly hosts?: 'all' | readonly HostId[] | undefined
+  readonly projectRoot?: string | undefined
 }
 
 export type ExplainedDiagnostic = {

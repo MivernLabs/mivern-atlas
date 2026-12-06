@@ -26,6 +26,7 @@ Project budgets use the 32,768-byte Codex default and the 24,000-byte Antigravit
 
 ## JSON fields
 
+- `schema` is `1` for this JSON object.
 - `file` has `path`, `bytes`, `managedBytes` and `overheadBytes`. In a project, `path` starts from the project root. In a personal profile, it starts with `~/` inside the home and is absolute outside it. Atlas sets it to `null` when it has no destination. Add `overheadBytes` to the item sizes to get `managedBytes`.
 - Each entry in `budgets` has `host` (`codex` or `antigravity`), `limit`, `bytes` and `files`. Each entry in `files` has `path` and `bytes`. Guidance exceeds its budget when `bytes` is greater than `limit`.
 - Each entry in `items` has `kind` (`rule` or `pack`), `name`, `version` and `bytes`. For an authored rule, `name` is its source path and `version` is `null`. A pack also has `overheadBytes` and `sections`. Each section has `heading`, `bytes` and `enabled`. Atlas sets `enabled` to `false` for a section that `disabled` in `atlas.json` turns off. A section whose heading appears more than once in the pack also has a 1-based `occurrence`. Add the sizes of the enabled sections and the pack overhead to get the pack size.
