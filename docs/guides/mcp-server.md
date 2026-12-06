@@ -11,6 +11,12 @@ codex mcp add atlas -- atlas mcp serve
 gemini mcp add atlas atlas mcp serve
 ```
 
-Put `atlas` on the host's PATH or use its absolute path in the registration command. Launch the host from the Atlas project so the server finds the project's configuration. To read a different home for personal queries, pass `--home <dir>` to `atlas mcp serve` in the host configuration.
+## Configure the host
+
+- Put `atlas` on the host's PATH or use its absolute path in the registration command.
+- Launch the host from the Atlas project so the server finds the project's configuration.
+- Pass `--home <dir>` to `atlas mcp serve` in the host configuration to read a different home for personal queries.
+
+## Use the server
 
 Ask the agent to explain the guidance for a file, list rules and guidance budgets, or run doctor to check the project. See the [MCP tool reference](https://docs.mivern.ai/atlas/reference/mcp).
