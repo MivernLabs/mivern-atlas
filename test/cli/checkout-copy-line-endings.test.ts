@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect } from 'bun:test'
+import { commandWord, portablePath } from '../../src/files/index.ts'
 import { deleteCommand } from '../../src/git/index.ts'
 import { checkoutCommands } from '../support/checkout.ts'
 import { test } from '../support/homes.ts'
@@ -24,7 +25,7 @@ const headline = 'Skill "checkout" differs from its lock only in line endings.'
 const restore = 'Restore the pinned bytes from the original source.'
 
 const gitUnknown =
-  'Atlas could not check whether Git tracks the copy, so it prints no command.'
+  'Atlas could not check whether the copy is inside a Git work tree. Atlas prints no delete command.'
 
 const deletePattern = /(?:\brm -r\b|\bRemove-Item\b|Get-Item -LiteralPath)/
 const linkType = process.platform === 'win32' ? 'junction' : 'dir'
@@ -59,14 +60,14 @@ function printedDelete(copy: string, root = dirname(copy)): string {
 
 test('personal sync and doctor give the same delete step and sync reinstalls the pinned bytes', () => {
   const root = fixture()
-  const home = fixture()
+  const home = join(fixture(), 'custom home')
   const source = join(home, 'source')
   const copy = join(home, '.claude/skills/checkout')
   const file = join(copy, 'SKILL.md')
   const flags = ['--scope', 'user', '--home', home]
   const { run, success } = checkoutCommands(home)
 
-  mkdirSync(join(home, '.claude'))
+  mkdirSync(join(home, '.claude'), { recursive: true })
   put(join(source, 'SKILL.md'), skill)
   success(root, 'init', ...flags)
   success(root, 'skill', 'add', source, '--host', 'claude', ...flags)
@@ -87,6 +88,10 @@ test('personal sync and doctor give the same delete step and sync reinstalls the
     expect(result.output).toContain(headline)
 
     expect(result.output).toContain(
+      'After you delete the copy, sync reinstalls it from the lock.',
+    )
+
+    expect(result.output).toContain(
       'Atlas found the difference in the installed copy at ~/.claude/skills/checkout.',
     )
 
@@ -95,7 +100,7 @@ test('personal sync and doctor give the same delete step and sync reinstalls the
     )
 
     expect(result.output).toContain(
-      'Then run atlas sync --scope user with the same home option, if supplied.',
+      `Then run atlas sync --scope user --home ${commandWord(portablePath(home))}.`,
     )
 
     expect(readFileSync(file, 'utf8')).toBe(crlf)

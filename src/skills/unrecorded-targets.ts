@@ -7,8 +7,8 @@ import { physicalIfReadable } from './path-forms.ts'
 import { BlockedSkillCopy } from './copy-obstruction.ts'
 import {
   type RetirementCheck,
-  formatTargetError,
   isUnsearchableFolder,
+  targetDiagnosticMessage,
   targetErrorFile,
 } from './retirement/index.ts'
 
@@ -79,7 +79,7 @@ export function unrecordedTargetDiagnostics(options: {
     if (checked.error === retirement.overlapError(requested))
       retirement.markOverlapReported()
 
-    const message = formatTargetError(
+    const message = targetDiagnosticMessage(
       name,
       checked,
       retirement.targetAdvice.conditional,

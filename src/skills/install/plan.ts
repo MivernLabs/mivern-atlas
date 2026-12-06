@@ -69,7 +69,7 @@ export type InstallPlan = {
   locked: string | undefined
   // The source folders of the other skills the scope selects or the command
   // loads. Retirement keeps a copy that is or holds one.
-  sources?: SourceFolders
+  sources: SourceFolders
   loadedSources?: SourceFolders | undefined
 }
 
@@ -91,7 +91,7 @@ export function planInstall(options: {
   legacySource?: string
   catalogRoot?: string
   adoptRecorded?: boolean
-  sources?: SourceFolders
+  sources: SourceFolders
   loadedSources?: SourceFolders | undefined
   // The sources of earlier versions of this pack skill whose folder moved.
   // Only an update reads them. Retirement keeps such a copy.

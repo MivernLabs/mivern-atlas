@@ -44,7 +44,7 @@ export function planTarget(options: {
   home?: PathValue
   root: PathValue
   installs: readonly InstallPath[] | undefined
-  sources: SourceFolders | undefined
+  sources: SourceFolders
   loadedSources?: SourceFolders | undefined
   locked: string | undefined
   previous?: CopyPin
@@ -192,6 +192,7 @@ export function planTarget(options: {
               sources: options.sources,
               loadedSources: options.loadedSources,
               locked: options.locked,
+              flags: options.flags,
             },
           })
 

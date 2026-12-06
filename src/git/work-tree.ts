@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { readGit, toolEnvironment } from './command.ts'
+import { type GitSearch, readGit, toolEnvironment } from './command.ts'
 
 // Count Git's prefix components so the root keeps cwd's spelling, including
 // Windows short names that Git expands in --show-toplevel.
@@ -18,13 +18,23 @@ type WorkTreeStatus =
 export function gitWorkTreeStatus(options: {
   root: string
   cwd: string
+  search?: GitSearch
 }): WorkTreeStatus {
   const env = toolEnvironment()
-  // Check the folder's work tree even if the caller redirected Git discovery.
-  delete env.GIT_DIR
-  delete env.GIT_WORK_TREE
-  delete env.GIT_IMPLICIT_WORK_TREE
-  delete env.GIT_COMMON_DIR
+
+  // A redirected Git repository may track this folder even when discovery
+  // from the folder itself would find no work tree.
+  if (
+    [
+      env.GIT_DIR,
+      env.GIT_WORK_TREE,
+      env.GIT_COMMON_DIR,
+      env.GIT_IMPLICIT_WORK_TREE,
+    ].some((value) => value !== undefined)
+  ) {
+    return { kind: 'unknown' }
+  }
+
   delete env.GIT_CEILING_DIRECTORIES
   env.GIT_DISCOVERY_ACROSS_FILESYSTEM = '1'
   env.LC_ALL = 'C'

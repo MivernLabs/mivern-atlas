@@ -86,8 +86,12 @@ function printDiagnostics(
       style,
     )
 
-    const text = renderLine(message, style)
-    writeStdoutLine(`  ${label}${gap}${recovery ? style.error(text) : text}`)
+    let text = renderLine(message, style)
+
+    if (recovery && level === 'fail') text = style.error(text)
+    if (recovery && level === 'warn') text = style.warning(text)
+
+    writeStdoutLine(`  ${label}${gap}${text}`)
 
     if (recovery?.why) writeStdoutLine(`${indent}${style.dim(recovery.why)}`)
 

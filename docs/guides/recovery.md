@@ -43,9 +43,17 @@ Atlas ignores generated Python bytecode that matches a script in the pin. Other 
 
 ## A skill copy with different line endings
 
-When Atlas reports that an installed copy differs from its lock only in line endings, follow the steps in the message. When Git confirms the copy is outside a work tree, Atlas prints a delete command if this machine's install record proves Atlas created the folder, the path has no links and the copy holds no selected or loaded skill source. Run the delete command, then run the sync command in the message. Sync reinstalls the pinned bytes. Repeat the same `--scope` and `--home` options you used.
+When Atlas reports that an installed copy differs from its lock only in line endings, follow the steps in the message. When Git confirms the copy is outside a work tree, Atlas prints a delete command only if all of these hold:
 
-If Atlas gives a reason for withholding the delete command, restore the pinned bytes in place before running sync. For a copy inside a Git work tree, Atlas prints the `.gitattributes` rules and a `git restore` step.
+- This machine's install record proves Atlas created the copy, and the folder matches the recorded identity and current lock.
+- The copy path is a real folder, and no link sits on its parent path.
+- The copy neither is nor holds the source folder of a skill the scope selects or the command loads.
+
+Run the delete command, then run the sync command in the message. The sync command repeats the `--scope` and `--home` options you used. Sync reinstalls the pinned bytes.
+
+If Atlas withholds the delete command and prints a reason, restore the pinned bytes from the original source, then run the sync command in the message. For a copy inside a Git work tree, Atlas prints the `.gitattributes` rules and a `git restore` step.
+
+Atlas treats a redirected Git environment, such as when `GIT_DIR` or `GIT_WORK_TREE` is set, as an unknown work tree status.
 
 ## A file at a skill copy path
 

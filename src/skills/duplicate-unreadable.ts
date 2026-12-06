@@ -7,8 +7,8 @@ import {
 import {
   type RetirementCheck,
   didNotSyncMessage,
-  formatTargetError,
   hasDeniedIdentity,
+  targetDiagnosticMessage,
 } from './retirement/index.ts'
 
 // Diagnostic for an unreadable SKILL.md inside a searchable subfolder during
@@ -74,7 +74,7 @@ export function unreadableDuplicateDiagnostic(options: {
 
       const message =
         checked.error !== undefined
-          ? formatTargetError(
+          ? targetDiagnosticMessage(
               target.name,
               checked,
               retirement.targetAdvice.conditional,

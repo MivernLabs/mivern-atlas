@@ -17,9 +17,9 @@ import { recordedCopy } from './recorded-copy.ts'
 import { type HostFolders, isUnsearchableFolder } from './host-folders.ts'
 import {
   didNotSyncMessage,
-  formatTargetError,
   retirementErrorDiagnostic,
   syncTargetFailure,
+  targetDiagnosticMessage,
   targetErrorFile,
 } from './target-errors.ts'
 import { leftoverMessage } from './leftover-message.ts'
@@ -222,7 +222,7 @@ export function unreadableLeftover(options: {
 
     const message =
       checked.error !== undefined
-        ? formatTargetError(
+        ? targetDiagnosticMessage(
             target.name,
             checked,
             retirement.targetAdvice.conditional,
