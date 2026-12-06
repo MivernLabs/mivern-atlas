@@ -1,4 +1,4 @@
 {
   "title": "Reference",
-  "pages": ["cli", "manifest", "pack-descriptor", "lockfile", "skill-files", "hosts", "exit-codes", "environment", "files"]
+  "pages": ["cli", "mcp", "manifest", "pack-descriptor", "lockfile", "skill-files", "hosts", "exit-codes", "environment", "files"]
 }

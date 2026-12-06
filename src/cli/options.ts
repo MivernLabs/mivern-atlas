@@ -67,13 +67,14 @@ function supportedForms(name: string): string[] {
   })
 }
 
-// Every command but scope takes --scope and --home, so listing them says less
-// than the reason they do not apply here.
 function misplacedReason(
   name: string,
   rawName: string,
   command: Command | undefined,
 ): string {
+  if (name === 'scope' && command?.name === 'mcp')
+    return 'MCP tools take scope as a tool input.'
+
   if (profileOptions.some(([label]) => optionName(label) === name)) {
     return command?.name === 'scope'
       ? 'Per-path scopes apply only to the current project.'

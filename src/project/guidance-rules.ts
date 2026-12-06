@@ -12,6 +12,7 @@ import {
   CachedPackMissing,
   type Manifest,
   type Selection,
+  validateScopePath,
 } from '../manifest/index.ts'
 import { type ProjectContext, scopeFlags } from './context.ts'
 import { manifestLocation, readManifest } from './manifest-file.ts'
@@ -49,6 +50,7 @@ type PackItem = {
 }
 
 export type GuidanceRules = {
+  schema: 1
   file: {
     path: string | null
     bytes: number
@@ -63,6 +65,8 @@ export async function listRules(
   context: ProjectContext,
   folder?: string,
 ): Promise<GuidanceRules> {
+  if (folder !== undefined) validateScopePath(folder)
+
   const initialized = hasDirectory(context)
 
   if (!initialized && context.scope === 'project') {
@@ -241,7 +245,7 @@ export function describeRules(
     }
   }
 
-  return { file, budgets, items }
+  return { schema: 1, file, budgets, items }
 }
 
 function projectFileSize(
