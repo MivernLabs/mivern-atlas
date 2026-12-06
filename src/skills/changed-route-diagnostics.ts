@@ -11,7 +11,7 @@ import {
   type RetirementCheck,
   changedRouteOutcome,
   statRetiringCopy,
-  formatTargetError,
+  targetDiagnosticMessage,
 } from './retirement/index.ts'
 
 export type CheckedRouteTargets = {
@@ -155,7 +155,7 @@ export function changedRouteDiagnostics(options: {
             checked.error instanceof EditedMarkerUpdateStop
               ? labelPath(checked.error.markerPath)
               : label,
-            formatTargetError(
+            targetDiagnosticMessage(
               name,
               checked,
               retirement.targetAdvice.conditional,
@@ -205,7 +205,7 @@ export function changedRouteDiagnostics(options: {
               shared.error instanceof EditedMarkerUpdateStop
                 ? labelPath(shared.error.markerPath)
                 : label,
-              formatTargetError(
+              targetDiagnosticMessage(
                 name,
                 shared,
                 retirement.targetAdvice.conditional,

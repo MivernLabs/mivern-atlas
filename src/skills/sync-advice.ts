@@ -110,7 +110,7 @@ export type TargetAdvice = {
   line: (
     requested: string,
     file: string,
-    message: OutputLine,
+    content: OutputLine | Pick<Diagnostic, 'message' | 'recovery'>,
     name?: string,
   ) => Diagnostic
   retirement: (
@@ -163,7 +163,7 @@ export function targetDiagnostics(stops: SyncStops): TargetAdvice {
   const planned = (
     phase: 'plan' | 'retire',
     requested: string,
-    line: { file: string; message: OutputLine; name: string },
+    line: Pick<Diagnostic, 'file' | 'message' | 'recovery'> & { name: string },
   ): Diagnostic => {
     const origin = targetStopOrigin(requested)
 
@@ -174,7 +174,7 @@ export function targetDiagnostics(stops: SyncStops): TargetAdvice {
 
     return stop({
       phase,
-      ...line,
+      file: line.file,
       origin,
       name: targetStop.name ?? line.name,
       message: targetStop.message,
@@ -184,8 +184,14 @@ export function targetDiagnostics(stops: SyncStops): TargetAdvice {
   }
 
   return {
-    line: (requested, file, message, name = basename(requested)) =>
-      planned('plan', requested, { file, message, name }),
+    line: (requested, file, content, name = basename(requested)) => {
+      const parts =
+        typeof content === 'object' && 'message' in content
+          ? content
+          : { message: content }
+
+      return planned('plan', requested, { file, name, ...parts })
+    },
     retirement: (requested, file, message, name) =>
       planned('retire', requested, { file, message, name }),
     stop,

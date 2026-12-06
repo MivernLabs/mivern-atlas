@@ -27,6 +27,7 @@ import {
 import { snapshot } from '../transactions/index.ts'
 import { matchingCopy } from '../resources.ts'
 import { pinnedFiles, SkillLocalEdits } from '../ownership.ts'
+import { SourceFolders } from '../source-holders.ts'
 import { checkAdoptedUpdate } from './in-place.ts'
 import { prepareInstall } from './prepare.ts'
 import { previewInstall, publishInstall, withManifestLock } from './install.ts'
@@ -106,6 +107,8 @@ export function updateSkills(
 
     const failures: string[] = []
     const lineEndings: SkillLineEndingError[] = []
+    const loadedSources = new SourceFolders()
+    const preparedTargets = []
     const ready = []
     const destinations = new DestinationPlan(scope)
 
@@ -139,9 +142,29 @@ export function updateSkills(
             source: Object.hasOwn(state.pins, name)
               ? state.pins[name]?.source
               : undefined,
+            loadedSources,
           },
         )
 
+        preparedTargets.push({ name, selection, installOptions, prepared })
+      } catch (error) {
+        checkGithubInterrupt()
+
+        if (isProgrammingError(error)) throw error
+
+        preparedTargets.push({ name, error })
+      }
+    }
+
+    // A copy can hold a source that a later skill in the batch just loaded.
+    // Finish loading the batch before any target plan can suggest deleting it.
+    for (const target of preparedTargets) {
+      const { name } = target
+
+      try {
+        if ('error' in target) throw target.error
+
+        const { prepared, selection, installOptions } = target
         const planned = prepared.plan()
 
         for (const item of planned.install.items) {
@@ -232,7 +255,7 @@ export function updateSkills(
             : [],
         })
 
-      failures.push(...lineEndings.map(({ message }) => message))
+      failures.push(...lineEndings.map((error) => error.recoveryText()))
 
       throw new AtlasError('skill-update-refused', 'Skill update refused.', {
         details:

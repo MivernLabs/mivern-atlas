@@ -32,6 +32,42 @@ test('renders an error with optional details and preserves its plain message', (
   expect(error.code).toBe('usage')
 })
 
+test('indents the continuation lines of a multi-line step under its text', () => {
+  const error = new AtlasError(
+    'skill-line-endings',
+    'Skill "checkout" differs.',
+    {
+      next: [
+        [
+          'After you delete the copy, sync reinstalls it.',
+          '\n',
+          'To delete the copy, run:',
+          '\n',
+          mark('command', '  rm -r /work/copy'),
+        ],
+        'Then run atlas sync.',
+      ],
+    },
+  )
+
+  const symbols = terminalSymbols()
+  const plain = renderError(error, createStyle({}, { NO_COLOR: '1' }))
+  const colored = renderError(error, createStyle({}, { FORCE_COLOR: '1' }))
+  const step = ' '.repeat(2 + Bun.stringWidth(symbols.next) + 1)
+
+  expect(plain).toBe(
+    [
+      `${symbols.fail} Skill "checkout" differs.`,
+      `  ${symbols.next} After you delete the copy, sync reinstalls it.`,
+      `${step}To delete the copy, run:`,
+      `${step}  rm -r /work/copy`,
+      `  ${symbols.next} Then run atlas sync.`,
+    ].join('\n'),
+  )
+
+  expect(Bun.stripANSI(colored)).toBe(plain)
+})
+
 test.each([
   [['doctor', '--jsn'], 'Unknown option --jsn.'],
   [['update', '--json'], '--json requires --dry-run for atlas update.'],

@@ -115,11 +115,15 @@ export function applyInstall(options: {
       const { expected, editedMarker } = item
 
       const action = planTarget({
-        target: item.destination,
+        route: item,
         skill,
         sha256,
         root,
         previous: expected,
+        installs: plan.installs,
+        sources: plan.sources,
+        loadedSources: plan.loadedSources,
+        locked: plan.locked,
         recorded:
           expected !== undefined && editedMarker !== undefined
             ? { pin: expected, identity: editedMarker }

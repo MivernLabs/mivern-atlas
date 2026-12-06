@@ -14,8 +14,8 @@ export { type ObsoleteCopy, copyPin, planRetirement } from './retire.ts'
 export { changedRouteOutcome } from './changed-route.ts'
 export {
   didNotSyncMessage,
-  formatTargetError,
   syncTargetFailure,
+  targetDiagnosticMessage,
   targetErrorFile,
 } from './target-errors.ts'
 

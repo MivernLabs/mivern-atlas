@@ -8,6 +8,7 @@ import {
   windowsSpelling,
 } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
+import { SkillLineEndingError } from '../checkout-line-endings.ts'
 import { type SkillScope } from '../state/index.ts'
 import { BlockedSkillCopy } from '../copy-obstruction.ts'
 import { EditedMarkerUpdateStop } from '../marker-messages.ts'
@@ -92,6 +93,9 @@ export function formatTargetError(
     return omitRetry ? error.obstruction : error.message
   }
 
+  if (error instanceof SkillLineEndingError)
+    return omitRetry ? error.what : error.recoveryText()
+
   if (uncachedUnsearchable) {
     return uncachedUnsearchableMessage(name, destination, error)
   }
@@ -99,6 +103,23 @@ export function formatTargetError(
   return error instanceof UnsafeDestination
     ? errorMessage(error)
     : didNotSyncMessage(name, error)
+}
+
+export function targetDiagnosticMessage(
+  name: string,
+  result: TargetCheckResult,
+  omitRetry: boolean,
+): Pick<Diagnostic, 'message' | 'recovery'> {
+  const { error } = result
+
+  if (error instanceof SkillLineEndingError) {
+    return {
+      message: error.what,
+      recovery: { why: error.why, next: error.next },
+    }
+  }
+
+  return { message: formatTargetError(name, result, omitRetry) }
 }
 
 // The file path to report on a failing line for a target or retirement error.

@@ -34,6 +34,7 @@ import { planRecovery } from '../recovery/index.ts'
 import { selectedReaders } from '../readers.ts'
 import { selectedSources } from '../kept-copy.ts'
 import { movedPackSources } from '../moved-sources.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import { stagedCatalogAdvice } from './catalog-advice.ts'
 import { planInstall, reserveRecoveryTargets } from './plan.ts'
 
@@ -47,6 +48,7 @@ export async function prepareInstall(
     name: string
     selection: SkillSelection
     source: string | undefined
+    loadedSources: SourceFolders
   },
 ) {
   const home = options.scope === 'user' ? scope : undefined
@@ -123,6 +125,14 @@ export async function prepareInstall(
 
     throw new AtlasError(error.code, error.what, { next: [advice] })
   })
+
+  if (update !== undefined) {
+    const loaded = sourceFolder(skill.source, (route) =>
+      locateSource(root, scope, home !== undefined, route),
+    )
+
+    if (loaded !== undefined) update.loadedSources.add(loaded, update.name)
+  }
 
   const name = skillName(skill.files)
 
@@ -299,6 +309,7 @@ export async function prepareInstall(
         installs: installRecords(state, name),
         recoveries,
         sources,
+        loadedSources: update?.loadedSources,
         destinations,
         machineHosts:
           home !== undefined && savedHosts.length === 0

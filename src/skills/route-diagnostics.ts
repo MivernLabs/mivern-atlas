@@ -15,10 +15,10 @@ import { SkillLocalEdits } from './ownership.ts'
 import { EditedMarkerUpdateStop } from './marker-messages.ts'
 import {
   type RetirementCheck,
-  formatTargetError,
   isUnsearchableFolder,
   retiredEntryDoctorMessage,
   syncTargetFailure,
+  targetDiagnosticMessage,
 } from './retirement/index.ts'
 import {
   type CheckedRouteTargets,
@@ -95,7 +95,7 @@ export function routeDiagnostics(options: {
   const { targetAdvice } = retirement
 
   const targetLine = (
-    message: Parameters<typeof failLine>[1],
+    message: Parameters<typeof targetAdvice.line>[2],
     file = label,
   ): Diagnostic[] => [
     targetAdvice.line(selectedRequest ?? route.requested, file, message, name),
@@ -237,7 +237,7 @@ export function routeDiagnostics(options: {
 
       return {
         lines: targetLine(
-          formatTargetError(name, checked, targetAdvice.conditional),
+          targetDiagnosticMessage(name, checked, targetAdvice.conditional),
           checked.error instanceof EditedMarkerUpdateStop
             ? labelPath(checked.error.markerPath)
             : label,

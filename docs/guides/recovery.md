@@ -41,6 +41,20 @@ When sync reports `"<path>" has local edits. Back it up before reinstalling.`, b
 
 Atlas ignores generated Python bytecode that matches a script in the pin. Other files in `__pycache__` still count as edits. So do bytecode without a matching pinned script, a hard-linked `.pyc`, a case variant of a pinned file and a link in place of the cache folder.
 
+## A skill copy with different line endings
+
+When Atlas reports that an installed copy differs from its lock only in line endings, follow the steps in the message. When Git confirms the copy is outside a work tree, Atlas prints a delete command only if all of these hold:
+
+- This machine's install record proves Atlas created the copy, and the folder matches the recorded identity and current lock.
+- The copy path is a real folder, and no link sits on its parent path.
+- The copy neither is nor holds the source folder of a skill the scope selects or the command loads.
+
+Run the delete command, then run the sync command in the message. The sync command repeats the `--scope` and `--home` options you used. Sync reinstalls the pinned bytes.
+
+If Atlas withholds the delete command and prints a reason, restore the pinned bytes from the original source, then run the sync command in the message. For a copy inside a Git work tree, Atlas prints the `.gitattributes` rules and a `git restore` step.
+
+When a Git environment variable such as `GIT_DIR` or `GIT_WORK_TREE` is set, Atlas treats the work tree status as unknown and prints no delete command.
+
 ## A file at a skill copy path
 
 If a file replaces an installed folder for a selected skill, sync, its dry run, `atlas skill remove` and doctor name the file. Move it aside and run the sync command in the message. The command repeats the scope and home options you used. Atlas keeps the file and the skill records until you move the file. Sync then reinstalls the skill or verifies the original folder if you put it back.

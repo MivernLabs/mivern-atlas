@@ -2,7 +2,11 @@ import { join, basename } from 'node:path'
 import { skillLineEndingMismatch } from '../checkout-line-endings.ts'
 import { portablePath, type PathValue, stat } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
-import { type Skill, skillStateLabel } from '../state/index.ts'
+import {
+  type InstallPath,
+  type Skill,
+  skillStateLabel,
+} from '../state/index.ts'
 import {
   marker,
   matchingCopy,
@@ -25,6 +29,8 @@ import {
   SkillMarkerStop,
 } from '../marker-messages.ts'
 import { sameCatalogVersion } from '../catalog-revision.ts'
+import { type SkillRoute } from '../routes.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import { type InstallItem } from './plan.ts'
 
 // What an install does at a skill destination: install where nothing is,
@@ -32,11 +38,15 @@ import { type InstallItem } from './plan.ts'
 // marker names this skill. It refuses an unmanaged folder, another source and
 // local edits.
 export function planTarget(options: {
-  target: string
+  route: SkillRoute
   skill: Skill
   sha256: string
   home?: PathValue
   root: PathValue
+  installs: readonly InstallPath[] | undefined
+  sources: SourceFolders
+  loadedSources?: SourceFolders | undefined
+  locked: string | undefined
   previous?: CopyPin
   recorded?: { pin: CopyPin; identity: string }
   flags?: string
@@ -54,7 +64,8 @@ export function planTarget(options: {
   // when its folder moved between versions.
   moved?: ReadonlyMap<string, string>
 }): InstallItem['action'] {
-  const { target, sha256, home, restored } = options
+  const { route, sha256, home, restored } = options
+  const target = route.destination
 
   const user = home !== undefined
 
@@ -175,7 +186,14 @@ export function planTarget(options: {
             folder: target,
             files,
             pinned: installed.sha256,
-            copy: true,
+            copy: {
+              requested: route.requested,
+              installs: options.installs,
+              sources: options.sources,
+              loadedSources: options.loadedSources,
+              locked: options.locked,
+              flags: options.flags,
+            },
           })
 
           if (lineEndings !== undefined) throw lineEndings
@@ -198,15 +216,15 @@ function checkInstalledSource(
   installed: InstalledPin,
   options: Parameters<typeof planTarget>[0],
 ): void {
-  const { target, skill, home, flags, rerunAdd } = options
+  const { route, skill, home, flags, rerunAdd } = options
 
   if (!markerSourceMatches(installed, skill.source, home, options))
-    throw foreignMarkerStop(target, flags, rerunAdd)
+    throw foreignMarkerStop(route.destination, flags, rerunAdd)
 }
 
 function versionAction(
   installed: InstalledPin,
-  { target, skill, sha256 }: Parameters<typeof planTarget>[0],
+  { route, skill, sha256 }: Parameters<typeof planTarget>[0],
 ): InstallItem['action'] {
   const unchanged = installed.sha256 === sha256
 
@@ -216,7 +234,7 @@ function versionAction(
     installed.revision === skill.revision
   ) {
     throw new Error(
-      `Skill "${basename(target)}" changed under the installed revision. Restore its contents or publish a new version.`,
+      `Skill "${basename(route.destination)}" changed under the installed revision. Restore its contents or publish a new version.`,
     )
   }
 

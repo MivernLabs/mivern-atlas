@@ -12,14 +12,27 @@ import { AtlasError } from '../errors/index.ts'
 import {
   attributesPattern,
   gitWorkTree,
+  gitWorkTreeStatus,
   runGit,
   textAttributeRule,
 } from '../git/index.ts'
-import { mark, type OutputPart } from '../output/index.ts'
+import {
+  mark,
+  renderLine,
+  scopedCommandParts,
+  type OutputPart,
+} from '../output/index.ts'
+import { copyRecovery, type InstalledCopy } from './copy-line-endings.ts'
 import { digest } from './resources.ts'
 import { maxBytes, type SkillFile, type SkillScope } from './state/index.ts'
 
-export class SkillLineEndingError extends AtlasError {}
+export class SkillLineEndingError extends AtlasError {
+  recoveryText(): string {
+    return [this.what, this.why, ...this.next.map((step) => renderLine(step))]
+      .filter(Boolean)
+      .join('\n')
+  }
+}
 
 export function skillLineEndingMismatch(options: {
   name: string
@@ -28,7 +41,7 @@ export function skillLineEndingMismatch(options: {
   folder: string | undefined
   files: SkillFile[]
   pinned: string
-  copy?: boolean
+  copy?: InstalledCopy
 }): SkillLineEndingError | undefined {
   const { name, root, scope, folder, files, pinned, copy } = options
 
@@ -37,12 +50,13 @@ export function skillLineEndingMismatch(options: {
   const user = scope === 'user'
   const scopeRoot = user ? join(root.resolved, '.atlas') : root.resolved
   const cwd = tryPhysicalPath(folder)
+  const gitRoot = cwd !== undefined && !inside(scopeRoot, cwd) ? cwd : scopeRoot
 
   const git = (args: string[]) =>
     cwd === undefined
       ? undefined
       : runGit({
-          root: inside(scopeRoot, cwd) ? scopeRoot : cwd,
+          root: gitRoot,
           cwd,
           args,
         })
@@ -78,13 +92,38 @@ export function skillLineEndingMismatch(options: {
 
   const headline = `Skill "${name}" differs from its lock only in line endings.`
   const detail = `Atlas found the difference in the ${copy ? 'installed copy' : 'source'} at ${label(cwd ?? folder, 'the selected skill folder')}.`
-  const work = cwd === undefined ? undefined : gitWorkTree(cwd, git)
 
-  if (work === undefined || cwd === undefined)
+  const checked =
+    copy && cwd !== undefined
+      ? gitWorkTreeStatus({ root: gitRoot, cwd })
+      : undefined
+
+  let work: string | undefined
+
+  if (copy === undefined && cwd !== undefined) work = gitWorkTree(cwd, git)
+  if (checked?.kind === 'inside') work = checked.root
+
+  if (work === undefined || cwd === undefined) {
+    const restore = 'Restore the pinned bytes from the original source.'
+    let next: (string | OutputPart[])[] = [restore]
+
+    if (copy && checked?.kind === 'outside') {
+      next = copyRecovery({ root, scope, folder, copy, pinned, restore })
+    } else if (copy) {
+      next.unshift(
+        'Atlas could not check whether the copy is inside a Git work tree. Atlas prints no delete command.',
+      )
+    }
+
+    const retry = copy
+      ? ['Then run ', ...scopedCommandParts('atlas sync', copy.flags), '.']
+      : rerun
+
     return new SkillLineEndingError('skill-line-endings', headline, {
       why: detail,
-      next: ['Restore the pinned bytes from the original source.', rerun],
+      next: [...next, retry],
     })
+  }
 
   const route = portablePath(relative(work, cwd))
 

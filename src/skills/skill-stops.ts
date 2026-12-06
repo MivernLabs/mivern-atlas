@@ -1,4 +1,4 @@
-import { renderLine } from '../output/index.ts'
+import { type DiagnosticRecovery, renderLine } from '../output/index.ts'
 import { type JournalStopLine } from './journal-stops.ts'
 import { type RouteStop } from './route-stop-line.ts'
 import { type PlanningStop } from './sync-advice.ts'
@@ -13,6 +13,7 @@ export type SkillStop = {
   cause?: string
   name?: string
   origin?: string
+  recovery?: DiagnosticRecovery | undefined
 }
 
 // Every stop that skill doctor reports, in the order sync reaches it:
@@ -95,6 +96,7 @@ export function skillStops(options: {
     .map(({ stop }): SkillStop => ({
       stage: 'planning',
       ...planningRoute(stop),
+      recovery: stop.recovery,
     }))
 
   return [...journalStops, ...routeStops, ...planningStops]

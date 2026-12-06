@@ -1,6 +1,7 @@
 import { escapeHidden } from '../../guidance/index.ts'
 import {
   mark,
+  type OutputLine,
   quantity,
   renderLine,
   renderStatusLine,
@@ -72,6 +73,12 @@ function printDiagnostics(
   )
 
   const indent = ' '.repeat(2 + Bun.stringWidth(symbols.ok) + 1 + fileWidth + 2)
+  const continuation = indent + ' '.repeat(Bun.stringWidth(symbols.next) + 1)
+
+  const writeStep = (step: OutputLine): void => {
+    const text = renderLine(step, style).replaceAll('\n', `\n${continuation}`)
+    writeStdoutLine(`${indent}${style.hint(symbols.next)} ${text}`)
+  }
 
   writeStdoutLine(
     `${style.bold('Atlas doctor')} ${style.hint(symbols.info)} ${scope}\n`,
@@ -86,21 +93,18 @@ function printDiagnostics(
       style,
     )
 
-    const text = renderLine(message, style)
-    writeStdoutLine(`  ${label}${gap}${recovery ? style.error(text) : text}`)
+    let text = renderLine(message, style)
+
+    if (recovery && level === 'fail') text = style.error(text)
+    if (recovery && level === 'warn') text = style.warning(text)
+
+    writeStdoutLine(`  ${label}${gap}${text}`)
 
     if (recovery?.why) writeStdoutLine(`${indent}${style.dim(recovery.why)}`)
 
-    for (const step of recovery?.next ?? []) {
-      const text = typeof step === 'string' ? step : renderLine(step, style)
-      writeStdoutLine(`${indent}${style.hint(symbols.next)} ${text}`)
-    }
+    for (const step of recovery?.next ?? []) writeStep(step)
 
-    if (action !== undefined) {
-      writeStdoutLine(
-        `${indent}${style.hint(symbols.next)} ${renderLine(action, style)}`,
-      )
-    }
+    if (action !== undefined) writeStep(action)
   }
 
   const failures = `${failed} failed`

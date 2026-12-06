@@ -11,7 +11,7 @@ import { sameDiskFolder } from './folder-match.ts'
 import { type ChangedRetirementRoute } from './route.ts'
 import { type RetirementCheck } from './check.ts'
 import { heldSourceAdvice } from './held-source-message.ts'
-import { formatTargetError } from './target-errors.ts'
+import { targetDiagnosticMessage } from './target-errors.ts'
 
 // What doctor says about a recorded route whose path changed, whether sync
 // still installs the skill on the live route or retires this copy.
@@ -54,7 +54,7 @@ export function changedRouteOutcome(options: {
   if ('error' in retired) {
     return {
       level: 'fail',
-      message: formatTargetError(
+      ...targetDiagnosticMessage(
         name,
         { destination: route.destination, error: retired.error },
         targetAdvice.conditional,

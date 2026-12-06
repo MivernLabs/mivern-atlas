@@ -13,4 +13,4 @@ export {
   attributesPattern,
   textAttributeRule,
 } from './attributes.ts'
-export { gitWorkTree } from './work-tree.ts'
+export { gitWorkTree, gitWorkTreeStatus } from './work-tree.ts'

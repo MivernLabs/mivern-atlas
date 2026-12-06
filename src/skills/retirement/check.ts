@@ -75,7 +75,7 @@ export function retirementCheck(
   const { root, scope, flags, state, legacyPins, skillFiles } = options
   const user = scope === 'user'
   const sources = selectedSources(root, user, state.pins, state.selections)
-  const checker = targetChecker(options)
+  const checker = targetChecker({ ...options, sources })
   let reportedOverlap = false
 
   const {

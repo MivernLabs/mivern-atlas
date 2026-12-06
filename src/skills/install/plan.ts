@@ -65,9 +65,12 @@ export type InstallPlan = {
   legacySource?: string
   catalogRoot?: string
   moved?: ReadonlyMap<string, string>
+  installs: readonly InstallPath[] | undefined
+  locked: string | undefined
   // The source folders of the other skills the scope selects or the command
   // loads. Retirement keeps a copy that is or holds one.
-  sources?: SourceFolders
+  sources: SourceFolders
+  loadedSources?: SourceFolders | undefined
 }
 
 export function planInstall(options: {
@@ -88,7 +91,8 @@ export function planInstall(options: {
   legacySource?: string
   catalogRoot?: string
   adoptRecorded?: boolean
-  sources?: SourceFolders
+  sources: SourceFolders
+  loadedSources?: SourceFolders | undefined
   // The sources of earlier versions of this pack skill whose folder moved.
   // Only an update reads them. Retirement keeps such a copy.
   moved?: ReadonlyMap<string, string>
@@ -185,12 +189,16 @@ export function planInstall(options: {
       const action = removing
         ? 'install'
         : planTarget({
-            target: route.destination,
+            route,
             skill,
             sha256,
             root,
             previous,
             recorded: recordedCopy,
+            installs: options.installs,
+            sources: options.sources,
+            loadedSources: options.loadedSources,
+            locked: previous?.sha256,
             flags: options.flags,
             rerunAdd: options.rerunAdd,
             dryRun: options.dryRun,
@@ -337,7 +345,10 @@ export function planInstall(options: {
     legacySource,
     catalogRoot,
     moved,
+    installs: options.installs,
+    locked: previous?.sha256,
     sources: options.sources,
+    loadedSources: options.loadedSources,
   }
 }
 

@@ -48,9 +48,15 @@ export async function planDoctorTargets(
   })
 
   // Sync's own planning step names these skills that fail to load first.
-  for (const { ok, file, message } of diagnostics)
+  for (const { ok, file, message, recovery } of diagnostics)
     if (!ok)
-      targetAdvice.found.push({ phase: 'load', file, message, first: true })
+      targetAdvice.found.push({
+        phase: 'load',
+        file,
+        message,
+        first: true,
+        ...(recovery && { recovery }),
+      })
 
   return {
     overlap,
