@@ -80,16 +80,23 @@ export function planMcp(
       continue
     }
 
+    const limited = unsupportedSelection(location.host, context, selection)
+
     const reason =
-      unsupportedSelection(location.host, context, selection) ??
+      limited?.reason ??
       (target.kind === 'unsupported' ? target.reason : undefined)
 
     if (reason !== undefined) {
-      entries.push({
-        ...location,
-        kind: explicit ? 'unsupported' : 'skipped',
-        reason,
-      })
+      entries.push(
+        explicit
+          ? { ...location, kind: 'unsupported', reason }
+          : {
+              ...location,
+              kind: 'skipped',
+              reason,
+              ...(limited && { shortReason: limited.shortReason }),
+            },
+      )
 
       continue
     }

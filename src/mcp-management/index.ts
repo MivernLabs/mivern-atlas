@@ -5,6 +5,8 @@ export { planMcp, isIssue } from './plan.ts'
 export { selectedHosts } from './targets.ts'
 export {
   type McpCommand,
+  type McpSkippedGroup,
+  mcpSkippedGroups,
   mcpFileChanges,
   mcpResultLine,
   mcpResultMessage,

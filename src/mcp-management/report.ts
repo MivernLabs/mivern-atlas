@@ -1,4 +1,5 @@
-import { mark, toned, type OutputLine } from '../output/index.ts'
+import { mark, quantity, toned, type OutputLine } from '../output/index.ts'
+import { type HostId, type Scope } from '../hosts/index.ts'
 import { type FileChange, plannedWrite } from '../files/index.ts'
 import { escapeHidden } from '../guidance/index.ts'
 import { visibleTerminalText } from '../terminal/index.ts'
@@ -70,6 +71,41 @@ export function mcpResultLine(
       : [mark('path', visibleTerminalText(escapeHidden(file))), '  ']),
     message,
   ])
+}
+
+export type McpSkippedGroup = {
+  readonly name: string
+  readonly message: string
+}
+
+export function mcpSkippedGroups(
+  scope: Scope,
+  entries: readonly McpResult[],
+): McpSkippedGroup[] {
+  const groups = new Map<string, { hosts: HostId[]; reasons: Set<string> }>()
+
+  for (const entry of entries) {
+    if (entry.kind !== 'skipped') continue
+
+    const group = groups.get(entry.name) ?? {
+      hosts: [],
+      reasons: new Set<string>(),
+    }
+
+    group.hosts.push(entry.host)
+
+    if (entry.shortReason !== undefined) group.reasons.add(entry.shortReason)
+
+    groups.set(entry.name, group)
+  }
+
+  return [...groups].map(([name, { hosts, reasons }]) => ({
+    name,
+    message: [
+      `Skipped ${quantity(hosts.length, 'default host')} without MCP management in ${scope} scope: ${hosts.join(', ')}.`,
+      ...reasons,
+    ].join(' '),
+  }))
 }
 
 export function mcpFileChanges(

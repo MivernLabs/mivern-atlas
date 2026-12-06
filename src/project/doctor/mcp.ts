@@ -8,12 +8,17 @@ import { mcpInstallsFile } from '../../files/index.ts'
 export function checkMcp(
   context: ProjectContext,
   manifest: Manifest,
+  groupDefaultHosts: boolean,
 ): Diagnostic[] {
   try {
     const { entries } = prepareMcp(context, manifest)
-    const { summary } = reportMcp(context, entries)
+    const { summary, skipped } = reportMcp(context, entries)
 
-    return summary.map(({ file, name, host, status, message }) => {
+    const rows = groupDefaultHosts
+      ? summary.filter(({ status }) => status !== 'skipped')
+      : summary
+
+    const diagnostics = rows.map(({ file, name, host, status, message }) => {
       const drift = ['add', 'replace', 'remove', 'forget', 'release'].includes(
         status,
       )
@@ -30,6 +35,13 @@ export function checkMcp(
         drift ? ['Run ', ...scopedStep(context, 'atlas sync'), '.'] : undefined,
       )
     })
+
+    if (groupDefaultHosts) {
+      for (const { name, message } of skipped)
+        diagnostics.push(diagnostic('info', 'MCP', [name, '  ', message]))
+    }
+
+    return diagnostics
   } catch (error) {
     if (isProgrammingError(error)) throw error
 

@@ -31,7 +31,10 @@ export async function runDoctor(
   { values, scope }: Invocation,
   project: ProjectContext,
 ): Promise<void> {
-  const diagnostics = await doctorProject(project)
+  const diagnostics = await doctorProject(project, undefined, {
+    groupMcpDefaults: !values.json,
+  })
+
   const failed = diagnostics.filter((item) => !item.ok).length
 
   if (values.json) {

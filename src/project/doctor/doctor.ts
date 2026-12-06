@@ -54,6 +54,7 @@ type GuidanceCheck = {
 export async function doctorProject(
   context: ProjectContext,
   platform: NodeJS.Platform = process.platform,
+  { groupMcpDefaults = false }: { groupMcpDefaults?: boolean } = {},
 ): Promise<Diagnostic[]> {
   checkGithubInterrupt()
 
@@ -69,7 +70,9 @@ export async function doctorProject(
 
   checkGithubInterrupt()
 
-  const mcp = guidance.manifest ? checkMcp(context, guidance.manifest) : []
+  const mcp = guidance.manifest
+    ? checkMcp(context, guidance.manifest, groupMcpDefaults)
+    : []
 
   return [...stops.settle(guidance.diagnostics, skills), ...mcp]
 }
