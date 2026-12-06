@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Atlas compiles standalone binaries with Bun bytecode. On macOS arm64, `atlas --version` startup fell from 32.4 ms to 13.0 ms.
+- Build the standalone binaries with Bun bytecode. On macOS arm64, `atlas --version` startup fell from 32.4 ms to 13.0 ms, and each binary grew by about 4.3 MB.
 
 ## [0.4.1]
 

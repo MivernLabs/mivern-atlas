@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -28,6 +28,7 @@ function smoke(binary, version) {
     }
 
     assert.equal(run(['--version', '--home', home]).trim(), version)
+    assertBytecode(binary)
     assert.match(run(['--help']), /^Usage  atlas <command> \[options\]$/m)
     run(['init'])
     run(['add', 'react@1.0.0'])
@@ -47,6 +48,24 @@ function smoke(binary, version) {
   } finally {
     rmSync(temporary, { recursive: true, force: true })
   }
+}
+
+// Bun falls back to parsing the embedded source when it cannot use the
+// bytecode, and the binary still works. Its disk cache log is the only signal.
+function assertBytecode(binary) {
+  const result = spawnSync(binary, ['--version'], {
+    env: { ...process.env, BUN_JSC_verboseDiskCache: '1' },
+    encoding: 'utf8',
+    timeout: 30_000,
+  })
+
+  assert.equal(result.status, 0)
+
+  assert.match(
+    result.stderr,
+    /\[Disk Cache\] Cache hit/,
+    'The binary parsed its source instead of loading its bytecode.',
+  )
 }
 
 const [, , binary, version] = process.argv
