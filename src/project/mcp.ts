@@ -29,6 +29,7 @@ import {
   mcpResultMessage,
   mcpSkippedGroups,
   planMcp,
+  rememberDeferredRemovals,
   selectedHosts,
 } from '../mcp-management/index.ts'
 import { type ProjectContext, destination } from './context.ts'
@@ -118,18 +119,32 @@ export async function editMcp(
       ...(hasServers && { mcp: { servers } }),
     }
 
-    const { entries, apply } = prepareMcp(context, next, name)
-
-    const command = edit.kind === 'add' ? 'mcp add' : 'mcp remove'
-    const applicable = entries.filter(({ kind }) => kind !== 'skipped')
-
-    // A refusal for every applicable target leaves the selection and config files alone.
-    if (applicable.length > 0 && applicable.every(isIssue))
-      return reportMcp(context, entries, { command })
-
     const existing = Object.hasOwn(mcp?.servers ?? {}, name)
       ? mcp?.servers[name]
       : undefined
+
+    const { entries, rememberDeferred, apply } = prepareMcp(context, next, {
+      name,
+      previous: existing,
+    })
+
+    const command = edit.kind === 'add' ? 'mcp add' : 'mcp remove'
+
+    const selected =
+      edit.kind === 'add'
+        ? new Set(selectedHosts(driverContext(context), next)(edit.selection))
+        : undefined
+
+    const requested =
+      selected === undefined
+        ? entries
+        : entries.filter(({ host }) => selected.has(host))
+
+    const applicable = requested.filter(({ kind }) => kind !== 'skipped')
+
+    // Retiring an old target cannot make a rejected selection applicable.
+    if (applicable.length > 0 && applicable.every(isIssue))
+      return reportMcp(context, requested, { command })
 
     const changed =
       edit.kind === 'remove' ||
@@ -163,6 +178,8 @@ export async function editMcp(
           before,
         )
 
+        // Save default-host provenance while the old selection is still recoverable.
+        rememberDeferred(signal)
         replaceFile(path, after)
       }
     }
@@ -186,20 +203,23 @@ export async function editMcp(
 type PreparedMcp = {
   readonly entries: readonly PlanEntry[]
   changes(): FileChange[]
+  rememberDeferred(signal: AbortSignal): void
   apply(signal: AbortSignal): Promise<readonly McpResult[]>
 }
 
 export function prepareMcp(
   context: ProjectContext,
   manifest: Manifest,
-  name?: string,
+  edit?: Parameters<typeof planMcp>[2],
 ): PreparedMcp {
-  const plan = planMcp(driverContext(context), manifest, name)
+  const plan = planMcp(driverContext(context), manifest, edit)
 
   return {
     entries: plan.entries,
     changes: (): FileChange[] =>
       mcpFileChanges(plan.entries, plan.installs.file),
+    rememberDeferred: (signal: AbortSignal) =>
+      rememberDeferredRemovals(plan, signal),
     apply: (signal: AbortSignal): Promise<readonly McpResult[]> =>
       applyMcp(plan, context.scope, signal),
   }

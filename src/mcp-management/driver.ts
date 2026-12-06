@@ -1,6 +1,8 @@
 import { type HostId, type Scope } from '../hosts/index.ts'
 import { type McpServerSelection } from '../manifest/index.ts'
 
+export type HostEntries = Readonly<Record<string, unknown>>
+
 export type DriverContext = {
   readonly scope: Scope
   readonly root: string
@@ -8,12 +10,28 @@ export type DriverContext = {
   readonly homeOverride: string | undefined
 }
 
+type UnsupportedSelection = {
+  readonly reason: string
+  readonly shortReason?: string | undefined
+}
+
 export type DriverTarget = {
   readonly kind: 'supported'
   readonly file: string
-  readonly unavailable?: string
-  expectedEntry(selection: McpServerSelection): unknown
-  read(): Readonly<Record<string, unknown>>
+  readonly unavailable?: string | undefined
+  unsupportedSelection?(
+    name: string,
+    selection: McpServerSelection,
+  ): UnsupportedSelection | undefined
+  expectedEntry(selection: McpServerSelection): HostEntries
+  normalizeEntry?(entry: HostEntries): HostEntries
+  read(): HostEntries
+  workspaceTrust?(
+    intent: 'add' | 'sync' | 'remove',
+  ):
+    | { readonly kind: 'untrusted' | 'unknown'; readonly reason: string }
+    | undefined
+  writeRefusal?(name: string, entries: HostEntries): string | undefined
   add(
     name: string,
     selection: McpServerSelection,
@@ -22,9 +40,8 @@ export type DriverTarget = {
   remove(name: string, signal: AbortSignal): Promise<void>
 }
 
-export type UnsupportedTarget = {
+export type UnsupportedTarget = UnsupportedSelection & {
   readonly kind: 'unsupported'
-  readonly reason: string
   readonly sharedFile?: string
 }
 
@@ -35,6 +52,8 @@ export type FailedTarget = {
 }
 
 export class HostCommandError extends Error {}
+
+export class UntrustedWorkspaceError extends HostCommandError {}
 
 export type McpDriver = {
   readonly host: HostId

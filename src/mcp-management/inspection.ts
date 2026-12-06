@@ -1,6 +1,7 @@
 import { type HostId } from '../hosts/index.ts'
 import { type McpServerSelection } from '../manifest/index.ts'
-import { type DriverTarget } from './driver.ts'
+import { type DriverTarget, type HostEntries } from './driver.ts'
+import { differingField } from './entry-match.ts'
 import { type Install, entryHash, selectionHash } from './installs.ts'
 
 export type Entry = {
@@ -27,13 +28,22 @@ type TargetEntry = Entry & {
 
 export type Change = TargetEntry &
   (
-    | { readonly kind: 'add'; readonly selection: McpServerSelection }
+    | {
+        readonly kind: 'add'
+        readonly selection: McpServerSelection
+        readonly explicit: boolean
+      }
     | {
         readonly kind: 'replace'
         readonly selection: McpServerSelection
+        readonly explicit: boolean
         readonly install: Install
       }
-    | { readonly kind: 'remove'; readonly install: Install }
+    | {
+        readonly kind: 'remove'
+        readonly install: Install
+        readonly explicit: boolean
+      }
     | { readonly kind: 'forget' }
     | { readonly kind: 'release' }
   )
@@ -45,6 +55,7 @@ export type Observation =
       readonly kind: 'skipped'
       readonly reason: string
       readonly shortReason?: string
+      readonly deferredDefaultRemoval?: Install
     })
 
 export type PlanEntry = Observation | Change
@@ -52,7 +63,7 @@ export type PlanEntry = Observation | Change
 export type Config =
   | {
       readonly kind: 'read'
-      readonly entries: Readonly<Record<string, unknown>>
+      readonly entries: HostEntries
     }
   | { readonly kind: 'failed'; readonly reason: string }
 
@@ -60,8 +71,17 @@ export function inspectSelected(
   entry: TargetEntry,
   selection: McpServerSelection,
   config: Config,
-  install: Install | undefined,
-  machine: string | undefined,
+  {
+    install,
+    machine,
+    explicit,
+    intent,
+  }: {
+    readonly install: Install | undefined
+    readonly machine: string | undefined
+    readonly explicit: boolean
+    readonly intent: 'add' | 'sync'
+  },
 ): PlanEntry {
   const { host, name, file, target } = entry
   const location = { host, name, file }
@@ -72,7 +92,7 @@ export function inspectSelected(
     const actual = entryHash(config.entries[name])
 
     if (install === undefined) {
-      if (actual === entryHash(target.expectedEntry(selection)))
+      if (differingField(target, selection, config.entries[name]) === undefined)
         return { ...location, kind: 'unowned' }
 
       return {
@@ -91,17 +111,18 @@ export function inspectSelected(
           'The entry changed since Atlas wrote it. Restore its installed contents to update it, or remove the selection to keep your edits.',
       }
 
-    if (target.unavailable !== undefined)
+    if (explicit && target.unavailable !== undefined)
       return { ...location, kind: 'unavailable', reason: target.unavailable }
 
     if (selectionHash(selection) === install.selectionSha256)
       return { ...location, kind: 'current' }
 
-    return { ...entry, kind: 'replace', selection, install }
+    return inspectWrite(
+      { ...entry, kind: 'replace', selection, install, explicit },
+      config.entries,
+      intent,
+    )
   }
-
-  if (target.unavailable !== undefined)
-    return { ...location, kind: 'unavailable', reason: target.unavailable }
 
   if (machine === undefined)
     return {
@@ -110,16 +131,27 @@ export function inspectSelected(
       reason: 'Atlas could not read the machine identity.',
     }
 
-  return { ...entry, kind: 'add', selection }
+  return inspectWrite(
+    { ...entry, kind: 'add', selection, explicit },
+    config.entries,
+    intent,
+  )
 }
 
 export function inspectRetired(
   entry: TargetEntry,
   config: Config,
-  install: Install,
-  shared: boolean,
+  {
+    install,
+    shared,
+    explicit,
+  }: {
+    readonly install: Install
+    readonly shared: boolean
+    readonly explicit: boolean
+  },
 ): PlanEntry {
-  const { host, name, file, target } = entry
+  const { host, name, file } = entry
   const location = { host, name, file }
 
   if (config.kind === 'failed') return { ...location, ...config }
@@ -131,8 +163,59 @@ export function inspectRetired(
 
   if (shared) return { ...location, kind: 'shared' }
 
-  if (target.unavailable !== undefined)
-    return { ...location, kind: 'unavailable', reason: target.unavailable }
+  return inspectWrite(
+    { ...entry, kind: 'remove', install, explicit },
+    config.entries,
+    'remove',
+  )
+}
 
-  return { ...entry, kind: 'remove', install }
+type WriteChange = Extract<Change, { kind: 'add' | 'replace' | 'remove' }>
+
+function inspectWrite(
+  change: WriteChange,
+  config: HostEntries,
+  intent: 'add' | 'sync' | 'remove',
+): PlanEntry {
+  const { host, name, file, target, explicit } = change
+  const location = { host, name, file }
+
+  if (target.unavailable !== undefined) {
+    const reason = target.unavailable
+
+    return explicit
+      ? { ...location, kind: 'unavailable', reason }
+      : skipDefaultWrite(change, reason)
+  }
+
+  const trust = target.workspaceTrust?.(intent)
+
+  if (trust !== undefined && (trust.kind === 'untrusted' || !explicit)) {
+    const { reason } = trust
+
+    return explicit
+      ? { ...location, kind: 'failed', reason }
+      : skipDefaultWrite(change, reason)
+  }
+
+  const reason = target.writeRefusal?.(name, config)
+
+  return reason === undefined ? change : { ...location, kind: 'failed', reason }
+}
+
+function skipDefaultWrite(change: WriteChange, reason: string): Observation {
+  const { host, name, file } = change
+
+  return {
+    host,
+    name,
+    file,
+    kind: 'skipped',
+    reason,
+    shortReason: reason,
+    ...(change.kind === 'remove' &&
+      change.install.defaultHost !== true && {
+        deferredDefaultRemoval: change.install,
+      }),
+  }
 }

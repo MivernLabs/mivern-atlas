@@ -102,7 +102,7 @@ export function mcpSkippedGroups(
   return [...groups].map(([name, { hosts, reasons }]) => ({
     name,
     message: [
-      `Skipped ${quantity(hosts.length, 'default host')} without MCP management in ${scope} scope: ${hosts.join(', ')}.`,
+      `Skipped ${quantity(hosts.length, 'default host')} in ${scope} scope: ${hosts.join(', ')}.`,
       ...reasons,
     ].join(' '),
   }))
@@ -115,6 +115,9 @@ export function mcpFileChanges(
   const files = new Set<string>()
 
   for (const entry of entries) {
+    if (entry.kind === 'skipped' && entry.deferredDefaultRemoval !== undefined)
+      files.add(installsFile)
+
     if (!('target' in entry)) continue
 
     files.add(installsFile)

@@ -1,7 +1,9 @@
-import { join } from 'node:path'
 import { allHosts, detectHosts, type HostId } from '../hosts/index.ts'
 import { type Manifest, type McpServerSelection } from '../manifest/index.ts'
 import { claudeDriver } from './claude.ts'
+import { codexDriver } from './codex.ts'
+import { copilotDriver } from './copilot.ts'
+import { geminiDriver } from './gemini.ts'
 import {
   type DriverContext,
   type DriverTarget,
@@ -10,7 +12,12 @@ import {
   type UnsupportedTarget,
 } from './driver.ts'
 
-const drivers: readonly McpDriver[] = [claudeDriver]
+const drivers: readonly McpDriver[] = [
+  claudeDriver,
+  codexDriver,
+  geminiDriver,
+  copilotDriver,
+]
 
 export function selectedHosts(
   context: DriverContext,
@@ -54,32 +61,12 @@ export function targetLookup(context: DriverContext): (host: HostId) => Target {
   }
 }
 
-export function unsupportedSelection(
-  host: HostId,
-  context: DriverContext,
-  server: McpServerSelection,
-): { reason: string; shortReason: string } | undefined {
-  if (host === 'codex' && (context.scope === 'project' || server.env?.length)) {
-    return {
-      reason:
-        'Codex supports MCP management only in user scope and without environment references. Its MCP CLI stores literal environment values.',
-      shortReason: 'Codex needs user scope and no environment references.',
-    }
-  }
-}
-
 function unsupported(
   host: HostId,
-  { scope, root }: DriverContext,
+  { scope }: DriverContext,
 ): UnsupportedTarget {
-  const sharedFile =
-    host === 'copilot' && scope === 'project'
-      ? join(root, '.mcp.json')
-      : undefined
-
   return {
     kind: 'unsupported',
     reason: `MCP management is unsupported for ${host} in ${scope} scope.`,
-    ...(sharedFile === undefined ? {} : { sharedFile }),
   }
 }

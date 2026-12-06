@@ -12,7 +12,7 @@ import {
   inspectRetired,
   inspectSelected,
 } from './inspection.ts'
-import { selectedHosts, targetLookup, unsupportedSelection } from './targets.ts'
+import { selectedHosts, targetLookup } from './targets.ts'
 
 export type Plan = {
   readonly entries: readonly PlanEntry[]
@@ -22,14 +22,18 @@ export type Plan = {
 export function planMcp(
   context: DriverContext,
   manifest: Manifest,
-  only?: string,
+  edit?: {
+    readonly name: string
+    readonly previous: McpServerSelection | undefined
+  },
 ): Plan {
-  const selections = Object.entries(manifest.mcp?.servers ?? {})
+  const selections = new Map(Object.entries(manifest.mcp?.servers ?? {}))
+  const only = edit?.name
 
   const installs = readInstalls(
     context.root,
     context.scope,
-    selections.length > 0,
+    selections.size > 0,
   )
 
   const hostsFor = selectedHosts(context, manifest)
@@ -61,11 +65,17 @@ export function planMcp(
     }
   }
 
-  const readers = new Set<string>()
+  const readers = new Map<string, Set<Entry['host']>>()
 
-  for (const { location } of active) {
-    if (location.file !== undefined)
-      readers.add(entryKey({ file: location.file, name: location.name }))
+  for (const {
+    location: { file, name, host },
+  } of active) {
+    if (file === undefined) continue
+
+    const key = entryKey({ file, name })
+    const hosts = readers.get(key) ?? new Set<Entry['host']>()
+    hosts.add(host)
+    readers.set(key, hosts)
   }
 
   const entries: PlanEntry[] = []
@@ -80,13 +90,14 @@ export function planMcp(
       continue
     }
 
-    const limited = unsupportedSelection(location.host, context, selection)
+    const limited =
+      target.kind === 'unsupported'
+        ? target
+        : target.unsupportedSelection?.(location.name, selection)
 
-    const reason =
-      limited?.reason ??
-      (target.kind === 'unsupported' ? target.reason : undefined)
+    if (limited !== undefined) {
+      const { reason, shortReason } = limited
 
-    if (reason !== undefined) {
       entries.push(
         explicit
           ? { ...location, kind: 'unsupported', reason }
@@ -94,7 +105,7 @@ export function planMcp(
               ...location,
               kind: 'skipped',
               reason,
-              ...(limited && { shortReason: limited.shortReason }),
+              ...(shortReason === undefined ? {} : { shortReason }),
             },
       )
 
@@ -109,13 +120,12 @@ export function planMcp(
 
     const result =
       existing ??
-      inspectSelected(
-        entry,
-        selection,
-        read(target),
-        installs.entries.get(key),
-        installs.machine,
-      )
+      inspectSelected(entry, selection, read(target), {
+        install: installs.entries.get(key),
+        machine: installs.machine,
+        explicit,
+        intent: edit === undefined ? 'sync' : 'add',
+      })
 
     planned.set(key, result)
     entries.push({ ...result, host: entry.host })
@@ -124,7 +134,15 @@ export function planMcp(
   for (const [key, install] of installs.entries) {
     const { host, file, name } = install
 
-    if (planned.has(key) || (only !== undefined && name !== only)) continue
+    const hosts = readers.get(key)
+
+    // A rejected selection does not retire that host's existing entry.
+    if (
+      planned.has(key) ||
+      hosts?.has(host) ||
+      (only !== undefined && name !== only)
+    )
+      continue
 
     const target = targetFor(host)
 
@@ -153,13 +171,19 @@ export function planMcp(
       continue
     }
 
+    const selection = edit?.previous ?? selections.get(name)
+
+    const explicit =
+      selection !== undefined && selection.hosts === undefined
+        ? false
+        : selection?.hosts?.includes(host) || install.defaultHost !== true
+
     entries.push(
-      inspectRetired(
-        { host, file, name, target },
-        read(target),
+      inspectRetired({ host, file, name, target }, read(target), {
         install,
-        readers.has(key),
-      ),
+        shared: hosts !== undefined,
+        explicit,
+      }),
     )
   }
 

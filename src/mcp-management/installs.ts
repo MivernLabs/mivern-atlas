@@ -19,6 +19,7 @@ export type Install = {
   readonly name: string
   readonly sha256: string
   readonly selectionSha256: string
+  readonly defaultHost?: true
 }
 
 type Entry = Pick<Install, 'file' | 'name'>
@@ -64,7 +65,8 @@ function isInstall(value: unknown, scope: Scope): value is Install {
     typeof value.name === 'string' &&
     isMcpName(value.name) &&
     isHash(value.sha256) &&
-    isHash(value.selectionSha256)
+    isHash(value.selectionSha256) &&
+    (value.defaultHost === undefined || value.defaultHost === true)
   )
 }
 

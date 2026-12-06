@@ -44,7 +44,7 @@ test('reports a missing CLI without writing and continues after failures on othe
   expect(mixed.code).toBe(1)
 
   expect(mixed.err).toContain(
-    'Codex supports MCP management only in user scope',
+    'Atlas manages Codex MCP servers only in user scope',
   )
 
   expect(mixed.out).toContain('MCP tools (claude)')
