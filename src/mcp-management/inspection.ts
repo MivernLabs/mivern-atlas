@@ -75,10 +75,12 @@ export function inspectSelected(
     install,
     machine,
     explicit,
+    intent,
   }: {
     readonly install: Install | undefined
     readonly machine: string | undefined
     readonly explicit: boolean
+    readonly intent: 'add' | 'sync'
   },
 ): PlanEntry {
   const { host, name, file, target } = entry
@@ -118,6 +120,7 @@ export function inspectSelected(
     return inspectWrite(
       { ...entry, kind: 'replace', selection, install, explicit },
       config.entries,
+      intent,
     )
   }
 
@@ -131,6 +134,7 @@ export function inspectSelected(
   return inspectWrite(
     { ...entry, kind: 'add', selection, explicit },
     config.entries,
+    intent,
   )
 }
 
@@ -162,12 +166,16 @@ export function inspectRetired(
   return inspectWrite(
     { ...entry, kind: 'remove', install, explicit },
     config.entries,
+    'remove',
   )
 }
 
+type WriteChange = Extract<Change, { kind: 'add' | 'replace' | 'remove' }>
+
 function inspectWrite(
-  change: Extract<Change, { kind: 'add' | 'replace' | 'remove' }>,
+  change: WriteChange,
   config: HostEntries,
+  intent: 'add' | 'sync' | 'remove',
 ): PlanEntry {
   const { host, name, file, target, explicit } = change
   const location = { host, name, file }
@@ -177,31 +185,37 @@ function inspectWrite(
 
     return explicit
       ? { ...location, kind: 'unavailable', reason }
-      : {
-          ...location,
-          kind: 'skipped',
-          reason,
-          shortReason: reason,
-          ...(change.kind === 'remove' &&
-            change.install.defaultHost !== true && {
-              deferredDefaultRemoval: change.install,
-            }),
-        }
+      : skipDefaultWrite(change, reason)
   }
 
-  const trust = target.workspaceTrust?.()
+  const trust = target.workspaceTrust?.(intent)
 
   if (trust !== undefined && (trust.kind === 'untrusted' || !explicit)) {
     const { reason } = trust
 
     return explicit
       ? { ...location, kind: 'failed', reason }
-      : { ...location, kind: 'skipped', reason, shortReason: reason }
+      : skipDefaultWrite(change, reason)
   }
 
   const reason = target.writeRefusal?.(name, config)
 
-  return reason === undefined
-    ? change
-    : { host, name, file, kind: 'failed', reason }
+  return reason === undefined ? change : { ...location, kind: 'failed', reason }
+}
+
+function skipDefaultWrite(change: WriteChange, reason: string): Observation {
+  const { host, name, file } = change
+
+  return {
+    host,
+    name,
+    file,
+    kind: 'skipped',
+    reason,
+    shortReason: reason,
+    ...(change.kind === 'remove' &&
+      change.install.defaultHost !== true && {
+        deferredDefaultRemoval: change.install,
+      }),
+  }
 }

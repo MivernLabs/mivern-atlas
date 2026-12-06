@@ -127,19 +127,27 @@ export const geminiDriver: McpDriver = {
 
         return readHostEntries(file, 'mcpServers', 'JSON with comments')
       },
-      workspaceTrust() {
+      workspaceTrust(intent) {
         if (scope !== 'project') return
 
         projectTrust ??= geminiProjectTrust(root, geminiHome, env)
 
         if (projectTrust === 'trusted') return
 
-        if (projectTrust === 'windows-system-settings')
+        if (projectTrust === 'windows-system-settings') {
+          const nextSteps = {
+            add: 'Use --host gemini to let Gemini CLI decide.',
+            remove: 'Remove the entry in Gemini CLI.',
+            sync: 'Manage the entry in Gemini CLI.',
+          }
+
           return {
             kind: 'unknown',
             reason:
-              'Atlas cannot verify Gemini system settings on Windows. Use --host gemini to let Gemini CLI decide.',
+              'Atlas cannot verify Gemini system settings on Windows. ' +
+              nextSteps[intent],
           }
+        }
 
         const reason =
           projectTrust === 'untrusted'

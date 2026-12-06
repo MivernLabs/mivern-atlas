@@ -1,6 +1,6 @@
 import { errorMessage, isProgrammingError } from '../errors/index.ts'
 import { type Scope } from '../hosts/index.ts'
-import { entryHash, entryKey, selectionHash } from './installs.ts'
+import { type Install, entryHash, entryKey, selectionHash } from './installs.ts'
 import { type Entry, type Observation, type Change } from './inspection.ts'
 import { HostCommandError, UntrustedWorkspaceError } from './driver.ts'
 import { differingField } from './entry-match.ts'
@@ -18,15 +18,21 @@ export function rememberDeferredRemovals(
     if (entry.kind !== 'skipped' || entry.deferredDefaultRemoval === undefined)
       continue
 
-    const pending = plan.installs.entries.get(
-      entryKey(entry.deferredDefaultRemoval),
-    )
-
-    if (pending === undefined || pending.defaultHost === true) continue
-
-    signal.throwIfAborted()
-    plan.installs.save({ ...pending, defaultHost: true }, pending)
+    rememberDefaultRemoval(plan.installs, entry.deferredDefaultRemoval, signal)
   }
+}
+
+function rememberDefaultRemoval(
+  installs: Plan['installs'],
+  install: Install,
+  signal: AbortSignal,
+): void {
+  const pending = installs.entries.get(entryKey(install))
+
+  if (pending === undefined || pending.defaultHost === true) return
+
+  signal.throwIfAborted()
+  installs.save({ ...pending, defaultHost: true }, pending)
 }
 
 export async function applyMcp(
@@ -151,8 +157,12 @@ async function applyEntry(
       error instanceof UntrustedWorkspaceError &&
       'explicit' in change &&
       !change.explicit
-    )
+    ) {
+      if (change.kind === 'remove')
+        rememberDefaultRemoval(installs, change.install, signal)
+
       return { ...entry, kind: 'skipped', reason, shortReason: reason }
+    }
 
     const failure = error instanceof HostCommandError ? 'host-failed' : 'failed'
 

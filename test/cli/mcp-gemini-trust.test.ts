@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'bun:test'
+import { geminiFolderTrustEnabled } from '../../src/mcp-management/gemini-trust.ts'
 import { json, mcpFixtures, read, save } from '../support/mcp-management.ts'
 
 const workspace = mcpFixtures()
@@ -155,8 +156,24 @@ test('Gemini keeps and interprets the highest folder trust value even if it is n
   expect(calls()).toEqual([])
 })
 
+test('Gemini replaces lower trust settings when a higher layer sets a non-object parent', () => {
+  const lower = { security: { folderTrust: { enabled: false } } }
+
+  for (const higher of [
+    { security: null },
+    { security: 'invalid' },
+    { security: { folderTrust: null } },
+    { security: { folderTrust: 0 } },
+  ]) {
+    expect(geminiFolderTrustEnabled([higher, lower], {})).toBe(true)
+  }
+
+  const higher = { security: { folderTrust: {} } }
+  expect(geminiFolderTrustEnabled([higher, lower], {})).toBe(false)
+})
+
 test.skipIf(process.platform !== 'win32')(
-  'Gemini delegates Windows system settings trust to a named host',
+  'Gemini gives command-specific advice when Windows system settings prevent a trust check',
   () => {
     for (const variable of [
       'GEMINI_CLI_SYSTEM_SETTINGS_PATH',
@@ -185,6 +202,57 @@ test.skipIf(process.platform !== 'win32')(
       expect(named.code).toBe(0)
       expect(named.out).toContain('Installed.')
       expect(calls()).toHaveLength(1)
+
+      expect(run([...add, '--', 'node']).code).toBe(0)
+
+      for (const command of [
+        ['mcp', 'remove', 'tools'],
+        ['sync', '--check'],
+      ]) {
+        const removal = run(command, patch)
+        expect(removal.code).toBe(0)
+        expect(removal.out).toContain('Remove the entry in Gemini CLI.')
+        expect(removal.out).not.toContain('--host gemini')
+      }
     }
+  },
+)
+
+test.each([
+  ['planning', { GEMINI_CLI_TRUST_WORKSPACE: 'false' }],
+  ['apply', { ATLAS_TEST_MCP_UNTRUSTED: '1' }],
+] as const)(
+  'Gemini remembers a default removal skipped for trust during %s',
+  (_phase, patch) => {
+    const { cwd, installs, manifest, run } = workspace()
+    expect(run([...add, '--host', 'gemini', '--', 'node']).code).toBe(0)
+    expect(run([...add, '--', 'node']).code).toBe(0)
+    const settings = join(cwd, '.gemini', 'settings.json')
+
+    expect(
+      json(installs).installs.find(
+        ({ host }: { host: string }) => host === 'gemini',
+      ).defaultHost,
+    ).toBeUndefined()
+
+    const removed = run(['mcp', 'remove', 'tools'], patch)
+    expect(removed.code).toBe(0)
+    expect(removed.out).toContain(trustHelp)
+    expect(json(manifest).mcp).toBeUndefined()
+    expect(json(settings).mcpServers.tools.command).toBe('node')
+
+    expect(json(installs).installs).toEqual([
+      expect.objectContaining({ host: 'gemini', defaultHost: true }),
+    ])
+
+    const untrusted = { GEMINI_CLI_TRUST_WORKSPACE: 'false' }
+    const synced = run(['sync'], untrusted)
+    expect(synced.code).toBe(0)
+    expect(synced.out).toContain(trustHelp)
+    expect(run(['sync', '--check'], untrusted).code).toBe(0)
+
+    expect(run(['sync']).code).toBe(0)
+    expect(json(settings).mcpServers).toEqual({})
+    expect(json(installs).installs).toEqual([])
   },
 )

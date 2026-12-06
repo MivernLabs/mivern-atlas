@@ -26,7 +26,9 @@ export type DriverTarget = {
   expectedEntry(selection: McpServerSelection): HostEntries
   normalizeEntry?(entry: HostEntries): HostEntries
   read(): HostEntries
-  workspaceTrust?():
+  workspaceTrust?(
+    intent: 'add' | 'sync' | 'remove',
+  ):
     | { readonly kind: 'untrusted' | 'unknown'; readonly reason: string }
     | undefined
   writeRefusal?(name: string, entries: HostEntries): string | undefined

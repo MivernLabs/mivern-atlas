@@ -8,6 +8,7 @@ import { readJsonFile } from './json-file.ts'
 type UnknownTrust = 'unknown' | 'windows-system-settings'
 type Trust = 'trusted' | 'untrusted' | UnknownTrust
 type Rule = 'TRUST_FOLDER' | 'TRUST_PARENT' | 'DO_NOT_TRUST'
+type TrustLayer = Readonly<Record<string, unknown>> | UnknownTrust
 
 // Gemini 0.71.1 checks these settings before loading any project configuration.
 export function geminiProjectTrust(
@@ -24,7 +25,7 @@ export function geminiProjectTrust(
   if (env.GEMINI_CLI_TRUST_WORKSPACE === 'true') return 'trusted'
 
   try {
-    const enabled = folderTrustEnabled(root, home, env)
+    const enabled = geminiFolderTrustEnabled(trustLayers(root, home, env), env)
 
     if (typeof enabled !== 'boolean') return enabled
     if (!enabled) return 'trusted'
@@ -51,11 +52,11 @@ export function geminiProjectTrust(
   }
 }
 
-function folderTrustEnabled(
+function* trustLayers(
   root: string,
   home: string,
   env: NodeJS.ProcessEnv,
-): boolean | UnknownTrust {
+): Generator<TrustLayer> {
   const systemSettings = resolve(
     root,
     env.GEMINI_CLI_SYSTEM_SETTINGS_PATH || defaultSystemSettings(),
@@ -82,31 +83,56 @@ function folderTrustEnabled(
       if (disk === undefined) continue
 
       // Gemini checks Windows ACLs. Leave that case to the host for named writes.
-      if (process.platform === 'win32') return 'windows-system-settings'
+      if (process.platform === 'win32') {
+        yield 'windows-system-settings'
+
+        return
+      }
+
       if (!secureSystemFile(file)) continue
     }
 
     const config = readJsonFile(physicalPath(file), 'JSON with comments')
 
     if (config === undefined) continue
-    if (!record(config)) return 'unknown'
 
-    const security = config.security
-    const trust = record(security) ? security.folderTrust : undefined
+    if (!record(config)) {
+      yield 'unknown'
 
-    if (record(trust) && Object.hasOwn(trust, 'enabled')) {
-      const { enabled } = trust
-
-      // Gemini expands and coerces strings before testing the highest setting.
-      // A null value uses the built-in default, even when a lower layer exists.
-      if (typeof enabled === 'string') {
-        const expanded = expandGeminiSetting(enabled, env)
-
-        return expanded !== '' && expanded.toLowerCase() !== 'false'
-      }
-
-      return Boolean(enabled ?? true)
+      return
     }
+
+    yield config
+  }
+}
+
+export function geminiFolderTrustEnabled(
+  layers: Iterable<TrustLayer>,
+  env: NodeJS.ProcessEnv,
+): boolean | UnknownTrust {
+  for (const layer of layers) {
+    if (typeof layer === 'string') return layer
+    if (!Object.hasOwn(layer, 'security')) continue
+
+    // A non-object replaces the lower layer's entire subtree in Gemini.
+    if (!record(layer.security)) return true
+    if (!Object.hasOwn(layer.security, 'folderTrust')) continue
+
+    const trust = layer.security.folderTrust
+
+    if (!record(trust)) return true
+    if (!Object.hasOwn(trust, 'enabled')) continue
+
+    const { enabled } = trust
+
+    // Gemini expands and coerces strings before testing the highest setting.
+    if (typeof enabled === 'string') {
+      const expanded = expandGeminiSetting(enabled, env)
+
+      return expanded !== '' && expanded.toLowerCase() !== 'false'
+    }
+
+    return Boolean(enabled ?? true)
   }
 
   return true

@@ -124,6 +124,7 @@ export function planMcp(
         install: installs.entries.get(key),
         machine: installs.machine,
         explicit,
+        intent: edit === undefined ? 'sync' : 'add',
       })
 
     planned.set(key, result)
