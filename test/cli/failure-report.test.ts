@@ -11,6 +11,7 @@ afterEach(removeFixtures)
 const footer = [
   `  Atlas ${version}`,
   `  ${terminalSymbols().next} Report this error at https://github.com/MivernLabs/mivern-atlas/issues/new.`,
+  '  [unexpected]',
 ]
 
 // Runs atlas update with process.cwd replaced by `thrower`, so the command

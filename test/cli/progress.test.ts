@@ -95,6 +95,7 @@ ptyTest('shows a spinner only on stderr when stdout is piped', async () => {
 for (const [label, variables, flags, plain] of [
   ['NO_COLOR', { NO_COLOR: '1' }, [], true],
   ['--no-color', {}, ['--no-color'], true],
+  ['--color over NO_COLOR', { NO_COLOR: '1' }, ['--color'], false],
   ['NODE_DISABLE_COLORS', { NODE_DISABLE_COLORS: '1' }, [], false],
 ] as const) {
   ptyTest(
@@ -115,6 +116,8 @@ for (const [label, variables, flags, plain] of [
       if (plain) {
         expect(trace).toContain(`⠋ ${frameText}`)
         expect(trace).not.toMatch(/\x1b\[[\d;]*m/)
+      } else {
+        expect(trace).toContain(`\x1b[38;2;115;133;255m⠋\x1b[39m ${frameText}`)
       }
     },
   )
@@ -138,29 +141,51 @@ ptyTest('restores the cursor before reporting an HTTP failure', async () => {
 for (const [signal, status] of [
   ['SIGINT', 130],
   ['SIGTERM', 143],
+  ['SIGHUP', 129],
 ] as const) {
-  ptyTest(
-    `${signal} clears the spinner and releases the write lock`,
-    async () => {
-      const project = setup()
-      await project.prepare()
+  ptyTest(`${signal} stops progress and releases the write lock`, async () => {
+    const project = setup()
+    await project.prepare()
 
-      const { code, trace } = await runPty(
-        project.args,
-        {
-          cwd: project.cwd,
-          env: { ...project.env, ATLAS_FIXTURE_DELAY: '5000' },
-        },
-        { signal },
-      )
+    const { code, trace } = await runPty(
+      project.args,
+      {
+        cwd: project.cwd,
+        env: { ...project.env, ATLAS_FIXTURE_DELAY: '5000' },
+      },
+      { signal },
+    )
 
-      expect(code).toBe(status)
-      expect(trace).toContain(frameText)
-      expect(afterSpinner(trace)).toBe(clearRow)
-      expect(existsSync(join(project.cwd, '.atlas', '.write-lock'))).toBe(false)
-    },
-  )
+    expect(code).toBe(status)
+    expect(trace).toContain(frameText)
+
+    if (signal === 'SIGHUP') expect(trace).not.toContain('\x1b[?25h')
+    else expect(afterSpinner(trace)).toBe(clearRow)
+
+    expect(existsSync(join(project.cwd, '.atlas', '.write-lock'))).toBe(false)
+  })
 }
+
+ptyTest(
+  'closing the terminal aborts progress and releases the write lock',
+  async () => {
+    const project = setup()
+    await project.prepare()
+
+    const { code, trace } = await runPty(
+      project.args,
+      {
+        cwd: project.cwd,
+        env: { ...project.env, ATLAS_FIXTURE_DELAY: '5000' },
+      },
+      { hangup: true },
+    )
+
+    expect(trace).toContain(frameText)
+    expect(code).toBe(129)
+    expect(existsSync(join(project.cwd, '.atlas', '.write-lock'))).toBe(false)
+  },
+)
 
 ptyTest(
   'writes no spinner bytes for a fast GitHub request on a TTY',

@@ -34,6 +34,8 @@ test('completes commands, subcommands, options and shell names', () => {
       ['scope', ''],
       ['list', 'remove'],
     ],
+    [['scope', 'list', '--j'], ['--json']],
+    [['scope', 'remove', '--j'], []],
     [
       ['skill', 'add', '--ho'],
       ['--home', '--host'],

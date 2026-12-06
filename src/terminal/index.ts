@@ -1,8 +1,16 @@
-export { colorEnabled, createStyle, type Style } from './style.ts'
+export {
+  colorEnabled,
+  createStyle,
+  withColorPreference,
+  type ColorPreference,
+  type Style,
+} from './style.ts'
 export { isUnicodeSupported, terminalSymbols } from './symbols.ts'
 export { canPrompt } from './prompt.ts'
 export {
   beforeTerminalWrite,
+  canWriteTerminal,
+  withTerminalOutput,
   writeStdoutLine,
   writeStderrLine,
   writeStderr,

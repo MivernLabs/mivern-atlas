@@ -120,42 +120,27 @@ export function validateProjectScope(
   if (folder !== undefined) validateScopePath(folder)
 }
 
-export function listScopes(context: ProjectContext): OutputLine[] {
+type ScopeListing = {
+  readonly path: string
+  readonly packs: readonly { readonly name: string; readonly version: string }[]
+  readonly rules: readonly string[]
+}
+
+export function listScopes(context: ProjectContext): ScopeListing[] {
   validateProjectScope(context)
   const manifest = readManifest(context, manifestLocation(context))
   const scopes = Object.entries(manifest.scopes ?? {})
 
-  if (scopes.length === 0) return ['No per-path scopes configured.']
-
   const folders = scopes.map(([folder]) => folder)
 
-  return scopes.flatMap<OutputLine>(([folder, { packs }]) => {
-    const selected = Object.entries(packs).map(([name, pin]) =>
-      mark('pack', `${name}@${typeof pin === 'string' ? pin : pin.version}`),
-    )
-
-    const rules = scopeRules(context.root, folder, folders).map(
-      ({ file }) => file,
-    )
-
-    return [
-      [mark('path', folder)],
-      [
-        '  Packs: ',
-        ...(selected.length
-          ? selected.flatMap((part, index) => (index ? [', ', part] : [part]))
-          : ['none']),
-      ],
-      [
-        '  Rules: ',
-        ...(rules.length
-          ? rules.flatMap((file, index) =>
-              index ? [', ', mark('path', file)] : [mark('path', file)],
-            )
-          : ['none']),
-      ],
-    ]
-  })
+  return scopes.map(([path, { packs }]) => ({
+    path,
+    packs: Object.entries(packs).map(([name, pin]) => ({
+      name,
+      version: typeof pin === 'string' ? pin : pin.version,
+    })),
+    rules: scopeRules(context.root, path, folders).map(({ file }) => file),
+  }))
 }
 
 export function removeScope(

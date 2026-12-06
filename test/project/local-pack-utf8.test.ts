@@ -141,10 +141,18 @@ test.each(['project root', 'project folder', 'personal profile'] as const)(
     const sync = run(cwd, 'sync', ...flags)
     expect(sync.code).toBe(1)
 
-    const message = sync.stderr
+    const lines = sync.stderr
       .trim()
       .split('\n')
-      .map((line) => line.trim().replace(/^\S+ /, ''))
+      .map((line) => line.trim())
+
+    // The terminal prints the error code on its own last line. Doctor JSON
+    // keeps the message without it.
+    expect(lines.at(-1)).toBe('[local-pack-changed]')
+
+    const message = lines
+      .slice(0, -1)
+      .map((line) => line.replace(/^\S+ /, ''))
       .join(' ')
 
     const doctor = run(cwd, 'doctor', '--json', ...flags)

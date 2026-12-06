@@ -47,6 +47,13 @@ test('pipes retain the bare version and send the operation header and timing to 
   })
 
   expect(run('--color', '--version').stdout).toBe(version + '\n')
+
+  expect(run('-v', '--json', '--color')).toEqual({
+    code: 0,
+    stdout: JSON.stringify({ version }) + '\n',
+    stderr: '',
+  })
+
   expect(run().stdout).not.toContain(atlasBanner)
   const symbols = terminalSymbols(true)
 
@@ -208,7 +215,12 @@ test.skipIf(process.platform === 'win32')(
       `${atlasBanner}[atlas] ${tagline}`,
     )
 
-    expect(await run(['--version', '--json'])).toBe(version + '\n')
+    expect(await run(['--color', '--version'], { NO_COLOR: '1' })).toBe(colored)
+
+    expect(await run(['--version', '--json'])).toBe(
+      JSON.stringify({ version }) + '\n',
+    )
+
     expect(await run(['--help'])).not.toContain(atlasBanner)
 
     expect(await run(['--version'], { TERM: 'linux' })).toBe(

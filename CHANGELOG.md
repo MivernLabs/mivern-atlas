@@ -2,9 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- Use `--help` with a command and an action to see that action's usage, options, notes and examples.
+- Use `atlas scope list --json` for configured paths, packs and rule files, and `atlas --version --json` for the installed version.
+
 ### Changed
 
+- When an error has a code, Atlas prints it in square brackets on stderr. Include it when you search for the error or report it.
 - Build the standalone binaries with Bun bytecode. On macOS arm64, `atlas --version` startup fell from 32.4 ms to 13.0 ms, and each binary grew by about 4.3 MB.
+
+### Fixed
+
+- The last `--color` or `--no-color` flag overrides `NO_COLOR` and `FORCE_COLOR`.
+- On macOS and Linux, Atlas handles SIGHUP by aborting active work, releasing write locks and exiting with code 129.
 
 ## [0.4.1]
 

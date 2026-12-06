@@ -4,6 +4,7 @@ import { mark } from '../output/index.ts'
 import { portablePath } from '../files/index.ts'
 import { validateScopePath } from '../manifest/index.ts'
 import { type Scope } from '../hosts/index.ts'
+import { type ColorPreference } from '../terminal/index.ts'
 import { commands, commandUsage, type Command } from './command-table.ts'
 import { printHelp, usageError } from './usage.ts'
 import {
@@ -15,21 +16,13 @@ import {
 export function readArguments(): ParsedArguments {
   const args = Bun.argv.slice(2)
 
-  const parsed = parseArgs({
+  return parseArgs({
     args,
     options: parseOptions,
     allowPositionals: true,
     strict: false,
     tokens: true,
   })
-
-  for (const token of parsed.tokens) {
-    if (token.kind !== 'option' || token.value !== undefined) continue
-    if (token.name === 'no-color') process.env.NO_COLOR = '1'
-    if (token.name === 'color') process.env.FORCE_COLOR = '1'
-  }
-
-  return parsed
 }
 
 export type ParsedArguments = ReturnType<
@@ -41,6 +34,19 @@ export type ParsedArguments = ReturnType<
     tokens: true
   }>
 >
+
+export function readColorPreference(
+  tokens: ParsedArguments['tokens'],
+): ColorPreference | undefined {
+  const flag = tokens.findLast(
+    (token) =>
+      token.kind === 'option' &&
+      token.value === undefined &&
+      (token.name === 'color' || token.name === 'no-color'),
+  )
+
+  if (flag?.kind === 'option') return flag.name === 'color' ? 'always' : 'never'
+}
 
 // These flags change how Atlas runs without choosing a command.
 export function isBareInvocation(): boolean {
@@ -68,10 +74,10 @@ export function validateArguments(
   args: ParsedArguments,
 ): Invocation | undefined {
   const { positionals } = args
-  const [name, pack] = positionals
+  const [name, action] = positionals
   const command = commands.find((item) => item.name === name)
 
-  if (!validateOptionSyntax(args.tokens, command, pack)) return
+  if (!validateOptionSyntax(args.tokens, command, action)) return
 
   const values = args.values as ValidatedValues
 
@@ -89,19 +95,21 @@ export function validateArguments(
     })
   }
 
-  if (!validateOptionPlacement(args.tokens, command, pack)) return
+  if (!validateOptionPlacement(args.tokens, command, action)) return
 
   if (values.version) return
 
+  const actionForm = command?.forms.find(
+    (form) => 'action' in form && form.action === action,
+  )
+
   if (values.help || !command) {
-    printHelp(command)
+    printHelp(command, actionForm)
 
     return
   }
 
-  const form =
-    command.forms.find((entry) => 'action' in entry && entry.action === pack) ??
-    command.forms.find((entry) => !('action' in entry))
+  const form = actionForm ?? command.forms.find((entry) => !('action' in entry))
 
   const count = positionals.length - (form && 'action' in form ? 2 : 1)
   const bounds = form?.operands
@@ -189,7 +197,7 @@ export function validateArguments(
     values.home !== undefined &&
     scope !== 'user' &&
     command.name !== 'hosts' &&
-    !(command.name === 'source' && (pack === 'remove' || pack === 'update'))
+    !(command.name === 'source' && (action === 'remove' || action === 'update'))
   ) {
     return usageError(
       '--home requires --scope user except with atlas hosts, atlas source update or atlas source remove.',
