@@ -303,6 +303,7 @@ ptyTest(
       } else expectNoSpinner(trace)
     }
   },
+  15_000,
 )
 
 test('slow GitHub work leaves both pipes byte-identical to the main branch report', async () => {

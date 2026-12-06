@@ -1,83 +1,15 @@
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, readlinkSync, symlinkSync } from 'node:fs'
+import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { Client, type CallToolResult } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { version } from '../../package.json'
-import { cli, fixture, removeFixtures } from '../support/cli.ts'
-import { childEnvironment } from '../support/child-environment.ts'
+import { removeFixtures } from '../support/cli.ts'
+import { mcpFixture } from '../support/mcp.ts'
 import { put } from '../support/explain.ts'
 
 afterEach(removeFixtures)
-
-function setup() {
-  const area = fixture()
-  const cwd = join(area, 'project')
-  const home = join(area, 'home')
-  const override = join(area, 'override')
-  const launch = join(cwd, 'app')
-  const preload = join(area, 'forbid-network.ts')
-
-  put(
-    area,
-    'forbid-network.ts',
-    'globalThis.fetch = () => { throw new Error("Unexpected fetch") }\n',
-  )
-
-  put(
-    cwd,
-    'atlas.json',
-    JSON.stringify({
-      schema: 2,
-      packs: { core: '1.1.0' },
-      scopes: { app: { packs: {} } },
-    }),
-  )
-
-  put(cwd, '.atlas/rules/project.md', 'Project rule.\n')
-  put(cwd, '.atlas/scopes/app/scope.md', 'Scoped rule.\n')
-  put(cwd, 'app/index.ts', 'export {}\n')
-  put(cwd, 'app/nested/atlas.json', JSON.stringify({ schema: 2, packs: {} }))
-  put(home, '.atlas/atlas.json', JSON.stringify({ schema: 2, packs: {} }))
-  put(override, '.atlas/atlas.json', JSON.stringify({ schema: 2, packs: {} }))
-  put(home, '.atlas/rules/default.md', 'Default home rule.\n')
-  put(override, '.atlas/rules/override.md', 'Override home rule.\n')
-  symlinkSync(home, join(cwd, 'escape'), 'junction')
-
-  const env = Object.fromEntries(
-    Object.entries(
-      childEnvironment({
-        HOME: home,
-        USERPROFILE: home,
-        CODEX_HOME: '',
-        COPILOT_HOME: '',
-        BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0',
-        NO_COLOR: '1',
-        FORCE_COLOR: undefined,
-      }),
-    ).flatMap(([key, value]) =>
-      value === undefined ? [] : [[key, value] as const],
-    ),
-  )
-
-  const command = process.execPath
-  const args = ['--preload', preload, cli]
-
-  function json(directory: string, operands: string[], code = 0): unknown {
-    const result = Bun.spawnSync([command, ...args, ...operands, '--json'], {
-      cwd: directory,
-      env,
-    })
-
-    expect(result.stderr.toString()).toBe('')
-    expect(result.exitCode).toBe(code)
-
-    return JSON.parse(result.stdout.toString())
-  }
-
-  return { area, cwd, home, override, launch, command, args, env, json }
-}
 
 function snapshot(directory: string): Record<string, string> {
   return Object.fromEntries(
@@ -107,9 +39,24 @@ function expectOutput(result: CallToolResult, expected: unknown): void {
   ])
 }
 
+function expectToolError(result: CallToolResult, text: string): void {
+  expect(result.isError).toBe(true)
+  expect(result.content).toEqual([{ type: 'text', text }])
+}
+
 test('lists three read-only tools and returns the CLI JSON without changing the fixture', async () => {
-  const { area, cwd, home, override, launch, command, args, env, json } =
-    setup()
+  const {
+    area,
+    cwd,
+    home,
+    override,
+    launch,
+    command,
+    args,
+    env,
+    invoke,
+    json,
+  } = mcpFixture()
 
   const before = snapshot(area)
 
@@ -209,103 +156,128 @@ test('lists three read-only tools and returns the CLI JSON without changing the 
       )
     }
 
-    const nested = await client.callTool({
-      name: 'explain',
-      arguments: { path: 'nested', hosts: [] },
-    })
-
-    expect(nested.structuredContent).toMatchObject({ folder: 'app' })
-
-    for (const arguments_ of [
-      { path: home },
-      { path: home, scope: 'user' },
-      { path: '../escape' },
-    ]) {
-      const result = await client.callTool({
+    expectOutput(
+      await client.callTool({
         name: 'explain',
-        arguments: arguments_,
-      })
+        arguments: { path: 'nested', hosts: ['codex'] },
+      }),
+      json(launch, ['explain', 'nested', '--host', 'codex']),
+    )
 
-      expect(result.isError).toBe(true)
+    expect(
+      (
+        await client.callTool({
+          name: 'explain',
+          arguments: { hosts: [] },
+        })
+      ).isError,
+    ).toBe(true)
 
-      expect(result.content).toEqual([
-        {
-          type: 'text',
-          text: '[explain-path] Use a path inside the launch project.',
-        },
-      ])
+    for (const scope of ['project', 'user']) {
+      for (const path of [
+        home,
+        join(home, 'missing'),
+        '../escape',
+        '../escape/missing',
+      ]) {
+        expectToolError(
+          await client.callTool({
+            name: 'explain',
+            arguments: { path, scope },
+          }),
+          '[explain-path] Use a path inside the launch project.',
+        )
+      }
     }
 
-    const escapedRules = await client.callTool({
-      name: 'rules',
-      arguments: { path: 'escape' },
-    })
+    expectToolError(
+      await client.callTool({ name: 'rules', arguments: { path: 'escape' } }),
+      '[mcp-path] Use a path inside the launch project.',
+    )
 
-    expect(escapedRules.isError).toBe(true)
+    for (const [path, message] of [
+      ['APP', 'Scope "APP" differs only in case from "app". Use "app".'],
+      [
+        'app/',
+        'Invalid scope path "app/". Use a normalized project-relative directory outside .atlas, .agents, .claude, .git and node_modules.',
+      ],
+    ] as const) {
+      expect(invoke(cwd, ['rules', '--path', path]).stderr).toContain(message)
 
-    expect(escapedRules.content).toEqual([
-      {
-        type: 'text',
-        text: '[mcp-path] Use a path inside the launch project.',
-      },
-    ])
+      expectToolError(
+        await client.callTool({ name: 'rules', arguments: { path } }),
+        `[failed] ${message}`,
+      )
+    }
 
     expect(snapshot(area)).toEqual(before)
 
     put(cwd, '.atlas/rules/added.md', 'A rule written between calls.\n')
     expectOutput(await client.callTool({ name: 'rules' }), json(cwd, ['rules']))
-    expect(stderr).toBe('')
 
     put(cwd, 'atlas.json', '{')
-    const failed = await client.callTool({ name: 'rules' })
-    expect(failed.isError).toBe(true)
 
-    expect(failed.content).toEqual([
-      { type: 'text', text: 'Atlas could not complete this request.' },
-    ])
+    expect(invoke(cwd, ['rules']).stderr).toContain(
+      'atlas.json is not valid JSON.',
+    )
+
+    expectToolError(
+      await client.callTool({ name: 'rules' }),
+      '[failed] atlas.json is not valid JSON.',
+    )
   } finally {
     await client.close()
   }
 
   expect(errors).toEqual([])
-  expect(stderr).toContain('atlas.json')
+  expect(stderr).toBe('')
 })
 
-test('serves a legacy initialize client and reads the default home', async () => {
-  const { area, command, args, env, json } = setup()
+test.each([
+  'default home outside a project',
+  'override home from its subdirectory',
+] as const)(
+  'serves a legacy initialize client using the %s',
+  async (location) => {
+    const { area, override, command, args, env, json } = mcpFixture()
+    const usesOverride = location === 'override home from its subdirectory'
+    const cwd = usesOverride ? join(override, 'work') : area
+    const homeOptions = usesOverride ? ['--home', override] : []
 
-  const client = new Client(
-    { name: 'atlas-test', version: '1.0.0' },
-    { versionNegotiation: { mode: 'legacy' } },
-  )
-
-  const transport = new StdioClientTransport({
-    command,
-    args: [...args, 'mcp', 'serve'],
-    cwd: area,
-    env,
-  })
-
-  try {
-    await client.connect(transport)
-    expect(client.getProtocolEra()).toBe('legacy')
-    expect(client.getServerVersion()).toMatchObject({ name: 'atlas', version })
-
-    expectOutput(
-      await client.callTool({ name: 'rules', arguments: { scope: 'user' } }),
-      json(area, ['rules', '--scope', 'user']),
+    const client = new Client(
+      { name: 'atlas-test', version: '1.0.0' },
+      { versionNegotiation: { mode: 'legacy' } },
     )
 
-    const project = await client.callTool({ name: 'rules' })
-    expect(project.isError).toBe(true)
+    const transport = new StdioClientTransport({
+      command,
+      args: [...args, 'mcp', 'serve', ...homeOptions],
+      cwd,
+      env,
+    })
 
-    expect(project.content).toEqual([
-      {
-        type: 'text',
-        text: '[explain-project] No Atlas project contains that path. Run atlas init in the project root.',
-      },
-    ])
-  } finally {
-    await client.close()
-  }
-})
+    try {
+      await client.connect(transport)
+      expect(client.getProtocolEra()).toBe('legacy')
+
+      expect(client.getServerVersion()).toMatchObject({
+        name: 'atlas',
+        version,
+      })
+
+      expectOutput(
+        await client.callTool({ name: 'rules', arguments: { scope: 'user' } }),
+        json(cwd, ['rules', '--scope', 'user', ...homeOptions]),
+      )
+
+      for (const name of ['rules', 'explain']) {
+        expectToolError(
+          await client.callTool({ name }),
+          '[explain-project] No Atlas project contains that path. Run atlas init in the project root.',
+        )
+      }
+    } finally {
+      await client.close()
+    }
+  },
+)

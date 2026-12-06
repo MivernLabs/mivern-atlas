@@ -1,9 +1,7 @@
 import { type McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { AtlasError, errorMessage } from '../errors/index.ts'
 import { portablePath } from '../files/index.ts'
-import { validateScopePath } from '../manifest/index.ts'
-import { listRules } from '../project/index.ts'
+import { listRules, type GuidanceRules } from '../project/index.ts'
 import { checkProjectPath, type ToolLocations } from './locations.ts'
 import { pathInput, readOnly, scopeSchema, toolResult } from './tool-result.ts'
 
@@ -49,11 +47,12 @@ const outputSchema = z.looseObject({
       }),
     ]),
   ),
-})
+}) satisfies z.ZodType<GuidanceRules>
 
 export function registerRules(
   server: McpServer,
   locations: ToolLocations,
+  signal: AbortSignal,
 ): void {
   server.registerTool(
     'rules',
@@ -68,29 +67,17 @@ export function registerRules(
       }),
       outputSchema,
     },
-    ({ scope = 'project', path }) =>
-      toolResult(async () => {
+    ({ scope = 'project', path }, request) =>
+      toolResult(AbortSignal.any([signal, request.mcpReq.signal]), async () => {
         const context = locations.context(scope)
+        const folder = path === undefined ? undefined : portablePath(path)
 
-        if (path === undefined) return listRules(context)
+        if (scope === 'project' && folder !== undefined)
+          checkProjectPath(context.root, folder)
 
-        if (scope === 'user')
-          throw new AtlasError(
-            'mcp-path',
-            'A rules path requires project scope.',
-          )
+        const output = await listRules(context, folder)
 
-        const folder = portablePath(path)
-
-        try {
-          validateScopePath(folder)
-        } catch (error) {
-          throw new AtlasError('mcp-path', errorMessage(error))
-        }
-
-        checkProjectPath(context.root, folder)
-
-        return listRules(context, folder)
+        return output satisfies z.input<typeof outputSchema>
       }),
   )
 }

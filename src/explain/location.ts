@@ -21,13 +21,13 @@ export function explainLocation(options: {
 }): { context: ProjectContext; path: string; relativeDirectory?: string } {
   const { cwd, scope, home, projectRoot } = options
   const target = resolve(cwd, options.path ?? '.')
+
+  if (projectRoot !== undefined)
+    requireProjectPath(projectRoot, tryPhysicalPath(target))
+
   const existing = existingLocation(target)
 
-  if (projectRoot !== undefined && !inside(projectRoot, existing.path))
-    throw new AtlasError(
-      'explain-path',
-      'Use a path inside the launch project.',
-    )
+  if (projectRoot !== undefined) requireProjectPath(projectRoot, existing.path)
 
   if (scope === 'user') {
     return {
@@ -37,7 +37,9 @@ export function explainLocation(options: {
   }
 
   const { path, directory } = existing
-  const root = projectRoot ?? findProjectRoot(directory)
+  const root = findProjectRoot(directory, home)
+
+  if (projectRoot !== undefined) requireProjectPath(projectRoot, root)
 
   return {
     context: createProject(root),
@@ -46,12 +48,24 @@ export function explainLocation(options: {
   }
 }
 
-function findProjectRoot(directory: string): string {
+function requireProjectPath(root: string, path: string | undefined): void {
+  if (path === undefined || !inside(root, path))
+    throw new AtlasError(
+      'explain-path',
+      'Use a path inside the launch project.',
+    )
+}
+
+function findProjectRoot(directory: string, home?: string): string {
   const personalHome = tryPhysicalPath(userHome())
+
+  const overrideHome =
+    home === undefined ? undefined : tryPhysicalPath(userHome(home))
+
   let root = directory
 
   for (;;) {
-    const atHome = root === personalHome
+    const atHome = root === personalHome || root === overrideHome
     const manifest = isManifestFile(join(root, 'atlas.json'))
 
     const legacy =

@@ -12,6 +12,7 @@ import {
   CachedPackMissing,
   type Manifest,
   type Selection,
+  validateScopePath,
 } from '../manifest/index.ts'
 import { type ProjectContext, scopeFlags } from './context.ts'
 import { manifestLocation, readManifest } from './manifest-file.ts'
@@ -64,6 +65,13 @@ export async function listRules(
   context: ProjectContext,
   folder?: string,
 ): Promise<GuidanceRules> {
+  if (folder !== undefined) {
+    if (context.scope === 'user')
+      throw new Error('--path requires project scope.')
+
+    validateScopePath(folder)
+  }
+
   const initialized = hasDirectory(context)
 
   if (!initialized && context.scope === 'project') {

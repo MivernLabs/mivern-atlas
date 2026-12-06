@@ -18,7 +18,7 @@ export function toolLocations(
   let launchProject: ProjectContext | AtlasError
 
   try {
-    launchProject = explainLocation({ cwd, scope: 'project' }).context
+    launchProject = explainLocation({ cwd, scope: 'project', home }).context
   } catch (error) {
     if (!(error instanceof AtlasError) || error.code !== 'explain-project')
       throw error

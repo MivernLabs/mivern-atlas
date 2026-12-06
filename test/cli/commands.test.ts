@@ -64,6 +64,13 @@ test('help for a known action shows its own options, notes and examples', () => 
   expect(run(cwd, 'skill', 'add', '--help', '--json').code).toBe(2)
 })
 
+test('points mcp serve callers to the scope tool input', () => {
+  const result = run(fixture(), 'mcp', 'serve', '--scope', 'user')
+
+  expect(result.code).toBe(2)
+  expect(result.stderr).toContain('MCP tools take scope as a tool input.')
+})
+
 // Sync stops at .atlas first, so the unreadable AGENTS.md is a later stop.
 // Sync never stops on a missing CLAUDE.md import.
 test('doctor preserves structured output for broken project paths', () => {

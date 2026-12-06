@@ -24,6 +24,10 @@
 
 - When an installed skill copy outside a Git work tree differs from its lock only in line endings, Atlas prints a delete command and a scoped `atlas sync` rerun. Atlas prints the delete command only when Git confirms the folder is outside a work tree, local install records prove Atlas created it, the path has no links and the folder neither is nor holds a selected or loaded skill source.
 
+### Changed
+
+- `atlas rules --json` includes `schema: 1`. Atlas keeps the number when it adds fields.
+
 ## [0.4.0]
 
 ### Added
