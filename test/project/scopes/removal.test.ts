@@ -58,14 +58,14 @@ test('adds, lists and removes project scopes with explicit output ownership', ()
 
   expect(JSON.parse(json.stdout)).toEqual([
     {
-      path: 'frontend',
-      packs: [{ name: 'react', version: '1.0.0' }],
-      rules: [],
-    },
-    {
       path: 'backend',
       packs: [{ name: 'rails', version: '1.1.0' }],
       rules: ['.atlas/scopes/backend/a.md', '.atlas/scopes/backend/z.md'],
+    },
+    {
+      path: 'frontend',
+      packs: [{ name: 'react', version: '1.0.0' }],
+      rules: [],
     },
   ])
 

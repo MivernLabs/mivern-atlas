@@ -62,7 +62,9 @@ function commandHelp(
           : note
               .filter(
                 (part) =>
-                  !action || !('action' in part) || part.action === action,
+                  !action ||
+                  !('actions' in part) ||
+                  part.actions.some((name) => name === action),
               )
               .map((part) => part.text)
               .join(' ')

@@ -9,7 +9,7 @@
 
 ### Changed
 
-- Atlas prints error codes in square brackets on stderr so you can search for them or include them in an issue.
+- When an error has a code, Atlas prints it in square brackets on stderr. Include it when you search for the error or report it.
 
 ### Fixed
 

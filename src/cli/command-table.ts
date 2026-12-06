@@ -11,8 +11,8 @@ const homeOption = ['--home <dir>', 'Override the home directory'] as const
 
 export const commonOptions: readonly HelpRow[] = [
   ['--no-input', 'Never prompt'],
-  ['--no-color', 'Turn off color (NO_COLOR=1 does the same)'],
-  ['--color', 'Force color (FORCE_COLOR=1 does the same)'],
+  ['--no-color', 'Turn off color. Overrides NO_COLOR and FORCE_COLOR'],
+  ['--color', 'Force color. Overrides NO_COLOR and FORCE_COLOR'],
   ['-h, --help', 'Show help for Atlas or a command'],
   ['-v, --version', 'Print the Atlas version'],
 ]
@@ -54,7 +54,7 @@ type CommandNote =
   | string
   | readonly {
       readonly text: string
-      readonly action?: string
+      readonly actions?: readonly string[]
     }[]
 
 type CommandDefinition = {
@@ -220,7 +220,7 @@ export const commands = [
           text: 'Scope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes.',
         },
         {
-          action: 'remove',
+          actions: ['remove'],
           text: 'Removal preserves authored guidance and rule files.',
         },
       ],
@@ -322,23 +322,23 @@ export const commands = [
     notes: [
       [
         {
-          action: 'add',
-          text: 'For `skill add` with a direct GitHub URL, pass both --ref and --path.',
+          actions: ['add'],
+          text: 'With a direct GitHub URL, pass both --ref and --path.',
         },
         {
-          action: 'update',
+          actions: ['update'],
           text: 'For `skill update`, pass --ref and Atlas reuses the recorded path.',
         },
       ],
       [
         {
-          action: 'add',
+          actions: ['add', 'remove'],
           text: 'Project scope defaults to all hosts. User scope defaults to the hosts in the profile or to detected hosts. Run atlas hosts for supported IDs.',
         },
       ],
       [
         {
-          action: 'remove',
+          actions: ['remove'],
           text: 'For removal, use the name from SKILL.md. With --host, Atlas removes only copies that no remaining host reads.',
         },
       ],

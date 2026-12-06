@@ -4,6 +4,7 @@ import { type default as YoctoSpinner, type Spinner } from 'yocto-spinner'
 import {
   accentColor,
   beforeTerminalWrite,
+  canWriteTerminal,
   isUnicodeSupported,
   terminalSymbols,
 } from '../terminal/index.ts'
@@ -43,6 +44,12 @@ function spinnerStream(
 
   const output = new Writable({
     write(chunk: Buffer, _encoding, done) {
+      if (!canWriteTerminal(stream)) {
+        done()
+
+        return
+      }
+
       const text = chunk.toString()
       const space = text.indexOf(' ')
 
@@ -66,9 +73,12 @@ function spinnerStream(
   return Object.assign(output, {
     isTTY: true,
     columns: Number.MAX_SAFE_INTEGER,
-    cursorTo: stream.cursorTo.bind(stream),
-    moveCursor: stream.moveCursor.bind(stream),
-    clearLine: stream.clearLine.bind(stream),
+    cursorTo: (...args: Parameters<ProgressStream['cursorTo']>) =>
+      !canWriteTerminal(stream) || stream.cursorTo(...args),
+    moveCursor: (...args: Parameters<ProgressStream['moveCursor']>) =>
+      !canWriteTerminal(stream) || stream.moveCursor(...args),
+    clearLine: (...args: Parameters<ProgressStream['clearLine']>) =>
+      !canWriteTerminal(stream) || stream.clearLine(...args),
   })
 }
 
@@ -141,7 +151,7 @@ function createProgress(
 
       // Ctrl+C can drop the end of a synchronized frame before the terminal
       // reads it, so end synchronized output again before showing the cursor.
-      if (spinner) stream.write('\x1b[?2026l')
+      if (spinner && canWriteTerminal(stream)) stream.write('\x1b[?2026l')
 
       spinner?.stop()
     },
