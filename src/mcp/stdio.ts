@@ -20,7 +20,7 @@ export async function serveAtlasStdio({
   const locations = toolLocations(cwd, home)
   const transport = new StdioServerTransport()
 
-  const server = serveStdio(() => createAtlasServer(locations), {
+  const server = serveStdio(() => createAtlasServer(locations, signal), {
     transport,
     onerror: (error) => writeStderrLine(error.stack ?? error.message),
   })

@@ -6,6 +6,10 @@
 
 - `atlas mcp serve` lets coding agents call `explain`, `rules` and `doctor` over stdio. Atlas reads the launch project's state or your personal profile and writes no files.
 
+### Changed
+
+- `atlas rules --json` includes `schema: 1`. Atlas keeps the number when it adds fields.
+
 ## [0.4.0]
 
 ### Added
