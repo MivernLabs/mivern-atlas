@@ -10,9 +10,19 @@ atlas mcp add tools --host claude --env TOOLS_TOKEN -- node tools.js
 atlas mcp list
 ```
 
-Atlas stores the selection in `atlas.json` and calls the host CLI to install it. Pass each argument after `--`. Use `--env` once for each variable the server needs. Set its value in the environment that starts the host. Atlas stores the variable name and Claude Code writes a reference such as `${TOOLS_TOKEN}`.
+Atlas stores the selection in `atlas.json` and calls the host CLI to install it. Pass each argument after `--`.
 
-Use `--scope user` to select a server in an initialized personal profile. Add `--home <dir>` to work with a different home. Omit `--host` to target all registered hosts in a project, or to use the profile's host list or detected hosts in user scope. Atlas skips unsupported default hosts and reports unsupported hosts you name as failures. Use `--host claude` to target only Claude Code.
+## Environment variables
+
+Use `--env` once for each variable the server needs. Set its value in the environment that starts the host. Atlas stores the variable name. Claude Code writes a reference such as `${TOOLS_TOKEN}`.
+
+## Scope and hosts
+
+- Use `--scope user` to select a server in an initialized personal profile.
+- Add `--home <dir>` to work with a different home.
+- Use `--host claude` to target only Claude Code.
+- Omit `--host` to target all registered hosts in a project. In user scope, Atlas uses the profile's host list or detected hosts.
+- Atlas skips unsupported default hosts. Atlas reports unsupported hosts you name as failures.
 
 ## Host support for Atlas 0.5
 
@@ -35,8 +45,20 @@ atlas mcp remove tools --dry-run
 atlas mcp remove tools
 ```
 
-`atlas sync` compares selections with the host config and applies pending changes. `atlas sync --check` exits with 3 for pending changes and 1 when a host fails. Commands that inspect configurations read the files directly and leave the servers stopped.
+`atlas sync` compares selections with the host config and applies pending changes. `atlas sync --check` exits with 3 for pending changes and 1 when a host fails. Inspection commands read host config files directly and leave servers stopped.
 
-Atlas keeps ownership records in `.atlas/mcp-installs.json` for the project or in the selected home's `.atlas/mcp-installs.json`. The record stays on this machine. Atlas only removes or replaces an entry when the config file and server name match a local record and the entry still has the recorded SHA-256. On a fresh clone, a matching entry in a committed `.mcp.json` appears as current and unowned. Atlas will not remove it on that machine. An unowned entry that differs from the selection is a conflict. Removing a selection leaves an edited entry in place and drops its local record. Atlas keeps a deselected entry while another selected host reads its config file. It can update a matching entry it owns in that shared file. If the host CLI fails during that update, the entry is missing from the file until the next `atlas sync` adds it back.
+## Ownership and removal
 
-If a host CLI fails during a write, Atlas keeps the saved selection for a later sync. If the host wrote an entry before Atlas could record it, the next sync leaves a matching entry in place and reports that it is unowned.
+Atlas keeps ownership records in `.atlas/mcp-installs.json` for the project, or in the selected home's `.atlas/mcp-installs.json`. These records stay on this machine.
+
+Atlas removes or replaces an entry only when the config file and server name match a local record and the entry still has the recorded SHA-256. These rules apply when an entry is unowned, edited or shared:
+
+- On a fresh clone, a matching entry in a committed `.mcp.json` appears as current and unowned. Atlas does not remove it on that machine.
+- An unowned entry that differs from the selection is a conflict.
+- Removing a selection leaves an edited entry in place and drops its local record.
+- Atlas keeps a deselected entry while another host selected for the same server reads that config file. Atlas can update a matching entry it owns in that shared file. If the host CLI fails during that update, the entry is missing from the file until the next `atlas sync` adds it back.
+
+### Host CLI failures
+
+- If a host CLI fails during a write, Atlas keeps the saved selection for a later sync.
+- If the host wrote an entry before Atlas could record it, the next sync leaves a matching entry in place and reports that it is unowned.
