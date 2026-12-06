@@ -16,6 +16,8 @@
 
 CI runs on every pull request and every push to `main`, when you start it by hand, and when the Release workflow or another workflow calls it. Every run uses standard GitHub-hosted Linux (`ubuntu-latest`), macOS (`macos-15`) and Windows (`windows-latest`) runners, which cost nothing for a public repository. A new commit on a pull request cancels that pull request's older run.
 
+Local and release builds compile Atlas with `--bytecode`, so Bun loads precompiled bytecode instead of parsing the bundle on every start. That cut `atlas --version` from 32.4 ms to 13.0 ms on macOS arm64. `--bytecode` switches Bun's default output to CommonJS, which cannot hold the entry point's top-level await, so the build also passes `--format=esm`. The release smoke test fails when a binary falls back to parsing its source.
+
 Run `bun run release:check` to compile your host binary, smoke-test it, and install and check both npm launcher names in a temporary prefix.
 
 Run `bun scripts/release/notices.ts` when a runtime dependency changes. The check command verifies the generated notices against the lockfile and installed license texts. For a Bun upgrade, add the corresponding upstream notices in `scripts/release/licenses/`. The release ships the notices as a separate asset and includes them in each npm package and binary archive.

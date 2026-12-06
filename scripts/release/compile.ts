@@ -13,7 +13,14 @@ export function compile(output: string, target?: string): void {
 
   mkdirSync(dirname(output), { recursive: true })
 
-  const args = [process.execPath, 'build', '--compile', './src/main.ts']
+  const args = [
+    process.execPath,
+    'build',
+    '--compile',
+    '--bytecode',
+    '--format=esm',
+    './src/main.ts',
+  ]
 
   if (target) args.push(`--target=bun-${target}`)
 
