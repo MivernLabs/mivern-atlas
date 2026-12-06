@@ -28,7 +28,7 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
     (id) => id !== 'claude' && id !== 'gemini',
   )
 
-  const group = `Skipped ${skippedHosts.length} default hosts without MCP management in project scope: ${skippedHosts.join(', ')}. Codex needs user scope and no environment references.`
+  const group = `Skipped ${skippedHosts.length} default hosts in project scope: ${skippedHosts.join(', ')}. Codex needs user scope and no environment references.`
   const added = run(['mcp', 'add', 'tools', '--', 'node', 'tools.js'])
   expect(added.code).toBe(0)
   expect(added.err).toBe('')
@@ -100,10 +100,14 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
   )
 
   const unavailable = run(['sync', '--check'], { PATH: '' })
-  expect(unavailable.code).toBe(1)
-  expect(unavailable.err).toContain('MCP tools (claude)')
-  expect(unavailable.err).toContain('Host unavailable.')
-  expect(unavailable.out).toContain(`MCP tools  ${group}`)
+  expect(unavailable.code).toBe(0)
+  expect(unavailable.err).toBe('')
+  expect(unavailable.out).toContain('Claude Code CLI is unavailable.')
+  expect(unavailable.out).toContain('Gemini CLI is unavailable.')
+
+  expect(unavailable.out).toContain(
+    `Skipped ${allHosts.length} default hosts in project scope`,
+  )
 
   const removed = run(['mcp', 'remove', 'tools'])
   expect(removed.code).toBe(0)
@@ -144,7 +148,7 @@ test('groups two servers separately and keeps the profile host order', () => {
   expect(synced.code).toBe(0)
 
   const suffix =
-    'Skipped 1 default host without MCP management in user scope: codex. Codex needs user scope and no environment references.'
+    'Skipped 2 default hosts in user scope: gemini, codex. Gemini needs a selection without environment references. Codex needs user scope and no environment references.'
 
   expect(
     synced.out.split('\n').filter((line) => line.includes('Skipped ')),

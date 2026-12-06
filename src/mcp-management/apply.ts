@@ -2,7 +2,8 @@ import { errorMessage, isProgrammingError } from '../errors/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { entryHash, entryKey, selectionHash } from './installs.ts'
 import { type Entry, type Observation, type Change } from './inspection.ts'
-import { HostCommandError } from './driver.ts'
+import { HostCommandError, UntrustedWorkspaceError } from './driver.ts'
+import { differingField } from './entry-match.ts'
 import { type Plan, isChange } from './plan.ts'
 
 type Completed = Entry & {
@@ -64,6 +65,10 @@ async function applyEntry(
           'The entry changed during sync. Rerun Atlas to inspect it.',
         )
 
+      const refusal = target.writeRefusal?.(name, entries)
+
+      if (refusal !== undefined) throw new Error(refusal)
+
       await target.remove(name, signal)
 
       if (Object.hasOwn(target.read(), name))
@@ -74,10 +79,16 @@ async function applyEntry(
       if (kind === 'remove') return { ...entry, kind: 'removed' }
     }
 
-    if (Object.hasOwn(target.read(), name))
+    const before = target.read()
+
+    if (Object.hasOwn(before, name))
       throw new Error(
         'An entry appeared before Atlas could add it. Rerun Atlas to inspect it.',
       )
+
+    const refusal = target.writeRefusal?.(name, before)
+
+    if (refusal !== undefined) throw new Error(refusal)
 
     installs.save(undefined, entry)
     await target.add(name, change.selection, signal)
@@ -87,6 +98,13 @@ async function applyEntry(
     if (!Object.hasOwn(entries, name))
       throw new Error(
         'The host did not write the entry to the expected config file.',
+      )
+
+    const field = differingField(target, change.selection, entries[name])
+
+    if (field !== undefined)
+      throw new Error(
+        `The host wrote a different value for "${field}". Atlas left the entry unrecorded. Review it in the host configuration.`,
       )
 
     installs.save(
@@ -105,9 +123,18 @@ async function applyEntry(
 
     if (isProgrammingError(error)) throw error
 
+    const reason = errorMessage(error)
+
+    if (
+      error instanceof UntrustedWorkspaceError &&
+      'explicit' in change &&
+      !change.explicit
+    )
+      return { ...entry, kind: 'skipped', reason, shortReason: reason }
+
     const failure = error instanceof HostCommandError ? 'host-failed' : 'failed'
 
-    return { ...entry, kind: failure, reason: errorMessage(error) }
+    return { ...entry, kind: failure, reason }
   }
 }
 

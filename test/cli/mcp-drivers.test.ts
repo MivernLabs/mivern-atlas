@@ -37,7 +37,7 @@ function hostWorkspace(spec: (typeof hosts)[number]) {
   const manifest = join(home, '.atlas', 'atlas.json')
 
   const envArgs =
-    host === 'codex' ? [] : ['--env', 'TOOLS_TOKEN', '--env', 'OPTIONAL']
+    host === 'copilot' ? ['--env', 'TOOLS_TOKEN', '--env', 'OPTIONAL'] : []
 
   const add = [
     'mcp',
@@ -123,7 +123,7 @@ for (const spec of hosts) {
       tools: {
         command: 'node',
         args: serverArgs,
-        ...(host !== 'codex' && { env: refs }),
+        ...(host === 'copilot' && { env: refs }),
         ...(host === 'copilot' && { type: 'local', tools: ['*'] }),
       },
     })
@@ -206,6 +206,37 @@ for (const spec of hosts) {
     expect(read(file)).toBe(after)
     expect(json(installs).installs).toEqual([])
     expect(calls().map((argv) => argv[1])).toEqual(['add'])
+  })
+
+  test(`${host} replaces an owned entry and refuses a mismatched read-back`, () => {
+    const { run, installs, add, calls, entries } = hostWorkspace(spec)
+    expect(run(add).code).toBe(0)
+
+    const replaced = [
+      ...add.slice(0, add.indexOf('--') + 1),
+      'node',
+      'replacement.js',
+    ]
+
+    expect(run(replaced).out).toContain('Updated.')
+    expect(entries().tools).toMatchObject({ args: ['replacement.js'] })
+
+    const different = [...replaced, 'new-arg']
+    const mismatch = run(different, { ATLAS_TEST_MCP_BAD_READBACK: '1' })
+
+    expect(mismatch.code).toBe(1)
+    expect(mismatch.err).toContain('different value for "args"')
+    expect(json(installs).installs).toEqual([])
+    const conflict = run(['sync', '--check', ...userScope])
+    expect(conflict.err).toContain('Conflict.')
+
+    expect(calls().map((argv) => argv[1])).toEqual([
+      'add',
+      'remove',
+      'add',
+      'remove',
+      'add',
+    ])
   })
 
   test(`${host} reports unavailable, nonzero and timed out writes`, () => {

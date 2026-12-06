@@ -102,7 +102,7 @@ export function mcpSkippedGroups(
   return [...groups].map(([name, { hosts, reasons }]) => ({
     name,
     message: [
-      `Skipped ${quantity(hosts.length, 'default host')} without MCP management in ${scope} scope: ${hosts.join(', ')}.`,
+      `Skipped ${quantity(hosts.length, 'default host')} in ${scope} scope: ${hosts.join(', ')}.`,
       ...reasons,
     ].join(' '),
   }))

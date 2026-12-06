@@ -8,6 +8,7 @@ import {
   runExecutable,
   toolEnvironment,
 } from '../process/index.ts'
+import { type McpServerSelection } from '../manifest/index.ts'
 import { HostCommandError, type DriverContext } from './driver.ts'
 import { readJsonFile } from './json-file.ts'
 
@@ -37,10 +38,10 @@ export function hostCommand(
     readonly name: string
     readonly bin: string
     readonly npm?: string
-    readonly failureHelp?: (excerpt: string) => string | undefined
+    readonly failure?: (excerpt: string) => HostCommandError | undefined
   },
 ): Invocation {
-  const { name, bin, npm, failureHelp } = host
+  const { name, bin, npm, failure } = host
   const { scope, root } = context
   const path = env.PATH ?? ''
   const projectRoot = scope === 'project' ? root : undefined
@@ -110,10 +111,13 @@ export function hostCommand(
       if (result.kind === 'timeout')
         throw new HostCommandError(`${name} CLI timed out.` + detail)
 
-      throw new HostCommandError(
-        `${name} CLI failed.` +
-          (failureHelp?.(excerpt) ??
-            detail + ' Check the host configuration and rerun Atlas.'),
+      throw (
+        failure?.(excerpt) ??
+        new HostCommandError(
+          `${name} CLI failed.` +
+            detail +
+            ' Check the host configuration and rerun Atlas.',
+        )
       )
     },
   }
@@ -134,26 +138,35 @@ function npmGlobalBin(
 
     if (!record(manifest) || manifest.name !== name) return undefined
 
-    const entry =
-      typeof manifest.bin === 'string'
-        ? manifest.bin
-        : record(manifest.bin)
-          ? manifest.bin[bin]
-          : undefined
+    if (!record(manifest.bin) || !Object.hasOwn(manifest.bin, bin))
+      return undefined
 
-    if (typeof entry !== 'string' || !entry || isAbsolute(entry))
+    const entry = manifest.bin[bin]
+
+    if (
+      typeof entry !== 'string' ||
+      !entry ||
+      entry.includes('\0') ||
+      isAbsolute(entry)
+    )
       return undefined
 
     const path = resolve(directory, entry)
     const script = tryPhysicalPath(path)
     const physicalDirectory = tryPhysicalPath(directory)
 
+    const physicalRoot =
+      projectRoot === undefined
+        ? undefined
+        : (tryPhysicalPath(projectRoot) ?? projectRoot)
+
     if (
       script === undefined ||
       physicalDirectory === undefined ||
       !inside(directory, path) ||
       !inside(physicalDirectory, script) ||
-      (projectRoot !== undefined && inside(projectRoot, script)) ||
+      (projectRoot !== undefined && inside(projectRoot, path)) ||
+      (physicalRoot !== undefined && inside(physicalRoot, script)) ||
       !stat(script)?.isFile()
     )
       return undefined
@@ -164,4 +177,10 @@ function npmGlobalBin(
 
     return undefined
   }
+}
+
+export function references(
+  env: NonNullable<McpServerSelection['env']>,
+): [string, string][] {
+  return [...new Set(env)].map((key) => [key, '${' + key + '}'])
 }

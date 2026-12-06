@@ -9,13 +9,17 @@ import {
   stat,
 } from '../files/index.ts'
 import { record } from '../json/index.ts'
-import { type McpServerSelection } from '../manifest/index.ts'
-import { type DriverContext, type FailedTarget } from './driver.ts'
+import {
+  type DriverContext,
+  type FailedTarget,
+  type HostEntries,
+} from './driver.ts'
+import { readJsonFile } from './json-file.ts'
 
 export function configDirectory(
   context: DriverContext,
   directory: string,
-  setting: string,
+  setting?: string,
 ): string | FailedTarget {
   const path = resolve(context.root, directory)
 
@@ -38,7 +42,7 @@ export function configDirectory(
     return {
       kind: 'failed',
       file: path,
-      reason: `Cannot use ${setting} at ${portablePath(path)}. Set it to a readable directory${context.homeOverride === undefined ? '' : ' inside the selected home'}.`,
+      reason: `Cannot use ${setting === undefined ? '' : setting + ' at '}${portablePath(path)}. Set it to a readable directory${context.homeOverride === undefined ? '' : ' inside the selected home'}.`,
     }
   }
 }
@@ -47,39 +51,17 @@ export function readHostEntries(
   file: string,
   key: string,
   format: 'JSON' | 'JSON with comments' | 'TOML' = 'JSON',
-): Readonly<Record<string, unknown>> {
+): HostEntries {
   const label = portablePath(file)
   const entry = stat(file)
 
   if (entry && (!entry.isFile() || entry.nlink > 1))
     throw new Error(`Expected a standalone config file at ${label}.`)
 
-  const invalid = (cause: unknown) =>
-    new Error(
-      `Cannot read ${label}. Save it as valid ${format} and rerun Atlas.`,
-      { cause },
-    )
+  const config =
+    format === 'TOML' ? readTomlFile(file) : readJsonFile(file, format)
 
-  const text = readStateText(file, invalid)
-
-  if (text === undefined) return {}
-
-  let config: unknown
-
-  try {
-    switch (format) {
-      case 'JSON':
-        config = JSON.parse(text) as unknown
-        break
-      case 'JSON with comments':
-        config = JSON.parse(stripJsonComments(text)) as unknown
-        break
-      case 'TOML':
-        config = Bun.TOML.parse(text)
-    }
-  } catch (cause) {
-    throw invalid(cause)
-  }
+  if (config === undefined) return {}
 
   if (record(config)) {
     if (!Object.hasOwn(config, key)) return {}
@@ -94,40 +76,46 @@ export function readHostEntries(
   )
 }
 
-export function references(
-  env: NonNullable<McpServerSelection['env']>,
-): [string, string][] {
-  return [...new Set(env)].map((key) => [key, '${' + key + '}'])
+function readTomlFile(file: string): unknown {
+  const invalid = (cause: unknown) =>
+    new Error(
+      `Cannot read ${portablePath(file)}. Save it as valid TOML and rerun Atlas.`,
+      { cause },
+    )
+
+  const text = readStateText(file, invalid)
+
+  if (text === undefined) return undefined
+
+  try {
+    return Bun.TOML.parse(text)
+  } catch (cause) {
+    throw invalid(cause)
+  }
 }
 
-// Gemini accepts comments in otherwise standard JSON. Bun.JSONC drops
-// constructor keys, which Atlas must retain when comparing ownership hashes.
-function stripJsonComments(text: string): string {
-  return text.replace(
-    /"(?:[^"\\]|\\[\s\S])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
-    (token) => (token.startsWith('/') ? ' ' : token),
-  )
-}
-
-// Some host CLIs rewrite the whole MCP table and discard fields they do not
-// recognize. Block these writes before the CLI can change an unrelated entry.
-export function checkOtherEntries({
+// Host CLIs that rewrite the entire MCP table can discard unfamiliar fields.
+export function otherEntryRefusal({
   entries,
   name,
-  fields,
   host,
+  unsafeFields,
 }: {
-  entries: Readonly<Record<string, unknown>>
+  entries: HostEntries
   name: string
-  fields: ReadonlySet<string>
   host: string
-}): void {
+  unsafeFields: (entry: HostEntries) => string[]
+}): string | undefined {
+  const affected: string[] = []
+
   for (const [other, entry] of Object.entries(entries)) {
     if (other === name) continue
 
-    if (!record(entry) || Object.keys(entry).some((key) => !fields.has(key)))
-      throw new Error(
-        `${host} rewrites the entire MCP table and could discard fields from "${other}". Review that entry in the host configuration before rerunning Atlas.`,
-      )
+    const fields = record(entry) ? unsafeFields(entry) : ['(entire entry)']
+
+    if (fields.length > 0) affected.push(`"${other}" (${fields.join(', ')})`)
   }
+
+  if (affected.length > 0)
+    return `${host} could change other MCP entries. Review ${affected.join(', ')} in the host configuration before rerunning Atlas.`
 }

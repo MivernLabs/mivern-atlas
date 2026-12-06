@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { type McpDriver } from './driver.ts'
-import { hostCommand, hostEnvironment } from './host-command.ts'
-import { configDirectory, readHostEntries, references } from './host-config.ts'
+import { hostCommand, hostEnvironment, references } from './host-command.ts'
+import { configDirectory, readHostEntries } from './host-config.ts'
 
 export const claudeDriver: McpDriver = {
   host: 'claude',

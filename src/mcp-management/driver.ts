@@ -1,6 +1,8 @@
 import { type HostId, type Scope } from '../hosts/index.ts'
 import { type McpServerSelection } from '../manifest/index.ts'
 
+export type HostEntries = Readonly<Record<string, unknown>>
+
 export type DriverContext = {
   readonly scope: Scope
   readonly root: string
@@ -21,8 +23,10 @@ export type DriverTarget = {
     name: string,
     selection: McpServerSelection,
   ): UnsupportedSelection | undefined
-  expectedEntry(selection: McpServerSelection): unknown
-  read(): Readonly<Record<string, unknown>>
+  expectedEntry(selection: McpServerSelection): HostEntries
+  normalizeEntry?(entry: HostEntries): HostEntries
+  read(): HostEntries
+  writeRefusal?(name: string, entries: HostEntries): string | undefined
   add(
     name: string,
     selection: McpServerSelection,
@@ -43,6 +47,8 @@ export type FailedTarget = {
 }
 
 export class HostCommandError extends Error {}
+
+export class UntrustedWorkspaceError extends HostCommandError {}
 
 export type McpDriver = {
   readonly host: HostId

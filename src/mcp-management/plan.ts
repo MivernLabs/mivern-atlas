@@ -61,11 +61,17 @@ export function planMcp(
     }
   }
 
-  const readers = new Set<string>()
+  const readers = new Map<string, Set<Entry['host']>>()
 
-  for (const { location } of active) {
-    if (location.file !== undefined)
-      readers.add(entryKey({ file: location.file, name: location.name }))
+  for (const {
+    location: { file, name, host },
+  } of active) {
+    if (file === undefined) continue
+
+    const key = entryKey({ file, name })
+    const hosts = readers.get(key) ?? new Set<Entry['host']>()
+    hosts.add(host)
+    readers.set(key, hosts)
   }
 
   const entries: PlanEntry[] = []
@@ -104,19 +110,28 @@ export function planMcp(
 
     if (target.kind !== 'supported') continue
 
+    if (!explicit && target.unavailable !== undefined) {
+      entries.push({
+        ...location,
+        kind: 'skipped',
+        reason: target.unavailable,
+        shortReason: target.unavailable,
+      })
+
+      continue
+    }
+
     const entry = { ...location, file: target.file, target }
     const key = entryKey(entry)
     const existing = planned.get(key)
 
     const result =
       existing ??
-      inspectSelected(
-        entry,
-        selection,
-        read(target),
-        installs.entries.get(key),
-        installs.machine,
-      )
+      inspectSelected(entry, selection, read(target), {
+        install: installs.entries.get(key),
+        machine: installs.machine,
+        explicit,
+      })
 
     planned.set(key, result)
     entries.push({ ...result, host: entry.host })
@@ -125,7 +140,15 @@ export function planMcp(
   for (const [key, install] of installs.entries) {
     const { host, file, name } = install
 
-    if (planned.has(key) || (only !== undefined && name !== only)) continue
+    const hosts = readers.get(key)
+
+    // A rejected selection does not retire that host's existing entry.
+    if (
+      planned.has(key) ||
+      hosts?.has(host) ||
+      (only !== undefined && name !== only)
+    )
+      continue
 
     const target = targetFor(host)
 
@@ -159,7 +182,7 @@ export function planMcp(
         { host, file, name, target },
         read(target),
         install,
-        readers.has(key),
+        hosts !== undefined,
       ),
     )
   }

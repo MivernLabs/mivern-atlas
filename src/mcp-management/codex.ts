@@ -1,9 +1,10 @@
 import { join } from 'node:path'
 import { codexHome } from '../hosts/index.ts'
-import { type McpDriver } from './driver.ts'
+import { record } from '../json/index.ts'
+import { type HostEntries, type McpDriver } from './driver.ts'
 import { hostCommand, hostEnvironment } from './host-command.ts'
 import {
-  checkOtherEntries,
+  otherEntryRefusal,
   configDirectory,
   readHostEntries,
 } from './host-config.ts'
@@ -56,7 +57,12 @@ export const codexDriver: McpDriver = {
     const env = hostEnvironment(context)
     const fallback = join(home, '.codex')
     const directory = codexHome(home, homeOverride)
-    const config = configDirectory(context, directory, 'CODEX_HOME')
+
+    const config = configDirectory(
+      context,
+      directory,
+      env.CODEX_HOME ? 'CODEX_HOME' : undefined,
+    )
 
     if (typeof config !== 'string') return config
 
@@ -73,45 +79,70 @@ export const codexDriver: McpDriver = {
 
     const read = () => readHostEntries(file, 'mcp_servers', 'TOML')
 
-    function change(
-      action: 'add' | 'remove',
-      name: string,
-      args: readonly string[],
-      signal: AbortSignal,
-    ): Promise<void> {
-      checkOtherEntries({
-        entries: read(),
-        name,
-        fields: codexFields,
-        host: 'Codex',
-      })
-
-      return run(['mcp', action, name, ...args], signal)
-    }
-
     return {
       kind: 'supported',
       file,
       unavailable,
-      unsupportedSelection(name, selection) {
+      unsupportedSelection(_name, selection) {
         if (selection.env?.length) return unsupported
-
-        if (name === 'constructor')
-          return {
-            reason:
-              'Atlas cannot safely read the name "constructor" in every Codex TOML form. Choose another server name.',
-          }
       },
       expectedEntry({ command, args = [] }) {
         return { command, ...(args.length > 0 && { args }) }
       },
       read,
+      writeRefusal(name, entries) {
+        return otherEntryRefusal({
+          entries,
+          name,
+          host: 'Codex',
+          unsafeFields: unsafeCodexFields,
+        })
+      },
       add(name, { command, args = [] }, signal) {
-        return change('add', name, ['--', command, ...args], signal)
+        return run(['mcp', 'add', name, '--', command, ...args], signal)
       },
       remove(name, signal) {
-        return change('remove', name, [], signal)
+        return run(['mcp', 'remove', name], signal)
       },
     }
   },
+}
+
+const oauthFields = new Set([
+  'authorization_server_issuer',
+  'callback_port',
+  'callback_url',
+  'client_id',
+  'client_secret',
+  'token_endpoint_auth_method',
+])
+
+const toolFields = new Set(['approval_mode', 'output_token_limit'])
+
+function unsafeCodexFields(entry: HostEntries): string[] {
+  const unsafe = Object.keys(entry).filter((key) => !codexFields.has(key))
+
+  if (entry.oauth !== undefined)
+    unsafe.push(...unsafeTableFields(entry.oauth, oauthFields, 'oauth'))
+
+  if (entry.tools !== undefined) {
+    if (!record(entry.tools)) return [...unsafe, 'tools']
+
+    for (const [tool, settings] of Object.entries(entry.tools))
+      unsafe.push(...unsafeTableFields(settings, toolFields, 'tools.' + tool))
+  }
+
+  return unsafe
+}
+
+function unsafeTableFields(
+  value: unknown,
+  fields: ReadonlySet<string>,
+  path: string,
+): string[] {
+  if (!record(value)) return [path]
+
+  return Object.keys(value)
+    .filter((key) => !fields.has(key))
+    .map((key) => path + '.' + key)
 }

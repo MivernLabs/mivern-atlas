@@ -63,7 +63,7 @@ test('Gemini reports untrusted project writes and leaves the trust file alone', 
   const untrusted = { ATLAS_TEST_MCP_UNTRUSTED: '1' }
   const refused = run(add, untrusted)
   expect(refused.code).toBe(1)
-  expect(refused.err).toContain('Gemini does not trust this folder.')
+  expect(refused.err).toContain('Gemini CLI refused to write project settings.')
   expect(refused.err).toContain('/permissions')
   expect(read(trust)).toBe(decision)
 
@@ -100,14 +100,28 @@ test('Codex refuses a write that would strip unknown fields from another server'
     'node',
   ]
 
-  const config =
-    '[mcp_servers.manual]\ncommand = "manual"\nfuture_setting = true\n'
+  const config = `[mcp_servers.manual]
+command = "manual"
+future_setting = true
+
+[mcp_servers.manual.oauth]
+client_id = "probe"
+future_setting = true
+
+[mcp_servers.manual.tools.search]
+approval_mode = "prompt"
+future_setting = true
+`
 
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, config)
   const result = run(add)
   expect(result.code).toBe(1)
-  expect(result.err).toContain('could discard fields from "manual"')
+
+  expect(result.err).toContain(
+    '"manual" (future_setting, oauth.future_setting, tools.search.future_setting)',
+  )
+
   expect(read(file)).toBe(config)
   expect(calls()).toEqual([])
 })
@@ -136,13 +150,15 @@ test('Copilot refuses to remove an owned entry when the CLI would strip a field 
     type: 'local',
     command: 'manual',
     future_setting: true,
+    enabled: true,
+    oauth: {},
   }
 
   save(file, settings)
   const before = read(file)
   const remove = run(['mcp', 'remove', 'tools', ...userScope])
   expect(remove.code).toBe(1)
-  expect(remove.err).toContain('could discard fields from "manual"')
+  expect(remove.err).toContain('"manual" (future_setting, enabled, oauth)')
   expect(read(file)).toBe(before)
   expect(calls().map((argv) => argv[1])).toEqual(['add'])
 })

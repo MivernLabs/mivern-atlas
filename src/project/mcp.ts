@@ -121,11 +121,22 @@ export async function editMcp(
     const { entries, apply } = prepareMcp(context, next, name)
 
     const command = edit.kind === 'add' ? 'mcp add' : 'mcp remove'
-    const applicable = entries.filter(({ kind }) => kind !== 'skipped')
 
-    // A refusal for every applicable target leaves the selection and config files alone.
+    const selected =
+      edit.kind === 'add'
+        ? new Set(selectedHosts(driverContext(context), next)(edit.selection))
+        : undefined
+
+    const requested =
+      selected === undefined
+        ? entries
+        : entries.filter(({ host }) => selected.has(host))
+
+    const applicable = requested.filter(({ kind }) => kind !== 'skipped')
+
+    // Retiring an old target cannot make a rejected selection applicable.
     if (applicable.length > 0 && applicable.every(isIssue))
-      return reportMcp(context, entries, { command })
+      return reportMcp(context, requested, { command })
 
     const existing = Object.hasOwn(mcp?.servers ?? {}, name)
       ? mcp?.servers[name]

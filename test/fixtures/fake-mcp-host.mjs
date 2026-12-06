@@ -63,7 +63,14 @@ const doc = toml
 const key = toml ? 'mcp_servers' : 'mcpServers'
 const servers = (doc[key] ??= {})
 
+if (host === 'gemini') {
+  for (const [server, config] of Object.entries(servers))
+    servers[server] = expandGeminiReferences(config)
+}
+
 if (entry !== undefined) {
+  if (env.ATLAS_TEST_MCP_BAD_READBACK === '1') entry.args = ['unexpected']
+
   if (host === 'claude' || host === 'copilot')
     assert(!Object.hasOwn(servers, name), `Duplicate server ${name}`)
 
@@ -126,6 +133,30 @@ function invocation() {
       process.exit(1)
     }
 
+    if (
+      !claude &&
+      scope === 'project' &&
+      env.ATLAS_TEST_MCP_GEMINI_HOME === '1'
+    ) {
+      process.stderr.write(
+        'Error: Please use --scope user to edit settings in the home directory.\n',
+      )
+
+      process.exit(1)
+    }
+
+    if (
+      !claude &&
+      scope === 'project' &&
+      env.ATLAS_TEST_MCP_GEMINI_READ_ONLY === '1'
+    ) {
+      process.stderr.write(
+        'Failed to save settings: Permission denied. Check file permissions.\n',
+      )
+
+      process.exit(1)
+    }
+
     const rest = tail.slice(2)
 
     if (action === 'remove') {
@@ -143,14 +174,22 @@ function invocation() {
     const [name, command, ...args] = rest
     assert(command)
 
-    if (!claude) assert.equal(args.shift(), '--')
+    if (!claude) {
+      assert.equal(args.shift(), '--')
+      assert.equal(Object.keys(references).length, 0)
+      assert(!['__proto__', 'constructor', 'prototype'].includes(name))
+    }
+
+    const geminiArgs =
+      env.ATLAS_TEST_MCP_GEMINI_NUMERIC === '1'
+        ? args.map((arg) => (arg === '8080' ? 8080 : arg))
+        : args
 
     const entry = claude
       ? { type: 'stdio', command, args, env: references }
       : {
           command,
-          args,
-          ...(Object.keys(references).length > 0 && { env: references }),
+          args: geminiArgs,
         }
 
     return { file, name, entry }
@@ -215,4 +254,25 @@ function serializeToml(servers) {
       return `[mcp_servers.${JSON.stringify(name)}]\n` + props.join('')
     })
     .join('\n')
+}
+
+function expandGeminiReferences(value) {
+  if (typeof value === 'string')
+    return value.replace(
+      /\$(?:(\w+)|\{([^}]+?)(?::-([^}]*))?\})/g,
+      (placeholder, plain, braced, fallback) =>
+        env[plain ?? braced] ?? fallback ?? placeholder,
+    )
+
+  if (Array.isArray(value)) return value.map(expandGeminiReferences)
+
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        expandGeminiReferences(item),
+      ]),
+    )
+
+  return value
 }

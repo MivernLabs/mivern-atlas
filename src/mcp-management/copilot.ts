@@ -1,23 +1,28 @@
 import { join } from 'node:path'
 import { copilotHome } from '../hosts/index.ts'
 import { type McpDriver } from './driver.ts'
-import { hostCommand, hostEnvironment } from './host-command.ts'
+import { hostCommand, hostEnvironment, references } from './host-command.ts'
 import {
-  checkOtherEntries,
+  otherEntryRefusal,
   configDirectory,
   readHostEntries,
-  references,
 } from './host-config.ts'
 
-// Copilot 1.0.117 normalizes every saved server when it writes the file.
+// Copilot 1.0.117 normalizes entries that pass its schema when it writes the file.
 const copilotFields = new Set([
   'args',
+  'auth',
   'command',
   'cwd',
-  'enabled',
+  'deferTools',
+  'disabled',
+  'displayName',
   'env',
+  'filterMapping',
   'headers',
-  'oauth',
+  'oauthClientId',
+  'oauthPublicClient',
+  'oauthScopes',
   'timeout',
   'tools',
   'type',
@@ -40,7 +45,12 @@ export const copilotDriver: McpDriver = {
     const env = hostEnvironment(context)
     const fallback = join(home, '.copilot')
     const directory = copilotHome(home, homeOverride)
-    const config = configDirectory(context, directory, 'COPILOT_HOME')
+
+    const config = configDirectory(
+      context,
+      directory,
+      env.COPILOT_HOME ? 'COPILOT_HOME' : undefined,
+    )
 
     if (typeof config !== 'string') return config
 
@@ -57,22 +67,6 @@ export const copilotDriver: McpDriver = {
 
     const read = () => readHostEntries(file, 'mcpServers')
 
-    function change(
-      action: 'add' | 'remove',
-      name: string,
-      args: readonly string[],
-      signal: AbortSignal,
-    ): Promise<void> {
-      checkOtherEntries({
-        entries: read(),
-        name,
-        fields: copilotFields,
-        host: 'Copilot CLI',
-      })
-
-      return run(['mcp', action, ...args], signal)
-    }
-
     return {
       kind: 'supported',
       file,
@@ -87,21 +81,28 @@ export const copilotDriver: McpDriver = {
         }
       },
       read,
+      writeRefusal(name, entries) {
+        return otherEntryRefusal({
+          entries,
+          name,
+          host: 'Copilot CLI',
+          unsafeFields: (entry) =>
+            Object.keys(entry).filter((key) => !copilotFields.has(key)),
+        })
+      },
       add(name, { command, args = [], env = [] }, signal) {
         const envArgs = references(env).flatMap(([key, value]) => [
           '--env',
           key + '=' + value,
         ])
 
-        return change(
-          'add',
-          name,
-          [...envArgs, name, '--', command, ...args],
+        return run(
+          ['mcp', 'add', ...envArgs, name, '--', command, ...args],
           signal,
         )
       },
       remove(name, signal) {
-        return change('remove', name, [name], signal)
+        return run(['mcp', 'remove', name], signal)
       },
     }
   },
