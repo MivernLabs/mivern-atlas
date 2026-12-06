@@ -34,12 +34,14 @@ atlas rules approve <id>
 atlas rules decline <id>
 ```
 
-CLI approval also syncs guidance. Pass `--scope user` and, if the host used it, `--home <dir>` to review personal proposals. Atlas discards declined proposals. If the file has changed since staging, decline the stale proposal and ask for a new one. Atlas lists pending proposals in `atlas doctor` for the selected scope.
+CLI approval also syncs guidance. Pass `--scope user` and, if the host used it, `--home <dir>` to review personal proposals. Select false in the form or run `atlas rules decline` to discard a proposal. A host decline keeps the proposal pending because some hosts decline automatically. If the file has changed since staging, decline the stale proposal and ask for a new one. Atlas lists pending proposals in `atlas doctor` for the selected scope.
+
+Use the CLI after 10 minutes. On protocol revision `2025-11-25`, Atlas returns a pending result when the form times out. On `2026-07-28`, the SDK rejects the expired approval with `InvalidParams` and the proposal stays pending. A form shows up to 8,000 characters of the diff. Run the dry-run command in the form to see the full change.
 
 | Host and version | Elicitation modes | What to expect |
 | --- | --- | --- |
-| Claude Code 2.1.337 | Form and URL | `Elicitation` hooks can answer automatically. With `claude -p --permission-prompts none`, Claude Code cancels unanswered prompts. An unattended prompt can run until the tool times out. |
-| Codex 0.170.0 | Form and URL | `codex exec` never prompts. Under the default `approval_policy = never`, it declines forms with fields and can auto-accept empty forms on auto-approved servers. Atlas requires an approval field. |
+| Claude Code 2.1.337 | Form and URL | `Elicitation` hooks can answer automatically. With `claude -p --permission-prompts none`, Claude Code cancels unanswered prompts. The Claude Agent SDK declines automatically if you have no `onElicitation` handler. That leaves the proposal pending. |
+| Codex 0.170.0 | Form and URL | `codex exec` never prompts. Under the default `approval_policy = never`, it declines forms with fields and can auto-accept empty forms on auto-approved servers. Atlas requires an approval field, so an automatic decline leaves the proposal pending. |
 | Copilot CLI 1.0.117 | Form and URL | Copilot CLI supports multi-round-trip requests. `--autopilot` answers elicitation automatically. |
 | Gemini CLI 0.71.1 | None | Use the CLI commands to review and approve pending proposals. |
 

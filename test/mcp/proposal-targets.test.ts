@@ -26,6 +26,8 @@ test('refuses invalid or unchanged drafts without writing a proposal', async () 
   const inputs = [
     [{ ...draft, file: '../outside.md' }, 'Input validation error'],
     [{ ...draft, file: 'a'.repeat(98) + '.md' }, 'Input validation error'],
+    [{ ...draft, content: '' }, '[proposal-empty]'],
+    [{ ...draft, content: ' \t\n' }, '[proposal-empty]'],
     [{ ...draft, content: '\0' }, 'Input validation error'],
     [{ ...draft, content: 'a'.repeat(32769) }, 'Input validation error'],
     [{ ...draft, reason: 'a'.repeat(501) }, 'Input validation error'],
@@ -138,6 +140,36 @@ test('refuses a project with a manifest and no .atlas directory', async () => {
     )
 
     expect(await Bun.file(join(cwd, '.atlas/.gitignore')).exists()).toBe(false)
+  } finally {
+    await pair.close()
+  }
+})
+
+test('refuses a personal .atlas directory without a profile manifest', async () => {
+  const { cwd } = mcpFixture()
+  const home = fixture()
+  put(home, '.atlas/rules/current.md', 'Existing personal rule.\n')
+  const pair = proposalClient({ cwd, home, version })
+
+  try {
+    await pair.connect()
+
+    const result = await pair.client.callTool({
+      name,
+      arguments: { ...draft, scope: 'user' },
+    })
+
+    expect(result.isError).toBe(true)
+
+    expect(result.content[0]).toMatchObject({
+      text: expect.stringContaining('[proposal-target]'),
+    })
+
+    expect(await Bun.file(join(home, '.atlas/.gitignore')).exists()).toBe(false)
+
+    expect(await read(join(home, '.atlas/rules/current.md'))).toBe(
+      'Existing personal rule.\n',
+    )
   } finally {
     await pair.close()
   }

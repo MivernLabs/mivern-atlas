@@ -7,9 +7,12 @@ import {
   rulesLabel,
   visiblePath,
 } from '../guidance/index.ts'
-import { authoredRuleDirectory } from '../project/authored-rules.ts'
-import { type ProjectContext } from '../project/context.ts'
-import { manifestLocation, readManifest } from '../project/manifest-file.ts'
+import {
+  authoredRuleDirectory,
+  manifestLocation,
+  readManifest,
+  type ProjectContext,
+} from '../project/index.ts'
 import { type ProposalDraft } from './record.ts'
 
 type Target = {
@@ -37,8 +40,7 @@ export function readTarget(
       draft.path ?? undefined,
     )
 
-    if (context.scope === 'project' && draft.path === null)
-      readManifest(context, manifestLocation(context))
+    if (draft.path === null) readManifest(context, manifestLocation(context))
 
     // Authored rules reject links even in a personal profile.
     const path = writePath(context.root, join(directory, draft.file), false)

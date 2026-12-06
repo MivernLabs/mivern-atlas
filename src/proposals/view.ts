@@ -1,7 +1,7 @@
 import { AtlasError } from '../errors/index.ts'
 import { decodeStateText } from '../files/index.ts'
 import { unifiedDiff, visiblePath } from '../guidance/index.ts'
-import { type ProjectContext } from '../project/context.ts'
+import { type ProjectContext } from '../project/index.ts'
 import { type ProposalRecord } from './record.ts'
 import { proposalFile, type readTarget } from './target.ts'
 

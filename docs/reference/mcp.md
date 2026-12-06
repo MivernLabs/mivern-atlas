@@ -9,25 +9,42 @@ description: "Look up the inputs and outputs of the Atlas MCP tools."
 
 All tools accept an optional `scope`, either `project` (the default) or `user` for the personal profile.
 
-| Tool | Other optional inputs | Success output |
+| Tool | Other inputs | Success output |
 | --- | --- | --- |
 | `explain` | `path` is an existing file or directory and defaults to the launch directory. Relative paths start there. `hosts` is a nonempty array of Atlas host IDs or `all`. | The object from [`atlas explain --json`](https://docs.mivern.ai/atlas/reference/cli/explain). |
 | `rules` | `path` is a configured scope path relative to the project root. It requires project scope. | The object from [`atlas rules --json`](https://docs.mivern.ai/atlas/reference/cli/rules). |
 | `doctor` | None. | An object with `schema: 1` and `diagnostics`, the array from [`atlas doctor --json`](https://docs.mivern.ai/atlas/reference/cli/doctor). A failed check appears in `diagnostics` with `ok: false`. |
+| `propose_rule` | Required `file`, `content` and `reason`. Optional `path` selects a configured project scope. | A staged proposal with status `approved`, `declined` or `pending`. |
 
 ## Propose a rule
 
-`propose_rule` stages a new or changed authored rule. Pass the complete Markdown file as `content` (up to 32,768 characters, with no NUL) and give the owner a `reason` (1 to 500 characters). Set `file` to a filename of up to 100 characters matching `^[A-Za-z0-9][A-Za-z0-9._-]*\.md$`. The optional `path` works like the `rules` tool's project scope path. Atlas accepts only these fields.
+`propose_rule` stages a new or changed authored rule. Pass the complete Markdown file as `content` (up to 32,768 characters, with no NUL and at least one non-whitespace character) and give the owner a `reason` (1 to 500 characters). Set `file` to a filename of up to 100 characters matching `^[A-Za-z0-9][A-Za-z0-9._-]*\.md$`. The optional `path` works like the `rules` tool's project scope path. Atlas accepts only these fields.
 
-Atlas stores proposals in `.atlas/proposals/` for the selected project or profile. An identical pending proposal for the same file and base keeps its ID. The host can show an approval form with the target, reason and diff. See [Register the MCP server](https://docs.mivern.ai/atlas/guides/mcp-server) for host support and CLI approval.
+Atlas stores proposals in `.atlas/proposals/` for the selected project or profile. An identical pending proposal for the same file and base keeps its ID. The host can show an approval form with the target, reason and up to 8,000 characters of the diff. Atlas counts any omitted lines and gives the dry-run command for the full diff. See [Register the MCP server](https://docs.mivern.ai/atlas/guides/mcp-server) for host support and CLI approval.
 
 Results include `schema: 1`, `id`, `file` and the full unified `diff` with hidden characters escaped. The `status` tells the agent what happened:
 
 - `approved` means Atlas wrote the authored rule and removed the proposal. The `message` gives the sync command to render guidance.
-- `declined` means Atlas discarded the proposal after the owner declined or answered false.
-- `pending` means Atlas kept the proposal. `next.approve` and `next.decline` give the exact CLI commands. Cancellation, a missing form capability, or an answer Atlas cannot use leaves the proposal pending. A host that stops a request before Atlas replies may show a cancellation or an error instead of the pending result.
+- `declined` means Atlas discarded the proposal after the owner submitted the form with `approve: false`.
+- `pending` means Atlas kept the proposal. `next.approve` and `next.decline` give the CLI commands. A host decline includes a `message` and leaves the proposal pending, as do cancellation, a missing form capability and an answer Atlas cannot use. A host that stops a request before Atlas replies may show a cancellation or error.
 
-Atlas returns `proposal-target` for a disallowed rule target, `proposal-unchanged` for content the file already has and `proposal-stale` if the file changed after staging. Decline a stale proposal and ask for a fresh one. `proposal-not-found` means the proposal is no longer pending. `proposal-record` means Atlas could not read or match the record. Invalid tool arguments fail input validation.
+After 10 minutes, use the CLI commands. On `2025-11-25`, Atlas returns `pending` when its elicitation request times out. On `2026-07-28`, the SDK rejects expired approval state with `InvalidParams` before the tool runs. The proposal stays pending.
+
+| Atlas error code | Meaning |
+| --- | --- |
+| `explain-project` | Atlas could not find a launch project. |
+| `mcp-path` | The path resolves outside the launch project, or the request passed a path with user scope. |
+| `missing-atlas` | The selected project or home lacks a `.atlas` directory. |
+| `write-lock-held` | Another Atlas operation holds the write lock. |
+| `proposal-target` | The target is disallowed, its scope is uninitialized, or its existing contents cannot be read as UTF-8. |
+| `proposal-empty` | The proposed content is empty or contains only whitespace. |
+| `proposal-unchanged` | The target already contains the proposed content. |
+| `proposal-stale` | The target changed since staging. Decline the proposal and ask for a fresh one. |
+| `proposal-not-found` | The proposal is no longer pending. |
+| `proposal-record` | Atlas could not read, create or match the proposal record. |
+| `failed` | The filesystem or another operation failed without a more specific Atlas error code. |
+
+Invalid tool arguments fail input validation.
 
 ## Results and errors
 

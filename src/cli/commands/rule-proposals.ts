@@ -9,7 +9,6 @@ import { syncRuleGuidance, type ProjectContext } from '../../project/index.ts'
 import {
   approveProposal,
   declineProposal,
-  getProposal,
   listProposals,
   previewProposal,
 } from '../../proposals/index.ts'
@@ -25,17 +24,26 @@ export async function runRuleProposals(
   options: {
     project: ProjectContext
     progress: RunWithProgress
+    signal: AbortSignal
   },
 ): Promise<void> {
-  const { project, progress } = options
+  const { project, progress, signal } = options
   const { positionals, values } = invocation
   const [, , id = ''] = positionals
   const json = values.json
 
-  if (action === 'proposals') {
-    const proposals = listProposals(project)
+  signal.throwIfAborted()
 
-    if (json) writeStdoutLine(JSON.stringify({ schema: 1, proposals }, null, 2))
+  if (action === 'proposals') {
+    const { proposals, issues } = listProposals(project)
+
+    writeStatusLines(
+      issues.map(({ error }) =>
+        toned('warning', [`[${error.code}] ${error.message}`]),
+      ),
+    )
+
+    if (json) writeStdoutLine(JSON.stringify({ schema: 1, proposals }))
     else if (proposals.length === 0)
       writeStdoutLine('No pending rule proposals.')
     else {
@@ -77,28 +85,26 @@ export async function runRuleProposals(
 
     if (json)
       writeStdoutLine(
-        JSON.stringify(
-          { schema: 1, status: 'pending', dryRun: true, ...proposal },
-          null,
-          2,
-        ),
+        JSON.stringify({
+          schema: 1,
+          status: 'pending',
+          dryRun: true,
+          ...proposal,
+        }),
       )
-    else printDiff(proposal.diff)
+    else {
+      printDiff(proposal.diff)
+      writeStatusLines([toned('info', 'Dry run. Atlas wrote no files.')])
+    }
 
     return
   }
 
-  const { view } = getProposal(project, id)
+  const view = await approveProposal(project, id)
 
-  if (!json) printDiff(view.diff)
+  if (!json) {
+    printDiff(view.diff)
 
-  await approveProposal(project, id)
-
-  if (json)
-    writeStdoutLine(
-      JSON.stringify({ schema: 1, status: 'approved', ...view }, null, 2),
-    )
-  else
     writeStatusLines([
       toned('success', [
         mark('verb', 'Approved'),
@@ -107,10 +113,32 @@ export async function runRuleProposals(
         '.',
       ]),
     ])
+  }
 
-  const lines = await progress((onProgress) =>
-    syncRuleGuidance({ ...project, onProgress }),
-  )
+  let lines: Awaited<ReturnType<typeof syncRuleGuidance>>
+
+  try {
+    lines = await progress((onProgress) =>
+      syncRuleGuidance({ ...project, onProgress }, signal),
+    )
+  } catch (error) {
+    if (json)
+      writeStdoutLine(
+        JSON.stringify({
+          schema: 1,
+          status: 'approved',
+          synced: false,
+          ...view,
+        }),
+      )
+
+    throw error
+  }
+
+  if (json)
+    writeStdoutLine(
+      JSON.stringify({ schema: 1, status: 'approved', synced: true, ...view }),
+    )
 
   writeStatusLines(
     json

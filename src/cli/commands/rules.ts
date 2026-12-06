@@ -36,7 +36,7 @@ export async function runRules(
   const [, action] = invocation.positionals
 
   if (action === 'proposals' || action === 'approve' || action === 'decline')
-    return runRuleProposals(action, invocation, { project, progress })
+    return runRuleProposals(action, invocation, { project, progress, signal })
 
   if (action === 'enable' || action === 'disable')
     return runRuleToggle(invocation, project)

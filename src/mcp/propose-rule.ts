@@ -26,9 +26,13 @@ import {
 import { checkProjectPath, type ToolLocations } from './locations.ts'
 import { pathInput, scopeSchema, toolResult } from './tool-result.ts'
 
+// Give the host the same ten-minute window on both protocol revisions.
+export const proposalApprovalSeconds = 600
+
 export type ProposalRound = { readonly id: string; readonly scope: Scope }
 
 const responseKey = 'approve'
+const maxPromptDiffLength = 8_000
 const approvalContent = z.strictObject({ approve: z.boolean() })
 
 const elicitResponse = z.discriminatedUnion('action', [
@@ -56,6 +60,7 @@ type ProposalOutput = {
   | {
       readonly status: 'pending'
       readonly next: { approve: string; decline: string }
+      readonly message?: string
     }
   | { readonly status: 'approved'; readonly message: string }
   | { readonly status: 'declined' }
@@ -92,10 +97,11 @@ export function registerProposeRule(
       return toolResult(requestSignal, async () => {
         const located = locations.context(scope)
 
+        // Turn a relative --home into the absolute path for printed commands.
         const context =
-          located.homeOverride === undefined
-            ? located
-            : { ...located, homeOverride: located.root }
+          located.scope === 'user' && located.homeOverride !== undefined
+            ? { ...located, homeOverride: located.root }
+            : located
 
         const folder = path === undefined ? null : portablePath(path)
         const draft = { ...input, path: folder }
@@ -143,7 +149,7 @@ export function registerProposeRule(
 
         if (!form || requestSignal.aborted) return pending(context, staged)
 
-        const params = approvalPrompt(staged)
+        const params = approvalPrompt(context, staged)
 
         if (modern) {
           const requestState = await rounds.mint(
@@ -160,7 +166,7 @@ export function registerProposeRule(
         const answer = await request.mcpReq
           .send(
             { method: 'elicitation/create', params },
-            { signal: requestSignal },
+            { signal: requestSignal, timeout: proposalApprovalSeconds * 1_000 },
           )
           .catch(() => undefined)
 
@@ -170,16 +176,47 @@ export function registerProposeRule(
   )
 }
 
-function approvalPrompt({ view }: StagedProposal): ElicitRequestFormParams {
+function approvalPrompt(
+  context: ProjectContext,
+  { view }: StagedProposal,
+): ElicitRequestFormParams {
+  const diff = promptDiff(context, view.id, view.diff)
+
   return {
     mode: 'form',
-    message: `Approve the rule proposal for ${visiblePath(view.file)}?\n\nReason\n${visiblePath(view.reason)}\n\n${view.diff}`,
+    message: `Approve the rule proposal for ${visiblePath(view.file)}?\n\nReason\n${visiblePath(view.reason)}\n\n${diff}`,
     requestedSchema: {
       type: 'object',
       properties: { approve: { type: 'boolean', title: 'Approve rule' } },
       required: ['approve'],
     },
   }
+}
+
+function promptDiff(context: ProjectContext, id: string, diff: string): string {
+  if (diff.length <= maxPromptDiffLength) return diff
+
+  const lines = diff.split('\n')
+  const visible: string[] = []
+  let length = 0
+
+  for (const line of lines) {
+    const next = length + line.length + Number(visible.length > 0)
+
+    if (next > maxPromptDiffLength) break
+
+    visible.push(line)
+    length = next
+  }
+
+  const omitted = lines.length - visible.length
+
+  const preview = scopedCommand(
+    `atlas rules approve ${id} --dry-run`,
+    scopeFlags(context),
+  )
+
+  return `${visible.join('\n')}\n\nAtlas omitted ${omitted} diff ${omitted === 1 ? 'line' : 'lines'}. Run ${preview} for the full diff.`
 }
 
 function resumeProposal(
@@ -212,15 +249,28 @@ async function finishProposal(
   if (signal.aborted || !result.success || result.data.action === 'cancel')
     return pending(context, staged)
 
-  const { id, file, diff } = staged.view
+  if (result.data.action === 'decline')
+    return pending(
+      context,
+      staged,
+      'The host declined the form. Use the CLI to decide this proposal.',
+    )
 
-  if (result.data.action === 'decline' || !result.data.content.approve) {
+  const { id } = staged.view
+
+  if (!result.data.content.approve) {
     await declineProposal(context, id)
 
-    return { schema: 1, status: 'declined', id, file, diff }
+    return {
+      schema: 1,
+      status: 'declined',
+      id,
+      file: staged.view.file,
+      diff: staged.view.diff,
+    }
   }
 
-  await approveProposal(context, id)
+  const { file, diff } = await approveProposal(context, id)
   const sync = scopedCommand('atlas sync', scopeFlags(context))
 
   return {
@@ -236,6 +286,7 @@ async function finishProposal(
 function pending(
   context: ProjectContext,
   { view }: StagedProposal,
+  message?: string,
 ): ProposalOutput {
   const { id, file, diff } = view
 
@@ -249,5 +300,6 @@ function pending(
       approve: proposalCommand(context, 'approve', id),
       decline: proposalCommand(context, 'decline', id),
     },
+    ...(message === undefined ? {} : { message }),
   }
 }

@@ -11,3 +11,4 @@ export {
   type StagedProposal,
 } from './store.ts'
 export { type ProposalView } from './view.ts'
+export { scanProposalRecords } from './records.ts'

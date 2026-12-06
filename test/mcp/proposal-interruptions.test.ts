@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, spyOn, test } from 'bun:test'
 import { removeFixtures } from '../support/cli.ts'
 import { put } from '../support/explain.ts'
 import { mcpFixture } from '../support/mcp.ts'
@@ -193,3 +193,52 @@ for (const version of versions) {
     }
   })
 }
+
+test('uses a ten-minute legacy answer timeout and keeps the proposal when it expires', async () => {
+  const { cwd, home } = mcpFixture()
+  const answer = Promise.withResolvers<typeof accept>()
+
+  const pair = proposalClient({
+    cwd,
+    home,
+    version: versions[0],
+    capabilities,
+    answer: () => answer.promise,
+  })
+
+  const schedule = globalThis.setTimeout
+
+  const timer = spyOn(globalThis, 'setTimeout').mockImplementation(
+    new Proxy(schedule, {
+      apply(target, receiver, args) {
+        const [callback, delay, ...rest] = args
+
+        return Reflect.apply(target, receiver, [
+          callback,
+          delay === 600_000 ? 20 : delay,
+          ...rest,
+        ])
+      },
+    }),
+  )
+
+  try {
+    await pair.connect()
+    const result = await pair.client.callTool({ name, arguments: arguments_ })
+
+    expect(timer.mock.calls.map(([, delay]) => delay)).toContain(600_000)
+    expect(result.structuredContent).toMatchObject({ status: 'pending' })
+
+    expect(readdirSync(join(cwd, proposals))).toEqual([
+      `${proposalContent(result).id}.json`,
+    ])
+
+    expect(readFileSync(join(cwd, rules, 'project.md'), 'utf8')).toBe(
+      'Project rule.\n',
+    )
+  } finally {
+    timer.mockRestore()
+    answer.resolve(accept)
+    await pair.close()
+  }
+})

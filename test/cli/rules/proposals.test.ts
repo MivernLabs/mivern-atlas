@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { removeFixtures } from '../../support/cli.ts'
@@ -91,6 +91,7 @@ test('lists, previews and applies a project proposal and lists its ID in complet
 
     const preview = invoke(cwd, ['rules', 'approve', id, '--dry-run'])
     expect(preview.code).toBe(0)
+    expect(preview.stdout.trimEnd()).toEndWith('Dry run. Atlas wrote no files.')
     expect(preview.stdout).toContain('+Check changes.\\u200b\\u202e')
     expect(existsSync(target)).toBe(false)
 
@@ -122,6 +123,7 @@ test('lists, previews and applies a project proposal and lists its ID in complet
 
     expect(json(cwd, ['rules', 'approve', id])).toMatchObject({
       status: 'approved',
+      synced: true,
       id,
       diff: proposalContent(result).diff,
     })
@@ -162,6 +164,7 @@ test('rejects stale and unknown proposals, and can decline a stale proposal', as
     for (const options of [[], ['--dry-run']]) {
       const attempt = invoke(cwd, ['rules', 'approve', id, ...options])
       expect(attempt.code).toBe(1)
+      expect(attempt.stdout).toBe('')
       expect(attempt.stderr).toContain('[proposal-stale]')
       expect(attempt.stderr).toContain(`atlas rules decline ${id}`)
       expect(attempt.stderr).toContain('ask for a new proposal')
@@ -253,6 +256,41 @@ test('lists and approves personal proposals in the selected home and finds their
     )
 
     expect(existsSync(join(home, rules, draft.file))).toBe(false)
+  } finally {
+    await pair.close()
+  }
+})
+
+test('JSON records an applied rule when guidance sync fails', async () => {
+  const { cwd, home, invoke } = mcpFixture()
+  const pair = proposalClient({ cwd, home, version })
+
+  try {
+    await pair.connect()
+
+    const staged = proposalContent(
+      await pair.client.callTool({ name, arguments: draft }),
+    )
+
+    mkdirSync(join(cwd, 'AGENTS.md'))
+    const result = invoke(cwd, ['rules', 'approve', staged.id, '--json'])
+
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain('AGENTS.md')
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      schema: 1,
+      status: 'approved',
+      synced: false,
+      id: staged.id,
+      diff: staged.diff,
+    })
+
+    expect(readFileSync(join(cwd, rules, draft.file), 'utf8')).toBe(
+      draft.content,
+    )
+
+    expect(readdirSync(join(cwd, proposals))).toEqual([])
   } finally {
     await pair.close()
   }

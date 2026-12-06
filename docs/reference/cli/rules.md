@@ -56,10 +56,10 @@ Use `--` before a heading that starts with a dash. Use the heading from `atlas r
 
 ## Review rule proposals
 
-Run `atlas rules proposals` to see the ID, target, reason, age and a short diff for each pending proposal. Use `--json` for the full diff and the age in seconds. Atlas marks proposals stale when the current file no longer matches the base used at staging. The list compares the proposal with the current file if Atlas can read it.
+Run `atlas rules proposals` to see the ID, target, reason, age and a short diff for each pending proposal. Atlas lists the oldest proposal first. Use `--json` for the full diff and the age in seconds. Atlas skips unreadable records and prints each affected path on stderr. Atlas marks proposals stale when the current file no longer matches the base used at staging. The list compares the proposal with the current file if Atlas can read it.
 
-Run `atlas rules approve <id> --dry-run` to check the base and print the full diff without writing. Remove `--dry-run` to apply the rule, remove the proposal and sync guidance. If the rule changed after staging, Atlas reports `proposal-stale`. Run `atlas rules decline <id>` and ask for a new proposal. Declining removes the proposal from the queue.
+Run `atlas rules approve <id> --dry-run` to check the base and print the full diff without writing. Remove `--dry-run` to apply the rule, remove the proposal and sync guidance. If the rule changed after staging, Atlas reports `proposal-stale`. Run `atlas rules decline <id>` and ask for a new proposal. Declining removes the proposal from the queue. You can decline an unreadable record by ID if it is a regular file with a single link.
 
-Pass `--scope user` to review personal proposals. If the MCP server used `--home <dir>`, pass the same override. Use `--json` with approve or decline for the result, or use shell completion to find pending IDs.
+Pass `--scope user` to review personal proposals. If the MCP server used `--home <dir>`, pass the same override. Use `--json` with approve or decline for the result, or use shell completion to find pending IDs. Approval JSON includes `synced: true` when guidance sync succeeds. If Atlas writes the rule and then sync fails, it returns `status: "approved"` with `synced: false`, reports the failure on stderr and exits with code 1.
 
 See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes) for parser errors and output formats.

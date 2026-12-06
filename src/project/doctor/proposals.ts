@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { isProgrammingError } from '../../errors/index.ts'
 import { proposalsFolder, stat } from '../../files/index.ts'
 import { diagnostic, quantity, type Diagnostic } from '../../output/index.ts'
-import { pendingProposalIds } from '../../proposals/index.ts'
+import { scanProposalRecords } from '../../proposals/index.ts'
 import { label, scopedStep, type ProjectContext } from '../context.ts'
 
 export function checkProposals(context: ProjectContext): Diagnostic[] {
@@ -12,18 +12,28 @@ export function checkProposals(context: ProjectContext): Diagnostic[] {
   try {
     if (!stat(context.directory)?.isDirectory()) return []
 
-    const count = pendingProposalIds(context).length
+    const { records, issues } = scanProposalRecords(context)
 
-    if (count === 0) return []
-
-    return [
+    const diagnostics = issues.map(({ file, error }) =>
       diagnostic(
-        'info',
+        'warn',
         file,
-        `${quantity(count, 'pending rule proposal')}.`,
+        `[${error.code}] ${error.why ?? error.what}`,
         action,
       ),
-    ]
+    )
+
+    if (records.length > 0)
+      diagnostics.unshift(
+        diagnostic(
+          'info',
+          file,
+          `${quantity(records.length, 'pending rule proposal')}.`,
+          action,
+        ),
+      )
+
+    return diagnostics
   } catch (error) {
     if (isProgrammingError(error)) throw error
 

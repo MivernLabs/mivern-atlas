@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { guidanceLimits } from '../hosts/guidance-limits.ts'
+import { guidanceLimits } from '../hosts/index.ts'
 
 export const proposalId = z.uuidv4()
 

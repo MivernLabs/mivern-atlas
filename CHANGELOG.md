@@ -5,7 +5,6 @@
 ### Added
 
 - Agents can stage authored rule changes with `propose_rule`. Owners can approve from the host prompt or review, approve and decline pending proposals with `atlas rules`.
-
 - `atlas mcp serve` lets coding agents call `explain`, `rules` and `doctor` over stdio. Atlas reads the launch project's state or your personal profile.
 - `atlas mcp add`, `remove` and `list` manage stdio MCP server selections for Claude Code. Atlas saves environment variable names. Atlas skips unsupported default hosts. `atlas sync` and `atlas doctor` check MCP drift. Matching entries on fresh clones stay unowned. Removing a selection keeps edited entries and drops their local records.
 - Use `--help` with a command and an action to see that action's usage, options, notes and examples.

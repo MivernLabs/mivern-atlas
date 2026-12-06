@@ -8,7 +8,11 @@ import { registerDoctor } from './doctor.ts'
 import { registerExplain } from './explain.ts'
 import { type ToolLocations } from './locations.ts'
 import { registerRules } from './rules.ts'
-import { registerProposeRule, type ProposalRound } from './propose-rule.ts'
+import {
+  proposalApprovalSeconds,
+  registerProposeRule,
+  type ProposalRound,
+} from './propose-rule.ts'
 
 export function createAtlasServer(
   locations: ToolLocations,
@@ -16,6 +20,7 @@ export function createAtlasServer(
 ): McpServer {
   const rounds = createRequestStateCodec<ProposalRound>({
     key: randomBytes(32),
+    ttlSeconds: proposalApprovalSeconds,
     bind: ({ mcpReq }) => mcpReq.method,
   })
 

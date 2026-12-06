@@ -139,7 +139,7 @@ for (const version of versions) {
 test.each<ElicitResult>([
   { action: 'decline' },
   { action: 'accept', content: { approve: false } },
-])('declines and discards the record for %j', async (response) => {
+])('handles the host decision %j', async (response) => {
   const { cwd, home } = mcpFixture()
 
   const pair = proposalClient({
@@ -154,8 +154,23 @@ test.each<ElicitResult>([
     await pair.connect()
     const result = await pair.client.callTool({ name, arguments: arguments_ })
 
-    expect(result.structuredContent).toMatchObject({ status: 'declined' })
-    expect(readdirSync(join(cwd, proposals))).toEqual([])
+    if (response.action === 'decline') {
+      const pending = proposalContent(result)
+
+      expect(pending).toMatchObject({
+        status: 'pending',
+        message: expect.stringContaining('The host declined the form'),
+        next: {
+          approve: `atlas rules approve ${pending.id}`,
+          decline: `atlas rules decline ${pending.id}`,
+        },
+      })
+
+      expect(readdirSync(join(cwd, proposals))).toEqual([`${pending.id}.json`])
+    } else {
+      expect(result.structuredContent).toMatchObject({ status: 'declined' })
+      expect(readdirSync(join(cwd, proposals))).toEqual([])
+    }
 
     expect(readFileSync(join(cwd, rules, 'project.md'), 'utf8')).toBe(
       'Project rule.\n',
@@ -198,6 +213,54 @@ test('retains the same pending proposal when the client lacks form support', asy
     expect(readFileSync(join(cwd, rules, 'project.md'), 'utf8')).toBe(
       'Project rule.\n',
     )
+  } finally {
+    await pair.close()
+  }
+})
+
+test('caps the form diff at complete lines and preserves the full tool diff', async () => {
+  const { cwd, home } = mcpFixture()
+  const line = 'Every line must remain intact.'
+  const content = `${line}\n`.repeat(450)
+  let message = ''
+
+  const pair = proposalClient({
+    cwd,
+    home,
+    version: versions[1],
+    capabilities,
+    answer(params) {
+      message = params.message
+
+      return { action: 'cancel' }
+    },
+  })
+
+  try {
+    await pair.connect()
+
+    const result = await pair.client.callTool({
+      name,
+      arguments: { ...arguments_, content },
+    })
+
+    const proposal = proposalContent(result)
+    const diffStart = message.indexOf('--- ')
+    const diffEnd = message.indexOf('\n\nAtlas omitted')
+    expect(diffStart).toBeGreaterThan(0)
+    expect(diffEnd).toBeGreaterThan(diffStart)
+    const visible = message.slice(diffStart, diffEnd)
+    const visibleLines = visible.split('\n')
+    const fullLines = proposal.diff.split('\n')
+    expect(visible.length).toBeLessThanOrEqual(8_000)
+    expect(proposal.diff.length).toBeGreaterThan(8_000)
+    expect(visibleLines).toEqual(fullLines.slice(0, visibleLines.length))
+
+    expect(message).toContain(
+      `Atlas omitted ${fullLines.length - visibleLines.length} diff lines.`,
+    )
+
+    expect(message).toContain(`atlas rules approve ${proposal.id} --dry-run`)
   } finally {
     await pair.close()
   }
