@@ -82,7 +82,7 @@ export const geminiDriver: McpDriver = {
         )
           return {
             reason:
-              'Gemini CLI can expand environment references and save their values to settings.json. Atlas cannot safely manage Gemini selections with environment references.',
+              'Gemini CLI can expand environment references and save their values to settings.json. Atlas refuses Gemini selections with environment references.',
             shortReason:
               'Gemini needs a selection without environment references.',
           }

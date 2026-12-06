@@ -25,7 +25,7 @@ test('reports the Codex env and Copilot project limits without invoking either C
   ])
 
   expect(codex.code).toBe(1)
-  expect(codex.err).toContain('Its MCP CLI stores literal environment values.')
+  expect(codex.err).toContain('Codex CLI stores literal environment values.')
 
   const copilot = run([
     'mcp',

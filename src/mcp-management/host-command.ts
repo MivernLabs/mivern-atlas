@@ -64,7 +64,7 @@ export function hostCommand(
 
     if (script && node) command = { file: node, prefix: [script] }
     else
-      unavailable = `Cannot run the ${name} npm shim. Install Node.js and reinstall ${npm} globally with npm, then add both to PATH.`
+      unavailable = `Cannot run the ${name} npm shim. Install Node.js and reinstall ${npm} globally with npm, then put Node.js and the npm global bin directory on PATH.`
   } else if (shim !== undefined) {
     unavailable = `Install the native ${name} executable and put it on PATH.`
   }

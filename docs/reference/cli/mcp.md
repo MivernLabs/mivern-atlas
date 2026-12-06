@@ -20,9 +20,9 @@ Run `atlas mcp add`, `atlas mcp remove` and `atlas mcp list` in the Atlas projec
 - `--dry-run` on `add` or `remove` shows the plan and leaves the manifest and host configs untouched.
 - Start each server name with an ASCII letter or digit. The remaining characters can include ASCII letters, digits, hyphens and underscores.
 
-Atlas manages MCP servers for Claude Code and Gemini CLI in project and user scope. Codex and Copilot CLI support user scope. Codex and Gemini CLI accept selections without environment references. Gemini CLI requires a trusted folder for project writes.
+Atlas manages Claude Code and Gemini CLI in project and user scope. Atlas manages Codex and Copilot CLI in user scope. Omit environment references for Codex and Gemini CLI. Gemini CLI requires a trusted folder for project writes.
 
-Atlas skips unsupported default hosts, default writes that require an unavailable CLI and default Gemini writes when it cannot confirm project trust. Atlas still reports config conflicts and edits. Atlas reports those conditions as failures for explicitly selected hosts. A matching entry without a local record stays unowned. Removing a selection leaves any edited entry in place and clears its local record. Atlas exits with 1 if any host fails. See [manage MCP servers](https://docs.mivern.ai/atlas/guides/mcp-servers) for supported hosts and ownership rules.
+For default hosts, Atlas skips unsupported targets, writes that need an unavailable CLI and Gemini project writes when Atlas cannot confirm folder trust. Atlas still reports config conflicts and edits. Atlas reports those skipped conditions as failures for explicitly selected hosts. A matching entry without a local record stays unowned. Removing a selection leaves any edited entry in place and clears its local record. Atlas exits with 1 if any host fails. See [manage MCP servers](https://docs.mivern.ai/atlas/guides/mcp-servers) for supported hosts and ownership rules.
 
 Run `atlas mcp serve` in an Atlas project or a subdirectory. The server exposes `explain`, `rules` and `doctor` as read-only tools and `propose_rule` for rule proposals over standard input and output. Set `--home <dir>` in the host's launch command to override the home for personal profile calls.
 

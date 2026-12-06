@@ -11,7 +11,7 @@ import {
 
 const unsupported = {
   reason:
-    'Codex supports MCP management only in user scope and without environment references. Its MCP CLI stores literal environment values.',
+    'Atlas manages Codex MCP servers only in user scope and without environment references. Codex CLI stores literal environment values.',
   shortReason: 'Codex needs user scope and no environment references.',
 }
 

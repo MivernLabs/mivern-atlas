@@ -65,9 +65,9 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
     status: 'skipped',
     message:
       host === 'codex'
-        ? 'Skipped default host. Codex supports MCP management only in user scope and without environment references. Its MCP CLI stores literal environment values.'
+        ? 'Skipped default host. Atlas manages Codex MCP servers only in user scope and without environment references. Codex CLI stores literal environment values.'
         : host === 'copilot'
-          ? 'Skipped default host. Copilot CLI reads the project .mcp.json, which Claude Code shares. The Copilot CLI writes MCP entries only in user scope.'
+          ? 'Skipped default host. Copilot CLI writes MCP entries only in user scope. Copilot CLI reads the project .mcp.json shared with Claude Code.'
           : `Skipped default host. MCP management is unsupported for ${host} in project scope.`,
   }))
 
