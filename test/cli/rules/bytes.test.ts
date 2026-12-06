@@ -61,7 +61,7 @@ test('counts the written UTF-8 and CRLF bytes in render order', () => {
     .match(/<!-- atlas:begin[\s\S]+<!-- atlas:end -->/)?.[0]
 
   expect(section).toBeDefined()
-  expect(Object.keys(json)).toEqual(['file', 'budgets', 'items'])
+  expect(Object.keys(json)).toEqual(['schema', 'file', 'budgets', 'items'])
 
   expect(json.file).toEqual({
     path: 'AGENTS.md',

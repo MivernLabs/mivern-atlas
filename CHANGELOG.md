@@ -4,6 +4,7 @@
 
 ### Added
 
+- `atlas mcp serve` lets coding agents call `explain`, `rules` and `doctor` over stdio. Atlas reads the launch project's state or your personal profile and writes no files.
 - Use `--help` with a command and an action to see that action's usage, options, notes and examples.
 - Use `atlas scope list --json` for configured paths, packs and rule files, and `atlas --version --json` for the installed version.
 

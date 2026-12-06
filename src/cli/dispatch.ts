@@ -18,6 +18,7 @@ import {
   runUpdate,
   runDoctor,
   runExplain,
+  runMcp,
 } from './commands/index.ts'
 
 const handlers = {
@@ -36,6 +37,7 @@ const handlers = {
   update: runUpdate,
   doctor: runDoctor,
   explain: runExplain,
+  mcp: runMcp,
   completion: runCompletion,
 }
 
@@ -45,10 +47,11 @@ export function runCommand(
   started: number,
   signal: AbortSignal,
 ): void | Promise<void> {
-  const { values } = invocation
+  const { command, positionals, values } = invocation
 
   const enabled =
-    invocation.command.name !== 'explain' &&
+    command.name !== 'explain' &&
+    !(command.name === 'mcp' && positionals[1] === 'serve') &&
     !values.json &&
     !values['dry-run'] &&
     !values.offline &&
@@ -58,11 +61,5 @@ export function runCommand(
   const progress: RunWithProgress = (run) =>
     withProgress({ signal, enabled }, run)
 
-  return handlers[invocation.command.name](
-    invocation,
-    project,
-    started,
-    progress,
-    signal,
-  )
+  return handlers[command.name](invocation, project, started, progress, signal)
 }
