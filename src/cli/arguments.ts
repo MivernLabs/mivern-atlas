@@ -122,16 +122,6 @@ export function validateArguments(
         side.push(token.value)
       }
 
-      // A name beginning with '-' can follow a separate option terminator.
-      if (
-        before.length === 2 &&
-        after[0]?.startsWith('-') &&
-        after[1] === '--'
-      ) {
-        before.push(after[0])
-        after.splice(0, 2)
-      }
-
       positionals = before
       mcpCommand = after
     }
@@ -229,11 +219,11 @@ export function validateArguments(
     values.home !== undefined &&
     scope !== 'user' &&
     command.name !== 'hosts' &&
-    command.name !== 'mcp' &&
+    !(command.name === 'mcp' && pack === 'serve') &&
     !(command.name === 'source' && (pack === 'remove' || pack === 'update'))
   ) {
     return usageError(
-      '--home requires --scope user except with atlas hosts, atlas mcp, atlas source update or atlas source remove.',
+      '--home requires --scope user except with atlas hosts, atlas mcp serve, atlas source update or atlas source remove.',
       command,
     )
   }

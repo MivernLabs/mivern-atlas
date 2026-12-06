@@ -5,7 +5,7 @@
 ### Added
 
 - `atlas mcp serve` lets coding agents call `explain`, `rules` and `doctor` over stdio. Atlas reads the launch project's state or your personal profile and writes no files.
-- `atlas mcp add`, `remove` and `list` manage stdio selections for Claude Code. Atlas saves environment variable names, checks MCP drift in sync and doctor, and removes entries only when the local install record matches the host config.
+- `atlas mcp add`, `remove` and `list` manage stdio selections for Claude Code. Atlas saves environment variable names, checks MCP drift in sync and doctor, and skips unsupported default hosts. Matching entries on fresh clones stay unowned. Removing a selection preserves edited entries and drops their local records.
 
 ### Changed
 

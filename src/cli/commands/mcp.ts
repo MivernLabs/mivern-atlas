@@ -1,4 +1,5 @@
 import { isMcpCommand, isMcpEnvName, isMcpName } from '../../manifest/index.ts'
+import { escapeHidden } from '../../guidance/index.ts'
 import { allHosts } from '../../hosts/index.ts'
 import {
   mark,
@@ -6,7 +7,7 @@ import {
   type RunWithProgress,
 } from '../../output/index.ts'
 import { editMcp, listMcp, type ProjectContext } from '../../project/index.ts'
-import { writeStdoutLine } from '../../terminal/index.ts'
+import { visibleTerminalText, writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { parseHosts } from '../host-options.ts'
 import { writeReportFailure } from '../operation-report.ts'
@@ -45,7 +46,9 @@ export async function runMcp(
                   mark(
                     'command',
                     [command, ...args]
-                      .map((arg) => JSON.stringify(arg))
+                      .map((arg) =>
+                        visibleTerminalText(escapeHidden(JSON.stringify(arg))),
+                      )
                       .join(' '),
                   ),
                 ],
@@ -60,7 +63,7 @@ export async function runMcp(
 
   if (name === undefined || !isMcpName(name))
     return usageError(
-      'Use letters, digits, hyphens or underscores in the MCP server name.',
+      'Start the MCP server name with a letter or digit. Use letters, digits, hyphens or underscores for the rest.',
       command,
     )
 

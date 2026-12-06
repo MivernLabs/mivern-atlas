@@ -3,4 +3,9 @@ export { type DriverContext } from './driver.ts'
 export { type PlanEntry } from './inspection.ts'
 export { planMcp, isIssue } from './plan.ts'
 export { selectedHosts } from './targets.ts'
-export { mcpFileChanges, mcpResultLine, mcpResultMessage } from './report.ts'
+export {
+  type McpCommand,
+  mcpFileChanges,
+  mcpResultLine,
+  mcpResultMessage,
+} from './report.ts'

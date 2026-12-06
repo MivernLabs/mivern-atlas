@@ -21,7 +21,7 @@ test('supports contextual help and distinguishes usage errors', () => {
   expect(home.code).toBe(2)
 
   expect(home.stderr).toContain(
-    '--home requires --scope user except with atlas hosts, atlas mcp, atlas source update or atlas source remove.',
+    '--home requires --scope user except with atlas hosts, atlas mcp serve, atlas source update or atlas source remove.',
   )
 
   expect(run(cwd, 'hosts', '--home', cwd).code).toBe(0)

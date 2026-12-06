@@ -44,6 +44,8 @@ test('older schemas and scoped selections reject MCP fields', () => {
 
 test.each([
   ['an unknown MCP field', { servers: {}, retries: 3 }],
+  ['a leading hyphen', { servers: { '-tools': { command: 'tools' } } }],
+  ['a leading underscore', { servers: { _tools: { command: 'tools' } } }],
   ['an empty name', { servers: { '': { command: 'tools' } } }],
   [
     'punctuation in a server name',

@@ -14,10 +14,14 @@ export function checkMcp(
     const { summary } = reportMcp(context, entries)
 
     return summary.map(({ file, name, host, status, message }) => {
-      const drift = ['add', 'replace', 'remove', 'forget'].includes(status)
+      const drift = ['add', 'replace', 'remove', 'forget', 'release'].includes(
+        status,
+      )
 
-      const level =
-        status === 'current' ? 'ok' : status === 'shared' ? 'info' : 'fail'
+      let level: Diagnostic['level'] = 'fail'
+
+      if (status === 'current' || status === 'unowned') level = 'ok'
+      if (status === 'shared' || status === 'skipped') level = 'info'
 
       return diagnostic(
         level,

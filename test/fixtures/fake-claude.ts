@@ -18,7 +18,15 @@ assert(resolve(homedir()).startsWith(resolve(process.env.ATLAS_TEST_MCP_ROOT)))
 
 const stop = process.env.ATLAS_TEST_MCP_STOP
 
-if (stop === action) process.exit(9)
+if (stop === action) {
+  process.stderr.write('discard this line\nsecond line\nthird line\nhost rejected \u009b\u202e the write\n')
+  process.exit(9)
+}
+
+if (process.env.ATLAS_TEST_MCP_HANG === action) {
+  process.stderr.write('Waiting for the host to respond.\n')
+  await Bun.sleep(30_000)
+}
 
 const boundary = tail.indexOf('--')
 assert(boundary >= 0)
@@ -28,7 +36,7 @@ assert(name)
 
 const file = scope === 'project'
   ? resolve('.mcp.json')
-  : resolve(homedir(), '.claude.json')
+  : resolve(process.env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json')
 
 const config = existsSync(file)
   ? JSON.parse(readFileSync(file, 'utf8'))

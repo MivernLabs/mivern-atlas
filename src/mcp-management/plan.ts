@@ -1,5 +1,5 @@
 import { errorMessage, isProgrammingError } from '../errors/index.ts'
-import { type HostId } from '../hosts/index.ts'
+import { portablePath } from '../files/index.ts'
 import { type Manifest, type McpServerSelection } from '../manifest/index.ts'
 import { type DriverContext, type DriverTarget } from './driver.ts'
 import { entryKey, readInstalls } from './installs.ts'
@@ -39,6 +39,7 @@ export function planMcp(
   const active: {
     location: Entry
     selection: McpServerSelection
+    explicit: boolean
     target: ReturnType<typeof targetFor>
   }[] = []
 
@@ -47,37 +48,49 @@ export function planMcp(
 
     for (const host of hostsFor(selection)) {
       const target = targetFor(host)
-      const file = target.kind === 'supported' ? target.file : target.sharedFile
+
+      const file =
+        target.kind === 'unsupported' ? target.sharedFile : target.file
 
       active.push({
         location: { name, host, ...(file === undefined ? {} : { file }) },
         selection,
+        explicit: selection.hosts !== undefined,
         target,
       })
     }
   }
 
-  const readers = new Map<string, Set<HostId>>()
+  const readers = new Set<string>()
 
   for (const { location } of active) {
-    if (location.file === undefined) continue
-
-    const key = entryKey({ file: location.file, name: location.name })
-    const hosts = readers.get(key) ?? new Set<HostId>()
-    hosts.add(location.host)
-    readers.set(key, hosts)
+    if (location.file !== undefined)
+      readers.add(entryKey({ file: location.file, name: location.name }))
   }
 
   const entries: PlanEntry[] = []
   const planned = new Map<string, PlanEntry>()
 
-  for (const { location, target, selection } of active) {
+  const failedTargets = new Set<string>()
+
+  for (const { location, target, selection, explicit } of active) {
+    if (target.kind === 'failed') {
+      entries.push({ ...location, kind: 'failed', reason: target.reason })
+      failedTargets.add(JSON.stringify([location.host, location.name]))
+      continue
+    }
+
     const reason =
       unsupportedSelection(location.host, context, selection) ??
       (target.kind === 'unsupported' ? target.reason : undefined)
 
     if (reason !== undefined) {
-      entries.push({ ...location, kind: 'unsupported', reason })
+      entries.push({
+        ...location,
+        kind: explicit ? 'unsupported' : 'skipped',
+        reason,
+      })
+
       continue
     }
 
@@ -94,7 +107,6 @@ export function planMcp(
         selection,
         read(target),
         installs.entries.get(key),
-        (readers.get(key)?.size ?? 0) > 1,
         installs.machine,
       )
 
@@ -109,14 +121,26 @@ export function planMcp(
 
     const target = targetFor(host)
 
+    if (target.kind === 'failed') {
+      if (!failedTargets.has(JSON.stringify([host, name])))
+        entries.push({
+          host,
+          name,
+          file: target.file,
+          kind: 'failed',
+          reason: target.reason,
+        })
+
+      continue
+    }
+
     if (target.kind !== 'supported' || target.file !== file) {
       entries.push({
         host,
         file,
         name,
         kind: 'failed',
-        reason:
-          'Set the host to use the recorded config again, then rerun Atlas.',
+        reason: `The install record for "${name}" points to the old config ${portablePath(file)}. Delete that record from ${portablePath(installs.file)}, then rerun Atlas.`,
       })
 
       continue
@@ -135,8 +159,10 @@ export function planMcp(
   return { entries, installs }
 }
 
-export function isIssue(entry: PlanEntry): entry is Issue {
-  return 'reason' in entry
+export function isIssue(
+  entry: Entry & { readonly kind: string },
+): entry is Issue {
+  return 'reason' in entry && entry.kind !== 'skipped'
 }
 
 export function isChange(entry: PlanEntry): entry is Change {

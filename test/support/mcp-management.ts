@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -99,19 +100,27 @@ function workspace(fixture: string, bin: string) {
     TOOLS_TOKEN: 'test-secret-value',
   }
 
-  const run = (args: string[], patch?: Record<string, string>) => {
-    const result = Bun.spawnSync([process.execPath, cli, ...args], {
-      cwd,
-      env: { ...env, ...patch },
-    })
+  const runAt =
+    (directory: string) =>
+    (args: string[], patch?: Record<string, string>, preload?: string) => {
+      const prefix = preload === undefined ? [] : ['--preload', preload]
 
-    return {
-      code: result.exitCode,
-      out: result.stdout.toString(),
-      err: result.stderr.toString(),
+      const result = Bun.spawnSync(
+        [process.execPath, ...prefix, cli, ...args],
+        {
+          cwd: directory,
+          env: { ...env, ...patch },
+        },
+      )
+
+      return {
+        code: result.exitCode,
+        out: result.stdout.toString(),
+        err: result.stderr.toString(),
+      }
     }
-  }
 
+  const run = runAt(cwd)
   const init = run(['init'])
   expect(init.code).toBe(0)
   expect(run(['sync']).code).toBe(0)
@@ -123,6 +132,19 @@ function workspace(fixture: string, bin: string) {
     config,
     installs,
     run,
+    runAt,
+    installHomeCli(directory: string) {
+      const localBin = join(directory, '.local', 'bin')
+      const file = process.platform === 'win32' ? 'claude.exe' : 'claude'
+      const installed = join(localBin, file)
+
+      mkdirSync(localBin, { recursive: true })
+      copyFileSync(join(bin, file), installed)
+
+      if (process.platform !== 'win32') chmodSync(installed, 0o755)
+
+      return localBin
+    },
     calls: () =>
       existsSync(callsFile)
         ? read(callsFile)

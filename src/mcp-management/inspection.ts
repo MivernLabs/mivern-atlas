@@ -11,7 +11,12 @@ export type Entry = {
 
 export type Issue = Entry & {
   readonly kind:
-    'conflict' | 'edited' | 'unavailable' | 'unsupported' | 'failed'
+    | 'conflict'
+    | 'edited'
+    | 'unavailable'
+    | 'unsupported'
+    | 'failed'
+    | 'host-failed'
   readonly reason: string
 }
 
@@ -30,10 +35,14 @@ export type Change = TargetEntry &
       }
     | { readonly kind: 'remove'; readonly install: Install }
     | { readonly kind: 'forget' }
+    | { readonly kind: 'release' }
   )
 
 export type Observation =
-  Issue | (Entry & { readonly kind: 'current' | 'shared' })
+  | Issue
+  | (Entry & { readonly kind: 'current' | 'shared' | 'unowned' })
+  | (Entry & { readonly kind: 'skipped'; readonly reason: string })
+
 export type PlanEntry = Observation | Change
 
 export type Config =
@@ -48,52 +57,56 @@ export function inspectSelected(
   selection: McpServerSelection,
   config: Config,
   install: Install | undefined,
-  shared: boolean,
   machine: string | undefined,
 ): PlanEntry {
-  const issue = inspect(entry, config, install)
-
-  if (issue) return issue
-
-  const present =
-    config.kind === 'read' && Object.hasOwn(config.entries, entry.name)
-
   const { host, name, file, target } = entry
+  const location = { host, name, file }
 
-  if (target.unavailable !== undefined)
-    return { host, name, file, kind: 'unavailable', reason: target.unavailable }
+  if (config.kind === 'failed') return { ...location, ...config }
 
-  if (!present) {
-    if (machine === undefined)
+  if (Object.hasOwn(config.entries, name)) {
+    const actual = entryHash(config.entries[name])
+
+    if (install === undefined) {
+      if (actual === entryHash(target.expectedEntry(selection)))
+        return { ...location, kind: 'unowned' }
+
       return {
-        host,
-        name,
-        file,
-        kind: 'failed',
-        reason: 'Atlas could not read the machine identity.',
+        ...location,
+        kind: 'conflict',
+        reason:
+          'An entry already exists without a local Atlas install record. Choose another name or remove the existing entry in the host.',
+      }
+    }
+
+    if (actual !== install.sha256)
+      return {
+        ...location,
+        kind: 'edited',
+        reason:
+          'The entry changed since Atlas wrote it. Restore its installed contents to update it, or remove the selection to keep your edits.',
       }
 
-    return { ...entry, kind: 'add', selection }
+    if (target.unavailable !== undefined)
+      return { ...location, kind: 'unavailable', reason: target.unavailable }
+
+    if (selectionHash(selection) === install.selectionSha256)
+      return { ...location, kind: 'current' }
+
+    return { ...entry, kind: 'replace', selection, install }
   }
 
-  if (
-    install === undefined ||
-    selectionHash(selection) === install.selectionSha256
-  )
-    return { host, name, file, kind: 'current' }
+  if (target.unavailable !== undefined)
+    return { ...location, kind: 'unavailable', reason: target.unavailable }
 
-  if (shared) {
+  if (machine === undefined)
     return {
-      host,
-      name,
-      file,
+      ...location,
       kind: 'failed',
-      reason:
-        'Another selected host reads this config. Atlas kept the shared entry.',
+      reason: 'Atlas could not read the machine identity.',
     }
-  }
 
-  return { ...entry, kind: 'replace', selection, install }
+  return { ...entry, kind: 'add', selection }
 }
 
 export function inspectRetired(
@@ -102,58 +115,20 @@ export function inspectRetired(
   install: Install,
   shared: boolean,
 ): PlanEntry {
-  const issue = inspect(entry, config, install)
-
-  if (issue) return issue
-
-  if (config.kind === 'read' && !Object.hasOwn(config.entries, entry.name))
-    return { ...entry, kind: 'forget' }
-
   const { host, name, file, target } = entry
+  const location = { host, name, file }
 
-  if (shared) return { host, name, file, kind: 'shared' }
+  if (config.kind === 'failed') return { ...location, ...config }
 
-  if (target.unavailable !== undefined)
-    return { host, name, file, kind: 'unavailable', reason: target.unavailable }
-
-  return { ...entry, kind: 'remove', install }
-}
-
-function inspect(
-  entry: Entry,
-  config: Config,
-  install: Install | undefined,
-): Issue | undefined {
-  if (config.kind === 'failed')
-    return {
-      host: entry.host,
-      name: entry.name,
-      file: entry.file,
-      kind: 'failed',
-      reason: config.reason,
-    }
-
-  if (!Object.hasOwn(config.entries, entry.name)) return
-
-  const { host, name, file } = entry
-
-  if (install === undefined)
-    return {
-      host,
-      name,
-      file,
-      kind: 'conflict',
-      reason:
-        'An entry already exists without a local Atlas install record. Choose another name or remove the existing entry in the host.',
-    }
+  if (!Object.hasOwn(config.entries, name)) return { ...entry, kind: 'forget' }
 
   if (entryHash(config.entries[name]) !== install.sha256)
-    return {
-      host,
-      name,
-      file,
-      kind: 'edited',
-      reason:
-        'The entry changed since Atlas wrote it. Restore it to its installed contents or manage it in the host.',
-    }
+    return { ...entry, kind: 'release' }
+
+  if (shared) return { ...location, kind: 'shared' }
+
+  if (target.unavailable !== undefined)
+    return { ...location, kind: 'unavailable', reason: target.unavailable }
+
+  return { ...entry, kind: 'remove', install }
 }

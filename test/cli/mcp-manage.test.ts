@@ -171,7 +171,7 @@ test('sync replaces changed owned entries, reinstalls missing entries and forget
 })
 
 test('refuses conflicting and edited entries without changing the project or home', () => {
-  const { config, run, calls, snapshot } = workspace()
+  const { config, installs, run, calls, snapshot } = workspace()
   save(config, { mcpServers: { tools: { command: 'manual' } } })
   const beforeConflict = snapshot()
   const conflict = run(add)
@@ -188,7 +188,7 @@ test('refuses conflicting and edited entries without changing the project or hom
   save(config, current)
   const beforeEdit = snapshot()
 
-  for (const action of [add, remove, ['sync', '--check']]) {
+  for (const action of [add, ['sync', '--check']]) {
     const result = run(action)
     expect(result.code).toBe(1)
     expect(result.err).toContain('Edited entry.')
@@ -204,6 +204,12 @@ test('refuses conflicting and edited entries without changing the project or hom
     }),
   )
 
+  const contents = read(config)
+  const removed = run(remove)
+  expect(removed.code).toBe(0)
+  expect(removed.out).toContain('Left the edited entry in place')
+  expect(read(config)).toBe(contents)
+  expect(json(installs).installs).toEqual([])
   expect(calls().map((argv) => argv[1])).toEqual(['add'])
 })
 
@@ -237,14 +243,20 @@ test('keeps an owned project entry while Copilot still selects it', () => {
 
   const replacement = run(edit)
   expect(replacement.code).toBe(1)
-  expect(replacement.err).toContain('Atlas kept the shared entry.')
-  expect(json(config).mcpServers.tools.args).toEqual(['tools.js'])
-  expect(json(manifest)).toEqual(selected)
-  expect(calls().map((argv) => argv[1])).toEqual(['add'])
+  expect(replacement.err).toContain('Unsupported host or scope.')
+  expect(replacement.out).toContain('Updated.')
+  expect(json(config).mcpServers.tools.args).toEqual(['new.js'])
+  expect(calls().map((argv) => argv[1])).toEqual(['add', 'remove', 'add'])
 
   expect(run(remove).code).toBe(0)
   expect(json(config).mcpServers).toEqual({})
-  expect(calls().map((argv) => argv[1])).toEqual(['add', 'remove'])
+
+  expect(calls().map((argv) => argv[1])).toEqual([
+    'add',
+    'remove',
+    'add',
+    'remove',
+  ])
 })
 
 test('does not accept a copied install record as local proof', () => {
@@ -256,8 +268,8 @@ test('does not accept a copied install record as local proof', () => {
 
   const before = read(config)
   const sync = run(['sync', '--check'])
-  expect(sync.code).toBe(1)
-  expect(sync.err).toContain('Conflict.')
+  expect(sync.code).toBe(0)
+  expect(sync.out).toContain('no local ownership record')
   expect(run(remove).code).toBe(0)
   expect(read(config)).toBe(before)
   expect(calls().map((argv) => argv[1])).toEqual(['add'])

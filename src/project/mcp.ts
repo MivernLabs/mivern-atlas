@@ -19,6 +19,7 @@ import { mark, toned, type OutputLine } from '../output/index.ts'
 import {
   type DriverContext,
   type McpResult,
+  type McpCommand,
   type PlanEntry,
   applyMcp,
   isIssue,
@@ -117,9 +118,12 @@ export async function editMcp(
 
     const { entries, apply } = prepareMcp(context, next, name)
 
-    // A refusal for every target leaves the selection and config files alone.
-    if (entries.length > 0 && entries.every(isIssue))
-      return reportMcp(context, entries)
+    const command = edit.kind === 'add' ? 'mcp add' : 'mcp remove'
+    const applicable = entries.filter(({ kind }) => kind !== 'skipped')
+
+    // A refusal for every applicable target leaves the selection and config files alone.
+    if (applicable.length > 0 && applicable.every(isIssue))
+      return reportMcp(context, entries, { command })
 
     const existing = Object.hasOwn(mcp?.servers ?? {}, name)
       ? mcp?.servers[name]
@@ -132,15 +136,14 @@ export async function editMcp(
     const lines: OutputLine[] = []
 
     if (changed) {
+      const verbs =
+        edit.kind === 'add'
+          ? { preview: 'Would select ', saved: 'Selected ' }
+          : { preview: 'Would deselect ', saved: 'Deselected ' }
+
       lines.push(
         toned(dryRun ? 'info' : 'success', [
-          dryRun
-            ? edit.kind === 'add'
-              ? 'Would select '
-              : 'Would deselect '
-            : edit.kind === 'add'
-              ? 'Selected '
-              : 'Deselected ',
+          dryRun ? verbs.preview : verbs.saved,
           name,
           ' in ',
           mark('path', location.label),
@@ -162,11 +165,11 @@ export async function editMcp(
       }
     }
 
-    if (dryRun) return reportMcp(context, entries, lines)
+    if (dryRun) return reportMcp(context, entries, { lines, command })
 
     planStateIgnore(context.root, context.scope === 'user')?.apply()
 
-    return reportMcp(context, await apply(signal), lines)
+    return reportMcp(context, await apply(signal), { lines, command })
   }
 
   if (dryRun) {
@@ -217,7 +220,10 @@ export type McpReport = {
 export function reportMcp(
   context: ProjectContext,
   results: readonly McpResult[],
-  lines: OutputLine[] = [],
+  {
+    lines = [],
+    command = 'sync',
+  }: { lines?: OutputLine[]; command?: McpCommand } = {},
 ): McpReport {
   const failure: OutputLine[] = []
   const summary: McpSummary[] = []
@@ -230,9 +236,11 @@ export function reportMcp(
         ? undefined
         : displayPath((root ??= pathValue(context.root)), result.file, prefix)
 
-    const line = mcpResultLine(result, file)
+    const message = mcpResultMessage(result, command)
+    const line = mcpResultLine(result, file, message)
+    const issue = isIssue(result)
 
-    if ('reason' in result) failure.push(line)
+    if (issue) failure.push(line)
     else lines.push(line)
 
     summary.push({
@@ -240,7 +248,7 @@ export function reportMcp(
       host: result.host,
       ...(file === undefined ? {} : { file }),
       status: result.kind,
-      message: mcpResultMessage(result),
+      message,
     })
   }
 

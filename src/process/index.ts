@@ -45,7 +45,9 @@ export function executablePath(cwd: string, path: string): string {
 }
 
 export type CommandResult =
-  { kind: 'ok'; stdout: Buffer } | { kind: 'missing' | 'failed' | 'timeout' }
+  | { kind: 'ok'; stdout: Buffer }
+  | { kind: 'missing' }
+  | { kind: 'failed' | 'timeout'; stderr?: Buffer }
 
 export async function runExecutable(options: {
   command: string
@@ -54,8 +56,9 @@ export async function runExecutable(options: {
   env: NodeJS.ProcessEnv
   signal: AbortSignal
   maxBuffer: number
+  stderrTail?: number
 }): Promise<CommandResult> {
-  const { command, cwd, args, env, signal, maxBuffer } = options
+  const { command, cwd, args, env, signal, maxBuffer, stderrTail } = options
 
   if (signal.aborted) return { kind: 'timeout' }
 
@@ -65,13 +68,14 @@ export async function runExecutable(options: {
     cwd,
     env,
     detached: !windows,
-    stdio: ['ignore', 'pipe', 'ignore'],
+    stdio: ['ignore', 'pipe', stderrTail === undefined ? 'ignore' : 'pipe'],
     windowsHide: true,
   })
 
   return new Promise((resolveResult) => {
     const chunks: Buffer[] = []
     let size = 0
+    let stderr: Buffer | undefined
     let failure: 'failed' | 'timeout' | undefined
 
     const stop = (reason: 'failed' | 'timeout') => {
@@ -105,6 +109,7 @@ export async function runExecutable(options: {
       }
 
       child.stdout?.destroy()
+      child.stderr?.destroy()
     }
 
     const abort = () => stop('timeout')
@@ -117,6 +122,19 @@ export async function runExecutable(options: {
       else chunks.push(chunk)
     })
 
+    if (stderrTail !== undefined) {
+      child.stderr?.on('data', (chunk: Buffer) => {
+        if (chunk.length >= stderrTail) {
+          stderr = Buffer.from(chunk.subarray(-stderrTail))
+
+          return
+        }
+
+        const previous = stderr?.subarray(-(stderrTail - chunk.length))
+        stderr = previous ? Buffer.concat([previous, chunk]) : chunk
+      })
+    }
+
     child.on('error', () => {
       failure ??= 'failed'
     })
@@ -124,7 +142,11 @@ export async function runExecutable(options: {
     child.on('close', (code) => {
       signal.removeEventListener('abort', abort)
 
-      if (failure || code !== 0) resolveResult({ kind: failure ?? 'failed' })
+      if (failure || code !== 0)
+        resolveResult({
+          kind: failure ?? 'failed',
+          ...(stderr === undefined ? {} : { stderr }),
+        })
       else resolveResult({ kind: 'ok', stdout: Buffer.concat(chunks, size) })
     })
   })
