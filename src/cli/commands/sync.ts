@@ -18,6 +18,7 @@ export async function runSync(
   project: ProjectContext,
   started: number,
   progress: RunWithProgress,
+  signal: AbortSignal,
 ): Promise<void> {
   const {
     check,
@@ -43,7 +44,7 @@ export async function runSync(
     )
 
   const report = await progress((onProgress) =>
-    syncProject({ ...project, onProgress }, offline, preview),
+    syncProject({ ...project, onProgress }, offline, preview, signal),
   )
 
   if (!preview) return writeProjectReport(report, started)
@@ -86,9 +87,17 @@ export async function runSync(
     if (report.notice) writeErrorLines([report.notice])
 
     const status = report.failure ? 'failed' : pending ? 'pending' : 'clean'
-    writeStdoutLine(JSON.stringify({ status, changes }, null, 2))
+
+    writeStdoutLine(
+      JSON.stringify(
+        { status, changes, ...(report.mcp && { mcp: report.mcp }) },
+        null,
+        2,
+      ),
+    )
   } else {
     if (report.notice) writeStatusLines([report.notice])
+    if (report.mcpLines) writeStatusLines(report.mcpLines)
 
     if (diff) {
       for (const { path, action, diff: patch } of changes) {

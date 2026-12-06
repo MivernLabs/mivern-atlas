@@ -23,6 +23,8 @@ import {
   skillStateFiles,
 } from './skill-state-paths.ts'
 
+export const mcpInstallsFile = 'mcp-installs.json'
+
 const journalEntries = Object.values(skillJournalFolders).map(
   (name) => `${name}/`,
 )
@@ -37,6 +39,7 @@ const machineEntries = [
   '.atlas-write-*/',
   ...journalEntries,
   skillInstallsFile,
+  mcpInstallsFile,
   'scope-installs.json',
 ]
 

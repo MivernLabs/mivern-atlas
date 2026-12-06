@@ -30,7 +30,9 @@ export function writeProjectReport(
 }
 
 // A command that reports a failure exits with 1.
-export function writeReportFailure(report: ProjectReport): boolean {
+export function writeReportFailure(
+  report: Pick<ProjectReport, 'failure'>,
+): boolean {
   if (report.failure === undefined) return false
 
   writeErrorLines(report.failure)

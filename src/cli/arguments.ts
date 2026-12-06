@@ -68,6 +68,7 @@ export type Invocation = {
   values: ValidatedValues
   positionals: string[]
   scope: Scope
+  mcpCommand: readonly string[]
 }
 
 export function validateArguments(
@@ -110,6 +111,46 @@ export function validateArguments(
   }
 
   const form = actionForm ?? command.forms.find((entry) => !('action' in entry))
+
+  let positionals = args.positionals
+  let mcpCommand: string[] = []
+
+  if (command.name === 'mcp' && action === 'add') {
+    const separator = args.tokens.find(
+      ({ kind }) => kind === 'option-terminator',
+    )
+
+    if (separator !== undefined) {
+      const before: string[] = []
+      const after: string[] = []
+
+      for (const token of args.tokens) {
+        if (token.kind !== 'positional') continue
+
+        const side = token.index < separator.index ? before : after
+        side.push(token.value)
+      }
+
+      // A name beginning with '-' can follow a separate option terminator.
+      if (
+        before.length === 2 &&
+        after[0]?.startsWith('-') &&
+        after[1] === '--'
+      ) {
+        before.push(after[0])
+        after.splice(0, 2)
+      }
+
+      positionals = before
+      mcpCommand = after
+    }
+
+    if (mcpCommand.length === 0)
+      return usageError(
+        'Pass the MCP server command and its arguments after --.',
+        command,
+      )
+  }
 
   const count = positionals.length - (form && 'action' in form ? 2 : 1)
   const bounds = form?.operands
@@ -201,7 +242,7 @@ export function validateArguments(
     !(command.name === 'source' && (action === 'remove' || action === 'update'))
   ) {
     return usageError(
-      '--home requires --scope user except with atlas hosts, atlas mcp serve, atlas source update or atlas source remove.',
+      '--home requires --scope user except with atlas hosts, atlas mcp, atlas source update or atlas source remove.',
       command,
     )
   }
@@ -219,5 +260,5 @@ export function validateArguments(
         : positionals,
   }
 
-  return { command, ...typed, scope }
+  return { command, ...typed, scope, mcpCommand }
 }

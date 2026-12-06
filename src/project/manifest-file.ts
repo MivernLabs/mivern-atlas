@@ -13,6 +13,8 @@ import {
   type Manifest,
   manifestRoutes,
   planUpgrade,
+  manifestSchema,
+  mcpManifestSchema,
 } from '../manifest/index.ts'
 import { skillSourceUses } from '../skills/index.ts'
 import { type HostId } from '../hosts/index.ts'
@@ -54,7 +56,18 @@ export function rawManifest(
   if (raw === undefined)
     throw new Error(`Missing ${location.label}. Run ${initCommand(context)}.`)
 
-  return parseManifest(raw, location.label, context.scope)
+  const manifest = parseManifest(raw, location.label, context.scope)
+
+  if (
+    manifest.mcp &&
+    context.scope === 'project' &&
+    location.path !== context.manifest
+  )
+    throw new Error(
+      'Move .atlas/atlas.json to the project root to select MCP servers.',
+    )
+
+  return manifest
 }
 
 export function readManifest(
@@ -76,7 +89,7 @@ export function pinnedHosts(context: ProjectContext): HostId[] | undefined {
   return readManifest(context, manifestLocation(context)).hosts
 }
 
-// A command that writes atlas.json upgrades it to schema 2 in the same write.
+// A command that writes atlas.json upgrades legacy source routes in the same write.
 export function manifestForWrite(
   context: ProjectContext,
   location: ManifestLocation,
@@ -89,9 +102,20 @@ export function manifestForWrite(
 
   const routed = manifestRoutes(raw, context.root, context.scope === 'user')
 
-  return planUpgrade(pathValue(context.root), raw, routed, () =>
+  const { manifest } = planUpgrade(pathValue(context.root), raw, routed, () =>
     skillSourceUses(context.cwd, context.scope, context.homeOverride),
-  ).manifest
+  )
+
+  if (
+    manifest.schema !== mcpManifestSchema ||
+    Object.keys(manifest.mcp?.servers ?? {}).length > 0
+  )
+    return manifest
+
+  const next: Manifest = { ...manifest, schema: manifestSchema }
+  delete next.mcp
+
+  return next
 }
 
 export function snapshotPickerManifest(

@@ -21,11 +21,12 @@ Atlas reads `atlas.json` at the project root or `~/.atlas/atlas.json` for a pers
 
 | Field | Value |
 | --- | --- |
-| `schema` | Required. Atlas writes `2` and accepts `1` for existing manifests. |
+| `schema` | Required. Atlas reads `1`, `2` and `3`. Atlas writes `3` when at least one MCP server is selected and `2` otherwise. |
 | `packs` | Required object. Use `{}` for no root packs. Object order determines rendering order. |
 | `sources` | Optional object keyed by source alias. |
 | `disabled` | Optional object that turns off pack sections. See [disabled sections](#disabled-sections). |
 | `scopes` | Optional project-only object keyed by normalized project-relative directory. Each entry contains its own `packs` object and an optional `disabled` object. |
+| `mcp` | Optional schema 3 object for selected [MCP servers](#mcp-servers). Atlas accepts it at the project root or in a personal profile. |
 | `hosts` | Optional array of [host IDs](https://docs.mivern.ai/atlas/reference/hosts) for personal profiles. Omit to detect hosts. An empty array selects none. |
 
 A pack name or source alias starts with a lowercase letter and contains lowercase letters, digits or hyphens. A bundled pack uses its name as the key and an exact version string as the value. A sourced pack uses `alias/name` as the key and an object with `version` and `sha256` as the value. The checksum is 64 lowercase hexadecimal characters. Atlas writes the checksum when you select a sourced pack.
@@ -51,3 +52,33 @@ The lock still records the checksum of the whole pack, so turning a section off 
 `atlas source add` resolves a branch or tag before saving a source. In schema 2, a local route beginning with a `..` component resolves from the physical path of the project or selected home. Schema 1 can resolve personal guidance and skill routes differently when a symlink is in the home path. A command that writes a schema 1 manifest upgrades it while preserving those routes. If you re-register a split alias and an installed skill still uses it, Atlas keeps its skill route and updates the guidance route.
 
 For projects with a legacy `.atlas/atlas.json`, move it to root `atlas.json` and run sync. If both files exist, reconcile their contents first.
+
+## MCP servers
+
+`mcp.servers` maps server names to stdio selections. Atlas 0.4 rejects manifests with schema 3. After you remove the last MCP selection, Atlas writes schema 2 again.
+
+```json
+{
+  "schema": 3,
+  "packs": {},
+  "mcp": {
+    "servers": {
+      "tools": {
+        "command": "node",
+        "args": ["tools.js"],
+        "env": ["TOOLS_TOKEN"],
+        "hosts": ["claude"]
+      }
+    }
+  }
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `command` | Required nonempty string naming the stdio executable. |
+| `args` | Optional array of strings passed as separate arguments. |
+| `env` | Optional array of environment variable names. Each name starts with a letter or underscore and contains only ASCII letters, digits and underscores. |
+| `hosts` | Optional array of Atlas host IDs. If omitted, a project targets all registered hosts and a personal profile uses its top-level `hosts` or detects hosts. An empty array selects no hosts. |
+
+Server names use ASCII letters, digits, hyphens and underscores. Atlas rejects unknown fields. See [manage MCP servers](https://docs.mivern.ai/atlas/guides/mcp-servers) for supported hosts and examples.

@@ -31,7 +31,7 @@ export function registerDoctor(
   server.registerTool(
     'doctor',
     {
-      description: 'Check pins, managed guidance, size budgets and skills.',
+      description: 'Check pins, guidance, skills and MCP servers.',
       annotations: readOnly,
       inputSchema: z.strictObject({ scope: scopeSchema.optional() }),
       outputSchema,

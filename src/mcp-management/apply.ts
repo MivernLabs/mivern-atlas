@@ -1,0 +1,109 @@
+import { errorMessage } from '../errors/index.ts'
+import { type Scope } from '../hosts/index.ts'
+import { entryHash, entryKey, selectionHash } from './installs.ts'
+import { type Entry, type Observation, type Change } from './inspection.ts'
+import { type Plan, isChange } from './plan.ts'
+
+type Completed = Entry & {
+  readonly kind: 'installed' | 'updated' | 'removed' | 'forgotten'
+}
+
+export async function applyMcp(
+  plan: Plan,
+  scope: Scope,
+  signal: AbortSignal,
+): Promise<readonly (Observation | Completed)[]> {
+  const results: (Observation | Completed)[] = []
+  const applied = new Map<string, Observation | Completed>()
+
+  for (const entry of plan.entries) {
+    signal.throwIfAborted()
+
+    if (!isChange(entry)) {
+      results.push(entry)
+      continue
+    }
+
+    const key = entryKey(entry)
+
+    const result =
+      applied.get(key) ?? (await applyEntry(plan, scope, entry, signal))
+
+    applied.set(key, result)
+    results.push({ ...result, host: entry.host })
+  }
+
+  return results
+}
+
+async function applyEntry(
+  { installs }: Plan,
+  scope: Scope,
+  change: Change,
+  signal: AbortSignal,
+): Promise<Observation | Completed> {
+  const { host, name, file, target, kind } = change
+  const entry = { host, name, file }
+
+  try {
+    if (kind === 'forget') {
+      installs.save(undefined, entry)
+
+      return { ...entry, kind: 'forgotten' }
+    }
+
+    if (kind === 'replace' || kind === 'remove') {
+      const entries = target.read()
+
+      if (
+        !Object.hasOwn(entries, name) ||
+        entryHash(entries[name]) !== change.install.sha256
+      )
+        throw new Error(
+          'The entry changed during sync. Rerun Atlas to inspect it.',
+        )
+
+      await target.remove(name, signal)
+
+      if (Object.hasOwn(target.read(), name))
+        throw new Error('The host did not remove the entry.')
+
+      installs.save(undefined, entry)
+
+      if (kind === 'remove') return { ...entry, kind: 'removed' }
+    }
+
+    if (Object.hasOwn(target.read(), name))
+      throw new Error(
+        'An entry appeared before Atlas could add it. Rerun Atlas to inspect it.',
+      )
+
+    installs.save(undefined, entry)
+    await target.add(name, change.selection, signal)
+
+    const entries = target.read()
+
+    if (!Object.hasOwn(entries, name))
+      throw new Error(
+        'The host did not write the entry to the expected config file.',
+      )
+
+    installs.save(
+      {
+        ...entry,
+        scope,
+        sha256: entryHash(entries[name]),
+        selectionSha256: selectionHash(change.selection),
+      },
+      entry,
+    )
+
+    return { ...entry, kind: kind === 'add' ? 'installed' : 'updated' }
+  } catch (error) {
+    signal.throwIfAborted()
+
+    return { ...entry, kind: 'failed', reason: errorMessage(error) }
+  }
+}
+
+export type McpResult = Observation | Completed | Change

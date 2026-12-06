@@ -14,6 +14,7 @@ import {
   isLocalSourcePath,
   isGithubSubdir,
 } from './sources.ts'
+import { mcpManifestSchema, parseMcp, type McpSelection } from './mcp.ts'
 import { type DisabledSections, parseDisabled } from './disabled.ts'
 
 export type Pin = string | { version: string; sha256: string }
@@ -29,11 +30,13 @@ export type PackGroups<T> = PackGroup<T> & {
 
 // Schema 1 reads a personal guidance source from the home as written and a skill's
 // catalog from the home's resolved path, as earlier versions did. Schema 2 reads
-// every route that leaves its anchor from the anchor's resolved path. Atlas writes schema 2.
+// every route that leaves its anchor from the anchor's resolved path. Schema 3
+// adds MCP selections and keeps the routes of schema 2.
 export type Manifest = PackGroups<Pin> & {
-  schema: 1 | 2
+  schema: 1 | 2 | typeof mcpManifestSchema
   sources?: SourcePaths
   hosts?: HostId[]
+  mcp?: McpSelection
 }
 
 export const manifestSchema = 2
@@ -62,17 +65,19 @@ export function parseManifest(
 
   if (
     !record(value) ||
-    (value.schema !== 1 && value.schema !== 2) ||
+    (value.schema !== 1 &&
+      value.schema !== 2 &&
+      value.schema !== mcpManifestSchema) ||
     !record(value.packs)
   ) {
-    throw new Error(`${label} must have schema 1 or 2 and a packs object.`)
+    throw new Error(`${label} must have schema 1, 2 or 3 and a packs object.`)
   }
 
   const unsupported = Object.keys(value).find(
     (key) =>
       !['schema', 'packs', 'sources', 'hosts', 'disabled', 'scopes'].includes(
         key,
-      ),
+      ) && !(key === 'mcp' && value.schema === mcpManifestSchema),
   )
 
   if (unsupported !== undefined) {
@@ -113,7 +118,7 @@ export function parseManifest(
             return [name, spec]
 
           if (
-            value.schema === 2 &&
+            value.schema !== 1 &&
             record(spec) &&
             Object.keys(spec).length === 2 &&
             typeof spec.guidance === 'string' &&
@@ -215,8 +220,13 @@ export function parseManifest(
     )
   }
 
+  const mcp = Object.hasOwn(value, 'mcp')
+    ? parseMcp(value.mcp, label)
+    : undefined
+
   return {
     schema: value.schema,
+    ...(mcp === undefined ? {} : { mcp }),
     ...(sources === undefined ? {} : { sources }),
     ...(hosts === undefined ? {} : { hosts }),
     packs,

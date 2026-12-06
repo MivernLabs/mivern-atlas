@@ -1,0 +1,40 @@
+import { errorMessage, isProgrammingError } from '../../errors/index.ts'
+import { type Manifest } from '../../manifest/index.ts'
+import { type Diagnostic, diagnostic } from '../../output/index.ts'
+import { type ProjectContext, label, scopedStep } from '../context.ts'
+import { prepareMcp, reportMcp } from '../mcp.ts'
+import { mcpInstallsFile } from '../../files/index.ts'
+
+export function checkMcp(
+  context: ProjectContext,
+  manifest: Manifest,
+): Diagnostic[] {
+  try {
+    const { entries } = prepareMcp(context, manifest)
+    const { summary } = reportMcp(context, entries)
+
+    return summary.map(({ file, name, host, status, message }) => {
+      const drift = ['add', 'replace', 'remove', 'forget'].includes(status)
+
+      const level =
+        status === 'current' ? 'ok' : status === 'shared' ? 'info' : 'fail'
+
+      return diagnostic(
+        level,
+        file ?? 'MCP',
+        `MCP ${name} (${host}). ${message}`,
+        drift ? ['Run ', ...scopedStep(context, 'atlas sync'), '.'] : undefined,
+      )
+    })
+  } catch (error) {
+    if (isProgrammingError(error)) throw error
+
+    return [
+      diagnostic(
+        'fail',
+        label(context, context.directory) + '/' + mcpInstallsFile,
+        errorMessage(error),
+      ),
+    ]
+  }
+}
