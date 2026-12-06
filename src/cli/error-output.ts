@@ -1,4 +1,4 @@
-import { type AtlasError } from '../errors/index.ts'
+import { type ErrorDetails } from '../errors/index.ts'
 import {
   mark,
   renderLine,
@@ -9,19 +9,24 @@ import {
 } from '../output/index.ts'
 import { createStyle, writeStderrLine, type Style } from '../terminal/index.ts'
 
-export function renderError(error: AtlasError, style: Style): string {
+type ErrorOutput = ErrorDetails & {
+  readonly what: string
+  readonly code?: string
+}
+
+export function renderError(error: ErrorOutput, style: Style): string {
   const lines = [
     renderStatusLine(toned('error', [mark('verb', error.what)]), style),
   ]
 
-  if (error.suggestions.length) {
+  if (error.suggestions?.length) {
     const names = error.suggestions.map(style.accent).join(', ')
     lines.push(`  Did you mean ${names}?`)
   }
 
   if (error.why) lines.push(`  ${style.dim(error.why)}`)
 
-  for (const detail of error.details) {
+  for (const detail of error.details ?? []) {
     for (const line of detail.split('\n')) lines.push(`  ${style.dim(line)}`)
   }
 
@@ -30,16 +35,18 @@ export function renderError(error: AtlasError, style: Style): string {
   const prefix: OutputPart[] = ['  ', symbol('next'), ' ']
   const continuation = ' '.repeat(Bun.stringWidth(renderLine(prefix, style)))
 
-  for (const next of error.next) {
+  for (const next of error.next ?? []) {
     const parts = typeof next === 'string' ? [next] : next
     const text = renderLine([...prefix, ...parts], style)
 
     lines.push(text.replaceAll('\n', `\n${continuation}`))
   }
 
+  if (error.code !== undefined) lines.push(`  ${style.dim(`[${error.code}]`)}`)
+
   return lines.join('\n')
 }
 
-export function writeAtlasError(error: AtlasError): void {
+export function writeError(error: ErrorOutput): void {
   writeStderrLine(renderError(error, createStyle(process.stderr)))
 }

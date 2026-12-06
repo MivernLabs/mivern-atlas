@@ -1,7 +1,7 @@
 import { version } from '../../package.json'
 import { AtlasError, errorMessage, isUnexpectedError } from '../errors/index.ts'
 import { writeStderrLine } from '../terminal/index.ts'
-import { writeAtlasError } from './error-output.ts'
+import { writeError } from './error-output.ts'
 
 // Bounds the cause chain that ATLAS_DEBUG prints, so a cycle cannot loop.
 const causeLimit = 10
@@ -11,20 +11,23 @@ const causeLimit = 10
 // for any error that Atlas does not explain with its own next steps.
 export function reportFailure(error: unknown): void {
   if (error instanceof AtlasError) {
-    writeAtlasError(error)
+    writeError(error)
 
     return
   }
 
-  writeAtlasError(
+  const what = errorMessage(error)
+
+  writeError(
     isUnexpectedError(error)
-      ? new AtlasError('unexpected', errorMessage(error), {
+      ? {
+          what,
           why: `Atlas ${version}`,
           next: [
             'Report this error at https://github.com/MivernLabs/mivern-atlas/issues/new.',
           ],
-        })
-      : new AtlasError('failed', errorMessage(error)),
+        }
+      : { what },
   )
 
   if (process.env.ATLAS_DEBUG === '1') {

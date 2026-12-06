@@ -8,7 +8,12 @@ For a configured `apps/web` scope, run:
 
 ```sh
 atlas scope list
+atlas scope list --json
 atlas scope remove apps/web
 ```
+
+## JSON output
+
+`atlas scope list --json` writes an array to stdout. Each entry has a project-relative `path`, a `packs` array of objects with `name` and `version` strings, and a `rules` array of project-relative Markdown file paths. Atlas prints `[]` when the project has no per-path scopes.
 
 Atlas exits with 0 on success, 1 for failures such as an invalid path or missing scope, and 2 for rejected command syntax or flags.

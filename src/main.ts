@@ -5,21 +5,22 @@ import {
   completionCallback,
 } from './cli/completion/index.ts'
 import { withInterrupt } from './cli/interrupt.ts'
-import { writeStdoutLine } from './terminal/index.ts'
+import { withColorPreference, writeStdoutLine } from './terminal/index.ts'
 import {
   isBareInvocation,
   readArguments,
+  readColorPreference,
   reportFailure,
   runCommand,
   validateArguments,
   writeBanner,
   writeVersionBanner,
+  type ParsedArguments,
 } from './cli/index.ts'
 import { createProject } from './project/index.ts'
 
-async function main(signal: AbortSignal): Promise<void> {
+async function main(args: ParsedArguments, signal: AbortSignal): Promise<void> {
   const started = performance.now()
-  const args = readArguments()
 
   if (isBareInvocation()) writeBanner('stdout')
 
@@ -28,7 +29,8 @@ async function main(signal: AbortSignal): Promise<void> {
   if (process.exitCode === 2) return
 
   if (args.values.version) {
-    if (args.values.json || !writeVersionBanner()) writeStdoutLine(version)
+    if (args.values.json) writeStdoutLine(JSON.stringify({ version }))
+    else if (!writeVersionBanner()) writeStdoutLine(version)
 
     return
   }
@@ -52,11 +54,16 @@ async function main(signal: AbortSignal): Promise<void> {
 
 if (Bun.argv[2] === completionCallback) {
   await completeFromShell(Bun.argv.slice(3))
-} else
-  await withInterrupt(
-    (signal) => withGithubSignal(signal, () => main(signal)),
-    (error) => {
-      reportFailure(error)
-      process.exitCode = 1
-    },
+} else {
+  const args = readArguments()
+
+  await withColorPreference(readColorPreference(args.tokens), () =>
+    withInterrupt(
+      (signal) => withGithubSignal(signal, () => main(args, signal)),
+      (error) => {
+        reportFailure(error)
+        process.exitCode = 1
+      },
+    ),
   )
+}

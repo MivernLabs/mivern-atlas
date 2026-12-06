@@ -13,9 +13,10 @@ import {
   commandProfileOptions,
   profileOptions,
   type Command,
+  type CommandForm,
 } from './command-table.ts'
 import { tagline } from './banner.ts'
-import { writeAtlasError } from './error-output.ts'
+import { writeError } from './error-output.ts'
 
 function optionRows(
   entries: readonly (readonly [label: string, description: string])[],
@@ -32,24 +33,49 @@ function optionRows(
     .join('\n')
 }
 
-function commandHelp(command: Command, style: Style): string {
+function commandHelp(
+  command: Command,
+  actionForm: CommandForm | undefined,
+  style: Style,
+): string {
+  const forms: readonly CommandForm[] = actionForm
+    ? [actionForm]
+    : command.forms
+
+  const action = actionForm?.action
+
   const parts = [
-    command.forms
+    forms
       .map(
         ({ label }, index) =>
           `${index === 0 ? style.bold('Usage') : '     '}  ${style.accent(`atlas ${label} [options]`)}`,
       )
       .join('\n'),
-    command.description + '.',
+    (actionForm?.description ?? command.description) + '.',
   ]
 
-  if ('notes' in command) parts.push(...command.notes)
+  if ('notes' in command) {
+    for (const note of command.notes) {
+      const text =
+        typeof note === 'string'
+          ? note
+          : note
+              .filter(
+                (part) =>
+                  !action || !('action' in part) || part.action === action,
+              )
+              .map((part) => part.text)
+              .join(' ')
 
-  for (const form of command.forms) {
-    if (!('options' in form)) continue
+      if (text) parts.push(text)
+    }
+  }
+
+  for (const form of forms) {
+    if (!form.options) continue
 
     const heading =
-      command.forms.length > 1 && form.label !== command.name
+      !actionForm && forms.length > 1 && form.label !== command.name
         ? `Options for ${form.label}`
         : 'Options'
 
@@ -60,20 +86,25 @@ function commandHelp(command: Command, style: Style): string {
 
   parts.push(`${style.bold('Global options')}\n${optionRows(globals, style)}`)
 
-  parts.push(
-    `${style.bold('Examples')}\n${command.examples.map((example) => `  ${style.accent(example)}`).join('\n')}`,
+  const examples = command.examples.filter(
+    (example) => !action || example.split(' ')[2] === action,
   )
+
+  if (examples.length)
+    parts.push(
+      `${style.bold('Examples')}\n${examples.map((example) => `  ${style.accent(example)}`).join('\n')}`,
+    )
 
   return parts.join('\n\n')
 }
 
-export function printHelp(command?: Command): void {
+export function printHelp(command?: Command, actionForm?: CommandForm): void {
   const style = createStyle(process.stdout)
   const separator = style.hint(terminalSymbols().info)
   const header = `${style.bold(`Mivern Atlas ${version}`)} ${separator} ${tagline}`
 
   if (command) {
-    writeStdoutLine(`${header}\n\n${commandHelp(command, style)}`)
+    writeStdoutLine(`${header}\n\n${commandHelp(command, actionForm, style)}`)
 
     return
   }
@@ -113,6 +144,6 @@ export function usageError(
     ? ['Run ', help, ' for its options.']
     : ['Run ', help, ' to list commands.']
 
-  writeAtlasError(new AtlasError('usage', what, { next: [next], ...details }))
+  writeError(new AtlasError('usage', what, { next: [next], ...details }))
   process.exitCode = 2
 }

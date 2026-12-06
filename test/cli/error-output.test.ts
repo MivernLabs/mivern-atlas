@@ -22,11 +22,13 @@ test('renders an error with optional details and preserves its plain message', (
       '  Did you mean add?',
       '  The command is unavailable.',
       `  ${symbols.next} Run atlas --help to list commands.`,
+      '  [usage]',
     ].join('\n'),
   )
 
   expect(colored).toContain('\x1b[34matlas --help\x1b[39m')
   expect(colored).toContain('\x1b[31mUnknown command "ad".\x1b[39m')
+  expect(colored).toEndWith('\x1b[2m[usage]\x1b[22m')
   expect(Bun.stripANSI(colored)).toBe(plain)
   expect(error.message).toContain('Run atlas --help to list commands.')
   expect(error.code).toBe('usage')
@@ -96,6 +98,7 @@ test.each([
     expect(plain.exitCode).toBe(2)
     expect(plain.stdout.toString()).toBe('')
     expect(plain.stderr.toString()).toContain(message)
+    expect(plain.stderr.toString()).toEndWith('  [usage]\n')
     expect(colored.stderr.toString()).toContain('\x1b[31m')
 
     expect(Bun.stripANSI(colored.stderr.toString())).toBe(

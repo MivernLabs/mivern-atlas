@@ -9,6 +9,7 @@ description: Interpret command status and use Atlas output in scripts.
 | `1` | An operation failed or at least one diagnostic failed. |
 | `2` | Atlas rejected the command, argument count, flag or flag combination. |
 | `3` | `atlas sync --check` planned file changes. |
+| `129` | On macOS and Linux, SIGHUP interrupted the command. Atlas cancels active GitHub requests and releases its write locks before it exits. |
 | `130` | Ctrl+C interrupted the command or Esc closed a picker. Atlas cancels active GitHub requests and releases its write locks before it exits. |
 | `143` | On macOS and Linux, SIGTERM interrupted the command. Atlas cancels active GitHub requests and releases its write locks before it exits. |
 
@@ -27,9 +28,11 @@ Examples of exit code 2 include unknown commands or flags, missing operands, uns
 
 Commands print status on stdout. Pickers render on stderr. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its whole report, including warning rows, on stdout even when it exits with `1`. Unexpected errors include the Atlas version and a link to report the issue. Set `ATLAS_DEBUG=1` to print the stack trace and its causes for an error that Atlas does not explain with its own recovery steps.
 
-Plain text output changes in this release. Use `--json` in scripts where a command supports it. `atlas doctor --json`, `atlas hosts --json`, `atlas import --json`, `atlas pack validate --json`, `atlas packs --json`, `atlas rules --json`, `atlas source list --json`, `atlas skill list --json` and `atlas update --dry-run --json` print JSON on stdout.
+When an error has an Atlas code, stderr shows it in square brackets on the last line, for example `[usage]`. Include that code when you search for the error or report it.
 
-Atlas decides color for stdout and stderr separately. By default it colors terminal output and leaves pipes plain. Use `--no-color` to set `NO_COLOR=1` or `--color` to set `FORCE_COLOR=1`. A nonempty `NO_COLOR` takes precedence over `FORCE_COLOR`, including when you pass both flags.
+Plain text output changes in this release. Use `--json` in scripts where a command supports it. `atlas doctor --json`, `atlas hosts --json`, `atlas import --json`, `atlas pack validate --json`, `atlas packs --json`, `atlas rules --json`, `atlas scope list --json`, `atlas source list --json`, `atlas skill list --json`, `atlas update --dry-run --json` and `atlas --version --json` print JSON on stdout.
+
+Atlas decides color for stdout and stderr separately. By default it colors terminal output and leaves pipes plain. The last `--color` or `--no-color` flag wins and overrides `NO_COLOR` and `FORCE_COLOR`. Without either flag, a nonempty `NO_COLOR` takes precedence over `FORCE_COLOR`.
 
 `sync`, `update`, `add`, `remove` and `init` print the pinned pack count, host total and elapsed time on stderr. Project guidance host totals remain 16. User guidance host totals count the hosts Atlas writes guidance for. Previews and JSON output omit the operation header and elapsed time.
 

@@ -29,6 +29,34 @@ test('supports contextual help and distinguishes usage errors', () => {
   expect(run(cwd, 'source', 'remove', 'missing', '--home', cwd).code).toBe(1)
 })
 
+test('help for a known action shows its own options, notes and examples', () => {
+  const cwd = fixture()
+  const parent = run(cwd, 'skill', '--help')
+  const add = run(cwd, 'skill', 'add', '-h')
+
+  expect(add.code).toBe(0)
+  expect(add.stderr).toBe('')
+  expect(add.stdout).toContain('Usage  atlas skill add <source> [options]')
+  expect(add.stdout).toContain('--name <folder>')
+  expect(add.stdout).toContain('pass both --ref and --path')
+  expect(add.stdout).toContain('Run atlas hosts for supported IDs.')
+  expect(add.stdout).toContain('atlas skill add react@1.0.0 --host codex')
+  expect(add.stdout).not.toContain('atlas skill list')
+  expect(add.stdout).not.toContain('For `skill update`')
+  expect(add.stdout).not.toContain('For removal')
+  expect(add.stdout).not.toContain('--json')
+  expect(parent.stdout).toContain('atlas skill list')
+  expect(parent.stdout).toContain('For `skill update`')
+  expect(run(cwd, 'skill', 'typo', '--help')).toEqual(parent)
+
+  const list = run(cwd, 'scope', 'list', '--help')
+  expect(list.stdout).toContain('Print scopes as JSON')
+  expect(list.stdout).not.toContain('scope remove')
+  expect(list.stdout).not.toContain('Removal preserves')
+
+  expect(run(cwd, 'skill', 'add', '--help', '--json').code).toBe(2)
+})
+
 // Sync stops at .atlas first, so the unreadable AGENTS.md is a later stop.
 // Sync never stops on a missing CLAUDE.md import.
 test('doctor preserves structured output for broken project paths', () => {

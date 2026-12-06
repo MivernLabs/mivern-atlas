@@ -42,7 +42,7 @@ const toggleOptions = [
   ['--json', 'Print the toggle result as JSON'],
 ] as const
 
-type CommandForm = {
+export type CommandForm = {
   readonly label: string
   readonly action?: string
   readonly operands: number | readonly [min: number, max?: number]
@@ -50,12 +50,19 @@ type CommandForm = {
   readonly options?: readonly HelpRow[]
 }
 
+type CommandNote =
+  | string
+  | readonly {
+      readonly text: string
+      readonly action?: string
+    }[]
+
 type CommandDefinition = {
   readonly name: string
   readonly description: string
   readonly forms: readonly CommandForm[]
   readonly examples: readonly string[]
-  readonly notes?: readonly string[]
+  readonly notes?: readonly CommandNote[]
 }
 
 export const commands = [
@@ -198,6 +205,7 @@ export const commands = [
         action: 'list',
         operands: 0,
         description: 'List per-path scopes in the project',
+        options: [['--json', 'Print scopes as JSON']],
       },
       {
         label: 'scope remove <path>',
@@ -207,7 +215,15 @@ export const commands = [
       },
     ],
     notes: [
-      'Scope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes. Removal preserves authored guidance and rule files.',
+      [
+        {
+          text: 'Scope paths are relative to the project root. Author rules in .atlas/scopes/<path>/*.md. Sync and update include all scopes.',
+        },
+        {
+          action: 'remove',
+          text: 'Removal preserves authored guidance and rule files.',
+        },
+      ],
     ],
     examples: ['atlas scope list', 'atlas scope remove apps/web'],
   },
@@ -304,9 +320,28 @@ export const commands = [
       },
     ],
     notes: [
-      'For `skill add` with a direct GitHub URL, pass both --ref and --path. For `skill update`, pass --ref and Atlas reuses the recorded path.',
-      'Project scope defaults to all hosts. User scope defaults to the hosts in the profile or to detected hosts. Run atlas hosts for supported IDs.',
-      'For removal, use the name from SKILL.md. With --host, Atlas removes only copies that no remaining host reads.',
+      [
+        {
+          action: 'add',
+          text: 'For `skill add` with a direct GitHub URL, pass both --ref and --path.',
+        },
+        {
+          action: 'update',
+          text: 'For `skill update`, pass --ref and Atlas reuses the recorded path.',
+        },
+      ],
+      [
+        {
+          action: 'add',
+          text: 'Project scope defaults to all hosts. User scope defaults to the hosts in the profile or to detected hosts. Run atlas hosts for supported IDs.',
+        },
+      ],
+      [
+        {
+          action: 'remove',
+          text: 'For removal, use the name from SKILL.md. With --host, Atlas removes only copies that no remaining host reads.',
+        },
+      ],
     ],
     examples: [
       'atlas skill add react@1.0.0 --host codex --host claude',

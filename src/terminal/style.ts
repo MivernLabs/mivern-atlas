@@ -1,11 +1,27 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { styleText } from 'node:util'
 
 type ColorStream = { readonly isTTY?: boolean | undefined }
+
+export type ColorPreference = 'always' | 'never'
+
+const colorPreference = new AsyncLocalStorage<ColorPreference | undefined>()
+
+export function withColorPreference<T>(
+  preference: ColorPreference | undefined,
+  run: () => T,
+): T {
+  return colorPreference.run(preference, run)
+}
 
 export function colorEnabled(
   stream: ColorStream,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
+  const preference = colorPreference.getStore()
+
+  if (preference !== undefined) return preference === 'always'
+
   if (env.NO_COLOR) return false
   if (env.FORCE_COLOR !== undefined)
     return !['0', 'false'].includes(env.FORCE_COLOR)

@@ -21,6 +21,12 @@ test('adds, lists and removes project scopes with explicit output ownership', ()
   put(cwd, 'atlas.json', '{"schema":1,"packs":{}}\n')
   expect(success(cwd, 'scope', 'list')).toBe('No per-path scopes configured.\n')
 
+  expect(run(cwd, 'scope', 'list', '--json')).toEqual({
+    code: 0,
+    stdout: '[]\n',
+    stderr: '',
+  })
+
   expect(run(cwd, 'add', 'react', '--path', 'missing').stderr).toContain(
     'Scope directory "missing" does not exist',
   )
@@ -45,6 +51,23 @@ test('adds, lists and removes project scopes with explicit output ownership', ()
   expect(success(cwd, 'scope', 'list')).toBe(
     'frontend\n  Packs: react@1.0.0\n  Rules: none\nbackend\n  Packs: rails@1.1.0\n  Rules: .atlas/scopes/backend/a.md, .atlas/scopes/backend/z.md\n',
   )
+
+  const json = run(cwd, 'scope', 'list', '--json', '--color')
+  expect(json.code).toBe(0)
+  expect(json.stderr).toBe('')
+
+  expect(JSON.parse(json.stdout)).toEqual([
+    {
+      path: 'frontend',
+      packs: [{ name: 'react', version: '1.0.0' }],
+      rules: [],
+    },
+    {
+      path: 'backend',
+      packs: [{ name: 'rails', version: '1.1.0' }],
+      rules: ['.atlas/scopes/backend/a.md', '.atlas/scopes/backend/z.md'],
+    },
+  ])
 
   const removed = success(cwd, 'scope', 'remove', 'frontend')
 
@@ -75,6 +98,48 @@ test('adds, lists and removes project scopes with explicit output ownership', ()
   // Atlas writes atlas.json as schema 2.
   expect(read(cwd, 'atlas.json')).toBe('{\n  "schema": 2,\n  "packs": {}\n}\n')
   expect(read(cwd, 'AGENTS.md')).not.toContain('## Scoped rules')
+})
+
+test('scope list --json reads stored pin versions and reports failures on stderr', () => {
+  const cwd = fixture()
+  const missing = run(cwd, 'scope', 'list', '--json')
+  expect(missing.code).toBe(1)
+  expect(missing.stdout).toBe('')
+  expect(missing.stderr).toContain('Run atlas init')
+
+  put(
+    cwd,
+    'atlas.json',
+    JSON.stringify({
+      schema: 1,
+      packs: {},
+      sources: { team: './catalog' },
+      scopes: {
+        frontend: {
+          packs: {
+            react: '1.0.0',
+            'team/review': { version: '2.0.0', sha256: 'a'.repeat(64) },
+          },
+        },
+      },
+    }),
+  )
+
+  expect(JSON.parse(success(cwd, 'scope', 'list', '--json'))).toEqual([
+    {
+      path: 'frontend',
+      packs: [
+        { name: 'react', version: '1.0.0' },
+        { name: 'team/review', version: '2.0.0' },
+      ],
+      rules: [],
+    },
+  ])
+
+  const invalid = run(cwd, 'scope', 'remove', 'frontend', '--json')
+  expect(invalid.code).toBe(2)
+  expect(invalid.stdout).toBe('')
+  expect(invalid.stderr).toContain('atlas scope remove does not take --json.')
 })
 
 test('removal of a nested scope leaves its authored rules and the parent scope usable', () => {
