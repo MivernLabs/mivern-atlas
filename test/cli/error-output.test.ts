@@ -64,6 +64,7 @@ test('indents the continuation lines of a multi-line step under its text', () =>
       `${step}To delete the copy, run:`,
       `${step}  rm -r /work/copy`,
       `  ${symbols.next} Then run atlas sync.`,
+      '  [skill-line-endings]',
     ].join('\n'),
   )
 
