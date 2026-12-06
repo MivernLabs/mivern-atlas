@@ -29,6 +29,7 @@ import {
   mcpResultMessage,
   mcpSkippedGroups,
   planMcp,
+  rememberDeferredRemovals,
   selectedHosts,
 } from '../mcp-management/index.ts'
 import { type ProjectContext, destination } from './context.ts'
@@ -122,7 +123,7 @@ export async function editMcp(
       ? mcp?.servers[name]
       : undefined
 
-    const { entries, apply } = prepareMcp(context, next, {
+    const { entries, rememberDeferred, apply } = prepareMcp(context, next, {
       name,
       previous: existing,
     })
@@ -177,6 +178,8 @@ export async function editMcp(
           before,
         )
 
+        // Save default-host provenance while the old selection is still recoverable.
+        rememberDeferred(signal)
         replaceFile(path, after)
       }
     }
@@ -200,6 +203,7 @@ export async function editMcp(
 type PreparedMcp = {
   readonly entries: readonly PlanEntry[]
   changes(): FileChange[]
+  rememberDeferred(signal: AbortSignal): void
   apply(signal: AbortSignal): Promise<readonly McpResult[]>
 }
 
@@ -214,6 +218,8 @@ export function prepareMcp(
     entries: plan.entries,
     changes: (): FileChange[] =>
       mcpFileChanges(plan.entries, plan.installs.file),
+    rememberDeferred: (signal: AbortSignal) =>
+      rememberDeferredRemovals(plan, signal),
     apply: (signal: AbortSignal): Promise<readonly McpResult[]> =>
       applyMcp(plan, context.scope, signal),
   }

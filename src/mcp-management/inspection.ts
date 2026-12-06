@@ -55,6 +55,7 @@ export type Observation =
       readonly kind: 'skipped'
       readonly reason: string
       readonly shortReason?: string
+      readonly deferredDefaultRemoval?: Install
     })
 
 export type PlanEntry = Observation | Change
@@ -176,7 +177,16 @@ function inspectWrite(
 
     return explicit
       ? { ...location, kind: 'unavailable', reason }
-      : { ...location, kind: 'skipped', reason, shortReason: reason }
+      : {
+          ...location,
+          kind: 'skipped',
+          reason,
+          shortReason: reason,
+          ...(change.kind === 'remove' &&
+            change.install.defaultHost !== true && {
+              deferredDefaultRemoval: change.install,
+            }),
+        }
   }
 
   const trust = target.workspaceTrust?.()

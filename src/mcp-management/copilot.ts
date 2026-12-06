@@ -38,12 +38,20 @@ const transportFields = new Map<unknown, ReadonlySet<string>>([
   ['sse', remoteFields],
 ])
 
-const sharedFields = new Set(commonFields)
-
 function unsafeCopilotFields(entry: HostEntries): string[] {
-  const fields = transportFields.get(entry.type) ?? sharedFields
+  const type =
+    entry.type === undefined
+      ? Object.hasOwn(entry, 'command')
+        ? 'local'
+        : 'http'
+      : entry.type
 
-  return Object.keys(entry).filter((key) => !fields.has(key))
+  const fields = transportFields.get(type)
+
+  // Copilot preserves entries whose transport it does not recognize.
+  return fields === undefined
+    ? []
+    : Object.keys(entry).filter((key) => !fields.has(key))
 }
 
 export const copilotDriver: McpDriver = {

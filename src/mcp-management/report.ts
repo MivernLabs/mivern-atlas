@@ -115,6 +115,9 @@ export function mcpFileChanges(
   const files = new Set<string>()
 
   for (const entry of entries) {
+    if (entry.kind === 'skipped' && entry.deferredDefaultRemoval !== undefined)
+      files.add(installsFile)
+
     if (!('target' in entry)) continue
 
     files.add(installsFile)

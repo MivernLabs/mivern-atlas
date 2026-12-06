@@ -125,3 +125,66 @@ test('Gemini uses user settings, file overrides and explicit environment trust',
 
   expect(calls()).toEqual([])
 })
+
+test('Gemini keeps and interprets the highest folder trust value even if it is not a boolean', () => {
+  const { home, run, calls } = workspace()
+  const settings = join(home, '.gemini', 'settings.json')
+  mkdirSync(dirname(settings), { recursive: true })
+
+  const command = [...add, '--host', 'gemini', '--dry-run', '--', 'node']
+  const patch = { ...fileTrust, TOOLS_TOKEN: '' }
+
+  const values = [
+    { enabled: 0, exit: 0 },
+    { enabled: '', exit: 0 },
+    { enabled: 'FaLsE', exit: 0 },
+    { enabled: '$TOOLS_TOKEN', exit: 0 },
+    { enabled: '${UNSET_TEST_SETTING:-false}', exit: 0 },
+    { enabled: null, exit: 1 },
+    { enabled: 1, exit: 1 },
+    { enabled: ' false ', exit: 1 },
+    { enabled: {}, exit: 1 },
+  ]
+
+  for (const { enabled, exit } of values) {
+    save(settings, { security: { folderTrust: { enabled } } })
+    const result = run(command, patch)
+    expect(result.code).toBe(exit)
+  }
+
+  expect(calls()).toEqual([])
+})
+
+test.skipIf(process.platform !== 'win32')(
+  'Gemini delegates Windows system settings trust to a named host',
+  () => {
+    for (const variable of [
+      'GEMINI_CLI_SYSTEM_SETTINGS_PATH',
+      'GEMINI_CLI_SYSTEM_DEFAULTS_PATH',
+    ]) {
+      const { root, run, calls } = workspace()
+      const settings = join(root, 'system-settings.json')
+      save(settings, {})
+
+      const patch = { ...fileTrust, [variable]: settings }
+      const skipped = run([...add, '--dry-run', '--', 'node'], patch)
+      expect(skipped.code).toBe(0)
+
+      expect(skipped.out).toContain(
+        'Atlas cannot verify Gemini system settings on Windows.',
+      )
+
+      expect(skipped.out).toContain(
+        'Use --host gemini to let Gemini CLI decide.',
+      )
+
+      expect(skipped.out).not.toContain('/permissions')
+      expect(calls()).toEqual([])
+
+      const named = run([...add, '--host', 'gemini', '--', 'node'], patch)
+      expect(named.code).toBe(0)
+      expect(named.out).toContain('Installed.')
+      expect(calls()).toHaveLength(1)
+    }
+  },
+)

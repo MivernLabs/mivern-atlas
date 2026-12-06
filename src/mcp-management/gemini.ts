@@ -9,9 +9,8 @@ import {
 import { hostCommand, hostEnvironment } from './host-command.ts'
 import { configDirectory, readHostEntries } from './host-config.ts'
 import { geminiProjectTrust } from './gemini-trust.ts'
+import { hasGeminiPlaceholder } from './gemini-env.ts'
 
-// Gemini 0.71.1 resolves placeholders in all string values before writing the map.
-const placeholder = /\$(?:\w+|\{[^}]+?(?::-[^}]*)?\})/
 const reservedNames = new Set(['__proto__', 'constructor', 'prototype'])
 
 const trustHelp =
@@ -78,8 +77,8 @@ export const geminiDriver: McpDriver = {
       unsupportedSelection(name, { command, args = [], env = [] }) {
         if (
           env.length > 0 ||
-          placeholder.test(command) ||
-          args.some((arg) => placeholder.test(arg))
+          hasGeminiPlaceholder(command) ||
+          args.some(hasGeminiPlaceholder)
         )
           return {
             reason:
@@ -135,6 +134,13 @@ export const geminiDriver: McpDriver = {
 
         if (projectTrust === 'trusted') return
 
+        if (projectTrust === 'windows-system-settings')
+          return {
+            kind: 'unknown',
+            reason:
+              'Atlas cannot verify Gemini system settings on Windows. Use --host gemini to let Gemini CLI decide.',
+          }
+
         const reason =
           projectTrust === 'untrusted'
             ? 'Gemini does not trust this project.'
@@ -185,7 +191,7 @@ function changesGeminiArgument(arg: string): boolean {
 
 function placeholderFields(value: unknown, field: string): string[] {
   if (typeof value === 'string')
-    return placeholder.test(value) ? [field || '(entire entry)'] : []
+    return hasGeminiPlaceholder(value) ? [field || '(entire entry)'] : []
 
   if (Array.isArray(value))
     return value.flatMap((item: unknown, index) =>

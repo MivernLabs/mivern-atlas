@@ -10,11 +10,32 @@ type Completed = Entry & {
   readonly kind: 'installed' | 'updated' | 'removed' | 'forgotten' | 'released'
 }
 
+export function rememberDeferredRemovals(
+  plan: Plan,
+  signal: AbortSignal,
+): void {
+  for (const entry of plan.entries) {
+    if (entry.kind !== 'skipped' || entry.deferredDefaultRemoval === undefined)
+      continue
+
+    const pending = plan.installs.entries.get(
+      entryKey(entry.deferredDefaultRemoval),
+    )
+
+    if (pending === undefined || pending.defaultHost === true) continue
+
+    signal.throwIfAborted()
+    plan.installs.save({ ...pending, defaultHost: true }, pending)
+  }
+}
+
 export async function applyMcp(
   plan: Plan,
   scope: Scope,
   signal: AbortSignal,
 ): Promise<readonly (Observation | Completed)[]> {
+  rememberDeferredRemovals(plan, signal)
+
   const results: (Observation | Completed)[] = []
   const applied = new Map<string, Observation | Completed>()
 

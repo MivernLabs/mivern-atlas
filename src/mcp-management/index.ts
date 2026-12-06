@@ -1,4 +1,4 @@
-export { applyMcp, type McpResult } from './apply.ts'
+export { applyMcp, rememberDeferredRemovals, type McpResult } from './apply.ts'
 export { type DriverContext } from './driver.ts'
 export { type PlanEntry } from './inspection.ts'
 export { planMcp, isIssue } from './plan.ts'

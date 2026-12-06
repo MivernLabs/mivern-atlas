@@ -139,9 +139,17 @@ test('an unavailable default host still reports conflicts and edited entries', (
   expect(calls()).toHaveLength(2)
 })
 
-test('unavailable default removals stay skipped and resume when hosts return', () => {
+test('unavailable default removals remember legacy records and resume when hosts return', () => {
   const { config, installs, manifest, run, calls } = workspace()
   expect(run(['mcp', 'add', 'tools', '--', 'node']).code).toBe(0)
+  const original = json(installs)
+
+  const legacy = structuredClone(original)
+
+  for (const entry of legacy.installs as { defaultHost?: true }[])
+    delete entry.defaultHost
+
+  save(installs, legacy)
   const unavailable = { PATH: '' }
 
   const replaced = run(
@@ -153,12 +161,24 @@ test('unavailable default removals stay skipped and resume when hosts return', (
   expect(replaced.out).toContain('Claude Code CLI is unavailable.')
   expect(json(config).mcpServers.tools.args).toEqual([])
 
+  const preview = run(['mcp', 'remove', 'tools', '--dry-run'], unavailable)
+  expect(preview.code).toBe(0)
+  expect(json(installs)).toEqual(legacy)
+
   const removed = run(['mcp', 'remove', 'tools'], unavailable)
   expect(removed.code).toBe(0)
   expect(removed.out).toContain('Claude Code CLI is unavailable.')
   expect(json(manifest).mcp).toBeUndefined()
-  expect(json(installs).installs).toHaveLength(2)
-  expect(run(['sync', '--check'], unavailable).code).toBe(0)
+  expect(json(installs)).toEqual(original)
+
+  for (const command of [['sync', '--check'], ['sync']]) {
+    const skipped = run(command, unavailable)
+    expect(skipped.code).toBe(0)
+    expect(skipped.out).toContain('Claude Code CLI is unavailable.')
+    expect(skipped.out).toContain('Gemini CLI is unavailable.')
+    expect(json(installs)).toEqual(original)
+  }
+
   expect(run(['sync']).code).toBe(0)
   expect(json(config).mcpServers).toEqual({})
   expect(json(installs).installs).toEqual([])
@@ -229,4 +249,54 @@ test('Copilot reports unsupported fields for each transport before a write', () 
 
   expect(snapshot()).toEqual(before)
   expect(calls()).toEqual([])
+})
+
+test('Copilot infers untyped transports and preserves unknown types', () => {
+  const { home, run, calls } = workspace()
+  expect(run(['init', ...userScope]).code).toBe(0)
+  const file = join(home, '.copilot', 'mcp-config.json')
+  mkdirSync(dirname(file), { recursive: true })
+
+  const siblings = {
+    local: {
+      command: 'node',
+      args: ['fixture.js'],
+      cwd: '.',
+      env: { TEST: 'fixture' },
+    },
+    http: { url: 'http://example.test', headers: { 'X-Test': 'fixture' } },
+    unknown: {
+      type: 'remote',
+      url: 'http://example.test',
+      description: 'unrecognized transport',
+    },
+  }
+
+  save(file, { mcpServers: siblings })
+
+  const add = [
+    'mcp',
+    'add',
+    'tools',
+    ...userScope,
+    '--host',
+    'copilot',
+    '--',
+    'node',
+  ]
+
+  const added = run(add)
+  expect(added.code).toBe(0)
+  expect(json(file).mcpServers).toMatchObject(siblings)
+  expect(calls()).toHaveLength(1)
+
+  const saved = json(file)
+  saved.mcpServers.mixed = { ...siblings.local, ...siblings.http }
+  save(file, saved)
+  const before = read(file)
+  const rejected = run([...add.slice(0, -1), 'other-command'])
+  expect(rejected.code).toBe(1)
+  expect(rejected.err).toContain('"mixed" (url, headers)')
+  expect(read(file)).toBe(before)
+  expect(calls()).toHaveLength(1)
 })

@@ -2,9 +2,11 @@ import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { inside, physicalPath } from '../files/index.ts'
 import { record } from '../json/index.ts'
+import { expandGeminiSetting } from './gemini-env.ts'
 import { readJsonFile } from './json-file.ts'
 
-type Trust = 'trusted' | 'untrusted' | 'unknown'
+type UnknownTrust = 'unknown' | 'windows-system-settings'
+type Trust = 'trusted' | 'untrusted' | UnknownTrust
 type Rule = 'TRUST_FOLDER' | 'TRUST_PARENT' | 'DO_NOT_TRUST'
 
 // Gemini 0.71.1 checks these settings before loading any project configuration.
@@ -24,7 +26,7 @@ export function geminiProjectTrust(
   try {
     const enabled = folderTrustEnabled(root, home, env)
 
-    if (enabled === 'unknown') return 'unknown'
+    if (typeof enabled !== 'boolean') return enabled
     if (!enabled) return 'trusted'
 
     const state =
@@ -53,7 +55,7 @@ function folderTrustEnabled(
   root: string,
   home: string,
   env: NodeJS.ProcessEnv,
-): boolean | 'unknown' {
+): boolean | UnknownTrust {
   const systemSettings = resolve(
     root,
     env.GEMINI_CLI_SYSTEM_SETTINGS_PATH || defaultSystemSettings(),
@@ -80,7 +82,7 @@ function folderTrustEnabled(
       if (disk === undefined) continue
 
       // Gemini checks Windows ACLs. Leave that case to the host for named writes.
-      if (process.platform === 'win32') return 'unknown'
+      if (process.platform === 'win32') return 'windows-system-settings'
       if (!secureSystemFile(file)) continue
     }
 
@@ -91,9 +93,20 @@ function folderTrustEnabled(
 
     const security = config.security
     const trust = record(security) ? security.folderTrust : undefined
-    const enabled = record(trust) ? trust.enabled : undefined
 
-    if (typeof enabled === 'boolean') return enabled
+    if (record(trust) && Object.hasOwn(trust, 'enabled')) {
+      const { enabled } = trust
+
+      // Gemini expands and coerces strings before testing the highest setting.
+      // A null value uses the built-in default, even when a lower layer exists.
+      if (typeof enabled === 'string') {
+        const expanded = expandGeminiSetting(enabled, env)
+
+        return expanded !== '' && expanded.toLowerCase() !== 'false'
+      }
+
+      return Boolean(enabled ?? true)
+    }
   }
 
   return true
