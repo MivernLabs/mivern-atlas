@@ -34,10 +34,10 @@ Use the arrow keys, `j` or `k` to move. Space toggles a row. The `a` key toggles
 - [atlas add](https://docs.mivern.ai/atlas/reference/cli/add). Select packs and sync guidance.
 - [atlas remove](https://docs.mivern.ai/atlas/reference/cli/remove). Remove a pack selection and sync guidance.
 - [atlas update](https://docs.mivern.ai/atlas/reference/cli/update). Advance root and scoped pins to the latest available versions.
-- [atlas sync](https://docs.mivern.ai/atlas/reference/cli/sync). Restore guidance and skills from pins.
-- [atlas doctor](https://docs.mivern.ai/atlas/reference/cli/doctor). Check pins, managed guidance, size budgets and skills.
+- [atlas sync](https://docs.mivern.ai/atlas/reference/cli/sync). Restore selected guidance, skills and MCP servers.
+- [atlas doctor](https://docs.mivern.ai/atlas/reference/cli/doctor). Check pins, guidance, skills and MCP servers.
 - [atlas explain](https://docs.mivern.ai/atlas/reference/cli/explain). Show which guidance and skills apply at a path.
-- [atlas mcp](https://docs.mivern.ai/atlas/reference/cli/mcp). Serve Atlas tools over MCP.
+- [atlas mcp](https://docs.mivern.ai/atlas/reference/cli/mcp). Manage MCP servers and serve Atlas tools.
 - [atlas scope](https://docs.mivern.ai/atlas/reference/cli/scope). List or remove per-path scopes.
 - [atlas source](https://docs.mivern.ai/atlas/reference/cli/source). Manage local and GitHub catalogs.
 - [atlas skill](https://docs.mivern.ai/atlas/reference/cli/skill). Manage selected skills and their host copies.

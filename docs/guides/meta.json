@@ -1,4 +1,4 @@
 {
   "title": "Guides",
-  "pages": ["shell-completion", "custom-rules", "write-a-pack", "local-sources", "github-sources", "install-skills", "mcp-server", "monorepo", "update-packs", "ci", "recovery", "windows", "clone-profile"]
+  "pages": ["shell-completion", "custom-rules", "write-a-pack", "local-sources", "github-sources", "install-skills", "mcp-server", "mcp-servers", "monorepo", "update-packs", "ci", "recovery", "windows", "clone-profile"]
 }

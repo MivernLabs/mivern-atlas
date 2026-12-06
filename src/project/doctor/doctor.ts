@@ -37,6 +37,7 @@ import {
   doctorMessage,
   planGuidanceDestinations,
 } from './sync-gate.ts'
+import { checkMcp } from './mcp.ts'
 import { type SyncStage, SyncStops } from './sync-stops.ts'
 
 type GuidanceCheck = {
@@ -44,6 +45,7 @@ type GuidanceCheck = {
   selected: RegisteredHost['id'][]
   plan: SkillSyncPlan
   projectSection?: string
+  manifest?: Manifest
 }
 
 // Doctor fails a line when sync would stop on that item, and only then, with
@@ -52,6 +54,7 @@ type GuidanceCheck = {
 export async function doctorProject(
   context: ProjectContext,
   platform: NodeJS.Platform = process.platform,
+  { groupMcpDefaults = false }: { groupMcpDefaults?: boolean } = {},
 ): Promise<Diagnostic[]> {
   checkGithubInterrupt()
 
@@ -67,7 +70,11 @@ export async function doctorProject(
 
   checkGithubInterrupt()
 
-  return stops.settle(guidance.diagnostics, skills)
+  const mcp = guidance.manifest
+    ? checkMcp(context, guidance.manifest, groupMcpDefaults)
+    : []
+
+  return [...stops.settle(guidance.diagnostics, skills), ...mcp]
 }
 
 async function checkGuidance(
@@ -200,6 +207,7 @@ async function checkGuidanceSteps(
   const location = project?.location ?? manifestLocation(context)
   at.file = location.label
   const manifest = project?.manifest ?? readManifest(context, location)
+  check.manifest = manifest
 
   at.stage = 'guidance-inputs'
   const lock = readDoctorLock(context, lockReadable, stops)

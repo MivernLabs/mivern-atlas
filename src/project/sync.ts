@@ -31,6 +31,7 @@ import {
   manifestForWrite,
   readManifest,
 } from './manifest-file.ts'
+import { type McpSummary, prepareMcp, reportMcp } from './mcp.ts'
 import { readLock } from './lockfile.ts'
 import { removeSelection, saveBlockedRemoval } from './remove-selection.ts'
 import { unsupported, targetHosts } from './host-targets.ts'
@@ -50,6 +51,8 @@ import {
 } from './skill-failure.ts'
 
 type SyncReport = ProjectReport & {
+  readonly mcp?: readonly McpSummary[]
+  readonly mcpLines?: readonly OutputLine[]
   readonly notice?: OutputLine | undefined
   readonly changes?: readonly FileChange[] | undefined
 }
@@ -58,8 +61,9 @@ export function syncProject(
   context: ProjectContext,
   offline = false,
   dryRun = false,
+  signal?: AbortSignal,
 ): Promise<SyncReport> {
-  return reconcileProject(context, { offline, dryRun })
+  return reconcileProject(context, { offline, dryRun, signal })
 }
 
 export async function reconcileProject(
@@ -67,6 +71,7 @@ export async function reconcileProject(
   options: {
     offline?: boolean
     dryRun?: boolean
+    signal?: AbortSignal | undefined
     remove?: { name: string; folder?: string }
   },
 ): Promise<SyncReport> {
@@ -132,6 +137,7 @@ export async function reconcileProject(
     let previewGuidance: (() => FileChange[]) | undefined
     let applyGuidance: (() => void) | undefined
     let removed: RemovedPack | undefined
+    let mcp: ReturnType<typeof prepareMcp> | undefined
 
     if (context.scope === 'user' && !stat(location.path) && !remove) {
       const report = noProfile()
@@ -197,6 +203,8 @@ export async function reconcileProject(
         skillPaths: skillPaths(),
       })
 
+      if (!remove) mcp = prepareMcp(context, manifest)
+
       previewGuidance = plan.preview
       applyGuidance = () => plan.apply(context.beforeGuidanceRename)
       counts = plan.counts
@@ -218,49 +226,57 @@ export async function reconcileProject(
       ...(previewGuidance?.() ?? []),
     ]
 
+    if (!dryRun) applyGuidance?.()
+
+    let skillLines: readonly OutputLine[] = []
+    let skillFailure: readonly OutputLine[] = []
+
     if (planned.failure) {
-      if (!dryRun) applyGuidance?.()
-
-      return {
-        counts,
-        lines: guidance,
-        notice,
-        changes: dryRun ? combineFileChanges(guidanceChanges()) : undefined,
-        failure: skippedSkillLines(context, planned.failure.failures, removed, {
+      skillFailure = skippedSkillLines(
+        context,
+        planned.failure.failures,
+        removed,
+        {
           unreadablePaths: planned.failure.unreadablePaths.values(),
-        }),
+        },
+      )
+    } else if (dryRun) {
+      skillLines = skills.preview(planned.value)
+    } else {
+      try {
+        skillLines = skills.apply(planned.value, {
+          afterRemove: context.afterSkillRemove,
+        })
+      } catch (error) {
+        skillFailure = unfinishedSkillLines(context, error, removed)
       }
     }
 
-    if (dryRun) {
-      return {
-        counts,
-        lines: [...guidance, ...skills.preview(planned.value)],
-        notice,
-        changes: combineFileChanges([
+    const mcpResults = dryRun
+      ? mcp?.entries
+      : await mcp?.apply(options.signal ?? new AbortController().signal)
+
+    const mcpReport = reportMcp(context, mcpResults ?? [])
+    const failure = [...skillFailure, ...(mcpReport.failure ?? [])]
+
+    const changes = dryRun
+      ? combineFileChanges([
           ...guidanceChanges(),
-          ...skills.changes(planned.value),
-        ]),
-      }
-    }
+          ...(planned.failure ? [] : skills.changes(planned.value)),
+          ...(mcp?.changes() ?? []),
+        ])
+      : undefined
 
-    applyGuidance?.()
-
-    // Guidance is written. A skill step that fails leaves its journal, and
-    // the next sync finishes it.
-    try {
-      const hooks = { afterRemove: context.afterSkillRemove }
-
-      return {
-        counts,
-        lines: [...guidance, ...skills.apply(planned.value, hooks)],
-      }
-    } catch (error) {
-      return {
-        counts,
-        lines: guidance,
-        failure: unfinishedSkillLines(context, error, removed),
-      }
+    return {
+      counts,
+      lines: [...guidance, ...skillLines, ...mcpReport.lines],
+      notice,
+      changes,
+      ...(mcpReport.summary.length > 0 && {
+        mcp: mcpReport.summary,
+        mcpLines: mcpReport.lines,
+      }),
+      ...(failure.length > 0 && { failure }),
     }
   }
 

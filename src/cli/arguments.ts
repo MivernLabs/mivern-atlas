@@ -62,13 +62,13 @@ export type Invocation = {
   values: ValidatedValues
   positionals: string[]
   scope: Scope
+  mcpCommand: readonly string[]
 }
 
 export function validateArguments(
   args: ParsedArguments,
 ): Invocation | undefined {
-  const { positionals } = args
-  const [name, pack] = positionals
+  const [name, pack] = args.positionals
   const command = commands.find((item) => item.name === name)
 
   if (!validateOptionSyntax(args.tokens, command, pack)) return
@@ -102,6 +102,36 @@ export function validateArguments(
   const form =
     command.forms.find((entry) => 'action' in entry && entry.action === pack) ??
     command.forms.find((entry) => !('action' in entry))
+
+  let positionals = args.positionals
+  let mcpCommand: string[] = []
+
+  if (command.name === 'mcp' && pack === 'add') {
+    const separator = args.tokens.find(
+      ({ kind }) => kind === 'option-terminator',
+    )
+
+    if (separator !== undefined) {
+      const before: string[] = []
+      const after: string[] = []
+
+      for (const token of args.tokens) {
+        if (token.kind !== 'positional') continue
+
+        const side = token.index < separator.index ? before : after
+        side.push(token.value)
+      }
+
+      positionals = before
+      mcpCommand = after
+    }
+
+    if (mcpCommand.length === 0)
+      return usageError(
+        'Pass the MCP server command and its arguments after --.',
+        command,
+      )
+  }
 
   const count = positionals.length - (form && 'action' in form ? 2 : 1)
   const bounds = form?.operands
@@ -189,7 +219,7 @@ export function validateArguments(
     values.home !== undefined &&
     scope !== 'user' &&
     command.name !== 'hosts' &&
-    command.name !== 'mcp' &&
+    !(command.name === 'mcp' && pack === 'serve') &&
     !(command.name === 'source' && (pack === 'remove' || pack === 'update'))
   ) {
     return usageError(
@@ -211,5 +241,5 @@ export function validateArguments(
         : positionals,
   }
 
-  return { command, ...typed, scope }
+  return { command, ...typed, scope, mcpCommand }
 }

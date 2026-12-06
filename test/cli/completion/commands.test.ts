@@ -31,7 +31,12 @@ test('completes commands, subcommands, options and shell names', () => {
     [['pack', ''], ['validate']],
     [['pack', 'validate', '--j'], ['--json']],
     [['mc'], ['mcp']],
-    [['mcp', ''], ['serve']],
+    [
+      ['mcp', ''],
+      ['add', 'remove', 'list', 'serve'],
+    ],
+    [['mcp', 'add', '--en'], ['--env']],
+    [['mcp', 'list', '--j'], ['--json']],
     [['mcp', 'serve', '--ho'], ['--home']],
     [['mcp', 'serve', '--sc'], []],
     [

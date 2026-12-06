@@ -36,8 +36,8 @@ function commandHelp(command: Command, style: Style): string {
   const parts = [
     command.forms
       .map(
-        ({ label }, index) =>
-          `${index === 0 ? style.bold('Usage') : '     '}  ${style.accent(`atlas ${label} [options]`)}`,
+        (form, index) =>
+          `${index === 0 ? style.bold('Usage') : '     '}  ${style.accent(`atlas ${form.label} [options]${'trailing' in form ? ` ${form.trailing}` : ''}`)}`,
       )
       .join('\n'),
     command.description + '.',
