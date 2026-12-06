@@ -1,11 +1,6 @@
 import { join } from 'node:path'
 import { AtlasError } from '../errors/index.ts'
-import {
-  atlasDirectory,
-  createFile,
-  readStateBytes,
-  statForRead,
-} from '../files/index.ts'
+import { createFile, readStateBytes, statForRead } from '../files/index.ts'
 import {
   escapeHidden,
   importContent,
@@ -20,12 +15,7 @@ import {
   publishImportRules,
 } from './publish/index.ts'
 import { importDirectory, importSources } from './import-sources.ts'
-import { manifestLocation, readManifest } from './manifest-file.ts'
-import {
-  scopeDirectory,
-  unknownScopeError,
-  validateScopeSpelling,
-} from './scopes/index.ts'
+import { authoredRuleDirectory } from './authored-rules.ts'
 
 type ImportResult = {
   dryRun: boolean
@@ -37,14 +27,7 @@ export function importRules(
   context: ProjectContext,
   { folder, dryRun }: { folder: string | undefined; dryRun: boolean },
 ): ImportResult {
-  const state = atlasDirectory(context.root)
-
-  const base =
-    folder === undefined ? context.root : importScope(context, folder)
-
-  const directory =
-    folder === undefined ? join(state, 'rules') : join(state, 'scopes', folder)
-
+  const { directory, base } = authoredRuleDirectory(context, folder)
   const ruleDirectory = importRuleDirectory(context, directory)
 
   const sources = importSources(context, base, folder === undefined)
@@ -123,15 +106,4 @@ function importRuleDirectory(
   ruleDirectoryEntry(directory, label(context, directory))
 
   return physical
-}
-
-function importScope(context: ProjectContext, folder: string): string {
-  const manifest = readManifest(context, manifestLocation(context))
-  const configured = Object.keys(manifest.scopes ?? {})
-
-  validateScopeSpelling(folder, configured)
-
-  if (!configured.includes(folder)) throw unknownScopeError(folder, configured)
-
-  return scopeDirectory(context, folder, configured)
 }

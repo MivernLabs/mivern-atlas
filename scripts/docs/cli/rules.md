@@ -37,3 +37,11 @@ Run `atlas rules disable core "Spacing within functions"` to leave one section o
 - `--json` prints `pack`, `version`, `heading`, `occurrence` (a number or `null`), `enabled`, `changed`, `bytes` and `file` with `path` and `bytes`. An orphaned entry has zero section bytes. Warnings go to stderr.
 
 Use `--` before a heading that starts with a dash. Use the heading from `atlas rules --json` if plain output omits it. Shell completion offers selected packs and reads their headings from local data. For enable, it offers the stored disabled headings, including stale entries.
+
+## Review rule proposals
+
+Run `atlas rules proposals` to see the ID, target, reason, age and a short diff for each pending proposal. Use `--json` for the full diff and the age in seconds. Atlas marks proposals stale when the current file no longer matches the base used at staging. The list compares the proposal with the current file if Atlas can read it.
+
+Run `atlas rules approve <id> --dry-run` to check the base and print the full diff without writing. Remove `--dry-run` to apply the rule, remove the proposal and sync guidance. If the rule changed after staging, Atlas reports `proposal-stale`. Run `atlas rules decline <id>` and ask for a new proposal. Declining removes the proposal from the queue.
+
+Pass `--scope user` to review personal proposals. If the MCP server used `--home <dir>`, pass the same override. Use `--json` with approve or decline for the result, or use shell completion to find pending IDs.

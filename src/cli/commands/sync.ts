@@ -11,7 +11,8 @@ import {
   scopedStep,
   syncProject,
 } from '../../project/index.ts'
-import { textDiff, visiblePath } from './sync-diff.ts'
+import { visiblePath } from '../../guidance/index.ts'
+import { textDiff } from './sync-diff.ts'
 
 export async function runSync(
   { values, command }: Invocation,

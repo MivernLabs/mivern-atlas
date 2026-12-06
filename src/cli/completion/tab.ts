@@ -157,6 +157,9 @@ export async function complete(args: string[]): Promise<void> {
         child.argument('heading', offerValues(candidates, 'rule'))
       }
 
+      if (positional === 'rules approve' || positional === 'rules decline')
+        child.argument('id', offerValues(candidates, 'proposal'))
+
       if (command.name === 'completion') {
         child.argument('shell', (offer) => {
           for (const shell of Object.keys(shellSetup)) offer(shell, '')

@@ -68,6 +68,7 @@ export {
   validateAtlasState,
   planStateIgnore,
   mcpInstallsFile,
+  proposalsFolder,
   DestinationOverlap,
   DestinationPlan,
   hostWritePath,

@@ -50,3 +50,4 @@ export {
   type ImportFormat,
   type ImportLines,
 } from './import-content.ts'
+export { unifiedDiff, visiblePath } from './text-diff.ts'

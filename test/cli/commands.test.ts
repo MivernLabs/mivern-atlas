@@ -135,7 +135,7 @@ test('help lines align and each command has contextual examples in both color mo
   expect(Bun.stripANSI(colored)).toBe(plain)
   const list = plain.split('Commands\n')[1]?.split('\n\n')[0]
   const rows = list?.split('\n') ?? []
-  expect(rows).toHaveLength(29)
+  expect(rows).toHaveLength(32)
 
   expect(
     rows.map(
@@ -163,6 +163,9 @@ test('help lines align and each command has contextual examples in both color mo
   expect(plain).toContain('  skill remove <name>')
   expect(plain).toContain('  rules disable <pack> <heading>')
   expect(plain).toContain('  rules enable <pack> <heading>')
+  expect(plain).toContain('  rules proposals')
+  expect(plain).toContain('  rules approve <id>')
+  expect(plain).toContain('  rules decline <id>')
 
   for (const command of [
     'init',

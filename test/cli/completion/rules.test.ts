@@ -44,7 +44,14 @@ test('offers selected packs, scoped headings and stale disabled headings', () =>
     }),
   )
 
-  expect(candidates(cwd, '')).toEqual(['disable', 'enable'])
+  expect(candidates(cwd, '')).toEqual([
+    'disable',
+    'enable',
+    'proposals',
+    'approve',
+    'decline',
+  ])
+
   expect(candidates(cwd, 'disable', '')).toEqual(['core'])
 
   expect(candidates(cwd, 'disable', 'core', 'Spacing')).toEqual([

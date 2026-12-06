@@ -9,6 +9,7 @@ import {
   type Candidate,
   type ProjectCompletion,
 } from '../../project/index.ts'
+import { pendingProposalIds } from '../../proposals/index.ts'
 import { listSkills } from '../../skills/index.ts'
 import { parseOptions } from '../options.ts'
 
@@ -72,6 +73,7 @@ export async function valueCandidates(words: string[], current: string) {
       | 'host'
       | 'scope'
       | 'rule'
+      | 'proposal'
       | 'source alias'
       | 'skill update',
   ): Candidate[] => {
@@ -95,6 +97,18 @@ export async function valueCandidates(words: string[], current: string) {
     if (scope === 'user' && (kind === 'paths' || path !== undefined)) return []
 
     const context = createProject(process.cwd(), scope, home)
+
+    if (kind === 'proposal') {
+      if (pack !== undefined || completingOption) return []
+
+      try {
+        return pendingProposalIds(context)
+          .filter((id) => id.startsWith(current))
+          .map((value) => ({ value }))
+      } catch {
+        return []
+      }
+    }
 
     if (kind === 'source alias' || kind === 'skill update') {
       try {
