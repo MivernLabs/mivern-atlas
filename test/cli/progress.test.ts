@@ -95,6 +95,7 @@ ptyTest('shows a spinner only on stderr when stdout is piped', async () => {
 for (const [label, variables, flags, plain] of [
   ['NO_COLOR', { NO_COLOR: '1' }, [], true],
   ['--no-color', {}, ['--no-color'], true],
+  ['--color over NO_COLOR', { NO_COLOR: '1' }, ['--color'], false],
   ['NODE_DISABLE_COLORS', { NODE_DISABLE_COLORS: '1' }, [], false],
 ] as const) {
   ptyTest(
@@ -115,6 +116,8 @@ for (const [label, variables, flags, plain] of [
       if (plain) {
         expect(trace).toContain(`⠋ ${frameText}`)
         expect(trace).not.toMatch(/\x1b\[[\d;]*m/)
+      } else {
+        expect(trace).toContain(`\x1b[38;2;115;133;255m⠋\x1b[39m ${frameText}`)
       }
     },
   )

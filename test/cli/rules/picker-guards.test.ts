@@ -95,18 +95,22 @@ ptyTest('skips the prompt when the target has no pack sections', async () => {
   expect(snapshotPicks(project.cwd)).toEqual(before)
 })
 
-ptyTest(
-  'suppresses color warnings when NO_COLOR and FORCE_COLOR are both set',
-  async () => {
-    const project = rulesPickerFixture()
+for (const flag of ['--color', '--no-color'] as const) {
+  ptyTest(
+    `respects ${flag} when NO_COLOR and FORCE_COLOR are both set`,
+    async () => {
+      const project = rulesPickerFixture()
 
-    const result = await runPickerPty(project, args, {
-      env: { NO_COLOR: '1', FORCE_COLOR: '1' },
-      onFrame: sendAfterPrompt('\r'),
-    })
+      const result = await runPickerPty(project, [...args, flag], {
+        env: { NO_COLOR: '1', FORCE_COLOR: '1' },
+        onFrame: sendAfterPrompt('\r'),
+      })
 
-    expect(result.code).toBe(0)
-    expect(result.stderr).not.toContain('Warning: The')
-    expect(result.stderr).not.toMatch(/\x1b\[[0-9;]*m/)
-  },
-)
+      expect(result.code).toBe(0)
+      expect(result.stderr).not.toContain('Warning: The')
+
+      if (flag === '--color') expect(result.stderr).toContain('\x1b[34m')
+      else expect(result.stderr).not.toMatch(/\x1b\[[0-9;]*m/)
+    },
+  )
+}

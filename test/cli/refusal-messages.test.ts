@@ -77,6 +77,7 @@ test.skipIf(root || process.platform === 'win32')(
         [
           `${terminalSymbols().fail} Cannot find a directory for local pack "team/reveiw".`,
           `  ${terminalSymbols().next} Check sources.team ("catalog") in atlas.json and ensure it contains a "reveiw" directory.`,
+          '  [unknown-local-pack]',
           '',
         ].join('\n'),
       )
@@ -127,6 +128,7 @@ test('guidance and skill writes and doctor report a held lock the same way', () 
     `  ${advice[1]}`,
     `  ${next} ${advice[2]}`,
     `  ${next} ${advice[3]}`,
+    '  [write-lock-held]',
     '',
   ].join('\n')
 

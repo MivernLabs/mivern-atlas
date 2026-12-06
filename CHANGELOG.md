@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Use `--help` with a command and an action to see that action's usage, options, notes and examples.
+- Use `atlas scope list --json` for configured paths, packs and rule files, and `atlas --version --json` for the installed version.
+
+### Changed
+
+- Atlas prints error codes in square brackets on stderr so you can search for them or include them in an issue.
+
+### Fixed
+
+- The last `--color` or `--no-color` flag overrides `NO_COLOR` and `FORCE_COLOR`.
+- On macOS and Linux, Atlas handles SIGHUP by aborting active work, releasing write locks and exiting with code 129.
+
 ## [0.4.0]
 
 ### Added
