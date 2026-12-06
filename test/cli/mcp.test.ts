@@ -190,9 +190,19 @@ test('lists three read-only tools and returns the CLI JSON without changing the 
       }
     }
 
+    for (const path of ['escape', 'escape/missing', 'dangling']) {
+      expectToolError(
+        await client.callTool({ name: 'rules', arguments: { path } }),
+        '[mcp-path] Use a path inside the launch project.',
+      )
+    }
+
     expectToolError(
-      await client.callTool({ name: 'rules', arguments: { path: 'escape' } }),
-      '[mcp-path] Use a path inside the launch project.',
+      await client.callTool({
+        name: 'rules',
+        arguments: { path: 'app', scope: 'user' },
+      }),
+      '[mcp-path] A rules path requires project scope.',
     )
 
     for (const [path, message] of [
