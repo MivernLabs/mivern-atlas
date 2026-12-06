@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { expect, test } from 'bun:test'
 import { json, mcpFixtures, read, save } from '../support/mcp-management.ts'
@@ -226,5 +226,35 @@ test.each([
 
     expect(read(join(selected, defaultConfig))).toContain('tools')
     expect(read(config)).toBe(before)
+  },
+)
+
+test.each([
+  ['codex', 'CODEX_HOME', '.codex'],
+  ['copilot', 'COPILOT_HOME', '.copilot'],
+] as const)(
+  '%s leaves an ignored override out of fallback config errors',
+  (host, variable, directoryName) => {
+    const { root, run } = workspace()
+    const selected = join(root, 'selected-home')
+    const custom = join(root, 'outside-override')
+    mkdirSync(selected)
+    mkdirSync(custom)
+
+    const scope = [...userScope, '--home', selected]
+    expect(run(['init', ...scope]).code).toBe(0)
+    const fallback = join(selected, directoryName)
+    rmSync(fallback, { recursive: true, force: true })
+    writeFileSync(fallback, 'a file where the host expects a directory')
+
+    const refused = run(
+      ['mcp', 'add', 'tools', ...scope, '--host', host, '--', 'node'],
+      { [variable]: custom },
+    )
+
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain('Cannot use')
+    expect(refused.err).toContain(directoryName)
+    expect(refused.err).not.toContain(variable)
   },
 )

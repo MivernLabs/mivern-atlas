@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'bun:test'
 import { json, mcpFixtures, save } from '../support/mcp-management.ts'
@@ -126,27 +126,7 @@ test('Gemini refuses reserved server names and executable names that start with 
   expect(calls()).toEqual([])
 })
 
-test('the default Gemini host skips trust refusals while another host installs', () => {
-  const { cwd, run, calls } = workspace()
-  const untrusted = { ATLAS_TEST_MCP_UNTRUSTED: '1' }
-  const result = run(['mcp', 'add', 'tools', '--', 'node'], untrusted)
-  expect(result.code).toBe(0)
-  expect(result.err).toBe('')
-  expect(result.out).toContain('MCP tools (claude)')
-  expect(result.out).toContain('gemini')
-  expect(result.out).toContain('check folder trust with /permissions')
-  expect(result.out).not.toContain('Host failed.')
-  expect(existsSync(join(cwd, '.gemini', 'settings.json'))).toBe(false)
-
-  const sync = run(['sync'], untrusted)
-  expect(sync.code).toBe(0)
-  expect(sync.err).not.toContain('Host failed.')
-  expect(sync.out).toContain('check folder trust with /permissions')
-
-  expect(calls().map((argv) => argv[1])).toEqual(['add', 'add', 'add'])
-})
-
-test('Gemini distinguishes home scope and file permissions from folder trust', () => {
+test('Gemini reports a home-scope error separately from folder trust', () => {
   const { run } = workspace()
 
   const home = run([...projectAdd, '--', 'node'], {
@@ -156,14 +136,24 @@ test('Gemini distinguishes home scope and file permissions from folder trust', (
   expect(home.code).toBe(1)
   expect(home.err).toContain('Use --scope user with Atlas.')
   expect(home.err).not.toContain('/permissions')
+})
 
-  const readOnly = run([...projectAdd, '--', 'node'], {
-    ATLAS_TEST_MCP_GEMINI_READ_ONLY: '1',
-  })
+test('Gemini rejects placeholders in the selected command or arguments', () => {
+  const { run, calls, snapshot } = workspace()
+  const before = snapshot()
 
-  expect(readOnly.code).toBe(1)
-  expect(readOnly.err).toContain('Permission denied.')
-  expect(readOnly.err).not.toContain('/permissions')
+  for (const server of [
+    ['$TOOLS_TOKEN'],
+    ['node', '${TOOLS_TOKEN}'],
+    ['node', 'url=${MISSING:-localhost}'],
+  ]) {
+    const result = run([...projectAdd, '--', ...server])
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('Gemini CLI can expand environment references')
+    expect(snapshot()).toEqual(before)
+  }
+
+  expect(calls()).toEqual([])
 })
 
 test('Gemini can inspect a matching unowned entry containing numbers', () => {

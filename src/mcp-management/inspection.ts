@@ -39,7 +39,11 @@ export type Change = TargetEntry &
         readonly explicit: boolean
         readonly install: Install
       }
-    | { readonly kind: 'remove'; readonly install: Install }
+    | {
+        readonly kind: 'remove'
+        readonly install: Install
+        readonly explicit: boolean
+      }
     | { readonly kind: 'forget' }
     | { readonly kind: 'release' }
   )
@@ -104,7 +108,7 @@ export function inspectSelected(
           'The entry changed since Atlas wrote it. Restore its installed contents to update it, or remove the selection to keep your edits.',
       }
 
-    if (target.unavailable !== undefined)
+    if (explicit && target.unavailable !== undefined)
       return { ...location, kind: 'unavailable', reason: target.unavailable }
 
     if (selectionHash(selection) === install.selectionSha256)
@@ -115,9 +119,6 @@ export function inspectSelected(
       config.entries,
     )
   }
-
-  if (target.unavailable !== undefined)
-    return { ...location, kind: 'unavailable', reason: target.unavailable }
 
   if (machine === undefined)
     return {
@@ -135,10 +136,17 @@ export function inspectSelected(
 export function inspectRetired(
   entry: TargetEntry,
   config: Config,
-  install: Install,
-  shared: boolean,
+  {
+    install,
+    shared,
+    explicit,
+  }: {
+    readonly install: Install
+    readonly shared: boolean
+    readonly explicit: boolean
+  },
 ): PlanEntry {
-  const { host, name, file, target } = entry
+  const { host, name, file } = entry
   const location = { host, name, file }
 
   if (config.kind === 'failed') return { ...location, ...config }
@@ -150,17 +158,37 @@ export function inspectRetired(
 
   if (shared) return { ...location, kind: 'shared' }
 
-  if (target.unavailable !== undefined)
-    return { ...location, kind: 'unavailable', reason: target.unavailable }
-
-  return inspectWrite({ ...entry, kind: 'remove', install }, config.entries)
+  return inspectWrite(
+    { ...entry, kind: 'remove', install, explicit },
+    config.entries,
+  )
 }
 
 function inspectWrite(
   change: Extract<Change, { kind: 'add' | 'replace' | 'remove' }>,
   config: HostEntries,
 ): PlanEntry {
-  const { host, name, file, target } = change
+  const { host, name, file, target, explicit } = change
+  const location = { host, name, file }
+
+  if (target.unavailable !== undefined) {
+    const reason = target.unavailable
+
+    return explicit
+      ? { ...location, kind: 'unavailable', reason }
+      : { ...location, kind: 'skipped', reason, shortReason: reason }
+  }
+
+  const trust = target.workspaceTrust?.()
+
+  if (trust !== undefined && (trust.kind === 'untrusted' || !explicit)) {
+    const { reason } = trust
+
+    return explicit
+      ? { ...location, kind: 'failed', reason }
+      : { ...location, kind: 'skipped', reason, shortReason: reason }
+  }
+
   const reason = target.writeRefusal?.(name, config)
 
   return reason === undefined

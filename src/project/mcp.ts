@@ -118,7 +118,14 @@ export async function editMcp(
       ...(hasServers && { mcp: { servers } }),
     }
 
-    const { entries, apply } = prepareMcp(context, next, name)
+    const existing = Object.hasOwn(mcp?.servers ?? {}, name)
+      ? mcp?.servers[name]
+      : undefined
+
+    const { entries, apply } = prepareMcp(context, next, {
+      name,
+      previous: existing,
+    })
 
     const command = edit.kind === 'add' ? 'mcp add' : 'mcp remove'
 
@@ -137,10 +144,6 @@ export async function editMcp(
     // Retiring an old target cannot make a rejected selection applicable.
     if (applicable.length > 0 && applicable.every(isIssue))
       return reportMcp(context, requested, { command })
-
-    const existing = Object.hasOwn(mcp?.servers ?? {}, name)
-      ? mcp?.servers[name]
-      : undefined
 
     const changed =
       edit.kind === 'remove' ||
@@ -203,9 +206,9 @@ type PreparedMcp = {
 export function prepareMcp(
   context: ProjectContext,
   manifest: Manifest,
-  name?: string,
+  edit?: Parameters<typeof planMcp>[2],
 ): PreparedMcp {
-  const plan = planMcp(driverContext(context), manifest, name)
+  const plan = planMcp(driverContext(context), manifest, edit)
 
   return {
     entries: plan.entries,

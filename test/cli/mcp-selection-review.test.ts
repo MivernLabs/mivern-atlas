@@ -107,3 +107,126 @@ test('Copilot allows writes beside fields its CLI preserves', () => {
   expect(json(file)).toMatchObject(settings)
   expect(calls()).toHaveLength(1)
 })
+
+test('an unavailable default host still reports conflicts and edited entries', () => {
+  const { config, manifest, run, calls } = workspace()
+  const next = json(manifest)
+
+  save(manifest, {
+    ...next,
+    schema: 3,
+    mcp: { servers: { tools: { command: 'node' } } },
+  })
+
+  save(config, { mcpServers: { tools: { command: 'manual' } } })
+  const unavailable = { PATH: '' }
+  const conflict = run(['sync', '--check'], unavailable)
+  expect(conflict.code).toBe(1)
+  expect(conflict.err).toContain('MCP tools (claude)')
+  expect(conflict.err).toContain('Conflict.')
+  expect(calls()).toEqual([])
+
+  save(config, { mcpServers: {} })
+  expect(run(['sync']).code).toBe(0)
+  const settings = json(config)
+  settings.mcpServers.tools.command = 'edited'
+  save(config, settings)
+  const edited = run(['sync', '--check'], unavailable)
+  expect(edited.code).toBe(1)
+  expect(edited.err).toContain('MCP tools (claude)')
+  expect(edited.err).toContain('Edited entry.')
+  expect(json(config)).toEqual(settings)
+  expect(calls()).toHaveLength(2)
+})
+
+test('unavailable default removals stay skipped and resume when hosts return', () => {
+  const { config, installs, manifest, run, calls } = workspace()
+  expect(run(['mcp', 'add', 'tools', '--', 'node']).code).toBe(0)
+  const unavailable = { PATH: '' }
+
+  const replaced = run(
+    ['mcp', 'add', 'tools', '--', 'node', 'updated.js'],
+    unavailable,
+  )
+
+  expect(replaced.code).toBe(0)
+  expect(replaced.out).toContain('Claude Code CLI is unavailable.')
+  expect(json(config).mcpServers.tools.args).toEqual([])
+
+  const removed = run(['mcp', 'remove', 'tools'], unavailable)
+  expect(removed.code).toBe(0)
+  expect(removed.out).toContain('Claude Code CLI is unavailable.')
+  expect(json(manifest).mcp).toBeUndefined()
+  expect(json(installs).installs).toHaveLength(2)
+  expect(run(['sync', '--check'], unavailable).code).toBe(0)
+  expect(run(['sync']).code).toBe(0)
+  expect(json(config).mcpServers).toEqual({})
+  expect(json(installs).installs).toEqual([])
+
+  expect(calls().map((argv) => argv[1])).toEqual([
+    'add',
+    'add',
+    'remove',
+    'remove',
+  ])
+})
+
+test('Copilot reports unsupported fields for each transport before a write', () => {
+  const { home, run, calls, snapshot } = workspace()
+  expect(run(['init', ...userScope]).code).toBe(0)
+  const file = join(home, '.copilot', 'mcp-config.json')
+  mkdirSync(dirname(file), { recursive: true })
+
+  const local = {
+    command: 'node',
+    headers: { 'X-Probe': 'fixture' },
+    oauthClientId: 'fixture',
+    oauthPublicClient: true,
+    oauthScopes: ['read'],
+    url: 'http://example.test',
+  }
+
+  const remote = {
+    url: 'http://example.test',
+    args: ['--stdio'],
+    command: 'node',
+    cwd: '.',
+    env: { PROBE: 'fixture' },
+  }
+
+  save(file, {
+    mcpServers: {
+      local: { type: 'local', ...local },
+      stdio: { type: 'stdio', ...local },
+      http: { type: 'http', ...remote },
+      sse: { type: 'sse', ...remote },
+    },
+  })
+
+  const before = snapshot()
+
+  const result = run([
+    'mcp',
+    'add',
+    'tools',
+    ...userScope,
+    '--host',
+    'copilot',
+    '--dry-run',
+    '--',
+    'node',
+  ])
+
+  expect(result.code).toBe(1)
+
+  for (const name of ['local', 'stdio'])
+    expect(result.err).toContain(
+      `"${name}" (headers, oauthClientId, oauthPublicClient, oauthScopes, url)`,
+    )
+
+  for (const name of ['http', 'sse'])
+    expect(result.err).toContain(`"${name}" (args, command, cwd, env)`)
+
+  expect(snapshot()).toEqual(before)
+  expect(calls()).toEqual([])
+})

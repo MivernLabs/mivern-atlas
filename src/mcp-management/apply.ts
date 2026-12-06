@@ -113,6 +113,7 @@ async function applyEntry(
         scope,
         sha256: entryHash(entries[name]),
         selectionSha256: selectionHash(change.selection),
+        ...(!change.explicit && { defaultHost: true as const }),
       },
       entry,
     )

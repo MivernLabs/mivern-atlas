@@ -8,10 +8,14 @@ import {
 } from './driver.ts'
 import { hostCommand, hostEnvironment } from './host-command.ts'
 import { configDirectory, readHostEntries } from './host-config.ts'
+import { geminiProjectTrust } from './gemini-trust.ts'
 
 // Gemini 0.71.1 resolves placeholders in all string values before writing the map.
 const placeholder = /\$(?:\w+|\{[^}]+?(?::-[^}]*)?\})/
 const reservedNames = new Set(['__proto__', 'constructor', 'prototype'])
+
+const trustHelp =
+  'Open Gemini CLI in the project and check folder trust with /permissions.'
 
 export const geminiDriver: McpDriver = {
   host: 'gemini',
@@ -59,17 +63,24 @@ export const geminiDriver: McpDriver = {
           excerpt.includes('Cannot modify settings in an untrusted workspace.')
         )
           return new UntrustedWorkspaceError(
-            'Gemini CLI refused to write project settings. Open Gemini CLI in the project and check folder trust with /permissions, then check that the settings file is writable.',
+            'Gemini CLI refused to write project settings. ' + trustHelp,
           )
       },
     })
+
+    const geminiHome = env.GEMINI_CLI_HOME || home
+    let projectTrust: ReturnType<typeof geminiProjectTrust> | undefined
 
     return {
       kind: 'supported',
       file,
       unavailable,
       unsupportedSelection(name, { command, args = [], env = [] }) {
-        if (env.length > 0)
+        if (
+          env.length > 0 ||
+          placeholder.test(command) ||
+          args.some((arg) => placeholder.test(arg))
+        )
           return {
             reason:
               'Gemini CLI can expand environment references and save their values to settings.json. Atlas cannot safely manage Gemini selections with environment references.',
@@ -116,6 +127,20 @@ export const geminiDriver: McpDriver = {
         if (scope === 'project') writePath(root, file, false)
 
         return readHostEntries(file, 'mcpServers', 'JSON with comments')
+      },
+      workspaceTrust() {
+        if (scope !== 'project') return
+
+        projectTrust ??= geminiProjectTrust(root, geminiHome, env)
+
+        if (projectTrust === 'trusted') return
+
+        const reason =
+          projectTrust === 'untrusted'
+            ? 'Gemini does not trust this project.'
+            : 'Atlas could not confirm Gemini trusts this project.'
+
+        return { kind: projectTrust, reason: reason + ' ' + trustHelp }
       },
       writeRefusal(name, entries) {
         const affected: string[] = []

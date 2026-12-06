@@ -96,6 +96,7 @@ function workspace(fixture: string, bin: string) {
     PATH: bin,
     NO_COLOR: '1',
     CI: '1',
+    GEMINI_CLI_TRUST_WORKSPACE: 'true',
     ATLAS_TEST_MCP_ROOT: root,
     ATLAS_TEST_MCP_BUN: process.execPath,
     ATLAS_TEST_MCP_FAKE: fake,

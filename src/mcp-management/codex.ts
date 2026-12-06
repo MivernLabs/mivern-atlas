@@ -58,15 +58,17 @@ export const codexDriver: McpDriver = {
     const fallback = join(home, '.codex')
     const directory = codexHome(home, homeOverride)
 
+    const customDirectory = directory !== fallback
+
     const config = configDirectory(
       context,
       directory,
-      env.CODEX_HOME ? 'CODEX_HOME' : undefined,
+      customDirectory ? 'CODEX_HOME' : undefined,
     )
 
     if (typeof config !== 'string') return config
 
-    if (directory === fallback) delete env.CODEX_HOME
+    if (!customDirectory) delete env.CODEX_HOME
     else env.CODEX_HOME = config
 
     const file = join(config, 'config.toml')

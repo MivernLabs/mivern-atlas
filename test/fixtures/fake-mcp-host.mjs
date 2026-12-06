@@ -145,18 +145,6 @@ function invocation() {
       process.exit(1)
     }
 
-    if (
-      !claude &&
-      scope === 'project' &&
-      env.ATLAS_TEST_MCP_GEMINI_READ_ONLY === '1'
-    ) {
-      process.stderr.write(
-        'Failed to save settings: Permission denied. Check file permissions.\n',
-      )
-
-      process.exit(1)
-    }
-
     const rest = tail.slice(2)
 
     if (action === 'remove') {

@@ -22,14 +22,18 @@ export type Plan = {
 export function planMcp(
   context: DriverContext,
   manifest: Manifest,
-  only?: string,
+  edit?: {
+    readonly name: string
+    readonly previous: McpServerSelection | undefined
+  },
 ): Plan {
-  const selections = Object.entries(manifest.mcp?.servers ?? {})
+  const selections = new Map(Object.entries(manifest.mcp?.servers ?? {}))
+  const only = edit?.name
 
   const installs = readInstalls(
     context.root,
     context.scope,
-    selections.length > 0,
+    selections.size > 0,
   )
 
   const hostsFor = selectedHosts(context, manifest)
@@ -110,17 +114,6 @@ export function planMcp(
 
     if (target.kind !== 'supported') continue
 
-    if (!explicit && target.unavailable !== undefined) {
-      entries.push({
-        ...location,
-        kind: 'skipped',
-        reason: target.unavailable,
-        shortReason: target.unavailable,
-      })
-
-      continue
-    }
-
     const entry = { ...location, file: target.file, target }
     const key = entryKey(entry)
     const existing = planned.get(key)
@@ -177,13 +170,19 @@ export function planMcp(
       continue
     }
 
+    const selection = edit?.previous ?? selections.get(name)
+
+    const explicit =
+      selection !== undefined && selection.hosts === undefined
+        ? false
+        : selection?.hosts?.includes(host) || install.defaultHost !== true
+
     entries.push(
-      inspectRetired(
-        { host, file, name, target },
-        read(target),
+      inspectRetired({ host, file, name, target }, read(target), {
         install,
-        hosts !== undefined,
-      ),
+        shared: hosts !== undefined,
+        explicit,
+      }),
     )
   }
 

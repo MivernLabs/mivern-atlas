@@ -102,12 +102,9 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
   const unavailable = run(['sync', '--check'], { PATH: '' })
   expect(unavailable.code).toBe(0)
   expect(unavailable.err).toBe('')
-  expect(unavailable.out).toContain('Claude Code CLI is unavailable.')
-  expect(unavailable.out).toContain('Gemini CLI is unavailable.')
-
-  expect(unavailable.out).toContain(
-    `Skipped ${allHosts.length} default hosts in project scope`,
-  )
+  expect(unavailable.out).toContain('MCP tools (claude)')
+  expect(unavailable.out).toContain('MCP tools (gemini)')
+  expect(unavailable.out).toContain(`MCP tools  ${group}`)
 
   const removed = run(['mcp', 'remove', 'tools'])
   expect(removed.code).toBe(0)

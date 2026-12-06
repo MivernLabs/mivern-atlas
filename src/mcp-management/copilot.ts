@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { copilotHome } from '../hosts/index.ts'
-import { type McpDriver } from './driver.ts'
+import { type HostEntries, type McpDriver } from './driver.ts'
 import { hostCommand, hostEnvironment, references } from './host-command.ts'
 import {
   otherEntryRefusal,
@@ -8,26 +8,43 @@ import {
   readHostEntries,
 } from './host-config.ts'
 
-// Copilot 1.0.117 normalizes entries that pass its schema when it writes the file.
-const copilotFields = new Set([
-  'args',
+// Copilot 1.0.117 normalizes valid entries using fields for their transport.
+const commonFields = [
   'auth',
-  'command',
-  'cwd',
   'deferTools',
   'disabled',
   'displayName',
-  'env',
   'filterMapping',
+  'timeout',
+  'tools',
+  'type',
+]
+
+const localFields = new Set([...commonFields, 'args', 'command', 'cwd', 'env'])
+
+const remoteFields = new Set([
+  ...commonFields,
   'headers',
   'oauthClientId',
   'oauthPublicClient',
   'oauthScopes',
-  'timeout',
-  'tools',
-  'type',
   'url',
 ])
+
+const transportFields = new Map<unknown, ReadonlySet<string>>([
+  ['local', localFields],
+  ['stdio', localFields],
+  ['http', remoteFields],
+  ['sse', remoteFields],
+])
+
+const sharedFields = new Set(commonFields)
+
+function unsafeCopilotFields(entry: HostEntries): string[] {
+  const fields = transportFields.get(entry.type) ?? sharedFields
+
+  return Object.keys(entry).filter((key) => !fields.has(key))
+}
 
 export const copilotDriver: McpDriver = {
   host: 'copilot',
@@ -46,15 +63,17 @@ export const copilotDriver: McpDriver = {
     const fallback = join(home, '.copilot')
     const directory = copilotHome(home, homeOverride)
 
+    const customDirectory = directory !== fallback
+
     const config = configDirectory(
       context,
       directory,
-      env.COPILOT_HOME ? 'COPILOT_HOME' : undefined,
+      customDirectory ? 'COPILOT_HOME' : undefined,
     )
 
     if (typeof config !== 'string') return config
 
-    if (directory === fallback) delete env.COPILOT_HOME
+    if (!customDirectory) delete env.COPILOT_HOME
     else env.COPILOT_HOME = config
 
     const file = join(config, 'mcp-config.json')
@@ -86,8 +105,7 @@ export const copilotDriver: McpDriver = {
           entries,
           name,
           host: 'Copilot CLI',
-          unsafeFields: (entry) =>
-            Object.keys(entry).filter((key) => !copilotFields.has(key)),
+          unsafeFields: unsafeCopilotFields,
         })
       },
       add(name, { command, args = [], env = [] }, signal) {
