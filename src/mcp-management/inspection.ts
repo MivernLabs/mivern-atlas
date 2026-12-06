@@ -41,7 +41,11 @@ export type Change = TargetEntry &
 export type Observation =
   | Issue
   | (Entry & { readonly kind: 'current' | 'shared' | 'unowned' })
-  | (Entry & { readonly kind: 'skipped'; readonly reason: string })
+  | (Entry & {
+      readonly kind: 'skipped'
+      readonly reason: string
+      readonly shortReason?: string
+    })
 
 export type PlanEntry = Observation | Change
 

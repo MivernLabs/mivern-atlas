@@ -20,12 +20,14 @@ import {
   type DriverContext,
   type McpResult,
   type McpCommand,
+  type McpSkippedGroup,
   type PlanEntry,
   applyMcp,
   isIssue,
   mcpFileChanges,
   mcpResultLine,
   mcpResultMessage,
+  mcpSkippedGroups,
   planMcp,
   selectedHosts,
 } from '../mcp-management/index.ts'
@@ -215,6 +217,7 @@ export type McpReport = {
   readonly lines: readonly OutputLine[]
   readonly failure?: readonly OutputLine[]
   readonly summary: readonly McpSummary[]
+  readonly skipped: readonly McpSkippedGroup[]
 }
 
 export function reportMcp(
@@ -237,11 +240,13 @@ export function reportMcp(
         : displayPath((root ??= pathValue(context.root)), result.file, prefix)
 
     const message = mcpResultMessage(result, command)
-    const line = mcpResultLine(result, file, message)
-    const issue = isIssue(result)
 
-    if (issue) failure.push(line)
-    else lines.push(line)
+    if (result.kind !== 'skipped') {
+      const line = mcpResultLine(result, file, message)
+
+      if (isIssue(result)) failure.push(line)
+      else lines.push(line)
+    }
 
     summary.push({
       name: result.name,
@@ -252,5 +257,10 @@ export function reportMcp(
     })
   }
 
-  return { lines, summary, ...(failure.length > 0 && { failure }) }
+  const skipped = mcpSkippedGroups(context.scope, results)
+
+  for (const { name, message } of skipped)
+    lines.push(toned('info', ['MCP ', name, '  ', message]))
+
+  return { lines, summary, skipped, ...(failure.length > 0 && { failure }) }
 }

@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'bun:test'
+import { allHosts } from '../../src/hosts/index.ts'
 import { portablePath } from '../../src/files/index.ts'
 import { childEnvironment } from '../support/child-environment.ts'
 import { json, read, save, mcpFixtures } from '../support/mcp-management.ts'
@@ -20,34 +21,125 @@ const add = [
 
 const git = Bun.which('git')
 
-test('skips unsupported default hosts in add, sync, check and doctor', () => {
+test('groups skipped default hosts in human reports and preserves per-host JSON', () => {
   const { manifest, run, calls } = workspace()
+  const skippedHosts = allHosts.filter((id) => id !== 'claude')
+  const group = `Skipped ${skippedHosts.length} default hosts without MCP management in project scope: ${skippedHosts.join(', ')}. Codex needs user scope and no environment references.`
   const added = run(['mcp', 'add', 'tools', '--', 'node', 'tools.js'])
   expect(added.code).toBe(0)
   expect(added.err).toBe('')
-  expect(added.out).toContain('Skipped default host.')
+  expect(added.out).toContain(`MCP tools  ${group}`)
+  expect(added.out).toContain('MCP tools (claude)')
+  expect(added.out).not.toContain('Skipped default host.')
 
   expect(json(manifest).mcp.servers.tools).toEqual({
     command: 'node',
     args: ['tools.js'],
   })
 
-  expect(run(['sync']).code).toBe(0)
-  expect(run(['sync', '--check']).code).toBe(0)
+  for (const args of [
+    ['sync'],
+    ['sync', '--check'],
+    ['sync', '--diff'],
+    ['doctor'],
+  ]) {
+    const report = run(args)
+
+    expect(report.code).toBe(0)
+
+    expect(
+      report.out.split('\n').filter((line) => line.includes('Skipped ')),
+    ).toEqual([expect.stringContaining(`tools  ${group}`)])
+
+    expect(report.out).toContain('MCP tools (claude)')
+  }
+
+  const skipped = skippedHosts.map((host) => ({
+    name: 'tools',
+    host,
+    ...(host === 'copilot' && { file: '.mcp.json' }),
+    status: 'skipped',
+    message:
+      host === 'codex'
+        ? 'Skipped default host. Codex supports MCP management only in user scope and without environment references. Its MCP CLI stores literal environment values.'
+        : `Skipped default host. MCP management is unsupported for ${host} in project scope.`,
+  }))
+
+  for (const flag of ['--check', '--diff']) {
+    const report = run(['sync', flag, '--json'])
+
+    expect(report.code).toBe(0)
+
+    expect(
+      JSON.parse(report.out).mcp.filter(
+        ({ status }: { status: string }) => status === 'skipped',
+      ),
+    ).toEqual(skipped)
+  }
 
   const doctor = run(['doctor', '--json'])
   expect(doctor.code).toBe(0)
 
-  expect(JSON.parse(doctor.out)).toContainEqual(
-    expect.objectContaining({
+  expect(
+    JSON.parse(doctor.out).filter(({ message }: { message: string }) =>
+      message.includes('Skipped default host.'),
+    ),
+  ).toEqual(
+    skipped.map(({ host, file, message }) => ({
+      ok: true,
+      file: file ?? 'MCP',
+      message: `MCP tools (${host}). ${message}`,
       level: 'info',
-      message: expect.stringContaining(
-        'MCP tools (codex). Skipped default host.',
-      ),
-    }),
+    })),
   )
 
-  expect(calls().map((argv) => argv[1])).toEqual(['add'])
+  const unavailable = run(['sync', '--check'], { PATH: '' })
+  expect(unavailable.code).toBe(1)
+  expect(unavailable.err).toContain('MCP tools (claude)')
+  expect(unavailable.err).toContain('Host unavailable.')
+  expect(unavailable.out).toContain(`MCP tools  ${group}`)
+
+  const removed = run(['mcp', 'remove', 'tools'])
+  expect(removed.code).toBe(0)
+  expect(removed.out).toContain('MCP tools (claude)')
+  expect(removed.out).not.toContain('Skipped ')
+  expect(calls().map((argv) => argv[1])).toEqual(['add', 'remove'])
+})
+
+test('groups two servers separately and keeps the profile host order', () => {
+  const { home, run } = workspace()
+  const scope = ['--scope', 'user']
+  const manifest = join(home, '.atlas', 'atlas.json')
+  expect(run(['init', ...scope]).code).toBe(0)
+  save(manifest, { ...json(manifest), hosts: ['gemini', 'codex', 'claude'] })
+
+  for (const name of ['tools', 'other']) {
+    const result = run([
+      'mcp',
+      'add',
+      name,
+      ...scope,
+      '--env',
+      'TOKEN',
+      '--',
+      'node',
+    ])
+
+    expect(result.code).toBe(0)
+  }
+
+  const synced = run(['sync', ...scope])
+  expect(synced.code).toBe(0)
+
+  const suffix =
+    'Skipped 2 default hosts without MCP management in user scope: gemini, codex. Codex needs user scope and no environment references.'
+
+  expect(
+    synced.out.split('\n').filter((line) => line.includes('Skipped ')),
+  ).toEqual([
+    expect.stringContaining(`MCP tools  ${suffix}`),
+    expect.stringContaining(`MCP other  ${suffix}`),
+  ])
 })
 
 test.skipIf(!git)(

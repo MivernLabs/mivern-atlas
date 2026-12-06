@@ -58,9 +58,13 @@ export function unsupportedSelection(
   host: HostId,
   context: DriverContext,
   server: McpServerSelection,
-): string | undefined {
+): { reason: string; shortReason: string } | undefined {
   if (host === 'codex' && (context.scope === 'project' || server.env?.length)) {
-    return 'Codex supports MCP management only in user scope and without environment references. Its MCP CLI stores literal environment values.'
+    return {
+      reason:
+        'Codex supports MCP management only in user scope and without environment references. Its MCP CLI stores literal environment values.',
+      shortReason: 'Codex needs user scope and no environment references.',
+    }
   }
 }
 
