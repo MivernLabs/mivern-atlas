@@ -13,7 +13,7 @@ Use `--no-color` to turn off color or `--color` to force it, including in a pipe
 
 Atlas shows its banner on Unicode-capable terminals even without color. Bare `atlas` shows the art above help. The first `atlas init` that creates `atlas.json` shows the art on stderr. On a terminal, `atlas --version` prints the banner and version line on stdout. In a pipe it prints the bare version. Use `atlas --version --json` to print a JSON object with a `version` string.
 
-When GitHub work takes longer than 200 ms, Atlas shows a progress spinner on stderr if stderr is a terminal. Atlas clears the line on success, failure or Ctrl+C. On macOS and Linux, SIGTERM and SIGHUP clear it too. Set `CI` or use `TERM=dumb` to turn off the spinner. Atlas also skips the spinner in preview modes and with `--offline` or `--json`.
+When GitHub work takes longer than 200 ms, Atlas shows a progress spinner on stderr if stderr is a terminal. Atlas clears the line on success, failure or Ctrl+C. On macOS and Linux, SIGTERM clears it too. After SIGHUP, Atlas writes nothing more to the terminal, because the terminal has usually closed. If it is still open, run `tput cnorm` to show the cursor again. Set `CI` or use `TERM=dumb` to turn off the spinner. Atlas also skips the spinner in preview modes and with `--offline` or `--json`.
 
 Atlas writes usage errors to stderr and exits with code 2. It shows what went wrong and how to fix it.
 

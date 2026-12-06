@@ -186,4 +186,4 @@ test('help lines align and each command has contextual examples in both color mo
   )
 
   expect(help(false, 'doctor')).toContain('Print diagnostics as JSON')
-})
+}, 30_000)

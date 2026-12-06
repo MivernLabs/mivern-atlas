@@ -9,7 +9,7 @@ description: Interpret command status and use Atlas output in scripts.
 | `1` | An operation failed or at least one diagnostic failed. |
 | `2` | Atlas rejected the command, argument count, flag or flag combination. |
 | `3` | `atlas sync --check` planned file changes. |
-| `129` | On macOS and Linux, SIGHUP interrupted the command. Atlas cancels active GitHub requests and releases its write locks before it exits. |
+| `129` | On macOS and Linux, SIGHUP interrupted the command. Atlas cancels active GitHub requests and releases its write locks before it exits. It writes nothing more to the terminal. |
 | `130` | Ctrl+C interrupted the command or Esc closed a picker. Atlas cancels active GitHub requests and releases its write locks before it exits. |
 | `143` | On macOS and Linux, SIGTERM interrupted the command. Atlas cancels active GitHub requests and releases its write locks before it exits. |
 
