@@ -1,4 +1,5 @@
 import { Writable } from 'node:stream'
+import { isatty } from 'node:tty'
 import type checkbox from '@inquirer/checkbox'
 import { type Separator } from '@inquirer/checkbox'
 import {
@@ -202,6 +203,31 @@ export async function pick<Value>(
   }, context)
 }
 
+function pickerInput(input: NodeJS.ReadableStream): NodeJS.ReadableStream {
+  const stdin = process.stdin
+
+  if (process.platform !== 'linux' || input !== stdin || !stdin.isTTY)
+    return input
+
+  return new Proxy(stdin, {
+    get(terminal, property) {
+      if (property === 'setRawMode') {
+        return (enabled: boolean) => {
+          // Readline can reset raw mode before SIGHUP arrives. On Linux that
+          // reset raises EIO if the PTY has already closed.
+          if (!enabled && !isatty(terminal.fd)) return terminal
+
+          return terminal.setRawMode(enabled)
+        }
+      }
+
+      const value: unknown = Reflect.get(terminal, property)
+
+      return typeof value === 'function' ? value.bind(terminal) : value
+    },
+  })
+}
+
 function pickerOutput(
   output: NonNullable<PromptContext['output']>,
   input: NodeJS.ReadableStream,
@@ -252,7 +278,7 @@ export async function runPicker<Value>(
   // Inquirer owns readline and handles Ctrl+C. Esc is an Atlas shortcut.
   const answer = prompt(
     {
-      input,
+      input: pickerInput(input),
       output: pickerOutput(output, input),
       signal: signal ? AbortSignal.any([signal, escape.signal]) : escape.signal,
       clearPromptOnDone: true,
