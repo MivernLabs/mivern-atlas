@@ -44,6 +44,7 @@ const toggleOptions = [
 
 export type CommandForm = {
   readonly label: string
+  readonly trailing?: string
   readonly action?: string
   readonly operands: number | readonly [min: number, max?: number]
   readonly description?: string
@@ -139,7 +140,7 @@ export const commands = [
   },
   {
     name: 'sync',
-    description: 'Restore guidance and skills from pins',
+    description: 'Restore selected guidance, skills and MCP servers',
     forms: [
       {
         label: 'sync',
@@ -162,7 +163,7 @@ export const commands = [
   },
   {
     name: 'doctor',
-    description: 'Check pins, managed guidance, size budgets and skills',
+    description: 'Check pins, guidance, skills and MCP servers',
     forms: [
       {
         label: 'doctor',
@@ -198,8 +199,41 @@ export const commands = [
   },
   {
     name: 'mcp',
-    description: 'Serve Atlas tools over MCP',
+    description: 'Manage MCP servers and serve Atlas tools',
     forms: [
+      {
+        label: 'mcp add <name>',
+        trailing: '-- <command> [args...]',
+        action: 'add',
+        operands: 1,
+        description: 'Select a stdio MCP server and apply it to hosts',
+        options: [
+          host,
+          [
+            '--env <NAME>',
+            'Pass an environment variable by name. Repeat for more names',
+          ],
+          ...profileOptions,
+          dryRun,
+        ],
+      },
+      {
+        label: 'mcp remove <name>',
+        action: 'remove',
+        operands: 1,
+        description: 'Remove an MCP selection and eligible host entries',
+        options: [...profileOptions, dryRun],
+      },
+      {
+        label: 'mcp list',
+        action: 'list',
+        operands: 0,
+        description: 'List selected MCP servers',
+        options: [
+          ...profileOptions,
+          ['--json', 'Print selected MCP servers as JSON'],
+        ],
+      },
       {
         label: 'mcp serve',
         action: 'serve',
@@ -209,10 +243,17 @@ export const commands = [
       },
     ],
     notes: [
-      'Start the server in the Atlas project or one of its subdirectories.',
+      'Pass the stdio command and each argument after --. Pass environment variable names with --env.',
+      'Run project management commands in the Atlas project root.',
+      'Start atlas mcp serve in the Atlas project or one of its subdirectories.',
       'The server exposes explain, rules and doctor over standard input and output.',
     ],
-    examples: ['atlas mcp serve'],
+    examples: [
+      'atlas mcp add tools --host claude --env TOOLS_TOKEN -- node tools.js',
+      'atlas mcp list --json',
+      'atlas mcp remove tools --dry-run',
+      'atlas mcp serve',
+    ],
   },
   {
     name: 'scope',
@@ -496,7 +537,7 @@ export function commandUsage(
 
   return forms
     .filter((form) => label === undefined || form.label === label)
-    .map(({ label: formLabel, options = [] }) =>
+    .map(({ label: formLabel, options = [], trailing }) =>
       [
         formLabel,
         ...[...profile, ...options]
@@ -507,6 +548,7 @@ export function commandUsage(
               option !== '-i, --interactive',
           )
           .map(([option]) => `[${option.replace(', ', '|')}]`),
+        ...(trailing === undefined ? [] : [trailing]),
       ].join(' '),
     )
     .join(' | atlas ')

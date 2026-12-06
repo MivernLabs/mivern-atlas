@@ -5,4 +5,5 @@
 /.atlas-write-*/
 /skill-transactions/
 /skill-installs.json
+/mcp-installs.json
 /scope-installs.json

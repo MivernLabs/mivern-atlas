@@ -21,6 +21,7 @@ export const parseOptions = {
   path: { type: 'string' },
   scope: { type: 'string' },
   host: { type: 'string', multiple: true },
+  env: { type: 'string', multiple: true },
   'dry-run': { type: 'boolean' },
   apply: { type: 'boolean' },
   check: { type: 'boolean' },

@@ -67,6 +67,7 @@ export {
   atlasDirectory,
   validateAtlasState,
   planStateIgnore,
+  mcpInstallsFile,
   DestinationOverlap,
   DestinationPlan,
   hostWritePath,

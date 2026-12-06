@@ -30,6 +30,13 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 - An identity never follows a link. Two missing identities never match, and an identity of an earlier format matches nothing, so a lost match only keeps copies. When the platform gives no usable identity for an existing entry, the command stops.
 - When the user edits a copy's marker, Atlas reports the edit and neither updates nor removes the copy.
 
+## MCP entries
+
+- Atlas removes an MCP entry only with local proof: this machine's `mcp-installs.json` records that Atlas wrote it, and the entry still matches the recorded hash. A manifest or lock entry is never proof.
+- Atlas never removes an MCP entry from a file that another selected host still reads.
+- To update an entry it owns, Atlas runs the host CLI's remove and then its add, because Claude Code has no update command. If the add fails, the entry is missing from the shared file until the next sync adds it back. Atlas reports the host failure and exits 1.
+- When the user edits an entry Atlas wrote, Atlas reports the edit and neither updates nor removes it.
+
 ## Journals and recovery
 
 - Every deletion of a copy goes through a removal journal, so a rerun finishes an interrupted removal or retirement.
