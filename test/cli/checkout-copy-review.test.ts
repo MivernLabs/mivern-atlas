@@ -6,16 +6,15 @@ import { retirementCheck } from '../../src/skills/retirement/index.ts'
 import { SkillState } from '../../src/skills/state/index.ts'
 import { targetDiagnostics } from '../../src/skills/sync-advice.ts'
 import { checkoutCommands } from '../support/checkout.ts'
+import {
+  skill,
+  crlf,
+  headline,
+  deletePattern,
+} from '../support/checkout-copy.ts'
 import { test } from '../support/homes.ts'
 import { fixture, put } from '../support/personal-profile.ts'
 import { nestedSource } from '../support/source-routes.ts'
-
-const skill =
-  '---\nname: checkout\ndescription: Fixture.\n---\n\nPinned contents.\n'
-
-const crlf = skill.replaceAll('\n', '\r\n')
-const headline = 'Skill "checkout" differs from its lock only in line endings.'
-const deletePattern = /(?:\brm -r\b|\bRemove-Item\b|Get-Item -LiteralPath)/
 
 const gitUnknown =
   'Atlas could not check whether the copy is inside a Git work tree. Atlas prints no delete command.'

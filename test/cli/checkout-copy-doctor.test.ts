@@ -4,14 +4,10 @@ import { expect } from 'bun:test'
 import { takeLock } from '../../src/files/index.ts'
 import { deleteCommand } from '../../src/git/index.ts'
 import { checkoutCommands } from '../support/checkout.ts'
+import { skill, crlf, headline } from '../support/checkout-copy.ts'
 import { test } from '../support/homes.ts'
 import { fixture, put } from '../support/personal-profile.ts'
 
-const skill =
-  '---\nname: checkout\ndescription: Fixture.\n---\n\nPinned contents.\n'
-
-const crlf = skill.replaceAll('\n', '\r\n')
-const headline = 'Skill "checkout" differs from its lock only in line endings.'
 const codex = '.agents/skills/checkout'
 const claude = '.claude/skills/checkout'
 

@@ -5,6 +5,7 @@ import {
   renderStatusLine,
   symbol,
   toned,
+  type OutputPart,
 } from '../output/index.ts'
 import { createStyle, writeStderrLine, type Style } from '../terminal/index.ts'
 
@@ -24,9 +25,16 @@ export function renderError(error: AtlasError, style: Style): string {
     for (const line of detail.split('\n')) lines.push(`  ${style.dim(line)}`)
   }
 
+  // A step can span lines, such as a delete command under its lead-in.
+  // Continuation lines start at the step text column, after the arrow.
+  const prefix: OutputPart[] = ['  ', symbol('next'), ' ']
+  const continuation = ' '.repeat(Bun.stringWidth(renderLine(prefix, style)))
+
   for (const next of error.next) {
     const parts = typeof next === 'string' ? [next] : next
-    lines.push(renderLine(['  ', symbol('next'), ' ', ...parts], style))
+    const text = renderLine([...prefix, ...parts], style)
+
+    lines.push(text.replaceAll('\n', `\n${continuation}`))
   }
 
   return lines.join('\n')
