@@ -44,7 +44,7 @@ function expectToolError(result: CallToolResult, text: string): void {
   expect(result.content).toEqual([{ type: 'text', text }])
 }
 
-test('lists three read-only tools and returns the CLI JSON without changing the fixture', async () => {
+test('lists three read-only tools and propose_rule and returns the CLI JSON without writing', async () => {
   const {
     area,
     cwd,
@@ -98,7 +98,23 @@ test('lists three read-only tools and returns the CLI JSON without changing the 
     expect(tools.map(({ name }) => name).sort()).toEqual([
       'doctor',
       'explain',
+      'propose_rule',
       'rules',
+    ])
+
+    const proposal = tools.find(({ name }) => name === 'propose_rule')
+
+    expect(proposal?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    })
+
+    expect(proposal?.inputSchema.required?.sort()).toEqual([
+      'content',
+      'file',
+      'reason',
     ])
 
     for (const [name, properties] of inputs) {

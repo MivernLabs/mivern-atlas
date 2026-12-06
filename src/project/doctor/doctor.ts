@@ -39,6 +39,7 @@ import {
 } from './sync-gate.ts'
 import { checkMcp } from './mcp.ts'
 import { type SyncStage, SyncStops } from './sync-stops.ts'
+import { checkProposals } from './proposals.ts'
 
 type GuidanceCheck = {
   diagnostics: Diagnostic[]
@@ -74,7 +75,11 @@ export async function doctorProject(
     ? checkMcp(context, guidance.manifest, groupMcpDefaults)
     : []
 
-  return [...stops.settle(guidance.diagnostics, skills), ...mcp]
+  return [
+    ...stops.settle(guidance.diagnostics, skills),
+    ...mcp,
+    ...checkProposals(context),
+  ]
 }
 
 async function checkGuidance(

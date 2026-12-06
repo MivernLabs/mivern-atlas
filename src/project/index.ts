@@ -7,8 +7,10 @@ export {
   scopedStep,
 } from './context.ts'
 export { initProject } from './init.ts'
+export { authoredRuleDirectory } from './authored-rules.ts'
 export { importRules } from './import-rules.ts'
 export { syncProject } from './sync.ts'
+export { syncRuleGuidance } from './sync-rule-guidance.ts'
 export { addPack, addPacks } from './add-packs.ts'
 export { removePack } from './packs.ts'
 export {
@@ -34,7 +36,7 @@ export {
   type PackUpdate,
 } from './pack-update-lines.ts'
 export { listPacks, type CatalogPack } from './catalog-packs.ts'
-export { requireAtlasState } from './write-lock.ts'
+export { requireAtlasState, withWriteLock } from './write-lock.ts'
 export { listRules, type GuidanceRules } from './guidance-rules.ts'
 
 export {

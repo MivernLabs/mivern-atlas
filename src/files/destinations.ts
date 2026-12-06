@@ -24,6 +24,7 @@ import {
 } from './skill-state-paths.ts'
 
 export const mcpInstallsFile = 'mcp-installs.json'
+export const proposalsFolder = 'proposals'
 
 const journalEntries = Object.values(skillJournalFolders).map(
   (name) => `${name}/`,
@@ -40,6 +41,7 @@ const machineEntries = [
   ...journalEntries,
   skillInstallsFile,
   mcpInstallsFile,
+  `${proposalsFolder}/`,
   'scope-installs.json',
 ]
 

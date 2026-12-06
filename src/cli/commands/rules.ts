@@ -21,6 +21,7 @@ import { type Invocation } from '../arguments.ts'
 import { writeStatusLines } from '../status.ts'
 import { runInteractiveRules } from '../pickers/rules.ts'
 import { runRuleToggle } from './rule-toggle.ts'
+import { runRuleProposals } from './rule-proposals.ts'
 
 const hostNames = { codex: 'Codex', antigravity: 'Antigravity' } as const
 const visibleSections = 3
@@ -29,10 +30,15 @@ export async function runRules(
   invocation: Invocation,
   project: ProjectContext,
   _started: number,
-  _progress: RunWithProgress,
+  progress: RunWithProgress,
   signal: AbortSignal,
 ): Promise<void> {
-  if (invocation.positionals.length > 1)
+  const [, action] = invocation.positionals
+
+  if (action === 'proposals' || action === 'approve' || action === 'decline')
+    return runRuleProposals(action, invocation, { project, progress, signal })
+
+  if (action === 'enable' || action === 'disable')
     return runRuleToggle(invocation, project)
 
   const { values } = invocation

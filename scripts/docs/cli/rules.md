@@ -37,3 +37,11 @@ Run `atlas rules disable core "Spacing within functions"` to leave one section o
 - `--json` prints `pack`, `version`, `heading`, `occurrence` (a number or `null`), `enabled`, `changed`, `bytes` and `file` with `path` and `bytes`. An orphaned entry has zero section bytes. Warnings go to stderr.
 
 Use `--` before a heading that starts with a dash. Use the heading from `atlas rules --json` if plain output omits it. Shell completion offers selected packs and reads their headings from local data. For enable, it offers the stored disabled headings, including stale entries.
+
+## Review rule proposals
+
+Run `atlas rules proposals` to see the ID, target, reason, age and first 8 diff lines for each pending proposal. Atlas lists the oldest proposal first. Use `--json` for the full diff and the age in seconds. Atlas skips unreadable records and prints each affected path on stderr. Atlas marks a proposal stale when the current file no longer matches the base from staging or when Atlas cannot read the target. When Atlas can read the target, the diff compares the proposal with the current file.
+
+Run `atlas rules approve <id> --dry-run` to check the base and print the full diff without writing. Run `atlas rules approve <id>` without `--dry-run` to write the rule, remove the proposal and sync guidance. If the rule changed after staging, Atlas reports `proposal-stale`. Decline the stale proposal and ask for a new one. Run `atlas rules decline <id>` to discard a pending proposal. You can also decline an unreadable record by ID if it is a regular file with a single link.
+
+Pass `--scope user` to review personal proposals. If the MCP server used `--home <dir>`, pass the same override. Use `--json` with `approve` or `decline` to print the result as JSON. Shell completion offers pending proposal IDs for both commands. Approval JSON includes `synced: true` when guidance sync succeeds. If Atlas writes the rule and sync then fails, Atlas prints `status: "approved"` with `synced: false`, reports the failure on stderr and exits with code 1.

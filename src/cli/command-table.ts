@@ -238,7 +238,7 @@ export const commands = [
         label: 'mcp serve',
         action: 'serve',
         operands: 0,
-        description: 'Start the read-only MCP server over stdio',
+        description: 'Start the Atlas MCP server over stdio',
         options: [homeOption],
       },
     ],
@@ -246,7 +246,7 @@ export const commands = [
       'Pass the stdio command and each argument after --. Pass environment variable names with --env.',
       'Run project management commands in the Atlas project root.',
       'Start atlas mcp serve in the Atlas project or one of its subdirectories.',
-      'The server exposes explain, rules and doctor over standard input and output.',
+      'The server exposes explain, rules, doctor and propose_rule over standard input and output.',
     ],
     examples: [
       'atlas mcp add tools --host claude --env TOOLS_TOKEN -- node tools.js',
@@ -448,7 +448,7 @@ export const commands = [
   },
   {
     name: 'rules',
-    description: 'Show rendered rules, packs and guidance budgets',
+    description: 'Review guidance and manage rules',
     forms: [
       {
         label: 'rules',
@@ -476,6 +476,30 @@ export const commands = [
         description: 'Enable a pack section and sync guidance',
         options: toggleOptions,
       },
+      {
+        label: 'rules proposals',
+        action: 'proposals',
+        operands: 0,
+        description: 'List pending rule proposals',
+        options: [['--json', 'Print proposal details and full diffs as JSON']],
+      },
+      {
+        label: 'rules approve <id>',
+        action: 'approve',
+        operands: 1,
+        description: 'Apply a rule proposal and sync guidance',
+        options: [
+          ['--dry-run', 'Show the diff and check the base without writing'],
+          ['--json', 'Print the result and full diff as JSON'],
+        ],
+      },
+      {
+        label: 'rules decline <id>',
+        action: 'decline',
+        operands: 1,
+        description: 'Discard a pending rule proposal',
+        options: [['--json', 'Print the result as JSON']],
+      },
     ],
     examples: [
       'atlas rules',
@@ -484,6 +508,9 @@ export const commands = [
       'atlas rules -i',
       'atlas rules disable core "Spacing within functions"',
       'atlas rules enable core "Spacing within functions"',
+      'atlas rules proposals --scope user',
+      'atlas rules approve <id> --dry-run',
+      'atlas rules decline <id>',
     ],
   },
   {

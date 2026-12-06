@@ -1,5 +1,9 @@
 import { inspect } from 'node:util'
-import { type TextContent } from '@modelcontextprotocol/server'
+import {
+  isInputRequiredResult,
+  type InputRequiredResult,
+  type TextContent,
+} from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import {
   AtlasError,
@@ -21,13 +25,16 @@ export const readOnly = {
 
 export async function toolResult<T extends Record<string, unknown>>(
   signal: AbortSignal,
-  read: () => Promise<T>,
+  read: () => Promise<T | InputRequiredResult>,
 ): Promise<
+  | InputRequiredResult
   | { structuredContent: T; content: TextContent[] }
   | { isError: true; content: TextContent[] }
 > {
   try {
     const structuredContent = await withGithubSignal(signal, read)
+
+    if (isInputRequiredResult(structuredContent)) return structuredContent
 
     return {
       structuredContent,
