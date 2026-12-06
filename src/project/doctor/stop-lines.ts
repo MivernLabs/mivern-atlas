@@ -1,5 +1,6 @@
 import {
   type Diagnostic,
+  type DiagnosticRecovery,
   renderLine,
   type OutputLine,
 } from '../../output/index.ts'
@@ -19,6 +20,15 @@ export type Stop = {
   cause?: OutputLine
   name?: string
   origin?: string
+  recovery?: DiagnosticRecovery | undefined
+}
+
+// A recovery reason can name the location when several stops share a headline.
+export function stopCauseKey(
+  message: string,
+  recovery?: DiagnosticRecovery,
+): string {
+  return recovery?.why === undefined ? message : `${message}\0${recovery.why}`
 }
 
 // The stop that a line reports, if any.
@@ -29,7 +39,9 @@ export function stopOf(
   return stops.find(
     (stop) =>
       item.file === stop.file &&
-      (stop.message === undefined || renderLine(item.message) === stop.message),
+      (stop.message === undefined ||
+        stopCauseKey(renderLine(item.message), item.recovery) ===
+          stopCauseKey(stop.message, stop.recovery)),
   )
 }
 

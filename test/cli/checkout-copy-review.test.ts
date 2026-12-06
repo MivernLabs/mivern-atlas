@@ -109,22 +109,35 @@ test('sync and doctor keep a CRLF copy that holds a selected source without a pi
   const file = join(copy, 'SKILL.md')
   writeFileSync(file, readFileSync(file, 'utf8').replaceAll('\n', '\r\n'))
 
-  for (const command of ['sync', 'doctor']) {
-    const result = run(cwd, command)
+  const hold =
+    'This folder may hold the source of the selected skill "nested-check". Leave it in place.'
 
-    expect(result.code).toBe(1)
+  const sync = run(cwd, 'sync')
+  expect(sync.code).toBe(1)
 
-    expect(result.output).toContain(
-      'Missing or stale lock for skill "nested-check".',
-    )
+  expect(sync.output).toContain(
+    'Missing or stale lock for skill "nested-check".',
+  )
 
-    expect(result.output).toContain(
-      'This folder may hold the source of the selected skill "nested-check". Leave it in place.',
-    )
+  expect(sync.output).toContain(hold)
+  expect(sync.output).not.toMatch(deletePattern)
 
-    expect(result.output).not.toMatch(deletePattern)
-    expect(readFileSync(source, 'utf8')).toContain('name: nested-check')
-  }
+  const doctor = run(cwd, 'doctor', '--json')
+  expect(doctor.code).toBe(1)
+
+  expect(JSON.parse(doctor.output)).toContainEqual(
+    expect.objectContaining({
+      file: '.agents/skills/review-check/SKILL.md',
+      level: 'warn',
+      message: expect.stringContaining(
+        'Skill "review-check" differs from its lock only in line endings.',
+      ),
+      next: expect.arrayContaining([hold]),
+    }),
+  )
+
+  expect(doctor.output).not.toMatch(deletePattern)
+  expect(readFileSync(source, 'utf8')).toContain('name: nested-check')
 })
 
 test('an untracked CRLF copy inside Git gets the Git restore steps', () => {

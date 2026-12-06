@@ -53,7 +53,7 @@ Run the delete command, then run the sync command in the message. The sync comma
 
 If Atlas withholds the delete command and prints a reason, restore the pinned bytes from the original source, then run the sync command in the message. For a copy inside a Git work tree, Atlas prints the `.gitattributes` rules and a `git restore` step.
 
-Atlas treats a redirected Git environment, such as when `GIT_DIR` or `GIT_WORK_TREE` is set, as an unknown work tree status.
+When a Git environment variable such as `GIT_DIR` or `GIT_WORK_TREE` is set, Atlas treats the work tree status as unknown and prints no delete command.
 
 ## A file at a skill copy path
 

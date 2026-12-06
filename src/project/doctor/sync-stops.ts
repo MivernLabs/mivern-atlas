@@ -4,7 +4,13 @@ import {
   renderLine,
 } from '../../output/index.ts'
 import { type AdviceLine, type SkillSyncPlan } from '../../skills/index.ts'
-import { type Stop, defer, stopOf, withoutAdvice } from './stop-lines.ts'
+import {
+  type Stop,
+  defer,
+  stopCauseKey,
+  stopOf,
+  withoutAdvice,
+} from './stop-lines.ts'
 
 // The checks atlas sync runs, in the order src/project/sync.ts runs them:
 // - setup: .atlas and its state paths;
@@ -60,9 +66,9 @@ export class SyncStops {
     stage: SyncStage,
     file: string,
     message?: OutputLine,
-    details: Pick<Stop, 'cause' | 'name' | 'origin'> = {},
+    details: Pick<Stop, 'cause' | 'name' | 'origin' | 'recovery'> = {},
   ): void {
-    const { cause, name, origin } = details
+    const { cause, name, origin, recovery } = details
     const stops = this.#stops.get(stage) ?? []
     const shown = message === undefined ? undefined : renderLine(message)
 
@@ -70,15 +76,16 @@ export class SyncStops {
     const known = stops.find(
       (item) =>
         item.file === file &&
-        (item.message === shown ||
-          item.message === undefined ||
-          shown === undefined),
+        (item.message === undefined ||
+          shown === undefined ||
+          stopCauseKey(item.message, item.recovery) ===
+            stopCauseKey(shown, recovery)),
     )
 
     if (known === undefined) {
       this.#stops.set(stage, [
         ...stops,
-        { stage, file, message: shown, cause, name, origin },
+        { stage, file, message: shown, cause, name, origin, recovery },
       ])
 
       return
@@ -87,6 +94,7 @@ export class SyncStops {
     if (known.message === undefined && shown !== undefined) {
       known.message = shown
       known.cause = cause
+      known.recovery = recovery
     }
   }
 
@@ -115,7 +123,7 @@ export class SyncStops {
   }
 
   // The line for the first stop keeps failing. A later failed line with the
-  // same message repeats that cause, and sync passes it once the first stop
+  // same cause repeats that failure, and sync passes it once the first stop
   // is fixed, so doctor drops it. A failed line for a later stop becomes a
   // warning that names the stop sync reaches just before it. Any other failed
   // skill line names the last stop before skill planning, unless the first
@@ -135,7 +143,7 @@ export class SyncStops {
 
     if (first === undefined) return lines.map(withoutAdvice)
 
-    // A later stop with an earlier stop's message or origin has the same
+    // A later stop with an earlier stop's cause or origin has the same
     // cause, which one fix clears, as for one folder that two skills need.
     // Doctor drops its line, and the chain skips it.
     const chain: Stop[] = []
@@ -145,9 +153,12 @@ export class SyncStops {
     for (const stop of this.#chain()) {
       if (stop !== first && !reported(stop)) continue
 
-      const keys = [stop.message, stop.origin].filter(
-        (key) => key !== undefined,
-      )
+      const message =
+        stop.message === undefined
+          ? undefined
+          : stopCauseKey(stop.message, stop.recovery)
+
+      const keys = [message, stop.origin].filter((key) => key !== undefined)
 
       if (keys.some((key) => causes.has(key))) {
         repeats.push(stop)
@@ -163,7 +174,9 @@ export class SyncStops {
       (item) => !item.ok && stopOf(item, [first]) === first,
     )
 
-    const cause = firstLine && renderLine(firstLine.message)
+    const cause =
+      firstLine &&
+      stopCauseKey(renderLine(firstLine.message), firstLine.recovery)
 
     // Skill doctor reports its own stops, so a skill line that is no stop
     // names the last stop sync reaches before skill planning.
@@ -176,8 +189,8 @@ export class SyncStops {
     const seen = new Set<string>()
 
     // Two checks can report the same failure on the same file.
-    const repeated = (item: Diagnostic) => {
-      const key = `${item.file}\0${renderLine(item.message)}`
+    const repeated = (file: string, message: string) => {
+      const key = `${file}\0${message}`
 
       if (seen.has(key)) return true
 
@@ -210,7 +223,10 @@ export class SyncStops {
       }
 
       if (item.ok || item === firstLine) return item
-      if (renderLine(item.message) === cause || repeated(item)) return undefined
+
+      const message = stopCauseKey(renderLine(item.message), item.recovery)
+
+      if (message === cause || repeated(item.file, message)) return undefined
       if (stopOf(item, repeats) !== undefined) return undefined
 
       const stop = stopOf(item, chain)

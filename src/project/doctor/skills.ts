@@ -116,8 +116,16 @@ async function checkSkillState(
   }
 
   // Skill doctor reports its stops in the order sync reaches them.
-  for (const { stage, file, message, cause, name, origin } of skills.stops)
-    stops.stop(stage, file, message, { cause, name, origin })
+  for (const {
+    stage,
+    file,
+    message,
+    cause,
+    name,
+    origin,
+    recovery,
+  } of skills.stops)
+    stops.stop(stage, file, message, { cause, name, origin, recovery })
 
   // A guidance plan that stopped on a journal or route skill doctor did not
   // report still names a stop.
