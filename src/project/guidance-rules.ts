@@ -65,12 +65,7 @@ export async function listRules(
   context: ProjectContext,
   folder?: string,
 ): Promise<GuidanceRules> {
-  if (folder !== undefined) {
-    if (context.scope === 'user')
-      throw new Error('--path requires project scope.')
-
-    validateScopePath(folder)
-  }
+  if (folder !== undefined) validateScopePath(folder)
 
   const initialized = hasDirectory(context)
 

@@ -1,6 +1,7 @@
 import { type McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { portablePath } from '../files/index.ts'
+import { AtlasError } from '../errors/index.ts'
 import { listRules, type GuidanceRules } from '../project/index.ts'
 import { checkProjectPath, type ToolLocations } from './locations.ts'
 import { pathInput, readOnly, scopeSchema, toolResult } from './tool-result.ts'
@@ -71,6 +72,12 @@ export function registerRules(
       toolResult(AbortSignal.any([signal, request.mcpReq.signal]), async () => {
         const context = locations.context(scope)
         const folder = path === undefined ? undefined : portablePath(path)
+
+        if (scope === 'user' && folder !== undefined)
+          throw new AtlasError(
+            'mcp-path',
+            'A rules path requires project scope.',
+          )
 
         if (scope === 'project' && folder !== undefined)
           checkProjectPath(context.root, folder)

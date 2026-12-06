@@ -41,12 +41,8 @@ export function toolLocations(
 export function checkProjectPath(root: string, path: string): void {
   const physical = tryPhysicalPath(resolve(root, path))
 
-  if (physical === undefined)
-    throw new AtlasError(
-      'mcp-path',
-      'Atlas could not resolve the project path.',
-    )
-
-  if (!inside(root, physical))
+  // A dangling link or an unreadable folder gets the containment error too, so
+  // the answer never tells an agent what exists outside the project.
+  if (physical === undefined || !inside(root, physical))
     throw new AtlasError('mcp-path', 'Use a path inside the launch project.')
 }

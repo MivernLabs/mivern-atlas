@@ -57,6 +57,7 @@ export function mcpFixture(): {
   put(override, '.atlas/rules/override.md', 'Override home rule.\n')
   put(override, 'work/readme.md', 'An ordinary file below the personal home.\n')
   symlinkSync(home, join(cwd, 'escape'), 'junction')
+  symlinkSync(join(home, 'gone'), join(cwd, 'dangling'), 'junction')
 
   const env = Object.fromEntries(
     Object.entries(
