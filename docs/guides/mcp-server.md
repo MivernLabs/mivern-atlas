@@ -23,7 +23,7 @@ Ask the agent to explain the guidance for a file, list rules and guidance budget
 
 ## Review a rule proposal
 
-Ask your agent to propose a rule and explain why it should change. Atlas stages the full contents of one new or revised Markdown file. If your host supports form elicitation, it shows the target, reason and unified diff. An approval from the form writes the authored rule. Run `atlas sync` to render it, using `--scope user` and the same `--home` override for personal rules.
+Ask your agent to propose a rule and explain why it should change. Atlas stages the full contents of one new or revised Markdown file. If your host supports form elicitation, the host shows the target, reason and unified diff. When you approve in the form, Atlas writes the authored rule and removes the proposal. Run `atlas sync` to render the rule. For personal rules, pass `--scope user` and the same `--home <dir>` override the host used.
 
 You can review a pending proposal later. Run these commands from the project root:
 
@@ -34,17 +34,17 @@ atlas rules approve <id>
 atlas rules decline <id>
 ```
 
-CLI approval also syncs guidance. Pass `--scope user` and, if the host used it, `--home <dir>` to review personal proposals. Select false in the form or run `atlas rules decline` to discard a proposal. A host decline keeps the proposal pending because some hosts decline automatically. If the file has changed since staging, decline the stale proposal and ask for a new one. Atlas lists pending proposals in `atlas doctor` for the selected scope.
+`atlas rules approve` also syncs guidance. Pass `--scope user` and, if the host used it, `--home <dir>` to review personal proposals. Submit the form with `approve` set to `false` or run `atlas rules decline <id>` to discard a proposal. If the host declines the form, Atlas keeps the proposal pending because some hosts decline prompts automatically. If the file changed after staging, decline the stale proposal and ask for a new one. `atlas doctor` reports the count of pending proposals for the selected scope.
 
-Use the CLI after 10 minutes. On protocol revision `2025-11-25`, Atlas returns a pending result when the form times out. On `2026-07-28`, the SDK rejects the expired approval with `InvalidParams` and the proposal stays pending. A form shows up to 8,000 characters of the diff. Run the dry-run command in the form to see the full change.
+The approval form expires after 10 minutes. Use the CLI commands after that. On protocol revision `2025-11-25`, Atlas returns a `pending` result when the form times out. On `2026-07-28`, the SDK rejects the expired approval with `InvalidParams` and the proposal stays pending. A form shows up to 8,000 characters of the diff. When a diff is longer, Atlas includes the `--dry-run` command in the form so you can inspect the full change.
 
 | Host and version | Elicitation modes | What to expect |
 | --- | --- | --- |
-| Claude Code 2.1.337 | Form and URL | `Elicitation` hooks can answer automatically. With `claude -p --permission-prompts none`, Claude Code cancels unanswered prompts. The Claude Agent SDK declines automatically if you have no `onElicitation` handler. That leaves the proposal pending. |
-| Codex 0.170.0 | Form and URL | `codex exec` never prompts. Under the default `approval_policy = never`, it declines forms with fields and can auto-accept empty forms on auto-approved servers. Atlas requires an approval field, so an automatic decline leaves the proposal pending. |
-| Copilot CLI 1.0.117 | Form and URL | Copilot CLI supports multi-round-trip requests. `--autopilot` answers elicitation automatically. |
+| Claude Code 2.1.337 | Form and URL | `Elicitation` hooks can answer prompts automatically. With `claude -p --permission-prompts none`, Claude Code cancels unanswered prompts. Without an `onElicitation` handler, the Claude Agent SDK declines forms automatically, and Atlas keeps the proposal pending. |
+| Codex 0.170.0 | Form and URL | `codex exec` never prompts. Under the default `approval_policy = never`, `codex exec` declines forms with fields and can auto-accept empty forms on auto-approved servers. Atlas requires an approval field, so an automatic decline leaves the proposal pending. |
+| Copilot CLI 1.0.117 | Form and URL | Copilot CLI supports multi-round-trip requests. `--autopilot` answers elicitation prompts automatically. |
 | Gemini CLI 0.71.1 | None | Use the CLI commands to review and approve pending proposals. |
 
 ### Host permissions
 
-Proposal approval is not a security barrier. An agent that can write files or run shell commands can edit authored rules or run `atlas rules approve` itself. Elicitation takes its answer from the host UI unless you enable automation that answers prompts, such as a Claude Code `Elicitation` hook or Copilot CLI `--autopilot`. Host permission settings control the agent's access.
+Proposal approval is not a security barrier. An agent that can write files or run shell commands can edit authored rules or run `atlas rules approve` itself. Elicitation reads your answer from the host UI unless you enable automation such as a Claude Code `Elicitation` hook or Copilot CLI `--autopilot`. Host permission settings control the agent's access.
