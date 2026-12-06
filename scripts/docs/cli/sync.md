@@ -21,7 +21,7 @@ Without `--diff-text`, Atlas prints paths and actions. With it, Atlas shows avai
 
 MCP previews report each server and host. JSON previews include an `mcp` array when there are MCP results. Atlas lists the planned file changes without printing host MCP configuration contents.
 
-Atlas aligns the guidance paths and their `updated` or `unchanged` status on stdout. It prints its operation header, elapsed time and warnings on stderr. Previews omit the header and timing. When a skill fails, sync prints the failure on stderr in place of the elapsed time.
+Atlas aligns the guidance paths and their `updated` or `unchanged` status on stdout. It prints its operation header, elapsed time and warnings on stderr. Previews omit the header and timing. When a skill or MCP target fails, sync prints the failure on stderr in place of the elapsed time.
 
 Atlas exits with 1 for invalid state or failed reconciliation and with 2 for rejected command syntax or flags. Both take precedence over the pending changes status. The offline example needs a warm cache when the project uses GitHub sources.
 

@@ -1,11 +1,12 @@
-import { errorMessage } from '../errors/index.ts'
+import { errorMessage, isProgrammingError } from '../errors/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { entryHash, entryKey, selectionHash } from './installs.ts'
 import { type Entry, type Observation, type Change } from './inspection.ts'
+import { HostCommandError } from './driver.ts'
 import { type Plan, isChange } from './plan.ts'
 
 type Completed = Entry & {
-  readonly kind: 'installed' | 'updated' | 'removed' | 'forgotten'
+  readonly kind: 'installed' | 'updated' | 'removed' | 'forgotten' | 'released'
 }
 
 export async function applyMcp(
@@ -46,10 +47,10 @@ async function applyEntry(
   const entry = { host, name, file }
 
   try {
-    if (kind === 'forget') {
+    if (kind === 'forget' || kind === 'release') {
       installs.save(undefined, entry)
 
-      return { ...entry, kind: 'forgotten' }
+      return { ...entry, kind: kind === 'forget' ? 'forgotten' : 'released' }
     }
 
     if (kind === 'replace' || kind === 'remove') {
@@ -102,7 +103,11 @@ async function applyEntry(
   } catch (error) {
     signal.throwIfAborted()
 
-    return { ...entry, kind: 'failed', reason: errorMessage(error) }
+    if (isProgrammingError(error)) throw error
+
+    const failure = error instanceof HostCommandError ? 'host-failed' : 'failed'
+
+    return { ...entry, kind: failure, reason: errorMessage(error) }
   }
 }
 

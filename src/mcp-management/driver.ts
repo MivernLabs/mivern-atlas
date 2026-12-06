@@ -12,6 +12,7 @@ export type DriverTarget = {
   readonly kind: 'supported'
   readonly file: string
   readonly unavailable?: string
+  expectedEntry(selection: McpServerSelection): unknown
   read(): Readonly<Record<string, unknown>>
   add(
     name: string,
@@ -27,7 +28,17 @@ export type UnsupportedTarget = {
   readonly sharedFile?: string
 }
 
+export type FailedTarget = {
+  readonly kind: 'failed'
+  readonly file: string
+  readonly reason: string
+}
+
+export class HostCommandError extends Error {}
+
 export type McpDriver = {
   readonly host: HostId
-  target(context: DriverContext): DriverTarget | UnsupportedTarget
+  target(
+    context: DriverContext,
+  ): DriverTarget | UnsupportedTarget | FailedTarget
 }

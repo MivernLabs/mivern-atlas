@@ -15,7 +15,7 @@ export type McpSelection = {
 export const mcpManifestSchema = 3
 
 export function isMcpName(name: string): boolean {
-  return /^[A-Za-z0-9_-]+$/.test(name)
+  return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)
 }
 
 export function isMcpEnvName(name: string): boolean {
@@ -41,7 +41,7 @@ export function parseMcp(value: unknown, label: string): McpSelection {
       ([name, server]): [string, McpServerSelection] => {
         if (!isMcpName(name)) {
           throw new Error(
-            `Invalid MCP server name ${JSON.stringify(name)} in ${label}. Use letters, digits, hyphens and underscores.`,
+            `Invalid MCP server name ${JSON.stringify(name)} in ${label}. Start with a letter or digit. Use letters, digits, hyphens or underscores for the rest.`,
           )
         }
 

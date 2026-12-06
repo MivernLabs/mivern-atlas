@@ -1,5 +1,10 @@
 import { extname, join, resolve } from 'node:path'
-import { stat, portablePath, pathValue } from '../files/index.ts'
+import {
+  checkStateReadAccess,
+  stat,
+  portablePath,
+  pathValue,
+} from '../files/index.ts'
 import { record } from '../json/index.ts'
 import {
   executable,
@@ -7,7 +12,13 @@ import {
   runExecutable,
   toolEnvironment,
 } from '../process/index.ts'
-import { type McpDriver } from './driver.ts'
+import { isProgrammingError } from '../errors/index.ts'
+import { type McpServerSelection } from '../manifest/index.ts'
+import {
+  HostCommandError,
+  type FailedTarget,
+  type McpDriver,
+} from './driver.ts'
 import { readJsonFile } from './json-file.ts'
 
 export const claudeDriver: McpDriver = {
@@ -20,17 +31,18 @@ export const claudeDriver: McpDriver = {
     if (process.platform === 'win32') env.USERPROFILE = home
     if (homeOverride !== undefined) delete env.CLAUDE_CONFIG_DIR
 
-    const configDir = env.CLAUDE_CONFIG_DIR
+    const setting = env.CLAUDE_CONFIG_DIR
+    const config = setting ? configDirectory(root, setting) : home
+
+    if (typeof config !== 'string') return config
 
     const file =
       scope === 'project'
         ? join(root, '.mcp.json')
-        : join(
-            pathValue(resolve(root, configDir || home)).resolved,
-            '.claude.json',
-          )
+        : join(config, '.claude.json')
 
-    const found = executable('claude', root, env.PATH, root)
+    const projectRoot = scope === 'project' ? root : undefined
+    const found = executable('claude', root, env.PATH, projectRoot)
 
     // Windows batch shims require a command shell, which cannot forward arbitrary argv.
     const batch =
@@ -39,7 +51,7 @@ export const claudeDriver: McpDriver = {
       /\.(bat|cmd)$/i.test(extname(found))
 
     const command = batch
-      ? executable('claude.exe', root, env.PATH, root)
+      ? executable('claude.exe', root, env.PATH, projectRoot)
       : found
 
     async function run(args: string[], signal: AbortSignal): Promise<void> {
@@ -55,17 +67,34 @@ export const claudeDriver: McpDriver = {
         env,
         signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
         maxBuffer: 64 * 1024,
+        // Keep up to 300 UTF-8 characters when each uses four bytes.
+        stderrTail: 1200,
       })
 
       if (result.kind === 'ok') return
 
       signal.throwIfAborted()
 
-      if (result.kind === 'timeout')
-        throw new Error('Claude Code CLI timed out.')
+      const excerpt =
+        result.kind === 'missing'
+          ? undefined
+          : result.stderr
+              ?.toString('utf8')
+              .trim()
+              .split(/\r?\n/)
+              .slice(-3)
+              .join(' ')
+              .slice(-300)
 
-      throw new Error(
-        'Claude Code CLI failed. Check the host configuration and rerun Atlas.',
+      const detail = excerpt ? ' ' + excerpt : ''
+
+      if (result.kind === 'timeout')
+        throw new HostCommandError('Claude Code CLI timed out.' + detail)
+
+      throw new HostCommandError(
+        'Claude Code CLI failed.' +
+          detail +
+          ' Check the host configuration and rerun Atlas.',
       )
     }
 
@@ -77,6 +106,14 @@ export const claudeDriver: McpDriver = {
           ? 'Install the native Claude Code executable and put it on PATH.'
           : 'Claude Code CLI is unavailable. Install claude and put it on PATH.',
       }),
+      expectedEntry({ command, args = [], env = [] }) {
+        return {
+          type: 'stdio',
+          command,
+          args,
+          env: Object.fromEntries(references(env)),
+        }
+      },
       read() {
         const entry = stat(file)
 
@@ -99,24 +136,14 @@ export const claudeDriver: McpDriver = {
         )
       },
       add(name, { command, args = [], env = [] }, signal) {
-        const references = [...new Set(env)].flatMap((key) => [
+        const envArgs = references(env).flatMap(([key, value]) => [
           '-e',
-          key + '=${' + key + '}',
+          key + '=' + value,
         ])
 
         // Claude's variadic --env would consume the name without an option terminator.
         return run(
-          [
-            'mcp',
-            'add',
-            '-s',
-            scope,
-            ...references,
-            '--',
-            name,
-            command,
-            ...args,
-          ],
+          ['mcp', 'add', '-s', scope, ...envArgs, '--', name, command, ...args],
           signal,
         )
       },
@@ -125,4 +152,31 @@ export const claudeDriver: McpDriver = {
       },
     }
   },
+}
+
+function configDirectory(root: string, setting: string): string | FailedTarget {
+  const directory = resolve(root, setting)
+
+  try {
+    const resolved = pathValue(directory).resolved
+    const entry = checkStateReadAccess(resolved, 'directory')
+
+    if (entry && !entry.isDirectory()) throw new Error('Expected a directory.')
+
+    return resolved
+  } catch (error) {
+    if (isProgrammingError(error)) throw error
+
+    return {
+      kind: 'failed',
+      file: directory,
+      reason: `Cannot use CLAUDE_CONFIG_DIR at ${portablePath(directory)}. Set it to a readable directory.`,
+    }
+  }
+}
+
+function references(
+  env: NonNullable<McpServerSelection['env']>,
+): [string, string][] {
+  return [...new Set(env)].map((key) => [key, '${' + key + '}'])
 }

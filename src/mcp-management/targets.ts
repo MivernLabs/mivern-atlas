@@ -5,6 +5,7 @@ import { claudeDriver } from './claude.ts'
 import {
   type DriverContext,
   type DriverTarget,
+  type FailedTarget,
   type McpDriver,
   type UnsupportedTarget,
 } from './driver.ts'
@@ -35,10 +36,10 @@ export function selectedHosts(
   }
 }
 
-export function targetLookup(
-  context: DriverContext,
-): (host: HostId) => DriverTarget | UnsupportedTarget {
-  const targets = new Map<HostId, DriverTarget | UnsupportedTarget>()
+type Target = DriverTarget | UnsupportedTarget | FailedTarget
+
+export function targetLookup(context: DriverContext): (host: HostId) => Target {
+  const targets = new Map<HostId, Target>()
 
   return (host) => {
     const previous = targets.get(host)
