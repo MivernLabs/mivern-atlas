@@ -1,4 +1,5 @@
 export { explain } from './resolve.ts'
+export { explainLocation } from './location.ts'
 export {
   type ExplainOptions,
   type ExplainResult,

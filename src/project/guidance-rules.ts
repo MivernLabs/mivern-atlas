@@ -49,6 +49,7 @@ type PackItem = {
 }
 
 export type GuidanceRules = {
+  schema: 1
   file: {
     path: string | null
     bytes: number
@@ -241,7 +242,7 @@ export function describeRules(
     }
   }
 
-  return { file, budgets, items }
+  return { schema: 1, file, budgets, items }
 }
 
 function projectFileSize(

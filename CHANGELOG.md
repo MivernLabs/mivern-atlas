@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `atlas mcp serve` lets coding agents call `explain`, `rules` and `doctor` over stdio. Atlas reads the launch project's state or your personal profile and writes no files.
+
 ## [0.4.0]
 
 ### Added

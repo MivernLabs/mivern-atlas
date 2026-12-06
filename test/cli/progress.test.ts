@@ -260,6 +260,7 @@ ptyTest(
       ['sync', '--offline'],
       ['packs', '--offline'],
       ['explain'],
+      ['mcp', 'serve'],
       ['sync'],
     ]) {
       const { code, trace } = await runPty(

@@ -2,6 +2,7 @@ import { realpathSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { AtlasError } from '../errors/index.ts'
 import {
+  inside,
   isUnresolvable,
   portablePath,
   stat,
@@ -16,10 +17,17 @@ export function explainLocation(options: {
   path?: string | undefined
   scope: Scope
   home?: string | undefined
+  projectRoot?: string | undefined
 }): { context: ProjectContext; path: string; relativeDirectory?: string } {
-  const { cwd, scope, home } = options
+  const { cwd, scope, home, projectRoot } = options
   const target = resolve(cwd, options.path ?? '.')
   const existing = existingLocation(target)
+
+  if (projectRoot !== undefined && !inside(projectRoot, existing.path))
+    throw new AtlasError(
+      'explain-path',
+      'Use a path inside the launch project.',
+    )
 
   if (scope === 'user') {
     return {
@@ -29,6 +37,16 @@ export function explainLocation(options: {
   }
 
   const { path, directory } = existing
+  const root = projectRoot ?? findProjectRoot(directory)
+
+  return {
+    context: createProject(root),
+    path: portablePath(path),
+    relativeDirectory: portablePath(relative(root, directory)),
+  }
+}
+
+function findProjectRoot(directory: string): string {
   const personalHome = tryPhysicalPath(userHome())
   let root = directory
 
@@ -41,13 +59,7 @@ export function explainLocation(options: {
       stat(join(root, '.atlas'))?.isDirectory() &&
       isManifestFile(join(root, '.atlas', 'atlas.json'))
 
-    if (manifest || legacy) {
-      return {
-        context: createProject(root),
-        path: portablePath(path),
-        relativeDirectory: portablePath(relative(root, directory)),
-      }
-    }
+    if (manifest || legacy) return root
 
     const parent = dirname(root)
 

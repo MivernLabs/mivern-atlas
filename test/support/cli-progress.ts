@@ -204,7 +204,8 @@ export function writeProgressProbe(preload: string): void {
             probe as runInit, probe as runImport, probe as runRemove, probe as runScope,
             probe as runSource, probe as runHosts, probe as runPacks, probe as runPack,
             probe as runSkill,
-            probe as runUpdate, probe as runRules, probe as runExplain }
+            probe as runUpdate, probe as runRules, probe as runExplain,
+            probe as runMcp }
         \`,
       }))
     },
