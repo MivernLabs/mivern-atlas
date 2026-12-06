@@ -16,8 +16,8 @@ const { layout, main, put, runner, root, habitsPin } = schemaSupport
 afterEach(removeFixtures)
 
 test('an unknown manifest schema names the supported versions', () => {
-  expect(() => parseManifest('{"schema":3,"packs":{}}', 'atlas.json')).toThrow(
-    'atlas.json must have schema 1 or 2 and a packs object.',
+  expect(() => parseManifest('{"schema":4,"packs":{}}', 'atlas.json')).toThrow(
+    'atlas.json must have schema 1, 2 or 3 and a packs object.',
   )
 })
 

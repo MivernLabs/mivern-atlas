@@ -48,3 +48,10 @@ export {
   catalogPackFolders,
 } from './pack-files.ts'
 export { missingLocalPackError } from './pack-refusals.ts'
+export {
+  type McpServerSelection,
+  mcpManifestSchema,
+  isMcpName,
+  isMcpEnvName,
+  isMcpCommand,
+} from './mcp.ts'
