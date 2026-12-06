@@ -1,4 +1,3 @@
-import { withGithubSignal } from '../github/index.ts'
 import { mark, toned, type OutputLine } from '../output/index.ts'
 import { type ProjectContext } from './context.ts'
 import { readLock } from './lockfile.ts'
@@ -21,16 +20,15 @@ export function syncRuleGuidance(
     const lock = readLock(context)
     let checked: Promise<void> | undefined
 
-    const resolved = await withGithubSignal(signal, () =>
-      resolveSelections(context, manifest, lock, {
-        beforeRemote: () =>
-          (checked ??= checkGuidanceEdits(context, manifest, {
-            lock,
-            folder: undefined,
-            changesPins: false,
-          })),
-      }),
-    )
+    // main.ts already binds the command signal to GitHub requests.
+    const resolved = await resolveSelections(context, manifest, lock, {
+      beforeRemote: () =>
+        (checked ??= checkGuidanceEdits(context, manifest, {
+          lock,
+          folder: undefined,
+          changesPins: false,
+        })),
+    })
 
     signal.throwIfAborted()
 

@@ -14,12 +14,14 @@ export function checkProposals(context: ProjectContext): Diagnostic[] {
 
     const { records, issues } = scanProposalRecords(context)
 
-    const diagnostics = issues.map(({ file, error }) =>
+    const diagnostics = issues.map(({ file, id, error, declinable }) =>
       diagnostic(
         'warn',
         file,
-        `[${error.code}] ${error.why ?? error.what}`,
-        action,
+        `[${error.code}] Atlas could not read this proposal record.`,
+        declinable
+          ? ['Run ', ...scopedStep(context, `atlas rules decline ${id}`), '.']
+          : [error.why ?? error.what],
       ),
     )
 

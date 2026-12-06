@@ -93,6 +93,21 @@ test('lists valid records by age, reports each bad path, and declines corrupt an
       )
     }
 
+    const actions = new Map(
+      (diagnostics as { file: string; level: string }[])
+        .filter(({ level }) => level === 'warn')
+        .map((entry) => [entry.file, JSON.stringify(entry)]),
+    )
+
+    for (const bad of [ids.broken, ids.foreign])
+      expect(actions.get(`${folder}/${bad}.json`)).toContain(
+        `atlas rules decline ${bad}`,
+      )
+
+    expect(actions.get(`${folder}/${ids.linked}.json`)).toContain(
+      'regular file with a single link',
+    )
+
     const staged = await pair.client.callTool({
       name,
       arguments: { ...draft, file: 'other.md' },

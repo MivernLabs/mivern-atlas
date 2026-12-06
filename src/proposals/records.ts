@@ -18,8 +18,12 @@ import { proposalId, proposalRecord, type ProposalRecord } from './record.ts'
 
 export type ProposalIssue = {
   readonly file: string
+  readonly id: string
   readonly error: AtlasError
+  readonly declinable: boolean
 }
+
+const declineHint = 'Decline this proposal by ID to remove the record.'
 
 export function proposalDirectory(context: ProjectContext): string {
   const path = join(atlasDirectory(context.root), proposalsFolder)
@@ -55,7 +59,12 @@ export function scanProposalRecords(context: ProjectContext): {
       if (!(error instanceof AtlasError) || error.code !== 'proposal-record')
         throw error
 
-      issues.push({ file: projectPathLabel(context, path), error })
+      issues.push({
+        file: projectPathLabel(context, path),
+        id: id.data,
+        error,
+        declinable: error.why === declineHint,
+      })
     }
   }
 
@@ -129,11 +138,7 @@ function readRecord(
     if (error instanceof AtlasError || isProgrammingError(error)) throw error
   }
 
-  throw recordError(
-    context,
-    path,
-    'Decline this proposal by ID to remove the record.',
-  )
+  throw recordError(context, path, declineHint)
 }
 
 function recordError(
