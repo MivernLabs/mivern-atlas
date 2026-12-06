@@ -22,6 +22,7 @@ export function reportFailure(error: unknown): void {
     isUnexpectedError(error)
       ? {
           what,
+          code: 'unexpected',
           why: `Atlas ${version}`,
           next: [
             'Report this error at https://github.com/MivernLabs/mivern-atlas/issues/new.',

@@ -9,7 +9,7 @@
 
 ### Changed
 
-- Atlas prints error codes in square brackets on stderr so you can search for them or include them in an issue.
+- When an error has a code, Atlas prints it in square brackets on stderr. Include it when you search for the error or report it.
 - Build the standalone binaries with Bun bytecode. On macOS arm64, `atlas --version` startup fell from 32.4 ms to 13.0 ms, and each binary grew by about 4.3 MB.
 
 ### Fixed

@@ -28,7 +28,7 @@ Examples of exit code 2 include unknown commands or flags, missing operands, uns
 
 Commands print status on stdout. Pickers render on stderr. Atlas writes warnings, usage errors and operational errors to stderr. Doctor prints its whole report, including warning rows, on stdout even when it exits with `1`. Unexpected errors include the Atlas version and a link to report the issue. Set `ATLAS_DEBUG=1` to print the stack trace and its causes for an error that Atlas does not explain with its own recovery steps.
 
-When an error has an Atlas code, stderr shows it in square brackets on the last line, for example `[usage]`. Include that code when you search for the error or report it.
+When an error has a code, Atlas prints it in square brackets at the end of the error on stderr. Include the code, such as `[unknown-scope]` or `[unexpected]`, when you search for the error or report it.
 
 Plain text output changes in this release. Use `--json` in scripts where a command supports it. `atlas doctor --json`, `atlas hosts --json`, `atlas import --json`, `atlas pack validate --json`, `atlas packs --json`, `atlas rules --json`, `atlas scope list --json`, `atlas source list --json`, `atlas skill list --json`, `atlas update --dry-run --json` and `atlas --version --json` print JSON on stdout.
 

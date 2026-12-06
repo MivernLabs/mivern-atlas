@@ -1,55 +1,64 @@
 import { setImmediate } from 'node:timers/promises'
-import { PickerCancelled } from '../terminal/index.ts'
+import { PickerCancelled, withTerminalOutput } from '../terminal/index.ts'
 
 // Abort on Ctrl+C, SIGTERM or SIGHUP. Let the command finish its writes and release
 // its locks before setting the exit code.
-export async function withInterrupt(
+export function withInterrupt(
   run: (signal: AbortSignal) => Promise<void>,
   reportError: (error: unknown) => void,
 ): Promise<void> {
-  const controller = new AbortController()
-  let exitCode: 129 | 130 | 143 | undefined
-  let failure: { readonly error: unknown } | undefined
+  return withTerminalOutput(async (disconnectTerminal) => {
+    const controller = new AbortController()
+    let exitCode: 129 | 130 | 143 | undefined
+    let failure: { readonly error: unknown } | undefined
 
-  const abort = (code: 129 | 130 | 143) => {
-    exitCode ??= code
-    controller.abort()
-  }
+    const abort = (code: 129 | 130 | 143) => {
+      exitCode ??= code
+      controller.abort()
+    }
 
-  const interrupt = () => abort(130)
-  const terminate = () => abort(143)
-  const hangup = () => abort(129)
-  const posix = process.platform !== 'win32'
+    const interrupt = () => abort(130)
+    const terminate = () => abort(143)
 
-  process.on('SIGINT', interrupt)
+    const hangup = () => {
+      // Bun can exit with 1 if cleanup writes to a disconnected TTY.
+      disconnectTerminal(() => abort(129))
+    }
 
-  if (posix) {
-    process.on('SIGTERM', terminate)
-    process.on('SIGHUP', hangup)
-  }
+    const posix = process.platform !== 'win32'
 
-  try {
-    await run(controller.signal)
-  } catch (error) {
-    if (error instanceof PickerCancelled) interrupt()
-    else failure = { error }
-  }
+    process.on('SIGINT', interrupt)
 
-  // Bun queues a signal that arrives during synchronous work, such as a write,
-  // and dispatches it on a later turn of the event loop. Yielding once lets the
-  // listener see it before the exit status is chosen.
-  await setImmediate()
-  process.off('SIGINT', interrupt)
+    if (posix) {
+      process.on('SIGTERM', terminate)
+      process.on('SIGHUP', hangup)
+    }
 
-  if (posix) {
-    process.off('SIGTERM', terminate)
-    process.off('SIGHUP', hangup)
-  }
+    try {
+      await run(controller.signal)
+    } catch (error) {
+      failure = { error }
+    }
 
-  if (failure && !causedByAbort(failure.error, controller.signal))
-    reportError(failure.error)
+    // Bun queues a signal that arrives during synchronous work, such as a write,
+    // and dispatches it on a later turn of the event loop. Yielding once lets the
+    // listener see it before the exit status is chosen.
+    await setImmediate()
+    process.off('SIGINT', interrupt)
 
-  if (exitCode !== undefined) process.exitCode = exitCode
+    if (posix) {
+      process.off('SIGTERM', terminate)
+      process.off('SIGHUP', hangup)
+    }
+
+    if (failure) {
+      if (failure.error instanceof PickerCancelled) interrupt()
+      else if (!causedByAbort(failure.error, controller.signal))
+        reportError(failure.error)
+    }
+
+    if (exitCode !== undefined) process.exitCode = exitCode
+  })
 }
 
 // The abort itself, or an error that wraps it, needs no report. Any other

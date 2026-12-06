@@ -9,6 +9,8 @@ export { isUnicodeSupported, terminalSymbols } from './symbols.ts'
 export { canPrompt } from './prompt.ts'
 export {
   beforeTerminalWrite,
+  canWriteTerminal,
+  withTerminalOutput,
   writeStdoutLine,
   writeStderrLine,
   writeStderr,

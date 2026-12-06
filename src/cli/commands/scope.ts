@@ -6,7 +6,6 @@ import {
 } from '../../output/index.ts'
 import { writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
-import { usageError } from '../usage.ts'
 import {
   type ProjectContext,
   listScopes,
@@ -14,7 +13,7 @@ import {
 } from '../../project/index.ts'
 
 export async function runScope(
-  { command, positionals, values }: Invocation,
+  { positionals, values }: Invocation,
   project: ProjectContext,
   _started: number,
   progress: RunWithProgress,
@@ -25,6 +24,12 @@ export async function runScope(
     const rows = listScopes(project)
 
     if (values.json) {
+      rows.sort(({ path: left }, { path: right }) => {
+        if (left === right) return 0
+
+        return left < right ? -1 : 1
+      })
+
       writeStdoutLine(JSON.stringify(rows, null, 2))
 
       return
@@ -61,11 +66,9 @@ export async function runScope(
     return
   }
 
-  if (action !== 'remove' || path === undefined)
-    return usageError('Expected scope list or scope remove.', command)
-
+  // Argument validation requires one path for the other form, scope remove.
   const lines = await progress((onProgress) =>
-    removeScope({ ...project, onProgress }, path),
+    removeScope({ ...project, onProgress }, path as string),
   )
 
   writeStatusLines(lines)
