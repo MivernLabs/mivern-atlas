@@ -1,8 +1,11 @@
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import {
   commandWord,
+  fileIdentity,
   inside,
+  pathLinkStatus,
   portablePath,
+  stat,
   toLf,
   tryPhysicalPath,
   unprintablePathReason,
@@ -12,14 +15,46 @@ import { AtlasError } from '../errors/index.ts'
 import {
   attributesPattern,
   gitWorkTree,
+  gitWorkTreeStatus,
   runGit,
   textAttributeRule,
 } from '../git/index.ts'
-import { mark, type OutputPart } from '../output/index.ts'
+import { mark, renderLine, type OutputPart } from '../output/index.ts'
+import {
+  deleteAdvice,
+  heldSource,
+  unprovenCopy,
+  unprovenReasons,
+} from './kept-copy.ts'
 import { digest } from './resources.ts'
-import { maxBytes, type SkillFile, type SkillScope } from './state/index.ts'
+import { recordRoute } from './routes.ts'
+import {
+  knownSourceHoldText,
+  sourceHoldText,
+  type SourceFolders,
+} from './source-holders.ts'
+import {
+  maxBytes,
+  type InstallPath,
+  type SkillFile,
+  type SkillScope,
+} from './state/index.ts'
 
-export class SkillLineEndingError extends AtlasError {}
+export class SkillLineEndingError extends AtlasError {
+  recoveryText(): string {
+    return [this.what, this.why, ...this.next.map((step) => renderLine(step))]
+      .filter(Boolean)
+      .join('\n')
+  }
+}
+
+type InstalledCopy = {
+  requested: string
+  installs: readonly InstallPath[] | undefined
+  sources: SourceFolders | undefined
+  loadedSources: SourceFolders | undefined
+  locked: string | undefined
+}
 
 export function skillLineEndingMismatch(options: {
   name: string
@@ -28,7 +63,7 @@ export function skillLineEndingMismatch(options: {
   folder: string | undefined
   files: SkillFile[]
   pinned: string
-  copy?: boolean
+  copy?: InstalledCopy
 }): SkillLineEndingError | undefined {
   const { name, root, scope, folder, files, pinned, copy } = options
 
@@ -37,12 +72,13 @@ export function skillLineEndingMismatch(options: {
   const user = scope === 'user'
   const scopeRoot = user ? join(root.resolved, '.atlas') : root.resolved
   const cwd = tryPhysicalPath(folder)
+  const gitRoot = cwd !== undefined && !inside(scopeRoot, cwd) ? cwd : scopeRoot
 
   const git = (args: string[]) =>
     cwd === undefined
       ? undefined
       : runGit({
-          root: inside(scopeRoot, cwd) ? scopeRoot : cwd,
+          root: gitRoot,
           cwd,
           args,
         })
@@ -78,13 +114,34 @@ export function skillLineEndingMismatch(options: {
 
   const headline = `Skill "${name}" differs from its lock only in line endings.`
   const detail = `Atlas found the difference in the ${copy ? 'installed copy' : 'source'} at ${label(cwd ?? folder, 'the selected skill folder')}.`
-  const work = cwd === undefined ? undefined : gitWorkTree(cwd, git)
 
-  if (work === undefined || cwd === undefined)
+  const checked =
+    copy && cwd !== undefined
+      ? gitWorkTreeStatus({ root: gitRoot, cwd })
+      : undefined
+
+  let work: string | undefined
+
+  if (copy === undefined && cwd !== undefined) work = gitWorkTree(cwd, git)
+  if (checked?.kind === 'inside') work = checked.root
+
+  if (work === undefined || cwd === undefined) {
+    const restore = 'Restore the pinned bytes from the original source.'
+    let next: (string | OutputPart[])[] = [restore]
+
+    if (copy && checked?.kind === 'outside') {
+      next = copyRecovery({ root, scope, folder, copy, pinned, restore })
+    } else if (copy) {
+      next.unshift(
+        'Atlas could not check whether Git tracks the copy, so it prints no command.',
+      )
+    }
+
     return new SkillLineEndingError('skill-line-endings', headline, {
       why: detail,
-      next: ['Restore the pinned bytes from the original source.', rerun],
+      next: [...next, rerun],
     })
+  }
 
   const route = portablePath(relative(work, cwd))
 
@@ -132,6 +189,78 @@ export function skillLineEndingMismatch(options: {
     why: detail,
     next,
   })
+}
+
+function copyRecovery(options: {
+  root: PathValue
+  scope: SkillScope
+  folder: string
+  copy: InstalledCopy
+  pinned: string
+  restore: string
+}): (string | OutputPart[])[] {
+  const { root, scope, folder, copy, pinned, restore } = options
+  const { requested, installs, sources, loadedSources, locked } = copy
+
+  const kept = (reason: string) => [
+    `Atlas prints no delete command because ${reason}.`,
+    restore,
+  ]
+
+  const parent = pathLinkStatus(dirname(requested))
+
+  if (parent === 'linked')
+    return kept("a parent of the copy's folder is a link")
+  if (parent === 'unreadable')
+    return kept("Atlas could not check the copy's parent path")
+  if (!stat(requested)?.isDirectory() || !stat(folder)?.isDirectory())
+    return kept('the copy path does not name a real folder')
+
+  const route = recordRoute(root, { requested, destination: folder })
+
+  const record = installs?.find(
+    (entry) =>
+      entry.requested === route.requested &&
+      entry.destination === route.destination,
+  )
+
+  const unproven = unprovenCopy(record, fileIdentity(folder))
+
+  if (unproven !== undefined) return kept(unprovenReasons[unproven])
+  if (locked !== pinned)
+    return kept(
+      "Atlas could not match the copy's original bytes to the current lock",
+    )
+  if (sources === undefined)
+    return kept('Atlas could not check the selected skill sources')
+
+  const held =
+    heldSource(folder, undefined, sources) ??
+    (loadedSources && heldSource(folder, undefined, loadedSources))
+
+  if (held?.kind === 'selected')
+    return [knownSourceHoldText(held.match), restore]
+
+  if (held?.kind === 'unpinned') {
+    return [
+      sourceHoldText(
+        held.sources.map(({ name }) => name),
+        { uncertain: true },
+      ),
+      restore,
+    ]
+  }
+
+  return [
+    [
+      'Sync reinstalls the copy from the lock.',
+      ...deleteAdvice(root, scope, folder, {
+        name: 'the copy',
+        Name: 'The copy',
+        folder: 'the copy',
+      }),
+    ],
+  ]
 }
 
 function indexedLineEndings(output: Buffer | undefined): Map<string, string> {

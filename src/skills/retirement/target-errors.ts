@@ -8,6 +8,7 @@ import {
   windowsSpelling,
 } from '../../files/index.ts'
 import { errorMessage } from '../../errors/index.ts'
+import { SkillLineEndingError } from '../checkout-line-endings.ts'
 import { type SkillScope } from '../state/index.ts'
 import { BlockedSkillCopy } from '../copy-obstruction.ts'
 import { EditedMarkerUpdateStop } from '../marker-messages.ts'
@@ -91,6 +92,8 @@ export function formatTargetError(
   if (error instanceof BlockedSkillCopy) {
     return omitRetry ? error.obstruction : error.message
   }
+
+  if (error instanceof SkillLineEndingError) return error.recoveryText()
 
   if (uncachedUnsearchable) {
     return uncachedUnsearchableMessage(name, destination, error)

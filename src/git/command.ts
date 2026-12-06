@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import { delimiter, isAbsolute, join, resolve } from 'node:path'
 import { inside, tryPhysicalPath } from '../files/index.ts'
 
@@ -17,27 +17,40 @@ const readOnly = [
   'core.untrackedCache=false',
 ]
 
-// Runs git in cwd and returns its output, or undefined when git is missing,
-// fails or takes longer than the timeout. Atlas resolves git from PATH itself
-// and refuses a git inside root, because Windows would otherwise run a
-// git.exe found in that folder. The command runs without a shell for at most
-// 10 seconds by default.
-export function runGit(options: {
+type GitOptions = {
   root: string
   cwd: string
   args: string[]
   search?: GitSearch
-}): Buffer | undefined {
+}
+
+// Returns Git's output, or undefined when Git is missing, fails or times out.
+export function runGit(options: GitOptions): Buffer | undefined {
+  const result = readGit(options)
+
+  if (!result || result.error || result.status !== 0) return undefined
+
+  return result.stdout
+}
+
+// Resolve Git from PATH and refuse an executable inside root. Giving the
+// child an explicit environment also captures its error output for callers
+// that need to distinguish a specific Git diagnosis from other failures.
+export function readGit(
+  options: GitOptions,
+  env?: NodeJS.ProcessEnv,
+): SpawnSyncReturns<Buffer> | undefined {
   const { root, cwd, args, search = {} } = options
   const { path = process.env.PATH ?? '', timeout = 10_000 } = search
   const resolved = executable('git', root, path, root)
 
   if (!resolved) return undefined
 
-  const result = spawnSync(resolved, [...readOnly, ...args], {
+  return spawnSync(resolved, [...readOnly, ...args], {
     cwd,
+    env,
     shell: false,
-    stdio: ['ignore', 'pipe', 'ignore'],
+    stdio: ['ignore', 'pipe', env === undefined ? 'ignore' : 'pipe'],
     // Node's default 1 MiB holds about 30,000 AGENTS.md paths. A larger
     // list fails and the caller falls back.
     maxBuffer: 64 * 1024 * 1024,
@@ -45,10 +58,6 @@ export function runGit(options: {
     killSignal: 'SIGKILL',
     windowsHide: true,
   })
-
-  if (result.error || result.status !== 0) return undefined
-
-  return result.stdout
 }
 
 function executable(

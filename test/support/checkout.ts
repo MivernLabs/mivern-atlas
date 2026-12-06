@@ -4,7 +4,10 @@ import { expect } from 'bun:test'
 import { childEnvironment } from './child-environment.ts'
 import { cli, fixture } from './personal-profile.ts'
 
-export function checkoutCommands(home = fixture()) {
+export function checkoutCommands(
+  home = fixture(),
+  overrides: NodeJS.ProcessEnv = {},
+) {
   const env = childEnvironment({
     HOME: home,
     USERPROFILE: home,
@@ -15,6 +18,7 @@ export function checkoutCommands(home = fixture()) {
     GIT_CONFIG_GLOBAL: join(home, 'gitconfig'),
     NO_COLOR: '1',
     CI: '1',
+    ...overrides,
   })
 
   const git = (cwd: string, ...args: string[]) =>

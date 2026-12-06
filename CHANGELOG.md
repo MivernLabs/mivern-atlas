@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Atlas shows how to delete and reinstall a verified skill copy outside Git when it differs from its lock only in line endings.
+
 ## [0.4.0]
 
 ### Added

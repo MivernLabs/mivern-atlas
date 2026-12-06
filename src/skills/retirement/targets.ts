@@ -29,6 +29,7 @@ import { planTarget } from '../install/index.ts'
 import { editedMarker } from '../ownership.ts'
 import { EditedMarkerUpdateStop } from '../marker-messages.ts'
 import { movedPackSources } from '../moved-sources.ts'
+import { type SourceFolders } from '../source-holders.ts'
 import { copyPin } from './retire.ts'
 import { isUnsearchableFolder } from './host-folders.ts'
 import {
@@ -64,6 +65,7 @@ export function targetChecker(
     active?: SkillHost[]
     profile: boolean
     overlap?: DestinationOverlap
+    sources: SourceFolders
   } & CommandScope,
 ) {
   const { root, scope, state, legacyPins, active, profile, overlap } = options
@@ -209,11 +211,14 @@ export function targetChecker(
 
     const action = planTarget({
       ...markerCheck,
-      target,
+      route,
       skill: { source: pin.source, revision: pin.revision, files: [] },
       sha256: pin.sha256,
       previous: pin,
       recorded,
+      installs: records,
+      sources: options.sources,
+      locked: pin.sha256,
       flags: options.flags,
       files,
       diagnoseMissingBundle: true,

@@ -7,6 +7,8 @@ import { join, relative } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
+import { checkoutCommands } from '../support/checkout.ts'
+import { put } from '../support/personal-profile.ts'
 import {
   expectNoDeleteAdvice,
   nestedSource,
@@ -24,6 +26,54 @@ const {
   success,
   successWithWarnings,
 } = skillsSupport
+
+test('skill update keeps a copy that holds a source loaded later in the batch', () => {
+  const catalog = skillsSupport.fixture()
+  const pack = join(catalog, 'tools')
+  const cwd = join(pack, 'project')
+  const copy = join(cwd, '.agents/skills/review-check')
+  const { run, success } = checkoutCommands()
+
+  const nested = instructions.replace(
+    'name: review-check',
+    'name: nested-check',
+  )
+
+  const publish = (version: string, path: string) => {
+    put(
+      join(pack, `${version}.json`),
+      JSON.stringify({
+        schema: 1,
+        name: 'tools',
+        version,
+        resources: [
+          { kind: 'instructions', path: 'rules.md' },
+          { kind: 'skill', path },
+        ],
+      }),
+    )
+  }
+
+  put(join(pack, 'rules.md'), '# Rules\n')
+  put(join(pack, 'original/nested/SKILL.md'), nested)
+  publish('1.0.0', 'original/nested')
+  put(join(cwd, 'review-check/SKILL.md'), instructions)
+  put(join(cwd, 'review-check/nested/SKILL.md'), nested + '\nUpdated.\n')
+  success(cwd, 'init')
+  success(cwd, 'source', 'add', 'team', '../..')
+  success(cwd, 'skill', 'add', './review-check', '--host', 'codex')
+  success(cwd, 'skill', 'add', 'team/tools@1.0.0', '--host', 'codex')
+  publish('1.1.0', 'project/.agents/skills/review-check/nested')
+  writeFileSync(join(copy, 'SKILL.md'), instructions.replaceAll('\n', '\r\n'))
+
+  const result = run(cwd, 'skill', 'update', 'review-check', 'nested-check')
+
+  expect(result.code).toBe(1)
+  expect(result.output).toContain('differs from its lock only in line endings.')
+  expect(result.output).toContain(sourceNote)
+  expect(result.output).toContain('No update attempted for nested-check.')
+  expect(result.output).not.toMatch(/rm -r|Remove-Item|Get-Item -LiteralPath/)
+})
 
 test('sync retirement and doctor after a host change keep a copy that holds another skill source without a delete command', () => {
   const { cwd, copy, source } = nestedSource()

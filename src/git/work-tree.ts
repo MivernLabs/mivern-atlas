@@ -1,4 +1,5 @@
 import { dirname } from 'node:path'
+import { readGit, toolEnvironment } from './command.ts'
 
 // Count Git's prefix components so the root keeps cwd's spelling, including
 // Windows short names that Git expands in --show-toplevel.
@@ -8,8 +9,60 @@ export function gitWorkTree(
 ): string | undefined {
   const prefix = git(['rev-parse', '--show-prefix'])?.toString('utf8')
 
-  if (prefix === undefined) return undefined
+  return prefix === undefined ? undefined : workTreeRoot(cwd, prefix)
+}
 
+type WorkTreeStatus =
+  { kind: 'inside'; root: string } | { kind: 'outside' } | { kind: 'unknown' }
+
+export function gitWorkTreeStatus(options: {
+  root: string
+  cwd: string
+}): WorkTreeStatus {
+  const env = toolEnvironment()
+  // Check the folder's work tree even if the caller redirected Git discovery.
+  delete env.GIT_DIR
+  delete env.GIT_WORK_TREE
+  delete env.GIT_IMPLICIT_WORK_TREE
+  delete env.GIT_COMMON_DIR
+  delete env.GIT_CEILING_DIRECTORIES
+  env.GIT_DISCOVERY_ACROSS_FILESYSTEM = '1'
+  env.LC_ALL = 'C'
+
+  const result = readGit(
+    {
+      ...options,
+      args: ['rev-parse', '--show-prefix', '--is-inside-work-tree'],
+    },
+    env,
+  )
+
+  if (!result || result.error || result.signal !== null)
+    return { kind: 'unknown' }
+
+  const error = result.stderr.toString().trimEnd()
+
+  if (
+    result.status === 128 &&
+    result.stdout.length === 0 &&
+    error ===
+      'fatal: not a git repository (or any of the parent directories): .git'
+  )
+    return { kind: 'outside' }
+
+  if (result.status !== 0) return { kind: 'unknown' }
+
+  const output = /^(.*)\r?\n(true|false)\r?\n$/s.exec(result.stdout.toString())
+
+  if (output?.[2] === 'false' && output[1] === '' && error === '')
+    return { kind: 'outside' }
+  if (output?.[2] === 'true' && output[1] !== undefined)
+    return { kind: 'inside', root: workTreeRoot(options.cwd, output[1]) }
+
+  return { kind: 'unknown' }
+}
+
+function workTreeRoot(cwd: string, prefix: string): string {
   let root = cwd
   const levels = prefix.split('/').length - 1
 
