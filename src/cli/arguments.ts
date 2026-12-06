@@ -74,8 +74,7 @@ export type Invocation = {
 export function validateArguments(
   args: ParsedArguments,
 ): Invocation | undefined {
-  const { positionals } = args
-  const [name, action] = positionals
+  const [name, action] = args.positionals
   const command = commands.find((item) => item.name === name)
 
   if (!validateOptionSyntax(args.tokens, command, action)) return
