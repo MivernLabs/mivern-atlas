@@ -256,3 +256,56 @@ test.each([
     expect(json(installs).installs).toEqual([])
   },
 )
+
+test('a failed Gemini deferred removal record leaves later host removals running', () => {
+  const { cwd, home, config, installs, run } = workspace()
+  expect(run([...add, '--host', 'gemini', '--', 'node']).code).toBe(0)
+  expect(run([...add, '--', 'node']).code).toBe(0)
+
+  const preload = join(home, 'fail-install-record-publish.ts')
+
+  writeFileSync(
+    preload,
+    `
+    import * as fs from 'node:fs'
+    import { basename } from 'node:path'
+    import { mock } from 'bun:test'
+    const rename = fs.renameSync
+    let fail = true
+    mock.module('node:fs', () => ({ ...fs, renameSync(from, to) {
+      if (fail && basename(to) === 'mcp-installs.json') {
+        fail = false
+        throw Object.assign(new Error('ENOSPC: install record write failed'), { code: 'ENOSPC' })
+      }
+      rename(from, to)
+    } }))
+  `,
+  )
+
+  const removed = run(
+    ['mcp', 'remove', 'tools'],
+    { ATLAS_TEST_MCP_UNTRUSTED: '1' },
+    preload,
+  )
+
+  expect(removed.code).toBe(1)
+  expect(removed.err).toContain('MCP tools (gemini)')
+
+  expect(removed.err).toContain(
+    'MCP change refused. ENOSPC: install record write failed',
+  )
+
+  expect(removed.out).toContain('MCP tools (claude)')
+  expect(removed.out).toContain('Removed.')
+  expect(json(config).mcpServers).toEqual({})
+
+  expect(
+    json(join(cwd, '.gemini', 'settings.json')).mcpServers.tools.command,
+  ).toBe('node')
+
+  expect(
+    json(installs).installs.map(({ host }: { host: string }) => host),
+  ).toEqual(['gemini'])
+
+  expect(json(installs).installs[0].defaultHost).toBeUndefined()
+})

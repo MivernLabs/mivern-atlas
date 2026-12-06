@@ -158,8 +158,17 @@ async function applyEntry(
       'explicit' in change &&
       !change.explicit
     ) {
-      if (change.kind === 'remove')
-        rememberDefaultRemoval(installs, change.install, signal)
+      if (change.kind === 'remove') {
+        try {
+          rememberDefaultRemoval(installs, change.install, signal)
+        } catch (saveError) {
+          signal.throwIfAborted()
+
+          if (isProgrammingError(saveError)) throw saveError
+
+          return { ...entry, kind: 'failed', reason: errorMessage(saveError) }
+        }
+      }
 
       return { ...entry, kind: 'skipped', reason, shortReason: reason }
     }
