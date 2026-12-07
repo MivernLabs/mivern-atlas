@@ -1,7 +1,22 @@
 import { join } from 'node:path'
-import { type McpDriver } from './driver.ts'
+import { type McpServerSelection } from '../manifest/index.ts'
+import { type HostEntries, type McpDriver } from './driver.ts'
 import { hostCommand, hostEnvironment, references } from './host-command.ts'
 import { configDirectory, readHostEntries } from './host-config.ts'
+import { replaceClaudeProjectEntry } from './claude-project.ts'
+
+function expectedEntry({
+  command,
+  args = [],
+  env = [],
+}: McpServerSelection): HostEntries {
+  return {
+    type: 'stdio',
+    command,
+    args,
+    env: Object.fromEntries(references(env)),
+  }
+}
 
 export const claudeDriver: McpDriver = {
   host: 'claude',
@@ -33,18 +48,11 @@ export const claudeDriver: McpDriver = {
       kind: 'supported',
       file,
       unavailable,
-      expectedEntry({ command, args = [], env = [] }) {
-        return {
-          type: 'stdio',
-          command,
-          args,
-          env: Object.fromEntries(references(env)),
-        }
-      },
+      expectedEntry,
       read() {
         return readHostEntries(file, 'mcpServers')
       },
-      add(name, { command, args = [], env = [] }, signal) {
+      add(name, { command, args = [], env = [] }, { signal }) {
         const envArgs = references(env).flatMap(([key, value]) => [
           '-e',
           key + '=' + value,
@@ -59,6 +67,18 @@ export const claudeDriver: McpDriver = {
       remove(name, signal) {
         return run(['mcp', 'remove', '-s', scope, '--', name], signal)
       },
+      ...(scope === 'project' && {
+        replace(name, selection, { signal, installedSha256 }) {
+          replaceClaudeProjectEntry({
+            root,
+            file,
+            name,
+            value: expectedEntry(selection),
+            installedSha256,
+            signal,
+          })
+        },
+      }),
     }
   },
 }

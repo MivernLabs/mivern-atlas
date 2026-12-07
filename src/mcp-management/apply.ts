@@ -2,13 +2,18 @@ import { errorMessage, isProgrammingError } from '../errors/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { type Install, entryHash, entryKey, selectionHash } from './installs.ts'
 import { type Entry, type Observation, type Change } from './inspection.ts'
-import { HostCommandError, UntrustedWorkspaceError } from './driver.ts'
+import {
+  entryChangedDuringSync,
+  HostCommandError,
+  UntrustedWorkspaceError,
+} from './driver.ts'
 import { differingField } from './entry-match.ts'
 import { type Plan, isChange } from './plan.ts'
 
 type Completed = Entry & {
   readonly kind: 'installed' | 'updated' | 'removed' | 'forgotten' | 'released'
 }
+type SelectedWrite = Extract<Change, { kind: 'add' | 'replace' }>
 
 export function rememberDeferredRemovals(
   plan: Plan,
@@ -88,62 +93,77 @@ async function applyEntry(
         !Object.hasOwn(entries, name) ||
         entryHash(entries[name]) !== change.install.sha256
       )
-        throw new Error(
-          'The entry changed during sync. Rerun Atlas to inspect it.',
-        )
+        throw entryChangedDuringSync()
 
       const refusal = target.writeRefusal?.(name, entries)
 
       if (refusal !== undefined) throw new Error(refusal)
 
-      await target.remove(name, signal)
+      if (kind === 'replace' && target.replace !== undefined) {
+        if (target.replace === 'add') {
+          await replaceWithHostAdd(change, { installs, scope, signal })
+        } else {
+          await target.replace(name, change.selection, {
+            signal,
+            installedSha256: change.install.sha256,
+          })
+        }
+      } else {
+        await target.remove(name, signal)
 
-      if (Object.hasOwn(target.read(), name))
-        throw new Error('The host did not remove the entry.')
+        if (Object.hasOwn(target.read(), name))
+          throw new Error('The host did not remove the entry.')
 
-      installs.save(undefined, entry)
+        installs.save(undefined, entry)
 
-      if (kind === 'remove') return { ...entry, kind: 'removed' }
+        if (kind === 'remove') return { ...entry, kind: 'removed' }
+      }
     }
 
-    const before = target.read()
+    if (kind === 'add' || target.replace === undefined) {
+      const before = target.read()
 
-    if (Object.hasOwn(before, name))
-      throw new Error(
-        'An entry appeared before Atlas could add it. Rerun Atlas to inspect it.',
-      )
+      if (Object.hasOwn(before, name))
+        throw new Error(
+          'An entry appeared before Atlas could add it. Rerun Atlas to inspect it.',
+        )
 
-    const refusal = target.writeRefusal?.(name, before)
+      const refusal = target.writeRefusal?.(name, before)
 
-    if (refusal !== undefined) throw new Error(refusal)
+      if (refusal !== undefined) throw new Error(refusal)
 
-    installs.save(undefined, entry)
-    await target.add(name, change.selection, signal)
+      installs.save(undefined, entry)
+      await target.add(name, change.selection, { signal })
+    }
 
     const entries = target.read()
 
-    if (!Object.hasOwn(entries, name))
+    if (!Object.hasOwn(entries, name)) {
+      installs.save(undefined, entry)
       throw new Error(
         'The host did not write the entry to the expected config file.',
       )
+    }
 
-    const field = differingField(target, change.selection, entries[name])
+    const written = entries[name]
+    const field = differingField(target, change.selection, written)
+    const sha256 = entryHash(written)
 
-    if (field !== undefined)
+    if (field !== undefined) {
+      const installed = installs.entries.get(entryKey(entry))
+
+      if (sha256 === installed?.sha256)
+        throw new Error(
+          'The host did not update the entry. Rerun Atlas to inspect it.',
+        )
+
+      installs.save(undefined, entry)
       throw new Error(
         `The host wrote a different value for "${field}". Atlas left the entry unrecorded. Review it in the host configuration.`,
       )
+    }
 
-    installs.save(
-      {
-        ...entry,
-        scope,
-        sha256: entryHash(entries[name]),
-        selectionSha256: selectionHash(change.selection),
-        ...(!change.explicit && { defaultHost: true as const }),
-      },
-      entry,
-    )
+    saveInstall(installs, change, { scope, sha256 })
 
     return { ...entry, kind: kind === 'add' ? 'installed' : 'updated' }
   } catch (error) {
@@ -177,6 +197,72 @@ async function applyEntry(
 
     return { ...entry, kind: failure, reason }
   }
+}
+
+async function replaceWithHostAdd(
+  change: Extract<SelectedWrite, { kind: 'replace' }>,
+  {
+    installs,
+    scope,
+    signal,
+  }: {
+    readonly installs: Plan['installs']
+    readonly scope: Scope
+    readonly signal: AbortSignal
+  },
+): Promise<void> {
+  const { target, name, selection } = change
+
+  try {
+    await target.add(name, selection, { signal })
+  } catch (error) {
+    if (!(error instanceof HostCommandError) && !signal.aborted) throw error
+
+    // The host process has closed. Reading the file also works after abort.
+    try {
+      const entries = target.read()
+      const written = Object.hasOwn(entries, name) ? entries[name] : undefined
+      const sha256 = written === undefined ? undefined : entryHash(written)
+
+      if (sha256 !== change.install.sha256) {
+        if (
+          sha256 !== undefined &&
+          differingField(target, selection, written) === undefined
+        )
+          saveInstall(installs, change, { scope, sha256 })
+        else installs.save(undefined, change)
+      }
+    } catch (recoveryError) {
+      if (isProgrammingError(recoveryError)) throw recoveryError
+      if (signal.aborted) throw error
+
+      throw new HostCommandError(
+        `${errorMessage(error)} Atlas could not reconcile the install record. ${errorMessage(recoveryError)}`,
+        { cause: new AggregateError([error, recoveryError]) },
+      )
+    }
+
+    throw error
+  }
+}
+
+function saveInstall(
+  installs: Plan['installs'],
+  { host, name, file, selection, explicit }: SelectedWrite,
+  { scope, sha256 }: { readonly scope: Scope; readonly sha256: string },
+): void {
+  const entry = { host, name, file }
+
+  installs.save(
+    {
+      ...entry,
+      scope,
+      sha256,
+      selectionSha256: selectionHash(selection),
+      ...(!explicit && { defaultHost: true as const }),
+    },
+    entry,
+  )
 }
 
 export type McpResult = Observation | Completed | Change

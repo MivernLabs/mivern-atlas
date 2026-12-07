@@ -100,9 +100,10 @@ export const codexDriver: McpDriver = {
           unsafeFields: unsafeCodexFields,
         })
       },
-      add(name, { command, args = [] }, signal) {
+      add(name, { command, args = [] }, { signal }) {
         return run(['mcp', 'add', name, '--', command, ...args], signal)
       },
+      replace: 'add',
       remove(name, signal) {
         return run(['mcp', 'remove', name], signal)
       },

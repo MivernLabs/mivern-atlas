@@ -40,6 +40,8 @@ if (env.ATLAS_TEST_MCP_STOP === action) {
   process.exit(9)
 }
 
+if (env.ATLAS_TEST_MCP_NO_WRITE === action) process.exit(0)
+
 if (env.ATLAS_TEST_MCP_HANG === action) {
   process.stderr.write('Waiting for the host to respond.\n')
   await setTimeout(30_000)
@@ -94,6 +96,20 @@ writeFileSync(
     ? tomlPrefix + serializeToml(servers)
     : JSON.stringify(doc, null, 2) + '\n',
 )
+
+if (env.ATLAS_TEST_MCP_AFTER_WRITE === 'fail') process.exit(9)
+
+if (env.ATLAS_TEST_MCP_AFTER_WRITE === 'corrupt') {
+  writeFileSync(file, '{ "mcpServers": ')
+  process.exit(9)
+}
+
+if (env.ATLAS_TEST_MCP_AFTER_WRITE === 'interrupt') process.kill(process.ppid, 'SIGINT')
+
+if (['hang', 'interrupt'].includes(env.ATLAS_TEST_MCP_AFTER_WRITE)) {
+  process.stderr.write('The host wrote the config and is still running.\n')
+  await setTimeout(30_000)
+}
 
 function assertWithinFixture(path) {
   const route = relative(env.ATLAS_TEST_MCP_ROOT, path)

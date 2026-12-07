@@ -10,7 +10,7 @@ atlas mcp add tools --host claude --env TOOLS_TOKEN -- node tools.js
 atlas mcp list
 ```
 
-Atlas stores the selection in `atlas.json` and calls the host CLI to install it. Pass each argument after `--`.
+Atlas stores the selection in `atlas.json` and calls the host CLI to install it. Atlas updates entries it owns in the project `.mcp.json` directly. Pass each argument after `--`.
 
 ## Environment variables
 
@@ -84,7 +84,7 @@ Atlas removes or replaces an entry only when the config file and server name mat
 - On a fresh clone, a matching entry in a committed `.mcp.json` appears as current and unowned. Atlas does not remove it on that machine.
 - An unowned entry that differs from the selection is a conflict.
 - Removing a selection leaves an edited entry in place and drops its local record.
-- Atlas keeps a deselected entry while another host selected for the same server reads that config file. Atlas can update a matching entry it owns in that shared file. If the host CLI fails during that update, the entry is missing from the file until the next `atlas sync` adds it back.
+- Atlas keeps a deselected entry while another host selected for the same server reads that config file. When Atlas updates an owned entry in the shared project `.mcp.json`, it swaps the entry in place and preserves the rest of the file. Codex and Gemini CLI also replace entries in place. For Claude Code and Copilot CLI user configs, Atlas removes the old entry and then adds the new one. If that add fails, the entry stays missing until the next successful `atlas sync`.
 
 ## Pre-write checks and CLI failures
 
@@ -99,5 +99,6 @@ Atlas inspects host config files before invoking a host CLI. The same checks run
 ### Failures during and after a write
 
 - If a host CLI fails during a write, Atlas keeps the saved selection for a later sync.
-- Atlas compares each new or replaced entry with the selection before recording ownership. If a field differs, Atlas names the field and leaves the entry unrecorded.
-- If the host wrote an entry before Atlas could record it, the next sync leaves a matching entry in place and reports that it is unowned.
+- After a failed or interrupted Codex or Gemini CLI update, Atlas reads the config to decide whether to keep, update or drop its record.
+- Atlas compares each new or replaced entry with the selection before recording ownership. If the host leaves the old entry in place, Atlas keeps its record. If the host writes a different value, Atlas names the field and leaves the entry unrecorded.
+- If a write finishes before Atlas can record it, the next sync leaves the entry in place. Atlas reports a matching new entry as unowned or a replacement whose hash differs from the previous record as edited.

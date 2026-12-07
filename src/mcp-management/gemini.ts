@@ -171,12 +171,13 @@ export const geminiDriver: McpDriver = {
         if (affected.length > 0)
           return `Gemini CLI could expand environment references and save their values in other MCP entries. Review ${affected.join(', ')} in Gemini settings before rerunning Atlas.`
       },
-      add(name, { command, args = [] }, signal) {
+      add(name, { command, args = [] }, { signal }) {
         return run(
           ['mcp', 'add', '-s', scope, name, command, '--', ...args],
           signal,
         )
       },
+      replace: 'add',
       remove(name, signal) {
         return run(['mcp', 'remove', '-s', scope, name], signal)
       },

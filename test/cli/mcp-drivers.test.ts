@@ -230,13 +230,11 @@ for (const spec of hosts) {
     const conflict = run(['sync', '--check', ...userScope])
     expect(conflict.err).toContain('Conflict.')
 
-    expect(calls().map((argv) => argv[1])).toEqual([
-      'add',
-      'remove',
-      'add',
-      'remove',
-      'add',
-    ])
+    expect(calls().map((argv) => argv[1])).toEqual(
+      host === 'copilot'
+        ? ['add', 'remove', 'add', 'remove', 'add']
+        : ['add', 'add', 'add'],
+    )
   })
 
   test(`${host} reports unavailable, nonzero and timed out writes`, () => {

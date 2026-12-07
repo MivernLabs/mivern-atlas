@@ -35,8 +35,18 @@ export type DriverTarget = {
   add(
     name: string,
     selection: McpServerSelection,
-    signal: AbortSignal,
+    options: { readonly signal: AbortSignal },
   ): Promise<void>
+  readonly replace?:
+    | 'add'
+    | ((
+        name: string,
+        selection: McpServerSelection,
+        options: {
+          readonly signal: AbortSignal
+          readonly installedSha256: string
+        },
+      ) => void | Promise<void>)
   remove(name: string, signal: AbortSignal): Promise<void>
 }
 
@@ -54,6 +64,10 @@ export type FailedTarget = {
 export class HostCommandError extends Error {}
 
 export class UntrustedWorkspaceError extends HostCommandError {}
+
+export function entryChangedDuringSync(): Error {
+  return new Error('The entry changed during sync. Rerun Atlas to inspect it.')
+}
 
 export type McpDriver = {
   readonly host: HostId

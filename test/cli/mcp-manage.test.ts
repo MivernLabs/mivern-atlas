@@ -127,7 +127,7 @@ test('sync replaces changed owned entries, reinstalls missing entries and forget
   })
 
   expect(run(['sync']).code).toBe(0)
-  expect(calls().map((argv) => argv[1])).toEqual(['add', 'remove', 'add'])
+  expect(calls().map((argv) => argv[1])).toEqual(['add'])
   expect(json(config).mcpServers.tools.args).toEqual(['new.js'])
 
   rmSync(config)
@@ -148,12 +148,7 @@ test('sync replaces changed owned entries, reinstalls missing entries and forget
   expect(run(['sync']).code).toBe(0)
   expect(json(config).mcpServers.tools.args).toEqual(['new.js'])
 
-  expect(calls().map((argv) => argv[1])).toEqual([
-    'add',
-    'remove',
-    'add',
-    'add',
-  ])
+  expect(calls().map((argv) => argv[1])).toEqual(['add', 'add'])
 
   rmSync(config)
   delete selected.mcp
@@ -162,12 +157,7 @@ test('sync replaces changed owned entries, reinstalls missing entries and forget
   expect(run(['sync']).out).toContain('Dropped the install record')
   expect(json(installs).installs).toEqual([])
 
-  expect(calls().map((argv) => argv[1])).toEqual([
-    'add',
-    'remove',
-    'add',
-    'add',
-  ])
+  expect(calls().map((argv) => argv[1])).toEqual(['add', 'add'])
 })
 
 test('refuses conflicting and edited entries without changing the project or home', () => {
@@ -246,17 +236,12 @@ test('keeps an owned project entry while Copilot still selects it', () => {
   expect(replacement.err).toContain('Unsupported host or scope.')
   expect(replacement.out).toContain('Updated.')
   expect(json(config).mcpServers.tools.args).toEqual(['new.js'])
-  expect(calls().map((argv) => argv[1])).toEqual(['add', 'remove', 'add'])
+  expect(calls().map((argv) => argv[1])).toEqual(['add'])
 
   expect(run(remove).code).toBe(0)
   expect(json(config).mcpServers).toEqual({})
 
-  expect(calls().map((argv) => argv[1])).toEqual([
-    'add',
-    'remove',
-    'add',
-    'remove',
-  ])
+  expect(calls().map((argv) => argv[1])).toEqual(['add', 'remove'])
 })
 
 test('does not accept a copied install record as local proof', () => {
