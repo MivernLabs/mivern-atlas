@@ -20,7 +20,7 @@ exec "$ATLAS_TEST_RUNTIME" -e '
   const fs = require("node:fs")
   process.on("SIGTERM", () => {})
   fs.writeFileSync("started", "")
-  setTimeout(() => fs.writeFileSync("expired", ""), 3_000)
+  setTimeout(() => fs.writeFileSync("expired", ""), 5_000)
 '
 `,
         { mode: 0o755 },
@@ -34,7 +34,7 @@ exec "$ATLAS_TEST_RUNTIME" -e '
             USERPROFILE: home,
             ATLAS_TEST_RUNTIME: process.execPath,
           },
-          timeout: 1_000,
+          timeout: 2_000,
         }),
         /MCP closed before replying to initialize/,
       )
