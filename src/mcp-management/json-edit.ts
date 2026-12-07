@@ -1,4 +1,4 @@
-import { jsonObjectProperties, type JsonProperty } from './json-span.ts'
+import { jsonObjectProperties, type JsonProperty } from './json-scan.ts'
 
 export type JsonSplice = {
   readonly start: number
@@ -109,7 +109,7 @@ export function removePropertySplices(
 
   if (property.commaAfter !== undefined) {
     const afterComma = property.commaAfter + 1
-    const lineEnd = trailingLineBreakEnd(text, afterComma)
+    const lineEnd = trailingSameLineEnd(text, afterComma)
 
     if (indent !== undefined && lineEnd !== undefined)
       return [{ start: lineStart, end: lineEnd, replacement: '' }]
@@ -138,7 +138,7 @@ export function removePropertySplices(
       ]
     }
 
-    const lineEnd = trailingLineBreakEnd(text, property.valueEnd)
+    const lineEnd = trailingSameLineEnd(text, property.valueEnd)
 
     return [
       {
@@ -163,7 +163,7 @@ export function removePropertySplices(
   )
     return [{ start: objectStart + 1, end: objectClose, replacement: '' }]
 
-  const lineEnd = trailingLineBreakEnd(text, property.valueEnd)
+  const lineEnd = trailingSameLineEnd(text, property.valueEnd)
 
   return [
     {
@@ -212,8 +212,38 @@ export function lineIndent(text: string, pos: number): string | undefined {
   return onlyHorizontalSpaces(prefix) ? prefix : undefined
 }
 
-function trailingLineBreakEnd(text: string, pos: number): number | undefined {
-  const index = skipHorizontalSpaces(text, pos)
+function trailingSameLineEnd(text: string, pos: number): number | undefined {
+  let index = skipHorizontalSpaces(text, pos)
+
+  while (index < text.length && text[index] === '/') {
+    if (text[index + 1] === '/') {
+      index += 2
+
+      while (
+        index < text.length &&
+        text[index] !== '\n' &&
+        text[index] !== '\r'
+      )
+        index++
+
+      break
+    }
+
+    if (text[index + 1] === '*') {
+      const close = text.indexOf('*/', index + 2)
+
+      if (close === -1) return undefined
+
+      const body = text.slice(index + 2, close)
+
+      if (body.includes('\n') || body.includes('\r')) return undefined
+
+      index = skipHorizontalSpaces(text, close + 2)
+      continue
+    }
+
+    break
+  }
 
   if (text[index] === '\r' && text[index + 1] === '\n') return index + 2
   if (text[index] === '\n' || text[index] === '\r') return index + 1

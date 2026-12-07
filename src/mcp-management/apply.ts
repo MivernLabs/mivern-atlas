@@ -88,6 +88,9 @@ async function applyEntry(
 
     if (kind === 'replace' || kind === 'remove') {
       const entries = target.read()
+      const ambiguous = target.ambiguousEntry?.(name)
+
+      if (ambiguous !== undefined) throw new Error(ambiguous)
 
       if (
         !Object.hasOwn(entries, name) ||
@@ -109,7 +112,7 @@ async function applyEntry(
           })
         }
       } else {
-        await target.remove(name, signal)
+        await target.remove(name, signal, change.install.sha256)
 
         if (Object.hasOwn(target.read(), name))
           throw new Error('The host did not remove the entry.')
@@ -122,6 +125,9 @@ async function applyEntry(
 
     if (kind === 'add' || target.replace === undefined) {
       const before = target.read()
+      const ambiguous = target.ambiguousEntry?.(name)
+
+      if (ambiguous !== undefined) throw new Error(ambiguous)
 
       if (Object.hasOwn(before, name))
         throw new Error(

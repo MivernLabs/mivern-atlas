@@ -1,16 +1,16 @@
-import { isDeepStrictEqual } from 'node:util'
 import {
   decodeStateText,
   lineEnding,
-  portablePath,
-  readStateBytes,
   replaceFile,
   stat,
   writePath,
 } from '../files/index.ts'
-import { record, stripJsonComments } from '../json/index.ts'
+import { record } from '../json/index.ts'
 import { entryChangedDuringSync, type HostEntries } from './driver.ts'
-import { entryHash } from './installs.ts'
+import {
+  duplicateServerMessage,
+  duplicateServerNames,
+} from './json-duplicates.ts'
 import {
   applyByteSplices,
   insertPropertySplices,
@@ -18,14 +18,16 @@ import {
   lineIndent,
   removePropertySplices,
 } from './json-edit.ts'
-import { jsonObjectProperties, jsonRootObjectStart } from './json-span.ts'
-
-type Location = {
-  readonly base: string
-  readonly user: boolean
-  readonly file: string
-  readonly signal: AbortSignal
-}
+import { readStandaloneBytes } from './json-file.ts'
+import { replaceObjectMembers } from './json-members.ts'
+import {
+  type JsonLocation,
+  parseJsonConfig,
+  readOwnedJsonConfig,
+  verifyAndPublishJson,
+} from './json-publish.ts'
+import { jsonObjectProperties, jsonRootObjectStart } from './json-scan.ts'
+import { jsonPropertySpan } from './json-span.ts'
 
 export function addJsonMcpEntry({
   base,
@@ -34,14 +36,15 @@ export function addJsonMcpEntry({
   name,
   value,
   signal,
-}: Location & {
+  format = 'JSON with comments',
+}: JsonLocation & {
   readonly name: string
   readonly value: HostEntries
 }): void {
   signal.throwIfAborted()
 
   const path = writePath(base, file, user)
-  const before = standaloneBytes(path, file)
+  const before = readStandaloneBytes(path, file)
 
   if (before === undefined) {
     const next = Buffer.from(
@@ -59,9 +62,12 @@ export function addJsonMcpEntry({
   }
 
   const text = decodeStateText(before, path, entryChangedDuringSync)
-  const doc = parseConfig(text)
+  const doc = parseJsonConfig(text, format)
 
   if (!record(doc)) throw entryChangedDuringSync()
+
+  if (duplicateServerNames(text).has(name))
+    throw new Error(duplicateServerMessage(file, name))
 
   const existingServers = Object.hasOwn(doc, 'mcpServers')
     ? doc.mcpServers
@@ -116,7 +122,7 @@ export function addJsonMcpEntry({
     mcpServers: { ...(existingServers ?? {}), [name]: value },
   }
 
-  verifyAndPublish({ path, before, next, expected, signal })
+  verifyAndPublishJson({ path, before, next, expected, format, signal })
 }
 
 export function replaceJsonMcpEntry({
@@ -127,28 +133,98 @@ export function replaceJsonMcpEntry({
   value,
   installedSha256,
   signal,
-}: Location & {
+  format = 'JSON with comments',
+  preserveMembers = true,
+  rejectDuplicates = true,
+}: JsonLocation & {
   readonly name: string
   readonly value: HostEntries
   readonly installedSha256: string
+  readonly preserveMembers?: boolean
+  readonly rejectDuplicates?: boolean
 }): void {
-  signal.throwIfAborted()
+  const { path, before, text, doc, servers } = readOwnedJsonConfig({
+    base,
+    user,
+    file,
+    name,
+    installedSha256,
+    signal,
+    format,
+    rejectDuplicates,
+  })
 
-  const path = writePath(base, file, user)
-  const before = standaloneBytes(path, file)
+  const rootStart = jsonRootObjectStart(text)
 
-  if (before === undefined) throw entryChangedDuringSync()
+  const serversSpan =
+    rootStart === undefined
+      ? undefined
+      : jsonPropertySpan(text, rootStart, 'mcpServers')
 
-  const text = decodeStateText(before, path, entryChangedDuringSync)
-  const doc = parseConfig(text)
+  const entry = serversSpan && jsonPropertySpan(text, serversSpan.start, name)
 
-  if (
-    !record(doc) ||
-    !record(doc.mcpServers) ||
-    !Object.hasOwn(doc.mcpServers, name) ||
-    entryHash(doc.mcpServers[name]) !== installedSha256
-  )
+  if (entry === undefined || entry.end <= entry.start)
     throw entryChangedDuringSync()
+
+  const eol = lineEnding(text)
+  const oldEntry = servers[name]
+  let next: Buffer
+
+  if (preserveMembers && record(oldEntry) && text[entry.start] === '{') {
+    const closeIndent = lineIndent(text, entry.end - 1) ?? '    '
+
+    const updated = replaceObjectMembers({
+      bytes: before,
+      text,
+      objectStart: entry.start,
+      oldValue: oldEntry,
+      newValue: value,
+      eol,
+      fallbackIndent: closeIndent + '  ',
+      fallbackCloseIndent: closeIndent,
+    })
+
+    if (updated === undefined) throw entryChangedDuringSync()
+
+    next = updated.bytes
+  } else {
+    // Claude indents each level by two spaces. This value is two levels deep.
+    const replacement = JSON.stringify(value, null, 2).replaceAll(
+      '\n',
+      `${eol}    `,
+    )
+
+    next = applyByteSplices(before, text, [
+      { start: entry.start, end: entry.end, replacement },
+    ])
+  }
+
+  const expected = { ...doc, mcpServers: { ...servers, [name]: value } }
+  verifyAndPublishJson({ path, before, next, expected, format, signal })
+}
+
+export function removeJsonMcpEntry({
+  base,
+  user,
+  file,
+  name,
+  installedSha256,
+  signal,
+  format = 'JSON with comments',
+}: JsonLocation & {
+  readonly name: string
+  readonly installedSha256: string
+}): void {
+  const { path, before, text, doc, servers } = readOwnedJsonConfig({
+    base,
+    user,
+    file,
+    name,
+    installedSha256,
+    signal,
+    format,
+    rejectDuplicates: true,
+  })
 
   const rootStart = jsonRootObjectStart(text)
 
@@ -165,146 +241,29 @@ export function replaceJsonMcpEntry({
       ? undefined
       : jsonObjectProperties(text, serversProp.valueStart)
 
-  const entryProp =
+  const target =
     serversObj === undefined
       ? undefined
       : lastProperty(serversObj.properties, name)
 
-  if (entryProp === undefined || entryProp.valueEnd <= entryProp.valueStart)
-    throw entryChangedDuringSync()
-
-  const eol = lineEnding(text)
-  const indent = lineIndent(text, entryProp.keyStart) ?? '    '
-
-  const replacement = JSON.stringify(value, null, 2).replaceAll(
-    '\n',
-    eol + indent,
-  )
-
-  const next = applyByteSplices(before, text, [
-    { start: entryProp.valueStart, end: entryProp.valueEnd, replacement },
-  ])
-
-  const expected = { ...doc, mcpServers: { ...doc.mcpServers, [name]: value } }
-  verifyAndPublish({ path, before, next, expected, signal })
-}
-
-export function removeJsonMcpEntry({
-  base,
-  user,
-  file,
-  name,
-  signal,
-}: Location & { readonly name: string }): void {
-  signal.throwIfAborted()
-
-  const path = writePath(base, file, user)
-  const before = standaloneBytes(path, file)
-
-  if (before === undefined) throw entryChangedDuringSync()
-
-  let currentBytes = before
-  let currentText = decodeStateText(currentBytes, path, entryChangedDuringSync)
-  const doc = parseConfig(currentText)
-
   if (
-    !record(doc) ||
-    !record(doc.mcpServers) ||
-    !Object.hasOwn(doc.mcpServers, name)
+    serversProp === undefined ||
+    serversObj === undefined ||
+    target === undefined
   )
     throw entryChangedDuringSync()
 
-  const nextServers = { ...doc.mcpServers }
+  const splices = removePropertySplices(
+    text,
+    serversProp.valueStart,
+    serversObj.close,
+    target,
+  )
+
+  const next = applyByteSplices(before, text, splices)
+  const nextServers = { ...servers }
   delete nextServers[name]
   const expected = { ...doc, mcpServers: nextServers }
 
-  for (;;) {
-    const rootStart = jsonRootObjectStart(currentText)
-
-    const rootObj =
-      rootStart === undefined
-        ? undefined
-        : jsonObjectProperties(currentText, rootStart)
-
-    const serversProp =
-      rootObj === undefined
-        ? undefined
-        : lastProperty(rootObj.properties, 'mcpServers')
-
-    const serversObj =
-      serversProp === undefined
-        ? undefined
-        : jsonObjectProperties(currentText, serversProp.valueStart)
-
-    if (serversProp === undefined || serversObj === undefined)
-      throw entryChangedDuringSync()
-
-    const target = lastProperty(serversObj.properties, name)
-
-    if (target === undefined) break
-
-    const splices = removePropertySplices(
-      currentText,
-      serversProp.valueStart,
-      serversObj.close,
-      target,
-    )
-
-    currentBytes = applyByteSplices(currentBytes, currentText, splices)
-    currentText = currentBytes.toString('utf8')
-  }
-
-  verifyAndPublish({ path, before, next: currentBytes, expected, signal })
-}
-
-function verifyAndPublish({
-  path,
-  before,
-  next,
-  expected,
-  signal,
-}: {
-  readonly path: string
-  readonly before: Buffer
-  readonly next: Buffer
-  readonly expected: Record<string, unknown>
-  readonly signal: AbortSignal
-}): void {
-  if (!isDeepStrictEqual(parseConfig(next.toString('utf8')), expected))
-    throw entryChangedDuringSync()
-
-  replaceFile(path, next, () => {
-    signal.throwIfAborted()
-
-    if (!configBytes(path)?.equals(before)) throw entryChangedDuringSync()
-  })
-}
-
-function parseConfig(text: string): unknown {
-  try {
-    return JSON.parse(stripJsonComments(text))
-  } catch (cause) {
-    if (cause instanceof SyntaxError) throw entryChangedDuringSync()
-
-    throw cause
-  }
-}
-
-function standaloneBytes(path: string, file: string): Buffer | undefined {
-  const entry = stat(path)
-
-  if (entry === undefined) return undefined
-
-  if (!entry.isFile() || entry.nlink > 1)
-    throw new Error(
-      `Expected a standalone config file at ${portablePath(file)}.`,
-    )
-
-  return readStateBytes(path)
-}
-
-function configBytes(path: string): Buffer | undefined {
-  const entry = stat(path)
-
-  if (entry?.isFile() && entry.nlink === 1) return readStateBytes(path)
+  verifyAndPublishJson({ path, before, next, expected, format, signal })
 }

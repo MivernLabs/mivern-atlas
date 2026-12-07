@@ -2,7 +2,7 @@ import { errorMessage, isProgrammingError } from '../errors/index.ts'
 import { portablePath } from '../files/index.ts'
 import { type Manifest, type McpServerSelection } from '../manifest/index.ts'
 import { type DriverContext, type DriverTarget } from './driver.ts'
-import { entryKey, readInstalls } from './installs.ts'
+import { entryHash, entryKey, readInstalls } from './installs.ts'
 import {
   type Change,
   type Config,
@@ -79,7 +79,15 @@ export function planMcp(
   }
 
   const entries: PlanEntry[] = []
-  const planned = new Map<string, PlanEntry>()
+
+  const planned = new Map<
+    string,
+    {
+      readonly result: PlanEntry
+      readonly host: Entry['host']
+      readonly expectedSha256: string
+    }
+  >()
 
   const failedTargets = new Set<string>()
 
@@ -116,18 +124,32 @@ export function planMcp(
 
     const entry = { ...location, file: target.file, target }
     const key = entryKey(entry)
+    const expectedSha256 = entryHash(target.expectedEntry(selection))
     const existing = planned.get(key)
 
-    const result =
-      existing ??
-      inspectSelected(entry, selection, read(target), {
-        install: installs.entries.get(key),
-        machine: installs.machine,
-        explicit,
-        intent: edit === undefined ? 'sync' : 'add',
-      })
+    if (existing !== undefined) {
+      if (existing.expectedSha256 === expectedSha256) {
+        entries.push({ ...existing.result, host: entry.host })
+      } else {
+        entries.push({
+          ...location,
+          file: target.file,
+          kind: 'failed',
+          reason: `This config file is shared with ${existing.host}, which writes a different entry format for "${location.name}". Give each host its own config directory.`,
+        })
+      }
 
-    planned.set(key, result)
+      continue
+    }
+
+    const result = inspectSelected(entry, selection, read(target), {
+      install: installs.entries.get(key),
+      machine: installs.machine,
+      explicit,
+      intent: edit === undefined ? 'sync' : 'add',
+    })
+
+    planned.set(key, { result, host: entry.host, expectedSha256 })
     entries.push({ ...result, host: entry.host })
   }
 

@@ -88,6 +88,11 @@ export function inspectSelected(
 
   if (config.kind === 'failed') return { ...location, ...config }
 
+  const ambiguous = target.ambiguousEntry?.(name)
+
+  if (ambiguous !== undefined)
+    return { ...location, kind: 'failed', reason: ambiguous }
+
   if (Object.hasOwn(config.entries, name)) {
     const actual = entryHash(config.entries[name])
 
@@ -155,6 +160,11 @@ export function inspectRetired(
   const location = { host, name, file }
 
   if (config.kind === 'failed') return { ...location, ...config }
+
+  const ambiguous = entry.target.ambiguousEntry?.(name)
+
+  if (ambiguous !== undefined)
+    return { ...location, kind: 'failed', reason: ambiguous }
 
   if (!Object.hasOwn(config.entries, name)) return { ...entry, kind: 'forget' }
 

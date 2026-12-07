@@ -26,6 +26,7 @@ export type DriverTarget = {
   expectedEntry(selection: McpServerSelection): HostEntries
   normalizeEntry?(entry: HostEntries): HostEntries
   read(): HostEntries
+  ambiguousEntry?(name: string): string | undefined
   workspaceTrust?(
     intent: 'add' | 'sync' | 'remove',
   ):
@@ -47,7 +48,11 @@ export type DriverTarget = {
           readonly installedSha256: string
         },
       ) => void | Promise<void>)
-  remove(name: string, signal: AbortSignal): Promise<void>
+  remove(
+    name: string,
+    signal: AbortSignal,
+    installedSha256: string,
+  ): Promise<void>
 }
 
 export type UnsupportedTarget = UnsupportedSelection & {

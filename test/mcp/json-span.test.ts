@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 import {
   jsonObjectProperties,
-  jsonPropertySpan,
   jsonRootObjectStart,
-} from '../../src/mcp-management/json-span.ts'
+} from '../../src/mcp-management/json-scan.ts'
+import { jsonPropertySpan } from '../../src/mcp-management/json-span.ts'
 
 const long = 'x'.repeat(3_000_000)
 
@@ -91,12 +91,17 @@ test('skips line and block comments including braces and quotes inside comments'
   const rootStart = jsonRootObjectStart(text)
   expect(rootStart).toBeDefined()
 
-  const root = jsonObjectProperties(text, rootStart!)
+  if (rootStart === undefined) throw new Error('Expected root object start.')
+
+  const root = jsonObjectProperties(text, rootStart)
   expect(root?.properties.map((p) => p.name)).toEqual(['other', 'tools'])
   expect(root?.properties[0]?.commaAfter).toBeDefined()
   expect(root?.properties[1]?.commaBefore).toBe(root?.properties[0]?.commaAfter)
 
-  const span = jsonPropertySpan(text, rootStart!, 'tools')
+  const span = jsonPropertySpan(text, rootStart, 'tools')
   expect(span).toBeDefined()
-  expect(text.slice(span!.start, span!.end)).toBe('{"command": "node"}')
+
+  if (span === undefined) throw new Error('Expected tools property span.')
+
+  expect(text.slice(span.start, span.end)).toBe('{"command": "node"}')
 })

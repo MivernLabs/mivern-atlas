@@ -6,7 +6,6 @@ import {
   pathValue,
   portablePath,
   readStateText,
-  stat,
 } from '../files/index.ts'
 import { record } from '../json/index.ts'
 import {
@@ -14,7 +13,7 @@ import {
   type FailedTarget,
   type HostEntries,
 } from './driver.ts'
-import { readJsonFile } from './json-file.ts'
+import { assertStandaloneFile, readJsonFile } from './json-file.ts'
 
 export function configDirectory(
   context: DriverContext,
@@ -53,10 +52,7 @@ export function readHostEntries(
   format: 'JSON' | 'JSON with comments' | 'TOML' = 'JSON',
 ): HostEntries {
   const label = portablePath(file)
-  const entry = stat(file)
-
-  if (entry && (!entry.isFile() || entry.nlink > 1))
-    throw new Error(`Expected a standalone config file at ${label}.`)
+  assertStandaloneFile(file)
 
   const config =
     format === 'TOML' ? readTomlFile(file) : readJsonFile(file, format)
