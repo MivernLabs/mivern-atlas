@@ -234,6 +234,7 @@ test('leaves the manifest and guidance alone when the write plan refuses an edit
 
 test('labels the Codex chain and warns when the scoped file exceeds Antigravity’s limit', () => {
   const cwd = project()
+  put(cwd, '.git/marker', '')
   const rootSize = Buffer.byteLength(read(cwd, 'AGENTS.md'))
   const path = scope + '/AGENTS.md'
   put(cwd, path, 'Authored.\n'.repeat(1100) + read(cwd, path))

@@ -1,35 +1,115 @@
-import { readBytes } from '../files/index.ts'
-import { activeCodexInstructions, guidanceLimits } from '../hosts/index.ts'
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { inside } from '../files/index.ts'
+import {
+  guidanceLimits,
+  selectCodexInstructions,
+  userHome,
+} from '../hosts/index.ts'
 import { type ProjectContext, label } from './context.ts'
-import { hostDestination } from './host-targets.ts'
-import { projectPathChain } from './scopes/index.ts'
+import {
+  type CodexDiscovery,
+  codexDiscovery,
+  codexProjectFallbacks,
+} from './guidance-discovery.ts'
+import {
+  type GuidanceDiagnostic,
+  guidanceReader,
+  type GuidanceReader,
+} from './guidance-read.ts'
 
 export type GuidanceFileSize = { path: string; bytes: number }
 
+type CodexChain = {
+  files: GuidanceFileSize[]
+  local: GuidanceFileSize[]
+  inherited: GuidanceFileSize[]
+  diagnostics: readonly GuidanceDiagnostic[]
+}
+
 export function codexGuidanceChain(
   context: ProjectContext,
-  folder?: string,
-  projected?: GuidanceFileSize,
-): GuidanceFileSize[] {
-  const chain: GuidanceFileSize[] = []
+  options: {
+    directory?: string | undefined
+    home?: string | undefined
+    projected?: ReadonlyMap<string, number> | undefined
+    read?: GuidanceReader | undefined
+    discovery?: CodexDiscovery | undefined
+  } = {},
+): CodexChain {
+  const {
+    directory = context.root,
+    home = context.homeOverride,
+    projected,
+  } = options
 
-  for (const directory of projectPathChain(context.root, folder)) {
-    const path = activeCodexInstructions(directory)
-    const file = label(context, path)
+  const read = options.read ?? guidanceReader((path) => label(context, path))
 
-    if (projected?.path === file) {
-      if (projected.bytes) chain.push(projected)
+  const discovery =
+    options.discovery ?? codexDiscovery(userHome(home), home, read.report)
 
-      continue
+  const walk = codexGuidanceDirectories(directory, discovery.markers)
+  const fallbacks = codexProjectFallbacks(discovery, walk, read.report)
+
+  const inherited: GuidanceFileSize[] = []
+  const local: GuidanceFileSize[] = []
+
+  for (const folder of walk) {
+    const inProject = inside(context.root, folder)
+
+    const candidate = selectCodexInstructions(
+      folder,
+      (path) => {
+        const bytes = projected?.get(path)
+
+        return bytes === undefined
+          ? read.codexFile(path, inProject ? undefined : folder)
+          : { kind: 'file' as const, path, bytes }
+      },
+      fallbacks,
+    )
+
+    if (candidate?.kind === 'unreadable')
+      return {
+        files: [],
+        local: [],
+        inherited: [],
+        diagnostics: read.diagnostics,
+      }
+
+    if (candidate) {
+      const files = inProject ? local : inherited
+
+      files.push({
+        path: label(context, candidate.path),
+        bytes: candidate.bytes,
+      })
     }
-
-    const current = readBytes(hostDestination(context, path))
-
-    if (current && /\P{White_Space}/u.test(current.toString('utf8')))
-      chain.push({ path: file, bytes: current.length })
   }
 
-  return chain
+  return {
+    files: [...inherited, ...local],
+    local,
+    inherited,
+    diagnostics: read.diagnostics,
+  }
+}
+
+export function codexGuidanceDirectories(
+  start: string,
+  markers: readonly string[] = ['.git'],
+): string[] {
+  if (markers.length === 0) return [start]
+
+  const walk: string[] = []
+
+  for (let directory = start; ; directory = dirname(directory)) {
+    walk.push(directory)
+
+    if (markers.some((name) => existsSync(join(directory, name))))
+      return walk.reverse()
+    if (dirname(directory) === directory) return [start]
+  }
 }
 
 export function totalGuidanceBytes(

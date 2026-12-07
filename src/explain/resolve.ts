@@ -1,14 +1,11 @@
 import { join } from 'node:path'
 import { atlasDirectory, portablePath } from '../files/index.ts'
-import {
-  hosts as registry,
-  type RegisteredHost,
-  userHome,
-} from '../hosts/index.ts'
+import { hosts as registry, type RegisteredHost } from '../hosts/index.ts'
 import { type Manifest } from '../manifest/index.ts'
 import {
-  codexDiscovery,
+  codexGuidanceChain,
   guidanceBudget,
+  totalGuidanceBytes,
   guidanceReader,
   inheritedGuidance,
   projectPathLabel,
@@ -80,15 +77,20 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
 
       const codex =
         scopeKind === 'project' && host.id === 'codex'
-          ? codexDiscovery(userHome(options.home), options.home, read.report)
+          ? codexGuidanceChain(context, {
+              directory: directories.at(-1),
+              home: options.home,
+              read,
+            })
           : undefined
 
-      const inherited = inheritedGuidance(context, host, {
-        directories,
-        home: options.home,
-        codex,
-        read,
-      })
+      const inherited = codex
+        ? { files: codex.inherited, bytes: totalGuidanceBytes(codex.inherited) }
+        : inheritedGuidance(context, host, {
+            directories,
+            home: options.home,
+            read,
+          })
 
       const files =
         scopeKind === 'project'
@@ -96,7 +98,7 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
               directories,
               scopeFolders,
               read,
-              codexFallbacks: codex?.fallbacks,
+              codexFiles: codex?.local,
               inheritedClaude:
                 host.id === 'claude' &&
                 inherited?.files.some(({ path }) =>
@@ -112,13 +114,7 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
         path: projectPathLabel(context, skill.path),
       }))
 
-      const activeFiles = read.codexUnavailable ? [] : files
-
-      const activeInherited = read.codexUnavailable
-        ? { files: [], bytes: 0 }
-        : inherited
-
-      const budgets = hostBudgets(context, host, activeFiles, activeInherited)
+      const budgets = hostBudgets(context, host, files, inherited)
 
       const diagnostics = [
         ...read.diagnostics,
@@ -130,8 +126,8 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
 
       return {
         id: host.id,
-        files: activeFiles,
-        inheritedGuidance: activeInherited,
+        files,
+        inheritedGuidance: inherited,
         budgets,
         skills,
         diagnostics,

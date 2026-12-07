@@ -18,7 +18,6 @@ import {
 } from '../../guidance/index.ts'
 import { scopeTarget } from '../scopes/index.ts'
 import { unprintablePathReason } from '../../files/index.ts'
-import { codexGuidanceChain, guidanceBudget } from '../guidance-budgets.ts'
 import { checkTarget, checkClaude } from './guidance.ts'
 import { type SyncStops } from './sync-stops.ts'
 import { doctorMessage } from './sync-gate.ts'
@@ -149,19 +148,6 @@ export function checkScope(
     ...checkTarget(context, target, checkSection, stops),
     checkClaude(context, join(context.root, folder)),
   )
-
-  const chain = codexGuidanceChain(context, folder)
-  const { bytes, limit } = guidanceBudget('codex', chain)
-
-  if (bytes > limit) {
-    diagnostics.push(
-      diagnostic(
-        'warn',
-        target.file,
-        `Codex guidance chain (${chain.map(({ path }) => path).join(' + ')}) is ${bytes} bytes and exceeds the ${limit.toLocaleString('en-US')}-byte default budget.`,
-      ),
-    )
-  }
 
   return diagnostics
 }

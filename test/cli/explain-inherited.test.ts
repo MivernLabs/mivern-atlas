@@ -1,7 +1,8 @@
-import { chmodSync, existsSync, mkdirSync, symlinkSync } from 'node:fs'
+import { chmodSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
-import { removeFixtures } from '../support/cli.ts'
+import { folderCase } from '../../src/files/index.ts'
+import { fixtureOutsideHome, removeFixtures } from '../support/cli.ts'
 import { explainFixture, explanationJson, put } from '../support/explain.ts'
 
 afterEach(removeFixtures)
@@ -397,7 +398,7 @@ test('Gemini falls back to GEMINI.md for empty filenames and reports invalid set
   for (const [text, message] of [
     [
       '{"context": {"fileName": 4, "memoryBoundaryMarkers": false}}',
-      'context.fileName must contain strings',
+      'context.fileName must be a string or an array of strings',
     ],
     ['{"context": false}', 'Gemini context must be an object'],
     ['{"context":', 'Atlas could not use the host settings file'],
@@ -543,9 +544,17 @@ test.skipIf(process.platform === 'win32')(
   },
 )
 
-const caseFixture = explainFixture()
-put(caseFixture.home, 'CaSe-PrObE', '')
-const caseSensitive = !existsSync(join(caseFixture.home, 'case-probe'))
+const caseSensitive = (() => {
+  const probe = fixtureOutsideHome()
+
+  try {
+    put(probe, 'CaSe-PrObE', '')
+
+    return folderCase(probe)?.folds !== true
+  } finally {
+    rmSync(probe, { recursive: true })
+  }
+})()
 
 test.skipIf(caseSensitive)(
   'accepts case aliases and counts each Factory instruction once',

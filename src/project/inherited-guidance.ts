@@ -1,21 +1,20 @@
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileIdentity, inside, tryPhysicalPath } from '../files/index.ts'
 import {
-  type RegisteredHost,
-  selectCodexInstructions,
-  userHome,
-} from '../hosts/index.ts'
+  casePathKey,
+  diskCase,
+  fileIdentity,
+  inside,
+  tryPhysicalPath,
+  WindowsFileIdError,
+} from '../files/index.ts'
+import { type RegisteredHost, userHome } from '../hosts/index.ts'
 import { label, type ProjectContext } from './context.ts'
 import {
   totalGuidanceBytes,
   type GuidanceFileSize,
 } from './guidance-budgets.ts'
-import {
-  type CodexDiscovery,
-  codexDiscovery,
-  geminiDiscovery,
-} from './guidance-discovery.ts'
+import { geminiDiscovery } from './gemini-discovery.ts'
 import { type GuidanceReader } from './guidance-read.ts'
 
 export type InheritedGuidance = {
@@ -32,7 +31,6 @@ export function inheritedGuidance(
     readonly directories: readonly string[]
     readonly home?: string | undefined
     readonly read: GuidanceReader
-    readonly codex?: CodexDiscovery | undefined
   },
 ): InheritedGuidance | null {
   const rule = host.parentGuidance
@@ -44,11 +42,6 @@ export function inheritedGuidance(
   const home = tryPhysicalPath(selectedHome) ?? selectedHome
   const start = directories.at(-1) ?? context.root
 
-  const codex =
-    host.id === 'codex'
-      ? (options.codex ?? codexDiscovery(home, options.home, read.report))
-      : undefined
-
   const gemini =
     host.id === 'gemini'
       ? geminiDiscovery(home, {
@@ -58,31 +51,11 @@ export function inheritedGuidance(
         })
       : undefined
 
-  const walk = codex
-    ? codexGuidanceDirectories(start, codex.markers)
-    : ancestorDirectories(start, home, rule.boundary, gemini?.markers)
+  const walk = ancestorDirectories(start, home, rule.boundary, gemini?.markers)
 
-  if (!codex && rule.order !== 'nearest-first') walk.reverse()
+  if (rule.order !== 'nearest-first') walk.reverse()
 
   const parents = walk.filter((directory) => !inside(context.root, directory))
-
-  if (codex) {
-    const files: GuidanceFileSize[] = []
-
-    for (const directory of parents) {
-      const file = selectCodexInstructions(
-        directory,
-        (path) => read.codexFile(path, directory),
-        codex.fallbacks,
-      )
-
-      if (file?.kind === 'unreadable') return { files: [], bytes: 0 }
-      if (file?.kind === 'file')
-        files.push({ path: label(context, file.path), bytes: file.bytes })
-    }
-
-    return { files, bytes: totalGuidanceBytes(files) }
-  }
 
   const names = gemini?.files ?? rule.files
   const { selection } = rule
@@ -111,10 +84,9 @@ export function inheritedGuidance(
 
   function scan(names: readonly string[]): GuidanceFileSize[] {
     const found: GuidanceFileSize[] = []
+    const seen = new Set<string>()
 
     for (const directory of parents) {
-      const seen = new Set<string>()
-
       for (const name of names) {
         if (
           host.id === 'claude' &&
@@ -128,15 +100,12 @@ export function inheritedGuidance(
 
         if (!entry) continue
 
-        const identity =
-          host.id === 'factory'
-            ? (fileIdentity(entry.physical) ?? entry.physical)
-            : entry.physical
+        const identity = guidanceIdentity(entry.physical)
 
-        if (seen.has(identity)) continue
-
-        seen.add(identity)
-        found.push({ path: label(context, path), bytes: entry.bytes })
+        if (!seen.has(identity)) {
+          seen.add(identity)
+          found.push({ path: label(context, path), bytes: entry.bytes })
+        }
 
         if (selection !== undefined) break
       }
@@ -150,13 +119,16 @@ function sameDirectory(first: string, second: string): boolean {
   return inside(first, second) && inside(second, first)
 }
 
-export function codexGuidanceDirectories(
-  start: string,
-  markers: readonly string[] | undefined,
-): string[] {
-  const walk = ancestorDirectories(start, start, 'marker', markers)
+function guidanceIdentity(path: string): string {
+  try {
+    const id = fileIdentity(path)
 
-  return walk.length ? walk.reverse() : [start]
+    if (id !== undefined) return id
+  } catch (error) {
+    if (!(error instanceof WindowsFileIdError)) throw error
+  }
+
+  return casePathKey(diskCase(dirname(path)))(path)
 }
 
 function ancestorDirectories(

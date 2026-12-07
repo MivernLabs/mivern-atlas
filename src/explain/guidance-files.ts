@@ -3,13 +3,13 @@ import { hasClaudeImport, geminiImport } from '../guidance/index.ts'
 import {
   codexHome,
   codexInstructionPaths,
-  selectCodexInstructions,
   type RegisteredHost,
 } from '../hosts/index.ts'
 import {
   type ProjectContext,
   claudeInstructionPaths,
   type GuidanceReader,
+  type GuidanceFileSize,
   projectPathLabel,
   targets,
 } from '../project/index.ts'
@@ -33,7 +33,7 @@ export function projectGuidanceFiles(
     directories: readonly string[]
     scopeFolders: readonly string[]
     read: GuidanceReader
-    codexFallbacks?: readonly string[] | undefined
+    codexFiles?: readonly GuidanceFileSize[] | undefined
     inheritedClaude?: boolean | undefined
   },
 ): ExplainedFile[] {
@@ -66,27 +66,12 @@ export function projectGuidanceFiles(
   }
 
   if (host.id === 'codex') {
-    for (const directory of directories) {
-      const file = selectCodexInstructions(
-        directory,
-        read.codexFile,
-        options.codexFallbacks,
-      )
-
-      if (file?.kind === 'unreadable') return []
-      if (!file) continue
-
-      const path = projectPathLabel(context, file.path)
-
-      files.push({
-        path,
-        bytes: file.bytes,
-        group: groups.get(file.path) ?? null,
-        discovery: 'automatic',
-      })
-    }
-
-    return files
+    return (options.codexFiles ?? []).map(({ path, bytes }) => ({
+      path,
+      bytes,
+      group: groups.get(join(context.root, path)) ?? null,
+      discovery: 'automatic',
+    }))
   }
 
   if (host.id === 'claude') {

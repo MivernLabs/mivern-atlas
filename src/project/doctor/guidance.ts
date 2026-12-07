@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { escapeHidden } from '../../guidance/index.ts'
 import { guidanceLimits } from '../../hosts/index.ts'
 import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
@@ -15,6 +15,7 @@ import {
   GuidanceEditError,
   hasLegacyLink,
   planGuidance,
+  sectionLocation,
 } from '../../guidance/index.ts'
 import { readBytes, stat } from '../../files/index.ts'
 import {
@@ -22,6 +23,7 @@ import {
   claudeFiles,
   claudeImportsAgents,
 } from '../host-targets.ts'
+import { codexGuidanceChain, guidanceBudget } from '../guidance-budgets.ts'
 import { type SyncStops } from './sync-stops.ts'
 
 // Sync's guidance plan stops on a guidance file it cannot read or that has
@@ -53,13 +55,46 @@ export function checkTarget(
         )
       }
 
-      if (bytes > guidanceLimits.codex) {
+      const chain = codexGuidanceChain(context, {
+        directory: dirname(target.path),
+      })
+
+      const codex = guidanceBudget('codex', chain.files)
+      for (const { path, message } of chain.diagnostics)
+        diagnostics.push(diagnostic('warn', path, message))
+
+      if (codex.bytes > codex.limit) {
+        const paths = codex.files
+          .map(({ path }) => escapeHidden(path))
+          .join(' + ')
+
         diagnostics.push(
           diagnostic(
             'warn',
             target.file,
-            `${bytes} bytes exceeds Codex's ${guidanceLimits.codex.toLocaleString('en-US')}-byte default project_doc_max_bytes budget, which also counts nested AGENTS.md files on the current path.`,
+            `Codex guidance chain (${paths}) is ${codex.bytes} bytes and exceeds the ${codex.limit.toLocaleString('en-US')}-byte default budget.`,
           ),
+        )
+      }
+
+      const override = label(
+        context,
+        join(dirname(target.path), 'AGENTS.override.md'),
+      )
+
+      if (
+        current &&
+        codex.files.some(
+          ({ path, bytes }) => path === override && bytes === 0,
+        ) &&
+        sectionLocation(current, target.file)
+      ) {
+        diagnostics.push(
+          diagnostic('warn', override, [
+            'Codex reads this blank override and skips the Atlas file ',
+            mark('path', escapeHidden(target.file)),
+            '.',
+          ]),
         )
       }
 

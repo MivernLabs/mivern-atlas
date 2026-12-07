@@ -13,6 +13,7 @@ test('explains ancestor scopes, local provenance, actual host files and installe
   const { cwd, invoke } = explainFixture()
 
   expect(invoke(['init']).code).toBe(0)
+  mkdirSync(join(cwd, '.git'))
 
   put(
     cwd,

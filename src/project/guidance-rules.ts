@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { AtlasError } from '../errors/index.ts'
 import { readBytes } from '../files/index.ts'
 import { mark } from '../output/index.ts'
@@ -216,7 +217,13 @@ export function describeRules(
     const size = { path: primary.file, bytes: planned.bytes }
 
     budgets.push(
-      guidanceBudget('codex', codexGuidanceChain(context, folder, size)),
+      guidanceBudget(
+        'codex',
+        codexGuidanceChain(context, {
+          directory: dirname(primary.path),
+          projected: new Map([[primary.path, size.bytes]]),
+        }).files,
+      ),
       guidanceBudget('antigravity', [size]),
     )
   }

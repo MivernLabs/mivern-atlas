@@ -17,6 +17,7 @@ test('doctor warns about file and chain sizes and overlapping packs and fails fo
     '{"schema":1,"packs":{"react":"1.0.0"},"scopes":{"apps":{"packs":{"react":"1.0.0"}},"apps/ui":{"packs":{"react":"1.0.0"}}}}\n',
   )
 
+  mkdirSync(join(cwd, '.git'))
   put(cwd, 'AGENTS.md', 'b'.repeat(16000) + '\n')
   put(cwd, 'apps/AGENTS.md', 'a'.repeat(16000) + '\n')
   mkdirSync(join(cwd, 'apps/ui'))
@@ -70,7 +71,7 @@ test('doctor warns about file and chain sizes and overlapping packs and fails fo
   )
 
   expect(larger).toMatch(
-    / {2}! apps\/ui\/AGENTS\.md {2,}\d+ bytes exceeds Codex's 32,768-byte default/,
+    / {2}! apps\/ui\/AGENTS\.md {2,}Codex guidance chain .* exceeds the 32,768-byte default budget/,
   )
 
   rmSync(join(cwd, 'apps/ui'), { recursive: true })
@@ -128,6 +129,7 @@ test('rejects scope paths in registry skill directories and reports case-only du
 
 test('doctor uses and names only the active Codex file at each chain level', () => {
   const cwd = fixture()
+  mkdirSync(join(cwd, '.git'))
 
   put(
     cwd,
@@ -145,7 +147,17 @@ test('doctor uses and names only the active Codex file at each chain level', () 
   const report = success(cwd, 'doctor')
 
   expect(report).toContain(
-    'Codex guidance chain (AGENTS.override.md + apps/AGENTS.override.md + apps/ui/AGENTS.md)',
+    'Codex guidance chain (AGENTS.override.md + apps/AGENTS.override.md + apps/ui/AGENTS.override.md)',
+  )
+
+  expect(report).toContain(
+    'Codex reads this blank override and skips the Atlas file apps/ui/AGENTS.md.',
+  )
+
+  put(cwd, 'apps/ui/AGENTS.override.md', '\n \t')
+
+  expect(success(cwd, 'doctor')).toContain(
+    'Codex reads this blank override and skips the Atlas file apps/ui/AGENTS.md.',
   )
 })
 
