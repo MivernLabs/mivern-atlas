@@ -9,13 +9,25 @@ export function childEnvironment(overrides: Environment): Environment {
   const key = (name: string) =>
     process.platform === 'win32' ? name.toUpperCase() : name
 
-  const overridden = new Set(Object.keys(overrides).map(key))
+  const home =
+    overrides.HOME ??
+    overrides.USERPROFILE ??
+    process.env.HOME ??
+    process.env.USERPROFILE
+
+  const env = {
+    HOME: home,
+    USERPROFILE: home,
+    ...overrides,
+  }
+
+  const overridden = new Set(Object.keys(env).map(key))
 
   const inherited = Object.entries(process.env).filter(
     ([name]) => !overridden.has(key(name)),
   )
 
-  return { ...Object.fromEntries(inherited), ...overrides }
+  return { ...Object.fromEntries(inherited), ...env }
 }
 
 export function githubFixtureEnvironment(

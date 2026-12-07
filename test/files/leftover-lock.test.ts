@@ -12,6 +12,7 @@ import {
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import {
   diagnosticRow,
   folderDeleteCommand,
@@ -49,7 +50,10 @@ function leftoverLock() {
 }
 
 function staleOwner(owner: string) {
-  const child = Bun.spawnSync([process.execPath, '-e', ''])
+  const child = Bun.spawnSync([process.execPath, '-e', ''], {
+    env: childEnvironment({}),
+  })
+
   expect(child.exitCode).toBe(0)
   writeFileSync(owner, JSON.stringify({ pid: child.pid, host: hostname() }))
 }

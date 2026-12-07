@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { type ExplainResult } from '../../src/explain/index.ts'
-import { cli, fixture } from './cli.ts'
+import { cli, fixtureOutsideHome } from './cli.ts'
 import { childEnvironment } from './child-environment.ts'
 
 export function explainFixture(): {
@@ -11,9 +11,10 @@ export function explainFixture(): {
   invoke: (
     args: string[],
     directory?: string,
+    overrides?: Record<string, string>,
   ) => { code: number; stdout: string; stderr: string }
 } {
-  const home = fixture()
+  const home = fixtureOutsideHome()
   const cwd = join(home, 'project')
 
   mkdirSync(cwd)
@@ -28,16 +29,23 @@ export function explainFixture(): {
     HOME: home,
     USERPROFILE: home,
     CODEX_HOME: '',
+    GEMINI_CLI_HOME: '',
+    GEMINI_CLI_SYSTEM_SETTINGS_PATH: join(home, 'system-settings.json'),
+    GEMINI_CLI_SYSTEM_DEFAULTS_PATH: join(home, 'system-defaults.json'),
     COPILOT_HOME: '',
     NO_COLOR: '1',
   })
 
-  function invoke(args: string[], directory = cwd) {
+  function invoke(
+    args: string[],
+    directory = cwd,
+    overrides?: Record<string, string>,
+  ) {
     const result = Bun.spawnSync(
       [process.execPath, '--preload', preload, cli, ...args],
       {
         cwd: directory,
-        env,
+        env: { ...env, ...overrides },
       },
     )
 

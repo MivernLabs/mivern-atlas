@@ -1,4 +1,5 @@
 import { type HostId, type Scope } from '../hosts/index.ts'
+import { type InheritedGuidance } from '../project/index.ts'
 import { type InstalledSkill } from '../skills/index.ts'
 
 export type ExplainOptions = {
@@ -32,6 +33,7 @@ export type ExplainedBudget = {
 export type ExplainedHost = {
   readonly id: HostId
   readonly files: readonly ExplainedFile[]
+  readonly inheritedGuidance: InheritedGuidance | null
   readonly budgets: readonly ExplainedBudget[]
   readonly skills: readonly InstalledSkill[]
   readonly diagnostics: readonly ExplainedDiagnostic[]

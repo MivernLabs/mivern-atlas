@@ -18,6 +18,7 @@ afterEach(removeFixtures)
 
 test('reads the Codex chain with overrides and the projected scoped file', () => {
   const cwd = fixture()
+  put(cwd, '.git/marker', '')
 
   put(
     cwd,

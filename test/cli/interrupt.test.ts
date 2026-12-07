@@ -2,7 +2,10 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, test } from 'bun:test'
-import { githubFixtureEnvironment } from '../support/child-environment.ts'
+import {
+  childEnvironment,
+  githubFixtureEnvironment,
+} from '../support/child-environment.ts'
 import { withInterrupt } from '../../src/cli/interrupt.ts'
 import { cli, fixture, removeFixtures, run } from '../support/cli.ts'
 
@@ -107,7 +110,10 @@ for (const [signal, code] of [
   `,
       )
 
-      const child = Bun.spawnSync([process.execPath, script], { cwd })
+      const child = Bun.spawnSync([process.execPath, script], {
+        env: childEnvironment({}),
+        cwd,
+      })
 
       expect(child.stdout.toString()).toBe('write finished\n')
       expect(child.exitCode).toBe(code)

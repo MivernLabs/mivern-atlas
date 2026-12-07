@@ -71,7 +71,7 @@ export function interrupt(cwd: string, call: string, state = cwd) {
       '-e',
       `import * as skills from ${JSON.stringify(skillsModule)};\nawait skills.${call};`,
     ],
-    { cwd },
+    { env: childEnvironment({}), cwd },
   )
 
   expect(child.stderr.toString()).toBe('')

@@ -46,7 +46,12 @@ function project(mode: 'git' | 'walk') {
   put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
 
   if (mode === 'git') {
-    expect(Bun.spawnSync([git!, 'init', '--quiet'], { cwd }).exitCode).toBe(0)
+    expect(
+      Bun.spawnSync([git!, 'init', '--quiet'], {
+        env: childEnvironment({}),
+        cwd,
+      }).exitCode,
+    ).toBe(0)
   }
 
   return cwd
@@ -173,7 +178,10 @@ test.skipIf(!git).each(modes)(
 
     if (mode === 'git')
       expect(
-        Bun.spawnSync([git!, 'add', 'web/AGENTS.md'], { cwd }).exitCode,
+        Bun.spawnSync([git!, 'add', 'web/AGENTS.md'], {
+          env: childEnvironment({}),
+          cwd,
+        }).exitCode,
       ).toBe(0)
 
     const outside = fixture()
@@ -210,6 +218,7 @@ test.skipIf(!git || !posix)(
 
     expect(
       Bun.spawnSync([git!, 'config', 'core.fsmonitor', join(bin, 'git')], {
+        env: childEnvironment({}),
         cwd,
       }).exitCode,
     ).toBe(0)
@@ -237,11 +246,22 @@ test.skipIf(!git || !caseInsensitiveDisk()).each([[''], ['2024']])(
     const cwd = join(project('walk'), name)
     mkdirSync(join(cwd, '.atlas'), { recursive: true })
     put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
-    expect(Bun.spawnSync([git!, 'init', '--quiet'], { cwd }).exitCode).toBe(0)
+
+    expect(
+      Bun.spawnSync([git!, 'init', '--quiet'], {
+        env: childEnvironment({}),
+        cwd,
+      }).exitCode,
+    ).toBe(0)
+
     leftover(cwd)
 
     const gitIn = (...args: string[]) => {
-      const result = Bun.spawnSync([git!, ...args], { cwd })
+      const result = Bun.spawnSync([git!, ...args], {
+        env: childEnvironment({}),
+        cwd,
+      })
+
       expect(result.exitCode).toBe(0)
 
       return result.stdout.toString().trim()

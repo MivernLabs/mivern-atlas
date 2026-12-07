@@ -44,7 +44,10 @@ function committedRemoval() {
   writeFileSync(join(source, 'nested/notes.md'), 'Notes.\n')
 
   const commit = (...args: string[]) =>
-    expect(Bun.spawnSync([git!, ...args], { cwd }).exitCode).toBe(0)
+    expect(
+      Bun.spawnSync([git!, ...args], { env: childEnvironment({}), cwd })
+        .exitCode,
+    ).toBe(0)
 
   commit('init', '--quiet')
   expect(run(cwd, 'init').code).toBe(0)

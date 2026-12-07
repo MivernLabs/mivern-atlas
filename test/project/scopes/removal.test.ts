@@ -9,6 +9,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
+import { childEnvironment } from '../../support/child-environment.ts'
 import { terminalSymbols } from '../../../src/terminal/index.ts'
 import { scopesSupport } from '../../support/index.ts'
 
@@ -400,7 +401,12 @@ test('the missing scope hint quotes a folder name with shell syntax', () => {
   if (process.platform === 'win32') return
 
   const word = /atlas scope remove (.+)\.\n/.exec(added.stderr)![1]!
-  const echoed = Bun.spawnSync(['sh', '-c', `printf %s ${word}`], { cwd })
+
+  const echoed = Bun.spawnSync(['sh', '-c', `printf %s ${word}`], {
+    env: childEnvironment({}),
+    cwd,
+  })
+
   expect(echoed.stdout.toString()).toBe(folder)
   expect(existsSync(join(cwd, 'pwned'))).toBe(false)
   expect(existsSync(join(cwd, 'tick'))).toBe(false)

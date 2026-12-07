@@ -3,7 +3,11 @@ import { atlasDirectory, portablePath } from '../files/index.ts'
 import { hosts as registry, type RegisteredHost } from '../hosts/index.ts'
 import { type Manifest } from '../manifest/index.ts'
 import {
+  codexGuidanceChain,
   guidanceBudget,
+  totalGuidanceBytes,
+  guidanceReader,
+  inheritedGuidance,
   projectPathLabel,
   manifestLocation,
   projectPathChain,
@@ -17,7 +21,6 @@ import {
   projectGuidanceFiles,
   personalGuidanceFiles,
 } from './guidance-files.ts'
-import { guidanceReader } from './guidance-read.ts'
 import { explainGroups } from './groups.ts'
 import { explainLocation } from './location.ts'
 import {
@@ -72,12 +75,35 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
     hosts: hosts.map((host): ExplainedHost => {
       const read = guidanceReader((path) => projectPathLabel(context, path))
 
+      const codex =
+        scopeKind === 'project' && host.id === 'codex'
+          ? codexGuidanceChain(context, {
+              directory: directories.at(-1),
+              home: options.home,
+              read,
+            })
+          : undefined
+
+      const inherited = codex
+        ? { files: codex.inherited, bytes: totalGuidanceBytes(codex.inherited) }
+        : inheritedGuidance(context, host, {
+            directories,
+            home: options.home,
+            read,
+          })
+
       const files =
         scopeKind === 'project'
           ? projectGuidanceFiles(context, host, {
               directories,
               scopeFolders,
               read,
+              codexFiles: codex?.local,
+              inheritedClaude:
+                host.id === 'claude' &&
+                inherited?.files.some(({ path }) =>
+                  /(?:^|\/)CLAUDE(?:\.local)?\.md$/.test(path),
+                ),
             })
           : personalGuidanceFiles(context, host, read)
 
@@ -88,7 +114,7 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
         path: projectPathLabel(context, skill.path),
       }))
 
-      const budgets = hostBudgets(context, host, files)
+      const budgets = hostBudgets(context, host, files, inherited)
 
       const diagnostics = [
         ...read.diagnostics,
@@ -98,7 +124,14 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
         })),
       ]
 
-      return { id: host.id, files, budgets, skills, diagnostics }
+      return {
+        id: host.id,
+        files,
+        inheritedGuidance: inherited,
+        budgets,
+        skills,
+        diagnostics,
+      }
     }),
   }
 }
@@ -123,11 +156,14 @@ function hostBudgets(
   context: ProjectContext,
   host: RegisteredHost,
   files: ExplainedFile[],
+  inherited: ExplainedHost['inheritedGuidance'],
 ): ExplainedHost['budgets'] {
   const budgets = []
 
   if (host.id === 'codex' && context.scope === 'project') {
-    budgets.push(guidanceBudget('codex', files))
+    budgets.push(
+      guidanceBudget('codex', [...(inherited?.files ?? []), ...files]),
+    )
   }
 
   if (host.id === 'antigravity') {

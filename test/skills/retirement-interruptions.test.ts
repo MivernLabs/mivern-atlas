@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import { fileIdentity } from '../../src/files/index.ts'
 import {
   folderDeleteCommand,
@@ -48,7 +49,7 @@ const sync = await prepareSkillSync(process.cwd(), { scope: "project", flags: ""
 let n = 0;
 await sync.withWrite(new Set(), async () => sync.apply(sync.validate(), { afterRemove: () => { if (++n === ${count}) process.exit(75) } }));`,
     ],
-    { cwd },
+    { env: childEnvironment({}), cwd },
   )
 
   expect(child.stderr.toString()).toBe('')
@@ -75,7 +76,7 @@ await sync.withWrite(new Set(), async () => {
   process.exit(75);
 });`,
     ],
-    { cwd },
+    { env: childEnvironment({}), cwd },
   )
 
   expect(child.stderr.toString()).toBe('')

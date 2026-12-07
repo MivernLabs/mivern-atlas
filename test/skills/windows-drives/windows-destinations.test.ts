@@ -1,6 +1,7 @@
 import { join, parse } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../../support/child-environment.ts'
 import { DestinationPlan } from '../../../src/files/index.ts'
 import { skillsSupport } from '../../support/index.ts'
 import {
@@ -18,7 +19,10 @@ const { fixture, homeFixture, localSkill, run } = skillsSupport
 // overlap.
 
 function windows(...args: string[]) {
-  const result = Bun.spawnSync(['cmd', '/c', ...args])
+  const result = Bun.spawnSync(['cmd', '/c', ...args], {
+    env: childEnvironment({}),
+  })
+
   expect(result.stderr.toString()).toBe('')
   expect(result.exitCode).toBe(0)
 }

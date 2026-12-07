@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import { renderLine } from '../../src/output/index.ts'
 import { pathValue } from '../../src/files/index.ts'
 import { deleteAdvice } from '../../src/skills/kept-copy.ts'
@@ -23,7 +24,10 @@ test.each(shells)(
     const root = directory('atlas-advice-')
 
     const run = (...args: string[]) =>
-      expect(Bun.spawnSync([git, ...args], { cwd: root }).exitCode).toBe(0)
+      expect(
+        Bun.spawnSync([git, ...args], { env: childEnvironment({}), cwd: root })
+          .exitCode,
+      ).toBe(0)
 
     const path = join(root, 'skills/test')
     mkdirSync(path, { recursive: true })
@@ -53,7 +57,10 @@ test.each(shells)(
     const rest = lines[at]!.slice(lines[at]!.indexOf('run:') + 4).trim()
     const pasted = rest || lines[at + 1]!
 
-    Bun.spawnSync([shell, '-c', pasted], { cwd: root })
+    Bun.spawnSync([shell, '-c', pasted], {
+      env: childEnvironment({}),
+      cwd: root,
+    })
 
     expect(existsSync(path)).toBe(false)
     expect(existsSync(join(root, 'skills/test.'))).toBe(true)

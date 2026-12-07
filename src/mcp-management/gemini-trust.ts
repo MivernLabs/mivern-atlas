@@ -1,6 +1,7 @@
-import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { inside, physicalPath } from '../files/index.ts'
+import { geminiSystemPaths, secureGeminiSystemFile } from '../hosts/index.ts'
 import { record } from '../json/index.ts'
 import { expandGeminiSetting } from './gemini-env.ts'
 import { readJsonFile } from './json-file.ts'
@@ -57,17 +58,7 @@ function* trustLayers(
   home: string,
   env: NodeJS.ProcessEnv,
 ): Generator<TrustLayer> {
-  const systemSettings = resolve(
-    root,
-    env.GEMINI_CLI_SYSTEM_SETTINGS_PATH || defaultSystemSettings(),
-  )
-
-  const systemDefaults = resolve(
-    root,
-    env.GEMINI_CLI_SYSTEM_DEFAULTS_PATH ||
-      join(dirname(systemSettings), 'system-defaults.json'),
-  )
-
+  const { systemSettings, systemDefaults } = geminiSystemPaths(root, env)
   const userSettings = join(home, '.gemini', 'settings.json')
 
   const layers = [
@@ -89,7 +80,7 @@ function* trustLayers(
         return
       }
 
-      if (!secureSystemFile(file)) continue
+      if (!secureGeminiSystemFile(file)) continue
     }
 
     const config = readJsonFile(physicalPath(file), 'JSON with comments')
@@ -133,47 +124,6 @@ export function geminiFolderTrustEnabled(
     }
 
     return Boolean(enabled ?? true)
-  }
-
-  return true
-}
-
-function defaultSystemSettings(): string {
-  if (process.platform === 'darwin')
-    return '/Library/Application Support/GeminiCli/settings.json'
-  if (process.platform === 'win32')
-    return 'C:\\ProgramData\\gemini-cli\\settings.json'
-
-  return '/etc/gemini-cli/settings.json'
-}
-
-function secureSystemFile(file: string): boolean {
-  // Gemini accepts root-owned POSIX settings and ancestors that are not
-  // writable by group or others. Check both sides of any symlink.
-  for (const candidate of new Set([file, realpathSync(file)])) {
-    let path = candidate
-
-    while (true) {
-      const link = lstatSync(path)
-      const entry = link.isSymbolicLink() ? statSync(path) : link
-
-      const expectedType =
-        path === candidate ? entry.isFile() : entry.isDirectory()
-
-      if (
-        !expectedType ||
-        link.uid !== 0 ||
-        entry.uid !== 0 ||
-        (entry.mode & 0o022) !== 0
-      )
-        return false
-
-      const parent = dirname(path)
-
-      if (parent === path) break
-
-      path = parent
-    }
   }
 
   return true

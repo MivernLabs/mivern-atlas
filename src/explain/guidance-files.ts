@@ -8,10 +8,11 @@ import {
 import {
   type ProjectContext,
   claudeInstructionPaths,
+  type GuidanceReader,
+  type GuidanceFileSize,
   projectPathLabel,
   targets,
 } from '../project/index.ts'
-import { type GuidanceReader } from './guidance-read.ts'
 import { type ExplainedFile } from './types.ts'
 
 type Inspect = {
@@ -32,6 +33,8 @@ export function projectGuidanceFiles(
     directories: readonly string[]
     scopeFolders: readonly string[]
     read: GuidanceReader
+    codexFiles?: readonly GuidanceFileSize[] | undefined
+    inheritedClaude?: boolean | undefined
   },
 ): ExplainedFile[] {
   const { directories, scopeFolders, read } = options
@@ -63,14 +66,23 @@ export function projectGuidanceFiles(
   }
 
   if (host.id === 'codex') {
-    for (const directory of directories) add(codexFile(directory, read))
-
-    return files
+    return (options.codexFiles ?? []).map(({ path, bytes }) => ({
+      path,
+      bytes,
+      group: groups.get(join(context.root, path)) ?? null,
+      discovery: 'automatic',
+    }))
   }
 
   if (host.id === 'claude') {
+    const useAgentsFallback =
+      !options.inheritedClaude &&
+      !directories.some((directory) =>
+        claudePaths(directory).some((path) => read.file(path)),
+      )
+
     for (const directory of directories) {
-      claudeFiles(directory, groups, { read, add })
+      claudeFiles(directory, groups, { read, add }, useAgentsFallback)
     }
 
     return files
@@ -106,30 +118,28 @@ export function projectGuidanceFiles(
   return files
 }
 
-function codexFile(directory: string, read: GuidanceReader): string {
-  const [preferred, fallback] = codexInstructionPaths(directory)
-  const override = read.file(preferred)
-
-  return override && override.bytes > 0 ? preferred : fallback
+function claudePaths(directory: string): readonly string[] {
+  return [
+    ...claudeInstructionPaths(directory),
+    join(directory, 'CLAUDE.local.md'),
+  ]
 }
 
 function claudeFiles(
   directory: string,
   groups: ReadonlyMap<string, number>,
   { read, add }: Inspect,
+  useAgentsFallback: boolean,
 ): void {
   const agents = join(directory, 'AGENTS.md')
-  const [root, nested] = claudeInstructionPaths(directory)
-  let hasClaudeFile = false
+  const [, nested] = claudeInstructionPaths(directory)
   let importsAgents = false
   let readsAgentsThroughLink = false
 
-  for (const path of [root, nested]) {
+  for (const path of claudePaths(directory)) {
     const file = read.file(path)
 
     if (!file) continue
-
-    hasClaudeFile = true
 
     if (file.physical === read.file(agents)?.physical) {
       add(path, { group: groups.get(agents) ?? null })
@@ -140,7 +150,9 @@ function claudeFiles(
     }
   }
 
-  if (!readsAgentsThroughLink && (!hasClaudeFile || importsAgents)) add(agents)
+  if (!readsAgentsThroughLink && (useAgentsFallback || importsAgents))
+    add(agents)
+  if (useAgentsFallback) add(join(directory, '.claude/AGENTS.md'))
 }
 
 function geminiFiles(directory: string, { read, add }: Inspect): void {
@@ -177,7 +189,13 @@ export function personalGuidanceFiles(
   }
 
   if (host.id === 'codex') {
-    add(codexFile(codexHome(context.root, context.homeOverride), read), 0)
+    const [preferred, fallback] = codexInstructionPaths(
+      codexHome(context.root, context.homeOverride),
+    )
+
+    const override = read.file(preferred)
+
+    add(override && override.bytes > 0 ? preferred : fallback, 0)
 
     return files
   }

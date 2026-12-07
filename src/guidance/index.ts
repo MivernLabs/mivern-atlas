@@ -13,6 +13,7 @@ export {
   assertGuidanceUnedited,
   geminiImport,
   type GuidanceTarget,
+  sectionLocation,
   GuidanceEditError,
   planGuidance,
   guidancePlan,

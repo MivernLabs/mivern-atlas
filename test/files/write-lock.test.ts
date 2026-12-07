@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import {
   diagnosticRow,
   expectKilled,
@@ -38,7 +39,10 @@ const stress = fileURLToPath(
 
 // The pid of a process that has exited.
 function exitedPid() {
-  const child = Bun.spawnSync([process.execPath, '-e', ''])
+  const child = Bun.spawnSync([process.execPath, '-e', ''], {
+    env: childEnvironment({}),
+  })
+
   expect(child.exitCode).toBe(0)
 
   return child.pid
@@ -107,6 +111,7 @@ const leftInUse =
 
 function start(mode: string, lock: string, signals: string) {
   return Bun.spawn([process.execPath, worker, mode, lock, signals], {
+    env: childEnvironment({}),
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -665,6 +670,7 @@ test.each([
 
     const workers = Array.from({ length: 6 }, () =>
       Bun.spawn([process.execPath, stress, folder, '100', crash], {
+        env: childEnvironment({}),
         stdout: 'pipe',
         stderr: 'pipe',
       }),
@@ -788,7 +794,10 @@ test.skipIf(process.platform !== 'darwin')(
 
     // The test runner applies the mock to a built-in module, which a plain
     // run does not.
-    const child = Bun.spawnSync([process.execPath, 'test', machine])
+    const child = Bun.spawnSync([process.execPath, 'test', machine], {
+      env: childEnvironment({}),
+    })
+
     const lines = child.stdout.toString().trim().split('\n')
     expect(lines).toContain('undefined')
     expect(lines.some((line) => /^[0-9a-f]{64}$/.test(line))).toBe(false)

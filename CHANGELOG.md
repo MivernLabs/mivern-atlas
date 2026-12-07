@@ -4,6 +4,7 @@
 
 ### Added
 
+- `atlas explain` lists inherited guidance and file sizes above a nested Atlas project for hosts with a known search rule. The Codex budget includes those ancestors, and the CLI and MCP report the same data.
 - Agents can stage authored rule changes with the `propose_rule` MCP tool. Owners can approve or decline in the host prompt, or use `atlas rules proposals`, `approve` and `decline` to manage pending proposals.
 - `atlas mcp serve` lets coding agents call `explain`, `rules` and `doctor` over stdio. Atlas reads the launch project's state or your personal profile.
 - `atlas mcp add`, `remove` and `list` manage stdio MCP servers for Claude Code, Codex, Gemini CLI and Copilot CLI. Atlas stores environment variable names. For default hosts, Atlas skips unsupported targets, unavailable CLIs and unconfirmed Gemini trust. Atlas updates owned entries in place for Codex, Gemini CLI and the shared project `.mcp.json`. `atlas sync` and `atlas doctor` check drift. Matching entries on fresh clones stay unowned. Removing a selection keeps edited entries and drops local records.
@@ -12,6 +13,7 @@
 
 ### Changed
 
+- `atlas doctor` and `atlas rules` count the same Codex instruction chain as `atlas explain`. They follow Codex project root markers, fallback names and trusted project configuration. With the default markers and no `.git`, Atlas counts only the file Codex selects in the working folder.
 - When an error has a code, Atlas prints it in square brackets on stderr. Include it when you search for the error or report it.
 - Build the standalone binaries with Bun bytecode. On macOS arm64, `atlas --version` startup fell from 32.4 ms to 13.0 ms, and each binary grew by about 4.3 MB.
 

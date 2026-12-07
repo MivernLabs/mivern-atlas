@@ -29,7 +29,10 @@ const deleteAdvice =
     : 'Confirm that no Atlas command is running, then delete it.'
 
 function exitedPid() {
-  const child = Bun.spawnSync([process.execPath, '-e', ''])
+  const child = Bun.spawnSync([process.execPath, '-e', ''], {
+    env: childEnvironment({}),
+  })
+
   expect(child.exitCode).toBe(0)
 
   return child.pid

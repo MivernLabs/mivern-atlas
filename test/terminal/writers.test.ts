@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 
 test('stderr bypasses Bun console color when color is forced in a pipe', () => {
   const terminal = new URL('../../src/terminal/index.ts', import.meta.url)
 
   const options = {
-    env: { FORCE_COLOR: '1' },
+    env: childEnvironment({ FORCE_COLOR: '1', NO_COLOR: undefined }),
     stdout: 'pipe',
     stderr: 'pipe',
   } as const
@@ -43,7 +44,7 @@ test('stdout uses the current console method and stderr writes directly', () => 
      console.error = (text) => error("error: " + text);
      writeStdoutLine("status"); writeStderrLine("warning");`,
     ],
-    { env: { NO_COLOR: '1' } },
+    { env: childEnvironment({ NO_COLOR: '1', FORCE_COLOR: undefined }) },
   )
 
   expect(result.exitCode).toBe(0)
@@ -61,7 +62,7 @@ test('writeStderr writes the given bytes without appending a newline', () => {
       `import { writeStderr } from ${JSON.stringify(terminal.href)};
      writeStderr("warning");`,
     ],
-    { env: { FORCE_COLOR: '1' } },
+    { env: childEnvironment({ FORCE_COLOR: '1', NO_COLOR: undefined }) },
   )
 
   expect(result.exitCode).toBe(0)

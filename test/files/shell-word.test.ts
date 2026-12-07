@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { expect, test } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import { shellWord } from '../../src/files/index.ts'
 
 // Each shell reads the printed word back as the value. /bin/sh is dash on
@@ -34,7 +35,10 @@ test.skipIf(shells.length === 0).each(values.map((value) => [value]))(
     if (word.startsWith('"')) expect(word).not.toContain('!')
 
     for (const shell of shells) {
-      const result = Bun.spawnSync([shell, '-c', `printf '%s' ${word}`])
+      const result = Bun.spawnSync([shell, '-c', `printf '%s' ${word}`], {
+        env: childEnvironment({}),
+      })
+
       expect(result.stderr.toString()).toBe('')
 
       expect({ shell, value: result.stdout.toString() }).toEqual({

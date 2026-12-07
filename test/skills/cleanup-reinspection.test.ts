@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import { DestinationPlan, pathValue } from '../../src/files/index.ts'
 import { renderLine } from '../../src/output/index.ts'
 import { planRecovery, recoverSkills } from '../../src/skills/recovery/index.ts'
@@ -56,7 +57,7 @@ function swappedStaging(moves: number) {
     });
   `,
     ],
-    { cwd },
+    { env: childEnvironment({}), cwd },
   )
 
   expect(child.stderr.toString()).toBe('')

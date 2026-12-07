@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import {
   diagnosticRow,
   expectKilled,
@@ -31,7 +32,10 @@ const locks = ['.write-lock', '.skill-write-lock']
 
 // The pid of a process that has exited.
 function exitedPid() {
-  const child = Bun.spawnSync([process.execPath, '-e', ''])
+  const child = Bun.spawnSync([process.execPath, '-e', ''], {
+    env: childEnvironment({}),
+  })
+
   expect(child.exitCode).toBe(0)
 
   return child.pid
@@ -57,7 +61,7 @@ test('a rerun takes over the write locks of a killed Atlas process', () => {
       `import { installSkillLines } from ${JSON.stringify(skillsModule)};
 await installSkillLines(process.cwd(), "./review-check", { scope: "project", hosts: ["codex"] }, () => process.kill(process.pid, "SIGKILL"));`,
     ],
-    { cwd },
+    { env: childEnvironment({}), cwd },
   )
 
   // On Windows a kill exits with 1 like an error, which would print one.
@@ -233,7 +237,9 @@ test.skipIf(process.getuid?.() === 0)(
     const mode = statSync(folder).mode
 
     function acl(action: string, permission: string) {
-      const result = Bun.spawnSync(['icacls.exe', folder, action, permission])
+      const result = Bun.spawnSync(['icacls.exe', folder, action, permission], {
+        env: childEnvironment({}),
+      })
 
       expect(result.exitCode).toBe(0)
     }

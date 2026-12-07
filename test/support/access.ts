@@ -1,5 +1,6 @@
 import { chmodSync, statSync } from 'node:fs'
 import { userInfo } from 'node:os'
+import { childEnvironment } from './child-environment.ts'
 
 // The error Bun reports for a denied read. Windows maps ERROR_ACCESS_DENIED to EPERM.
 export const deniedError =
@@ -70,7 +71,9 @@ export function withoutWriteAccess<T>(path: string, body: () => T): T {
 }
 
 function icacls(...args: string[]) {
-  const result = Bun.spawnSync(['icacls', ...args])
+  const result = Bun.spawnSync(['icacls', ...args], {
+    env: childEnvironment({}),
+  })
 
   if (result.exitCode !== 0) {
     throw new Error(
@@ -101,7 +104,9 @@ export function withoutAttributes<T>(paths: string[], body: () => T): T {
 }
 
 function chmod(...args: string[]) {
-  const result = Bun.spawnSync(['chmod', ...args])
+  const result = Bun.spawnSync(['chmod', ...args], {
+    env: childEnvironment({}),
+  })
 
   if (result.exitCode !== 0) {
     throw new Error(

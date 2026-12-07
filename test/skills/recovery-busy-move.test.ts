@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import { DestinationPlan, pathValue } from '../../src/files/index.ts'
 import { planRecovery, recoverSkills } from '../../src/skills/recovery/index.ts'
 import { SkillState } from '../../src/skills/state/index.ts'
@@ -48,7 +49,7 @@ test('recovery names a destination that appears between busy moves of the backup
     });
   `,
     ],
-    { cwd },
+    { env: childEnvironment({}), cwd },
   )
 
   expect(child.stderr.toString()).toBe('')

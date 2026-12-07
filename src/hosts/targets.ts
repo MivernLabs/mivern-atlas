@@ -8,7 +8,12 @@ import {
   contains,
   portablePath,
 } from '../files/index.ts'
-import { hosts, type HostId, type RegisteredHost } from './registry.ts'
+import {
+  codexGuidanceNames,
+  hosts,
+  type HostId,
+  type RegisteredHost,
+} from './registry.ts'
 
 export type Scope = 'project' | 'user'
 
@@ -149,14 +154,36 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
 export function codexInstructionPaths(
   directory: string,
 ): readonly [string, string] {
-  return [join(directory, 'AGENTS.override.md'), join(directory, 'AGENTS.md')]
+  const [override, normal] = codexGuidanceNames
+
+  return [join(directory, override), join(directory, normal)]
+}
+
+export function selectCodexInstructions<T>(
+  directory: string,
+  inspect: (path: string) => T | undefined,
+  fallbacks: readonly string[] = [],
+): T | undefined {
+  const candidates = [
+    ...codexInstructionPaths(directory),
+    ...fallbacks.map((name) => join(directory, name)),
+  ]
+
+  for (const path of new Set(candidates)) {
+    const entry = inspect(path)
+
+    if (entry !== undefined) return entry
+  }
+
+  return undefined
 }
 
 export function activeCodexInstructions(directory: string): string {
-  const [preferred, fallback] = codexInstructionPaths(directory)
-  const entry = statSync(preferred, { throwIfNoEntry: false })
-
-  return entry && (!entry.isFile() || entry.size > 0) ? preferred : fallback
+  return (
+    selectCodexInstructions(directory, (path) =>
+      statSync(path, { throwIfNoEntry: false })?.isFile() ? path : undefined,
+    ) ?? codexInstructionPaths(directory)[1]
+  )
 }
 
 export function userInstruction(
@@ -165,7 +192,13 @@ export function userInstruction(
   override?: string,
 ): string | undefined {
   if (host.id === 'codex') {
-    return activeCodexInstructions(codexHome(home, override))
+    const [preferred, fallback] = codexInstructionPaths(
+      codexHome(home, override),
+    )
+
+    const entry = statSync(preferred, { throwIfNoEntry: false })
+
+    return entry && (!entry.isFile() || entry.size > 0) ? preferred : fallback
   }
 
   if (host.id === 'copilot') {

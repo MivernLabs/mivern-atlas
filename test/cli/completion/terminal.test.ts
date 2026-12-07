@@ -81,7 +81,7 @@ for (const shell of ['bash', 'zsh'] as const) {
 
   const version =
     shell === 'bash' && executable && process.platform !== 'win32'
-      ? Bun.spawnSync([executable, '--version'])
+      ? Bun.spawnSync([executable, '--version'], { env: childEnvironment({}) })
           .stdout.toString()
           .match(/version (\d+\.\d+\.\d+)/)?.[1]
       : undefined

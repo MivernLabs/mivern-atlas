@@ -18,8 +18,7 @@ import {
 } from '../../guidance/index.ts'
 import { scopeTarget } from '../scopes/index.ts'
 import { unprintablePathReason } from '../../files/index.ts'
-import { codexGuidanceChain, guidanceBudget } from '../guidance-budgets.ts'
-import { checkTarget, checkClaude } from './guidance.ts'
+import { type guidanceTargetCheck, checkClaude } from './guidance.ts'
 import { type SyncStops } from './sync-stops.ts'
 import { doctorMessage } from './sync-gate.ts'
 
@@ -33,13 +32,14 @@ export async function checkScopes(
     lock: Lockfile | undefined
     failedRules: ReadonlySet<string>
     stops: SyncStops
+    targetCheck: ReturnType<typeof guidanceTargetCheck>
   },
 ): Promise<{
   diagnostics: Diagnostic[]
   scoped: NonNullable<PackGroups<Selection>['scopes']>
   groups: ToggleGroup[]
 }> {
-  const { lock, failedRules, stops } = options
+  const { lock, failedRules, stops, targetCheck } = options
   const diagnostics: Diagnostic[] = []
 
   const scoped: NonNullable<PackGroups<Selection>['scopes']> =
@@ -81,6 +81,7 @@ export async function checkScopes(
           toggles: group?.toggles,
           rulesFailed: failedRules.has(folder),
           stops,
+          targetCheck,
         }),
       )
     } catch (error) {
@@ -106,9 +107,10 @@ export function checkScope(
     toggles: Record<string, PackToggles> | undefined
     rulesFailed: boolean
     stops: SyncStops
+    targetCheck: ReturnType<typeof guidanceTargetCheck>
   },
 ): Diagnostic[] {
-  const { stops, rulesFailed, ...renderOptions } = options
+  const { stops, rulesFailed, targetCheck, ...renderOptions } = options
   const diagnostics: Diagnostic[] = []
   let target: GuidanceTarget
 
@@ -146,22 +148,9 @@ export function checkScope(
   }
 
   diagnostics.push(
-    ...checkTarget(context, target, checkSection, stops),
+    ...targetCheck(target, checkSection),
     checkClaude(context, join(context.root, folder)),
   )
-
-  const chain = codexGuidanceChain(context, folder)
-  const { bytes, limit } = guidanceBudget('codex', chain)
-
-  if (bytes > limit) {
-    diagnostics.push(
-      diagnostic(
-        'warn',
-        target.file,
-        `Codex guidance chain (${chain.map(({ path }) => path).join(' + ')}) is ${bytes} bytes and exceeds the ${limit.toLocaleString('en-US')}-byte default budget.`,
-      ),
-    )
-  }
 
   return diagnostics
 }

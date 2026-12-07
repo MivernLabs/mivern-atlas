@@ -112,7 +112,7 @@ homeTest(
         detected: false,
         instructionFile: null,
         skillDirectory: null,
-        checked: '2026-11-25',
+        checked: '2026-12-06',
         notes: expect.any(String),
         docs: expect.arrayContaining([expect.stringMatching(/^https:\/\//)]),
       }),

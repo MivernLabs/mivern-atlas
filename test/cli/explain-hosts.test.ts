@@ -84,6 +84,10 @@ test('uses personal rules and scoped host targets in a temporary home', () => {
   expect(result.scope).toBe('user')
   expect(result.folder).toBeNull()
 
+  expect(
+    result.hosts.map(({ inheritedGuidance }) => inheritedGuidance),
+  ).toEqual([null, null])
+
   expect(result.groups).toEqual([
     { folder: null, rules: ['~/.atlas/rules/personal.md'], packs: [] },
   ])

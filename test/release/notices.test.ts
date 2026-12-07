@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import { generatePackages } from '../../scripts/release/packages.ts'
 import {
   binaryName,
@@ -55,9 +56,17 @@ test.skipIf(process.platform === 'win32')(
       import.meta.url,
     ).pathname
 
-    expect(Bun.spawnSync(['bash', script, directory]).exitCode).toBe(0)
+    expect(
+      Bun.spawnSync(['bash', script, directory], { env: childEnvironment({}) })
+        .exitCode,
+    ).toBe(0)
+
     expect(existsSync(archive)).toBe(true)
-    const unpacked = Bun.spawnSync(['tar', '-xOf', archive, notices])
+
+    const unpacked = Bun.spawnSync(['tar', '-xOf', archive, notices], {
+      env: childEnvironment({}),
+    })
+
     expect(unpacked.exitCode).toBe(0)
     expect(unpacked.stdout.toString()).toBe(text)
   },

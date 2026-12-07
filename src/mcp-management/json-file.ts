@@ -1,4 +1,5 @@
 import { readStateText, portablePath } from '../files/index.ts'
+import { stripJsonComments } from '../json/index.ts'
 
 export function readJsonFile(
   path: string,
@@ -25,12 +26,4 @@ export function readJsonFile(
   } catch (cause) {
     throw invalid(cause)
   }
-}
-
-// Gemini permits comments but rejects trailing commas in these files.
-function stripJsonComments(text: string): string {
-  return text.replace(
-    /"(?:[^"\\]|\\[\s\S])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
-    (token) => (token.startsWith('/') ? ' ' : token),
-  )
 }

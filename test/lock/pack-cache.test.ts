@@ -12,6 +12,7 @@ import {
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, test, expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import {
   type LockedPack,
   guidanceDigest,
@@ -307,6 +308,7 @@ describe('verified content cache', () => {
 
     const children = Array.from({ length: 6 }, () =>
       Bun.spawn([process.execPath, '-e', code, cache, pin.sha256, markdown], {
+        env: childEnvironment({}),
         stdout: 'pipe',
         stderr: 'pipe',
       }),
