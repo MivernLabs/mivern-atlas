@@ -125,12 +125,19 @@ export function addJsonMcpEntry({
 
   const next = applyByteSplices(before, text, splices)
 
-  const expected = {
-    ...doc,
-    mcpServers: { ...(existingServers ?? {}), [name]: value },
-  }
-
-  verifyAndPublishJson({ path, before, next, expected, format, signal })
+  verifyAndPublishJson({
+    path,
+    before,
+    text,
+    next,
+    edited: { kind: 'splices', splices },
+    doc,
+    servers: existingServers ?? {},
+    name,
+    expectedEntry: value,
+    format,
+    signal,
+  })
 }
 
 export function replaceJsonMcpEntry({
@@ -209,8 +216,19 @@ export function replaceJsonMcpEntry({
     ])
   }
 
-  const expected = { ...doc, mcpServers: { ...servers, [name]: value } }
-  verifyAndPublishJson({ path, before, next, expected, format, signal })
+  verifyAndPublishJson({
+    path,
+    before,
+    text,
+    next,
+    edited: { kind: 'range', start: entry.start, end: entry.end },
+    doc,
+    servers,
+    name,
+    expectedEntry: value,
+    format,
+    signal,
+  })
 }
 
 export function removeJsonMcpEntry({
@@ -239,29 +257,16 @@ export function removeJsonMcpEntry({
   const rootStart = jsonRootObjectStart(text)
 
   const rootObj =
-    rootStart === undefined ? undefined : jsonObjectProperties(text, rootStart)
+    rootStart !== undefined ? jsonObjectProperties(text, rootStart) : undefined
 
-  const serversProp =
-    rootObj === undefined
-      ? undefined
-      : lastProperty(rootObj.properties, 'mcpServers')
+  const serversProp = rootObj && lastProperty(rootObj.properties, 'mcpServers')
 
   const serversObj =
-    serversProp === undefined
-      ? undefined
-      : jsonObjectProperties(text, serversProp.valueStart)
+    serversProp && jsonObjectProperties(text, serversProp.valueStart)
 
-  const target =
-    serversObj === undefined
-      ? undefined
-      : lastProperty(serversObj.properties, name)
+  const target = serversObj && lastProperty(serversObj.properties, name)
 
-  if (
-    serversProp === undefined ||
-    serversObj === undefined ||
-    target === undefined
-  )
-    throw entryChangedDuringSync()
+  if (!serversProp || !serversObj || !target) throw entryChangedDuringSync()
 
   const splices = removePropertySplices(
     text,
@@ -271,9 +276,18 @@ export function removeJsonMcpEntry({
   )
 
   const next = applyByteSplices(before, text, splices)
-  const nextServers = { ...servers }
-  delete nextServers[name]
-  const expected = { ...doc, mcpServers: nextServers }
 
-  verifyAndPublishJson({ path, before, next, expected, format, signal })
+  verifyAndPublishJson({
+    path,
+    before,
+    text,
+    next,
+    edited: { kind: 'splices', splices },
+    doc,
+    servers,
+    name,
+    expectedEntry: undefined,
+    format,
+    signal,
+  })
 }

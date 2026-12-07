@@ -277,32 +277,43 @@ test('inspection scans duplicates on its single read and isolates one host failu
   )
 })
 
-test('deeply nested unrelated remote entry does not overflow the duplicate scan or block another healthy host', () => {
+test('deeply nested unrelated remote entry succeeds across add, replace, remove, and inspection alongside a healthy host', () => {
   const { cwd, run } = workspace()
   const cursorFile = join(cwd, '.cursor', 'mcp.json')
-
-  expect(
-    run([
-      'mcp',
-      'add',
-      'tools',
-      '--host',
-      'cursor',
-      '--host',
-      'kiro',
-      '--',
-      'node',
-      's.js',
-    ]).code,
-  ).toBe(0)
-
+  const kiroFile = join(cwd, '.kiro', 'settings', 'mcp.json')
   const depth = 22_000
   const deep = '{"a":'.repeat(depth) + '1' + '}'.repeat(depth)
+  const remoteFragment = `"remote":{"url":"https://example.invalid","nested":${deep}}`
 
-  writeFileSync(
-    cursorFile,
-    `{"mcpServers":{"remote":{"url":"https://example.invalid","nested":${deep}},"tools":{"type":"stdio","command":"node","args":["s.js"]}}}\n`,
-  )
+  mkdirSync(dirname(cursorFile), { recursive: true })
+  writeFileSync(cursorFile, `{"mcpServers":{${remoteFragment}}}\n`)
+
+  const added = run([
+    'mcp',
+    'add',
+    'tools',
+    '--host',
+    'cursor',
+    '--host',
+    'kiro',
+    '--',
+    'node',
+    'v1.js',
+  ])
+
+  expect(added.code).toBe(0)
+  expect(read(cursorFile)).toContain(remoteFragment)
+
+  expect(json(cursorFile).mcpServers.tools).toEqual({
+    type: 'stdio',
+    command: 'node',
+    args: ['v1.js'],
+  })
+
+  expect(json(kiroFile).mcpServers.tools).toEqual({
+    command: 'node',
+    args: ['v1.js'],
+  })
 
   const check = run(['sync', '--check'])
   expect(check.code).toBe(0)
@@ -327,4 +338,39 @@ test('deeply nested unrelated remote entry does not overflow the duplicate scan 
       }),
     ]),
   )
+
+  const replaced = run([
+    'mcp',
+    'add',
+    'tools',
+    '--host',
+    'cursor',
+    '--host',
+    'kiro',
+    '--',
+    'node',
+    'v2.js',
+  ])
+
+  expect(replaced.code).toBe(0)
+  expect(replaced.out).toContain('Updated.')
+  expect(read(cursorFile)).toContain(remoteFragment)
+
+  expect(json(cursorFile).mcpServers.tools).toEqual({
+    type: 'stdio',
+    command: 'node',
+    args: ['v2.js'],
+  })
+
+  expect(json(kiroFile).mcpServers.tools).toEqual({
+    command: 'node',
+    args: ['v2.js'],
+  })
+
+  const removed = run(['mcp', 'remove', 'tools'])
+  expect(removed.code).toBe(0)
+  expect(removed.out).toContain('Removed.')
+  expect(read(cursorFile)).toContain(remoteFragment)
+  expect(Object.keys(json(cursorFile).mcpServers)).toEqual(['remote'])
+  expect(json(kiroFile).mcpServers).toEqual({})
 })

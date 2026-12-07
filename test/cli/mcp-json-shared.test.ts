@@ -351,3 +351,80 @@ test('recovering a shared file onto another host updates the install record with
   expect(json(sharedFile).mcpServers).toEqual({})
   expect(json(userInstalls).installs).toEqual([])
 })
+
+test('preview caches an absent shared file even when the file appears before a second host is inspected', () => {
+  const { home, root, run } = workspace()
+  const scope = ['--scope', 'user']
+  expect(run(['init', ...scope]).code).toBe(0)
+
+  const kiroDir = join(home, '.kiro', 'settings')
+  const sharedFile = join(kiroDir, 'mcp.json')
+  const userManifest = join(home, '.atlas', 'atlas.json')
+  mkdirSync(kiroDir, { recursive: true })
+  mkdirSync(join(home, '.junie'), { recursive: true })
+
+  symlinkSync(
+    kiroDir,
+    join(home, '.junie', 'mcp'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  )
+
+  const manifest = json(userManifest)
+  manifest.schema = 3
+
+  manifest.mcp = {
+    servers: {
+      a: { command: 'node', args: ['a.js'], hosts: ['kiro'] },
+      b: { command: 'node', args: ['b.js'], hosts: ['junie'] },
+    },
+  }
+
+  save(userManifest, manifest)
+
+  const appeared =
+    JSON.stringify(
+      {
+        mcpServers: {
+          a: { command: 'node', args: ['a.js'] },
+          b: { command: 'node', args: ['b.js'] },
+        },
+      },
+      null,
+      2,
+    ) + '\n'
+
+  const preload = join(root, 'appear-between-reads.ts')
+
+  writeFileSync(
+    preload,
+    `
+    import * as fs from 'node:fs'
+    import { mock } from 'bun:test'
+    const readFileSync = fs.readFileSync
+    let created = false
+    mock.module('node:fs', () => ({
+      ...fs,
+      readFileSync(path, options) {
+        try {
+          return readFileSync(path, options)
+        } catch (error) {
+          if (!created && path === ${JSON.stringify(sharedFile)}) {
+            created = true
+            fs.writeFileSync(${JSON.stringify(sharedFile)}, ${JSON.stringify(appeared)})
+          }
+          throw error
+        }
+      },
+    }))
+  `,
+  )
+
+  const check = run(['sync', '--check', ...scope], undefined, preload)
+  expect(check.code).toBe(3)
+  expect(check.out).toContain('MCP a (kiro)')
+  expect(check.out).toContain('MCP b (junie)')
+
+  expect(
+    check.out.match(/Missing entry\. Sync would install it\./g),
+  ).toHaveLength(2)
+})

@@ -76,32 +76,39 @@ export type Config =
   | { readonly kind: 'failed'; readonly reason: string }
 
 export function configReader(): (target: DriverTarget) => Config {
-  const cache = new Map<string, Config>()
+  const cache = new Map<
+    string,
+    { readonly config: Config; readonly snapshot: boolean }
+  >()
 
   return (target) => {
     const previous = cache.get(target.file)
 
     if (
       previous &&
-      (previous.kind === 'failed' ||
-        previous.text !== undefined ||
-        target.readSnapshot === undefined)
+      (previous.config.kind === 'failed' ||
+        previous.snapshot ||
+        target.readSnapshot === undefined ||
+        Object.keys(previous.config.entries).length === 0)
     )
-      return previous
+      return previous.config
 
-    let result: Config
+    let config: Config
 
     try {
-      result = { kind: 'read', ...readTargetConfig(target) }
+      config = { kind: 'read', ...readTargetConfig(target) }
     } catch (error) {
       if (isProgrammingError(error)) throw error
 
-      result = { kind: 'failed', reason: errorMessage(error) }
+      config = { kind: 'failed', reason: errorMessage(error) }
     }
 
-    cache.set(target.file, result)
+    cache.set(target.file, {
+      config,
+      snapshot: target.readSnapshot !== undefined,
+    })
 
-    return result
+    return config
   }
 }
 
