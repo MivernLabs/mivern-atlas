@@ -4,6 +4,7 @@
 
 ### Added
 
+- `atlas explain` lists inherited guidance and file sizes above a nested Atlas project for hosts with a known search rule. The Codex budget includes those ancestors, and the CLI and MCP report the same data.
 - Agents can stage authored rule changes with the `propose_rule` MCP tool. Owners can approve or decline in the host prompt, or use `atlas rules proposals`, `approve` and `decline` to manage pending proposals.
 - `atlas mcp serve` lets coding agents call `explain`, `rules` and `doctor` over stdio. Atlas reads the launch project's state or your personal profile.
 - `atlas mcp add`, `remove` and `list` manage stdio MCP servers for Claude Code, Codex, Gemini CLI and Copilot CLI. Atlas stores environment variable names. For default hosts, Atlas skips unsupported targets, unavailable CLIs and unconfirmed Gemini trust. `atlas sync` and `atlas doctor` check drift. Matching entries on fresh clones stay unowned. Removing a selection keeps edited entries and drops local records.

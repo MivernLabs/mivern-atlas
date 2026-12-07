@@ -57,4 +57,9 @@ export { resolveRulePacks } from './guidance-rules.ts'
 export { projectPathChain } from './scopes/index.ts'
 export { targets, targetHosts, claudeInstructionPaths } from './host-targets.ts'
 export { guidanceBudget } from './guidance-budgets.ts'
+export { guidanceReader, type GuidanceReader } from './guidance-read.ts'
+export {
+  inheritedGuidance,
+  type InheritedGuidance,
+} from './inherited-guidance.ts'
 export { editMcp, listMcp } from './mcp.ts'

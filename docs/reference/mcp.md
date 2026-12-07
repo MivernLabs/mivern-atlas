@@ -58,7 +58,7 @@ For expected errors, the tool returns `isError: true` and the CLI error message 
 - If Atlas starts outside a project, personal queries still run, and project queries return `explain-project`.
 - Personal calls (`user` scope) use the default home or the directory the host passes to `atlas mcp serve --home <dir>`.
 - An explicit `path` must resolve inside the launch project, including through a symbolic link.
-- For project queries, `explain` uses the nearest project containing the requested path, matching the CLI. Atlas also requires that project's root to lie inside the launch project.
+- For project queries, `explain` uses the nearest project containing the requested path, matching the CLI. Atlas also requires that project's root to lie inside the launch project. The result can include paths and sizes for guidance that a host discovers above the project root.
 
 ## Output versions
 

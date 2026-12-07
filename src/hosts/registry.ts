@@ -2,6 +2,14 @@ import { guidanceLimits } from './guidance-limits.ts'
 
 // Keep the complete host registry together so the host IDs derive from one table.
 const checked = '2026-11-25'
+export const codexGuidanceNames = ['AGENTS.override.md', 'AGENTS.md'] as const
+
+type ParentGuidance = {
+  readonly boundary: 'marker' | 'filesystem' | 'home' | 'home-or-marker'
+  readonly files: readonly string[]
+  readonly selection?: 'first' | 'first-nonempty'
+  readonly order?: 'nearest-first'
+}
 
 type Host = {
   id: string
@@ -15,6 +23,7 @@ type Host = {
     rootPrecedence?: readonly string[]
     extraRoot?: readonly string[]
   }
+  parentGuidance?: ParentGuidance
   userGuidance?: { fallback?: string; extra?: readonly string[] }
   userInstruction?: string
   userSkillDirs: readonly string[]
@@ -36,6 +45,11 @@ export const hosts = [
     ],
     detection: { binaries: ['codex'], paths: ['.codex'] },
     projectSkillDirs: ['.agents/skills'],
+    parentGuidance: {
+      boundary: 'marker',
+      files: codexGuidanceNames,
+      selection: 'first-nonempty',
+    },
     userInstruction: '.codex/AGENTS.md',
     userSkillDirs: ['.agents/skills'],
     notes: `CODEX_HOME can override the instruction path. Legacy user skills can appear alongside shared skills. Project instructions share a ${guidanceLimits.codex.toLocaleString('en-US')}-byte default budget along the current path.`,
@@ -50,6 +64,10 @@ export const hosts = [
     ],
     detection: { binaries: ['claude'], paths: ['.claude'] },
     projectSkillDirs: ['.claude/skills'],
+    parentGuidance: {
+      boundary: 'filesystem',
+      files: ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md'],
+    },
     userInstruction: '.claude/CLAUDE.md',
     userSkillDirs: ['.claude/skills'],
     notes:
@@ -57,6 +75,12 @@ export const hosts = [
   },
   {
     id: 'opencode',
+    parentGuidance: {
+      boundary: 'home-or-marker',
+      files: ['AGENTS.md', 'CLAUDE.md'],
+      selection: 'first',
+      order: 'nearest-first',
+    },
     userGuidance: { fallback: '.claude/CLAUDE.md' },
     name: 'OpenCode',
     checked,
@@ -73,6 +97,15 @@ export const hosts = [
   },
   {
     id: 'antigravity',
+    parentGuidance: {
+      boundary: 'marker',
+      files: [
+        'AGENTS.md',
+        'GEMINI.md',
+        '.agents/AGENTS.md',
+        '.agents/GEMINI.md',
+      ],
+    },
     projectGuidance: { extraRoot: ['GEMINI.md'] },
     userGuidance: { extra: ['.gemini/GEMINI.md'] },
     name: 'Antigravity',
@@ -103,6 +136,7 @@ export const hosts = [
   },
   {
     id: 'gemini',
+    parentGuidance: { boundary: 'marker', files: ['GEMINI.md'] },
     name: 'Gemini CLI',
     checked,
     docs: [
@@ -143,6 +177,16 @@ export const hosts = [
   },
   {
     id: 'copilot',
+    parentGuidance: {
+      boundary: 'marker',
+      files: [
+        '.github/copilot-instructions.md',
+        'AGENTS.md',
+        'CLAUDE.md',
+        '.claude/CLAUDE.md',
+        'GEMINI.md',
+      ],
+    },
     projectGuidance: { nestedAgents: true },
     name: 'Copilot',
     checked,
@@ -228,6 +272,11 @@ export const hosts = [
   },
   {
     id: 'amp',
+    parentGuidance: {
+      boundary: 'home',
+      files: ['AGENTS.md', 'AGENT.md', 'CLAUDE.md'],
+      selection: 'first',
+    },
     projectGuidance: { nestedAgents: true },
     name: 'Amp',
     checked,
@@ -258,6 +307,7 @@ export const hosts = [
   },
   {
     id: 'goose',
+    parentGuidance: { boundary: 'marker', files: ['.goosehints', 'AGENTS.md'] },
     projectGuidance: { nestedAgents: true },
     name: 'Goose',
     checked,
@@ -277,6 +327,14 @@ export const hosts = [
   },
   {
     id: 'factory',
+    parentGuidance: {
+      boundary: 'marker',
+      files: ['', '.factory/', '.agents/', '.agent/'].flatMap((directory) =>
+        ['AGENTS.md', 'agents.md', 'Agents.md', 'CLAUDE.md', 'Claude.md'].map(
+          (file) => directory + file,
+        ),
+      ),
+    },
     projectGuidance: { nestedAgents: true },
     name: 'Factory Droid',
     checked,
@@ -313,6 +371,16 @@ export const hosts = [
   },
   {
     id: 'muse',
+    parentGuidance: {
+      boundary: 'marker',
+      files: [
+        'AGENTS.md',
+        'CLAUDE.md',
+        '.agents/AGENTS.md',
+        '.claude/CLAUDE.md',
+      ],
+      selection: 'first',
+    },
     name: 'Muse Code',
     checked,
     docs: [

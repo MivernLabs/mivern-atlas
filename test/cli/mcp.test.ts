@@ -58,6 +58,8 @@ test('lists three read-only tools and propose_rule and returns the CLI JSON with
     json,
   } = mcpFixture()
 
+  put(area, '.git', 'gitdir: worktree\n')
+  put(area, 'AGENTS.md', 'Instructions above the launch project.\n')
   const before = snapshot(area)
 
   const client = new Client(

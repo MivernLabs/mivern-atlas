@@ -8,7 +8,12 @@ import {
   contains,
   portablePath,
 } from '../files/index.ts'
-import { hosts, type HostId, type RegisteredHost } from './registry.ts'
+import {
+  codexGuidanceNames,
+  hosts,
+  type HostId,
+  type RegisteredHost,
+} from './registry.ts'
 
 export type Scope = 'project' | 'user'
 
@@ -149,7 +154,9 @@ export function coverSkillDirs(ids: readonly HostId[], scope: Scope): string[] {
 export function codexInstructionPaths(
   directory: string,
 ): readonly [string, string] {
-  return [join(directory, 'AGENTS.override.md'), join(directory, 'AGENTS.md')]
+  const [override, normal] = codexGuidanceNames
+
+  return [join(directory, override), join(directory, normal)]
 }
 
 export function activeCodexInstructions(directory: string): string {

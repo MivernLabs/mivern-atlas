@@ -4,6 +4,8 @@ import { hosts as registry, type RegisteredHost } from '../hosts/index.ts'
 import { type Manifest } from '../manifest/index.ts'
 import {
   guidanceBudget,
+  guidanceReader,
+  inheritedGuidance,
   projectPathLabel,
   manifestLocation,
   projectPathChain,
@@ -17,7 +19,6 @@ import {
   projectGuidanceFiles,
   personalGuidanceFiles,
 } from './guidance-files.ts'
-import { guidanceReader } from './guidance-read.ts'
 import { explainGroups } from './groups.ts'
 import { explainLocation } from './location.ts'
 import {
@@ -88,7 +89,13 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
         path: projectPathLabel(context, skill.path),
       }))
 
-      const budgets = hostBudgets(context, host, files)
+      const inherited = inheritedGuidance(context, host, {
+        directories,
+        home: options.home,
+        read,
+      })
+
+      const budgets = hostBudgets(context, host, files, inherited)
 
       const diagnostics = [
         ...read.diagnostics,
@@ -98,7 +105,14 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
         })),
       ]
 
-      return { id: host.id, files, budgets, skills, diagnostics }
+      return {
+        id: host.id,
+        files,
+        inheritedGuidance: inherited,
+        budgets,
+        skills,
+        diagnostics,
+      }
     }),
   }
 }
@@ -123,11 +137,14 @@ function hostBudgets(
   context: ProjectContext,
   host: RegisteredHost,
   files: ExplainedFile[],
+  inherited: ExplainedHost['inheritedGuidance'],
 ): ExplainedHost['budgets'] {
   const budgets = []
 
   if (host.id === 'codex' && context.scope === 'project') {
-    budgets.push(guidanceBudget('codex', files))
+    budgets.push(
+      guidanceBudget('codex', [...(inherited?.files ?? []), ...files]),
+    )
   }
 
   if (host.id === 'antigravity') {

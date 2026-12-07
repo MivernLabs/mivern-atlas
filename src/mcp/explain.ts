@@ -63,6 +63,14 @@ const host = z.looseObject({
       }),
     )
     .readonly(),
+  inheritedGuidance: z
+    .looseObject({
+      files: z
+        .array(z.looseObject({ path: z.string(), bytes: z.number() }))
+        .readonly(),
+      bytes: z.number(),
+    })
+    .nullable(),
   budgets: z
     .array(
       z.looseObject({

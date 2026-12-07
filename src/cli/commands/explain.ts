@@ -112,7 +112,30 @@ function explanationLines(result: ExplainResult): OutputLine[] {
       ])
     }
 
-    if (!host.files.length) lines.push('  No guidance files.')
+    const inherited = host.inheritedGuidance
+
+    if (!host.files.length && !inherited?.files.length) {
+      lines.push('  No guidance files.')
+    }
+
+    if (result.scope === 'project' && inherited === null) {
+      lines.push('  Atlas does not know where this host loads parent guidance.')
+    }
+
+    if (inherited?.files.length) {
+      lines.push([
+        '  Inherited guidance ',
+        mark('minor', `(${inherited.bytes} bytes)`),
+      ])
+
+      for (const { path, bytes } of inherited.files) {
+        lines.push([
+          '    ',
+          mark('path', terminalText(path)),
+          ` (${bytes} bytes)`,
+        ])
+      }
+    }
 
     for (const { path, message } of host.diagnostics) {
       lines.push([

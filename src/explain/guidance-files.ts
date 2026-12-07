@@ -8,10 +8,10 @@ import {
 import {
   type ProjectContext,
   claudeInstructionPaths,
+  type GuidanceReader,
   projectPathLabel,
   targets,
 } from '../project/index.ts'
-import { type GuidanceReader } from './guidance-read.ts'
 import { type ExplainedFile } from './types.ts'
 
 type Inspect = {
