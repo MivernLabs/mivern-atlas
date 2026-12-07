@@ -168,6 +168,19 @@ export function removePropertySplices(
   ]
 }
 
+export function utf8ByteRange(
+  text: string,
+  start: number,
+  end: number,
+): { readonly start: number; readonly end: number } {
+  const byteStart = Buffer.byteLength(text.slice(0, start))
+
+  return {
+    start: byteStart,
+    end: byteStart + Buffer.byteLength(text.slice(start, end)),
+  }
+}
+
 export function applyByteSplices(
   before: Buffer,
   text: string,
@@ -177,14 +190,13 @@ export function applyByteSplices(
   let byteCursor = 0
 
   for (const { start, end, replacement } of splices) {
-    const byteStart = Buffer.byteLength(text.slice(0, start))
-    const byteEnd = byteStart + Buffer.byteLength(text.slice(start, end))
+    const range = utf8ByteRange(text, start, end)
 
-    parts.push(before.subarray(byteCursor, byteStart))
+    parts.push(before.subarray(byteCursor, range.start))
 
     if (replacement.length > 0) parts.push(Buffer.from(replacement, 'utf8'))
 
-    byteCursor = byteEnd
+    byteCursor = range.end
   }
 
   parts.push(before.subarray(byteCursor))

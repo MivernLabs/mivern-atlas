@@ -393,33 +393,38 @@ test('preview caches an absent shared file even when the file appears before a s
       2,
     ) + '\n'
 
+  const jsonFileModule = new URL(
+    '../../src/mcp-management/json-file.ts',
+    import.meta.url,
+  ).href
+
   const preload = join(root, 'appear-between-reads.ts')
 
   writeFileSync(
     preload,
     `
-    import * as fs from 'node:fs'
+    import { writeFileSync } from 'node:fs'
     import { mock } from 'bun:test'
-    const readFileSync = fs.readFileSync
+    import * as jsonFile from ${JSON.stringify(jsonFileModule)}
+    const readWithText = jsonFile.readJsonFileWithText
     let created = false
-    mock.module('node:fs', () => ({
-      ...fs,
-      readFileSync(path, options) {
-        try {
-          return readFileSync(path, options)
-        } catch (error) {
-          if (!created && path === ${JSON.stringify(sharedFile)}) {
-            created = true
-            fs.writeFileSync(${JSON.stringify(sharedFile)}, ${JSON.stringify(appeared)})
-          }
-          throw error
+    mock.module(${JSON.stringify(jsonFileModule)}, () => ({
+      ...jsonFile,
+      readJsonFileWithText(path, format) {
+        const result = readWithText(path, format)
+        if (!created && result === undefined && path === ${JSON.stringify(sharedFile)}) {
+          created = true
+          writeFileSync(${JSON.stringify(sharedFile)}, ${JSON.stringify(appeared)})
         }
+        return result
       },
     }))
   `,
   )
 
   const check = run(['sync', '--check', ...scope], undefined, preload)
+  expect(existsSync(sharedFile)).toBe(true)
+  expect(read(sharedFile)).toBe(appeared)
   expect(check.code).toBe(3)
   expect(check.out).toContain('MCP a (kiro)')
   expect(check.out).toContain('MCP b (junie)')

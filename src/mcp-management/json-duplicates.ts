@@ -7,6 +7,8 @@ import {
 
 export type JsonAmbiguity = {
   readonly text: string
+  readonly rootCounts: ReadonlyMap<string, number>
+  readonly serverCounts: ReadonlyMap<string, number>
   readonly repeatedMcpServers: boolean
   readonly duplicateServers: ReadonlySet<string>
   readonly serverStarts: ReadonlyMap<string, number>
@@ -37,20 +39,23 @@ export function inspectJsonAmbiguity(text: string): JsonAmbiguity {
   if (rootObj === undefined) {
     return {
       text,
+      rootCounts: new Map(),
+      serverCounts: new Map(),
       repeatedMcpServers: false,
       duplicateServers: new Set(),
       serverStarts: new Map(),
     }
   }
 
-  let mcpServersCount = 0
+  const rootCounts = new Map<string, number>()
   const serverCounts = new Map<string, number>()
   const serverStarts = new Map<string, number>()
 
   for (const property of rootObj.properties) {
+    rootCounts.set(property.name, (rootCounts.get(property.name) ?? 0) + 1)
+
     if (property.name !== 'mcpServers') continue
 
-    mcpServersCount++
     const serversObj = jsonObjectProperties(text, property.valueStart)
 
     if (serversObj === undefined) continue
@@ -72,7 +77,9 @@ export function inspectJsonAmbiguity(text: string): JsonAmbiguity {
 
   return {
     text,
-    repeatedMcpServers: mcpServersCount > 1,
+    rootCounts,
+    serverCounts,
+    repeatedMcpServers: (rootCounts.get('mcpServers') ?? 0) > 1,
     duplicateServers,
     serverStarts,
   }
@@ -110,7 +117,7 @@ export function firstDuplicateKey(
 
 // Scan only the entry's own members and one nested object level (such as env)
 // so deeply nested values in an entry cannot overflow the call stack.
-function firstDuplicateEntryMember(
+export function firstDuplicateEntryMember(
   text: string,
   objectStart: number,
 ): string | undefined {

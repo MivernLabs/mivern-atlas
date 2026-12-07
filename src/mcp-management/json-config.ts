@@ -1,8 +1,7 @@
 import {
+  createFile,
   decodeStateText,
   lineEnding,
-  replaceFile,
-  stat,
   writePath,
 } from '../files/index.ts'
 import { record } from '../json/index.ts'
@@ -55,11 +54,9 @@ export function addJsonMcpEntry({
       'utf8',
     )
 
-    replaceFile(path, next, () => {
-      signal.throwIfAborted()
+    signal.throwIfAborted()
 
-      if (stat(path) !== undefined) throw entryChangedDuringSync()
-    })
+    if (!createFile(path, next)) throw entryChangedDuringSync()
 
     return
   }
@@ -100,26 +97,26 @@ export function addJsonMcpEntry({
   const eol = lineEnding(text)
   const serversProp = lastProperty(rootObj.properties, 'mcpServers')
 
-  const splices =
-    serversProp === undefined
-      ? insertPropertySplices(
-          text,
-          rootStart,
-          'mcpServers',
-          { [name]: value },
-          eol,
-          '  ',
-          '',
-        )
-      : insertPropertySplices(
-          text,
-          serversProp.valueStart,
-          name,
-          value,
-          eol,
-          '    ',
-          '  ',
-        )
+  const serversObj =
+    serversProp && jsonObjectProperties(text, serversProp.valueStart)
+
+  if (serversProp !== undefined && serversObj === undefined)
+    throw entryChangedDuringSync()
+
+  const containerStart = serversProp ? serversProp.valueStart : rootStart
+  const containerClose = serversObj ? serversObj.close : rootObj.close
+  const key = serversProp ? name : 'mcpServers'
+  const insertedValue = serversProp ? value : { [name]: value }
+
+  const splices = insertPropertySplices(
+    text,
+    containerStart,
+    key,
+    insertedValue,
+    eol,
+    serversProp ? '    ' : '  ',
+    serversProp ? '  ' : '',
+  )
 
   if (splices === undefined) throw entryChangedDuringSync()
 
@@ -130,7 +127,14 @@ export function addJsonMcpEntry({
     before,
     text,
     next,
-    edited: { kind: 'splices', splices },
+    edited: {
+      kind: 'add',
+      containerStart,
+      containerClose,
+      splices,
+      key,
+      insertedValue,
+    },
     doc,
     servers: existingServers ?? {},
     name,
@@ -172,14 +176,13 @@ export function replaceJsonMcpEntry({
   const rootStart = jsonRootObjectStart(text)
 
   const serversSpan =
-    rootStart === undefined
-      ? undefined
-      : jsonPropertySpan(text, rootStart, 'mcpServers')
+    rootStart !== undefined
+      ? jsonPropertySpan(text, rootStart, 'mcpServers')
+      : undefined
 
   const entry = serversSpan && jsonPropertySpan(text, serversSpan.start, name)
 
-  if (entry === undefined || entry.end <= entry.start)
-    throw entryChangedDuringSync()
+  if (!entry || entry.end <= entry.start) throw entryChangedDuringSync()
 
   const eol = lineEnding(text)
   const oldEntry = servers[name]
@@ -221,35 +224,27 @@ export function replaceJsonMcpEntry({
     before,
     text,
     next,
-    edited: { kind: 'range', start: entry.start, end: entry.end },
+    edited: { kind: 'replace', start: entry.start, end: entry.end },
     doc,
     servers,
     name,
     expectedEntry: value,
     format,
+    rejectDuplicates,
     signal,
   })
 }
 
-export function removeJsonMcpEntry({
-  base,
-  user,
-  file,
-  name,
-  installedSha256,
-  signal,
-  format = 'JSON with comments',
-}: JsonLocation & {
-  readonly name: string
-  readonly installedSha256: string
-}): void {
+export function removeJsonMcpEntry(
+  options: JsonLocation & {
+    readonly name: string
+    readonly installedSha256: string
+  },
+): void {
+  const { name, signal, format = 'JSON with comments' } = options
+
   const { path, before, text, doc, servers } = readOwnedJsonConfig({
-    base,
-    user,
-    file,
-    name,
-    installedSha256,
-    signal,
+    ...options,
     format,
     rejectDuplicates: true,
   })
@@ -282,7 +277,14 @@ export function removeJsonMcpEntry({
     before,
     text,
     next,
-    edited: { kind: 'splices', splices },
+    edited: {
+      kind: 'remove',
+      containerStart: serversProp.valueStart,
+      containerClose: serversObj.close,
+      soleProperty: serversObj.properties.length === 1,
+      target,
+      splices,
+    },
     doc,
     servers,
     name,

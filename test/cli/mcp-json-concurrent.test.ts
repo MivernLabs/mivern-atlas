@@ -1,4 +1,5 @@
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -128,4 +129,51 @@ test('refuses symlinked project folder, symlinked config file, and concurrent ed
 
   expect(run(['sync']).out).toContain('Updated.')
   expect(json(file).mcpServers.tools.args).toEqual(['new.js'])
+})
+
+test('adding to a new config file refuses to overwrite a file created before the final create', () => {
+  const { cwd, installs, root, run } = workspace()
+  const file = join(cwd, '.cursor', 'mcp.json')
+
+  const concurrent =
+    '{\n  "mcpServers": {\n    "remote": {\n      "command": "keep"\n    }\n  }\n}\n'
+
+  const preload = join(root, 'appear-before-create.ts')
+
+  writeFileSync(
+    preload,
+    `
+    import * as fs from 'node:fs'
+    import { mock } from 'bun:test'
+    const write = fs.writeFileSync
+    let created = false
+    mock.module('node:fs', () => ({
+      ...fs,
+      writeFileSync(path, value, options) {
+        if (!created && typeof path === 'number' && Buffer.isBuffer(value) && value.includes('"tools"')) {
+          created = true
+          write(${JSON.stringify(file)}, ${JSON.stringify(concurrent)})
+        }
+        return write(path, value, options)
+      },
+    }))
+  `,
+  )
+
+  const added = run(
+    ['mcp', 'add', 'tools', '--host', 'cursor', '--', 'node', 's.js'],
+    undefined,
+    preload,
+  )
+
+  expect(added.code).toBe(1)
+  expect(added.err).toContain('The entry changed during sync.')
+  expect(read(file)).toBe(concurrent)
+  expect(existsSync(installs)).toBe(false)
+
+  expect(
+    readdirSync(join(cwd, '.cursor')).some((name) =>
+      name.startsWith('.atlas-write-'),
+    ),
+  ).toBe(false)
 })
