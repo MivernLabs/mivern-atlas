@@ -153,13 +153,12 @@ function planMemberReplace({
       }
     }
 
-    const original = copySplices(splices)
-    steps.push(original)
+    steps.push(splices)
 
     currentBytes = applyByteSplices(
       currentBytes,
       currentText,
-      copySplices(original),
+      copySplices(splices),
     )
 
     currentText = currentBytes.toString('utf8')

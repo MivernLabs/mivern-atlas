@@ -149,3 +149,14 @@ test('comment scanners handle CRLF line endings around line comments', () => {
   const afterBlockComment = sameLineCommentEnd(text, secondValueEnd)
   expect(text.slice(afterBlockComment, afterBlockComment + 2)).toBe('\r\n')
 })
+
+test('sameLineCommentEnd keeps a block comment that the scan limit cuts through', () => {
+  const text = '"a" /* note */ ,'
+  const valueEnd = '"a"'.length
+  const blockStart = text.indexOf('/*')
+  const closeEnd = text.indexOf('*/') + 2
+
+  expect(sameLineCommentEnd(text, valueEnd, closeEnd - 1)).toBe(blockStart)
+  expect(sameLineCommentEnd(text, valueEnd, closeEnd)).toBe(closeEnd)
+  expect(sameLineCommentEnd(text, valueEnd)).toBe(text.indexOf(','))
+})
