@@ -65,7 +65,7 @@ type GuidanceCheck = {
 }
 
 // SyncStops keeps the first blocking stop in sync's order. Budget checks
-// report an independent failure when a host would truncate guidance.
+// report warnings and failures independently of that stop.
 export async function doctorProject(
   context: ProjectContext,
   platform: NodeJS.Platform = process.platform,
@@ -92,8 +92,15 @@ export async function doctorProject(
   return [
     ...stops.settle(guidance.diagnostics, skills),
     ...(guidance.budgets ?? []).map((budget) => {
+      const enforcesBudget =
+        context.scope === 'user' ||
+        guidance.manifest?.hosts?.includes(budget.host) === true
+
+      const fails = budget.over && enforcesBudget
+      const warns = budget.over || budget.status !== 'measured'
+
       const line = diagnostic(
-        budget.over ? 'fail' : budget.status === 'measured' ? 'ok' : 'warn',
+        fails ? 'fail' : warns ? 'warn' : 'ok',
         budget.path,
         hostBudgetMessage(budget, 'doctor'),
       )

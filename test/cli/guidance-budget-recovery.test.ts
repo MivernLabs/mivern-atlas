@@ -197,7 +197,7 @@ test('a scoped budget suggests the rules picker with the same path for an unquot
   expect(invoke(['add', 'team/review', '--path', 'app']).code).toBe(0)
 
   const doctor = invoke(['doctor', '--json'])
-  expect(doctor.code).toBe(1)
+  expect(doctor.code).toBe(0)
   const diagnostics: DiagnosticJson[] = JSON.parse(doctor.stdout)
 
   const budget = diagnostics.find(
@@ -205,5 +205,8 @@ test('a scoped budget suggests the rules picker with the same path for an unquot
       file === 'app/AGENTS.md' && message.startsWith('Antigravity'),
   )
 
-  expect(budget?.next?.[0]).toContain('atlas rules -i --path=app')
+  expect(budget).toMatchObject({
+    level: 'warn',
+    next: [expect.stringContaining('atlas rules -i --path=app')],
+  })
 })

@@ -49,7 +49,7 @@ test('selects every bundled pack and renders each one in the generated guidance'
   for (const [name, version] of latest)
     expect(generated).toContain(`<!-- pack: ${name}@${version} -->`)
   const doctor = run(cwd, 'doctor', '--json')
-  expect(doctor.code).toBe(1)
+  expect(doctor.code).toBe(0)
   const diagnostics: DiagnosticJson[] = JSON.parse(doctor.stdout)
 
   expect(diagnostics).toContainEqual(
@@ -60,7 +60,7 @@ test('selects every bundled pack and renders each one in the generated guidance'
     }),
   )
 
-  expect(diagnostics.filter(({ level }) => level === 'fail')).toEqual([
+  expect(diagnostics.filter(({ level }) => level === 'warn')).toEqual([
     expect.objectContaining({
       file: 'AGENTS.md',
       message: expect.stringContaining('Codex guidance chain uses'),
