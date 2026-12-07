@@ -116,7 +116,11 @@ export async function runSync(
           status,
           changes,
           budgets: budgets.map(
-            ({ rulesRecovery: _rulesRecovery, ...budget }) => budget,
+            ({
+              overageLevel: _overageLevel,
+              rulesRecovery: _rulesRecovery,
+              ...budget
+            }) => budget,
           ),
           ...(report.mcp && { mcp: report.mcp }),
         },

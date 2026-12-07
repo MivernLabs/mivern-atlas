@@ -207,6 +207,30 @@ test('a scoped budget suggests the rules picker with the same path for an unquot
 
   expect(budget).toMatchObject({
     level: 'warn',
-    next: [expect.stringContaining('atlas rules -i --path=app')],
+    next: [
+      expect.stringContaining('atlas rules -i --path=app'),
+      'Add antigravity to the hosts array in atlas.json to make doctor fail on this overage.',
+    ],
   })
+
+  const manifest = JSON.parse(readFileSync(join(cwd, 'atlas.json'), 'utf8'))
+
+  put(
+    cwd,
+    'atlas.json',
+    JSON.stringify({ ...manifest, hosts: ['antigravity'] }),
+  )
+
+  const listed = invoke(['doctor', '--json'])
+  expect(listed.code).toBe(1)
+  const enforced: DiagnosticJson[] = JSON.parse(listed.stdout)
+
+  expect(enforced.filter(({ ok }) => !ok)).toEqual([
+    expect.objectContaining({
+      file: 'app/AGENTS.md',
+      level: 'fail',
+      message: expect.stringContaining('Antigravity guidance file uses'),
+      next: [expect.stringContaining('atlas rules -i --path=app')],
+    }),
+  ])
 })

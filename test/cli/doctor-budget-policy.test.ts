@@ -26,6 +26,11 @@ test('only a listed project host can fail doctor on a budget overage', () => {
   expect(warning.stdout).toContain('0 failed')
   expect(warning.stdout).toContain('1 warning')
 
+  const enforcementStep =
+    'Add antigravity to the hosts array in atlas.json to make doctor fail on this overage.'
+
+  expect(warning.stdout).toContain(enforcementStep)
+
   const unlisted = invoke(['doctor', '--json'])
   expect(unlisted.code).toBe(0)
   const warnings: DiagnosticJson[] = JSON.parse(unlisted.stdout)
@@ -37,7 +42,7 @@ test('only a listed project host can fail doctor on a budget overage', () => {
   expect(antigravity).toMatchObject({
     ok: true,
     level: 'warn',
-    next: ['Shorten the authored rules in .atlas/rules/.'],
+    next: ['Shorten the authored rules in .atlas/rules/.', enforcementStep],
   })
 
   put(
@@ -51,7 +56,13 @@ test('only a listed project host can fail doctor on a budget overage', () => {
   const failures: DiagnosticJson[] = JSON.parse(listed.stdout)
 
   expect(failures.filter(({ ok }) => !ok)).toEqual([
-    expect.objectContaining({ ...antigravity, ok: false, level: 'fail' }),
+    expect.objectContaining({
+      file: 'AGENTS.md',
+      ok: false,
+      level: 'fail',
+      message: expect.stringContaining('Antigravity guidance file uses'),
+      next: ['Shorten the authored rules in .atlas/rules/.'],
+    }),
   ])
 
   put(cwd, 'atlas.json', JSON.stringify({ ...manifest, hosts: ['codex'] }))
@@ -60,6 +71,18 @@ test('only a listed project host can fail doctor on a budget overage', () => {
   expect(codexOnly.code).toBe(0)
   expect(codexOnly.stdout).toContain('Codex guidance chain uses')
   expect(codexOnly.stdout).not.toContain('Antigravity guidance file')
+
+  put(cwd, 'atlas.json', JSON.stringify({ ...manifest, hosts: [] }))
+
+  const none = invoke(['doctor', '--json'])
+  expect(none.code).toBe(0)
+  const diagnostics: DiagnosticJson[] = JSON.parse(none.stdout)
+
+  expect(
+    diagnostics.filter(({ message }) =>
+      /^(Antigravity guidance file|Codex guidance chain) uses/.test(message),
+    ),
+  ).toEqual([])
 })
 
 test('doctor enforces the budget of a detected personal host', () => {

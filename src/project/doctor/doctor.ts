@@ -1,4 +1,4 @@
-import { type Diagnostic, diagnostic } from '../../output/index.ts'
+import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
 import {
   targetHosts,
   projectBudgetHosts,
@@ -92,20 +92,23 @@ export async function doctorProject(
   return [
     ...stops.settle(guidance.diagnostics, skills),
     ...(guidance.budgets ?? []).map((budget) => {
-      const enforcesBudget =
-        context.scope === 'user' ||
-        guidance.manifest?.hosts?.includes(budget.host) === true
-
-      const fails = budget.over && enforcesBudget
-      const warns = budget.over || budget.status !== 'measured'
+      const statusLevel = budget.status === 'measured' ? 'ok' : 'warn'
+      const level = budget.over ? budget.overageLevel : statusLevel
 
       const line = diagnostic(
-        fails ? 'fail' : warns ? 'warn' : 'ok',
+        level,
         budget.path,
         hostBudgetMessage(budget, 'doctor'),
       )
 
       const next = hostBudgetSteps(context, budget)
+
+      if (budget.over && level === 'warn')
+        next.push([
+          `Add ${budget.host} to the hosts array in `,
+          mark('path', 'atlas.json'),
+          ' to make doctor fail on this overage.',
+        ])
 
       return next.length
         ? { ...line, recovery: { why: undefined, next } }
