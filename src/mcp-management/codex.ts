@@ -1,11 +1,7 @@
 import { join } from 'node:path'
 import { codexHome } from '../hosts/index.ts'
 import { record } from '../json/index.ts'
-import {
-  type DriverTarget,
-  type HostEntries,
-  type McpDriver,
-} from './driver.ts'
+import { type HostEntries, type McpDriver } from './driver.ts'
 import { hostCommand, hostEnvironment } from './host-command.ts'
 import {
   otherEntryRefusal,
@@ -85,12 +81,6 @@ export const codexDriver: McpDriver = {
 
     const read = () => readHostEntries(file, 'mcp_servers', 'TOML')
 
-    const add: DriverTarget['add'] = (
-      name,
-      { command, args = [] },
-      { signal },
-    ) => run(['mcp', 'add', name, '--', command, ...args], signal)
-
     return {
       kind: 'supported',
       file,
@@ -110,8 +100,10 @@ export const codexDriver: McpDriver = {
           unsafeFields: unsafeCodexFields,
         })
       },
-      add,
-      replace: add,
+      add(name, { command, args = [] }, { signal }) {
+        return run(['mcp', 'add', name, '--', command, ...args], signal)
+      },
+      replace: 'add',
       remove(name, signal) {
         return run(['mcp', 'remove', name], signal)
       },

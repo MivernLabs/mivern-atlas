@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
   decodeStateText,
   readStateBytes,
@@ -33,15 +34,7 @@ export function replaceClaudeProjectEntry({
   if (before === undefined) throw entryChangedDuringSync()
 
   const text = decodeStateText(before, path, entryChangedDuringSync)
-  let doc: unknown
-
-  try {
-    doc = JSON.parse(text)
-  } catch (cause) {
-    if (cause instanceof SyntaxError) throw entryChangedDuringSync()
-
-    throw cause
-  }
+  const doc = parseConfig(text)
 
   if (
     !record(doc) ||
@@ -54,7 +47,8 @@ export function replaceClaudeProjectEntry({
   const servers = jsonPropertySpan(text, text.indexOf('{'), 'mcpServers')
   const entry = servers && jsonPropertySpan(text, servers.start, name)
 
-  if (entry === undefined) throw entryChangedDuringSync()
+  if (entry === undefined || entry.end <= entry.start)
+    throw entryChangedDuringSync()
 
   // Claude indents each level by two spaces. This value is two levels deep.
   const replacement = JSON.stringify(value, null, 2).replaceAll('\n', '\n    ')
@@ -67,11 +61,26 @@ export function replaceClaudeProjectEntry({
     before.subarray(end),
   ])
 
+  const expected = { ...doc, mcpServers: { ...doc.mcpServers, [name]: value } }
+
+  if (!isDeepStrictEqual(parseConfig(next.toString('utf8')), expected))
+    throw entryChangedDuringSync()
+
   replaceFile(path, next, () => {
     signal.throwIfAborted()
 
     if (!configBytes(path)?.equals(before)) throw entryChangedDuringSync()
   })
+}
+
+function parseConfig(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch (cause) {
+    if (cause instanceof SyntaxError) throw entryChangedDuringSync()
+
+    throw cause
+  }
 }
 
 function configBytes(path: string): Buffer | undefined {

@@ -97,6 +97,14 @@ writeFileSync(
     : JSON.stringify(doc, null, 2) + '\n',
 )
 
+if (env.ATLAS_TEST_MCP_AFTER_WRITE === 'fail') process.exit(9)
+if (env.ATLAS_TEST_MCP_AFTER_WRITE === 'interrupt') process.kill(process.ppid, 'SIGINT')
+
+if (['hang', 'interrupt'].includes(env.ATLAS_TEST_MCP_AFTER_WRITE)) {
+  process.stderr.write('The host wrote the config and is still running.\n')
+  await setTimeout(30_000)
+}
+
 function assertWithinFixture(path) {
   const route = relative(env.ATLAS_TEST_MCP_ROOT, path)
 

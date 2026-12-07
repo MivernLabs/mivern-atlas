@@ -37,11 +37,16 @@ export type DriverTarget = {
     selection: McpServerSelection,
     options: { readonly signal: AbortSignal },
   ): Promise<void>
-  replace?(
-    name: string,
-    selection: McpServerSelection,
-    options: { readonly signal: AbortSignal; readonly installedSha256: string },
-  ): void | Promise<void>
+  readonly replace?:
+    | 'add'
+    | ((
+        name: string,
+        selection: McpServerSelection,
+        options: {
+          readonly signal: AbortSignal
+          readonly installedSha256: string
+        },
+      ) => void | Promise<void>)
   remove(name: string, signal: AbortSignal): Promise<void>
 }
 

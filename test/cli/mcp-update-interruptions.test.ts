@@ -1,0 +1,93 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from 'bun:test'
+import { json, mcpFixtures, read } from '../support/mcp-management.ts'
+
+const workspace = mcpFixtures()
+const userScope = ['--scope', 'user']
+
+function installed(host: 'codex' | 'gemini') {
+  const fixture = workspace()
+  const { run, home } = fixture
+  expect(run(['init', ...userScope]).code).toBe(0)
+
+  const add = [
+    'mcp',
+    'add',
+    'tools',
+    ...userScope,
+    '--host',
+    host,
+    '--',
+    'node',
+  ]
+
+  expect(run([...add, 'old.js']).code).toBe(0)
+
+  const config = join(
+    home,
+    host === 'codex' ? '.codex/config.toml' : '.gemini/settings.json',
+  )
+
+  const installs = join(home, '.atlas', 'mcp-installs.json')
+
+  return { ...fixture, config, installs, update: [...add, 'new.js'] }
+}
+
+test('records a Codex update that finished writing before the host timeout', () => {
+  const { run, calls, root, config, installs, update } = installed('codex')
+  const original = read(installs)
+  const preload = join(root, 'mcp-timeout.ts')
+
+  writeFileSync(
+    preload,
+    `
+    const timeout = AbortSignal.timeout.bind(AbortSignal)
+    AbortSignal.timeout = (ms) => timeout(ms === 10_000 ? 3_000 : ms)
+  `,
+  )
+
+  const timedOut = run(update, { ATLAS_TEST_MCP_AFTER_WRITE: 'hang' }, preload)
+  expect(timedOut.code).toBe(1)
+  expect(timedOut.err).toContain('Codex CLI timed out.')
+
+  expect(timedOut.err).toContain(
+    'The host wrote the config and is still running.',
+  )
+
+  expect(read(config)).toContain('new.js')
+  expect(read(installs)).not.toBe(original)
+  expect(run(['sync', '--check', ...userScope]).code).toBe(0)
+  expect(calls().map((argv) => argv[1])).toEqual(['add', 'add'])
+}, 15_000)
+
+test.skipIf(process.platform === 'win32')(
+  'records a Gemini update that finished writing before SIGINT',
+  () => {
+    const { run, calls, config, installs, update } = installed('gemini')
+    const original = read(installs)
+
+    const interrupted = run(update, { ATLAS_TEST_MCP_AFTER_WRITE: 'interrupt' })
+    expect(interrupted.code).toBe(130)
+    expect(json(config).mcpServers.tools.args).toEqual(['new.js'])
+    expect(read(installs)).not.toBe(original)
+    expect(run(['sync', '--check', ...userScope]).code).toBe(0)
+    expect(calls().map((argv) => argv[1])).toEqual(['add', 'add'])
+  },
+)
+
+test('drops the record when a failed host update wrote an unexpected value', () => {
+  const { run, calls, config, installs, update } = installed('gemini')
+
+  const failed = run(update, {
+    ATLAS_TEST_MCP_AFTER_WRITE: 'fail',
+    ATLAS_TEST_MCP_BAD_READBACK: '1',
+  })
+
+  expect(failed.code).toBe(1)
+  expect(failed.err).toContain('Gemini CLI failed.')
+  expect(json(config).mcpServers.tools.args).toEqual(['unexpected'])
+  expect(json(installs).installs).toEqual([])
+  expect(run(['sync', '--check', ...userScope]).err).toContain('Conflict.')
+  expect(calls().map((argv) => argv[1])).toEqual(['add', 'add'])
+})

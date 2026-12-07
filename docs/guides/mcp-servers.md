@@ -84,7 +84,7 @@ Atlas removes or replaces an entry only when the config file and server name mat
 - On a fresh clone, a matching entry in a committed `.mcp.json` appears as current and unowned. Atlas does not remove it on that machine.
 - An unowned entry that differs from the selection is a conflict.
 - Removing a selection leaves an edited entry in place and drops its local record.
-- Atlas keeps a deselected entry while another host selected for the same server reads that config file. When Atlas updates an owned entry in the shared project `.mcp.json`, it swaps the entry in place and preserves the rest of the file. Codex and Gemini CLI also replace entries in place. Claude Code and Copilot CLI remove the old entry before adding the new one to their user config. If that add fails, the entry stays missing until the next successful `atlas sync`.
+- Atlas keeps a deselected entry while another host selected for the same server reads that config file. When Atlas updates an owned entry in the shared project `.mcp.json`, it swaps the entry in place and preserves the rest of the file. Codex and Gemini CLI also replace entries in place. For Claude Code and Copilot CLI user configs, Atlas removes the old entry and then adds the new one. If that add fails, the entry stays missing until the next successful `atlas sync`.
 
 ## Pre-write checks and CLI failures
 
@@ -99,5 +99,6 @@ Atlas inspects host config files before invoking a host CLI. The same checks run
 ### Failures during and after a write
 
 - If a host CLI fails during a write, Atlas keeps the saved selection for a later sync.
+- After a failed or interrupted Codex or Gemini CLI update, Atlas reads the config to decide whether to keep, update or drop its record.
 - Atlas compares each new or replaced entry with the selection before recording ownership. If the host leaves the old entry in place, Atlas keeps its record. If the host writes a different value, Atlas names the field and leaves the entry unrecorded.
 - If a write finishes before Atlas can record it, the next sync leaves the entry in place. Atlas reports a matching new entry as unowned or a replacement whose hash differs from the previous record as edited.

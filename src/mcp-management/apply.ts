@@ -13,6 +13,7 @@ import { type Plan, isChange } from './plan.ts'
 type Completed = Entry & {
   readonly kind: 'installed' | 'updated' | 'removed' | 'forgotten' | 'released'
 }
+type SelectedWrite = Extract<Change, { kind: 'add' | 'replace' }>
 
 export function rememberDeferredRemovals(
   plan: Plan,
@@ -99,10 +100,14 @@ async function applyEntry(
       if (refusal !== undefined) throw new Error(refusal)
 
       if (kind === 'replace' && target.replace !== undefined) {
-        await target.replace(name, change.selection, {
-          signal,
-          installedSha256: change.install.sha256,
-        })
+        if (target.replace === 'add') {
+          await replaceWithHostAdd(change, { installs, scope, signal })
+        } else {
+          await target.replace(name, change.selection, {
+            signal,
+            installedSha256: change.install.sha256,
+          })
+        }
       } else {
         await target.remove(name, signal)
 
@@ -158,16 +163,7 @@ async function applyEntry(
       )
     }
 
-    installs.save(
-      {
-        ...entry,
-        scope,
-        sha256,
-        selectionSha256: selectionHash(change.selection),
-        ...(!change.explicit && { defaultHost: true as const }),
-      },
-      entry,
-    )
+    saveInstall(installs, change, { scope, sha256 })
 
     return { ...entry, kind: kind === 'add' ? 'installed' : 'updated' }
   } catch (error) {
@@ -201,6 +197,72 @@ async function applyEntry(
 
     return { ...entry, kind: failure, reason }
   }
+}
+
+async function replaceWithHostAdd(
+  change: Extract<SelectedWrite, { kind: 'replace' }>,
+  {
+    installs,
+    scope,
+    signal,
+  }: {
+    readonly installs: Plan['installs']
+    readonly scope: Scope
+    readonly signal: AbortSignal
+  },
+): Promise<void> {
+  const { target, name, selection } = change
+
+  try {
+    await target.add(name, selection, { signal })
+  } catch (error) {
+    if (!(error instanceof HostCommandError) && !signal.aborted) throw error
+
+    // The host process has closed. Reading the file also works after abort.
+    try {
+      const entries = target.read()
+      const written = Object.hasOwn(entries, name) ? entries[name] : undefined
+      const sha256 = written === undefined ? undefined : entryHash(written)
+
+      if (sha256 !== change.install.sha256) {
+        if (
+          sha256 !== undefined &&
+          differingField(target, selection, written) === undefined
+        )
+          saveInstall(installs, change, { scope, sha256 })
+        else installs.save(undefined, change)
+      }
+    } catch (recoveryError) {
+      if (isProgrammingError(recoveryError)) throw recoveryError
+      if (signal.aborted) throw error
+
+      throw new HostCommandError(
+        `${errorMessage(error)} Atlas could not reconcile the install record. ${errorMessage(recoveryError)}`,
+        { cause: new AggregateError([error, recoveryError]) },
+      )
+    }
+
+    throw error
+  }
+}
+
+function saveInstall(
+  installs: Plan['installs'],
+  { host, name, file, selection, explicit }: SelectedWrite,
+  { scope, sha256 }: { readonly scope: Scope; readonly sha256: string },
+): void {
+  const entry = { host, name, file }
+
+  installs.save(
+    {
+      ...entry,
+      scope,
+      sha256,
+      selectionSha256: selectionHash(selection),
+      ...(!explicit && { defaultHost: true as const }),
+    },
+    entry,
+  )
 }
 
 export type McpResult = Observation | Completed | Change

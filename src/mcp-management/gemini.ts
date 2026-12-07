@@ -4,7 +4,6 @@ import { record } from '../json/index.ts'
 import {
   HostCommandError,
   UntrustedWorkspaceError,
-  type DriverTarget,
   type McpDriver,
 } from './driver.ts'
 import { hostCommand, hostEnvironment } from './host-command.ts'
@@ -70,12 +69,6 @@ export const geminiDriver: McpDriver = {
 
     const geminiHome = env.GEMINI_CLI_HOME || home
     let projectTrust: ReturnType<typeof geminiProjectTrust> | undefined
-
-    const add: DriverTarget['add'] = (
-      name,
-      { command, args = [] },
-      { signal },
-    ) => run(['mcp', 'add', '-s', scope, name, command, '--', ...args], signal)
 
     return {
       kind: 'supported',
@@ -178,8 +171,13 @@ export const geminiDriver: McpDriver = {
         if (affected.length > 0)
           return `Gemini CLI could expand environment references and save their values in other MCP entries. Review ${affected.join(', ')} in Gemini settings before rerunning Atlas.`
       },
-      add,
-      replace: add,
+      add(name, { command, args = [] }, { signal }) {
+        return run(
+          ['mcp', 'add', '-s', scope, name, command, '--', ...args],
+          signal,
+        )
+      },
+      replace: 'add',
       remove(name, signal) {
         return run(['mcp', 'remove', '-s', scope, name], signal)
       },
