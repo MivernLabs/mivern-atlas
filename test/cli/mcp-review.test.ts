@@ -119,6 +119,26 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
   ])
 })
 
+test.each([{ hosts: ['claude'] }, { hosts: [] }])(
+  'uses project manifest hosts for an MCP add without --host ($hosts)',
+  ({ hosts }) => {
+    const { manifest, run, calls } = workspace()
+    save(manifest, { ...json(manifest), hosts })
+
+    const added = run(['mcp', 'add', 'tools', '--', 'node'])
+    expect(added.code).toBe(0)
+    expect(json(manifest).mcp.servers.tools).toEqual({ command: 'node' })
+
+    expect(JSON.parse(run(['mcp', 'list', '--json']).out)).toMatchObject([
+      { name: 'tools', hosts },
+    ])
+
+    expect(run(['sync', '--check']).code).toBe(0)
+    expect(calls()).toHaveLength(hosts.length)
+    expect(added.out).not.toContain('MCP tools (gemini)')
+  },
+)
+
 test('groups two servers separately and keeps the profile host order', () => {
   const { home, run } = workspace()
   const scope = ['--scope', 'user']

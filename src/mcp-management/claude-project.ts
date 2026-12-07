@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import {
   decodeStateText,
+  lineEnding,
   readStateBytes,
   replaceFile,
   stat,
@@ -51,7 +52,11 @@ export function replaceClaudeProjectEntry({
     throw entryChangedDuringSync()
 
   // Claude indents each level by two spaces. This value is two levels deep.
-  const replacement = JSON.stringify(value, null, 2).replaceAll('\n', '\n    ')
+  const replacement = JSON.stringify(value, null, 2).replaceAll(
+    '\n',
+    `${lineEnding(text)}    `,
+  )
+
   const start = Buffer.byteLength(text.slice(0, entry.start))
   const end = start + Buffer.byteLength(text.slice(entry.start, entry.end))
 

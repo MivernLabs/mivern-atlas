@@ -2,7 +2,7 @@ export { applyMcp, rememberDeferredRemovals, type McpResult } from './apply.ts'
 export { type DriverContext } from './driver.ts'
 export { type PlanEntry } from './inspection.ts'
 export { planMcp, isIssue } from './plan.ts'
-export { selectedHosts } from './targets.ts'
+export { resolveMcpHosts, selectedHosts } from './targets.ts'
 export {
   type McpCommand,
   type McpSkippedGroup,

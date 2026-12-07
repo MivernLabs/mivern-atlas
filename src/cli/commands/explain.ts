@@ -150,6 +150,7 @@ function explanationLines(result: ExplainResult): OutputLine[] {
       lines.push([
         '  Budget ',
         `${budget.bytes} / ${budget.limit} bytes`,
+        ...(host.id === 'codex' ? [' (default)'] : []),
         ...(budget.over ? [mark('verb', ' over limit')] : []),
         ` (${budget.files.map(terminalText).join(' + ') || 'no files'})`,
       ])

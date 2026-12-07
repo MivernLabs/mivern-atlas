@@ -29,7 +29,11 @@ import { pathInput, scopeSchema, toolResult } from './tool-result.ts'
 // Give the host the same ten-minute window on both protocol revisions.
 export const proposalApprovalSeconds = 600
 
-export type ProposalRound = { readonly id: string; readonly scope: Scope }
+export type ProposalRound = {
+  readonly id: string
+  readonly scope: Scope
+  readonly allowApproval: boolean
+}
 
 const responseKey = 'approve'
 const maxPromptDiffLength = 8_000
@@ -60,7 +64,7 @@ type ProposalOutput = {
   | {
       readonly status: 'pending'
       readonly next: { approve: string; decline: string }
-      readonly message?: string
+      readonly message: string
     }
   | { readonly status: 'approved'; readonly message: string }
   | { readonly status: 'declined' }
@@ -116,6 +120,8 @@ export function registerProposeRule(
         if (round !== undefined) {
           const staged = resumeProposal(context, round, draft)
 
+          if (!round.allowApproval) return pending(context, staged)
+
           return finishProposal(
             context,
             staged,
@@ -155,11 +161,12 @@ export function registerProposeRule(
 
         if (!form || requestSignal.aborted) return pending(context, staged)
 
-        const params = approvalPrompt(context, staged)
+        const allowApproval = staged.view.diff.length <= maxPromptDiffLength
+        const params = approvalPrompt(context, staged, allowApproval)
 
         if (modern) {
           const requestState = await rounds.mint(
-            { id: staged.record.id, scope },
+            { id: staged.record.id, scope, allowApproval },
             request,
           )
 
@@ -176,6 +183,8 @@ export function registerProposeRule(
           )
           .catch(() => undefined)
 
+        if (!allowApproval) return pending(context, staged)
+
         return finishProposal(context, staged, answer, requestSignal)
       })
     },
@@ -185,23 +194,36 @@ export function registerProposeRule(
 function approvalPrompt(
   context: ProjectContext,
   { view }: StagedProposal,
+  allowApproval: boolean,
 ): ElicitRequestFormParams {
-  const diff = promptDiff(context, view.id, view.diff)
+  const file = visiblePath(view.file)
+
+  const heading = allowApproval
+    ? `Approve the rule proposal for ${file}?`
+    : `Review the rule proposal for ${file} in the CLI.`
+
+  const diff = allowApproval
+    ? view.diff
+    : truncatedDiff(context, view.id, view.diff)
 
   return {
     mode: 'form',
-    message: `Approve the rule proposal for ${visiblePath(view.file)}?\n\nReason\n${visiblePath(view.reason)}\n\n${diff}`,
-    requestedSchema: {
-      type: 'object',
-      properties: { approve: { type: 'boolean', title: 'Approve rule' } },
-      required: ['approve'],
-    },
+    message: `${heading}\n\nReason\n${visiblePath(view.reason)}\n\n${diff}`,
+    requestedSchema: allowApproval
+      ? {
+          type: 'object',
+          properties: { approve: { type: 'boolean', title: 'Approve rule' } },
+          required: ['approve'],
+        }
+      : { type: 'object', properties: {} },
   }
 }
 
-function promptDiff(context: ProjectContext, id: string, diff: string): string {
-  if (diff.length <= maxPromptDiffLength) return diff
-
+function truncatedDiff(
+  context: ProjectContext,
+  id: string,
+  diff: string,
+): string {
   const lines = diff.split('\n')
   const visible: string[] = []
   let length = 0
@@ -217,12 +239,16 @@ function promptDiff(context: ProjectContext, id: string, diff: string): string {
 
   const omitted = lines.length - visible.length
 
-  const preview = scopedCommand(
+  const preview = previewCommand(context, id)
+
+  return `${visible.join('\n')}\n\nAtlas omitted ${omitted} diff ${omitted === 1 ? 'line' : 'lines'}. Run ${preview} for the full diff.`
+}
+
+function previewCommand(context: ProjectContext, id: string): string {
+  return scopedCommand(
     `atlas rules approve ${id} --dry-run`,
     scopeFlags(context),
   )
-
-  return `${visible.join('\n')}\n\nAtlas omitted ${omitted} diff ${omitted === 1 ? 'line' : 'lines'}. Run ${preview} for the full diff.`
 }
 
 function resumeProposal(
@@ -256,11 +282,7 @@ async function finishProposal(
     return pending(context, staged)
 
   if (result.data.action === 'decline')
-    return pending(
-      context,
-      staged,
-      'The host declined the form. Use the CLI to decide this proposal.',
-    )
+    return pending(context, staged, 'The host declined the form.')
 
   const { id } = staged.view
 
@@ -292,9 +314,12 @@ async function finishProposal(
 function pending(
   context: ProjectContext,
   { view }: StagedProposal,
-  message?: string,
+  note?: string,
 ): ProposalOutput {
   const { id, file, diff } = view
+  const approve = proposalCommand(context, 'approve', id)
+  const preview = previewCommand(context, id)
+  const instruction = `Ask the owner to review the proposal with ${preview} and run ${approve} if they approve it.`
 
   return {
     schema: 1,
@@ -303,9 +328,9 @@ function pending(
     file,
     diff,
     next: {
-      approve: proposalCommand(context, 'approve', id),
+      approve,
       decline: proposalCommand(context, 'decline', id),
     },
-    ...(message === undefined ? {} : { message }),
+    message: note ? `${note} ${instruction}` : instruction,
   }
 }

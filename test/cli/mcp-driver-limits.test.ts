@@ -37,7 +37,7 @@ test('reports the Codex env and Copilot project limits without invoking either C
     'node',
   ])
 
-  expect(copilot.code).toBe(1)
+  expect(copilot.code).toBe(2)
   expect(copilot.err).toContain('Copilot CLI reads the project .mcp.json')
   expect(calls()).toEqual([])
 })

@@ -23,7 +23,7 @@ Ask the agent to explain the guidance for a file, list rules and guidance budget
 
 ## Review a rule proposal
 
-Ask your agent to propose a rule and explain why it should change. Atlas stages the full contents of one new or revised Markdown file. If your host supports form elicitation, the host shows the target, reason and unified diff. When you approve in the form, Atlas writes the authored rule and removes the proposal. Run `atlas sync` to render the rule. For personal rules, pass `--scope user` and the same `--home <dir>` override the host used.
+Ask your agent to propose a rule and explain why it should change. Atlas stages the full contents of one new or revised Markdown file in `.atlas/proposals/` and can update `.atlas/.gitignore` to keep proposals local. If your host supports form elicitation, the host shows the target, reason and unified diff. When you approve in the form, Atlas writes the authored rule and removes the proposal. Run `atlas sync` to render the rule. For personal rules, pass `--scope user` and the same `--home <dir>` override the host used.
 
 You can review a pending proposal later. Run these commands from the project root:
 
@@ -36,7 +36,7 @@ atlas rules decline <id>
 
 `atlas rules approve` also syncs guidance. Pass `--scope user` and, if the host used it, `--home <dir>` to review personal proposals. Submit the form with `approve` set to `false` or run `atlas rules decline <id>` to discard a proposal. If the host declines the form, Atlas keeps the proposal pending because some hosts decline prompts automatically. If the file changed after staging, decline the stale proposal and ask for a new one. `atlas doctor` reports the count of pending proposals for the selected scope.
 
-The approval form expires after 10 minutes. Use the CLI commands after that. On protocol revision `2025-11-25`, Atlas returns a `pending` result when the form times out. On `2026-07-28`, the SDK rejects the expired approval with `InvalidParams` and the proposal stays pending. A form shows up to 8,000 characters of the diff. When a diff is longer, Atlas includes the `--dry-run` command in the form so you can inspect the full change.
+The approval form expires after 10 minutes. Use the CLI commands after that. On protocol revision `2025-11-25`, Atlas returns a `pending` result when the form times out. On `2026-07-28`, the SDK rejects the expired approval with `InvalidParams` and the proposal stays pending. A form shows up to 8,000 characters of the diff. When a diff is longer, the proposal stays pending and the form gives the `--dry-run` command to inspect the full change. Review and approve it in the CLI.
 
 | Host and version | Elicitation modes | What to expect |
 | --- | --- | --- |

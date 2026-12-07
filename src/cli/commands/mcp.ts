@@ -1,12 +1,16 @@
 import { isMcpCommand, isMcpEnvName, isMcpName } from '../../manifest/index.ts'
 import { escapeHidden } from '../../guidance/index.ts'
-import { allHosts } from '../../hosts/index.ts'
 import {
   mark,
   type OutputLine,
   type RunWithProgress,
 } from '../../output/index.ts'
-import { editMcp, listMcp, type ProjectContext } from '../../project/index.ts'
+import {
+  editMcp,
+  listMcp,
+  mcpAddHosts,
+  type ProjectContext,
+} from '../../project/index.ts'
 import { visibleTerminalText, writeStdoutLine } from '../../terminal/index.ts'
 import { type Invocation } from '../arguments.ts'
 import { parseHosts } from '../host-options.ts'
@@ -108,13 +112,19 @@ export async function runMcp(
 
   if (!requested) return
 
-  const hosts = requested.hosts === 'all' ? allHosts : requested.hosts
+  const targets =
+    requested.hosts === undefined
+      ? undefined
+      : mcpAddHosts(project, requested.named, requested.hosts === 'all')
+
+  if (targets && 'unsupported' in targets)
+    return usageError(targets.unsupported, command)
 
   const selection = {
     command: serverCommand,
     ...(args.length > 0 && { args }),
     ...(env !== undefined && { env: [...new Set(env)] }),
-    ...(hosts !== undefined && { hosts: [...new Set(hosts)] }),
+    ...(targets && { hosts: targets.hosts }),
   }
 
   const report = await editMcp(
