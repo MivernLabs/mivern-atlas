@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path'
 import { escapeHidden } from '../../guidance/index.ts'
-import { guidanceLimits, userHome } from '../../hosts/index.ts'
+import { userHome } from '../../hosts/index.ts'
 import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
 import {
   type ProjectContext,
@@ -23,7 +23,7 @@ import {
   claudeFiles,
   claudeImportsAgents,
 } from '../host-targets.ts'
-import { codexGuidanceChain, guidanceBudget } from '../guidance-budgets.ts'
+import { codexGuidanceChain } from '../guidance-budgets.ts'
 import { codexDiscovery, type CodexDiscovery } from '../guidance-discovery.ts'
 import { guidanceReader } from '../guidance-read.ts'
 import { type SyncStops } from './sync-stops.ts'
@@ -73,37 +73,11 @@ function checkTarget(
     let blankOverride: string | undefined
 
     if (context.scope === 'project') {
-      const bytes = current?.length ?? 0
-
-      if (bytes > guidanceLimits.antigravity) {
-        diagnostics.push(
-          diagnostic(
-            'warn',
-            target.file,
-            `${bytes} bytes exceeds Antigravity's ${guidanceLimits.antigravity.toLocaleString('en-US')}-byte per-file limit. Antigravity truncates the file.`,
-          ),
-        )
-      }
-
       const chain = inspectCodex(dirname(target.path))
 
-      const codex = guidanceBudget('codex', chain.files)
-      for (const { path, message } of chain.diagnostics)
-        diagnostics.push(diagnostic('warn', path, message))
-
-      if (codex.bytes > codex.limit) {
-        const paths = codex.files
-          .map(({ path }) => escapeHidden(path))
-          .join(' + ')
-
-        diagnostics.push(
-          diagnostic(
-            'warn',
-            target.file,
-            `Codex guidance chain (${paths}) is ${codex.bytes} bytes and exceeds the ${codex.limit.toLocaleString('en-US')}-byte default budget.`,
-          ),
-        )
-      }
+      if (chain.files.length === 0)
+        for (const { path, message } of chain.diagnostics)
+          diagnostics.push(diagnostic('warn', path, message))
 
       const override = label(
         context,
@@ -111,7 +85,7 @@ function checkTarget(
       )
 
       if (
-        codex.files.some(({ path, bytes }) => path === override && bytes === 0)
+        chain.files.some(({ path, bytes }) => path === override && bytes === 0)
       )
         blankOverride = override
 

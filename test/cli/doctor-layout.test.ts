@@ -11,6 +11,9 @@ afterEach(removeFixtures)
 test('doctor aligns its rows and actions and appends a summary in both color modes', () => {
   const cwd = fixture()
   expect(run(cwd, 'init').code).toBe(0)
+  const manifestPath = join(cwd, 'atlas.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest, hosts: [] }))
   rmSync(join(cwd, 'atlas.lock.json'))
   const { ok, fail, info, next } = terminalSymbols()
 

@@ -226,12 +226,12 @@ export function validateArguments(
   if (
     values.home !== undefined &&
     scope !== 'user' &&
-    command.name !== 'hosts' &&
+    !['hosts', 'sync', 'doctor'].includes(command.name) &&
     !(command.name === 'mcp' && action === 'serve') &&
     !(command.name === 'source' && (action === 'remove' || action === 'update'))
   ) {
     return usageError(
-      '--home requires --scope user except with atlas hosts, atlas mcp serve, atlas source update or atlas source remove.',
+      '--home requires --scope user except with atlas hosts, atlas sync, atlas doctor, atlas mcp serve, atlas source update or atlas source remove.',
       command,
     )
   }

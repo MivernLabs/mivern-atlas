@@ -43,6 +43,7 @@ import {
   type ProjectReport,
 } from './report.ts'
 import { writePlan } from './write-plan.ts'
+import { type HostBudget } from './host-budgets.ts'
 import { stateIgnoreChange } from './preview-writes.ts'
 import {
   type RemovedPack,
@@ -51,6 +52,7 @@ import {
 } from './skill-failure.ts'
 
 type SyncReport = ProjectReport & {
+  readonly budgets?: readonly HostBudget[]
   readonly mcp?: readonly McpSummary[]
   readonly mcpLines?: readonly OutputLine[]
   readonly notice?: OutputLine | undefined
@@ -135,6 +137,7 @@ export async function reconcileProject(
     let guidance: readonly OutputLine[]
     let counts: ProjectCounts
     let previewGuidance: (() => FileChange[]) | undefined
+    let measureBudgets: (() => HostBudget[]) | undefined
     let applyGuidance: (() => void) | undefined
     let removed: RemovedPack | undefined
     let mcp: ReturnType<typeof prepareMcp> | undefined
@@ -203,7 +206,10 @@ export async function reconcileProject(
         skillPaths: skillPaths(),
       })
 
-      if (!remove) mcp = prepareMcp(context, manifest)
+      if (!remove) {
+        mcp = prepareMcp(context, manifest)
+        measureBudgets = () => plan.budgets('projected')
+      }
 
       previewGuidance = plan.preview
       applyGuidance = () => plan.apply(context.beforeGuidanceRename)
@@ -256,6 +262,7 @@ export async function reconcileProject(
       ? mcp?.entries
       : await mcp?.apply(options.signal ?? new AbortController().signal)
 
+    const budgets = measureBudgets?.()
     const mcpReport = reportMcp(context, mcpResults ?? [])
     const failure = [...skillFailure, ...(mcpReport.failure ?? [])]
 
@@ -269,6 +276,7 @@ export async function reconcileProject(
 
     return {
       counts,
+      ...(budgets && { budgets }),
       lines: [...guidance, ...skillLines, ...mcpReport.lines],
       notice,
       changes,

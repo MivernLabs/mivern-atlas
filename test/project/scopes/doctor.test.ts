@@ -4,43 +4,22 @@ import { afterEach, test, expect } from 'bun:test'
 import { terminalSymbols } from '../../../src/terminal/index.ts'
 import { diagnosticRow, scopesSupport } from '../../support/index.ts'
 
-const { removeFixtures, fixture, put, success, read, run } = scopesSupport
+const { removeFixtures, fixture, put, success, run } = scopesSupport
 
 afterEach(removeFixtures)
 
-test('doctor warns about file and chain sizes and overlapping packs and fails for a missing scope', () => {
+test('doctor warns about overlapping packs and fails for a missing scope', () => {
   const cwd = fixture()
 
   put(
     cwd,
     'atlas.json',
-    '{"schema":1,"packs":{"react":"1.0.0"},"scopes":{"apps":{"packs":{"react":"1.0.0"}},"apps/ui":{"packs":{"react":"1.0.0"}}}}\n',
+    '{"schema":1,"hosts":[],"packs":{"react":"1.0.0"},"scopes":{"apps":{"packs":{"react":"1.0.0"}},"apps/ui":{"packs":{"react":"1.0.0"}}}}\n',
   )
 
-  mkdirSync(join(cwd, '.git'))
-  put(cwd, 'AGENTS.md', 'b'.repeat(16000) + '\n')
-  put(cwd, 'apps/AGENTS.md', 'a'.repeat(16000) + '\n')
-  mkdirSync(join(cwd, 'apps/ui'))
+  mkdirSync(join(cwd, 'apps/ui'), { recursive: true })
   success(cwd, 'sync')
   const report = success(cwd, 'doctor')
-
-  expect(report).toMatch(
-    diagnosticRow(
-      'warn',
-      'apps/AGENTS.md',
-      'Codex guidance chain (AGENTS.md + apps/AGENTS.md)',
-    ),
-  )
-
-  expect(report).toMatch(
-    diagnosticRow(
-      'warn',
-      'apps/ui/AGENTS.md',
-      'Codex guidance chain (AGENTS.md + apps/AGENTS.md + apps/ui/AGENTS.md)',
-    ),
-  )
-
-  expect(report).not.toContain('24,000-byte per-file limit')
 
   expect(report).toMatch(
     diagnosticRow(
@@ -56,22 +35,6 @@ test('doctor warns about file and chain sizes and overlapping packs and fails fo
       'apps/ui',
       'Pack react is selected in nested scopes apps and apps/ui.',
     ),
-  )
-
-  put(
-    cwd,
-    'apps/ui/AGENTS.md',
-    read(cwd, 'apps/ui/AGENTS.md') + 'é'.repeat(16385),
-  )
-
-  const larger = success(cwd, 'doctor')
-
-  expect(larger).toMatch(
-    / {2}! apps\/ui\/AGENTS\.md {2,}\d+ bytes exceeds Antigravity's 24,000-byte per-file limit/,
-  )
-
-  expect(larger).toMatch(
-    / {2}! apps\/ui\/AGENTS\.md {2,}Codex guidance chain .* exceeds the 32,768-byte default budget/,
   )
 
   rmSync(join(cwd, 'apps/ui'), { recursive: true })
@@ -129,36 +92,39 @@ test('rejects scope paths in registry skill directories and reports case-only du
 
 test('doctor uses and names only the active Codex file at each chain level', () => {
   const cwd = fixture()
-  mkdirSync(join(cwd, '.git'))
+  const home = fixture()
+  put(home, '.codex/config.toml', 'project_doc_max_bytes = 32768\n')
 
   put(
     cwd,
     'atlas.json',
-    '{"schema":1,"packs":{},"scopes":{"apps/ui":{"packs":{}}}}\n',
+    '{"schema":1,"hosts":["codex"],"packs":{},"scopes":{"apps/ui":{"packs":{}}}}\n',
   )
 
   mkdirSync(join(cwd, 'apps/ui'), { recursive: true })
+  mkdirSync(join(cwd, '.git'))
   put(cwd, 'AGENTS.md', 'a'.repeat(19000) + '\n')
   put(cwd, 'AGENTS.override.md', 'root override\n')
   put(cwd, 'apps/AGENTS.md', 'unused')
   put(cwd, 'apps/AGENTS.override.md', 'b'.repeat(32768) + '\n')
   put(cwd, 'apps/ui/AGENTS.override.md', '')
-  success(cwd, 'sync')
-  const report = success(cwd, 'doctor')
+  success(cwd, 'sync', '--home', home)
+  const report = run(cwd, 'doctor', '--home', home)
 
-  expect(report).toContain(
-    'Codex guidance chain (AGENTS.override.md + apps/AGENTS.override.md + apps/ui/AGENTS.override.md)',
+  expect(report.code).toBe(1)
+
+  expect(report.stdout).toMatch(
+    /AGENTS\.override\.md .*apps\/AGENTS\.override\.md .*apps\/ui\/AGENTS\.override\.md \(0 bytes\)/,
   )
 
-  expect(report).toContain(
-    'Codex reads this blank override and skips the Atlas file apps/ui/AGENTS.md.',
-  )
+  const warning =
+    'Codex reads this blank override and skips the Atlas file apps/ui/AGENTS.md.'
+
+  expect(report.stdout).toContain(warning)
 
   put(cwd, 'apps/ui/AGENTS.override.md', '\n \t')
 
-  expect(success(cwd, 'doctor')).toContain(
-    'Codex reads this blank override and skips the Atlas file apps/ui/AGENTS.md.',
-  )
+  expect(run(cwd, 'doctor', '--home', home).stdout).toContain(warning)
 })
 
 test('doctor fails on managed output left by a scope that atlas.json no longer selects', () => {

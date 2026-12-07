@@ -48,7 +48,7 @@ export async function checkGuidanceEdits(
 
   if (folder !== undefined && !folders.includes(folder)) folders.push(folder)
 
-  const hosts = targetHosts(context, manifest)
+  const hosts = context.scope === 'user' ? targetHosts(context, manifest) : []
 
   const guidance = [
     ...targets(context, hosts, ''),
@@ -120,6 +120,13 @@ export async function checkGuidanceEdits(
   }
 }
 
+export type MeasuredGuidance = {
+  target: GuidanceTarget
+  newline: string
+  current: number | undefined
+  projected: number
+}
+
 export function planGuidanceWrites(
   context: ProjectContext,
   options: {
@@ -132,7 +139,7 @@ export function planGuidanceWrites(
     legacy: boolean
     files: FileResult[] | undefined
   },
-): void {
+): MeasuredGuidance[] {
   const {
     guidance,
     folders,
@@ -146,6 +153,8 @@ export function planGuidanceWrites(
 
   const command = { scope: context.scope, flags: scopeFlags(context) }
 
+  const measured: MeasuredGuidance[] = []
+
   for (const target of guidance) {
     const destination = hostDestination(context, target.path, {
       boundary: target.boundary,
@@ -154,12 +163,19 @@ export function planGuidanceWrites(
     destinations.add(target.path, destination)
     const current = readBytes(destination)
 
-    const { value, owned } = guidancePlan(
+    const { value, owned, newline } = guidancePlan(
       target,
       current,
       command,
       target.folder === undefined && legacy,
     )
+
+    measured.push({
+      target,
+      newline,
+      current: current?.length,
+      projected: (value ?? current)?.length ?? 0,
+    })
 
     const route =
       destination === target.path
@@ -222,4 +238,6 @@ export function planGuidanceWrites(
         '.',
       ])
   }
+
+  return measured
 }

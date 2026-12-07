@@ -22,6 +22,8 @@ import { resolvePacks } from '../selection.ts'
 import { renderGuidance, rulesLabel } from '../../guidance/index.ts'
 import { toggleGroup } from '../toggles/index.ts'
 import { findScopedSections } from '../scopes/index.ts'
+import { type HostBudget } from '../host-budgets.ts'
+import { hostBudgetMessage, hostBudgetSteps } from '../host-budget-output.ts'
 import { checkPackOverlap, checkRemovedScopes, checkScopes } from './scopes.ts'
 import { checkSkills } from './skills.ts'
 import { guidanceTargetCheck, checkProjectFiles } from './guidance.ts'
@@ -46,13 +48,13 @@ type GuidanceCheck = {
   diagnostics: Diagnostic[]
   selected: RegisteredHost['id'][]
   plan: SkillSyncPlan
+  budgets?: readonly HostBudget[]
   projectSection?: string
   manifest?: Manifest
 }
 
-// Doctor fails a line when sync would stop on that item, and only then, with
-// sync's message. Each check records the stops it finds, and SyncStops keeps
-// the first in sync's order.
+// SyncStops keeps the first blocking stop in sync's order. Budget checks
+// report an independent failure when a host would truncate guidance.
 export async function doctorProject(
   context: ProjectContext,
   platform: NodeJS.Platform = process.platform,
@@ -78,6 +80,19 @@ export async function doctorProject(
 
   return [
     ...stops.settle(guidance.diagnostics, skills),
+    ...(guidance.budgets ?? []).map((budget) => {
+      const line = diagnostic(
+        budget.over ? 'fail' : 'ok',
+        budget.path,
+        hostBudgetMessage(budget),
+      )
+
+      const next = hostBudgetSteps(budget)
+
+      return next.length
+        ? { ...line, recovery: { why: undefined, next } }
+        : line
+    }),
     ...mcp,
     ...checkProposals(context),
   ]
@@ -220,7 +235,7 @@ async function checkGuidanceSteps(
   const lock = readDoctorLock(context, lockReadable, stops)
   diagnostics.push(...lock.diagnostics)
 
-  const hosts = targetHosts(context, manifest)
+  const hosts = context.scope === 'user' ? targetHosts(context, manifest) : []
 
   if (context.scope === 'user') check.selected = hosts.map(({ id }) => id)
 
@@ -305,6 +320,16 @@ async function checkGuidanceSteps(
   }
 
   // Sync plans guidance only after it takes the write locks.
-  if (!stops.stopsAt('write-lock') && !lock.invalid && allScopes)
-    check.plan = planGuidanceDestinations(context, location, manifest, resolved)
+  if (!stops.stopsAt('write-lock') && !lock.invalid && allScopes) {
+    const { budgets, ...plan } = planGuidanceDestinations(
+      context,
+      location,
+      manifest,
+      resolved,
+    )
+
+    check.plan = plan
+
+    if (budgets) check.budgets = budgets
+  }
 }

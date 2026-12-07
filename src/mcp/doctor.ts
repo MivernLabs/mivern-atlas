@@ -38,7 +38,10 @@ export function registerDoctor(
     },
     ({ scope = 'project' }, request) =>
       toolResult(AbortSignal.any([signal, request.mcpReq.signal]), async () => {
-        const diagnostics = await doctorProject(locations.context(scope))
+        const diagnostics = await doctorProject({
+          ...locations.context(scope),
+          homeOverride: locations.home,
+        })
 
         return {
           schema: 1,

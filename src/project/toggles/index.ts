@@ -5,6 +5,7 @@ export {
   staleSections,
 } from './stale.ts'
 export {
+  disableCommand,
   staleSectionFix,
   toggleWarnings,
   unsafeRemovalProblem,

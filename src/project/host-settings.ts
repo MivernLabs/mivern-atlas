@@ -12,7 +12,7 @@ export function readSettings(
   parse: (text: string) => unknown,
   fallback: string,
   report: SettingsReporter,
-): Record<string, unknown> | undefined {
+): { settings: Record<string, unknown>; text: string } | undefined {
   try {
     const entry = statSync(path, { throwIfNoEntry: false })
 
@@ -49,7 +49,7 @@ export function readSettings(
       })
     }
 
-    if (record(config)) return config
+    if (record(config)) return { settings: config, text }
 
     throw new Error('Expected a settings object.')
   } catch (error) {

@@ -115,7 +115,7 @@ export function saveBlockedRemoval(
     counts: projectCounts(
       context.scope,
       manifest,
-      targetHosts(context, manifest),
+      context.scope === 'user' ? targetHosts(context, manifest) : [],
     ),
     lines: [toned('success', [...status, '.'])],
     failure: [

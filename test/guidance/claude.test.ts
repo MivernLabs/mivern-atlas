@@ -42,30 +42,6 @@ test('doctor requires an active Claude import and accepts a bridge in .claude', 
   expect(run('doctor').code).toBe(0)
 })
 
-test('doctor warns at both host size budgets based on file bytes', () => {
-  const cwd = fixture()
-  const run = runner(cwd)
-  expect(run('init').code).toBe(0)
-  const target = join(cwd, 'AGENTS.md')
-  const generated = readFileSync(target, 'utf8')
-
-  writeFileSync(
-    target,
-    generated +
-      'é'.repeat(Math.ceil((24500 - Buffer.byteLength(generated)) / 2)),
-  )
-
-  const smaller = run('doctor')
-  expect(smaller.code).toBe(0)
-  expect(smaller.stdout).toContain('24,000-byte')
-  expect(smaller.stdout).not.toContain('32,768-byte')
-  writeFileSync(target, generated + 'é'.repeat(17000))
-  const larger = run('doctor')
-  expect(larger.code).toBe(0)
-  expect(larger.stdout).toContain('24,000-byte')
-  expect(larger.stdout).toContain('32,768-byte')
-})
-
 test('project init refuses symlinked paths and doctor accepts a Claude link to AGENTS.md', () => {
   const cwd = fixture()
   const outside = fixture()

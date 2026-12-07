@@ -23,10 +23,26 @@ export function enableCommand(
   stale: ToggleLocation,
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
-  const { pack, folder, entry } = stale
+  return toggleCommand(context, 'enable', stale, platform)
+}
+
+export function disableCommand(
+  context: ProjectContext,
+  section: ToggleLocation,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  return toggleCommand(context, 'disable', section, platform)
+}
+
+function toggleCommand(
+  context: ProjectContext,
+  action: 'enable' | 'disable',
+  { pack, folder, entry }: ToggleLocation,
+  platform: NodeJS.Platform,
+): string | undefined {
   const heading = typeof entry === 'string' ? entry : entry.heading
   const occurrence = typeof entry === 'string' ? undefined : entry.occurrence
-  const home = context.homeOverride
+  const home = context.scope === 'user' ? context.homeOverride : undefined
   const leadingDash = heading.startsWith('-')
 
   const word = leadingDash
@@ -47,7 +63,7 @@ export function enableCommand(
   if (home !== undefined && homeWord === undefined) return undefined
 
   return [
-    'atlas rules enable',
+    `atlas rules ${action}`,
     packWord,
     occurrence === undefined ? undefined : `--occurrence ${occurrence}`,
     pathWord === undefined ? undefined : `--path=${pathWord}`,

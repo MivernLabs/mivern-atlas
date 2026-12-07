@@ -7,6 +7,8 @@ import { type Invocation } from '../arguments.ts'
 import { usageError } from '../usage.ts'
 import {
   type ProjectContext,
+  hostBudgetMessage,
+  hostBudgetSteps,
   projectPathLabel,
   scopedStep,
   syncProject,
@@ -48,10 +50,23 @@ export async function runSync(
     syncProject({ ...project, onProgress }, offline, preview, signal),
   )
 
-  if (!preview) return writeProjectReport(report, started)
+  const budgets = report.budgets ?? []
+
+  const budgetWarnings = budgets
+    .filter(({ over }) => over)
+    .map((budget) =>
+      toned('warning', [
+        ...hostBudgetMessage(budget),
+        ...hostBudgetSteps(budget).flatMap((step) => ['\n  ', ...step]),
+      ]),
+    )
+
+  const lines = [...report.lines, ...budgetWarnings]
+
+  if (!preview) return writeProjectReport({ ...report, lines }, started)
 
   if (dryRun && !json) {
-    writeStatusLines(report.lines)
+    writeStatusLines(lines)
     writeReportFailure(report)
 
     return
@@ -78,7 +93,7 @@ export async function runSync(
   const pending = changes.length > 0
 
   writeStatusLines(
-    report.lines.filter(
+    (json ? report.lines : lines).filter(
       (line) =>
         typeof line !== 'string' && 'tone' in line && line.tone === 'warning',
     ),
@@ -91,7 +106,7 @@ export async function runSync(
 
     writeStdoutLine(
       JSON.stringify(
-        { status, changes, ...(report.mcp && { mcp: report.mcp }) },
+        { status, changes, budgets, ...(report.mcp && { mcp: report.mcp }) },
         null,
         2,
       ),
