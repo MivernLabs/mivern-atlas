@@ -3,6 +3,12 @@ import * as os from 'node:os'
 import { join } from 'node:path'
 import { mock } from 'bun:test'
 
+// Publish tests use this only to resolve the installed Node.js behind a shim.
+export const startupHome = {
+  HOME: process.env.HOME,
+  USERPROFILE: process.env.USERPROFILE,
+}
+
 const home = realpathSync(mkdtempSync(join(os.tmpdir(), 'atlas-test-home-')))
 
 process.env.HOME = home

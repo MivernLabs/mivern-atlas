@@ -1,8 +1,11 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { version } from '../../../package.json'
 import { targetName, targets } from '../../../scripts/release/targets'
+import { shellWord } from '../../../src/files/index.ts'
+import { childEnvironment } from '../../support/child-environment.ts'
 import { homesSupport } from '../../support/index.ts'
+import { startupHome } from '../../support/isolated-home.ts'
 import { tarMember, writePackageTarball } from '../tarball-fixture.ts'
 
 const { directory } = homesSupport
@@ -65,18 +68,52 @@ export function draftTarballs(): Fixture {
   }
 }
 
+type PublishTools = { path: string; npm: string }
+let publishTools: PublishTools | undefined
+
+function resolvePublishTools(): PublishTools {
+  if (publishTools) return publishTools
+
+  // A version-manager shim can use HOME to locate the installed executable.
+  // After this lookup, publish children use the installation and a fixture home.
+  const node = Bun.spawnSync(['node', '-p', 'process.execPath'], {
+    env: childEnvironment(startupHome),
+    stdin: 'ignore',
+    stderr: 'pipe',
+    timeout: 5000,
+  })
+
+  const executable = node.stdout.toString().trim()
+
+  if (!node.success || executable === '')
+    throw new Error('Publish tests need a working Node.js on PATH.')
+
+  const path = [dirname(executable), process.env.PATH]
+    .filter(Boolean)
+    .join(delimiter)
+
+  const npm = Bun.which('npm', { PATH: path })
+
+  if (npm === null) throw new Error('Publish tests need npm on PATH.')
+
+  publishTools = { path, npm }
+
+  return publishTools
+}
+
 // An npm that reports a chosen version and passes every other call to the real npm.
 export function npmReporting(npmVersion: string): string {
-  const realNpm = Bun.which('npm')
+  const realNpm = shellWord(resolvePublishTools().npm)
 
-  if (realNpm === null) throw new Error('These tests need npm on PATH.')
+  if (realNpm === undefined)
+    throw new Error('The npm path is not a shell word.')
 
   const bin = directory('atlas-npm-shim-')
   const shim = join(bin, 'npm')
 
   writeFileSync(
     shim,
-    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo ${npmVersion}; exit 0; fi\nexec "${realNpm}" "$@"\n`,
+    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo ${npmVersion}; exit 0; fi\nexec ${realNpm} "$@"\n`,
   )
 
   chmodSync(shim, 0o755)
@@ -107,20 +144,7 @@ export async function runPublish(fixture: Fixture, options: RunOptions) {
 
   writeFileSync(globalNpmrc, '')
 
-  const path = options.pathPrefix
-    ? `${options.pathPrefix}:${process.env.PATH ?? ''}`
-    : process.env.PATH
-
-  // The host job's own OIDC variable must not decide which checks run.
-  const inherited = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key]) => key !== 'ACTIONS_ID_TOKEN_REQUEST_URL',
-    ),
-  )
-
-  const oidc = options.oidc
-    ? { ACTIONS_ID_TOKEN_REQUEST_URL: 'http://127.0.0.1:9/oidc' }
-    : {}
+  const { path } = resolvePublishTools()
 
   // Spawn asynchronously so this process keeps serving the fake registry.
   const child = Bun.spawn([process.execPath, options.entry, ...options.args], {
@@ -128,18 +152,22 @@ export async function runPublish(fixture: Fixture, options: RunOptions) {
     stdin: 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',
-    env: {
-      ...inherited,
-      ...oidc,
+    env: childEnvironment({
+      // The host job's own OIDC variable must not decide which checks run.
+      ACTIONS_ID_TOKEN_REQUEST_URL: options.oidc
+        ? 'http://127.0.0.1:9/oidc'
+        : undefined,
       HOME: fixture.root,
       USERPROFILE: fixture.root,
-      PATH: path,
+      PATH: options.pathPrefix
+        ? `${options.pathPrefix}${delimiter}${path}`
+        : path,
       npm_config_userconfig: npmrc,
       npm_config_globalconfig: globalNpmrc,
       npm_config_update_notifier: 'false',
       npm_config_audit: 'false',
       npm_config_fund: 'false',
-    },
+    }),
   })
 
   const [stdout, stderr, exitCode] = await Promise.all([
