@@ -8,6 +8,8 @@ Codex limits the whole project instruction chain, including inherited files abov
 
 Codex may apply other settings when a user launches a session. Atlas reads the budget from the user config alone. The [Codex 0.170.0 configuration loader](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/config/src/loader/mod.rs) also reads system `/etc/codex/config.toml`, managed and cloud configuration, profile files, trusted project configuration and `-c` launch flags. Atlas can still read fallback filenames from trusted project layers when it measures the chain.
 
+Outside the Atlas project root, Atlas skips ancestor guidance symlinks that point to another folder and records `The guidance link points to another folder.` on the Codex budget entry. Because Atlas continues to the next candidate in that directory while Codex follows symlinks, Codex can load a larger ancestor file than Atlas counts. That diagnostic stays informational on the budget row in `doctor` unless the measured chain exceeds the limit, and `sync` prints it as a warning.
+
 Doctor reports missing, edited and conflicting MCP entries, unavailable host CLIs and unsupported hosts or scopes. It reads host configs without starting servers.
 
 When the root, a scope or the personal profile disables pack sections, doctor checks that each entry names one section in the pinned version. Doctor warns when an entry matches no section in the pinned version, names an occurrence the version does not have, or names a repeated heading without an occurrence. Atlas ignores that entry, so every matching section stays in the guidance. For an entry that matches no heading, doctor also names the closest heading in the pinned version when one exists. The warning gives an `atlas rules enable` command that clears the entry. If the heading repeats, use `atlas rules disable` with `--occurrence` afterward to disable a specific section. Doctor also warns when Atlas renders a whole pack because removing its disabled sections would change how its kept sections render or an unclosed Markdown block prevents Atlas from checking them.
@@ -18,7 +20,7 @@ Git mode does not see three kinds of folders. It skips ignored folders. It does 
 
 - `--scope project|user` checks the current project by default or the personal profile.
 - `--home <dir>` overrides the home. It requires `--scope user`.
-- `--json` writes the diagnostic array to stdout. Text output aligns the check labels, shows suggested actions below their checks and ends with separate counts of failed checks, warnings and passed checks. A diagnostic may include an `action` string in JSON.
+- `--json` writes the diagnostic array to stdout. Text output aligns the check labels, shows suggested actions below their checks and ends with separate counts of failed checks, warnings and passed checks. A diagnostic may include an `action` string, a `next` array of recovery steps and an optional `why` string in JSON.
 
 Doctor already uses the verified cache for pinned GitHub guidance. `--offline` and `--dry-run` apply to `sync`.
 

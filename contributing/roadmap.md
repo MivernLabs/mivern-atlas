@@ -4,7 +4,7 @@ Atlas manages instructions, skills and related resources for people and projects
 
 ## 1. Resolve declarative packs and lock their contents
 
-Start here. Replace the built-in per-pack TypeScript entries with a data catalog backed by the same descriptor format that local and GitHub sources use. Ship a small offline Atlas catalog with the binary. Keep Atlas-owned packs in this repository and version them independently of the executable.
+Implemented. Replace the built-in per-pack TypeScript entries with a data catalog backed by the same descriptor format that local and GitHub sources use. Ship a small offline Atlas catalog with the binary. Keep Atlas-owned packs in this repository and version them independently of the executable.
 
 ```text
 packs/
@@ -59,7 +59,7 @@ Fresh-session verification remains open for each host. Test project and user pro
 
 ## 3. Release reproducible builds
 
-The first CI workflow runs type checking, tests, the compiled smoke test and Atlas's own `doctor` on Linux and macOS. Use the pinned Bun toolchain and frozen dependency lock. Add Windows when the native binary and installation tests pass there.
+Implemented. The CI workflow runs type checking, tests, the compiled smoke test and Atlas's own `doctor` on Linux, macOS and Windows using the pinned Bun toolchain and frozen dependency lock.
 
 - Put tested standalone binaries and SHA-256 checksums on an explicitly tagged GitHub Release. Label assets by platform and architecture. [GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
 - Publish the scoped npm packages, `@mivernlabs/atlas` and one package per platform, to npmjs.com and GitHub Packages from the same verified tarballs. Test the installed `atlas` entrypoint before publishing. The npmjs job publishes through trusted publishing with OIDC and stores no npm token. The GitHub Packages job uses the repository's `GITHUB_TOKEN`. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers), [GitHub Packages npm registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry)
@@ -67,4 +67,6 @@ The first CI workflow runs type checking, tests, the compiled smoke test and Atl
 
 ## 4. Expose Atlas to agent tooling
 
-Keep one resolver and planner behind human CLI commands, JSON output and a later MCP adapter. Start tool access with read-only explain, inspect and plan operations. Tool-driven writes go through the same scope and ownership checks as the CLI. Keep MCP integrations, hooks and host configuration distinct from Markdown and skill content. Each executable capability needs its own selection and install plan.
+Partly implemented in 0.5. `atlas mcp serve` serves three read-only tools over stdio (`explain`, `rules` and `doctor`) and `propose_rule`, which stages a new or revised authored rule in `.atlas/proposals/`. No MCP tool approves a proposal directly. The approval step is not a security barrier. An agent with shell or file access can edit authored rules or run `atlas rules approve`, and host automation can answer elicitation prompts. When the owner approves in the host's MCP form, Atlas writes the rule and asks for a later `atlas sync`. When the owner runs `atlas rules approve`, Atlas writes the rule and syncs guidance automatically. `atlas mcp add`, `remove` and `list` manage stdio MCP server selections in `atlas.json` for Claude Code and Gemini CLI in project and user scope, and for Codex and Copilot CLI in user scope. Atlas records installed entries in `.atlas/mcp-installs.json` and removes an entry only when its local record and hash still match.
+
+Keep one resolver and planner behind human CLI commands, JSON output and the MCP adapter. Keep expanding read-only tool access to include plan operations. Tool-driven writes go through the same scope and ownership checks as the CLI. Keep MCP integrations, hooks and host configuration distinct from Markdown and skill content. Each executable capability needs its own selection and install plan.
