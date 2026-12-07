@@ -124,8 +124,8 @@ export type MeasuredGuidance = {
   target: GuidanceTarget
   newline: string
   current: number | undefined
-  currentManaged: boolean
   projected: number
+  sectionBytes: { current: number; projected: number }
 }
 
 export function planGuidanceWrites(
@@ -164,7 +164,7 @@ export function planGuidanceWrites(
     destinations.add(target.path, destination)
     const current = readBytes(destination)
 
-    const { value, owned, newline } = guidancePlan(
+    const { value, owned, newline, sectionBytes } = guidancePlan(
       target,
       current,
       command,
@@ -175,8 +175,8 @@ export function planGuidanceWrites(
       target,
       newline,
       current: current?.length,
-      currentManaged: value === undefined || owned?.before !== undefined,
       projected: (value ?? current)?.length ?? 0,
+      sectionBytes,
     })
 
     const route =

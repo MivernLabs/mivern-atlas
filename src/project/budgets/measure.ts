@@ -49,7 +49,7 @@ export type HostBudget = {
 
 type RulesRecovery =
   | { kind: 'rules-folders'; paths: readonly string[] }
-  | { kind: 'other-files'; paths: readonly string[] }
+  | { kind: 'other-content'; paths: readonly string[] }
 
 export type HostBudgetReport = HostBudget & {
   rulesRecovery?: RulesRecovery
@@ -242,18 +242,21 @@ export function measureHostBudgets(
     limit: number,
   ): RulesRecovery {
     const folders = new Set<string>()
-    const otherFiles: GuidanceFileSize[] = []
+    const otherContent: GuidanceFileSize[] = []
 
     for (const file of files) {
       const entry = byLabel.get(file.path)
+      const managedBytes = entry?.sectionBytes[mode] ?? 0
+      const otherBytes = file.bytes - managedBytes
 
-      if (entry && (mode === 'projected' || entry.currentManaged))
+      if (entry && managedBytes > 0)
         folders.add(rulesLabel(context.scope, entry.target.folder) + '/')
-      else if (file.bytes > 0) otherFiles.push(file)
+      if (otherBytes > 0)
+        otherContent.push({ path: file.path, bytes: otherBytes })
     }
 
-    return totalGuidanceBytes(otherFiles) >= limit
-      ? { kind: 'other-files', paths: otherFiles.map(({ path }) => path) }
+    return totalGuidanceBytes(otherContent) >= limit
+      ? { kind: 'other-content', paths: otherContent.map(({ path }) => path) }
       : { kind: 'rules-folders', paths: [...folders] }
   }
 

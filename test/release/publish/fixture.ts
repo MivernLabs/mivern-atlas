@@ -85,8 +85,12 @@ function resolvePublishTools(): PublishTools {
 
   const executable = node.stdout.toString().trim()
 
-  if (!node.success || executable === '')
-    throw new Error('Publish tests need a working Node.js on PATH.')
+  if (!node.success || executable === '') {
+    const detail = node.stderr.toString().trim()
+    const message = 'Publish tests need a working Node.js on PATH.'
+
+    throw new Error(detail === '' ? message : `${message} ${detail}`)
+  }
 
   const path = [dirname(executable), process.env.PATH]
     .filter(Boolean)

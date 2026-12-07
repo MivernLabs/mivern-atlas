@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { type DiagnosticJson } from '../../src/project/index.ts'
+import { preview } from '../support/budget-preview.ts'
 import { removeFixtures } from '../support/cli.ts'
 import { explainFixture, put } from '../support/explain.ts'
 
@@ -41,7 +44,7 @@ test('lists measured rules folders and leaves out the target hidden by a blank o
   put(cwd, 'apps/ui/AGENTS.override.md', 'b'.repeat(32_768))
 
   expect(scopeSteps()).toEqual([
-    'The chain reaches its limit with apps/ui/AGENTS.override.md alone.',
+    "Content outside this project's Atlas sections reaches the Codex limit in apps/ui/AGENTS.override.md.",
   ])
 
   function scopeSteps(): string[] | undefined {
@@ -56,6 +59,126 @@ test('lists measured rules folders and leaves out the target hidden by a blank o
         message.startsWith('Codex guidance chain'),
     )?.next
   }
+})
+
+test('names handwritten content that reaches the Codex limit in current and projected guidance', () => {
+  const { cwd, invoke } = explainFixture()
+
+  put(
+    cwd,
+    'atlas.json',
+    JSON.stringify({ schema: 2, packs: {}, hosts: ['codex'] }),
+  )
+
+  expect(invoke(['init']).code).toBe(0)
+
+  const guidance = join(cwd, 'AGENTS.md')
+  const handwritten = 'é'.repeat(20_000) + '\r\n\r\n'
+  const before = handwritten + readFileSync(guidance, 'utf8')
+
+  put(cwd, 'AGENTS.md', before)
+  put(cwd, '.atlas/rules/project.md', 'Updated rule.\n')
+
+  const step =
+    "Content outside this project's Atlas sections reaches the Codex limit in AGENTS.md."
+
+  const preview = invoke(['sync', '--dry-run'])
+
+  expect(preview.code).toBe(0)
+  expect(preview.stderr).toContain(step)
+  expect(preview.stderr).not.toContain('Shorten the authored rules')
+  expect(readFileSync(guidance, 'utf8')).toBe(before)
+
+  const sync = invoke(['sync'])
+
+  expect(sync.code).toBe(0)
+  expect(sync.stderr).toContain(step)
+  expect(sync.stderr).not.toContain('Shorten the authored rules')
+  expect(readFileSync(guidance, 'utf8')).toStartWith(handwritten)
+
+  const doctor = invoke(['doctor', '--json'])
+  expect(doctor.code).toBe(1)
+  const checks: DiagnosticJson[] = JSON.parse(doctor.stdout)
+
+  expect(
+    checks.find(({ message }) => message.startsWith('Codex guidance chain'))
+      ?.next,
+  ).toEqual([step])
+})
+
+test('omits pack removal steps when inherited files already reach the Codex limit', () => {
+  const { cwd, home, invoke } = explainFixture()
+
+  put(
+    cwd,
+    'atlas.json',
+    JSON.stringify({ schema: 2, packs: {}, hosts: ['codex'] }),
+  )
+
+  expect(invoke(['init']).code).toBe(0)
+
+  put(
+    cwd,
+    'catalog/review/1.0.0.md',
+    '# Review\n\n## Review changes\n\nCheck changes.\n\n## A\0B\n\nCheck tests.\n',
+  )
+
+  expect(invoke(['source', 'add', 'team', './catalog']).code).toBe(0)
+  expect(invoke(['add', 'team/review']).code).toBe(0)
+
+  put(home, '.git/HEAD', 'ref: refs/heads/main\n')
+  put(home, 'AGENTS.md', 'a'.repeat(33_000))
+
+  const [budget] = preview(invoke(['sync', '--dry-run', '--json']))
+
+  expect(budget?.largestSections.map(({ command }) => command)).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('atlas rules disable'),
+      null,
+    ]),
+  )
+
+  const step =
+    "Content outside this project's Atlas sections reaches the Codex limit in ../AGENTS.md."
+
+  const sync = invoke(['sync'])
+
+  expect(sync.code).toBe(0)
+  expect(sync.stderr).toContain(step)
+  expect(sync.stderr).not.toContain('atlas rules disable')
+  expect(sync.stderr).not.toContain('atlas rules -i')
+
+  const doctor = invoke(['doctor', '--json'])
+  expect(doctor.code).toBe(1)
+  const checks: DiagnosticJson[] = JSON.parse(doctor.stdout)
+
+  expect(
+    checks.find(({ message }) => message.startsWith('Codex guidance chain'))
+      ?.next,
+  ).toEqual([step])
+})
+
+test('reports that unmanaged file content reaches the Antigravity limit before sync', () => {
+  const { cwd, invoke } = explainFixture()
+
+  put(
+    cwd,
+    'atlas.json',
+    JSON.stringify({ schema: 2, packs: {}, hosts: ['antigravity'] }),
+  )
+
+  expect(invoke(['init']).code).toBe(0)
+
+  put(cwd, 'AGENTS.md', 'a'.repeat(25_001))
+
+  const doctor = invoke(['doctor', '--json'])
+  expect(doctor.code).toBe(1)
+  const checks: DiagnosticJson[] = JSON.parse(doctor.stdout)
+  const budget = checks.find(({ message }) => message.startsWith('Antigravity'))
+
+  expect(budget?.next).toEqual([
+    "The file's content outside the Atlas section reaches the Antigravity limit.",
+  ])
 })
 
 test('a scoped budget suggests the rules picker with the same path for an unquotable heading', () => {

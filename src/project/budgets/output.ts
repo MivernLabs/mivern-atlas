@@ -83,13 +83,22 @@ export function hostBudgetSteps(
   const steps = hostBudgetDiagnosticSteps(budget.diagnostics)
   const { rulesRecovery } = budget
 
-  if (rulesRecovery?.kind === 'other-files')
-    steps.push([
-      'The chain reaches its limit with ',
-      ...formatPathList(rulesRecovery.paths),
-      ' alone.',
-    ])
-  else if (budget.inheritedOverage.length > 0)
+  if (rulesRecovery?.kind === 'other-content') {
+    const step: OutputPart[] =
+      budget.host === 'codex'
+        ? [
+            "Content outside this project's Atlas sections reaches the Codex limit in ",
+            ...formatPathList(rulesRecovery.paths),
+            '.',
+          ]
+        : [
+            "The file's content outside the Atlas section reaches the Antigravity limit.",
+          ]
+
+    return [...steps, step]
+  }
+
+  if (budget.inheritedOverage.length > 0)
     steps.push([
       'The chain exceeds the limit because it includes ',
       ...formatPathList(budget.inheritedOverage),
