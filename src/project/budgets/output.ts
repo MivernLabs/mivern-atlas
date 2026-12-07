@@ -7,6 +7,7 @@ import {
 } from '../../output/index.ts'
 import { pathFlag, scopeFlags, type ProjectContext } from '../context.ts'
 import { type GuidanceDiagnostic } from '../guidance-read.ts'
+import { type GuidanceFileSize } from './chain.ts'
 import { type HostBudget, type HostBudgetReport } from './measure.ts'
 
 export const unreadableCodexMessage =
@@ -46,19 +47,11 @@ export function hostBudgetMessage(
       ...ending,
     ]
 
-  const sizesByPath = new Map(
-    budget.files.map(({ path, bytes }) => [path, bytes]),
-  )
-
   return [
     `Codex guidance chain uses ${sizes}`,
     ...ending,
-    ...(sizesByPath.size
-      ? [
-          ' Atlas measured ',
-          ...formatPathList([...sizesByPath.keys()], sizesByPath),
-          '.',
-        ]
+    ...(budget.files.length
+      ? [' Atlas measured ', ...formatFileList(budget.files), '.']
       : []),
   ]
 }
@@ -88,7 +81,7 @@ export function hostBudgetSteps(
       budget.host === 'codex'
         ? [
             "Content outside this project's Atlas sections reaches the Codex limit in ",
-            ...formatPathList(rulesRecovery.paths),
+            ...formatFileList(rulesRecovery.files),
             '.',
           ]
         : [
@@ -169,6 +162,12 @@ function pickerStep(context: ProjectContext, path: string): OutputPart[] {
   )
 
   return scopedCommandParts(command, flags)
+}
+
+function formatFileList(files: readonly GuidanceFileSize[]): OutputPart[] {
+  const sizesByPath = new Map(files.map(({ path, bytes }) => [path, bytes]))
+
+  return formatPathList([...sizesByPath.keys()], sizesByPath)
 }
 
 function formatPathList(

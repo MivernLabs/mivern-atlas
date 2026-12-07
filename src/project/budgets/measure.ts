@@ -49,7 +49,7 @@ export type HostBudget = {
 
 type RulesRecovery =
   | { kind: 'rules-folders'; paths: readonly string[] }
-  | { kind: 'other-content'; paths: readonly string[] }
+  | { kind: 'other-content'; files: readonly GuidanceFileSize[] }
 
 export type HostBudgetReport = HostBudget & {
   rulesRecovery?: RulesRecovery
@@ -256,7 +256,7 @@ export function measureHostBudgets(
     }
 
     return totalGuidanceBytes(otherContent) >= limit
-      ? { kind: 'other-content', paths: otherContent.map(({ path }) => path) }
+      ? { kind: 'other-content', files: otherContent }
       : { kind: 'rules-folders', paths: [...folders] }
   }
 

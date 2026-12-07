@@ -44,7 +44,7 @@ test('lists measured rules folders and leaves out the target hidden by a blank o
   put(cwd, 'apps/ui/AGENTS.override.md', 'b'.repeat(32_768))
 
   expect(scopeSteps()).toEqual([
-    "Content outside this project's Atlas sections reaches the Codex limit in apps/ui/AGENTS.override.md.",
+    "Content outside this project's Atlas sections reaches the Codex limit in apps/ui/AGENTS.override.md (32,768 bytes).",
   ])
 
   function scopeSteps(): string[] | undefined {
@@ -80,7 +80,7 @@ test('names handwritten content that reaches the Codex limit in current and proj
   put(cwd, '.atlas/rules/project.md', 'Updated rule.\n')
 
   const step =
-    "Content outside this project's Atlas sections reaches the Codex limit in AGENTS.md."
+    "Content outside this project's Atlas sections reaches the Codex limit in AGENTS.md (40,004 bytes)."
 
   const preview = invoke(['sync', '--dry-run'])
 
@@ -139,7 +139,7 @@ test('omits pack removal steps when inherited files already reach the Codex limi
   )
 
   const step =
-    "Content outside this project's Atlas sections reaches the Codex limit in ../AGENTS.md."
+    "Content outside this project's Atlas sections reaches the Codex limit in ../AGENTS.md (33,000 bytes)."
 
   const sync = invoke(['sync'])
 

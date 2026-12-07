@@ -103,7 +103,7 @@ test('counts inherited guidance and names the files that push the chain over', (
   expect(result.code).toBe(0)
 
   expect(result.stderr).toContain(
-    "Content outside this project's Atlas sections reaches the Codex limit in ../../AGENTS.md and ../AGENTS.md.",
+    "Content outside this project's Atlas sections reaches the Codex limit in ../../AGENTS.md (32,768 bytes) and ../AGENTS.md (17 bytes).",
   )
 
   expect(result.stderr).not.toContain('Shorten the authored rules')
@@ -132,7 +132,7 @@ test('counts inherited guidance and names the files that push the chain over', (
       file: 'app/AGENTS.md',
       level: 'fail',
       next: [
-        "Content outside this project's Atlas sections reaches the Codex limit in ../../AGENTS.md and ../AGENTS.md.",
+        "Content outside this project's Atlas sections reaches the Codex limit in ../../AGENTS.md (32,768 bytes) and ../AGENTS.md (17 bytes).",
       ],
     }),
   )
