@@ -44,6 +44,10 @@ import { type ManifestLocation } from '../manifest-file.ts'
 import { ScopeReceiptsError } from '../scopes/index.ts'
 import { lockError } from '../write-lock.ts'
 import { writePlan } from '../write-plan.ts'
+import {
+  type CodexBudgetSettings,
+  type HostBudgetReport,
+} from '../budgets/index.ts'
 import { type SyncStops } from './sync-stops.ts'
 
 const leftoverLockMessages = {
@@ -139,7 +143,8 @@ export function planGuidanceDestinations(
   location: ManifestLocation,
   manifest: Manifest,
   resolved: PackGroups<Selection>,
-): SkillSyncPlan {
+  codexSettings: () => CodexBudgetSettings,
+): SkillSyncPlan & { budgets?: readonly HostBudgetReport[] } {
   let skillPaths
 
   try {
@@ -157,13 +162,17 @@ export function planGuidanceDestinations(
   const destinations = new DestinationPlan(context.root)
 
   try {
-    writePlan(context, location, manifest, resolved, {
+    const plan = writePlan(context, location, manifest, resolved, {
       dryRun: true,
       destinations,
       skillPaths,
     })
 
-    return { kind: 'ready', destinations }
+    return {
+      kind: 'ready',
+      destinations,
+      budgets: plan.budgets('current', codexSettings),
+    }
   } catch (error) {
     if (isProgrammingError(error)) throw error
 

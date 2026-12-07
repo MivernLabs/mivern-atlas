@@ -1,5 +1,10 @@
 import { type Diagnostic, diagnostic } from '../../output/index.ts'
-import { targetHosts, projectHostWarnings, targets } from '../host-targets.ts'
+import {
+  targetHosts,
+  projectBudgetHosts,
+  projectHostWarnings,
+  targets,
+} from '../host-targets.ts'
 import { type RegisteredHost, allHosts } from '../../hosts/index.ts'
 import {
   type ProjectContext,
@@ -22,6 +27,13 @@ import { resolvePacks } from '../selection.ts'
 import { renderGuidance, rulesLabel } from '../../guidance/index.ts'
 import { toggleGroup } from '../toggles/index.ts'
 import { findScopedSections } from '../scopes/index.ts'
+import {
+  hostBudgetMessage,
+  hostBudgetSteps,
+  readCodexBudgetSettings,
+  type CodexBudgetSettings,
+  type HostBudgetReport,
+} from '../budgets/index.ts'
 import { checkPackOverlap, checkRemovedScopes, checkScopes } from './scopes.ts'
 import { checkSkills } from './skills.ts'
 import { guidanceTargetCheck, checkProjectFiles } from './guidance.ts'
@@ -43,16 +55,17 @@ import { checkProposals } from './proposals.ts'
 
 type GuidanceCheck = {
   targetCheck: ReturnType<typeof guidanceTargetCheck>
+  codexSettings: () => CodexBudgetSettings
   diagnostics: Diagnostic[]
   selected: RegisteredHost['id'][]
   plan: SkillSyncPlan
+  budgets?: readonly HostBudgetReport[]
   projectSection?: string
   manifest?: Manifest
 }
 
-// Doctor fails a line when sync would stop on that item, and only then, with
-// sync's message. Each check records the stops it finds, and SyncStops keeps
-// the first in sync's order.
+// SyncStops keeps the first blocking stop in sync's order. Budget checks
+// report an independent failure when a host would truncate guidance.
 export async function doctorProject(
   context: ProjectContext,
   platform: NodeJS.Platform = process.platform,
@@ -78,6 +91,19 @@ export async function doctorProject(
 
   return [
     ...stops.settle(guidance.diagnostics, skills),
+    ...(guidance.budgets ?? []).map((budget) => {
+      const line = diagnostic(
+        budget.over ? 'fail' : budget.status === 'measured' ? 'ok' : 'warn',
+        budget.path,
+        hostBudgetMessage(budget, 'doctor'),
+      )
+
+      const next = hostBudgetSteps(context, budget)
+
+      return next.length
+        ? { ...line, recovery: { why: undefined, next } }
+        : line
+    }),
     ...mcp,
     ...checkProposals(context),
   ]
@@ -88,8 +114,26 @@ async function checkGuidance(
   platform: NodeJS.Platform,
   stops: SyncStops,
 ): Promise<GuidanceCheck> {
+  let settings: CodexBudgetSettings | undefined
+
+  const codexSettings = (): CodexBudgetSettings =>
+    (settings ??= readCodexBudgetSettings(context))
+
   const check: GuidanceCheck = {
-    targetCheck: guidanceTargetCheck(context, stops),
+    codexSettings,
+    targetCheck: guidanceTargetCheck(context, stops, () => {
+      if (context.scope !== 'project') return undefined
+
+      const manifest = check.manifest
+
+      if (
+        manifest &&
+        !projectBudgetHosts(manifest).some(({ id }) => id === 'codex')
+      )
+        return undefined
+
+      return codexSettings()
+    }),
     diagnostics: [],
     selected: context.scope === 'project' ? allHosts : [],
     plan: { kind: 'stopped' },
@@ -305,6 +349,17 @@ async function checkGuidanceSteps(
   }
 
   // Sync plans guidance only after it takes the write locks.
-  if (!stops.stopsAt('write-lock') && !lock.invalid && allScopes)
-    check.plan = planGuidanceDestinations(context, location, manifest, resolved)
+  if (!stops.stopsAt('write-lock') && !lock.invalid && allScopes) {
+    const { budgets, ...plan } = planGuidanceDestinations(
+      context,
+      location,
+      manifest,
+      resolved,
+      check.codexSettings,
+    )
+
+    check.plan = plan
+
+    if (budgets) check.budgets = budgets
+  }
 }

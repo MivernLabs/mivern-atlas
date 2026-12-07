@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import { casePathKey, diskCase, tryPhysicalPath } from '../files/index.ts'
 import { codexHome } from '../hosts/index.ts'
+import { codexBudgetValue } from '../guidance/index.ts'
 import { record } from '../json/index.ts'
 import { trustedCodexConfigDirectories } from './codex-project-config.ts'
 import {
@@ -13,8 +14,9 @@ import {
 export type CodexDiscovery = {
   readonly markers: readonly string[] | undefined
   readonly fallbacks: readonly string[]
+  readonly budget: number | undefined
   readonly projects?: Readonly<Record<string, unknown>>
-  readonly configPath?: string
+  readonly configPath: string
   readonly projectLayers: Map<string, ProjectLayer>
 }
 
@@ -29,7 +31,7 @@ export function codexDiscovery(
   report: SettingsReporter,
 ): CodexDiscovery {
   const defaults =
-    'Atlas uses .git for project_root_markers and no fallback filenames.'
+    'Atlas uses .git for project_root_markers, no fallback filenames and a 32,768-byte default budget.'
 
   let path = join(home, '.codex', 'config.toml')
 
@@ -39,10 +41,25 @@ export function codexDiscovery(
   } catch {
     report(path, `Atlas could not resolve the Codex home. ${defaults}`)
 
-    return { markers: undefined, fallbacks: [], projectLayers: new Map() }
+    return {
+      markers: undefined,
+      fallbacks: [],
+      budget: undefined,
+      configPath: path,
+      projectLayers: new Map(),
+    }
   }
 
-  const settings = readSettings(path, Bun.TOML.parse, defaults, report)
+  const source = readSettings(path, Bun.TOML.parse, defaults, report)
+  const settings = source?.settings
+  const value = settings?.project_doc_max_bytes
+  const budget = source && codexBudgetValue(source.text, value)
+
+  if (value !== undefined && budget === undefined)
+    report(
+      path,
+      'project_doc_max_bytes must be a nonnegative integer. Atlas uses the 32,768-byte default budget.',
+    )
 
   const markers = settingList(settings?.project_root_markers, {
     path,
@@ -64,6 +81,7 @@ export function codexDiscovery(
 
   return {
     markers: safeMarkers,
+    budget,
     fallbacks:
       codexFallbacks(
         settings?.project_doc_fallback_filenames,
@@ -87,19 +105,14 @@ export function codexProjectFallbacks(
   if (!projects) return discovery.fallbacks
 
   let fallbacks = discovery.fallbacks
-  const userPathKey = configPath && casePathKey(diskCase(dirname(configPath)))
+  const userPathKey = casePathKey(diskCase(dirname(configPath)))
 
   for (const directory of trustedCodexConfigDirectories(projects, walk)) {
     const path = join(directory, '.codex', 'config.toml')
 
     const physical = tryPhysicalPath(path) ?? path
 
-    if (
-      configPath &&
-      userPathKey &&
-      userPathKey(physical) === userPathKey(configPath)
-    )
-      continue
+    if (userPathKey(physical) === userPathKey(configPath)) continue
 
     let layer = projectLayers.get(path)
 
@@ -121,7 +134,7 @@ export function codexProjectFallbacks(
 
       layer = {
         fallbacks: codexFallbacks(
-          settings?.project_doc_fallback_filenames,
+          settings?.settings.project_doc_fallback_filenames,
           path,
           previous,
           diagnose,

@@ -1,6 +1,5 @@
 import { dirname, join } from 'node:path'
 import { escapeHidden } from '../../guidance/index.ts'
-import { guidanceLimits, userHome } from '../../hosts/index.ts'
 import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
 import {
   type ProjectContext,
@@ -17,14 +16,18 @@ import {
   planGuidance,
   sectionLocation,
 } from '../../guidance/index.ts'
-import { readBytes, stat } from '../../files/index.ts'
+import { isUnresolvable, readBytes, stat } from '../../files/index.ts'
 import {
   hostDestination,
   claudeFiles,
   claudeImportsAgents,
 } from '../host-targets.ts'
-import { codexGuidanceChain, guidanceBudget } from '../guidance-budgets.ts'
-import { codexDiscovery, type CodexDiscovery } from '../guidance-discovery.ts'
+import {
+  codexGuidanceChain,
+  type CodexBudgetSettings,
+  hostBudgetDiagnosticSteps,
+  unreadableCodexMessage,
+} from '../budgets/index.ts'
 import { guidanceReader } from '../guidance-read.ts'
 import { type SyncStops } from './sync-stops.ts'
 
@@ -36,21 +39,10 @@ type TargetCheck = (
 export function guidanceTargetCheck(
   context: ProjectContext,
   stops: SyncStops,
+  codexSettings: () => CodexBudgetSettings | undefined,
 ): TargetCheck {
-  const read = guidanceReader((path) => label(context, path))
-  let discovery: CodexDiscovery | undefined
-  let reported = 0
-
   return (target, checkSection) =>
-    checkTarget(context, target, checkSection, stops, (directory) => {
-      const home = context.homeOverride
-      discovery ??= codexDiscovery(userHome(home), home, read.report)
-      const chain = codexGuidanceChain(context, { directory, read, discovery })
-      const diagnostics = chain.diagnostics.slice(reported)
-      reported = chain.diagnostics.length
-
-      return { ...chain, diagnostics }
-    })
+    checkTarget(context, target, { checkSection, stops, codexSettings })
 }
 
 // Sync's guidance plan stops on a guidance file it cannot read or that has
@@ -59,9 +51,15 @@ export function guidanceTargetCheck(
 function checkTarget(
   context: ProjectContext,
   target: GuidanceTarget,
-  checkSection: boolean,
-  stops: SyncStops,
-  inspectCodex: (directory: string) => ReturnType<typeof codexGuidanceChain>,
+  {
+    checkSection,
+    stops,
+    codexSettings,
+  }: {
+    checkSection: boolean
+    stops: SyncStops
+    codexSettings: () => CodexBudgetSettings | undefined
+  },
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
 
@@ -70,60 +68,19 @@ function checkTarget(
       hostDestination(context, target.path, { boundary: target.boundary }),
     )
 
-    let blankOverride: string | undefined
-
-    if (context.scope === 'project') {
-      const bytes = current?.length ?? 0
-
-      if (bytes > guidanceLimits.antigravity) {
-        diagnostics.push(
-          diagnostic(
-            'warn',
-            target.file,
-            `${bytes} bytes exceeds Antigravity's ${guidanceLimits.antigravity.toLocaleString('en-US')}-byte per-file limit. Antigravity truncates the file.`,
-          ),
-        )
-      }
-
-      const chain = inspectCodex(dirname(target.path))
-
-      const codex = guidanceBudget('codex', chain.files)
-      for (const { path, message } of chain.diagnostics)
-        diagnostics.push(diagnostic('warn', path, message))
-
-      if (codex.bytes > codex.limit) {
-        const paths = codex.files
-          .map(({ path }) => escapeHidden(path))
-          .join(' + ')
-
-        diagnostics.push(
-          diagnostic(
-            'warn',
-            target.file,
-            `Codex guidance chain (${paths}) is ${codex.bytes} bytes and exceeds the ${codex.limit.toLocaleString('en-US')}-byte default budget.`,
-          ),
-        )
-      }
-
-      const override = label(
-        context,
-        join(dirname(target.path), 'AGENTS.override.md'),
+    if (
+      context.scope === 'project' &&
+      target.folder === undefined &&
+      current &&
+      hasLegacyLink(current)
+    ) {
+      diagnostics.push(
+        diagnostic(
+          'warn',
+          target.file,
+          'Remove the old link to .atlas/AGENTS.md. Atlas now renders guidance directly in AGENTS.md.',
+        ),
       )
-
-      if (
-        codex.files.some(({ path, bytes }) => path === override && bytes === 0)
-      )
-        blankOverride = override
-
-      if (target.folder === undefined && current && hasLegacyLink(current)) {
-        diagnostics.push(
-          diagnostic(
-            'warn',
-            target.file,
-            'Remove the old link to .atlas/AGENTS.md. Atlas now renders guidance directly in AGENTS.md.',
-          ),
-        )
-      }
     }
 
     if (checkSection) {
@@ -133,14 +90,36 @@ function checkTarget(
           flags: scopeFlags(context),
         }) !== undefined
 
-      if (blankOverride && current && sectionLocation(current, target.file)) {
-        diagnostics.push(
-          diagnostic('warn', blankOverride, [
-            'Codex reads this blank override and skips the Atlas file ',
-            mark('path', escapeHidden(target.file)),
-            '.',
-          ]),
-        )
+      if (context.scope === 'project' && current) {
+        const directory = dirname(target.path)
+        const override = join(directory, 'AGENTS.override.md')
+
+        if (stat(override) && sectionLocation(current, target.file)) {
+          const settings = codexSettings()
+
+          if (settings && settings.config.budget !== 0) {
+            const chain = codexGuidanceChain(context, {
+              directory,
+              discovery: settings.config,
+              reportSettings: settings.read.report,
+            })
+
+            const file = label(context, override)
+
+            if (
+              chain.local.some(
+                ({ path, bytes }) => path === file && bytes === 0,
+              )
+            )
+              diagnostics.push(
+                diagnostic('warn', file, [
+                  'Codex reads this blank override and skips the Atlas file ',
+                  mark('path', escapeHidden(target.file)),
+                  '.',
+                ]),
+              )
+          }
+        }
       }
 
       diagnostics.push(
@@ -160,6 +139,30 @@ function checkTarget(
     }
   } catch (error) {
     if (isProgrammingError(error)) throw error
+
+    if (context.scope === 'project' && isUnresolvable(error)) {
+      const settings = codexSettings()
+
+      if (settings && settings.config.budget !== 0) {
+        const read = guidanceReader((path) => label(context, path))
+
+        const chain = codexGuidanceChain(context, {
+          directory: dirname(target.path),
+          discovery: settings.config,
+          reportSettings: settings.read.report,
+          read,
+        })
+
+        if (read.codexUnavailable)
+          diagnostics.push({
+            ...diagnostic('warn', target.file, unreadableCodexMessage),
+            recovery: {
+              why: undefined,
+              next: hostBudgetDiagnosticSteps(chain.diagnostics),
+            },
+          })
+      }
+    }
 
     // Sync's guidance plan plans the root guidance before each scope.
     const stage =

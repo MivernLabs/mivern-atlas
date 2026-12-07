@@ -239,6 +239,7 @@ export function guidancePlan(
 ): {
   newline: string
   value: Buffer | undefined
+  sectionBytes: { current: number; projected: number }
   owned?: {
     before: Buffer | undefined
     after: Buffer
@@ -266,22 +267,35 @@ export function guidancePlan(
     : current.subarray(0, location?.start ?? current.length)
 
   if (location) {
+    const suffix = current.subarray(location.finish)
+
+    // The closing marker's line ending belongs to the managed section.
+    const ending =
+      /^(?:\r\n|\n)/.exec(suffix.subarray(0, 2).toString('latin1'))?.[0] ?? ''
+
+    const ownedEnding = Buffer.from(ending)
+    const currentSectionBytes = originalSection.length + ownedEnding.length
+
     if (
       !removeRouter &&
       toLf(originalSection.toString('latin1')) ===
         Buffer.from(target.section).toString('latin1')
     )
-      return { newline, value: undefined }
-
-    const suffix = current.subarray(location.finish)
-
-    const ending =
-      /^(?:\r\n|\n)/.exec(suffix.subarray(0, 2).toString('latin1'))?.[0] ?? ''
-
-    const ownedEnding = Buffer.from(ending)
+      return {
+        newline,
+        value: undefined,
+        sectionBytes: {
+          current: currentSectionBytes,
+          projected: currentSectionBytes,
+        },
+      }
 
     return {
       newline,
+      sectionBytes: {
+        current: currentSectionBytes,
+        projected: rendered.length + ownedEnding.length,
+      },
       owned: {
         before: current.subarray(
           location.start,
@@ -317,6 +331,7 @@ export function guidancePlan(
 
   return {
     newline,
+    sectionBytes: { current: 0, projected: rendered.length + newline.length },
     owned: {
       before: undefined,
       after: appended.subarray(terminatesPrefix ? newline.length : 0),

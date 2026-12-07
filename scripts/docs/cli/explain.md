@@ -12,7 +12,7 @@ Atlas reads local files and verified pack caches. When a GitHub pack cache is mi
 
 For project queries, Atlas lists inherited guidance files above the Atlas root for hosts whose parent search it supports. It shows the bytes counted for each file and their combined size. When a host's search is unknown, Atlas says so. Codex's project budget adds these ancestors to the active files inside the project. In each directory, the first regular file wins, starting with `AGENTS.override.md`, `AGENTS.md`, then any configured fallback names. Atlas counts zero bytes for an empty or whitespace-only winner because Codex skips its contents. An unreadable winner prevents Codex from loading project instructions.
 
-Atlas measures the inherited files it names. If a parent `CLAUDE.md` imports `AGENTS.md`, the report counts the `CLAUDE.md` file's own bytes. Antigravity has a per-file limit. Explain uses the same default limits that `atlas rules` and `atlas doctor` report.
+Atlas measures the inherited files it names. If a parent `CLAUDE.md` imports `AGENTS.md`, the report counts the `CLAUDE.md` file's own bytes. Antigravity has a per-file limit. Explain and `atlas rules` use host defaults. `atlas doctor` and `atlas sync` read the Codex user config for the per-machine byte limit.
 
 Host settings, imports and manual reads can change which files a host loads. Atlas reports the paths it supports, flags Gemini guidance that needs configuration and flags scoped files that need a manual read for hosts that do not discover them automatically. It lists installed skills with matching Atlas selections, pins and copy paths. Use `atlas doctor` to check skill integrity or find duplicate copies.
 

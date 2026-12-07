@@ -72,6 +72,7 @@ export function checkThenApply(
   ).toEqual({
     status: 'clean',
     changes: [],
+    budgets: expect.any(Array),
   })
 
   return changes

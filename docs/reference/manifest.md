@@ -27,7 +27,7 @@ Atlas reads `atlas.json` at the project root or `~/.atlas/atlas.json` for a pers
 | `disabled` | Optional object that turns off pack sections. See [disabled sections](#disabled-sections). |
 | `scopes` | Optional project-only object keyed by normalized project-relative directory. Each entry contains its own `packs` object and an optional `disabled` object. |
 | `mcp` | Optional schema 3 object for selected [MCP servers](#mcp-servers). Atlas accepts it at the project root or in a personal profile. |
-| `hosts` | Optional array of [host IDs](https://docs.mivern.ai/atlas/reference/hosts) for personal profiles. Omit to detect hosts. An empty array selects none. |
+| `hosts` | Optional array of [host IDs](https://docs.mivern.ai/atlas/reference/hosts). In a project, this selects hosts for guidance budget checks at the root and in each configured scope. Omit it to target all registered hosts. In a personal profile, this selects which hosts receive guidance. Omit it to detect hosts. An empty array selects none. |
 
 A pack name or source alias starts with a lowercase letter and contains lowercase letters, digits or hyphens. A bundled pack uses its name as the key and an exact version string as the value. A sourced pack uses `alias/name` as the key and an object with `version` and `sha256` as the value. The checksum is 64 lowercase hexadecimal characters. Atlas writes the checksum when you select a sourced pack.
 

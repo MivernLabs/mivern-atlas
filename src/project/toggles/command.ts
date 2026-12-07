@@ -8,7 +8,7 @@ import {
 import { type OutputLine } from '../../output/index.ts'
 import { type ProjectContext } from '../context.ts'
 import { describeRules } from '../guidance-rules.ts'
-import { type GuidanceBudget } from '../guidance-budgets.ts'
+import { type GuidanceBudget } from '../budgets/index.ts'
 import { readLock } from '../lockfile.ts'
 import { manifestForWrite, manifestLocation } from '../manifest-file.ts'
 import { checkGuidanceEdits } from '../plan-guidance-writes.ts'

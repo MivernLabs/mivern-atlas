@@ -211,6 +211,7 @@ test('a skill failure takes precedence over the changes sync can still plan', ()
   expect(JSON.parse(failed.stdout)).toEqual({
     status: 'failed',
     changes: [{ path: 'AGENTS.md', action: 'change' }],
+    budgets: expect.any(Array),
   })
 
   expect(files(cwd)).toEqual(before)

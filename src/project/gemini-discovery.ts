@@ -56,7 +56,7 @@ export function geminiDiscovery(
     if (system && !readableSystemFile(path, fallback, report)) continue
 
     const config = readSettings(path, parse, fallback, report)
-    const context = config?.context
+    const context = config?.settings.context
 
     if (context === undefined) continue
 

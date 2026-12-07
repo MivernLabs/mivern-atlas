@@ -1,6 +1,7 @@
 import { symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
+import { preview } from '../support/budget-preview.ts'
 import { removeFixtures } from '../support/cli.ts'
 import { explainFixture, explanationJson, put } from '../support/explain.ts'
 
@@ -17,7 +18,12 @@ test('explain, rules and doctor measure the same Codex chain through a custom ma
   put(
     project,
     'atlas.json',
-    JSON.stringify({ schema: 2, packs: {}, scopes: { app: { packs: {} } } }),
+    JSON.stringify({
+      schema: 2,
+      hosts: ['codex'],
+      packs: {},
+      scopes: { app: { packs: {} } },
+    }),
   )
 
   put(project, 'app/index.ts', '')
@@ -44,11 +50,27 @@ test('explain, rules and doctor measure the same Codex chain through a custom ma
   expect(codex.files.map(({ path }: { path: string }) => path)).toEqual(paths)
   expect(explained?.bytes).toBe(codex.bytes)
 
+  const sync = preview(invoke(['sync', '--dry-run', '--json'], project)).find(
+    ({ path }) => path === 'app/AGENTS.md',
+  )
+
+  expect(sync?.files).toEqual(codex.files)
+  expect(sync?.bytes).toBe(codex.bytes)
+
   const doctor = invoke(['doctor'], project)
-  expect(doctor.code).toBe(0)
+  expect(doctor.code).toBe(1)
+
+  const formatted = (bytes: number) => bytes.toLocaleString('en-US')
+
+  const measuredFiles = new Intl.ListFormat('en-US').format(
+    codex.files.map(
+      ({ path, bytes }: { path: string; bytes: number }) =>
+        `${path} (${formatted(bytes)} bytes)`,
+    ),
+  )
 
   expect(doctor.stdout).toContain(
-    `Codex guidance chain (${paths.join(' + ')}) is ${codex.bytes} bytes`,
+    `Codex guidance chain uses ${formatted(codex.bytes)} of 32,768 bytes (default) and exceeds the limit. Atlas measured ${measuredFiles}.`,
   )
 })
 

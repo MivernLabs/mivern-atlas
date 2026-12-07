@@ -40,7 +40,7 @@ export {
 } from './pack-toggles.ts'
 export { type RenderedSection, renderedSections } from './filtered-pack.ts'
 export { escapeHidden, quoteHeading } from './quote-heading.ts'
-export { codexConfig } from './codex.ts'
+export { codexConfig, codexBudgetValue } from './codex.ts'
 export {
   type PackSection,
   packSections,

@@ -7,6 +7,7 @@ import {
   renderGuidanceContent,
   renderedSections,
   packToggles,
+  type PackToggles,
   type GuidanceTarget,
 } from '../guidance/index.ts'
 import {
@@ -24,7 +25,12 @@ import {
   unknownScopeError,
   validateScopeSpelling,
 } from './scopes/index.ts'
-import { hostDestination, targetHosts, targets } from './host-targets.ts'
+import {
+  hostDestination,
+  projectBudgetHosts,
+  targetHosts,
+  targets,
+} from './host-targets.ts'
 import { hasDirectory, missingAtlasError } from './write-lock.ts'
 import { legacyGuidance } from './legacy-guidance.ts'
 import {
@@ -32,7 +38,7 @@ import {
   guidanceBudget,
   type GuidanceBudget,
   totalGuidanceBytes,
-} from './guidance-budgets.ts'
+} from './budgets/index.ts'
 
 type RuleItem = { kind: 'rule'; name: string; version: null; bytes: number }
 
@@ -153,7 +159,10 @@ export function describeRules(
     toggles,
   })
 
-  const hosts = targetHosts(context, manifest)
+  const hosts =
+    context.scope === 'user'
+      ? targetHosts(context, manifest)
+      : projectBudgetHosts(manifest)
 
   const files = scoped
     ? [{ ...scoped, section: content.section }]
@@ -184,14 +193,7 @@ export function describeRules(
 
     // A disabled section shows the bytes it would add. Totals and budgets
     // count only rendered bytes.
-    const sections = renderedSections(toggles[item.name]!).sections.map(
-      ({ heading, occurrence, text, enabled }) => ({
-        heading,
-        ...(occurrence === undefined ? {} : { occurrence }),
-        bytes: length(text),
-        enabled,
-      }),
-    )
+    const sections = packSectionSizes(toggles[item.name]!, newline)
 
     return {
       kind: 'pack',
@@ -216,16 +218,19 @@ export function describeRules(
   if (context.scope === 'project' && primary && planned) {
     const size = { path: primary.file, bytes: planned.bytes }
 
-    budgets.push(
-      guidanceBudget(
-        'codex',
-        codexGuidanceChain(context, {
-          directory: dirname(primary.path),
-          projected: new Map([[primary.path, size.bytes]]),
-        }).files,
-      ),
-      guidanceBudget('antigravity', [size]),
-    )
+    if (hosts.some(({ id }) => id === 'codex'))
+      budgets.push(
+        guidanceBudget(
+          'codex',
+          codexGuidanceChain(context, {
+            directory: dirname(primary.path),
+            projected: new Map([[primary.path, size.bytes]]),
+          }).files,
+        ),
+      )
+
+    if (hosts.some(({ id }) => id === 'antigravity'))
+      budgets.push(guidanceBudget('antigravity', [size]))
   }
 
   // A project already has its Antigravity budget above. A personal profile
@@ -253,6 +258,20 @@ export function describeRules(
   }
 
   return { schema: 1, file, budgets, items }
+}
+
+export function packSectionSizes(
+  toggles: PackToggles,
+  newline: string,
+): PackItem['sections'] {
+  return renderedSections(toggles).sections.map(
+    ({ heading, occurrence, text, enabled }) => ({
+      heading,
+      ...(occurrence === undefined ? {} : { occurrence }),
+      bytes: Buffer.byteLength(text.replaceAll('\n', newline)),
+      enabled,
+    }),
+  )
 }
 
 function projectFileSize(

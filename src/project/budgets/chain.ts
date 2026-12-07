@@ -1,23 +1,23 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { inside } from '../files/index.ts'
+import { inside } from '../../files/index.ts'
 import {
   guidanceLimits,
   selectCodexInstructions,
   userHome,
-} from '../hosts/index.ts'
-import { codexConfigMarker } from './codex-project-config.ts'
-import { type ProjectContext, label } from './context.ts'
+} from '../../hosts/index.ts'
+import { codexConfigMarker } from '../codex-project-config.ts'
+import { type ProjectContext, label } from '../context.ts'
 import {
   type CodexDiscovery,
   codexDiscovery,
   codexProjectFallbacks,
-} from './guidance-discovery.ts'
+} from '../guidance-discovery.ts'
 import {
   type GuidanceDiagnostic,
   guidanceReader,
   type GuidanceReader,
-} from './guidance-read.ts'
+} from '../guidance-read.ts'
 
 export type GuidanceFileSize = { path: string; bytes: number }
 
@@ -36,6 +36,7 @@ export function codexGuidanceChain(
     projected?: ReadonlyMap<string, number> | undefined
     read?: GuidanceReader | undefined
     discovery?: CodexDiscovery | undefined
+    reportSettings?: GuidanceReader['report'] | undefined
   } = {},
 ): CodexChain {
   const {
@@ -46,8 +47,10 @@ export function codexGuidanceChain(
 
   const read = options.read ?? guidanceReader((path) => label(context, path))
 
+  const reportSettings = options.reportSettings ?? read.report
+
   const discovery =
-    options.discovery ?? codexDiscovery(userHome(home), home, read.report)
+    options.discovery ?? codexDiscovery(userHome(home), home, reportSettings)
 
   const walk = codexGuidanceDirectories(directory, discovery.markers)
 
@@ -59,7 +62,7 @@ export function codexGuidanceChain(
           discovery.markers,
           codexConfigMarker,
         ),
-        read.report,
+        reportSettings,
       )
     : discovery.fallbacks
 

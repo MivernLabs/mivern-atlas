@@ -154,6 +154,7 @@ test.each(['add', 'remove', 'list'] as const)(
 
     expect(result.err).toContain(message)
     expect(run(['sync', ...common]).err).toContain(message)
+    expect(run(['doctor', ...common]).err).toContain(message)
     expect(snapshot()).toEqual(before)
   },
 )

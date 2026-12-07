@@ -49,9 +49,13 @@ export function createProject(
 }
 
 export function label(context: ProjectContext, path: string): string {
-  const route = relative(context.root, path)
+  return context.scope === 'project'
+    ? portablePath(relative(context.root, path))
+    : homePathLabel(context.root, path)
+}
 
-  if (context.scope === 'project') return portablePath(route)
+export function homePathLabel(home: string, path: string): string {
+  const route = relative(home, path)
 
   const outside =
     isAbsolute(route) || route === '..' || route.startsWith(`..${sep}`)

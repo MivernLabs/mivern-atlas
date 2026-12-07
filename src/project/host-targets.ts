@@ -51,6 +51,12 @@ export function targetHosts(
   )
 }
 
+export function projectBudgetHosts(manifest: Manifest): RegisteredHost[] {
+  return manifest.hosts === undefined
+    ? [...hosts]
+    : hosts.filter(({ id }) => manifest.hosts?.includes(id))
+}
+
 export function targets(
   context: ProjectContext,
   hosts: RegisteredHost[],

@@ -61,7 +61,9 @@ export {
   guidanceBudget,
   totalGuidanceBytes,
   type GuidanceFileSize,
-} from './guidance-budgets.ts'
+  hostBudgetMessage,
+  hostBudgetSteps,
+} from './budgets/index.ts'
 export { guidanceReader, type GuidanceReader } from './guidance-read.ts'
 export {
   inheritedGuidance,
