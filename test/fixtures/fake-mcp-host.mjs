@@ -40,6 +40,8 @@ if (env.ATLAS_TEST_MCP_STOP === action) {
   process.exit(9)
 }
 
+if (env.ATLAS_TEST_MCP_NO_WRITE === action) process.exit(0)
+
 if (env.ATLAS_TEST_MCP_HANG === action) {
   process.stderr.write('Waiting for the host to respond.\n')
   await setTimeout(30_000)

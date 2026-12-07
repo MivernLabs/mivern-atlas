@@ -2,7 +2,11 @@ import { errorMessage, isProgrammingError } from '../errors/index.ts'
 import { type Scope } from '../hosts/index.ts'
 import { type Install, entryHash, entryKey, selectionHash } from './installs.ts'
 import { type Entry, type Observation, type Change } from './inspection.ts'
-import { HostCommandError, UntrustedWorkspaceError } from './driver.ts'
+import {
+  entryChangedDuringSync,
+  HostCommandError,
+  UntrustedWorkspaceError,
+} from './driver.ts'
 import { differingField } from './entry-match.ts'
 import { type Plan, isChange } from './plan.ts'
 
@@ -88,57 +92,77 @@ async function applyEntry(
         !Object.hasOwn(entries, name) ||
         entryHash(entries[name]) !== change.install.sha256
       )
-        throw new Error(
-          'The entry changed during sync. Rerun Atlas to inspect it.',
-        )
+        throw entryChangedDuringSync()
 
       const refusal = target.writeRefusal?.(name, entries)
 
       if (refusal !== undefined) throw new Error(refusal)
 
-      await target.remove(name, signal)
+      if (kind === 'replace' && target.replace !== undefined) {
+        await target.replace(name, change.selection, {
+          signal,
+          installedSha256: change.install.sha256,
+        })
+      } else {
+        await target.remove(name, signal)
 
-      if (Object.hasOwn(target.read(), name))
-        throw new Error('The host did not remove the entry.')
+        if (Object.hasOwn(target.read(), name))
+          throw new Error('The host did not remove the entry.')
 
-      installs.save(undefined, entry)
+        installs.save(undefined, entry)
 
-      if (kind === 'remove') return { ...entry, kind: 'removed' }
+        if (kind === 'remove') return { ...entry, kind: 'removed' }
+      }
     }
 
-    const before = target.read()
+    if (kind === 'add' || target.replace === undefined) {
+      const before = target.read()
 
-    if (Object.hasOwn(before, name))
-      throw new Error(
-        'An entry appeared before Atlas could add it. Rerun Atlas to inspect it.',
-      )
+      if (Object.hasOwn(before, name))
+        throw new Error(
+          'An entry appeared before Atlas could add it. Rerun Atlas to inspect it.',
+        )
 
-    const refusal = target.writeRefusal?.(name, before)
+      const refusal = target.writeRefusal?.(name, before)
 
-    if (refusal !== undefined) throw new Error(refusal)
+      if (refusal !== undefined) throw new Error(refusal)
 
-    installs.save(undefined, entry)
-    await target.add(name, change.selection, signal)
+      installs.save(undefined, entry)
+      await target.add(name, change.selection, { signal })
+    }
 
     const entries = target.read()
 
-    if (!Object.hasOwn(entries, name))
+    if (!Object.hasOwn(entries, name)) {
+      installs.save(undefined, entry)
       throw new Error(
         'The host did not write the entry to the expected config file.',
       )
+    }
 
-    const field = differingField(target, change.selection, entries[name])
+    const written = entries[name]
+    const field = differingField(target, change.selection, written)
+    const sha256 = entryHash(written)
 
-    if (field !== undefined)
+    if (field !== undefined) {
+      const installed = installs.entries.get(entryKey(entry))
+
+      if (sha256 === installed?.sha256)
+        throw new Error(
+          'The host did not update the entry. Rerun Atlas to inspect it.',
+        )
+
+      installs.save(undefined, entry)
       throw new Error(
         `The host wrote a different value for "${field}". Atlas left the entry unrecorded. Review it in the host configuration.`,
       )
+    }
 
     installs.save(
       {
         ...entry,
         scope,
-        sha256: entryHash(entries[name]),
+        sha256,
         selectionSha256: selectionHash(change.selection),
         ...(!change.explicit && { defaultHost: true as const }),
       },

@@ -116,7 +116,7 @@ export const copilotDriver: McpDriver = {
           unsafeFields: unsafeCopilotFields,
         })
       },
-      add(name, { command, args = [], env = [] }, signal) {
+      add(name, { command, args = [], env = [] }, { signal }) {
         const envArgs = references(env).flatMap(([key, value]) => [
           '--env',
           key + '=' + value,
