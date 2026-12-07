@@ -141,6 +141,7 @@ test('an unavailable default host still reports conflicts and edited entries', (
 
 test('unavailable default removals remember legacy records and resume when hosts return', () => {
   const { config, installs, manifest, run, calls } = workspace()
+  save(manifest, { ...json(manifest), hosts: ['claude', 'gemini'] })
   expect(run(['mcp', 'add', 'tools', '--', 'node']).code).toBe(0)
   const original = json(installs)
 

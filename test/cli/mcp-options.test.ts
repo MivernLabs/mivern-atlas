@@ -37,7 +37,7 @@ test('doctor JSON reports unavailable and unsupported MCP hosts', () => {
     ...json(manifest),
     schema: 3,
     mcp: {
-      servers: { tools: { command: 'node', hosts: ['claude', 'cursor'] } },
+      servers: { tools: { command: 'node', hosts: ['claude', 'zed'] } },
     },
   })
 
@@ -56,7 +56,7 @@ test('doctor JSON reports unavailable and unsupported MCP hosts', () => {
       expect.objectContaining({
         level: 'fail',
         message: expect.stringContaining(
-          'MCP tools (cursor). Unsupported host or scope.',
+          'MCP tools (zed). Unsupported host or scope.',
         ),
       }),
     ]),
@@ -68,8 +68,8 @@ test('doctor JSON reports unavailable and unsupported MCP hosts', () => {
 
 test.each([
   { scope: 'project', unsupported: 'codex', includeAll: false },
-  { scope: 'project', unsupported: 'cursor', includeAll: true },
-  { scope: 'user', unsupported: 'cursor', includeAll: false },
+  { scope: 'project', unsupported: 'zed', includeAll: true },
+  { scope: 'user', unsupported: 'zed', includeAll: false },
 ])(
   'rejects $unsupported in $scope scope before writing (all: $includeAll)',
   ({ scope, unsupported, includeAll }) => {
@@ -99,7 +99,7 @@ test.each([
     expect(result.err).toContain(
       unsupported === 'codex'
         ? 'Atlas manages Codex MCP servers only in user scope'
-        : `MCP management is unsupported for cursor in ${scope} scope.`,
+        : `MCP management is unsupported for zed in ${scope} scope.`,
     )
 
     expect(snapshot()).toEqual(before)
@@ -108,11 +108,28 @@ test.each([
 )
 
 test.each([
-  { scope: 'project', hosts: ['claude', 'gemini'] },
-  { scope: 'user', hosts: ['codex', 'claude', 'gemini', 'copilot'] },
+  {
+    scope: 'project',
+    hosts: ['claude', 'antigravity', 'gemini', 'cursor', 'junie', 'kiro'],
+    cliCalls: 2,
+  },
+  {
+    scope: 'user',
+    hosts: [
+      'codex',
+      'claude',
+      'antigravity',
+      'gemini',
+      'cursor',
+      'copilot',
+      'junie',
+      'kiro',
+    ],
+    cliCalls: 4,
+  },
 ])(
   'selects all MCP management hosts in $scope scope with --host all',
-  ({ scope, hosts }) => {
+  ({ scope, hosts, cliCalls }) => {
     const { home, manifest, run, calls } = workspace()
     const flags = ['--scope', scope]
     const user = scope === 'user'
@@ -136,7 +153,7 @@ test.each([
     expect(result.code).toBe(0)
     expect(result.err).toBe('')
     expect(json(path).mcp.servers.tools).toEqual({ command: 'node', hosts })
-    expect(calls()).toHaveLength(hosts.length)
+    expect(calls()).toHaveLength(cliCalls)
     expect(run(['sync', ...flags, '--check']).code).toBe(0)
   },
 )

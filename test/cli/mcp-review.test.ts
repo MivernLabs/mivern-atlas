@@ -24,9 +24,16 @@ const git = Bun.which('git')
 test('groups skipped default hosts in human reports and preserves per-host JSON', () => {
   const { manifest, run, calls } = workspace()
 
-  const skippedHosts = allHosts.filter(
-    (id) => id !== 'claude' && id !== 'gemini',
-  )
+  const supportedProjectHosts = new Set([
+    'claude',
+    'antigravity',
+    'gemini',
+    'cursor',
+    'junie',
+    'kiro',
+  ])
+
+  const skippedHosts = allHosts.filter((id) => !supportedProjectHosts.has(id))
 
   const group = `Skipped ${skippedHosts.length} default hosts in project scope: ${skippedHosts.join(', ')}. Codex needs user scope and no environment references.`
   const added = run(['mcp', 'add', 'tools', '--', 'node', 'tools.js'])

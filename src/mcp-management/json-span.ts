@@ -1,5 +1,99 @@
 type Span = { readonly start: number; readonly end: number }
 
+export type JsonProperty = {
+  readonly name: string
+  readonly keyStart: number
+  readonly keyEnd: number
+  readonly valueStart: number
+  readonly valueEnd: number
+  readonly commaBefore: number | undefined
+  readonly commaAfter: number | undefined
+}
+
+export type JsonObject = {
+  readonly properties: readonly JsonProperty[]
+  readonly close: number
+}
+
+export function jsonRootObjectStart(json: string): number | undefined {
+  const start = skipTrivia(json, 0)
+
+  if (start === undefined || json[start] !== '{') return
+
+  return start
+}
+
+export function jsonObjectProperties(
+  json: string,
+  objectStart: number,
+): JsonObject | undefined {
+  if (json[objectStart] !== '{') return
+
+  const properties: {
+    readonly name: string
+    readonly keyStart: number
+    readonly keyEnd: number
+    readonly valueStart: number
+    readonly valueEnd: number
+    readonly commaBefore: number | undefined
+    commaAfter: number | undefined
+  }[] = []
+
+  let cursor = skipTrivia(json, objectStart + 1)
+
+  if (cursor === undefined) return
+  if (json[cursor] === '}') return { properties, close: cursor }
+
+  let commaBefore: number | undefined
+
+  while (json[cursor] === '"') {
+    const keyStart = cursor
+    const keyEnd = stringEnd(json, keyStart)
+
+    if (keyEnd === undefined) return
+
+    const colon = skipTrivia(json, keyEnd)
+
+    if (colon === undefined || json[colon] !== ':') return
+
+    const valueStart = skipTrivia(json, colon + 1)
+
+    if (valueStart === undefined) return
+
+    const end = valueEnd(json, valueStart)
+
+    if (end === undefined || end <= valueStart) return
+
+    const name = parseJsonString(json.slice(keyStart, keyEnd))
+
+    if (name === undefined) return
+
+    const property = {
+      name,
+      keyStart,
+      keyEnd,
+      valueStart,
+      valueEnd: end,
+      commaBefore,
+      commaAfter: undefined as number | undefined,
+    }
+
+    properties.push(property)
+
+    const separator = skipTrivia(json, end)
+
+    if (separator === undefined) return
+    if (json[separator] === '}') return { properties, close: separator }
+    if (json[separator] !== ',') return
+
+    property.commaAfter = separator
+    commaBefore = separator
+    cursor = skipTrivia(json, separator + 1)
+
+    if (cursor === undefined) return
+  }
+}
+
 // JSON.parse validates the input first. Match its last-key-wins behavior so
 // the span belongs to the value Atlas compared with the install record.
 export function jsonPropertySpan(
@@ -7,32 +101,27 @@ export function jsonPropertySpan(
   objectStart: number,
   name: string,
 ): Span | undefined {
-  if (json[objectStart] !== '{') return
+  const parsed = jsonObjectProperties(json, objectStart)
+
+  if (parsed === undefined) return
 
   let span: Span | undefined
-  let key = skipWhitespace(json, objectStart + 1)
 
-  while (json[key] === '"') {
-    const keyEnd = stringEnd(json, key)
+  for (const property of parsed.properties) {
+    if (property.name === name)
+      span = { start: property.valueStart, end: property.valueEnd }
+  }
 
-    if (keyEnd === undefined) return
+  return span
+}
 
-    const colon = skipWhitespace(json, keyEnd)
+function parseJsonString(raw: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(raw)
 
-    if (json[colon] !== ':') return
-
-    const start = skipWhitespace(json, colon + 1)
-    const end = valueEnd(json, start)
-
-    if (end === undefined || end <= start) return
-    if (JSON.parse(json.slice(key, keyEnd)) === name) span = { start, end }
-
-    const separator = skipWhitespace(json, end)
-
-    if (json[separator] === '}') return span
-    if (json[separator] !== ',') return
-
-    key = skipWhitespace(json, separator + 1)
+    return typeof parsed === 'string' ? parsed : undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -64,6 +153,15 @@ function valueEnd(json: string, start: number): number | undefined {
       continue
     }
 
+    if (char === '/') {
+      const next = skipComment(json, index)
+
+      if (next === undefined) return
+
+      index = next
+      continue
+    }
+
     if (char === '{' || char === '[') depth++
     if (char === '}' || char === ']') depth--
 
@@ -80,12 +178,47 @@ function stringEnd(json: string, start: number): number | undefined {
   }
 }
 
-function skipWhitespace(json: string, start: number): number {
+function skipTrivia(json: string, start: number): number | undefined {
   let index = start
 
-  while (whitespace(json[index])) index++
+  while (index < json.length) {
+    if (whitespace(json[index])) {
+      index++
+      continue
+    }
+
+    if (json[index] === '/') {
+      const next = skipComment(json, index)
+
+      if (next === undefined) return
+
+      index = next
+      continue
+    }
+
+    return index
+  }
 
   return index
+}
+
+function skipComment(json: string, start: number): number | undefined {
+  const next = json[start + 1]
+
+  if (next === '/') {
+    let index = start + 2
+
+    while (index < json.length && json[index] !== '\n' && json[index] !== '\r')
+      index++
+
+    return index
+  }
+
+  if (next === '*') {
+    const end = json.indexOf('*/', start + 2)
+
+    return end === -1 ? undefined : end + 2
+  }
 }
 
 function whitespace(char: string | undefined): boolean {
@@ -93,5 +226,11 @@ function whitespace(char: string | undefined): boolean {
 }
 
 function endsPrimitive(char: string | undefined): boolean {
-  return char === ',' || char === '}' || char === ']' || whitespace(char)
+  return (
+    char === ',' ||
+    char === '}' ||
+    char === ']' ||
+    char === '/' ||
+    whitespace(char)
+  )
 }

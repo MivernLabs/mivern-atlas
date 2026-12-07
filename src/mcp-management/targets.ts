@@ -5,6 +5,12 @@ import { codexDriver } from './codex.ts'
 import { copilotDriver } from './copilot.ts'
 import { geminiDriver } from './gemini.ts'
 import {
+  antigravityDriver,
+  cursorDriver,
+  junieDriver,
+  kiroDriver,
+} from './json-file-driver.ts'
+import {
   type DriverContext,
   type DriverTarget,
   type FailedTarget,
@@ -17,6 +23,10 @@ const drivers: readonly McpDriver[] = [
   codexDriver,
   geminiDriver,
   copilotDriver,
+  cursorDriver,
+  kiroDriver,
+  junieDriver,
+  antigravityDriver,
 ]
 
 export function selectedHosts(
