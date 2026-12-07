@@ -35,10 +35,10 @@ jobs:
           - os: windows-latest
             runner: windows-latest
     runs-on: ${{ matrix.runner }}
-    # The limit stops a hung job. The Windows job takes about 15 to 18 minutes
-    # with three test workers. A 30-minute limit leaves room for slow runners
-    # and new tests.
-    timeout-minutes: 30
+    # The limit stops a hung job. Each job took 25 to 30 minutes in December
+    # 2026, and Ubuntu was the slowest. A 45-minute limit leaves room for slow
+    # runners and new tests.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
