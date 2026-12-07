@@ -159,11 +159,31 @@ export function codexInstructionPaths(
   return [join(directory, override), join(directory, normal)]
 }
 
-export function activeCodexInstructions(directory: string): string {
-  const [preferred, fallback] = codexInstructionPaths(directory)
-  const entry = statSync(preferred, { throwIfNoEntry: false })
+export function selectCodexInstructions<T>(
+  directory: string,
+  inspect: (path: string) => T | undefined,
+  fallbacks: readonly string[] = [],
+): T | undefined {
+  const candidates = [
+    ...codexInstructionPaths(directory),
+    ...fallbacks.map((name) => join(directory, name)),
+  ]
 
-  return entry && (!entry.isFile() || entry.size > 0) ? preferred : fallback
+  for (const path of new Set(candidates)) {
+    const entry = inspect(path)
+
+    if (entry !== undefined) return entry
+  }
+
+  return undefined
+}
+
+export function activeCodexInstructions(directory: string): string {
+  return (
+    selectCodexInstructions(directory, (path) =>
+      statSync(path, { throwIfNoEntry: false })?.isFile() ? path : undefined,
+    ) ?? codexInstructionPaths(directory)[1]
+  )
 }
 
 export function userInstruction(
@@ -172,7 +192,13 @@ export function userInstruction(
   override?: string,
 ): string | undefined {
   if (host.id === 'codex') {
-    return activeCodexInstructions(codexHome(home, override))
+    const [preferred, fallback] = codexInstructionPaths(
+      codexHome(home, override),
+    )
+
+    const entry = statSync(preferred, { throwIfNoEntry: false })
+
+    return entry && (!entry.isFile() || entry.size > 0) ? preferred : fallback
   }
 
   if (host.id === 'copilot') {

@@ -63,3 +63,4 @@ export {
   type InheritedGuidance,
 } from './inherited-guidance.ts'
 export { editMcp, listMcp } from './mcp.ts'
+export { codexDiscovery } from './guidance-discovery.ts'

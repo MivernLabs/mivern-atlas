@@ -1,13 +1,21 @@
 import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { inside, tryPhysicalPath } from '../files/index.ts'
-import { type RegisteredHost, userHome } from '../hosts/index.ts'
+import { dirname, join, resolve } from 'node:path'
+import { fileIdentity, inside, tryPhysicalPath } from '../files/index.ts'
+import {
+  type RegisteredHost,
+  selectCodexInstructions,
+  userHome,
+} from '../hosts/index.ts'
 import { label, type ProjectContext } from './context.ts'
 import {
   totalGuidanceBytes,
   type GuidanceFileSize,
 } from './guidance-budgets.ts'
-import { codexDiscovery, geminiDiscovery } from './guidance-discovery.ts'
+import {
+  type CodexDiscovery,
+  codexDiscovery,
+  geminiDiscovery,
+} from './guidance-discovery.ts'
 import { type GuidanceReader } from './guidance-read.ts'
 
 export type InheritedGuidance = {
@@ -24,6 +32,7 @@ export function inheritedGuidance(
     readonly directories: readonly string[]
     readonly home?: string | undefined
     readonly read: GuidanceReader
+    readonly codex?: CodexDiscovery | undefined
   },
 ): InheritedGuidance | null {
   const rule = host.parentGuidance
@@ -36,22 +45,56 @@ export function inheritedGuidance(
   const start = directories.at(-1) ?? context.root
 
   const codex =
-    host.id === 'codex' ? codexDiscovery(home, options.home) : undefined
+    host.id === 'codex'
+      ? (options.codex ?? codexDiscovery(home, options.home, read.report))
+      : undefined
 
-  const gemini = host.id === 'gemini' ? geminiDiscovery(home, start) : undefined
+  const gemini =
+    host.id === 'gemini'
+      ? geminiDiscovery(home, {
+          workspace: context.root,
+          override: options.home,
+          report: read.report,
+        })
+      : undefined
 
-  const parents = ancestorDirectories(
-    start,
-    home,
-    rule.boundary,
-    codex?.markers ?? gemini?.markers,
-  ).filter((directory) => !inside(context.root, directory))
+  const walk = codex
+    ? codexGuidanceDirectories(start, codex.markers)
+    : ancestorDirectories(start, home, rule.boundary, gemini?.markers)
 
-  if (rule.order !== 'nearest-first') parents.reverse()
+  if (!codex && rule.order !== 'nearest-first') walk.reverse()
 
-  const names = gemini?.files ?? [...rule.files, ...(codex?.fallbacks ?? [])]
+  const parents = walk.filter((directory) => !inside(context.root, directory))
+
+  if (codex) {
+    const files: GuidanceFileSize[] = []
+
+    for (const directory of parents) {
+      const file = selectCodexInstructions(
+        directory,
+        (path) => read.codexFile(path, directory),
+        codex.fallbacks,
+      )
+
+      if (file?.kind === 'unreadable') return { files: [], bytes: 0 }
+      if (file?.kind === 'file')
+        files.push({ path: label(context, file.path), bytes: file.bytes })
+    }
+
+    return { files, bytes: totalGuidanceBytes(files) }
+  }
+
+  const names = gemini?.files ?? rule.files
   const { selection } = rule
   const files = scan(names)
+
+  if (gemini)
+    files.sort((a, b) => {
+      const first = resolve(context.root, a.path)
+      const second = resolve(context.root, b.path)
+
+      return first < second ? -1 : Number(first > second)
+    })
 
   // A project Claude file at any level disables its AGENTS.md fallback.
   if (
@@ -75,7 +118,7 @@ export function inheritedGuidance(
       for (const name of names) {
         if (
           host.id === 'claude' &&
-          directory === home &&
+          sameDirectory(directory, home) &&
           name === '.claude/CLAUDE.md'
         )
           continue
@@ -83,10 +126,16 @@ export function inheritedGuidance(
         const path = join(directory, name)
         const entry = read.inheritedFile(path, directory)
 
-        if (!entry || seen.has(entry.physical)) continue
-        if (selection === 'first-nonempty' && entry.bytes === 0) continue
+        if (!entry) continue
 
-        seen.add(entry.physical)
+        const identity =
+          host.id === 'factory'
+            ? (fileIdentity(entry.physical) ?? entry.physical)
+            : entry.physical
+
+        if (seen.has(identity)) continue
+
+        seen.add(identity)
         found.push({ path: label(context, path), bytes: entry.bytes })
 
         if (selection !== undefined) break
@@ -95,6 +144,19 @@ export function inheritedGuidance(
 
     return found
   }
+}
+
+function sameDirectory(first: string, second: string): boolean {
+  return inside(first, second) && inside(second, first)
+}
+
+export function codexGuidanceDirectories(
+  start: string,
+  markers: readonly string[] | undefined,
+): string[] {
+  const walk = ancestorDirectories(start, start, 'marker', markers)
+
+  return walk.length ? walk.reverse() : [start]
 }
 
 function ancestorDirectories(
@@ -116,7 +178,7 @@ function ancestorDirectories(
   for (let directory = start; ; directory = dirname(directory)) {
     directories.push(directory)
 
-    if (stop === 'home' && directory === home) return directories
+    if (stop === 'home' && sameDirectory(directory, home)) return directories
     if (
       stop === 'marker' &&
       markers.some((name) => existsSync(join(directory, name)))

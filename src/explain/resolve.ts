@@ -1,8 +1,13 @@
 import { join } from 'node:path'
 import { atlasDirectory, portablePath } from '../files/index.ts'
-import { hosts as registry, type RegisteredHost } from '../hosts/index.ts'
+import {
+  hosts as registry,
+  type RegisteredHost,
+  userHome,
+} from '../hosts/index.ts'
 import { type Manifest } from '../manifest/index.ts'
 import {
+  codexDiscovery,
   guidanceBudget,
   guidanceReader,
   inheritedGuidance,
@@ -73,12 +78,30 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
     hosts: hosts.map((host): ExplainedHost => {
       const read = guidanceReader((path) => projectPathLabel(context, path))
 
+      const codex =
+        scopeKind === 'project' && host.id === 'codex'
+          ? codexDiscovery(userHome(options.home), options.home, read.report)
+          : undefined
+
+      const inherited = inheritedGuidance(context, host, {
+        directories,
+        home: options.home,
+        codex,
+        read,
+      })
+
       const files =
         scopeKind === 'project'
           ? projectGuidanceFiles(context, host, {
               directories,
               scopeFolders,
               read,
+              codexFallbacks: codex?.fallbacks,
+              inheritedClaude:
+                host.id === 'claude' &&
+                inherited?.files.some(({ path }) =>
+                  /(?:^|\/)CLAUDE(?:\.local)?\.md$/.test(path),
+                ),
             })
           : personalGuidanceFiles(context, host, read)
 
@@ -89,13 +112,13 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
         path: projectPathLabel(context, skill.path),
       }))
 
-      const inherited = inheritedGuidance(context, host, {
-        directories,
-        home: options.home,
-        read,
-      })
+      const activeFiles = read.codexUnavailable ? [] : files
 
-      const budgets = hostBudgets(context, host, files, inherited)
+      const activeInherited = read.codexUnavailable
+        ? { files: [], bytes: 0 }
+        : inherited
+
+      const budgets = hostBudgets(context, host, activeFiles, activeInherited)
 
       const diagnostics = [
         ...read.diagnostics,
@@ -107,8 +130,8 @@ export async function explain(options: ExplainOptions): Promise<ExplainResult> {
 
       return {
         id: host.id,
-        files,
-        inheritedGuidance: inherited,
+        files: activeFiles,
+        inheritedGuidance: activeInherited,
         budgets,
         skills,
         diagnostics,

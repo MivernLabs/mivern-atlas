@@ -1,13 +1,13 @@
 import { guidanceLimits } from './guidance-limits.ts'
 
 // Keep the complete host registry together so the host IDs derive from one table.
-const checked = '2026-11-25'
+const checked = '2026-12-06'
 export const codexGuidanceNames = ['AGENTS.override.md', 'AGENTS.md'] as const
 
 type ParentGuidance = {
   readonly boundary: 'marker' | 'filesystem' | 'home' | 'home-or-marker'
   readonly files: readonly string[]
-  readonly selection?: 'first' | 'first-nonempty'
+  readonly selection?: 'first'
   readonly order?: 'nearest-first'
 }
 
@@ -48,7 +48,7 @@ export const hosts = [
     parentGuidance: {
       boundary: 'marker',
       files: codexGuidanceNames,
-      selection: 'first-nonempty',
+      selection: 'first',
     },
     userInstruction: '.codex/AGENTS.md',
     userSkillDirs: ['.agents/skills'],
@@ -84,7 +84,10 @@ export const hosts = [
     userGuidance: { fallback: '.claude/CLAUDE.md' },
     name: 'OpenCode',
     checked,
-    docs: ['https://opencode.ai/docs/rules', 'https://opencode.ai/docs/skills'],
+    docs: [
+      'https://opencode.ai/docs/instructions/',
+      'https://opencode.ai/docs/skills',
+    ],
     detection: { binaries: ['opencode'], paths: ['.config/opencode'] },
     projectSkillDirs: ['.agents/skills', '.claude/skills'],
     userInstruction: '.config/opencode/AGENTS.md',
@@ -99,12 +102,9 @@ export const hosts = [
     id: 'antigravity',
     parentGuidance: {
       boundary: 'marker',
-      files: [
-        'AGENTS.md',
-        'GEMINI.md',
-        '.agents/AGENTS.md',
-        '.agents/GEMINI.md',
-      ],
+      files: ['', '.agents/', '.agent/', '_agents/', '_agent/'].flatMap(
+        (directory) => [directory + 'AGENTS.md', directory + 'GEMINI.md'],
+      ),
     },
     projectGuidance: { extraRoot: ['GEMINI.md'] },
     userGuidance: { extra: ['.gemini/GEMINI.md'] },
@@ -339,7 +339,7 @@ export const hosts = [
     name: 'Factory Droid',
     checked,
     docs: [
-      'https://docs.factory.com/cli/configuration/agents-md',
+      'https://docs.factory.com/harness/agents-md',
       'https://docs.factory.com/cli/configuration/skills',
     ],
     detection: { binaries: ['droid'], paths: ['.factory'] },

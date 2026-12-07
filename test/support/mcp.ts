@@ -1,7 +1,7 @@
 import { symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
-import { cli, fixture } from './cli.ts'
+import { cli, fixtureOutsideHome } from './cli.ts'
 import { childEnvironment } from './child-environment.ts'
 import { put } from './explain.ts'
 
@@ -24,7 +24,7 @@ export function mcpFixture(): {
   }
   json: (directory: string, operands: string[], code?: number) => unknown
 } {
-  const area = fixture()
+  const area = fixtureOutsideHome()
   const cwd = join(area, 'project')
   const home = join(area, 'home')
   const override = join(area, 'override')
@@ -65,6 +65,9 @@ export function mcpFixture(): {
         HOME: home,
         USERPROFILE: home,
         CODEX_HOME: '',
+        GEMINI_CLI_HOME: '',
+        GEMINI_CLI_SYSTEM_SETTINGS_PATH: join(home, 'system-settings.json'),
+        GEMINI_CLI_SYSTEM_DEFAULTS_PATH: join(home, 'system-defaults.json'),
         COPILOT_HOME: '',
         BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0',
         NO_COLOR: '1',

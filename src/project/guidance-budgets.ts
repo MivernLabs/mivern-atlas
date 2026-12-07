@@ -17,12 +17,16 @@ export function codexGuidanceChain(
     const path = activeCodexInstructions(directory)
     const file = label(context, path)
 
-    const bytes =
-      projected?.path === file
-        ? projected.bytes
-        : readBytes(hostDestination(context, path))?.length
+    if (projected?.path === file) {
+      if (projected.bytes) chain.push(projected)
 
-    if (bytes) chain.push({ path: file, bytes })
+      continue
+    }
+
+    const current = readBytes(hostDestination(context, path))
+
+    if (current && /\P{White_Space}/u.test(current.toString('utf8')))
+      chain.push({ path: file, bytes: current.length })
   }
 
   return chain

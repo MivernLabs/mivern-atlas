@@ -24,7 +24,12 @@ test('ignores a personal manifest during project discovery and preserves legacy 
   put(cwd, '.atlas/atlas.json', manifest)
   put(cwd, 'work/.atlas', 'A file at this level.\n')
 
-  const result = await explain({ cwd, path: 'work/index.ts', hosts: ['codex'] })
+  const result = await explain({
+    cwd,
+    home,
+    path: 'work/index.ts',
+    hosts: ['codex'],
+  })
 
   expect(result.scope).toBe('project')
   expect(result.folder).toBeNull()
