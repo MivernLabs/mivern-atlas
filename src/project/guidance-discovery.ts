@@ -1,5 +1,5 @@
-import { join } from 'node:path'
-import { tryPhysicalPath } from '../files/index.ts'
+import { dirname, join } from 'node:path'
+import { casePathKey, diskCase, tryPhysicalPath } from '../files/index.ts'
 import { codexHome } from '../hosts/index.ts'
 import { record } from '../json/index.ts'
 import { trustedCodexConfigDirectories } from './codex-project-config.ts'
@@ -15,6 +15,12 @@ export type CodexDiscovery = {
   readonly fallbacks: readonly string[]
   readonly projects?: Readonly<Record<string, unknown>>
   readonly configPath?: string
+  readonly projectLayers: Map<string, ProjectLayer>
+}
+
+type ProjectLayer = {
+  fallbacks: readonly string[] | undefined
+  diagnostics: readonly string[]
 }
 
 export function codexDiscovery(
@@ -33,7 +39,7 @@ export function codexDiscovery(
   } catch {
     report(path, `Atlas could not resolve the Codex home. ${defaults}`)
 
-    return { markers: undefined, fallbacks: [] }
+    return { markers: undefined, fallbacks: [], projectLayers: new Map() }
   }
 
   const settings = readSettings(path, Bun.TOML.parse, defaults, report)
@@ -67,6 +73,7 @@ export function codexDiscovery(
       ) ?? [],
     ...(record(settings?.projects) && { projects: settings.projects }),
     configPath: path,
+    projectLayers: new Map(),
   }
 }
 
@@ -75,35 +82,58 @@ export function codexProjectFallbacks(
   walk: readonly string[],
   report: SettingsReporter,
 ): readonly string[] {
-  const { projects, configPath } = discovery
+  const { projects, configPath, projectLayers } = discovery
 
   if (!projects) return discovery.fallbacks
 
   let fallbacks = discovery.fallbacks
+  const userPathKey = configPath && casePathKey(diskCase(dirname(configPath)))
 
   for (const directory of trustedCodexConfigDirectories(projects, walk)) {
     const path = join(directory, '.codex', 'config.toml')
 
-    if (path === configPath) continue
+    const physical = tryPhysicalPath(path) ?? path
 
-    const previous = fallbacks.length
-      ? 'the earlier fallback filenames'
-      : 'no fallback filenames'
-
-    const settings = readSettings(
-      path,
-      Bun.TOML.parse,
-      `Atlas uses ${previous}.`,
-      report,
+    if (
+      configPath &&
+      userPathKey &&
+      userPathKey(physical) === userPathKey(configPath)
     )
+      continue
 
-    fallbacks =
-      codexFallbacks(
-        settings?.project_doc_fallback_filenames,
+    let layer = projectLayers.get(path)
+
+    if (!layer) {
+      const diagnostics: string[] = []
+
+      const diagnose: SettingsReporter = (_, message) => {
+        diagnostics.push(message)
+      }
+
+      const previous = 'the fallback filenames from earlier settings'
+
+      const settings = readSettings(
         path,
-        previous,
-        report,
-      ) ?? fallbacks
+        Bun.TOML.parse,
+        `Atlas uses ${previous}.`,
+        diagnose,
+      )
+
+      layer = {
+        fallbacks: codexFallbacks(
+          settings?.project_doc_fallback_filenames,
+          path,
+          previous,
+          diagnose,
+        ),
+        diagnostics,
+      }
+
+      projectLayers.set(path, layer)
+    }
+
+    for (const message of layer.diagnostics) report(path, message)
+    fallbacks = layer.fallbacks ?? fallbacks
   }
 
   return fallbacks

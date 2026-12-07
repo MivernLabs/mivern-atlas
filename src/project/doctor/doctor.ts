@@ -24,7 +24,7 @@ import { toggleGroup } from '../toggles/index.ts'
 import { findScopedSections } from '../scopes/index.ts'
 import { checkPackOverlap, checkRemovedScopes, checkScopes } from './scopes.ts'
 import { checkSkills } from './skills.ts'
-import { checkTarget, checkProjectFiles } from './guidance.ts'
+import { guidanceTargetCheck, checkProjectFiles } from './guidance.ts'
 import { checkUserHosts } from './hosts.ts'
 import { checkDisabledSections } from './disabled.ts'
 import { checkSources } from './sources.ts'
@@ -42,6 +42,7 @@ import { type SyncStage, SyncStops } from './sync-stops.ts'
 import { checkProposals } from './proposals.ts'
 
 type GuidanceCheck = {
+  targetCheck: ReturnType<typeof guidanceTargetCheck>
   diagnostics: Diagnostic[]
   selected: RegisteredHost['id'][]
   plan: SkillSyncPlan
@@ -88,6 +89,7 @@ async function checkGuidance(
   stops: SyncStops,
 ): Promise<GuidanceCheck> {
   const check: GuidanceCheck = {
+    targetCheck: guidanceTargetCheck(context, stops),
     diagnostics: [],
     selected: context.scope === 'project' ? allHosts : [],
     plan: { kind: 'stopped' },
@@ -116,7 +118,7 @@ async function checkGuidance(
     const [target] = targets(context, [], section ?? '')
 
     check.diagnostics.push(
-      ...checkTarget(context, target!, section !== undefined, stops),
+      ...check.targetCheck(target!, section !== undefined),
       ...checkProjectFiles(context, stops),
     )
   }
@@ -250,6 +252,7 @@ async function checkGuidanceSteps(
   const { scoped, groups, ...scopes } = await checkScopes(context, manifest, {
     lock: lock.value,
     failedRules: rules?.failedScopes ?? new Set(),
+    targetCheck: check.targetCheck,
     stops,
   })
 
@@ -295,7 +298,7 @@ async function checkGuidanceSteps(
   } else {
     diagnostics.push(
       ...targets(context, hosts, section).flatMap((target) =>
-        checkTarget(context, target, true, stops),
+        check.targetCheck(target, true),
       ),
       ...checkUserHosts(context, hosts),
     )

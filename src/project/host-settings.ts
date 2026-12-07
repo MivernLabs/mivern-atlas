@@ -53,6 +53,8 @@ export function readSettings(
 
     throw new Error('Expected a settings object.')
   } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOTDIR') return undefined
+
     report(
       path,
       `Atlas could not use the host settings file. ${errorMessage(error)} ${fallback}`,

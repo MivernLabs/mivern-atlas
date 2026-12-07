@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { inside } from '../../src/files/index.ts'
 import { commandStderr } from './command-stderr.ts'
+import { childEnvironment } from './child-environment.ts'
 
 export const cli = fileURLToPath(new URL('../../src/main.ts', import.meta.url))
 
@@ -53,7 +54,10 @@ export function fixtureOutsideHome(): string {
 }
 
 export function run(cwd: string, ...args: string[]) {
-  const result = Bun.spawnSync([process.execPath, cli, ...args], { cwd })
+  const result = Bun.spawnSync([process.execPath, cli, ...args], {
+    cwd,
+    env: childEnvironment({}),
+  })
 
   return {
     code: result.exitCode,

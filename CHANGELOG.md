@@ -13,6 +13,7 @@
 
 ### Changed
 
+- `atlas doctor` and `atlas rules` count the same Codex instruction chain as `atlas explain`. They follow Codex project root markers, fallback names and trusted project configuration. With the default markers and no `.git`, Atlas counts only the file Codex selects in the working folder.
 - When an error has a code, Atlas prints it in square brackets on stderr. Include it when you search for the error or report it.
 - Build the standalone binaries with Bun bytecode. On macOS arm64, `atlas --version` startup fell from 32.4 ms to 13.0 ms, and each binary grew by about 4.3 MB.
 

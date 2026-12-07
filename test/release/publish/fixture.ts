@@ -131,6 +131,8 @@ export async function runPublish(fixture: Fixture, options: RunOptions) {
     env: {
       ...inherited,
       ...oidc,
+      HOME: fixture.root,
+      USERPROFILE: fixture.root,
       PATH: path,
       npm_config_userconfig: npmrc,
       npm_config_globalconfig: globalNpmrc,

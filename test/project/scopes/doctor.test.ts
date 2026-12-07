@@ -191,3 +191,29 @@ test('doctor fails on managed output left by a scope that atlas.json no longer s
     'Unknown scope "web"',
   )
 })
+
+test('a blank Codex override leaves the legacy link warning and marker failure intact', () => {
+  const cwd = fixture()
+  put(cwd, 'atlas.json', '{"schema":2,"packs":{}}\n')
+  success(cwd, 'sync')
+  const generated = read(cwd, 'AGENTS.md')
+
+  put(
+    cwd,
+    'AGENTS.md',
+    'Read [Atlas guidance](.atlas/AGENTS.md).\n\n' +
+      generated.replace('<!-- atlas:end -->', ''),
+  )
+
+  const before = run(cwd, 'doctor')
+  put(cwd, 'AGENTS.override.md', '')
+  const after = run(cwd, 'doctor')
+
+  expect(after.code).toBe(1)
+  expect(after.stdout).toBe(before.stdout)
+  expect(after.stdout).toContain('Remove the old link to .atlas/AGENTS.md.')
+
+  expect(after.stdout).toContain(
+    'Duplicate or unbalanced Atlas section markers',
+  )
+})

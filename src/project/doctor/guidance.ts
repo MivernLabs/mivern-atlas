@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path'
 import { escapeHidden } from '../../guidance/index.ts'
-import { guidanceLimits } from '../../hosts/index.ts'
+import { guidanceLimits, userHome } from '../../hosts/index.ts'
 import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
 import {
   type ProjectContext,
@@ -24,16 +24,44 @@ import {
   claudeImportsAgents,
 } from '../host-targets.ts'
 import { codexGuidanceChain, guidanceBudget } from '../guidance-budgets.ts'
+import { codexDiscovery, type CodexDiscovery } from '../guidance-discovery.ts'
+import { guidanceReader } from '../guidance-read.ts'
 import { type SyncStops } from './sync-stops.ts'
+
+type TargetCheck = (
+  target: GuidanceTarget,
+  checkSection: boolean,
+) => Diagnostic[]
+
+export function guidanceTargetCheck(
+  context: ProjectContext,
+  stops: SyncStops,
+): TargetCheck {
+  const read = guidanceReader((path) => label(context, path))
+  let discovery: CodexDiscovery | undefined
+  let reported = 0
+
+  return (target, checkSection) =>
+    checkTarget(context, target, checkSection, stops, (directory) => {
+      const home = context.homeOverride
+      discovery ??= codexDiscovery(userHome(home), home, read.report)
+      const chain = codexGuidanceChain(context, { directory, read, discovery })
+      const diagnostics = chain.diagnostics.slice(reported)
+      reported = chain.diagnostics.length
+
+      return { ...chain, diagnostics }
+    })
+}
 
 // Sync's guidance plan stops on a guidance file it cannot read or that has
 // edits in its Atlas section. stops records that file for when doctor cannot
 // run sync's plan.
-export function checkTarget(
+function checkTarget(
   context: ProjectContext,
   target: GuidanceTarget,
   checkSection: boolean,
   stops: SyncStops,
+  inspectCodex: (directory: string) => ReturnType<typeof codexGuidanceChain>,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
 
@@ -41,6 +69,8 @@ export function checkTarget(
     const current = readBytes(
       hostDestination(context, target.path, { boundary: target.boundary }),
     )
+
+    let blankOverride: string | undefined
 
     if (context.scope === 'project') {
       const bytes = current?.length ?? 0
@@ -55,9 +85,7 @@ export function checkTarget(
         )
       }
 
-      const chain = codexGuidanceChain(context, {
-        directory: dirname(target.path),
-      })
+      const chain = inspectCodex(dirname(target.path))
 
       const codex = guidanceBudget('codex', chain.files)
       for (const { path, message } of chain.diagnostics)
@@ -83,20 +111,9 @@ export function checkTarget(
       )
 
       if (
-        current &&
-        codex.files.some(
-          ({ path, bytes }) => path === override && bytes === 0,
-        ) &&
-        sectionLocation(current, target.file)
-      ) {
-        diagnostics.push(
-          diagnostic('warn', override, [
-            'Codex reads this blank override and skips the Atlas file ',
-            mark('path', escapeHidden(target.file)),
-            '.',
-          ]),
-        )
-      }
+        codex.files.some(({ path, bytes }) => path === override && bytes === 0)
+      )
+        blankOverride = override
 
       if (target.folder === undefined && current && hasLegacyLink(current)) {
         diagnostics.push(
@@ -115,6 +132,16 @@ export function checkTarget(
           scope: context.scope,
           flags: scopeFlags(context),
         }) !== undefined
+
+      if (blankOverride && current && sectionLocation(current, target.file)) {
+        diagnostics.push(
+          diagnostic('warn', blankOverride, [
+            'Codex reads this blank override and skips the Atlas file ',
+            mark('path', escapeHidden(target.file)),
+            '.',
+          ]),
+        )
+      }
 
       diagnostics.push(
         drift

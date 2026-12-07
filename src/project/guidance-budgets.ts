@@ -6,6 +6,7 @@ import {
   selectCodexInstructions,
   userHome,
 } from '../hosts/index.ts'
+import { codexConfigMarker } from './codex-project-config.ts'
 import { type ProjectContext, label } from './context.ts'
 import {
   type CodexDiscovery,
@@ -49,7 +50,18 @@ export function codexGuidanceChain(
     options.discovery ?? codexDiscovery(userHome(home), home, read.report)
 
   const walk = codexGuidanceDirectories(directory, discovery.markers)
-  const fallbacks = codexProjectFallbacks(discovery, walk, read.report)
+
+  const fallbacks = discovery.projects
+    ? codexProjectFallbacks(
+        discovery,
+        codexGuidanceDirectories(
+          directory,
+          discovery.markers,
+          codexConfigMarker,
+        ),
+        read.report,
+      )
+    : discovery.fallbacks
 
   const inherited: GuidanceFileSize[] = []
   const local: GuidanceFileSize[] = []
@@ -95,9 +107,11 @@ export function codexGuidanceChain(
   }
 }
 
-export function codexGuidanceDirectories(
+function codexGuidanceDirectories(
   start: string,
   markers: readonly string[] = ['.git'],
+  matches = (directory: string, name: string): boolean =>
+    existsSync(join(directory, name)),
 ): string[] {
   if (markers.length === 0) return [start]
 
@@ -106,8 +120,7 @@ export function codexGuidanceDirectories(
   for (let directory = start; ; directory = dirname(directory)) {
     walk.push(directory)
 
-    if (markers.some((name) => existsSync(join(directory, name))))
-      return walk.reverse()
+    if (markers.some((name) => matches(directory, name))) return walk.reverse()
     if (dirname(directory) === directory) return [start]
   }
 }

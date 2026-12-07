@@ -97,3 +97,27 @@ test('diagnoses unsafe Gemini names and markers and deduplicates aliases on a ca
     expect(host?.inheritedGuidance?.bytes).toBe(5)
   }
 })
+
+test('treats regular files in place of host settings directories as absent', () => {
+  const { cwd, home, invoke } = explainFixture()
+  put(cwd, 'atlas.json', manifest)
+  mkdirSync(join(home, '.git'))
+  put(cwd, '.gemini', 'This is a file.\n')
+  put(home, '.codex', 'This is a file.\n')
+  put(home, 'GEMINI.md', 'Default guidance.\n')
+  put(home, 'AGENTS.md', 'Default guidance.\n')
+
+  const gemini = explanationJson(invoke(args)).hosts[0]
+  expect(gemini?.diagnostics).toEqual([])
+
+  expect(gemini?.inheritedGuidance?.files.map(({ path }) => path)).toEqual([
+    '../GEMINI.md',
+  ])
+
+  const codex = explanationJson(
+    invoke(['explain', '--host', 'codex', '--json']),
+  ).hosts[0]
+
+  expect(codex?.diagnostics).toEqual([])
+  expect(codex?.budgets[0]?.files).toEqual(['../AGENTS.md'])
+})

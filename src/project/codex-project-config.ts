@@ -1,5 +1,6 @@
+import { statSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
-import { stat, tryPhysicalPath } from '../files/index.ts'
+import { tryPhysicalPath } from '../files/index.ts'
 import { record } from '../json/index.ts'
 
 export function trustedCodexConfigDirectories(
@@ -11,7 +12,7 @@ export function trustedCodexConfigDirectories(
   const markerRoot = walk[0]
   let checkout = walk.at(-1)
 
-  while (checkout && !existsMarker(join(checkout, '.git'))) {
+  while (checkout && !codexConfigMarker(checkout, '.git')) {
     const parent = dirname(checkout)
     checkout = parent === checkout ? undefined : parent
   }
@@ -29,9 +30,18 @@ export function trustedCodexConfigDirectories(
   })
 }
 
-function existsMarker(path: string): boolean {
+export function codexConfigMarker(directory: string, name: string): boolean {
+  const path = join(directory, name)
+
   try {
-    return stat(path) !== undefined
+    const entry = statSync(path, { throwIfNoEntry: false })
+
+    return (
+      entry !== undefined &&
+      (name !== '.git' ||
+        !entry.isDirectory() ||
+        statSync(join(path, 'HEAD'), { throwIfNoEntry: false }) !== undefined)
+    )
   } catch {
     return false
   }
