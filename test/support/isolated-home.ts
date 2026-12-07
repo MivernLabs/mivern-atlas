@@ -20,6 +20,7 @@ for (const name of [
   'COPILOT_HOME',
   'CLAUDE_CONFIG_DIR',
   'XDG_CONFIG_HOME',
+  'GOOSE_PATH_ROOT',
 ]) {
   delete process.env[name]
 }

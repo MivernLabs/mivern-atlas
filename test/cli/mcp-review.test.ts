@@ -35,6 +35,8 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
     'factory',
     'muse',
     'opencode',
+    'zed',
+    'devin',
   ])
 
   const skippedHosts = allHosts.filter((id) => !supportedProjectHosts.has(id))
@@ -81,7 +83,7 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
           ? 'Skipped default host. Copilot CLI writes MCP entries only in user scope. Copilot CLI reads the project .mcp.json shared with Claude Code.'
           : host === 'cline'
             ? 'Skipped default host. Cline CLI stores MCP servers in user scope. Use --scope user with Atlas.'
-            : `Skipped default host. MCP management is unsupported for ${host} in project scope.`,
+            : 'Skipped default host. Goose reads extensions only from its user config.yaml. Rerun with --scope user to manage Goose.',
   }))
 
   for (const flag of ['--check', '--diff']) {
@@ -124,7 +126,13 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
   expect(removed.out).toContain('MCP tools (claude)')
   expect(removed.out).not.toContain('Skipped ')
 
-  expect(calls().map((argv) => argv[1])).toEqual(['add', 'remove'])
+  // Claude Code and Devin CLI write project entries through their CLIs.
+  expect(calls().map((argv) => argv[1])).toEqual([
+    'add',
+    'add',
+    'remove',
+    'remove',
+  ])
 })
 
 test.each([{ hosts: ['claude'] }, { hosts: [] }])(

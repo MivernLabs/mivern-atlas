@@ -24,6 +24,14 @@ const hosts = [
   { host: 'codex', cli: 'Codex', path: '.codex/config.toml' },
   { host: 'gemini', cli: 'Gemini', path: '.gemini/settings.json' },
   { host: 'copilot', cli: 'Copilot', path: '.copilot/mcp-config.json' },
+  {
+    host: 'devin',
+    cli: 'Devin',
+    path:
+      process.platform === 'win32'
+        ? 'AppData/Roaming/devin/mcp_config.json'
+        : '.config/devin/mcp_config.json',
+  },
 ] as const
 
 function hostWorkspace(spec: (typeof hosts)[number]) {
@@ -125,6 +133,7 @@ for (const spec of hosts) {
         args: serverArgs,
         ...(host === 'copilot' && { env: refs }),
         ...(host === 'copilot' && { type: 'local', tools: ['*'] }),
+        ...(host === 'devin' && { transport: 'stdio' }),
       },
     })
 

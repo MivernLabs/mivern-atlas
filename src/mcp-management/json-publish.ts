@@ -118,6 +118,21 @@ export function verifyAndPublishJson({
     rejectDuplicates,
   })
 
+  publishOverSameBytes({ path, before, next, signal })
+}
+
+// Replaces the file only while it still holds the bytes Atlas read.
+export function publishOverSameBytes({
+  path,
+  before,
+  next,
+  signal,
+}: {
+  readonly path: string
+  readonly before: Buffer
+  readonly next: Buffer | string
+  readonly signal: AbortSignal
+}): void {
   replaceFile(path, next, () => {
     signal.throwIfAborted()
 

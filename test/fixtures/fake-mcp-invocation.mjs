@@ -3,6 +3,8 @@ import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 
 export function parseInvocation({ host, action, tail, env }) {
+  if (host === 'devin') return devinInvocation({ action, tail, env })
+
   if (host === 'muse' || host === 'cline') {
     const [name, flag, ...rest] = tail
     const muse = host === 'muse'
@@ -160,4 +162,37 @@ function parseReferences(args, flag) {
   }
 
   return Object.fromEntries(pairs)
+}
+
+// Devin CLI 3000.15.14 writes stdio entries this way and omits empty args.
+function devinInvocation({ action, tail, env }) {
+  const [flag, scope, ...rest] = tail
+  assert.equal(flag, '-s')
+  assert(scope === 'project' || scope === 'user', `Unexpected scope ${scope}`)
+
+  const config =
+    process.platform === 'win32' ? env.APPDATA : env.XDG_CONFIG_HOME
+
+  const file =
+    scope === 'project'
+      ? resolve('.devin', 'mcp_config.json')
+      : resolve(config || resolve(homedir(), '.config'), 'devin', 'mcp_config.json')
+
+  if (action === 'remove') {
+    assert.equal(rest.length, 1)
+
+    return { file, name: rest[0] }
+  }
+
+  const [name, boundary, command, ...args] = rest
+  assert.equal(boundary, '--')
+  assert(command)
+
+  const entry = {
+    command,
+    ...(args.length > 0 && { args }),
+    transport: 'stdio',
+  }
+
+  return { file, name, entry }
 }

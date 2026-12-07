@@ -9,5 +9,6 @@ export {
   mcpSkippedGroups,
   mcpFileChanges,
   mcpResultLine,
+  mcpWarningLine,
   mcpResultMessage,
 } from './report.ts'

@@ -75,6 +75,15 @@ export function mcpResultLine(
   ])
 }
 
+export function mcpWarningLine(entry: McpResult, warning: string): OutputLine {
+  return toned('warning', [
+    'MCP ',
+    entry.name,
+    ` (${entry.host})  Warning. `,
+    visibleTerminalText(escapeHidden(warning)),
+  ])
+}
+
 export type McpSkippedGroup = {
   readonly name: string
   readonly message: string

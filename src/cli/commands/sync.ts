@@ -98,10 +98,16 @@ export async function runSync(
   changes.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   const pending = changes.length > 0
 
+  // Text output prints MCP warnings beside their results below.
+  const mcpLines = new Set(json ? [] : report.mcpLines)
+
   writeStatusLines(
     (json ? report.lines : lines).filter(
       (line) =>
-        typeof line !== 'string' && 'tone' in line && line.tone === 'warning',
+        typeof line !== 'string' &&
+        'tone' in line &&
+        line.tone === 'warning' &&
+        !mcpLines.has(line),
     ),
   )
 

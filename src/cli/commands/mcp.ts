@@ -2,6 +2,7 @@ import { isMcpCommand, isMcpEnvName, isMcpName } from '../../manifest/index.ts'
 import { escapeHidden } from '../../guidance/index.ts'
 import {
   mark,
+  toned,
   type OutputLine,
   type RunWithProgress,
 } from '../../output/index.ts'
@@ -43,7 +44,14 @@ export async function runMcp(
         rows.length === 0
           ? ['No MCP servers selected.']
           : rows.flatMap(
-              ({ name, command, args, env, hosts }): OutputLine[] => [
+              ({
+                name,
+                command,
+                args,
+                env,
+                hosts,
+                warnings = [],
+              }): OutputLine[] => [
                 [mark('verb', name)],
                 [
                   '  Command  ',
@@ -58,6 +66,14 @@ export async function runMcp(
                 ],
                 ['  Hosts    ', hosts.join(', ') || 'none'],
                 ...(env.length > 0 ? [['  Env      ', env.join(', ')]] : []),
+                ...warnings.map(({ host, message }) =>
+                  // The warning mark takes the place of the row indent.
+                  toned('warning', [
+                    'Warning  ',
+                    `${host}: `,
+                    visibleTerminalText(escapeHidden(message)),
+                  ]),
+                ),
               ],
             ),
       )

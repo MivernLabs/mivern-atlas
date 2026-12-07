@@ -66,7 +66,12 @@ export async function applyMcp(
       applied.get(key) ?? (await applyEntry(plan, scope, entry, signal))
 
     applied.set(key, result)
-    results.push({ ...result, host: entry.host })
+
+    results.push({
+      ...result,
+      host: entry.host,
+      ...(entry.warnings !== undefined && { warnings: entry.warnings }),
+    })
   }
 
   return results

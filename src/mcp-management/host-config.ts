@@ -20,6 +20,7 @@ import {
   type JsonFormat,
   readJsonFile,
 } from './json-file.ts'
+import { parseYamlConfig } from './yaml/index.ts'
 
 export function xdgConfigHome({ home, homeOverride }: DriverContext): {
   readonly directory: string
@@ -111,16 +112,53 @@ export function configDirectory(
   }
 }
 
+type ConfigHome = {
+  readonly path: string
+  readonly variable?: 'APPDATA' | 'XDG_CONFIG_HOME' | undefined
+}
+
+// Zed, Devin and Goose keep user settings in the platform config folder.
+// Zed uses ~/.config on macOS whatever XDG_CONFIG_HOME says. Devin and Goose
+// follow it.
+export function platformConfigHome(
+  context: DriverContext,
+  { xdgOnMac }: { readonly xdgOnMac: boolean },
+): ConfigHome {
+  const { home, homeOverride } = context
+
+  if (process.platform === 'darwin' && !xdgOnMac)
+    return { path: join(home, '.config') }
+
+  if (process.platform !== 'win32') {
+    const { directory, setting } = xdgConfigHome(context)
+
+    return { path: directory, variable: setting }
+  }
+
+  const appData = process.env.APPDATA
+
+  // With --home, Atlas ignores host folder overrides as it does for Claude
+  // Code and Gemini CLI.
+  if (homeOverride !== undefined || !appData || !isAbsolute(appData))
+    return { path: join(home, 'AppData', 'Roaming') }
+
+  return { path: appData, variable: 'APPDATA' }
+}
+
 export function readHostEntries(
   file: string,
   key: string,
-  format: JsonFormat | 'toml' = 'strict-json',
+  format: JsonFormat | 'toml' | 'yaml' = 'strict-json',
 ): HostEntries {
   const label = portablePath(file)
   assertStandaloneFile(file)
 
   const config =
-    format === 'toml' ? readTomlFile(file) : readJsonFile(file, format)
+    format === 'toml'
+      ? readTomlFile(file)
+      : format === 'yaml'
+        ? readYamlFile(file)
+        : readJsonFile(file, format)
 
   if (config === undefined) return {}
 
@@ -130,6 +168,9 @@ export function readHostEntries(
     const entries = config[key]
 
     if (record(entries)) return entries
+
+    // Goose treats `extensions:` with no value as no extensions.
+    if (entries === null && format === 'yaml') return {}
   }
 
   throw new Error(
@@ -153,6 +194,23 @@ function readTomlFile(file: string): unknown {
   } catch (cause) {
     throw invalid(cause)
   }
+}
+
+function readYamlFile(file: string): unknown {
+  const invalid = (cause: unknown) =>
+    new Error(
+      `Cannot read ${portablePath(file)}. Save it as valid YAML without repeated keys and rerun Atlas.`,
+      { cause },
+    )
+
+  const text = readStateText(file, invalid)
+
+  if (text === undefined) return undefined
+
+  const { data } = parseYamlConfig(text, { invalid, unloadable: invalid })
+
+  // An empty file holds no settings yet.
+  return data ?? {}
 }
 
 // Host CLIs that rewrite the entire MCP table can discard unfamiliar fields.

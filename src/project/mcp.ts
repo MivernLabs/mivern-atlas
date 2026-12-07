@@ -12,7 +12,6 @@ import {
   readStateText,
   replaceFile,
   serializedText,
-  stat,
   type FileChange,
 } from '../files/index.ts'
 import { mark, toned, type OutputLine } from '../output/index.ts'
@@ -27,6 +26,7 @@ import {
   mcpFileChanges,
   mcpResultLine,
   mcpResultMessage,
+  mcpWarningLine,
   mcpSkippedGroups,
   planMcp,
   rememberDeferredRemovals,
@@ -34,14 +34,10 @@ import {
   selectedHosts,
 } from '../mcp-management/index.ts'
 import { type ProjectContext, destination } from './context.ts'
-import {
-  manifestForWrite,
-  manifestLocation,
-  readManifest,
-} from './manifest-file.ts'
+import { manifestForWrite, manifestLocation } from './manifest-file.ts'
 import { requireAtlasState, withUpgradeLock } from './write-lock.ts'
 
-function driverContext(context: ProjectContext): DriverContext {
+export function driverContext(context: ProjectContext): DriverContext {
   const root = pathValue(context.root).resolved
 
   return {
@@ -58,30 +54,6 @@ export function mcpAddHosts(
   all: boolean,
 ): ReturnType<typeof resolveMcpHosts> {
   return resolveMcpHosts(driverContext(context), requested, all)
-}
-
-type McpRow = {
-  readonly name: string
-  readonly command: string
-  readonly args: readonly string[]
-  readonly env: readonly string[]
-  readonly hosts: readonly HostId[]
-}
-
-export function listMcp(context: ProjectContext): McpRow[] {
-  if (context.scope === 'user' && !stat(context.manifest)) return []
-
-  requireAtlasState(context)
-  const manifest = readManifest(context, manifestLocation(context))
-  const hostsFor = selectedHosts(driverContext(context), manifest)
-
-  return Object.entries(manifest.mcp?.servers ?? {}).map(([name, server]) => ({
-    name,
-    command: server.command,
-    args: server.args ?? [],
-    env: server.env ?? [],
-    hosts: hostsFor(server),
-  }))
 }
 
 type Edit =
@@ -240,6 +212,12 @@ export type McpSummary = {
   readonly file?: string
   readonly status: McpResult['kind']
   readonly message: string
+  readonly warnings?: readonly McpWarningSummary[]
+}
+
+export type McpWarningSummary = {
+  readonly file: string
+  readonly message: string
 }
 
 export type McpReport = {
@@ -277,12 +255,26 @@ export function reportMcp(
       else lines.push(line)
     }
 
+    const warnings = (result.warnings ?? []).map((warning) => {
+      const shown = displayPath(
+        (root ??= pathValue(context.root)),
+        warning.file,
+        prefix,
+      )
+
+      return { file: shown, message: warning.message(shown) }
+    })
+
+    for (const { message } of warnings)
+      lines.push(mcpWarningLine(result, message))
+
     summary.push({
       name: result.name,
       host: result.host,
       ...(file === undefined ? {} : { file }),
       status: result.kind,
       message,
+      ...(warnings.length > 0 && { warnings }),
     })
   }
 

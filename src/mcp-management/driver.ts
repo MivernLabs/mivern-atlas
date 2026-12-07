@@ -10,6 +10,16 @@ export type HostConfigSnapshot = {
   readonly text?: string | undefined
   readonly ambiguous?: ((name: string) => string | undefined) | undefined
   readonly table?: ((name: string) => readonly string[]) | undefined
+  // Host settings that take the place of an entry Atlas manages.
+  readonly warnings?: ((name: string) => readonly McpWarning[]) | undefined
+}
+
+// A setting the host reads in place of a managed entry. It never fails the
+// run. The report renders `file` the way it shows result files and passes
+// that form to `message`.
+export type McpWarning = {
+  readonly file: string
+  readonly message: (file: string) => string
 }
 
 export type DriverContext = {
@@ -26,7 +36,7 @@ export type UnsupportedSelection = {
 
 export type ConfigWriter = {
   readonly method: 'atlas' | HostId
-  readonly format: JsonFormat | 'toml'
+  readonly format: JsonFormat | 'toml' | 'yaml'
   readonly tables: JsonTableSelection
 }
 

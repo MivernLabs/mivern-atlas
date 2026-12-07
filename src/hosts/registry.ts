@@ -221,10 +221,11 @@ export const hosts = [
       ],
     },
     name: 'Zed',
-    checked,
+    checked: '2026-12-07',
     docs: [
       'https://zed.dev/docs/ai/instructions',
       'https://zed.dev/docs/ai/skills',
+      'https://zed.dev/docs/ai/mcp',
     ],
     detection: { binaries: ['zed'], paths: ['.config/zed'] },
     projectSkillDirs: ['.agents/skills'],
@@ -257,10 +258,12 @@ export const hosts = [
   {
     id: 'devin',
     name: 'Devin Desktop',
-    checked,
+    checked: '2026-12-07',
     docs: [
       'https://docs.devin.ai/desktop/cascade/memories',
       'https://docs.devin.ai/desktop/cascade/skills',
+      'https://docs.devin.ai/desktop/cascade/mcp',
+      'https://docs.devin.ai/cli/extensibility/mcp/configuration',
     ],
     detection: {
       binaries: ['devin', 'devin-desktop', 'windsurf'],
@@ -320,10 +323,12 @@ export const hosts = [
     parentGuidance: { boundary: 'marker', files: ['.goosehints', 'AGENTS.md'] },
     projectGuidance: { nestedAgents: true },
     name: 'Goose',
-    checked,
+    checked: '2026-12-07',
     docs: [
       'https://goose-docs.ai/docs/guides/context-engineering/using-goosehints',
       'https://goose-docs.ai/docs/guides/context-engineering/using-skills',
+      'https://goose-docs.ai/docs/getting-started/using-extensions',
+      'https://goose-docs.ai/docs/guides/config-files',
     ],
     detection: { binaries: ['goose'], paths: ['.config/goose'] },
     projectSkillDirs: ['.agents/skills', '.claude/skills'],
