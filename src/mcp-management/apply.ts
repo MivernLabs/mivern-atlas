@@ -5,15 +5,17 @@ import { type Entry, type Observation, type Change } from './inspection.ts'
 import {
   entryChangedDuringSync,
   HostCommandError,
+  readTargetConfig,
   UntrustedWorkspaceError,
 } from './driver.ts'
 import { differingField } from './entry-match.ts'
 import { type Plan, isChange } from './plan.ts'
 
 type Completed = Entry & {
-  readonly kind: 'installed' | 'updated' | 'removed' | 'forgotten' | 'released'
+  readonly kind:
+    'installed' | 'updated' | 'removed' | 'forgotten' | 'released' | 'recorded'
 }
-type SelectedWrite = Extract<Change, { kind: 'add' | 'replace' }>
+type SelectedWrite = Extract<Change, { kind: 'add' | 'replace' | 'record' }>
 
 export function rememberDeferredRemovals(
   plan: Plan,
@@ -86,8 +88,17 @@ async function applyEntry(
       return { ...entry, kind: kind === 'forget' ? 'forgotten' : 'released' }
     }
 
+    if (kind === 'record') {
+      saveInstall(installs, change, { scope, sha256: change.install.sha256 })
+
+      return { ...entry, kind: 'recorded' }
+    }
+
     if (kind === 'replace' || kind === 'remove') {
-      const entries = target.read()
+      const { entries, text, ambiguous } = readTargetConfig(target)
+      const ambiguousReason = ambiguous?.(name)
+
+      if (ambiguousReason !== undefined) throw new Error(ambiguousReason)
 
       if (
         !Object.hasOwn(entries, name) ||
@@ -95,7 +106,12 @@ async function applyEntry(
       )
         throw entryChangedDuringSync()
 
-      const refusal = target.writeRefusal?.(name, entries)
+      const refusal = target.writeRefusal?.(
+        name,
+        entries,
+        kind === 'replace' ? change.selection : undefined,
+        text,
+      )
 
       if (refusal !== undefined) throw new Error(refusal)
 
@@ -109,7 +125,7 @@ async function applyEntry(
           })
         }
       } else {
-        await target.remove(name, signal)
+        await target.remove(name, signal, change.install.sha256)
 
         if (Object.hasOwn(target.read(), name))
           throw new Error('The host did not remove the entry.')
@@ -121,14 +137,17 @@ async function applyEntry(
     }
 
     if (kind === 'add' || target.replace === undefined) {
-      const before = target.read()
+      const { entries: before, text, ambiguous } = readTargetConfig(target)
+      const ambiguousReason = ambiguous?.(name)
+
+      if (ambiguousReason !== undefined) throw new Error(ambiguousReason)
 
       if (Object.hasOwn(before, name))
         throw new Error(
           'An entry appeared before Atlas could add it. Rerun Atlas to inspect it.',
         )
 
-      const refusal = target.writeRefusal?.(name, before)
+      const refusal = target.writeRefusal?.(name, before, undefined, text)
 
       if (refusal !== undefined) throw new Error(refusal)
 

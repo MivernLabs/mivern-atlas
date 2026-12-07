@@ -19,9 +19,14 @@ export function checkMcp(
       : summary
 
     const diagnostics = rows.map(({ file, name, host, status, message }) => {
-      const drift = ['add', 'replace', 'remove', 'forget', 'release'].includes(
-        status,
-      )
+      const drift = [
+        'add',
+        'replace',
+        'remove',
+        'record',
+        'forget',
+        'release',
+      ].includes(status)
 
       let level: Diagnostic['level'] = 'fail'
 

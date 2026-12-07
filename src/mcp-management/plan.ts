@@ -1,14 +1,13 @@
-import { errorMessage, isProgrammingError } from '../errors/index.ts'
 import { portablePath } from '../files/index.ts'
 import { type Manifest, type McpServerSelection } from '../manifest/index.ts'
-import { type DriverContext, type DriverTarget } from './driver.ts'
-import { entryKey, readInstalls } from './installs.ts'
+import { type DriverContext } from './driver.ts'
+import { entryHash, entryKey, readInstalls } from './installs.ts'
 import {
   type Change,
-  type Config,
   type Entry,
   type Issue,
   type PlanEntry,
+  configReader,
   inspectRetired,
   inspectSelected,
 } from './inspection.ts'
@@ -78,9 +77,9 @@ export function planMcp(
     readers.set(key, hosts)
   }
 
+  const shared = analyzeSharedTargets(active)
   const entries: PlanEntry[] = []
   const planned = new Map<string, PlanEntry>()
-
   const failedTargets = new Set<string>()
 
   for (const { location, target, selection, explicit } of active) {
@@ -116,6 +115,19 @@ export function planMcp(
 
     const entry = { ...location, file: target.file, target }
     const key = entryKey(entry)
+    const conflict = shared.conflicts.get(key)
+
+    if (conflict !== undefined) {
+      entries.push({
+        ...location,
+        file: target.file,
+        kind: 'failed',
+        reason: conflict,
+      })
+
+      continue
+    }
+
     const existing = planned.get(key)
 
     const result =
@@ -125,6 +137,7 @@ export function planMcp(
         machine: installs.machine,
         explicit,
         intent: edit === undefined ? 'sync' : 'add',
+        selectedHosts: shared.hosts.get(key),
       })
 
     planned.set(key, result)
@@ -139,6 +152,7 @@ export function planMcp(
     // A rejected selection does not retire that host's existing entry.
     if (
       planned.has(key) ||
+      shared.conflicts.has(key) ||
       hosts?.has(host) ||
       (only !== undefined && name !== only)
     )
@@ -200,26 +214,59 @@ export function isChange(entry: PlanEntry): entry is Change {
   return 'target' in entry
 }
 
-function configReader(): (target: DriverTarget) => Config {
-  const cache = new Map<string, Config>()
+function analyzeSharedTargets(
+  active: readonly {
+    readonly location: Entry
+    readonly selection: McpServerSelection
+    readonly target: ReturnType<ReturnType<typeof targetLookup>>
+  }[],
+): {
+  readonly conflicts: ReadonlyMap<string, string>
+  readonly hosts: ReadonlyMap<string, ReadonlySet<Entry['host']>>
+} {
+  const groups = new Map<
+    string,
+    {
+      readonly name: string
+      readonly hosts: Set<Entry['host']>
+      readonly formats: Set<string>
+    }
+  >()
 
-  return (target) => {
-    const previous = cache.get(target.file)
+  for (const { location, selection, target } of active) {
+    if (target.kind !== 'supported') continue
+    if (target.unsupportedSelection?.(location.name, selection) !== undefined)
+      continue
 
-    if (previous) return previous
+    const key = entryKey({ file: target.file, name: location.name })
 
-    let result: Config
-
-    try {
-      result = { kind: 'read', entries: target.read() }
-    } catch (error) {
-      if (isProgrammingError(error)) throw error
-
-      result = { kind: 'failed', reason: errorMessage(error) }
+    const group = groups.get(key) ?? {
+      name: location.name,
+      hosts: new Set(),
+      formats: new Set(),
     }
 
-    cache.set(target.file, result)
-
-    return result
+    group.hosts.add(location.host)
+    group.formats.add(entryHash(target.expectedEntry(selection)))
+    groups.set(key, group)
   }
+
+  const conflicts = new Map<string, string>()
+  const hosts = new Map<string, ReadonlySet<Entry['host']>>()
+
+  for (const [key, group] of groups) {
+    if (group.formats.size <= 1) {
+      hosts.set(key, group.hosts)
+      continue
+    }
+
+    const list = [...group.hosts].sort().join(', ')
+
+    conflicts.set(
+      key,
+      `These hosts share one config file but expect different entry formats for "${group.name}": ${list}. Give each host its own config directory.`,
+    )
+  }
+
+  return { conflicts, hosts }
 }

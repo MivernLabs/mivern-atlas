@@ -1,10 +1,49 @@
-import { readStateText, portablePath } from '../files/index.ts'
+import {
+  readStateBytes,
+  readStateText,
+  portablePath,
+  stat,
+} from '../files/index.ts'
 import { stripJsonComments } from '../json/index.ts'
 
-export function readJsonFile(
-  path: string,
-  format: 'JSON' | 'JSON with comments' = 'JSON',
+export type JsonFormat = 'JSON' | 'JSON with comments'
+
+export function parseJsonText(
+  text: string,
+  format: JsonFormat = 'JSON',
 ): unknown {
+  const json = format === 'JSON' ? text : stripJsonComments(text)
+
+  return JSON.parse(json) as unknown
+}
+
+export function assertStandaloneFile(
+  path: string,
+  file = path,
+): ReturnType<typeof stat> {
+  const entry = stat(path)
+
+  if (entry && (!entry.isFile() || entry.nlink > 1))
+    throw new Error(
+      `Expected a standalone config file at ${portablePath(file)}.`,
+    )
+
+  return entry
+}
+
+export function readStandaloneBytes(
+  path: string,
+  file = path,
+): Buffer | undefined {
+  const entry = assertStandaloneFile(path, file)
+
+  return entry === undefined ? undefined : readStateBytes(path)
+}
+
+export function readJsonFileWithText(
+  path: string,
+  format: JsonFormat = 'JSON',
+): { readonly text: string; readonly parsed: unknown } | undefined {
   const label = portablePath(path)
 
   const invalid = (cause: unknown) =>
@@ -20,10 +59,15 @@ export function readJsonFile(
   if (text === undefined) return undefined
 
   try {
-    const json = format === 'JSON' ? text : stripJsonComments(text)
-
-    return JSON.parse(json) as unknown
+    return { text, parsed: parseJsonText(text, format) }
   } catch (cause) {
     throw invalid(cause)
   }
+}
+
+export function readJsonFile(
+  path: string,
+  format: JsonFormat = 'JSON',
+): unknown {
+  return readJsonFileWithText(path, format)?.parsed
 }

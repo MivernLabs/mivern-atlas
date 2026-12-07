@@ -1,6 +1,11 @@
+import { errorMessage, isProgrammingError } from '../errors/index.ts'
 import { type HostId } from '../hosts/index.ts'
 import { type McpServerSelection } from '../manifest/index.ts'
-import { type DriverTarget, type HostEntries } from './driver.ts'
+import {
+  readTargetConfig,
+  type DriverTarget,
+  type HostConfigSnapshot,
+} from './driver.ts'
 import { differingField } from './entry-match.ts'
 import { type Install, entryHash, selectionHash } from './installs.ts'
 
@@ -44,6 +49,12 @@ export type Change = TargetEntry &
         readonly install: Install
         readonly explicit: boolean
       }
+    | {
+        readonly kind: 'record'
+        readonly selection: McpServerSelection
+        readonly explicit: boolean
+        readonly install: Install
+      }
     | { readonly kind: 'forget' }
     | { readonly kind: 'release' }
   )
@@ -61,11 +72,45 @@ export type Observation =
 export type PlanEntry = Observation | Change
 
 export type Config =
-  | {
-      readonly kind: 'read'
-      readonly entries: HostEntries
-    }
+  | ({ readonly kind: 'read' } & HostConfigSnapshot)
   | { readonly kind: 'failed'; readonly reason: string }
+
+export function configReader(): (target: DriverTarget) => Config {
+  const cache = new Map<
+    string,
+    { readonly config: Config; readonly snapshot: boolean }
+  >()
+
+  return (target) => {
+    const previous = cache.get(target.file)
+
+    if (
+      previous &&
+      (previous.config.kind === 'failed' ||
+        previous.snapshot ||
+        target.readSnapshot === undefined ||
+        Object.keys(previous.config.entries).length === 0)
+    )
+      return previous.config
+
+    let config: Config
+
+    try {
+      config = { kind: 'read', ...readTargetConfig(target) }
+    } catch (error) {
+      if (isProgrammingError(error)) throw error
+
+      config = { kind: 'failed', reason: errorMessage(error) }
+    }
+
+    cache.set(target.file, {
+      config,
+      snapshot: target.readSnapshot !== undefined,
+    })
+
+    return config
+  }
+}
 
 export function inspectSelected(
   entry: TargetEntry,
@@ -76,17 +121,24 @@ export function inspectSelected(
     machine,
     explicit,
     intent,
+    selectedHosts,
   }: {
     readonly install: Install | undefined
     readonly machine: string | undefined
     readonly explicit: boolean
     readonly intent: 'add' | 'sync'
+    readonly selectedHosts?: ReadonlySet<HostId> | undefined
   },
 ): PlanEntry {
   const { host, name, file, target } = entry
   const location = { host, name, file }
 
   if (config.kind === 'failed') return { ...location, ...config }
+
+  const ambiguous = config.ambiguous?.(name)
+
+  if (ambiguous !== undefined)
+    return { ...location, kind: 'failed', reason: ambiguous }
 
   if (Object.hasOwn(config.entries, name)) {
     const actual = entryHash(config.entries[name])
@@ -114,12 +166,19 @@ export function inspectSelected(
     if (explicit && target.unavailable !== undefined)
       return { ...location, kind: 'unavailable', reason: target.unavailable }
 
-    if (selectionHash(selection) === install.selectionSha256)
+    if (
+      selectionHash(selection) === install.selectionSha256 &&
+      differingField(target, selection, config.entries[name]) === undefined
+    ) {
+      if (selectedHosts !== undefined && !selectedHosts.has(install.host))
+        return { ...entry, kind: 'record', selection, install, explicit }
+
       return { ...location, kind: 'current' }
+    }
 
     return inspectWrite(
       { ...entry, kind: 'replace', selection, install, explicit },
-      config.entries,
+      config,
       intent,
     )
   }
@@ -133,7 +192,7 @@ export function inspectSelected(
 
   return inspectWrite(
     { ...entry, kind: 'add', selection, explicit },
-    config.entries,
+    config,
     intent,
   )
 }
@@ -156,6 +215,11 @@ export function inspectRetired(
 
   if (config.kind === 'failed') return { ...location, ...config }
 
+  const ambiguous = config.ambiguous?.(name)
+
+  if (ambiguous !== undefined)
+    return { ...location, kind: 'failed', reason: ambiguous }
+
   if (!Object.hasOwn(config.entries, name)) return { ...entry, kind: 'forget' }
 
   if (entryHash(config.entries[name]) !== install.sha256)
@@ -165,7 +229,7 @@ export function inspectRetired(
 
   return inspectWrite(
     { ...entry, kind: 'remove', install, explicit },
-    config.entries,
+    config,
     'remove',
   )
 }
@@ -174,7 +238,7 @@ type WriteChange = Extract<Change, { kind: 'add' | 'replace' | 'remove' }>
 
 function inspectWrite(
   change: WriteChange,
-  config: HostEntries,
+  config: Extract<Config, { kind: 'read' }>,
   intent: 'add' | 'sync' | 'remove',
 ): PlanEntry {
   const { host, name, file, target, explicit } = change
@@ -198,7 +262,12 @@ function inspectWrite(
       : skipDefaultWrite(change, reason)
   }
 
-  const reason = target.writeRefusal?.(name, config)
+  const reason = target.writeRefusal?.(
+    name,
+    config.entries,
+    change.kind === 'remove' ? undefined : change.selection,
+    config.text,
+  )
 
   return reason === undefined ? change : { ...location, kind: 'failed', reason }
 }

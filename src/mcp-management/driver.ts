@@ -3,6 +3,12 @@ import { type McpServerSelection } from '../manifest/index.ts'
 
 export type HostEntries = Readonly<Record<string, unknown>>
 
+export type HostConfigSnapshot = {
+  readonly entries: HostEntries
+  readonly text?: string | undefined
+  readonly ambiguous?: ((name: string) => string | undefined) | undefined
+}
+
 export type DriverContext = {
   readonly scope: Scope
   readonly root: string
@@ -26,12 +32,18 @@ export type DriverTarget = {
   expectedEntry(selection: McpServerSelection): HostEntries
   normalizeEntry?(entry: HostEntries): HostEntries
   read(): HostEntries
+  readSnapshot?(): HostConfigSnapshot
   workspaceTrust?(
     intent: 'add' | 'sync' | 'remove',
   ):
     | { readonly kind: 'untrusted' | 'unknown'; readonly reason: string }
     | undefined
-  writeRefusal?(name: string, entries: HostEntries): string | undefined
+  writeRefusal?(
+    name: string,
+    entries: HostEntries,
+    selection?: McpServerSelection,
+    text?: string,
+  ): string | undefined
   add(
     name: string,
     selection: McpServerSelection,
@@ -47,7 +59,11 @@ export type DriverTarget = {
           readonly installedSha256: string
         },
       ) => void | Promise<void>)
-  remove(name: string, signal: AbortSignal): Promise<void>
+  remove(
+    name: string,
+    signal: AbortSignal,
+    installedSha256: string,
+  ): Promise<void>
 }
 
 export type UnsupportedTarget = UnsupportedSelection & {
@@ -64,6 +80,10 @@ export type FailedTarget = {
 export class HostCommandError extends Error {}
 
 export class UntrustedWorkspaceError extends HostCommandError {}
+
+export function readTargetConfig(target: DriverTarget): HostConfigSnapshot {
+  return target.readSnapshot?.() ?? { entries: target.read() }
+}
 
 export function entryChangedDuringSync(): Error {
   return new Error('The entry changed during sync. Rerun Atlas to inspect it.')

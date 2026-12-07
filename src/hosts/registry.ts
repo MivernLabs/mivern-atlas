@@ -109,10 +109,11 @@ export const hosts = [
     projectGuidance: { extraRoot: ['GEMINI.md'] },
     userGuidance: { extra: ['.gemini/GEMINI.md'] },
     name: 'Antigravity',
-    checked,
+    checked: '2026-12-07',
     docs: [
       'https://antigravity.google/docs/rules',
       'https://antigravity.google/docs/skills',
+      'https://antigravity.google/docs/mcp',
     ],
     detection: {
       binaries: ['agy'],
@@ -159,11 +160,12 @@ export const hosts = [
     id: 'cursor',
     projectGuidance: { nestedAgents: true },
     name: 'Cursor',
-    checked,
+    checked: '2026-12-07',
     docs: [
       'https://cursor.com/docs/context/rules',
       'https://cursor.com/docs/context/skills',
       'https://cursor.com/docs/cli/using',
+      'https://cursor.com/docs/context/mcp',
     ],
     detection: { binaries: ['agent', 'cursor'], paths: ['.cursor'] },
     projectSkillDirs: ['.agents/skills', '.claude/skills'],
@@ -232,11 +234,12 @@ export const hosts = [
   {
     id: 'junie',
     name: 'Junie',
-    checked,
+    checked: '2026-12-07',
     docs: [
       'https://junie.jetbrains.com/docs/guidelines-and-memory.html',
       'https://junie.jetbrains.com/docs/agent-skills.html',
       'https://junie.jetbrains.com/docs/junie-cli-subagents.html',
+      'https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html',
     ],
     detection: { binaries: ['junie'], paths: ['.junie'] },
     projectSkillDirs: ['.agents/skills'],
@@ -296,8 +299,12 @@ export const hosts = [
   {
     id: 'kiro',
     name: 'Kiro',
-    checked,
-    docs: ['https://kiro.dev/docs/steering', 'https://kiro.dev/docs/skills'],
+    checked: '2026-12-07',
+    docs: [
+      'https://kiro.dev/docs/steering',
+      'https://kiro.dev/docs/skills',
+      'https://kiro.dev/docs/mcp/configuration',
+    ],
     detection: { paths: ['.kiro'] },
     projectSkillDirs: ['.kiro/skills'],
     userInstruction: '.kiro/steering/AGENTS.md',
