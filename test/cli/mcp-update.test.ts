@@ -20,6 +20,7 @@ test('updates a project MCP entry even when the Claude CLI would reject the add'
   const updated = run([...projectAdd, 'new.js'], { ATLAS_TEST_MCP_STOP: 'add' })
 
   expect(json(config).mcpServers.tools?.args).toEqual(['new.js'])
+  expect(read(config)).not.toContain('\r\n')
   expect(updated.code).toBe(0)
   expect(updated.out).toContain('Updated.')
   expect(calls().map((argv) => argv[1])).toEqual(['add'])

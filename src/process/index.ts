@@ -160,8 +160,10 @@ export async function runExecutable(options: {
     }
 
     child.on('error', () => {
+      const started = child.pid !== undefined
       stop('failed')
-      finish(null)
+
+      if (!started) finish(null)
     })
 
     child.once('close', finish)

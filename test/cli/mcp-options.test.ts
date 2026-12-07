@@ -30,6 +30,42 @@ test('reports a missing CLI without writing', () => {
   expect(calls()).toEqual([])
 })
 
+test('doctor JSON reports unavailable and unsupported MCP hosts', () => {
+  const { run, manifest, snapshot, calls } = workspace()
+
+  save(manifest, {
+    ...json(manifest),
+    schema: 3,
+    mcp: {
+      servers: { tools: { command: 'node', hosts: ['claude', 'cursor'] } },
+    },
+  })
+
+  const before = snapshot()
+  const diagnostics = run(['doctor', '--json'], unavailable)
+  expect(diagnostics.code).toBe(1)
+
+  expect(JSON.parse(diagnostics.out)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        level: 'fail',
+        message: expect.stringContaining(
+          'MCP tools (claude). Host unavailable.',
+        ),
+      }),
+      expect.objectContaining({
+        level: 'fail',
+        message: expect.stringContaining(
+          'MCP tools (cursor). Unsupported host or scope.',
+        ),
+      }),
+    ]),
+  )
+
+  expect(snapshot()).toEqual(before)
+  expect(calls()).toEqual([])
+})
+
 test.each([
   { scope: 'project', unsupported: 'codex', includeAll: false },
   { scope: 'project', unsupported: 'cursor', includeAll: true },

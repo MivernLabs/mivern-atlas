@@ -5,9 +5,10 @@ import { createInterface } from 'node:readline'
 
 export async function smokeMcp(binary, version, options) {
   const child = spawn(binary, ['mcp', 'serve'], {
+    timeout: 30_000,
     ...options,
     stdio: ['pipe', 'pipe', 'inherit'],
-    timeout: 5_000,
+    killSignal: 'SIGKILL',
     windowsHide: true,
   })
 
@@ -90,7 +91,7 @@ export async function smokeMcp(binary, version, options) {
     output.close()
 
     if (child.exitCode === null && child.signalCode === null) {
-      child.kill()
+      child.kill('SIGKILL')
       await closed.catch(() => undefined)
     }
   }

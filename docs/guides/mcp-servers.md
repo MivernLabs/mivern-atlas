@@ -21,7 +21,7 @@ Use `--env` once for each variable the server needs. Set its value in the enviro
 - Use `--scope user` to select a server in an initialized personal profile.
 - Add `--home <dir>` to work with a different home.
 - Use `--host claude` to target only Claude Code.
-- Use `--host all` to select every host that supports MCP management in the chosen scope. Atlas rejects unsupported host names before writing the selection.
+- Use `--host all` to select every host that supports MCP management in the chosen scope, including hosts whose CLI is missing. Atlas reports a failure if a selected host needs an unavailable CLI. Atlas rejects unsupported host names before writing the selection.
 - Omit `--host` to use the `hosts` list in the project manifest or personal profile. Without a list, Atlas considers all registered hosts in a project and detected hosts in user scope.
 
 ### What Atlas skips for default hosts
