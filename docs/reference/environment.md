@@ -11,11 +11,18 @@ description: Look up the variables Atlas uses for GitHub authentication and host
 | `GH_TOKEN` | First token Atlas checks for GitHub. |
 | `GITHUB_TOKEN` | Fallback when `GH_TOKEN` is unset or empty. |
 | `PATH` | Atlas uses it to locate `gh`, `git`, and registered host executables. Your shell uses it to locate Atlas. |
+| `CLAUDE_CONFIG_DIR` | Overrides the directory containing Claude Code's user MCP config file (`.claude.json`). Ignored when `--home` is passed. |
 | `CODEX_HOME` | Overrides the `.codex` directory for personal Codex instructions and config. The Atlas-installed personal skill destination is `.agents/skills` under the selected home. |
-| `COPILOT_HOME` | Overrides the `.copilot` directory for personal Copilot instructions. The Atlas-installed personal skill destination is `.agents/skills` under the selected home. |
+| `COPILOT_HOME` | Overrides the `.copilot` directory for personal Copilot instructions and MCP config. The Atlas-installed personal skill destination is `.agents/skills` under the selected home. |
+| `GEMINI_CLI_HOME` | Replaces the home directory when Atlas reads Gemini CLI user settings (`.gemini/settings.json`) and trust state for MCP management and `atlas explain`. Ignored when `--home` is passed. |
+| `GEMINI_CLI_TRUSTED_FOLDERS_PATH` | Overrides the path to Gemini CLI's `trustedFolders.json` when Atlas checks project folder trust for MCP management. Ignored when `--home` is passed. |
+| `GEMINI_CLI_SYSTEM_SETTINGS_PATH` | Overrides the Gemini CLI system `settings.json` path that Atlas inspects for folder trust and Gemini discovery settings. |
+| `GEMINI_CLI_SYSTEM_DEFAULTS_PATH` | Overrides the Gemini CLI `system-defaults.json` path that Atlas inspects for folder trust and Gemini discovery settings. |
+| `GEMINI_CLI_TRUST_WORKSPACE` | Set to `true` or `false` to override Gemini CLI project folder trust during MCP planning. `GEMINI_RESTRICTED_MODE=true` takes precedence. |
+| `GEMINI_RESTRICTED_MODE` | Set to `true` to treat Gemini CLI project folders as untrusted for MCP writes. |
 
 When both token variables are empty, Atlas checks the `gh` login for `github.com`. If no token is available, it tries the public API and then Git with HTTPS credential helpers or SSH keys when authentication is required.
 
-By default Atlas uses the operating system's user home. Pass `--home <dir>` with `--scope user` to redirect the profile and its host outputs. The `hosts` command also accepts `--home` in project scope for its detection report.
+By default Atlas uses the operating system's user home. Pass `--home <dir>` with `--scope user` to redirect the profile and its host outputs. Four commands also accept `--home` without `--scope user`: `hosts` for its detection report, `mcp serve` for personal profile queries and proposals, and `source update` and `source remove` when checking personal skill selections against a project alias.
 
-Without `--home`, relative host overrides resolve from the working directory. With an explicit home, relative overrides resolve from that home and Atlas ignores an override that leads outside it.
+Without `--home`, relative `CODEX_HOME` and `COPILOT_HOME` overrides resolve from the working directory. With an explicit `--home`, relative overrides resolve from that home and Atlas ignores an override that leads outside it.

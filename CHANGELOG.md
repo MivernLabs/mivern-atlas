@@ -4,24 +4,36 @@
 
 ### Added
 
-- `atlas explain` lists inherited guidance and file sizes above a nested Atlas project for hosts with a known search rule. The Codex budget includes those ancestors, and the CLI and MCP report the same data.
-- Agents can stage authored rule changes with the `propose_rule` MCP tool. Owners can approve or decline in the host prompt, or use `atlas rules proposals`, `approve` and `decline` to manage pending proposals.
-- `atlas mcp serve` lets coding agents call `explain`, `rules` and `doctor` over stdio. Atlas reads the launch project's state or your personal profile.
-- `atlas mcp add`, `remove` and `list` manage stdio MCP servers for Claude Code, Codex, Gemini CLI and Copilot CLI. Atlas stores environment variable names. For default hosts, Atlas skips unsupported targets, unavailable CLIs and unconfirmed Gemini trust. Atlas updates owned entries in place for Codex, Gemini CLI and the shared project `.mcp.json`. `atlas sync` and `atlas doctor` check drift. Matching entries on fresh clones stay unowned. Removing a selection keeps edited entries and drops local records.
-- Use `--help` with a command and an action to see that action's usage, options, notes and examples.
-- Use `atlas scope list --json` for configured paths, packs and rule files, and `atlas --version --json` for the installed version.
+- `atlas mcp serve` lets coding agents call `explain`, `rules`, `doctor` and `propose_rule` over stdio. Atlas reads the launch project or your personal profile.
+- `propose_rule` stages one new or revised authored rule in `.atlas/proposals/` for owner approval. Owners approve or decline it in the host prompt, or manage pending proposals with `atlas rules proposals`, `approve` and `decline`. When the diff passes 8,000 characters, the prompt offers no approve option, and owners approve with the CLI.
+- `atlas mcp add`, `remove` and `list` manage stdio MCP server selections in `atlas.json` for Claude Code, Codex, Gemini CLI and Copilot CLI. `atlas mcp add` without `--host` uses the `hosts` list in a project's `atlas.json` when it exists, and `--host all` selects every host that supports MCP in that scope. `atlas mcp add` exits with a usage error and writes nothing when you name a host that does not support MCP.
+- `atlas sync` applies MCP selections through each host CLI, updates owned entries in place for project `.mcp.json`, Codex and Gemini CLI, and exits with 1 when a host CLI fails. Atlas changes or removes an entry only when this machine's `.atlas/mcp-installs.json` matches it, so matching entries on fresh clones stay unowned. `atlas mcp remove` and `atlas sync` delete unmodified owned entries, keep edited entries and entries shared with another selected host, and drop local records for entries Atlas removed or released.
+- `atlas explain` lists inherited guidance files and byte counts above any Atlas project inside a parent repository or home folder for hosts with a known search rule. `atlas explain` reads Gemini CLI `context.fileName` and `context.memoryBoundaryMarkers` when inspecting Gemini discovery, and `atlas explain --json` adds `inheritedGuidance`. The CLI and the `explain` MCP tool report the same data.
+- `atlas doctor` reports pending rule proposals, unreadable proposal records, MCP drift and blank `AGENTS.override.md` files that hide `AGENTS.md`.
+- `atlas <command> <action> --help` prints usage, options, notes and examples for that action.
+- `atlas scope list --json` prints configured paths, packs and rule files, and `atlas --version --json` prints the installed version.
 
 ### Changed
 
-- `atlas doctor` and `atlas rules` count the same Codex instruction chain as `atlas explain`. They follow Codex project root markers, fallback names and trusted project configuration. With the default markers and no `.git`, Atlas counts only the file Codex selects in the working folder.
-- `atlas doctor` fails on budget overages for hosts listed in the project manifest and for targeted personal hosts. Projects without a host list get warnings. `atlas sync` still writes the files and warns. Both commands name the largest enabled pack sections and include inherited files in the Codex chain.
-- When an error has a code, Atlas prints it in square brackets on stderr. Include it when you search for the error or report it.
-- Build the standalone binaries with Bun bytecode. On macOS arm64, `atlas --version` startup fell from 32.4 ms to 13.0 ms, and each binary grew by about 4.3 MB.
+- `atlas sync` adds `/mcp-installs.json` and `/proposals/` to `.atlas/.gitignore`. In an existing project, `atlas sync --check` exits with 3 until you run `atlas sync` and commit `.atlas/.gitignore`.
+- `atlas doctor` now fails on guidance budget overages for hosts listed in a project's `atlas.json`, so CI jobs that passed on 0.4.1 can fail after upgrading. Atlas warns instead of failing for projects without a `hosts` list, and `atlas sync` still writes files and warns. In personal scope, `atlas doctor --scope user` fails when guidance passes Antigravity's 24,000-byte limit and the profile lists or detects Antigravity.
+- `atlas doctor` and `atlas rules` measure the same Codex instruction chain as `atlas explain`. The chain includes inherited files and follows Codex root markers, fallback names and trusted project configuration. Atlas skips an ancestor link that points into another folder, which Codex follows.
+- `atlas doctor` and `atlas sync` read the Codex `project_doc_max_bytes` setting on this machine, while `atlas explain` and `atlas rules` use the default budgets. On a budget overage, `atlas doctor` and `atlas sync` name the largest enabled pack sections, or point to authored rule folders or other content.
+- Atlas writes `schema: 3` in `atlas.json` when the manifest selects at least one MCP server, and writes `schema: 2` again after you remove the last selection. Atlas 0.4 and earlier reject schema 3, so upgrade Atlas on every machine and CI runner that shares the project or profile before adding an MCP server.
+- `atlas rules --json` adds `schema: 1`, which Atlas keeps when adding fields. `atlas sync` JSON previews add `budgets` and `mcp`, and `atlas doctor --json` adds `why` and `next` on diagnostics that carry recovery steps.
+- Atlas prints error codes in square brackets at the end of stderr error messages. Include the code when you search for an error or report an issue.
+- Atlas builds the standalone binaries with Bun bytecode. The macOS arm64 benchmark in #310 measured `atlas --version` startup falling from 32.4 ms to 13.0 ms, with each binary growing by about 4.3 MB.
 
 ### Fixed
 
-- The last `--color` or `--no-color` flag overrides `NO_COLOR` and `FORCE_COLOR`.
-- On macOS and Linux, Atlas handles SIGHUP by aborting active work, releasing write locks and exiting with code 129.
+- The last `--color` or `--no-color` flag now overrides `NO_COLOR` and `FORCE_COLOR`.
+- Atlas handles `SIGHUP` on macOS and Linux by aborting active work, releasing write locks and exiting with code 129.
+
+### Known issues
+
+- Atlas stores absolute config paths in `.atlas/mcp-installs.json`, so moving or copying a project or changing `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GEMINI_CLI_HOME` or `COPILOT_HOME` breaks existing records. Every `atlas sync` and `atlas doctor` run fails until you delete the stale record from `.atlas/mcp-installs.json` by hand.
+- An interrupted host write or a failed `.atlas/mcp-installs.json` save can leave an MCP server outside Atlas ownership. Atlas treats a matching new entry without a local record as unowned, so removing the selection later leaves it in the host config, and reports a replacement whose receipt was not saved as edited. Confirm the entry in the host config, remove it in the host and rerun `atlas sync` to restore Atlas ownership.
+- Claude Code and Copilot CLI refuse to replace an existing MCP entry in `~/.claude.json` or `~/.copilot/mcp-config.json`. Atlas asks the host CLI to remove the entry and then add it again, so a failure between those steps leaves the entry missing until the next `atlas sync` adds it back. Atlas replaces entries in the project `.mcp.json` and in Codex and Gemini CLI config in place.
 
 ## [0.4.1]
 

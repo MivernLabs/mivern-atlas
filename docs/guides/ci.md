@@ -22,7 +22,11 @@ Add these steps after checkout on an Ubuntu runner with Node.js 22 or later. Set
     atlas sync --check --diff
 ```
 
-Doctor writes a diagnostic array on stdout and exits with 1 when any result fails. Warnings and information keep a successful exit status. See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes).
+Doctor writes a diagnostic array on stdout and exits with 1 when any result fails. Doctor fails on guidance budget overages for hosts listed in `atlas.json` and warns when `atlas.json` omits `hosts`. Warnings and information keep a successful exit status. See [exit codes and output](https://docs.mivern.ai/atlas/reference/exit-codes).
+
+## Projects with MCP servers
+
+Commit `.mcp.json` or `.gemini/settings.json` alongside `atlas.json` when you want CI runners without host CLIs to verify project MCP selections. Because `.atlas/mcp-installs.json` stays local to each machine, a fresh CI checkout has no install record. When the committed host config already matches the selection in `atlas.json`, Atlas reports the entry as unowned, leaves the file untouched, and passes both `atlas doctor` and `atlas sync --check` without running the host CLI. If a committed entry is missing or differs from `atlas.json`, `atlas doctor` and `atlas sync --check` fail on an explicit host whose CLI is unavailable or report the conflict. See [manage MCP servers](https://docs.mivern.ai/atlas/guides/mcp-servers).
 
 ## Projects with skills or GitHub sources
 

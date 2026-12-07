@@ -10,10 +10,11 @@ description: Find shared configuration, authored rules, generated output and mac
 | Authored rules | `.atlas/rules/*.md` and `.atlas/scopes/<path>/*.md` | `~/.atlas/rules/*.md` |
 | Generated instructions | Root and scoped `AGENTS.md` and Claude bridges | [Host instruction files](https://docs.mivern.ai/atlas/reference/hosts) |
 | Installed skills | [Project skill directories](https://docs.mivern.ai/atlas/reference/hosts) | [User skill directories](https://docs.mivern.ai/atlas/reference/hosts) |
+| Host MCP configs | `.mcp.json` (Claude Code, read by Copilot CLI) and `.gemini/settings.json` (Gemini CLI) | `~/.claude.json`, `~/.codex/config.toml`, `~/.gemini/settings.json` and `~/.copilot/mcp-config.json` by default ([manage MCP servers](https://docs.mivern.ai/atlas/guides/mcp-servers)) |
 | Git attributes | `.gitattributes` | `~/.atlas/.gitattributes` |
 | Ignore file | `.atlas/.gitignore` | `~/.atlas/.gitignore` |
 
-Commit the project configuration, authored rules, `.gitattributes`, ignore file, `AGENTS.md` and Claude bridge. Commit installed skill copies under `.agents/skills/`, `.claude/skills/`, `.kiro/skills/` and any other host skill directories Atlas used. The skill manifest and lock are the shared records used to restore installs. A personal profile repository contains its configuration, authored rules, `.gitattributes`, ignore file and local sources. Host outputs live outside it.
+Commit the project configuration, authored rules, `.gitattributes`, ignore file, `AGENTS.md` and Claude bridge. Commit installed skill copies under `.agents/skills/`, `.claude/skills/`, `.kiro/skills/` and any other host skill directories Atlas used. The skill manifest and lock are the shared records used to restore installs. MCP server selections live in `atlas.json`, and projects can commit `.mcp.json` or `.gemini/settings.json` to share host MCP configuration across machines and CI. A personal profile repository contains its configuration, authored rules, `.gitattributes`, ignore file and local sources. Host outputs live outside it.
 
 Atlas stores machine-local state in the project's `.atlas/` or the selected home's `.atlas/`. Both require a real directory.
 
@@ -22,6 +23,8 @@ Atlas stores machine-local state in the project's `.atlas/` or the selected home
 | `cache/` | Verified GitHub instruction content and cached catalog listings. |
 | `skill-cache/` | Cached skill bundles. |
 | `skill-installs.json` | Skill install receipts. |
+| `mcp-installs.json` | MCP server install receipts for this machine. |
+| `proposals/` | Staged rule proposals waiting for owner approval or decline. |
 | `scope-installs.json` | Project scoped guidance creation records. |
 | `skill-transactions/` | Skill install recovery records. |
 | `skill-removals/` | Skill removal recovery records. |

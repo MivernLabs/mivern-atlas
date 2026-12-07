@@ -36,7 +36,7 @@ Atlas still checks host config files for conflicts and edits when a default host
 
 ## Host support for Atlas 0.5
 
-| Host | Scope | Config file | Environment references |
+| Host | Scope | Default config file | Environment references |
 | --- | --- | --- | --- |
 | Claude Code | Project and user | `.mcp.json` or `~/.claude.json` | Supported |
 | Codex | User | `~/.codex/config.toml` | Unsupported. Codex CLI writes literal environment values. |
@@ -45,6 +45,8 @@ Atlas still checks host config files for conflicts and edits when a default host
 | Other Atlas hosts | Unsupported | None | Unsupported |
 
 ### Host config paths and overrides
+
+The table above lists default config paths. Environment variables override the user config directory for each host:
 
 - Claude Code uses `CLAUDE_CONFIG_DIR` to override the user config directory.
 - Codex uses `CODEX_HOME` to override its config directory. Codex can read `.codex/config.toml` in trusted projects, while its MCP CLI writes only the user config.

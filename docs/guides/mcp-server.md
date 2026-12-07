@@ -3,13 +3,24 @@ title: "Register the MCP server"
 description: "Let your coding agent inspect Atlas guidance and propose rule changes for your approval."
 ---
 
-From your Atlas project, run the command for your host:
+From your Atlas project root, let Atlas register the server across your supported hosts in one command, or run the registration command for a specific host:
+
+```sh
+atlas mcp add atlas -- atlas mcp serve
+```
+
+Pass `--scope user` to register the server for user-scoped hosts such as Codex and Copilot CLI. See [manage MCP servers](https://docs.mivern.ai/atlas/guides/mcp-servers) for supported hosts and scopes.
+
+To register the server directly through a host CLI, run the command for your host:
 
 ```sh
 claude mcp add --scope project atlas -- atlas mcp serve
 codex mcp add atlas -- atlas mcp serve
-gemini mcp add atlas atlas mcp serve
+gemini mcp add atlas atlas -- mcp serve
+copilot mcp add atlas -- atlas mcp serve
 ```
+
+`copilot mcp add` writes `~/.copilot/mcp-config.json` in user scope. Copilot CLI also reads a project `.mcp.json` created for Claude Code in trusted repositories.
 
 ## Configure the host
 
