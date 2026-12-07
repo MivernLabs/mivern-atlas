@@ -31,6 +31,7 @@ import {
   lastProperty,
 } from './json-scan.ts'
 import { jsonPropertySpan } from './json-span.ts'
+import { copySplices } from './json-splice-verify.ts'
 
 export function addJsonMcpEntry({
   base,
@@ -121,7 +122,7 @@ export function addJsonMcpEntry({
 
   if (splices === undefined) throw entryChangedDuringSync()
 
-  const next = applyByteSplices(before, text, splices)
+  const next = applyByteSplices(before, text, copySplices(splices))
 
   verifyAndPublishJson({
     path,
@@ -146,31 +147,27 @@ export function addJsonMcpEntry({
   })
 }
 
-export function replaceJsonMcpEntry({
-  base,
-  user,
-  file,
-  name,
-  value,
-  installedSha256,
-  signal,
-  format = 'JSON with comments',
-  preserveMembers = true,
-  rejectDuplicates = true,
-}: JsonLocation & {
-  readonly name: string
-  readonly value: HostEntries
-  readonly installedSha256: string
-  readonly preserveMembers?: boolean
-  readonly rejectDuplicates?: boolean
-}): void {
-  const { path, before, text, doc, servers } = readOwnedJsonConfig({
-    base,
-    user,
+export function replaceJsonMcpEntry(
+  options: JsonLocation & {
+    readonly name: string
+    readonly value: HostEntries
+    readonly installedSha256: string
+    readonly preserveMembers?: boolean
+    readonly rejectDuplicates?: boolean
+  },
+): void {
+  const {
     file,
     name,
-    installedSha256,
+    value,
     signal,
+    format = 'JSON with comments',
+    preserveMembers = true,
+    rejectDuplicates = true,
+  } = options
+
+  const { path, before, text, doc, servers } = readOwnedJsonConfig({
+    ...options,
     format,
     rejectDuplicates,
   })
@@ -218,8 +215,11 @@ export function replaceJsonMcpEntry({
       `${eol}    `,
     )
 
-    const splices = [{ start: entry.start, end: entry.end, replacement }]
-    next = applyByteSplices(before, text, splices)
+    const splices: readonly JsonSplice[] = [
+      { start: entry.start, end: entry.end, replacement },
+    ]
+
+    next = applyByteSplices(before, text, copySplices(splices))
     steps = [splices]
   }
 
@@ -274,7 +274,7 @@ export function removeJsonMcpEntry(
     target,
   )
 
-  const next = applyByteSplices(before, text, splices)
+  const next = applyByteSplices(before, text, copySplices(splices))
 
   verifyAndPublishJson({
     path,

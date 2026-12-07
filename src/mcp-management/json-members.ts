@@ -16,6 +16,7 @@ import {
   jsonRootObjectStart,
   lastProperty,
 } from './json-scan.ts'
+import { copySplices } from './json-splice-verify.ts'
 
 type ReplacePlan =
   | {
@@ -152,8 +153,15 @@ function planMemberReplace({
       }
     }
 
-    steps.push(splices)
-    currentBytes = applyByteSplices(currentBytes, currentText, splices)
+    const original = copySplices(splices)
+    steps.push(original)
+
+    currentBytes = applyByteSplices(
+      currentBytes,
+      currentText,
+      copySplices(original),
+    )
+
     currentText = currentBytes.toString('utf8')
   }
 

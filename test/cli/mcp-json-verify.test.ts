@@ -343,3 +343,61 @@ test('verifier rejects a faulty replace writer that drops a comment on an unchan
   expect(read(file)).toBe(commented)
   expect(read(installs)).toBe(record)
 })
+
+test('verifier rejects a faulty writer that mutates its splice object to widen over a following block comment', () => {
+  const { cwd, installs, root, run } = workspace()
+  const file = join(cwd, '.cursor', 'mcp.json')
+
+  expect(
+    run(['mcp', 'add', 'tools', '--host', 'cursor', '--', 'node', 'old.js'])
+      .code,
+  ).toBe(0)
+
+  const commented = [
+    '{',
+    '  "mcpServers": {',
+    '    "tools": {',
+    '      "type": "stdio",',
+    '      "command": "node",',
+    '      "args": ["old.js"] /* keep block comment */',
+    '    }',
+    '  }',
+    '}',
+    '',
+  ].join('\n')
+
+  writeFileSync(file, commented)
+  const record = read(installs)
+  const preload = join(root, 'faulty-widen-splice.ts')
+
+  writeFileSync(
+    preload,
+    `
+    import { mock } from 'bun:test'
+    import * as edit from ${JSON.stringify(jsonEditModule)}
+    const apply = edit.applyByteSplices
+    mock.module(${JSON.stringify(jsonEditModule)}, () => ({
+      ...edit,
+      applyByteSplices(before, text, splices) {
+        const marker = ' /* keep block comment */'
+        const commentEnd = text.indexOf(marker) + marker.length
+        if (splices[0] && commentEnd > marker.length) {
+          splices[0].end = commentEnd
+        }
+        return apply(before, text, splices)
+      },
+    }))
+  `,
+  )
+
+  const replaced = run(
+    ['mcp', 'add', 'tools', '--host', 'cursor', '--', 'node', 'new.jsx'],
+    undefined,
+    preload,
+  )
+
+  expect(replaced.code).toBe(1)
+  expect(replaced.err).toContain('The entry changed during sync.')
+  expect(read(file)).toBe(commented)
+  expect(read(installs)).toBe(record)
+})

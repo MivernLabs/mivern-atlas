@@ -33,6 +33,16 @@ export type EditedJson =
       readonly splices: readonly JsonSplice[]
     }
 
+export function copySplices(
+  splices: readonly JsonSplice[],
+): readonly JsonSplice[] {
+  return splices.map(({ start, end, replacement }) => ({
+    start,
+    end,
+    replacement,
+  }))
+}
+
 export function validEditedRegion({
   text,
   edited,
