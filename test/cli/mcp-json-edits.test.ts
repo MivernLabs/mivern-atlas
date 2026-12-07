@@ -358,6 +358,54 @@ test('removes trailing same-line comments on both indented lines and opening-bra
   expect(parseJsonc(file).mcpServers).toEqual({ alpha: { command: 'a' } })
 })
 
+test('remove keeps a standalone comment on its own line between an entry closing brace and its comma', () => {
+  const { cwd, run } = workspace()
+  const file = join(cwd, '.cursor', 'mcp.json')
+
+  expect(
+    run(['mcp', 'add', 'first', '--host', 'cursor', '--', 'node', '1.js']).code,
+  ).toBe(0)
+
+  expect(
+    run(['mcp', 'add', 'second', '--host', 'cursor', '--', 'node', '2.js'])
+      .code,
+  ).toBe(0)
+
+  writeFileSync(
+    file,
+    [
+      '{',
+      '  "mcpServers": {',
+      '    "first": {',
+      '      "type": "stdio",',
+      '      "command": "node",',
+      '      "args": ["1.js"]',
+      '    }',
+      '    // keep standalone comment before comma',
+      '    ,',
+      '    "second": {',
+      '      "type": "stdio",',
+      '      "command": "node",',
+      '      "args": ["2.js"]',
+      '    }',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  )
+
+  const removed = run(['mcp', 'remove', 'first'])
+  expect(removed.code).toBe(0)
+  expect(removed.out).toContain('Removed.')
+
+  const after = read(file)
+  expect(after).toContain('// keep standalone comment before comma')
+
+  expect(parseJsonc(file).mcpServers).toEqual({
+    second: { type: 'stdio', command: 'node', args: ['2.js'] },
+  })
+})
+
 test('adds mcpServers into an existing JSON file without mcpServers, preserves CRLF, and handles removing first/middle/last/only entries', () => {
   const { cwd, run } = workspace()
   const file = join(cwd, '.cursor', 'mcp.json')

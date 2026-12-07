@@ -145,16 +145,23 @@ test('adding to a new config file refuses to overwrite a file created before the
     `
     import * as fs from 'node:fs'
     import { mock } from 'bun:test'
-    const write = fs.writeFileSync
+    const { linkSync, renameSync, writeFileSync } = fs
     let created = false
+    const race = (dest) => {
+      if (!created && dest === ${JSON.stringify(file)}) {
+        created = true
+        writeFileSync(${JSON.stringify(file)}, ${JSON.stringify(concurrent)})
+      }
+    }
     mock.module('node:fs', () => ({
       ...fs,
-      writeFileSync(path, value, options) {
-        if (!created && typeof path === 'number' && Buffer.isBuffer(value) && value.includes('"tools"')) {
-          created = true
-          write(${JSON.stringify(file)}, ${JSON.stringify(concurrent)})
-        }
-        return write(path, value, options)
+      linkSync(existingPath, newPath) {
+        race(newPath)
+        return linkSync(existingPath, newPath)
+      },
+      renameSync(oldPath, newPath) {
+        race(newPath)
+        return renameSync(oldPath, newPath)
       },
     }))
   `,

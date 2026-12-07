@@ -42,6 +42,48 @@ export function hasJsonComment(json: string): boolean {
   return false
 }
 
+export function sameLineCommentEnd(
+  text: string,
+  pos: number,
+  limit = text.length,
+): number {
+  let index = pos
+
+  while (index < limit && (text[index] === ' ' || text[index] === '\t')) index++
+
+  while (index < limit && text[index] === '/') {
+    if (text[index + 1] === '/') {
+      index += 2
+
+      while (index < limit && text[index] !== '\n' && text[index] !== '\r')
+        index++
+
+      break
+    }
+
+    if (text[index + 1] === '*') {
+      const close = text.indexOf('*/', index + 2)
+
+      if (close === -1 || close + 2 > limit) break
+
+      const body = text.slice(index + 2, close)
+
+      if (body.includes('\n') || body.includes('\r')) break
+
+      index = close + 2
+
+      while (index < limit && (text[index] === ' ' || text[index] === '\t'))
+        index++
+
+      continue
+    }
+
+    break
+  }
+
+  return index
+}
+
 export function jsonRootObjectStart(json: string): number | undefined {
   const start = skipTrivia(json, 0)
 

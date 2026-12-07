@@ -48,13 +48,13 @@ export function verifyEditedJson({
 }): void {
   const nextText = decodeStrictUtf8(next)
 
-  const unchanged =
+  const bytesMatch =
     edited.kind === 'replace'
       ? sameBytesOutsideRange(before, text, next, edited.start, edited.end)
-      : sameBytesOutsideSplices(before, text, next, edited.splices)
+      : matchesRebuiltSplices(before, text, next, edited.splices)
 
   if (
-    !unchanged ||
+    !bytesMatch ||
     !validEditedRegion({
       before,
       text,
@@ -73,7 +73,7 @@ export function verifyEditedJson({
 
   if (
     !expectedRootCounts(beforeAmbiguity.rootCounts, afterAmbiguity.rootCounts, {
-      addingMcpServers: edited.kind === 'add' && edited.key === 'mcpServers',
+      addingMcpServers: edited.kind === 'add' && edited.creatingMcpServers,
     }) ||
     !expectedServerCounts(
       beforeAmbiguity.serverCounts,
@@ -196,33 +196,31 @@ function sameBytesOutsideRange(
   )
 }
 
-function sameBytesOutsideSplices(
+function matchesRebuiltSplices(
   before: Buffer,
   text: string,
   next: Buffer,
   splices: readonly JsonSplice[],
 ): boolean {
-  let beforeByte = 0
-  let nextByte = 0
+  const chunks: Buffer[] = []
+  let cursor = 0
 
   for (const { start, end, replacement } of splices) {
     if (start < 0 || end < start || end > text.length) return false
 
     const range = utf8ByteRange(text, start, end)
-    const gap = range.start - beforeByte
 
-    if (gap < 0 || nextByte + gap > next.length) return false
+    if (range.start < cursor || range.end > before.length) return false
 
-    if (
-      !before
-        .subarray(beforeByte, range.start)
-        .equals(next.subarray(nextByte, nextByte + gap))
+    chunks.push(
+      before.subarray(cursor, range.start),
+      Buffer.from(replacement, 'utf8'),
     )
-      return false
 
-    beforeByte = range.end
-    nextByte += gap + Buffer.byteLength(replacement)
+    cursor = range.end
   }
 
-  return before.subarray(beforeByte).equals(next.subarray(nextByte))
+  chunks.push(before.subarray(cursor))
+
+  return next.equals(Buffer.concat(chunks))
 }

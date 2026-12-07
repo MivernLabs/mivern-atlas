@@ -3,6 +3,7 @@ import {
   applyByteSplices,
   utf8ByteRange,
 } from '../../src/mcp-management/json-edit.ts'
+import { jsonObjectProperties } from '../../src/mcp-management/json-scan.ts'
 import { verifyEditedJson } from '../../src/mcp-management/json-verify.ts'
 
 test('verifyEditedJson rejects invalid UTF-8 bytes even when lenient decoding matches the expected string', () => {
@@ -87,6 +88,66 @@ test('utf8ByteRange, applyByteSplices, and verifyEditedJson preserve boundaries 
       servers: { tools: { command: 'old' } },
       name: 'tools',
       expectedEntry: { command: 'new' },
+      format: 'JSON with comments',
+      rejectDuplicates: true,
+    }),
+  ).toThrow('The entry changed during sync.')
+})
+
+test('verifyEditedJson rejects a single remove splice that swallows a standalone comment before a comma', () => {
+  const text = [
+    '{',
+    '  "mcpServers": {',
+    '    "first": { "command": "a" }',
+    '    // keep standalone comment',
+    '    ,',
+    '    "second": { "command": "b" }',
+    '  }',
+    '}',
+    '',
+  ].join('\n')
+
+  const before = Buffer.from(text, 'utf8')
+  const serversStart = text.indexOf('{', text.indexOf('"mcpServers"'))
+  const serversObj = jsonObjectProperties(text, serversStart)
+  const first = serversObj?.properties[0]
+
+  if (
+    serversObj === undefined ||
+    first === undefined ||
+    first.commaAfter === undefined
+  )
+    throw new Error('Expected test fixture to parse')
+
+  const badSplice = [
+    {
+      start: text.indexOf('    "first"'),
+      end: first.commaAfter + 2,
+      replacement: '',
+    },
+  ]
+
+  const next = applyByteSplices(before, text, badSplice)
+
+  expect(() =>
+    verifyEditedJson({
+      before,
+      text,
+      next,
+      edited: {
+        kind: 'remove',
+        containerStart: serversStart,
+        containerClose: serversObj.close,
+        soleProperty: false,
+        target: first,
+        splices: badSplice,
+      },
+      doc: {
+        mcpServers: { first: { command: 'a' }, second: { command: 'b' } },
+      },
+      servers: { first: { command: 'a' }, second: { command: 'b' } },
+      name: 'first',
+      expectedEntry: undefined,
       format: 'JSON with comments',
       rejectDuplicates: true,
     }),

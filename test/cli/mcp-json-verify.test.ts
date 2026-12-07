@@ -148,3 +148,99 @@ test('verifier rejects a faulty remove splice that also overwrites an unrelated 
   expect(read(file)).toBe(original)
   expect(read(installs)).toBe(record)
 })
+
+test('verifier rejects a writer fault that mutates an unrelated value with the same byte length', () => {
+  const { cwd, installs, root, run } = workspace()
+  const file = join(cwd, '.cursor', 'mcp.json')
+  mkdirSync(dirname(file), { recursive: true })
+
+  const original = '{\n  "setting": 1,\n  "mcpServers": {}\n}\n'
+  writeFileSync(file, original)
+
+  const preload = join(root, 'faulty-writer-same-length.ts')
+
+  writeFileSync(
+    preload,
+    `
+    import { mock } from 'bun:test'
+    import * as edit from ${JSON.stringify(jsonEditModule)}
+    const apply = edit.applyByteSplices
+    mock.module(${JSON.stringify(jsonEditModule)}, () => ({
+      ...edit,
+      applyByteSplices(before, text, splices) {
+        const out = apply(before, text, splices)
+        return Buffer.from(
+          out.toString('utf8').replace('"setting": 1', '"setting": 2'),
+          'utf8',
+        )
+      },
+    }))
+  `,
+  )
+
+  const added = run(
+    ['mcp', 'add', 'tools', '--host', 'cursor', '--', 'node', 's.js'],
+    undefined,
+    preload,
+  )
+
+  expect(added.code).toBe(1)
+  expect(added.err).toContain('The entry changed during sync.')
+  expect(read(file)).toBe(original)
+  expect(existsSync(installs)).toBe(false)
+})
+
+test('adds, checks, replaces, and removes a server named mcpServers inside an existing mcpServers object', () => {
+  const { cwd, installs, run } = workspace()
+  const file = join(cwd, '.cursor', 'mcp.json')
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, '{"mcpServers":{}}\n')
+
+  const added = run([
+    'mcp',
+    'add',
+    'mcpServers',
+    '--host',
+    'cursor',
+    '--',
+    'node',
+    'v1.js',
+  ])
+
+  expect(added.code).toBe(0)
+  expect(added.out).toContain('Installed.')
+
+  expect(JSON.parse(read(file))).toEqual({
+    mcpServers: {
+      mcpServers: { type: 'stdio', command: 'node', args: ['v1.js'] },
+    },
+  })
+
+  expect(run(['sync', '--check']).code).toBe(0)
+
+  const replaced = run([
+    'mcp',
+    'add',
+    'mcpServers',
+    '--host',
+    'cursor',
+    '--',
+    'node',
+    'v2.js',
+  ])
+
+  expect(replaced.code).toBe(0)
+  expect(replaced.out).toContain('Updated.')
+
+  expect(JSON.parse(read(file))).toEqual({
+    mcpServers: {
+      mcpServers: { type: 'stdio', command: 'node', args: ['v2.js'] },
+    },
+  })
+
+  const removed = run(['mcp', 'remove', 'mcpServers'])
+  expect(removed.code).toBe(0)
+  expect(removed.out).toContain('Removed.')
+  expect(JSON.parse(read(file))).toEqual({ mcpServers: {} })
+  expect(JSON.parse(read(installs)).installs).toEqual([])
+})

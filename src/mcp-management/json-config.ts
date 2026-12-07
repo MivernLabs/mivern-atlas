@@ -129,6 +129,7 @@ export function addJsonMcpEntry({
     next,
     edited: {
       kind: 'add',
+      creatingMcpServers: serversProp === undefined,
       containerStart,
       containerClose,
       splices,

@@ -6,12 +6,14 @@ import { type JsonFormat } from './json-file.ts'
 import {
   jsonObjectProperties,
   jsonRootObjectStart,
+  sameLineCommentEnd,
   type JsonProperty,
 } from './json-scan.ts'
 
 export type EditedJson =
   | {
       readonly kind: 'add'
+      readonly creatingMcpServers: boolean
       readonly containerStart: number
       readonly containerClose: number
       readonly splices: readonly JsonSplice[]
@@ -156,12 +158,7 @@ function validRemoveSplices(
       continue
     }
 
-    if (
-      target.commaBefore === undefined ||
-      splice.start !== target.commaBefore ||
-      splice.end !== target.commaBefore + 1
-    )
-      return false
+    if (!validSeparateCommaSplice(text, target, splice)) return false
   }
 
   if (propertySplice === undefined) return false
@@ -180,6 +177,36 @@ function validRemoveSplices(
   return validRemoveSuffix(text, target, propertySplice.end, soleProperty)
 }
 
+function validSeparateCommaSplice(
+  text: string,
+  target: JsonProperty,
+  splice: JsonSplice,
+): boolean {
+  if (
+    target.commaBefore !== undefined &&
+    splice.start === target.commaBefore &&
+    splice.end === target.commaBefore + 1
+  )
+    return true
+
+  if (target.commaAfter === undefined) return false
+
+  if (
+    splice.start === target.commaAfter &&
+    splice.end === target.commaAfter + 1
+  )
+    return true
+
+  return (
+    splice.start <= target.commaAfter &&
+    splice.end > target.commaAfter &&
+    /^[ \t]*$/.test(text.slice(splice.start, target.commaAfter)) &&
+    /^[ \t]*(?:\r\n|\n|\r)?$/.test(
+      text.slice(target.commaAfter + 1, splice.end),
+    )
+  )
+}
+
 function validRemoveSuffix(
   text: string,
   target: JsonProperty,
@@ -192,12 +219,12 @@ function validRemoveSuffix(
   let index = target.valueEnd
 
   if (target.commaAfter !== undefined && target.commaAfter < end) {
-    if (!onlyTrivia(text, index, target.commaAfter, true)) return false
+    if (!/^[ \t]*$/.test(text.slice(index, target.commaAfter))) return false
 
     index = target.commaAfter + 1
   }
 
-  index = skipSameLineComments(text, index, end)
+  index = sameLineCommentEnd(text, index, end)
 
   if (index < end && text[index] === '\r' && text[index + 1] === '\n')
     index += 2
@@ -205,90 +232,4 @@ function validRemoveSuffix(
     index += 1
 
   return index === end
-}
-
-function skipSameLineComments(
-  text: string,
-  start: number,
-  end: number,
-): number {
-  let index = start
-
-  while (index < end && (text[index] === ' ' || text[index] === '\t')) index++
-
-  while (index < end && text[index] === '/') {
-    if (text[index + 1] === '/') {
-      index += 2
-
-      while (index < end && text[index] !== '\n' && text[index] !== '\r')
-        index++
-
-      break
-    }
-
-    if (text[index + 1] === '*') {
-      const close = text.indexOf('*/', index + 2)
-
-      if (close === -1 || close + 2 > end) return -1
-
-      const body = text.slice(index + 2, close)
-
-      if (body.includes('\n') || body.includes('\r')) return -1
-
-      index = close + 2
-
-      while (index < end && (text[index] === ' ' || text[index] === '\t'))
-        index++
-
-      continue
-    }
-
-    return -1
-  }
-
-  return index
-}
-
-function onlyTrivia(
-  text: string,
-  start: number,
-  end: number,
-  allowNewlines: boolean,
-): boolean {
-  let index = start
-
-  while (index < end) {
-    const ch = text[index]
-
-    if (
-      ch === ' ' ||
-      ch === '\t' ||
-      (allowNewlines && (ch === '\r' || ch === '\n'))
-    ) {
-      index++
-      continue
-    }
-
-    if (ch === '/' && text[index + 1] === '/') {
-      index += 2
-
-      while (index < end && text[index] !== '\n' && text[index] !== '\r')
-        index++
-
-      continue
-    }
-
-    if (ch === '/' && text[index + 1] === '*') {
-      const close = text.indexOf('*/', index + 2)
-
-      if (close === -1 || close + 2 > end) return false
-
-      index = close + 2
-      continue
-    }
-
-    return false
-  }
-
-  return true
 }
