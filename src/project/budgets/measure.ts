@@ -52,6 +52,7 @@ type RulesRecovery =
   | { kind: 'other-content'; files: readonly GuidanceFileSize[] }
 
 export type HostBudgetReport = HostBudget & {
+  overageLevel: 'fail' | 'warn'
   rulesRecovery?: RulesRecovery
 }
 
@@ -95,6 +96,11 @@ export function measureHostBudgets(
   const selected =
     context.scope === 'project' ? projectBudgetHosts(manifest) : personalHosts
 
+  // Project selection already filters to the listed hosts when hosts is set.
+  // Personal targets signal host use, so user scope always fails on overages.
+  const overageLevel =
+    context.scope === 'user' || manifest.hosts !== undefined ? 'fail' : 'warn'
+
   const byLabel = new Map(measured.map((entry) => [entry.target.file, entry]))
   const budgets: HostBudgetReport[] = []
   const ranked = new Map<string, SectionSize[]>()
@@ -132,6 +138,7 @@ export function measureHostBudgets(
           limit,
           limitSource,
           over: false,
+          overageLevel,
           files: [],
           inheritedOverage: [],
           largestSections: [],
@@ -186,6 +193,7 @@ export function measureHostBudgets(
         limit,
         limitSource,
         over,
+        overageLevel,
         files,
         inheritedOverage,
         largestSections: over ? largestSections(local) : [],
@@ -226,6 +234,7 @@ export function measureHostBudgets(
         limit,
         limitSource: 'host-limit',
         over,
+        overageLevel,
         files,
         inheritedOverage: [],
         largestSections: over ? largestSections(files) : [],

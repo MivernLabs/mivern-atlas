@@ -1,4 +1,4 @@
-import { type Diagnostic, diagnostic } from '../../output/index.ts'
+import { type Diagnostic, diagnostic, mark } from '../../output/index.ts'
 import {
   targetHosts,
   projectBudgetHosts,
@@ -65,7 +65,7 @@ type GuidanceCheck = {
 }
 
 // SyncStops keeps the first blocking stop in sync's order. Budget checks
-// report an independent failure when a host would truncate guidance.
+// report warnings and failures independently of that stop.
 export async function doctorProject(
   context: ProjectContext,
   platform: NodeJS.Platform = process.platform,
@@ -92,13 +92,23 @@ export async function doctorProject(
   return [
     ...stops.settle(guidance.diagnostics, skills),
     ...(guidance.budgets ?? []).map((budget) => {
+      const statusLevel = budget.status === 'measured' ? 'ok' : 'warn'
+      const level = budget.over ? budget.overageLevel : statusLevel
+
       const line = diagnostic(
-        budget.over ? 'fail' : budget.status === 'measured' ? 'ok' : 'warn',
+        level,
         budget.path,
         hostBudgetMessage(budget, 'doctor'),
       )
 
       const next = hostBudgetSteps(context, budget)
+
+      if (budget.over && level === 'warn')
+        next.push([
+          'To make doctor fail on this overage, add a hosts list to ',
+          mark('path', 'atlas.json'),
+          ` with every host you use, including ${budget.host}. Doctor then checks budgets only for those hosts.`,
+        ])
 
       return next.length
         ? { ...line, recovery: { why: undefined, next } }

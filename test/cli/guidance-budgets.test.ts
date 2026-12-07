@@ -111,6 +111,7 @@ test('counts inherited guidance and names the files that push the chain over', (
   expect(existsSync(join(cwd, 'app', 'AGENTS.md'))).toBe(true)
   const budgets = preview(invoke(['sync', '--check', '--json']))
   expect(budgets[0]).not.toHaveProperty('rulesRecovery')
+  expect(budgets[0]).not.toHaveProperty('overageLevel')
 
   expect(budgets.find(({ path }) => path === 'app/AGENTS.md')).toMatchObject({
     over: true,
@@ -264,6 +265,19 @@ test('checks the personal file that Antigravity loads', () => {
   expect(doctor.stdout).toContain(
     'Shorten the authored rules in ~/.atlas/rules/.',
   )
+
+  const json = invoke(['doctor', ...scope, '--json'])
+  expect(json.code).toBe(1)
+  const diagnostics: DiagnosticJson[] = JSON.parse(json.stdout)
+
+  expect(diagnostics.filter(({ ok }) => !ok)).toEqual([
+    expect.objectContaining({
+      file: '~/.gemini/AGENTS.md',
+      level: 'fail',
+      message: expect.stringContaining('of 24,000 bytes and exceeds the limit'),
+      next: ['Shorten the authored rules in ~/.atlas/rules/.'],
+    }),
+  ])
 })
 
 test('a personal budget suggests the rules picker with the same home for an unquotable heading', () => {
