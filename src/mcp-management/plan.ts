@@ -1,14 +1,13 @@
-import { errorMessage, isProgrammingError } from '../errors/index.ts'
 import { portablePath } from '../files/index.ts'
 import { type Manifest, type McpServerSelection } from '../manifest/index.ts'
-import { type DriverContext, type DriverTarget } from './driver.ts'
+import { type DriverContext } from './driver.ts'
 import { entryHash, entryKey, readInstalls } from './installs.ts'
 import {
   type Change,
-  type Config,
   type Entry,
   type Issue,
   type PlanEntry,
+  configReader,
   inspectRetired,
   inspectSelected,
 } from './inspection.ts'
@@ -78,7 +77,7 @@ export function planMcp(
     readers.set(key, hosts)
   }
 
-  const sharedConflicts = findSharedFormatConflicts(active)
+  const shared = analyzeSharedTargets(active)
   const entries: PlanEntry[] = []
   const planned = new Map<string, PlanEntry>()
   const failedTargets = new Set<string>()
@@ -116,7 +115,7 @@ export function planMcp(
 
     const entry = { ...location, file: target.file, target }
     const key = entryKey(entry)
-    const conflict = sharedConflicts.get(key)
+    const conflict = shared.conflicts.get(key)
 
     if (conflict !== undefined) {
       entries.push({
@@ -138,6 +137,7 @@ export function planMcp(
         machine: installs.machine,
         explicit,
         intent: edit === undefined ? 'sync' : 'add',
+        selectedHosts: shared.hosts.get(key),
       })
 
     planned.set(key, result)
@@ -152,7 +152,7 @@ export function planMcp(
     // A rejected selection does not retire that host's existing entry.
     if (
       planned.has(key) ||
-      sharedConflicts.has(key) ||
+      shared.conflicts.has(key) ||
       hosts?.has(host) ||
       (only !== undefined && name !== only)
     )
@@ -214,13 +214,16 @@ export function isChange(entry: PlanEntry): entry is Change {
   return 'target' in entry
 }
 
-function findSharedFormatConflicts(
+function analyzeSharedTargets(
   active: readonly {
     readonly location: Entry
     readonly selection: McpServerSelection
     readonly target: ReturnType<ReturnType<typeof targetLookup>>
   }[],
-): ReadonlyMap<string, string> {
+): {
+  readonly conflicts: ReadonlyMap<string, string>
+  readonly hosts: ReadonlyMap<string, ReadonlySet<Entry['host']>>
+} {
   const groups = new Map<
     string,
     {
@@ -249,49 +252,21 @@ function findSharedFormatConflicts(
   }
 
   const conflicts = new Map<string, string>()
+  const hosts = new Map<string, ReadonlySet<Entry['host']>>()
 
-  for (const [key, { name, hosts, formats }] of groups) {
-    if (formats.size <= 1) continue
+  for (const [key, group] of groups) {
+    if (group.formats.size <= 1) {
+      hosts.set(key, group.hosts)
+      continue
+    }
 
-    const list = [...hosts].sort().join(', ')
+    const list = [...group.hosts].sort().join(', ')
 
     conflicts.set(
       key,
-      `These hosts share one config file but expect different entry formats for "${name}": ${list}. Give each host its own config directory.`,
+      `These hosts share one config file but expect different entry formats for "${group.name}": ${list}. Give each host its own config directory.`,
     )
   }
 
-  return conflicts
-}
-
-function configReader(): (target: DriverTarget) => Config {
-  const cache = new Map<string, Config>()
-
-  return (target) => {
-    const previous = cache.get(target.file)
-
-    if (previous) return previous
-
-    let result: Config
-
-    try {
-      const entries = target.read()
-
-      result = {
-        kind: 'read',
-        entries,
-        ...(target.ambiguousEntry !== undefined && {
-          ambiguous: target.ambiguousEntry,
-        }),
-      }
-    } catch (error) {
-      if (isProgrammingError(error)) throw error
-
-      result = { kind: 'failed', reason: errorMessage(error) }
-    }
-
-    cache.set(target.file, result)
-
-    return result
-  }
+  return { conflicts, hosts }
 }

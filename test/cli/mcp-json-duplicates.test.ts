@@ -276,3 +276,55 @@ test('inspection scans duplicates on its single read and isolates one host failu
     ]),
   )
 })
+
+test('deeply nested unrelated remote entry does not overflow the duplicate scan or block another healthy host', () => {
+  const { cwd, run } = workspace()
+  const cursorFile = join(cwd, '.cursor', 'mcp.json')
+
+  expect(
+    run([
+      'mcp',
+      'add',
+      'tools',
+      '--host',
+      'cursor',
+      '--host',
+      'kiro',
+      '--',
+      'node',
+      's.js',
+    ]).code,
+  ).toBe(0)
+
+  const depth = 22_000
+  const deep = '{"a":'.repeat(depth) + '1' + '}'.repeat(depth)
+
+  writeFileSync(
+    cursorFile,
+    `{"mcpServers":{"remote":{"url":"https://example.invalid","nested":${deep}},"tools":{"type":"stdio","command":"node","args":["s.js"]}}}\n`,
+  )
+
+  const check = run(['sync', '--check'])
+  expect(check.code).toBe(0)
+  expect(check.out).toContain('MCP tools (cursor)')
+  expect(check.out).toContain('MCP tools (kiro)')
+  expect(check.out).toContain('Up to date.')
+
+  const doctor = run(['doctor', '--json'])
+  expect(doctor.code).toBe(0)
+
+  expect(JSON.parse(doctor.out)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        file: '.cursor/mcp.json',
+        level: 'ok',
+        message: expect.stringContaining('MCP tools (cursor)'),
+      }),
+      expect.objectContaining({
+        file: '.kiro/settings/mcp.json',
+        level: 'ok',
+        message: expect.stringContaining('MCP tools (kiro)'),
+      }),
+    ]),
+  )
+})

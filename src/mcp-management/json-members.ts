@@ -1,4 +1,4 @@
-import { portablePath } from '../files/index.ts'
+import { lineEnding, portablePath } from '../files/index.ts'
 import { record } from '../json/index.ts'
 import { type HostEntries } from './driver.ts'
 import { entryHash } from './installs.ts'
@@ -16,6 +16,33 @@ import {
   jsonRootObjectStart,
   lastProperty,
 } from './json-scan.ts'
+
+type ReplacePlan =
+  | { readonly kind: 'ok'; readonly bytes: Buffer; readonly text: string }
+  | { readonly kind: 'refused'; readonly reason: string }
+  | { readonly kind: 'invalid' }
+
+type ReplaceOptions = {
+  readonly bytes: Buffer
+  readonly text: string
+  readonly objectStart: number
+  readonly oldValue: Readonly<Record<string, unknown>>
+  readonly newValue: Readonly<Record<string, unknown>>
+  readonly eol: string
+  readonly fallbackIndent: string
+  readonly fallbackCloseIndent: string
+  readonly file: string
+  readonly server: string
+  readonly prefix?: string
+}
+
+export function memberCommentMessage(
+  file: string,
+  server: string,
+  member: string,
+): string {
+  return `Member "${member}" in entry "${server}" has a comment that this update would remove in ${portablePath(file)}. Remove the comment or the entry before rerunning Atlas.`
+}
 
 export function commentedReplaceMemberRefusal(
   text: string | undefined,
@@ -42,89 +69,36 @@ export function commentedReplaceMemberRefusal(
 
   if (entry === undefined || text[entry.valueStart] !== '{') return
 
-  const member = findChangedCommentedMember({
+  const closeIndent = lineIndent(text, entry.valueEnd - 1) ?? '    '
+
+  const planned = planMemberReplace({
+    bytes: Buffer.from(text, 'utf8'),
     text,
     objectStart: entry.valueStart,
     oldValue: oldEntry,
     newValue: newEntry,
+    eol: lineEnding(text),
+    fallbackIndent: closeIndent + '  ',
+    fallbackCloseIndent: closeIndent,
+    file,
+    server: name,
   })
 
-  if (member !== undefined) return memberCommentMessage(file, name, member)
+  if (planned.kind === 'refused') return planned.reason
 }
 
-export function memberCommentMessage(
-  file: string,
-  server: string,
-  member: string,
-): string {
-  return `Member "${member}" in entry "${server}" contains a comment in ${portablePath(file)}. Remove the comment or the entry before rerunning Atlas.`
+export function replaceObjectMembers(
+  options: ReplaceOptions,
+): { readonly bytes: Buffer; readonly text: string } | undefined {
+  const planned = planMemberReplace(options)
+
+  if (planned.kind === 'refused') throw new Error(planned.reason)
+  if (planned.kind === 'invalid') return
+
+  return { bytes: planned.bytes, text: planned.text }
 }
 
-export function findChangedCommentedMember({
-  text,
-  objectStart,
-  oldValue,
-  newValue,
-  prefix = '',
-}: {
-  readonly text: string
-  readonly objectStart: number
-  readonly oldValue: Readonly<Record<string, unknown>>
-  readonly newValue: Readonly<Record<string, unknown>>
-  readonly prefix?: string
-}): string | undefined {
-  const object = jsonObjectProperties(text, objectStart)
-
-  if (object === undefined) return
-
-  for (const key of Object.keys(oldValue)) {
-    if (Object.hasOwn(newValue, key)) continue
-
-    const member = lastProperty(object.properties, key)
-
-    if (
-      member !== undefined &&
-      hasJsonComment(text.slice(member.valueStart, member.valueEnd))
-    )
-      return prefix ? `${prefix}.${key}` : key
-  }
-
-  for (const key of Object.keys(newValue)) {
-    if (!Object.hasOwn(oldValue, key)) continue
-    if (entryHash(oldValue[key]) === entryHash(newValue[key])) continue
-
-    const member = lastProperty(object.properties, key)
-
-    if (member === undefined) continue
-
-    const oldMember = oldValue[key]
-    const newMember = newValue[key]
-    const path = prefix ? `${prefix}.${key}` : key
-
-    if (
-      record(oldMember) &&
-      record(newMember) &&
-      text[member.valueStart] === '{'
-    ) {
-      const nested = findChangedCommentedMember({
-        text,
-        objectStart: member.valueStart,
-        oldValue: oldMember,
-        newValue: newMember,
-        prefix: path,
-      })
-
-      if (nested !== undefined) return nested
-
-      continue
-    }
-
-    if (hasJsonComment(text.slice(member.valueStart, member.valueEnd)))
-      return path
-  }
-}
-
-export function replaceObjectMembers({
+function planMemberReplace({
   bytes,
   text,
   objectStart,
@@ -136,34 +110,38 @@ export function replaceObjectMembers({
   file,
   server,
   prefix = '',
-}: {
-  readonly bytes: Buffer
-  readonly text: string
-  readonly objectStart: number
-  readonly oldValue: Readonly<Record<string, unknown>>
-  readonly newValue: Readonly<Record<string, unknown>>
-  readonly eol: string
-  readonly fallbackIndent: string
-  readonly fallbackCloseIndent: string
-  readonly file: string
-  readonly server: string
-  readonly prefix?: string
-}): { readonly bytes: Buffer; readonly text: string } | undefined {
+}: ReplaceOptions): ReplacePlan {
   const initial = jsonObjectProperties(text, objectStart)
 
-  if (initial === undefined) return
+  if (initial === undefined) return { kind: 'invalid' }
 
   const repeated = firstDuplicateKey(initial.properties)
 
   if (repeated !== undefined) {
     const path = prefix ? `${prefix}.${repeated}` : repeated
-    throw new Error(duplicateMemberMessage(file, server, path))
+
+    return {
+      kind: 'refused',
+      reason: duplicateMemberMessage(file, server, path),
+    }
   }
 
   let currentBytes = bytes
   let currentText = text
 
-  const apply = (splices: readonly JsonSplice[]) => {
+  const applyChecked = (
+    splices: readonly JsonSplice[],
+    memberPath: string,
+  ): ReplacePlan | undefined => {
+    for (const { start, end } of splices) {
+      if (end > start && hasJsonComment(currentText.slice(start, end))) {
+        return {
+          kind: 'refused',
+          reason: memberCommentMessage(file, server, memberPath),
+        }
+      }
+    }
+
     currentBytes = applyByteSplices(currentBytes, currentText, splices)
     currentText = currentBytes.toString('utf8')
   }
@@ -176,14 +154,16 @@ export function replaceObjectMembers({
     const member =
       object === undefined ? undefined : lastProperty(object.properties, key)
 
-    if (object === undefined || member === undefined) return
+    if (object === undefined || member === undefined) return { kind: 'invalid' }
 
-    if (hasJsonComment(currentText.slice(member.valueStart, member.valueEnd))) {
-      const path = prefix ? `${prefix}.${key}` : key
-      throw new Error(memberCommentMessage(file, server, path))
-    }
+    const path = prefix ? `${prefix}.${key}` : key
 
-    apply(removePropertySplices(currentText, objectStart, object.close, member))
+    const refused = applyChecked(
+      removePropertySplices(currentText, objectStart, object.close, member),
+      path,
+    )
+
+    if (refused !== undefined) return refused
   }
 
   for (const key of Object.keys(newValue)) {
@@ -195,7 +175,7 @@ export function replaceObjectMembers({
     const member =
       object === undefined ? undefined : lastProperty(object.properties, key)
 
-    if (member === undefined) return
+    if (member === undefined) return { kind: 'invalid' }
 
     const oldMember = oldValue[key]
     const newMember = newValue[key]
@@ -209,7 +189,7 @@ export function replaceObjectMembers({
       record(newMember) &&
       currentText[member.valueStart] === '{'
     ) {
-      const updated = replaceObjectMembers({
+      const updated = planMemberReplace({
         bytes: currentBytes,
         text: currentText,
         objectStart: member.valueStart,
@@ -223,22 +203,24 @@ export function replaceObjectMembers({
         prefix: path,
       })
 
-      if (updated === undefined) return
+      if (updated.kind !== 'ok') return updated
 
       currentBytes = updated.bytes
       currentText = updated.text
       continue
     }
 
-    if (hasJsonComment(currentText.slice(member.valueStart, member.valueEnd)))
-      throw new Error(memberCommentMessage(file, server, path))
-
     const replacement = JSON.stringify(newMember, null, 2).replaceAll(
       '\n',
       eol + memberIndent,
     )
 
-    apply([{ start: member.valueStart, end: member.valueEnd, replacement }])
+    const refused = applyChecked(
+      [{ start: member.valueStart, end: member.valueEnd, replacement }],
+      path,
+    )
+
+    if (refused !== undefined) return refused
   }
 
   for (const key of Object.keys(newValue)) {
@@ -254,10 +236,13 @@ export function replaceObjectMembers({
       fallbackCloseIndent,
     )
 
-    if (splices === undefined) return
+    if (splices === undefined) return { kind: 'invalid' }
 
-    apply(splices)
+    const path = prefix ? `${prefix}.${key}` : key
+    const refused = applyChecked(splices, path)
+
+    if (refused !== undefined) return refused
   }
 
-  return { bytes: currentBytes, text: currentText }
+  return { kind: 'ok', bytes: currentBytes, text: currentText }
 }

@@ -240,6 +240,63 @@ test('replace refuses to drop a comment inside a changed or dropped member value
   expect(read(file)).toContain('/* keep this note */')
 })
 
+test('replace refuses to drop a trailing comment on a removed member while keeping trailing comments on unchanged members', () => {
+  const { cwd, run, snapshot } = workspace()
+  const file = join(cwd, '.cursor', 'mcp.json')
+
+  expect(
+    run(['mcp', 'add', 'tools', '--host', 'cursor', '--', 'node', 'old.js'])
+      .code,
+  ).toBe(0)
+
+  const openingBraceComment = [
+    '{',
+    '  "mcpServers": {',
+    '    "tools": { "args": ["old.js"], // keep note about command',
+    '      "command": "node",',
+    '      "type": "stdio"',
+    '    }',
+    '  }',
+    '}',
+    '',
+  ].join('\n')
+
+  writeFileSync(file, openingBraceComment)
+  const before = snapshot()
+
+  const refused = run(['mcp', 'add', 'tools', '--host', 'cursor', '--', 'node'])
+
+  expect(refused.code).toBe(1)
+  expect(refused.err).toContain('Member "args"')
+  expect(refused.err).toContain('Remove the comment or the entry')
+  expect(snapshot()).toEqual(before)
+
+  // Moving the trailing comment onto the unchanged command member lets args drop cleanly.
+  const unchangedMemberComment = [
+    '{',
+    '  "mcpServers": {',
+    '    "tools": {',
+    '      "type": "stdio",',
+    '      "command": "node", // keep command note',
+    '      "args": ["old.js"]',
+    '    }',
+    '  }',
+    '}',
+    '',
+  ].join('\n')
+
+  writeFileSync(file, unchangedMemberComment)
+
+  const dropped = run(['mcp', 'add', 'tools', '--host', 'cursor', '--', 'node'])
+  expect(dropped.code).toBe(0)
+  expect(dropped.out).toContain('Updated.')
+  expect(read(file)).toContain('// keep command note')
+
+  expect(parseJsonc(file).mcpServers).toEqual({
+    tools: { type: 'stdio', command: 'node' },
+  })
+})
+
 test('removes trailing same-line comments on both indented lines and opening-brace lines', () => {
   const { cwd, run } = workspace()
   const file = join(cwd, '.kiro', 'settings', 'mcp.json')

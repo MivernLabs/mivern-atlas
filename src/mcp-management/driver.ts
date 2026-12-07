@@ -3,6 +3,12 @@ import { type McpServerSelection } from '../manifest/index.ts'
 
 export type HostEntries = Readonly<Record<string, unknown>>
 
+export type HostConfigSnapshot = {
+  readonly entries: HostEntries
+  readonly text?: string | undefined
+  readonly ambiguous?: ((name: string) => string | undefined) | undefined
+}
+
 export type DriverContext = {
   readonly scope: Scope
   readonly root: string
@@ -26,7 +32,7 @@ export type DriverTarget = {
   expectedEntry(selection: McpServerSelection): HostEntries
   normalizeEntry?(entry: HostEntries): HostEntries
   read(): HostEntries
-  ambiguousEntry?(name: string): string | undefined
+  readSnapshot?(): HostConfigSnapshot
   workspaceTrust?(
     intent: 'add' | 'sync' | 'remove',
   ):
@@ -36,6 +42,7 @@ export type DriverTarget = {
     name: string,
     entries: HostEntries,
     selection?: McpServerSelection,
+    text?: string,
   ): string | undefined
   add(
     name: string,
@@ -73,6 +80,10 @@ export type FailedTarget = {
 export class HostCommandError extends Error {}
 
 export class UntrustedWorkspaceError extends HostCommandError {}
+
+export function readTargetConfig(target: DriverTarget): HostConfigSnapshot {
+  return target.readSnapshot?.() ?? { entries: target.read() }
+}
 
 export function entryChangedDuringSync(): Error {
   return new Error('The entry changed during sync. Rerun Atlas to inspect it.')

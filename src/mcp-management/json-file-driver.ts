@@ -3,7 +3,11 @@ import { inside, pathValue, portablePath, writePath } from '../files/index.ts'
 import { type HostId } from '../hosts/index.ts'
 import { record } from '../json/index.ts'
 import { type McpServerSelection } from '../manifest/index.ts'
-import { type HostEntries, type McpDriver } from './driver.ts'
+import {
+  type HostConfigSnapshot,
+  type HostEntries,
+  type McpDriver,
+} from './driver.ts'
 import { configDirectory } from './host-config.ts'
 import {
   addJsonMcpEntry,
@@ -13,7 +17,6 @@ import {
 import {
   entryAmbiguityMessage,
   inspectJsonAmbiguity,
-  type JsonAmbiguity,
   repeatedMcpServersMessage,
 } from './json-duplicates.ts'
 import { assertStandaloneFile, readJsonFileWithText } from './json-file.ts'
@@ -31,12 +34,6 @@ type JsonFileDriverSpec = {
   readonly fileName: string
   readonly type?: 'stdio'
   readonly envRefusal: EnvRefusal
-}
-
-const emptyAmbiguity: JsonAmbiguity = {
-  repeatedMcpServers: false,
-  duplicateServers: new Set(),
-  duplicateMembers: new Map(),
 }
 
 function jsonFileDriver({
@@ -83,8 +80,39 @@ function jsonFileDriver({
         }
       }
 
-      let lastText: string | undefined
-      let lastAmbiguity: JsonAmbiguity = emptyAmbiguity
+      const readSnapshot = (): HostConfigSnapshot => {
+        writePath(base, file, user)
+        assertStandaloneFile(file)
+
+        const loaded = readJsonFileWithText(file, 'JSON with comments')
+
+        if (loaded === undefined) return { entries: {} }
+
+        const { text, parsed } = loaded
+
+        if (!record(parsed))
+          throw new Error(
+            `Expected an object with an optional mcpServers object in ${portablePath(file)}.`,
+          )
+
+        const ambiguity = inspectJsonAmbiguity(text)
+
+        if (ambiguity.repeatedMcpServers)
+          throw new Error(repeatedMcpServersMessage(file))
+
+        const ambiguous = (name: string) =>
+          entryAmbiguityMessage(ambiguity, file, name)
+
+        if (!Object.hasOwn(parsed, 'mcpServers'))
+          return { entries: {}, text, ambiguous }
+
+        if (!record(parsed.mcpServers))
+          throw new Error(
+            `Expected an object with an optional mcpServers object in ${portablePath(file)}.`,
+          )
+
+        return { entries: parsed.mcpServers, text, ambiguous }
+      }
 
       return {
         kind: 'supported',
@@ -94,52 +122,14 @@ function jsonFileDriver({
         },
         expectedEntry,
         read() {
-          writePath(base, file, user)
-          assertStandaloneFile(file)
-          lastText = undefined
-          lastAmbiguity = emptyAmbiguity
-
-          const loaded = readJsonFileWithText(file, 'JSON with comments')
-
-          if (loaded === undefined) return {}
-
-          const { text, parsed } = loaded
-
-          if (!record(parsed))
-            throw new Error(
-              `Expected an object with an optional mcpServers object in ${portablePath(file)}.`,
-            )
-
-          const ambiguity = inspectJsonAmbiguity(text)
-
-          if (ambiguity.repeatedMcpServers)
-            throw new Error(repeatedMcpServersMessage(file))
-
-          if (!Object.hasOwn(parsed, 'mcpServers')) {
-            lastText = text
-            lastAmbiguity = ambiguity
-
-            return {}
-          }
-
-          if (!record(parsed.mcpServers))
-            throw new Error(
-              `Expected an object with an optional mcpServers object in ${portablePath(file)}.`,
-            )
-
-          lastText = text
-          lastAmbiguity = ambiguity
-
-          return parsed.mcpServers
+          return readSnapshot().entries
         },
-        ambiguousEntry(name) {
-          return entryAmbiguityMessage(lastAmbiguity, file, name)
-        },
-        writeRefusal(name, entries, selection) {
+        readSnapshot,
+        writeRefusal(name, entries, selection, text) {
           if (selection === undefined || !Object.hasOwn(entries, name)) return
 
           return commentedReplaceMemberRefusal(
-            lastText,
+            text,
             file,
             name,
             entries[name],

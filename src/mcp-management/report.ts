@@ -34,12 +34,14 @@ export function mcpResultMessage(
     add: `Missing entry. ${actor} would install it.`,
     replace: `The selection changed. ${actor} would replace the entry.`,
     remove: `The entry is no longer selected. ${actor} would remove it.`,
+    record: `The entry is up to date. ${actor} would update its install record.`,
     forget: `The entry is missing. ${actor} would drop its install record.`,
     release: `${actor} would drop the install record and leave the edited entry.`,
     released: 'Left the edited entry in place and dropped its install record.',
     installed: 'Installed.',
     updated: 'Updated.',
     removed: 'Removed.',
+    recorded: 'Up to date. Updated its install record.',
     forgotten: 'Dropped the install record for the missing entry.',
     current: 'Up to date.',
     unowned: 'Up to date. Atlas has no local ownership record.',
@@ -122,7 +124,11 @@ export function mcpFileChanges(
 
     files.add(installsFile)
 
-    if (entry.kind !== 'forget' && entry.kind !== 'release')
+    if (
+      entry.kind !== 'forget' &&
+      entry.kind !== 'release' &&
+      entry.kind !== 'record'
+    )
       files.add(entry.file)
   }
 

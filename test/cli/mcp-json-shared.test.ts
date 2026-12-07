@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, symlinkSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'bun:test'
 import { portablePath } from '../../src/files/index.ts'
@@ -195,4 +202,152 @@ test('user-scope link pointing outside home prints both the link path and its ta
   )
 
   expect(existsSync(join(outside, 'mcp.json'))).toBe(false)
+})
+
+test('preview, doctor, and sync agree on comment refusals for another host sharing one file', () => {
+  const { home, run } = workspace()
+  const scope = ['--scope', 'user']
+  expect(run(['init', ...scope]).code).toBe(0)
+
+  const kiroDir = join(home, '.kiro', 'settings')
+  const sharedFile = join(kiroDir, 'mcp.json')
+  mkdirSync(kiroDir, { recursive: true })
+  mkdirSync(join(home, '.junie'), { recursive: true })
+
+  symlinkSync(
+    kiroDir,
+    join(home, '.junie', 'mcp'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  )
+
+  expect(
+    run(['mcp', 'add', 'a', ...scope, '--host', 'kiro', '--', 'node', 'a.js'])
+      .code,
+  ).toBe(0)
+
+  expect(
+    run(['mcp', 'add', 'b', ...scope, '--host', 'junie', '--', 'node', 'b1.js'])
+      .code,
+  ).toBe(0)
+
+  const withComment = [
+    '{',
+    '  "mcpServers": {',
+    '    "a": {',
+    '      "command": "node",',
+    '      "args": ["a.js"]',
+    '    },',
+    '    "b": {',
+    '      "command": "node",',
+    '      "args": [ /* keep */ "b1.js" ]',
+    '    }',
+    '  }',
+    '}',
+    '',
+  ].join('\n')
+
+  writeFileSync(sharedFile, withComment)
+
+  const userManifest = join(home, '.atlas', 'atlas.json')
+  const edited = json(userManifest)
+  edited.mcp.servers.b.args = ['b2.js']
+  save(userManifest, edited)
+
+  const check = run(['sync', '--check', ...scope])
+  expect(check.code).toBe(1)
+  expect(check.err).toContain('Member "args"')
+  expect(check.err).toContain('MCP b (junie)')
+  expect(check.out).not.toContain('would replace the entry')
+
+  const doctor = run(['doctor', '--json', ...scope])
+  expect(doctor.code).toBe(1)
+
+  expect(JSON.parse(doctor.out)).toContainEqual(
+    expect.objectContaining({
+      level: 'fail',
+      message: expect.stringContaining('Member "args"'),
+    }),
+  )
+
+  const synced = run(['sync', ...scope])
+  expect(synced.code).toBe(1)
+  expect(synced.err).toContain('Member "args"')
+  expect(read(sharedFile)).toBe(withComment)
+})
+
+test('recovering a shared file onto another host updates the install record without rewriting the config and allows later removal', () => {
+  const { home, run } = workspace()
+  const scope = ['--scope', 'user']
+  expect(run(['init', ...scope]).code).toBe(0)
+
+  const junieDir = join(home, '.junie', 'mcp')
+  const sharedFile = join(junieDir, 'mcp.json')
+  const userManifest = join(home, '.atlas', 'atlas.json')
+  const userInstalls = join(home, '.atlas', 'mcp-installs.json')
+  mkdirSync(junieDir, { recursive: true })
+  mkdirSync(join(home, '.kiro'), { recursive: true })
+
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  symlinkSync(junieDir, join(home, '.kiro', 'settings'), linkType)
+  symlinkSync(junieDir, join(home, '.cursor'), linkType)
+
+  expect(
+    run([
+      'mcp',
+      'add',
+      'tools',
+      ...scope,
+      '--host',
+      'kiro',
+      '--',
+      'node',
+      's.js',
+    ]).code,
+  ).toBe(0)
+
+  expect(json(userInstalls).installs[0].host).toBe('kiro')
+
+  const conflict = run([
+    'mcp',
+    'add',
+    'tools',
+    ...scope,
+    '--host',
+    'cursor',
+    '--host',
+    'junie',
+    '--',
+    'node',
+    's.js',
+  ])
+
+  expect(conflict.code).toBe(1)
+
+  const edited = json(userManifest)
+  edited.mcp.servers.tools.hosts = ['junie']
+  save(userManifest, edited)
+
+  const beforeInode = statSync(sharedFile).ino
+  const beforeBytes = read(sharedFile)
+
+  const checkBefore = run(['sync', '--check', ...scope])
+  expect(checkBefore.code).toBe(3)
+  expect(checkBefore.out).toContain('would update its install record')
+
+  const synced = run(['sync', ...scope])
+  expect(synced.code).toBe(0)
+  expect(synced.out).toContain('Updated its install record.')
+  expect(statSync(sharedFile).ino).toBe(beforeInode)
+  expect(read(sharedFile)).toBe(beforeBytes)
+  expect(json(userInstalls).installs[0].host).toBe('junie')
+  expect(run(['sync', '--check', ...scope]).code).toBe(0)
+
+  // Point the now-unselected Kiro folder elsewhere; Junie removal must still succeed.
+  rmSync(join(home, '.kiro', 'settings'))
+  mkdirSync(join(home, '.kiro', 'settings'))
+
+  const removed = run(['mcp', 'remove', 'tools', ...scope])
+  expect(removed.code).toBe(0)
+  expect(json(sharedFile).mcpServers).toEqual({})
+  expect(json(userInstalls).installs).toEqual([])
 })

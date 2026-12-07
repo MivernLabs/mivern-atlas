@@ -6,9 +6,10 @@ import {
 } from './json-scan.ts'
 
 export type JsonAmbiguity = {
+  readonly text: string
   readonly repeatedMcpServers: boolean
   readonly duplicateServers: ReadonlySet<string>
-  readonly duplicateMembers: ReadonlyMap<string, string>
+  readonly serverStarts: ReadonlyMap<string, number>
 }
 
 export function repeatedMcpServersMessage(file: string): string {
@@ -35,15 +36,16 @@ export function inspectJsonAmbiguity(text: string): JsonAmbiguity {
 
   if (rootObj === undefined) {
     return {
+      text,
       repeatedMcpServers: false,
       duplicateServers: new Set(),
-      duplicateMembers: new Map(),
+      serverStarts: new Map(),
     }
   }
 
   let mcpServersCount = 0
   const serverCounts = new Map<string, number>()
-  const duplicateMembers = new Map<string, string>()
+  const serverStarts = new Map<string, number>()
 
   for (const property of rootObj.properties) {
     if (property.name !== 'mcpServers') continue
@@ -55,24 +57,24 @@ export function inspectJsonAmbiguity(text: string): JsonAmbiguity {
 
     for (const server of serversObj.properties) {
       serverCounts.set(server.name, (serverCounts.get(server.name) ?? 0) + 1)
-
-      const repeatedMember = firstDuplicateMember(text, server.valueStart)
-
-      if (repeatedMember !== undefined)
-        duplicateMembers.set(server.name, repeatedMember)
+      serverStarts.set(server.name, server.valueStart)
     }
   }
 
   const duplicateServers = new Set<string>()
 
   for (const [name, count] of serverCounts) {
-    if (count > 1) duplicateServers.add(name)
+    if (count > 1) {
+      duplicateServers.add(name)
+      serverStarts.delete(name)
+    }
   }
 
   return {
+    text,
     repeatedMcpServers: mcpServersCount > 1,
     duplicateServers,
-    duplicateMembers,
+    serverStarts,
   }
 }
 
@@ -85,7 +87,11 @@ export function entryAmbiguityMessage(
   if (ambiguity.duplicateServers.has(name))
     return duplicateServerMessage(file, name)
 
-  const member = ambiguity.duplicateMembers.get(name)
+  const start = ambiguity.serverStarts.get(name)
+
+  if (start === undefined) return
+
+  const member = firstDuplicateEntryMember(ambiguity.text, start)
 
   if (member !== undefined) return duplicateMemberMessage(file, name, member)
 }
@@ -102,28 +108,29 @@ export function firstDuplicateKey(
   }
 }
 
-function firstDuplicateMember(
+// Scan only the entry's own members and one nested object level (such as env)
+// so deeply nested values in an entry cannot overflow the call stack.
+function firstDuplicateEntryMember(
   text: string,
   objectStart: number,
-  prefix = '',
 ): string | undefined {
-  const object = jsonObjectProperties(text, objectStart)
+  const entry = jsonObjectProperties(text, objectStart)
 
-  if (object === undefined) return
+  if (entry === undefined) return
 
-  const repeated = firstDuplicateKey(object.properties)
+  const repeated = firstDuplicateKey(entry.properties)
 
-  if (repeated !== undefined) return prefix ? `${prefix}.${repeated}` : repeated
+  if (repeated !== undefined) return repeated
 
-  for (const property of object.properties) {
+  for (const property of entry.properties) {
     if (text[property.valueStart] !== '{') continue
 
-    const nested = firstDuplicateMember(
-      text,
-      property.valueStart,
-      prefix ? `${prefix}.${property.name}` : property.name,
-    )
+    const nested = jsonObjectProperties(text, property.valueStart)
 
-    if (nested !== undefined) return nested
+    if (nested === undefined) continue
+
+    const child = firstDuplicateKey(nested.properties)
+
+    if (child !== undefined) return `${property.name}.${child}`
   }
 }
