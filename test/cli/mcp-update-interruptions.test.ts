@@ -91,3 +91,16 @@ test('drops the record when a failed host update wrote an unexpected value', () 
   expect(run(['sync', '--check', ...userScope]).err).toContain('Conflict.')
   expect(calls().map((argv) => argv[1])).toEqual(['add', 'add'])
 })
+
+test('keeps the old record when a failed host update leaves an unreadable config', () => {
+  const { run, calls, installs, update } = installed('gemini')
+  const original = read(installs)
+
+  const failed = run(update, { ATLAS_TEST_MCP_AFTER_WRITE: 'corrupt' })
+
+  expect(failed.code).toBe(1)
+  expect(failed.err).toContain('Gemini CLI failed.')
+  expect(failed.err).toContain('Atlas could not reconcile the install record.')
+  expect(read(installs)).toBe(original)
+  expect(calls().map((argv) => argv[1])).toEqual(['add', 'add'])
+})
