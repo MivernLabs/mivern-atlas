@@ -169,7 +169,7 @@ test('doctor passes one check per scope whose entries resolve', () => {
 
   expect(
     rows
-      .filter(({ file }) => file.endsWith('AGENTS.md'))
+      .filter(({ message }) => message.startsWith('Generated guidance'))
       .map(({ file, level, message }) => [file, level, message]),
   ).toEqual([
     [

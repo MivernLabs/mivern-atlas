@@ -11,11 +11,12 @@ afterEach(removeFixtures)
 test('doctor aligns its rows and actions and appends a summary in both color modes', () => {
   const cwd = fixture()
   expect(run(cwd, 'init').code).toBe(0)
-  const manifestPath = join(cwd, 'atlas.json')
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  writeFileSync(manifestPath, JSON.stringify({ ...manifest, hosts: [] }))
   rmSync(join(cwd, 'atlas.lock.json'))
   const { ok, fail, info, next } = terminalSymbols()
+  const guidance = join(cwd, 'AGENTS.md')
+  const bytes = readFileSync(guidance).length.toLocaleString('en-US')
+  const codex = `Codex guidance chain uses ${bytes} / 32,768 bytes (default). Atlas measured AGENTS.md (${bytes} bytes).`
+  const antigravity = `Antigravity guidance file uses ${bytes} / 24,000 bytes.`
 
   function doctor(color: boolean, ...args: string[]) {
     const result = Bun.spawnSync([process.execPath, cli, 'doctor', ...args], {
@@ -41,8 +42,10 @@ test('doctor aligns its rows and actions and appends a summary in both color mod
       `                     ${next} Run atlas sync.`,
       `  ${ok} AGENTS.md        Generated guidance matches the rules and pins.`,
       `  ${ok} CLAUDE.md        Imports root AGENTS.md.`,
+      `  ${ok} AGENTS.md        ${codex}`,
+      `  ${ok} AGENTS.md        ${antigravity}`,
       '',
-      `1 failed ${info} 3 passed`,
+      `1 failed ${info} 5 passed`,
       '',
     ].join('\n'),
   )
@@ -83,6 +86,8 @@ test('doctor aligns its rows and actions and appends a summary in both color mod
       message: 'Imports root AGENTS.md.',
       level: 'ok',
     },
+    { ok: true, file: 'AGENTS.md', message: codex, level: 'ok' },
+    { ok: true, file: 'AGENTS.md', message: antigravity, level: 'ok' },
   ])
 
   expect(Object.keys(JSON.parse(json)[1])).toEqual([
@@ -92,8 +97,6 @@ test('doctor aligns its rows and actions and appends a summary in both color mod
     'level',
     'action',
   ])
-
-  const guidance = join(cwd, 'AGENTS.md')
 
   writeFileSync(
     guidance,

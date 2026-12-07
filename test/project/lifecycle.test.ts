@@ -11,7 +11,12 @@ import {
 import { join } from 'node:path'
 import { afterEach, test, expect } from 'bun:test'
 import { bundledDescriptors } from '../../packs/catalog.generated.ts'
-import { createProject, initProject, addPack } from '../../src/project/index.ts'
+import {
+  createProject,
+  initProject,
+  addPack,
+  type DiagnosticJson,
+} from '../../src/project/index.ts'
 import { cliSupport } from '../support/index.ts'
 
 const { removeFixtures, fixture, run } = cliSupport
@@ -43,7 +48,28 @@ test('selects every bundled pack and renders each one in the generated guidance'
   const generated = readFileSync(join(cwd, 'AGENTS.md'), 'utf8')
   for (const [name, version] of latest)
     expect(generated).toContain(`<!-- pack: ${name}@${version} -->`)
-  expect(run(cwd, 'doctor').code).toBe(0)
+  const doctor = run(cwd, 'doctor', '--json')
+  expect(doctor.code).toBe(1)
+  const diagnostics: DiagnosticJson[] = JSON.parse(doctor.stdout)
+
+  expect(diagnostics).toContainEqual(
+    expect.objectContaining({
+      file: 'AGENTS.md',
+      level: 'ok',
+      message: 'Generated guidance matches the rules and pins.',
+    }),
+  )
+
+  expect(diagnostics.filter(({ level }) => level === 'fail')).toEqual([
+    expect.objectContaining({
+      file: 'AGENTS.md',
+      message: expect.stringContaining('Codex guidance chain uses'),
+    }),
+    expect.objectContaining({
+      file: 'AGENTS.md',
+      message: expect.stringContaining('Antigravity guidance file uses'),
+    }),
+  ])
 })
 
 test('initializes, adds a pack, and deterministically restores guidance from pins', () => {

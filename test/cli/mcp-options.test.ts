@@ -150,10 +150,11 @@ test.each(['add', 'remove', 'list'] as const)(
     expect(result.code).toBe(2)
 
     const message =
-      '--home requires --scope user except with atlas hosts, atlas sync, atlas doctor, atlas mcp serve, atlas source update or atlas source remove.'
+      '--home requires --scope user except with atlas hosts, atlas mcp serve, atlas source update or atlas source remove.'
 
     expect(result.err).toContain(message)
-    expect(run(['add', 'core', ...common]).err).toContain(message)
+    expect(run(['sync', ...common]).err).toContain(message)
+    expect(run(['doctor', ...common]).err).toContain(message)
     expect(snapshot()).toEqual(before)
   },
 )

@@ -43,7 +43,7 @@ import {
   type ProjectReport,
 } from './report.ts'
 import { writePlan } from './write-plan.ts'
-import { type HostBudget } from './host-budgets.ts'
+import { type HostBudget } from './budgets/index.ts'
 import { stateIgnoreChange } from './preview-writes.ts'
 import {
   type RemovedPack,

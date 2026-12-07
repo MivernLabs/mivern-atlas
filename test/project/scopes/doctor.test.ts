@@ -4,7 +4,7 @@ import { afterEach, test, expect } from 'bun:test'
 import { terminalSymbols } from '../../../src/terminal/index.ts'
 import { diagnosticRow, scopesSupport } from '../../support/index.ts'
 
-const { removeFixtures, fixture, put, success, run } = scopesSupport
+const { removeFixtures, fixture, put, read, success, run } = scopesSupport
 
 afterEach(removeFixtures)
 
@@ -92,8 +92,6 @@ test('rejects scope paths in registry skill directories and reports case-only du
 
 test('doctor uses and names only the active Codex file at each chain level', () => {
   const cwd = fixture()
-  const home = fixture()
-  put(home, '.codex/config.toml', 'project_doc_max_bytes = 32768\n')
 
   put(
     cwd,
@@ -108,8 +106,8 @@ test('doctor uses and names only the active Codex file at each chain level', () 
   put(cwd, 'apps/AGENTS.md', 'unused')
   put(cwd, 'apps/AGENTS.override.md', 'b'.repeat(32768) + '\n')
   put(cwd, 'apps/ui/AGENTS.override.md', '')
-  success(cwd, 'sync', '--home', home)
-  const report = run(cwd, 'doctor', '--home', home)
+  success(cwd, 'sync')
+  const report = run(cwd, 'doctor')
 
   expect(report.code).toBe(1)
 
@@ -124,7 +122,7 @@ test('doctor uses and names only the active Codex file at each chain level', () 
 
   put(cwd, 'apps/ui/AGENTS.override.md', '\n \t')
 
-  expect(run(cwd, 'doctor', '--home', home).stdout).toContain(warning)
+  expect(run(cwd, 'doctor').stdout).toContain(warning)
 })
 
 test('doctor fails on managed output left by a scope that atlas.json no longer selects', () => {

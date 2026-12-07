@@ -16,7 +16,7 @@ export type CodexDiscovery = {
   readonly fallbacks: readonly string[]
   readonly budget: number | undefined
   readonly projects?: Readonly<Record<string, unknown>>
-  readonly configPath?: string
+  readonly configPath: string
   readonly projectLayers: Map<string, ProjectLayer>
 }
 
@@ -45,6 +45,7 @@ export function codexDiscovery(
       markers: undefined,
       fallbacks: [],
       budget: undefined,
+      configPath: path,
       projectLayers: new Map(),
     }
   }
@@ -104,19 +105,14 @@ export function codexProjectFallbacks(
   if (!projects) return discovery.fallbacks
 
   let fallbacks = discovery.fallbacks
-  const userPathKey = configPath && casePathKey(diskCase(dirname(configPath)))
+  const userPathKey = casePathKey(diskCase(dirname(configPath)))
 
   for (const directory of trustedCodexConfigDirectories(projects, walk)) {
     const path = join(directory, '.codex', 'config.toml')
 
     const physical = tryPhysicalPath(path) ?? path
 
-    if (
-      configPath &&
-      userPathKey &&
-      userPathKey(physical) === userPathKey(configPath)
-    )
-      continue
+    if (userPathKey(physical) === userPathKey(configPath)) continue
 
     let layer = projectLayers.get(path)
 

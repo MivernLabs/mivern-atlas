@@ -8,7 +8,6 @@ import {
   hosts,
   type RegisteredHost,
   userInstruction,
-  userHome,
   codexHome,
   copilotHome,
 } from '../hosts/index.ts'
@@ -36,10 +35,12 @@ export function targetHosts(
   context: ProjectContext,
   manifest: Manifest,
 ): RegisteredHost[] {
+  if (context.scope === 'project') return []
+
   const ids =
     manifest.hosts ??
     detectHosts(
-      context.scope === 'user' ? context.root : userHome(context.homeOverride),
+      context.root,
       process.env.PATH ?? '',
       context.cwd,
       context.homeOverride,
@@ -48,6 +49,12 @@ export function targetHosts(
   return (hosts as readonly RegisteredHost[]).filter(({ id }) =>
     ids.includes(id),
   )
+}
+
+export function projectBudgetHosts(manifest: Manifest): RegisteredHost[] {
+  return manifest.hosts === undefined
+    ? [...hosts]
+    : hosts.filter(({ id }) => manifest.hosts?.includes(id))
 }
 
 export function targets(

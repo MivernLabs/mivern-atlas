@@ -44,9 +44,16 @@ export function readSettings(
 
       // Some parsers quote configuration values in their exception text.
       const format = parse === Bun.TOML.parse ? 'TOML' : 'JSON'
-      throw new Error(`The file contains invalid ${format} syntax.`, {
-        cause: error,
-      })
+
+      const reason =
+        format === 'TOML' &&
+        error.message.startsWith(
+          'TOML Parse error: Integer cannot be losslessly represented',
+        )
+          ? "The file contains an integer outside JavaScript's safe range (±9,007,199,254,740,991)."
+          : `The file contains invalid ${format} syntax.`
+
+      throw new Error(reason, { cause: error })
     }
 
     if (record(config)) return { settings: config, text }

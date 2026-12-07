@@ -53,11 +53,17 @@ export async function runSync(
   const budgets = report.budgets ?? []
 
   const budgetWarnings = budgets
-    .filter(({ over }) => over)
+    .filter(
+      ({ over, status, diagnostics }) =>
+        over || status !== 'measured' || diagnostics.length > 0,
+    )
     .map((budget) =>
       toned('warning', [
-        ...hostBudgetMessage(budget),
-        ...hostBudgetSteps(budget).flatMap((step) => ['\n  ', ...step]),
+        ...hostBudgetMessage(budget, 'sync'),
+        ...hostBudgetSteps(project, budget).flatMap((step) => [
+          '\n  ',
+          ...step,
+        ]),
       ]),
     )
 

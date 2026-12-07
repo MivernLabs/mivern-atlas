@@ -54,7 +54,11 @@ import {
   readScopeReceipts,
 } from './scopes/index.ts'
 import { planGuidanceWrites } from './plan-guidance-writes.ts'
-import { measureHostBudgets, type HostBudget } from './host-budgets.ts'
+import {
+  measureHostBudgets,
+  type CodexBudgetSettings,
+  type HostBudget,
+} from './budgets/index.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { publishWrites } from './publish/index.ts'
 import { previewGuidanceWrites, stateIgnoreChange } from './preview-writes.ts'
@@ -291,8 +295,17 @@ export function writePlan(
       cacheChanges.length > 0,
     messages,
     writes,
-    budgets(mode: 'current' | 'projected'): HostBudget[] {
-      return measureHostBudgets(context, manifest, { measured, groups, mode })
+    budgets(
+      mode: 'current' | 'projected',
+      codexSettings?: () => CodexBudgetSettings,
+    ): HostBudget[] {
+      return measureHostBudgets(context, manifest, {
+        measured,
+        groups,
+        mode,
+        personalHosts: hosts,
+        codexSettings,
+      })
     },
     preview(): FileChange[] {
       const changes = previewGuidanceWrites(writes, receipts, receiptsPath)

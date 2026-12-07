@@ -44,7 +44,7 @@ test('sync writes guidance and doctor fails only budgets that are over the limit
   put(cwd, '.atlas/rules/project.md', text)
   const saved = invoke(['sync'])
   expect(saved.code).toBe(0)
-  expect(saved.stderr).toContain('Antigravity guidance file uses')
+  expect(saved.stderr).toContain('Antigravity guidance file')
   expect(saved.stderr).not.toContain('Codex guidance chain uses')
   expect(readFileSync(join(cwd, 'AGENTS.md'), 'utf8')).toContain(text.trim())
 
@@ -98,7 +98,7 @@ test('counts inherited guidance and names the files that push the chain over', (
   expect(result.code).toBe(0)
 
   expect(result.stderr).toContain(
-    'Inherited guidance pushes the chain over the limit. ../AGENTS.md.',
+    'The chain exceeds the limit because it includes ../AGENTS.md.',
   )
 
   expect(existsSync(join(cwd, 'app', 'AGENTS.md'))).toBe(true)
@@ -122,9 +122,7 @@ test('counts inherited guidance and names the files that push the chain over', (
     expect.objectContaining({
       file: 'app/AGENTS.md',
       level: 'fail',
-      next: [
-        'Inherited guidance pushes the chain over the limit. ../AGENTS.md.',
-      ],
+      next: ['The chain exceeds the limit because it includes ../AGENTS.md.'],
     }),
   )
 })
@@ -137,7 +135,7 @@ test('uses rules section sizes and suggests the three largest enabled sections w
     cwd,
     'catalog/review/1.0.0.md',
     '# Review\n\n' +
-      ['One', 'Two', 'Two', 'Four', 'Off']
+      ['One', 'Two', 'Two', 'Four']
         .map(
           (name, i) =>
             '## ' + name + '\n\n' + 'é'.repeat(5000 + i * 25) + '\n\n',
@@ -149,10 +147,6 @@ test('uses rules section sizes and suggests the three largest enabled sections w
   mkdirSync(join(cwd, 'app'))
   expect(invoke(['add', 'team/review', '--path', 'app']).code).toBe(0)
 
-  expect(
-    invoke(['rules', 'disable', 'team/review', 'Off', '--path', 'app']).code,
-  ).toBe(0)
-
   const manifestFile = join(cwd, 'atlas.json')
   const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'))
 
@@ -163,7 +157,7 @@ test('uses rules section sizes and suggests the three largest enabled sections w
   )
 
   const plan = invoke(['sync', '--dry-run', '--json'])
-  expect(plan.stderr).not.toContain('Antigravity guidance file uses')
+  expect(plan.stderr).not.toContain('Antigravity guidance file')
   const budgets = preview(plan)
   const scoped = budgets.find(({ path }) => path === 'app/AGENTS.md')
 
@@ -208,10 +202,9 @@ test('uses rules section sizes and suggests the three largest enabled sections w
   )
 })
 
-test('detects Antigravity when the project omits hosts', () => {
-  const { cwd, home, invoke } = explainFixture()
+test('checks all project budget hosts when the manifest omits hosts', () => {
+  const { cwd, invoke } = explainFixture()
   expect(invoke(['init']).code).toBe(0)
-  mkdirSync(join(home, '.gemini', 'antigravity'), { recursive: true })
   const budgets = preview(invoke(['sync', '--dry-run', '--json']))
 
   expect(budgets).toContainEqual(
@@ -222,8 +215,11 @@ test('detects Antigravity when the project omits hosts', () => {
     }),
   )
 
+  expect(JSON.parse(invoke(['rules', '--json']).stdout).budgets).toHaveLength(2)
+
   put(cwd, 'atlas.json', JSON.stringify({ schema: 2, packs: {}, hosts: [] }))
   expect(preview(invoke(['sync', '--dry-run', '--json']))).toEqual([])
+  expect(JSON.parse(invoke(['rules', '--json']).stdout).budgets).toEqual([])
 })
 
 test('checks the personal file that Antigravity loads', () => {
@@ -240,7 +236,7 @@ test('checks the personal file that Antigravity loads', () => {
   const sync = invoke(['sync', ...scope])
 
   expect(sync.code).toBe(0)
-  expect(sync.stderr).toContain('Antigravity guidance file uses')
+  expect(sync.stderr).toContain('Antigravity guidance file')
   const budgets = preview(invoke(['sync', '--check', '--json', ...scope]))
 
   expect(budgets).toEqual([
@@ -252,4 +248,47 @@ test('checks the personal file that Antigravity loads', () => {
   ])
 
   expect(invoke(['doctor', ...scope]).code).toBe(1)
+})
+
+test('a personal budget suggests the rules picker with the same home for an unquotable heading', () => {
+  const { home, invoke } = explainFixture()
+  const scope = ['--scope', 'user', '--home', home]
+
+  put(
+    home,
+    '.atlas/atlas.json',
+    JSON.stringify({
+      schema: 2,
+      packs: {},
+      hosts: ['antigravity'],
+    }),
+  )
+
+  put(
+    home,
+    'catalog/review/1.0.0.md',
+    '# Review\n\n## A\0B\n\n' + 'é'.repeat(12_100) + '\n',
+  )
+
+  expect(invoke(['init', ...scope]).code).toBe(0)
+
+  expect(
+    invoke(['source', 'add', 'team', join(home, 'catalog'), ...scope]).code,
+  ).toBe(0)
+
+  expect(invoke(['add', 'team/review', ...scope]).code).toBe(0)
+
+  const budgets = preview(invoke(['sync', '--dry-run', '--json', ...scope]))
+  expect(budgets[0]?.largestSections[0]?.command).toBeNull()
+
+  const doctor = invoke(['doctor', '--json', ...scope])
+  expect(doctor.code).toBe(1)
+  const diagnostics: DiagnosticJson[] = JSON.parse(doctor.stdout)
+
+  const budget = diagnostics.find(({ message }) =>
+    message.includes('Antigravity'),
+  )
+
+  expect(budget?.next?.[0]).toContain('atlas rules -i --scope user --home ')
+  expect(budget?.next?.[0]).toContain(home.replaceAll('\\', '/'))
 })

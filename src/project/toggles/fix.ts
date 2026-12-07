@@ -88,7 +88,7 @@ export function staleSectionFix(
   const location = manifestLocation(context)
 
   const path =
-    context.homeOverride === undefined
+    context.scope !== 'user' || context.homeOverride === undefined
       ? location.label
       : portablePath(location.path)
 

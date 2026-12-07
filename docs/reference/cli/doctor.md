@@ -13,7 +13,11 @@ Check pins, generated instructions, host configuration, size budgets and recorde
 
 Doctor fails when checked guidance exceeds a targeted host's byte budget. It reports the measured bytes, limit and files. Each overage lists up to three enabled pack sections with the largest byte counts and commands to disable them. When inherited files put Codex over its limit, doctor names those files.
 
-For project budgets, set `hosts` in `atlas.json` to select which hosts to check at the root and in each configured scope. Atlas detects hosts when the field is absent. Atlas checks each rendered Antigravity file against 24,000 bytes. Antigravity applies its limit after expanding includes, while Atlas measures the rendered file itself. [Antigravity rules](https://antigravity.google/docs/rules/#size-limits-and-token-budgets) Codex limits the whole project instruction chain, including inherited files above the Atlas root. Atlas uses a valid nonnegative integer `project_doc_max_bytes` in `$CODEX_HOME/config.toml`, or `~/.codex/config.toml` by default. If the setting is missing, unreadable or invalid, Atlas uses 32,768 bytes. Atlas accepts values up to JavaScript’s largest safe integer. Codex can also apply overrides from trusted project config, a selected profile or launch flags. Atlas measures against the user config described above because it does not know how a Codex session will be launched. [Codex 0.170.0 configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/config/src/loader/mod.rs)
+In a project, `hosts` in `atlas.json` narrows the budget checks at the root and in each configured scope. When the field is absent, Atlas checks every registered host with a supported budget. Atlas checks each rendered Antigravity file against 24,000 bytes. The [Antigravity rules reference](https://antigravity.google/docs/rules/#size-limits-and-token-budgets) explains that the host applies its limit after expanding includes. Atlas measures the rendered file.
+
+Codex limits the whole project instruction chain, including inherited files above the Atlas root. Atlas reads the per-machine `project_doc_max_bytes` from `$CODEX_HOME/config.toml` or `~/.codex/config.toml`. If the value is missing, unreadable or invalid, Atlas uses 32,768 bytes. A zero value disables project instructions in Codex. Doctor reports that as a warning. Atlas honors integers up to JavaScript's largest safe integer, 9,007,199,254,740,991. If the file contains an integer outside JavaScript's safe range, Atlas uses the defaults for the entire file, including its project root markers and fallback filenames.
+
+Codex may apply other settings when a user launches a session. Atlas reads the budget from the user config alone. The [Codex 0.170.0 configuration loader](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/config/src/loader/mod.rs) also reads system `/etc/codex/config.toml`, managed and cloud configuration, profile files, trusted project configuration and `-c` launch flags. Atlas can still read fallback filenames from trusted project layers when it measures the chain.
 
 Doctor reports missing, edited and conflicting MCP entries, unavailable host CLIs and unsupported hosts or scopes. It reads host configs without starting servers.
 
@@ -24,7 +28,7 @@ In a project, doctor also fails when a folder's `AGENTS.md` still holds the Atla
 Git mode does not see three kinds of folders. It skips ignored folders. It does not list the files of a nested repository that is not a submodule, or the files inside a submodule. Doctor also skips a path that Git lists through a link or outside the project, such as a folder replaced by a link after Git recorded it.
 
 - `--scope project|user` checks the current project by default or the personal profile.
-- `--home <dir>` overrides the home for host configuration and detection. In user scope it also selects the personal profile.
+- `--home <dir>` selects the personal profile and host configuration when used with `--scope user`.
 - `--json` writes the diagnostic array to stdout. Text output aligns the check labels, shows suggested actions below their checks and ends with separate counts of failed checks, warnings and passed checks. A diagnostic may include an `action` string in JSON.
 
 Doctor already uses the verified cache for pinned GitHub guidance. `--offline` and `--dry-run` apply to `sync`.

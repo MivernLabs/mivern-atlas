@@ -1,18 +1,28 @@
 import { dirname } from 'node:path'
-import { guidanceLimits, userHome } from '../hosts/index.ts'
-import { type Manifest } from '../manifest/index.ts'
-import { label, type ProjectContext } from './context.ts'
+import {
+  guidanceLimits,
+  userHome,
+  type RegisteredHost,
+} from '../../hosts/index.ts'
+import { tryPhysicalPath } from '../../files/index.ts'
+import { packToggles } from '../../guidance/index.ts'
+import { type Manifest } from '../../manifest/index.ts'
+import { homePathLabel, label, type ProjectContext } from '../context.ts'
+import { codexDiscovery, type CodexDiscovery } from '../guidance-discovery.ts'
+import {
+  guidanceReader,
+  type GuidanceDiagnostic,
+  type GuidanceReader,
+} from '../guidance-read.ts'
+import { packSectionSizes } from '../guidance-rules.ts'
+import { projectBudgetHosts, targets } from '../host-targets.ts'
+import { type MeasuredGuidance } from '../plan-guidance-writes.ts'
+import { disableCommand, type ToggleGroup } from '../toggles/index.ts'
 import {
   codexGuidanceChain,
   totalGuidanceBytes,
   type GuidanceFileSize,
-} from './guidance-budgets.ts'
-import { codexDiscovery } from './guidance-discovery.ts'
-import { guidanceReader, type GuidanceDiagnostic } from './guidance-read.ts'
-import { packSectionSizes } from './guidance-rules.ts'
-import { targetHosts, targets } from './host-targets.ts'
-import { type MeasuredGuidance } from './plan-guidance-writes.ts'
-import { disableCommand, type ToggleGroup } from './toggles/index.ts'
+} from './chain.ts'
 
 type SectionSize = {
   path: string
@@ -29,11 +39,36 @@ export type HostBudget = {
   bytes: number
   limit: number
   limitSource: 'default' | 'user-config' | 'host-limit'
+  status: 'measured' | 'disabled' | 'unreadable'
   over: boolean
   files: readonly GuidanceFileSize[]
   inheritedOverage: readonly string[]
   largestSections: readonly SectionSize[]
   diagnostics: readonly GuidanceDiagnostic[]
+}
+
+export type CodexBudgetSettings = {
+  config: CodexDiscovery
+  read: GuidanceReader
+  pathLabel: (path: string) => string
+}
+
+export function readCodexBudgetSettings(
+  context: ProjectContext,
+): CodexBudgetSettings {
+  const home = userHome(context.homeOverride)
+  const physicalHome = tryPhysicalPath(home) ?? home
+
+  const pathLabel = (path: string): string => {
+    const label = homePathLabel(home, path)
+
+    return label.startsWith('~/') ? label : homePathLabel(physicalHome, path)
+  }
+
+  const read = guidanceReader(pathLabel)
+  const config = codexDiscovery(home, context.homeOverride, read.report)
+
+  return { config, read, pathLabel }
 }
 
 export function measureHostBudgets(
@@ -43,10 +78,15 @@ export function measureHostBudgets(
     measured: readonly MeasuredGuidance[]
     groups: { root: ToggleGroup; scopes: ReadonlyMap<string, ToggleGroup> }
     mode: 'current' | 'projected'
+    personalHosts: RegisteredHost[]
+    codexSettings?: (() => CodexBudgetSettings) | undefined
   },
 ): HostBudget[] {
-  const { measured, groups, mode } = options
-  const selected = targetHosts(context, manifest)
+  const { measured, groups, mode, personalHosts } = options
+
+  const selected =
+    context.scope === 'project' ? projectBudgetHosts(manifest) : personalHosts
+
   const byLabel = new Map(measured.map((entry) => [entry.target.file, entry]))
   const budgets: HostBudget[] = []
   const ranked = new Map<string, SectionSize[]>()
@@ -54,13 +94,11 @@ export function measureHostBudgets(
   const codex = selected.find(({ id }) => id === 'codex')
 
   if (context.scope === 'project' && codex) {
-    const settingsReader = guidanceReader((path) => label(context, path))
-
-    const settings = codexDiscovery(
-      userHome(context.homeOverride),
-      context.homeOverride,
-      settingsReader.report,
-    )
+    const {
+      config: settings,
+      read: settingsReader,
+      pathLabel,
+    } = options.codexSettings?.() ?? readCodexBudgetSettings(context)
 
     const limit = settings.budget ?? guidanceLimits.codex
 
@@ -74,7 +112,33 @@ export function measureHostBudgets(
           )
         : undefined
 
+    let reportedSettings = 0
+
     for (const { target } of measured) {
+      if (limit === 0) {
+        budgets.push({
+          host: 'codex',
+          path: target.file,
+          status: 'disabled',
+          bytes: 0,
+          limit,
+          limitSource,
+          over: false,
+          files: [],
+          inheritedOverage: [],
+          largestSections: [],
+          diagnostics: [
+            ...settingsReader.diagnostics,
+            {
+              path: pathLabel(settings.configPath),
+              message: 'project_doc_max_bytes is set to 0.',
+            },
+          ],
+        })
+
+        break
+      }
+
       const read = guidanceReader((path) => label(context, path))
 
       const { files, local, inherited, diagnostics } = codexGuidanceChain(
@@ -84,10 +148,19 @@ export function measureHostBudgets(
           projected,
           read,
           discovery: settings,
+          reportSettings: settingsReader.report,
         },
       )
 
-      if (files.length === 0) continue
+      const sharedDiagnostics =
+        settingsReader.diagnostics.slice(reportedSettings)
+
+      if (
+        files.length === 0 &&
+        !diagnostics.length &&
+        !sharedDiagnostics.length
+      )
+        continue
 
       const bytes = totalGuidanceBytes(files)
       const over = bytes > limit
@@ -100,6 +173,7 @@ export function measureHostBudgets(
       budgets.push({
         host: 'codex',
         path: target.file,
+        status: read.codexUnavailable ? 'unreadable' : 'measured',
         bytes,
         limit,
         limitSource,
@@ -107,8 +181,10 @@ export function measureHostBudgets(
         files,
         inheritedOverage,
         largestSections: over ? largestSections(local) : [],
-        diagnostics: [...settingsReader.diagnostics, ...diagnostics],
+        diagnostics: [...sharedDiagnostics, ...diagnostics],
       })
+
+      reportedSettings = settingsReader.diagnostics.length
     }
   }
 
@@ -136,6 +212,7 @@ export function measureHostBudgets(
       budgets.push({
         host: 'antigravity',
         path: target.file,
+        status: 'measured',
         bytes,
         limit,
         limitSource: 'host-limit',
@@ -177,7 +254,10 @@ export function measureHostBudgets(
 
     const sections: SectionSize[] = []
 
-    for (const [pack, toggles] of Object.entries(group.toggles)) {
+    for (const [pack, selection] of Object.entries(group.packs)) {
+      const toggles =
+        group.toggles[pack] ?? packToggles(selection.pack.markdown, [])
+
       for (const { enabled, heading, occurrence, bytes } of packSectionSizes(
         toggles,
         newline,

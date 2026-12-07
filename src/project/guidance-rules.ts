@@ -25,7 +25,12 @@ import {
   unknownScopeError,
   validateScopeSpelling,
 } from './scopes/index.ts'
-import { hostDestination, targetHosts, targets } from './host-targets.ts'
+import {
+  hostDestination,
+  projectBudgetHosts,
+  targetHosts,
+  targets,
+} from './host-targets.ts'
 import { hasDirectory, missingAtlasError } from './write-lock.ts'
 import { legacyGuidance } from './legacy-guidance.ts'
 import {
@@ -33,7 +38,7 @@ import {
   guidanceBudget,
   type GuidanceBudget,
   totalGuidanceBytes,
-} from './guidance-budgets.ts'
+} from './budgets/index.ts'
 
 type RuleItem = { kind: 'rule'; name: string; version: null; bytes: number }
 
@@ -154,7 +159,10 @@ export function describeRules(
     toggles,
   })
 
-  const hosts = context.scope === 'user' ? targetHosts(context, manifest) : []
+  const hosts =
+    context.scope === 'user'
+      ? targetHosts(context, manifest)
+      : projectBudgetHosts(manifest)
 
   const files = scoped
     ? [{ ...scoped, section: content.section }]
@@ -210,16 +218,19 @@ export function describeRules(
   if (context.scope === 'project' && primary && planned) {
     const size = { path: primary.file, bytes: planned.bytes }
 
-    budgets.push(
-      guidanceBudget(
-        'codex',
-        codexGuidanceChain(context, {
-          directory: dirname(primary.path),
-          projected: new Map([[primary.path, size.bytes]]),
-        }).files,
-      ),
-      guidanceBudget('antigravity', [size]),
-    )
+    if (hosts.some(({ id }) => id === 'codex'))
+      budgets.push(
+        guidanceBudget(
+          'codex',
+          codexGuidanceChain(context, {
+            directory: dirname(primary.path),
+            projected: new Map([[primary.path, size.bytes]]),
+          }).files,
+        ),
+      )
+
+    if (hosts.some(({ id }) => id === 'antigravity'))
+      budgets.push(guidanceBudget('antigravity', [size]))
   }
 
   // A project already has its Antigravity budget above. A personal profile

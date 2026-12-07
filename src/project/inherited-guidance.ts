@@ -10,10 +10,7 @@ import {
 } from '../files/index.ts'
 import { type RegisteredHost, userHome } from '../hosts/index.ts'
 import { label, type ProjectContext } from './context.ts'
-import {
-  totalGuidanceBytes,
-  type GuidanceFileSize,
-} from './guidance-budgets.ts'
+import { totalGuidanceBytes, type GuidanceFileSize } from './budgets/index.ts'
 import { geminiDiscovery } from './gemini-discovery.ts'
 import { type GuidanceReader } from './guidance-read.ts'
 

@@ -1,5 +1,10 @@
 import { type Diagnostic, diagnostic } from '../../output/index.ts'
-import { targetHosts, projectHostWarnings, targets } from '../host-targets.ts'
+import {
+  targetHosts,
+  projectBudgetHosts,
+  projectHostWarnings,
+  targets,
+} from '../host-targets.ts'
 import { type RegisteredHost, allHosts } from '../../hosts/index.ts'
 import {
   type ProjectContext,
@@ -22,8 +27,13 @@ import { resolvePacks } from '../selection.ts'
 import { renderGuidance, rulesLabel } from '../../guidance/index.ts'
 import { toggleGroup } from '../toggles/index.ts'
 import { findScopedSections } from '../scopes/index.ts'
-import { type HostBudget } from '../host-budgets.ts'
-import { hostBudgetMessage, hostBudgetSteps } from '../host-budget-output.ts'
+import {
+  hostBudgetMessage,
+  hostBudgetSteps,
+  readCodexBudgetSettings,
+  type CodexBudgetSettings,
+  type HostBudget,
+} from '../budgets/index.ts'
 import { checkPackOverlap, checkRemovedScopes, checkScopes } from './scopes.ts'
 import { checkSkills } from './skills.ts'
 import { guidanceTargetCheck, checkProjectFiles } from './guidance.ts'
@@ -45,6 +55,7 @@ import { checkProposals } from './proposals.ts'
 
 type GuidanceCheck = {
   targetCheck: ReturnType<typeof guidanceTargetCheck>
+  codexSettings: () => CodexBudgetSettings
   diagnostics: Diagnostic[]
   selected: RegisteredHost['id'][]
   plan: SkillSyncPlan
@@ -82,12 +93,12 @@ export async function doctorProject(
     ...stops.settle(guidance.diagnostics, skills),
     ...(guidance.budgets ?? []).map((budget) => {
       const line = diagnostic(
-        budget.over ? 'fail' : 'ok',
+        budget.over ? 'fail' : budget.status === 'measured' ? 'ok' : 'warn',
         budget.path,
-        hostBudgetMessage(budget),
+        hostBudgetMessage(budget, 'doctor'),
       )
 
-      const next = hostBudgetSteps(budget)
+      const next = hostBudgetSteps(context, budget)
 
       return next.length
         ? { ...line, recovery: { why: undefined, next } }
@@ -103,8 +114,26 @@ async function checkGuidance(
   platform: NodeJS.Platform,
   stops: SyncStops,
 ): Promise<GuidanceCheck> {
+  let settings: CodexBudgetSettings | undefined
+
+  const codexSettings = (): CodexBudgetSettings =>
+    (settings ??= readCodexBudgetSettings(context))
+
   const check: GuidanceCheck = {
-    targetCheck: guidanceTargetCheck(context, stops),
+    codexSettings,
+    targetCheck: guidanceTargetCheck(context, stops, () => {
+      if (context.scope !== 'project') return undefined
+
+      const manifest = check.manifest
+
+      if (
+        manifest &&
+        !projectBudgetHosts(manifest).some(({ id }) => id === 'codex')
+      )
+        return undefined
+
+      return codexSettings()
+    }),
     diagnostics: [],
     selected: context.scope === 'project' ? allHosts : [],
     plan: { kind: 'stopped' },
@@ -326,6 +355,7 @@ async function checkGuidanceSteps(
       location,
       manifest,
       resolved,
+      check.codexSettings,
     )
 
     check.plan = plan
