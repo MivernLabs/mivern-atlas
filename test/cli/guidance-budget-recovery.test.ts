@@ -209,7 +209,7 @@ test('a scoped budget suggests the rules picker with the same path for an unquot
     level: 'warn',
     next: [
       expect.stringContaining('atlas rules -i --path=app'),
-      'Add antigravity to the hosts array in atlas.json to make doctor fail on this overage.',
+      'To make doctor fail on this overage, add a hosts list to atlas.json with every host you use, including antigravity. Doctor then checks budgets only for those hosts.',
     ],
   })
 

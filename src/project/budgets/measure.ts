@@ -97,6 +97,7 @@ export function measureHostBudgets(
     context.scope === 'project' ? projectBudgetHosts(manifest) : personalHosts
 
   // Project selection already filters to the listed hosts when hosts is set.
+  // Personal targets signal host use, so user scope always fails on overages.
   const overageLevel =
     context.scope === 'user' || manifest.hosts !== undefined ? 'fail' : 'warn'
 

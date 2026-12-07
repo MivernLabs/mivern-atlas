@@ -105,9 +105,9 @@ export async function doctorProject(
 
       if (budget.over && level === 'warn')
         next.push([
-          `Add ${budget.host} to the hosts array in `,
+          'To make doctor fail on this overage, add a hosts list to ',
           mark('path', 'atlas.json'),
-          ' to make doctor fail on this overage.',
+          ` with every host you use, including ${budget.host}. Doctor then checks budgets only for those hosts.`,
         ])
 
       return next.length

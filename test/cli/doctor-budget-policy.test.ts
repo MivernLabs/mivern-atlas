@@ -27,7 +27,7 @@ test('only a listed project host can fail doctor on a budget overage', () => {
   expect(warning.stdout).toContain('1 warning')
 
   const enforcementStep =
-    'Add antigravity to the hosts array in atlas.json to make doctor fail on this overage.'
+    'To make doctor fail on this overage, add a hosts list to atlas.json with every host you use, including antigravity. Doctor then checks budgets only for those hosts.'
 
   expect(warning.stdout).toContain(enforcementStep)
 
