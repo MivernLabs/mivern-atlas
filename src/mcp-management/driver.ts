@@ -32,7 +32,11 @@ export type DriverTarget = {
   ):
     | { readonly kind: 'untrusted' | 'unknown'; readonly reason: string }
     | undefined
-  writeRefusal?(name: string, entries: HostEntries): string | undefined
+  writeRefusal?(
+    name: string,
+    entries: HostEntries,
+    selection?: McpServerSelection,
+  ): string | undefined
   add(
     name: string,
     selection: McpServerSelection,

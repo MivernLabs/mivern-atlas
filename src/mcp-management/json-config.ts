@@ -8,13 +8,12 @@ import {
 import { record } from '../json/index.ts'
 import { entryChangedDuringSync, type HostEntries } from './driver.ts'
 import {
-  duplicateServerMessage,
-  duplicateServerNames,
+  entryAmbiguityMessage,
+  inspectJsonAmbiguity,
 } from './json-duplicates.ts'
 import {
   applyByteSplices,
   insertPropertySplices,
-  lastProperty,
   lineIndent,
   removePropertySplices,
 } from './json-edit.ts'
@@ -26,7 +25,11 @@ import {
   readOwnedJsonConfig,
   verifyAndPublishJson,
 } from './json-publish.ts'
-import { jsonObjectProperties, jsonRootObjectStart } from './json-scan.ts'
+import {
+  jsonObjectProperties,
+  jsonRootObjectStart,
+  lastProperty,
+} from './json-scan.ts'
 import { jsonPropertySpan } from './json-span.ts'
 
 export function addJsonMcpEntry({
@@ -66,8 +69,13 @@ export function addJsonMcpEntry({
 
   if (!record(doc)) throw entryChangedDuringSync()
 
-  if (duplicateServerNames(text).has(name))
-    throw new Error(duplicateServerMessage(file, name))
+  const ambiguity = entryAmbiguityMessage(
+    inspectJsonAmbiguity(text),
+    file,
+    name,
+  )
+
+  if (ambiguity !== undefined) throw new Error(ambiguity)
 
   const existingServers = Object.hasOwn(doc, 'mcpServers')
     ? doc.mcpServers
@@ -182,6 +190,8 @@ export function replaceJsonMcpEntry({
       eol,
       fallbackIndent: closeIndent + '  ',
       fallbackCloseIndent: closeIndent,
+      file,
+      server: name,
     })
 
     if (updated === undefined) throw entryChangedDuringSync()

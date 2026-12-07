@@ -4,8 +4,8 @@ import { record } from '../json/index.ts'
 import { entryChangedDuringSync } from './driver.ts'
 import { entryHash } from './installs.ts'
 import {
-  duplicateServerMessage,
-  duplicateServerNames,
+  entryAmbiguityMessage,
+  inspectJsonAmbiguity,
 } from './json-duplicates.ts'
 import {
   type JsonFormat,
@@ -46,8 +46,15 @@ export function readOwnedJsonConfig({
   const text = decodeStateText(before, path, entryChangedDuringSync)
   const doc = parseJsonConfig(text, format)
 
-  if (rejectDuplicates && duplicateServerNames(text).has(name))
-    throw new Error(duplicateServerMessage(file, name))
+  if (rejectDuplicates) {
+    const ambiguity = entryAmbiguityMessage(
+      inspectJsonAmbiguity(text),
+      file,
+      name,
+    )
+
+    if (ambiguity !== undefined) throw new Error(ambiguity)
+  }
 
   if (
     !record(doc) ||

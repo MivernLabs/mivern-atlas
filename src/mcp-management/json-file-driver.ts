@@ -1,18 +1,23 @@
 import { join } from 'node:path'
 import { inside, pathValue, portablePath, writePath } from '../files/index.ts'
 import { type HostId } from '../hosts/index.ts'
+import { record } from '../json/index.ts'
 import { type McpServerSelection } from '../manifest/index.ts'
 import { type HostEntries, type McpDriver } from './driver.ts'
-import { configDirectory, readHostEntries } from './host-config.ts'
+import { configDirectory } from './host-config.ts'
 import {
   addJsonMcpEntry,
   removeJsonMcpEntry,
   replaceJsonMcpEntry,
 } from './json-config.ts'
 import {
-  duplicateServerMessage,
-  duplicateServerNamesFromFile,
+  entryAmbiguityMessage,
+  inspectJsonAmbiguity,
+  type JsonAmbiguity,
+  repeatedMcpServersMessage,
 } from './json-duplicates.ts'
+import { assertStandaloneFile, readJsonFileWithText } from './json-file.ts'
+import { commentedReplaceMemberRefusal } from './json-members.ts'
 
 type EnvRefusal = {
   readonly reason: string
@@ -26,6 +31,12 @@ type JsonFileDriverSpec = {
   readonly fileName: string
   readonly type?: 'stdio'
   readonly envRefusal: EnvRefusal
+}
+
+const emptyAmbiguity: JsonAmbiguity = {
+  repeatedMcpServers: false,
+  duplicateServers: new Set(),
+  duplicateMembers: new Map(),
 }
 
 function jsonFileDriver({
@@ -72,7 +83,8 @@ function jsonFileDriver({
         }
       }
 
-      let duplicates: ReadonlySet<string> | undefined
+      let lastText: string | undefined
+      let lastAmbiguity: JsonAmbiguity = emptyAmbiguity
 
       return {
         kind: 'supported',
@@ -83,16 +95,56 @@ function jsonFileDriver({
         expectedEntry,
         read() {
           writePath(base, file, user)
-          duplicates = undefined
+          assertStandaloneFile(file)
+          lastText = undefined
+          lastAmbiguity = emptyAmbiguity
 
-          return readHostEntries(file, 'mcpServers', 'JSON with comments')
+          const loaded = readJsonFileWithText(file, 'JSON with comments')
+
+          if (loaded === undefined) return {}
+
+          const { text, parsed } = loaded
+
+          if (!record(parsed))
+            throw new Error(
+              `Expected an object with an optional mcpServers object in ${portablePath(file)}.`,
+            )
+
+          const ambiguity = inspectJsonAmbiguity(text)
+
+          if (ambiguity.repeatedMcpServers)
+            throw new Error(repeatedMcpServersMessage(file))
+
+          if (!Object.hasOwn(parsed, 'mcpServers')) {
+            lastText = text
+            lastAmbiguity = ambiguity
+
+            return {}
+          }
+
+          if (!record(parsed.mcpServers))
+            throw new Error(
+              `Expected an object with an optional mcpServers object in ${portablePath(file)}.`,
+            )
+
+          lastText = text
+          lastAmbiguity = ambiguity
+
+          return parsed.mcpServers
         },
         ambiguousEntry(name) {
-          duplicates ??= duplicateServerNamesFromFile(file)
+          return entryAmbiguityMessage(lastAmbiguity, file, name)
+        },
+        writeRefusal(name, entries, selection) {
+          if (selection === undefined || !Object.hasOwn(entries, name)) return
 
-          return duplicates.has(name)
-            ? duplicateServerMessage(file, name)
-            : undefined
+          return commentedReplaceMemberRefusal(
+            lastText,
+            file,
+            name,
+            entries[name],
+            expectedEntry(selection),
+          )
         },
         add(name, selection, { signal }) {
           addJsonMcpEntry({

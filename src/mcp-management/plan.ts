@@ -78,17 +78,9 @@ export function planMcp(
     readers.set(key, hosts)
   }
 
+  const sharedConflicts = findSharedFormatConflicts(active)
   const entries: PlanEntry[] = []
-
-  const planned = new Map<
-    string,
-    {
-      readonly result: PlanEntry
-      readonly host: Entry['host']
-      readonly expectedSha256: string
-    }
-  >()
-
+  const planned = new Map<string, PlanEntry>()
   const failedTargets = new Set<string>()
 
   for (const { location, target, selection, explicit } of active) {
@@ -124,32 +116,31 @@ export function planMcp(
 
     const entry = { ...location, file: target.file, target }
     const key = entryKey(entry)
-    const expectedSha256 = entryHash(target.expectedEntry(selection))
-    const existing = planned.get(key)
+    const conflict = sharedConflicts.get(key)
 
-    if (existing !== undefined) {
-      if (existing.expectedSha256 === expectedSha256) {
-        entries.push({ ...existing.result, host: entry.host })
-      } else {
-        entries.push({
-          ...location,
-          file: target.file,
-          kind: 'failed',
-          reason: `This config file is shared with ${existing.host}, which writes a different entry format for "${location.name}". Give each host its own config directory.`,
-        })
-      }
+    if (conflict !== undefined) {
+      entries.push({
+        ...location,
+        file: target.file,
+        kind: 'failed',
+        reason: conflict,
+      })
 
       continue
     }
 
-    const result = inspectSelected(entry, selection, read(target), {
-      install: installs.entries.get(key),
-      machine: installs.machine,
-      explicit,
-      intent: edit === undefined ? 'sync' : 'add',
-    })
+    const existing = planned.get(key)
 
-    planned.set(key, { result, host: entry.host, expectedSha256 })
+    const result =
+      existing ??
+      inspectSelected(entry, selection, read(target), {
+        install: installs.entries.get(key),
+        machine: installs.machine,
+        explicit,
+        intent: edit === undefined ? 'sync' : 'add',
+      })
+
+    planned.set(key, result)
     entries.push({ ...result, host: entry.host })
   }
 
@@ -161,6 +152,7 @@ export function planMcp(
     // A rejected selection does not retire that host's existing entry.
     if (
       planned.has(key) ||
+      sharedConflicts.has(key) ||
       hosts?.has(host) ||
       (only !== undefined && name !== only)
     )
@@ -222,6 +214,56 @@ export function isChange(entry: PlanEntry): entry is Change {
   return 'target' in entry
 }
 
+function findSharedFormatConflicts(
+  active: readonly {
+    readonly location: Entry
+    readonly selection: McpServerSelection
+    readonly target: ReturnType<ReturnType<typeof targetLookup>>
+  }[],
+): ReadonlyMap<string, string> {
+  const groups = new Map<
+    string,
+    {
+      readonly name: string
+      readonly hosts: Set<Entry['host']>
+      readonly formats: Set<string>
+    }
+  >()
+
+  for (const { location, selection, target } of active) {
+    if (target.kind !== 'supported') continue
+    if (target.unsupportedSelection?.(location.name, selection) !== undefined)
+      continue
+
+    const key = entryKey({ file: target.file, name: location.name })
+
+    const group = groups.get(key) ?? {
+      name: location.name,
+      hosts: new Set(),
+      formats: new Set(),
+    }
+
+    group.hosts.add(location.host)
+    group.formats.add(entryHash(target.expectedEntry(selection)))
+    groups.set(key, group)
+  }
+
+  const conflicts = new Map<string, string>()
+
+  for (const [key, { name, hosts, formats }] of groups) {
+    if (formats.size <= 1) continue
+
+    const list = [...hosts].sort().join(', ')
+
+    conflicts.set(
+      key,
+      `These hosts share one config file but expect different entry formats for "${name}": ${list}. Give each host its own config directory.`,
+    )
+  }
+
+  return conflicts
+}
+
 function configReader(): (target: DriverTarget) => Config {
   const cache = new Map<string, Config>()
 
@@ -233,7 +275,15 @@ function configReader(): (target: DriverTarget) => Config {
     let result: Config
 
     try {
-      result = { kind: 'read', entries: target.read() }
+      const entries = target.read()
+
+      result = {
+        kind: 'read',
+        entries,
+        ...(target.ambiguousEntry !== undefined && {
+          ambiguous: target.ambiguousEntry,
+        }),
+      }
     } catch (error) {
       if (isProgrammingError(error)) throw error
 

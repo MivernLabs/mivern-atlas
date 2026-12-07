@@ -13,6 +13,35 @@ export type JsonObject = {
   readonly close: number
 }
 
+export function lastProperty(
+  properties: readonly JsonProperty[],
+  name: string,
+): JsonProperty | undefined {
+  for (let index = properties.length - 1; index >= 0; index--) {
+    if (properties[index]?.name === name) return properties[index]
+  }
+}
+
+export function hasJsonComment(json: string): boolean {
+  for (let index = 0; index < json.length; index++) {
+    const char = json[index]
+
+    if (char === '"') {
+      const end = stringEnd(json, index)
+
+      if (end === undefined) return false
+
+      index = end - 1
+      continue
+    }
+
+    if (char === '/' && (json[index + 1] === '/' || json[index + 1] === '*'))
+      return true
+  }
+
+  return false
+}
+
 export function jsonRootObjectStart(json: string): number | undefined {
   const start = skipTrivia(json, 0)
 

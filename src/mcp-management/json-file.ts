@@ -40,10 +40,10 @@ export function readStandaloneBytes(
   return entry === undefined ? undefined : readStateBytes(path)
 }
 
-export function readJsonFile(
+export function readJsonFileWithText(
   path: string,
   format: JsonFormat = 'JSON',
-): unknown {
+): { readonly text: string; readonly parsed: unknown } | undefined {
   const label = portablePath(path)
 
   const invalid = (cause: unknown) =>
@@ -59,8 +59,15 @@ export function readJsonFile(
   if (text === undefined) return undefined
 
   try {
-    return parseJsonText(text, format)
+    return { text, parsed: parseJsonText(text, format) }
   } catch (cause) {
     throw invalid(cause)
   }
+}
+
+export function readJsonFile(
+  path: string,
+  format: JsonFormat = 'JSON',
+): unknown {
+  return readJsonFileWithText(path, format)?.parsed
 }

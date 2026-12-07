@@ -1,4 +1,4 @@
-import { jsonObjectProperties } from './json-scan.ts'
+import { jsonObjectProperties, lastProperty } from './json-scan.ts'
 
 type Span = { readonly start: number; readonly end: number }
 
@@ -10,15 +10,9 @@ export function jsonPropertySpan(
   name: string,
 ): Span | undefined {
   const parsed = jsonObjectProperties(json, objectStart)
+  const property = parsed && lastProperty(parsed.properties, name)
 
-  if (parsed === undefined) return
-
-  let span: Span | undefined
-
-  for (const property of parsed.properties) {
-    if (property.name === name)
-      span = { start: property.valueStart, end: property.valueEnd }
-  }
-
-  return span
+  return property === undefined
+    ? undefined
+    : { start: property.valueStart, end: property.valueEnd }
 }

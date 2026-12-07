@@ -98,7 +98,11 @@ async function applyEntry(
       )
         throw entryChangedDuringSync()
 
-      const refusal = target.writeRefusal?.(name, entries)
+      const refusal = target.writeRefusal?.(
+        name,
+        entries,
+        kind === 'replace' ? change.selection : undefined,
+      )
 
       if (refusal !== undefined) throw new Error(refusal)
 

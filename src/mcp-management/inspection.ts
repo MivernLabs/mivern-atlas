@@ -64,6 +64,7 @@ export type Config =
   | {
       readonly kind: 'read'
       readonly entries: HostEntries
+      readonly ambiguous?: (name: string) => string | undefined
     }
   | { readonly kind: 'failed'; readonly reason: string }
 
@@ -88,7 +89,7 @@ export function inspectSelected(
 
   if (config.kind === 'failed') return { ...location, ...config }
 
-  const ambiguous = target.ambiguousEntry?.(name)
+  const ambiguous = config.ambiguous?.(name)
 
   if (ambiguous !== undefined)
     return { ...location, kind: 'failed', reason: ambiguous }
@@ -119,7 +120,10 @@ export function inspectSelected(
     if (explicit && target.unavailable !== undefined)
       return { ...location, kind: 'unavailable', reason: target.unavailable }
 
-    if (selectionHash(selection) === install.selectionSha256)
+    if (
+      selectionHash(selection) === install.selectionSha256 &&
+      differingField(target, selection, config.entries[name]) === undefined
+    )
       return { ...location, kind: 'current' }
 
     return inspectWrite(
@@ -161,7 +165,7 @@ export function inspectRetired(
 
   if (config.kind === 'failed') return { ...location, ...config }
 
-  const ambiguous = entry.target.ambiguousEntry?.(name)
+  const ambiguous = config.ambiguous?.(name)
 
   if (ambiguous !== undefined)
     return { ...location, kind: 'failed', reason: ambiguous }
@@ -208,7 +212,11 @@ function inspectWrite(
       : skipDefaultWrite(change, reason)
   }
 
-  const reason = target.writeRefusal?.(name, config)
+  const reason = target.writeRefusal?.(
+    name,
+    config,
+    change.kind === 'remove' ? undefined : change.selection,
+  )
 
   return reason === undefined ? change : { ...location, kind: 'failed', reason }
 }

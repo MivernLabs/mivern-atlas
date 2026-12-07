@@ -6,15 +6,6 @@ export type JsonSplice = {
   readonly replacement: string
 }
 
-export function lastProperty(
-  properties: readonly JsonProperty[],
-  name: string,
-): JsonProperty | undefined {
-  for (let index = properties.length - 1; index >= 0; index--) {
-    if (properties[index]?.name === name) return properties[index]
-  }
-}
-
 export function insertPropertySplices(
   text: string,
   objectStart: number,
@@ -117,7 +108,7 @@ export function removePropertySplices(
     return [
       {
         start: property.keyStart,
-        end: skipHorizontalSpaces(text, afterComma),
+        end: trailingSameLineCommentEnd(text, afterComma),
         replacement: '',
       },
     ]
@@ -132,7 +123,7 @@ export function removePropertySplices(
       return [
         {
           start: property.commaBefore,
-          end: property.valueEnd,
+          end: trailingSameLineCommentEnd(text, property.valueEnd),
           replacement: '',
         },
       ]
@@ -151,7 +142,7 @@ export function removePropertySplices(
         end:
           indent !== undefined && lineEnd !== undefined
             ? lineEnd
-            : property.valueEnd,
+            : trailingSameLineCommentEnd(text, property.valueEnd),
         replacement: '',
       },
     ]
@@ -171,7 +162,7 @@ export function removePropertySplices(
       end:
         indent !== undefined && lineEnd !== undefined
           ? lineEnd
-          : property.valueEnd,
+          : trailingSameLineCommentEnd(text, property.valueEnd),
       replacement: '',
     },
   ]
@@ -213,6 +204,13 @@ export function lineIndent(text: string, pos: number): string | undefined {
 }
 
 function trailingSameLineEnd(text: string, pos: number): number | undefined {
+  const index = trailingSameLineCommentEnd(text, pos)
+
+  if (text[index] === '\r' && text[index + 1] === '\n') return index + 2
+  if (text[index] === '\n' || text[index] === '\r') return index + 1
+}
+
+function trailingSameLineCommentEnd(text: string, pos: number): number {
   let index = skipHorizontalSpaces(text, pos)
 
   while (index < text.length && text[index] === '/') {
@@ -232,11 +230,11 @@ function trailingSameLineEnd(text: string, pos: number): number | undefined {
     if (text[index + 1] === '*') {
       const close = text.indexOf('*/', index + 2)
 
-      if (close === -1) return undefined
+      if (close === -1) break
 
       const body = text.slice(index + 2, close)
 
-      if (body.includes('\n') || body.includes('\r')) return undefined
+      if (body.includes('\n') || body.includes('\r')) break
 
       index = skipHorizontalSpaces(text, close + 2)
       continue
@@ -245,8 +243,11 @@ function trailingSameLineEnd(text: string, pos: number): number | undefined {
     break
   }
 
-  if (text[index] === '\r' && text[index + 1] === '\n') return index + 2
-  if (text[index] === '\n' || text[index] === '\r') return index + 1
+  // Only consume trailing comments when nothing else follows on the line.
+  if (index === text.length || text[index] === '\n' || text[index] === '\r')
+    return index
+
+  return pos
 }
 
 function skipHorizontalSpaces(text: string, pos: number): number {
