@@ -16,7 +16,15 @@ import { afterAll, beforeAll, expect } from 'bun:test'
 
 const cli = join(import.meta.dir, '../../src/main.ts')
 const fake = join(import.meta.dir, '../fixtures/fake-mcp-host.mjs')
-const hostBins = ['claude', 'codex', 'gemini', 'copilot'] as const
+
+const hostBins = [
+  'claude',
+  'codex',
+  'gemini',
+  'copilot',
+  'muse',
+  'cline',
+] as const
 
 export function mcpFixtures(): () => ReturnType<typeof workspace> {
   const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-mcp-')))

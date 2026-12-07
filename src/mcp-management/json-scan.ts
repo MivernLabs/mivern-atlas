@@ -160,6 +160,7 @@ export function jsonObjectProperties(
     cursor = skipTrivia(json, separator + 1)
 
     if (cursor === undefined) return
+    if (json[cursor] === '}') return { properties, close: cursor }
   }
 }
 

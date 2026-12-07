@@ -116,16 +116,27 @@ function validAddSplices(
 
   const wrapped = `{${body}}`
   const object = jsonObjectProperties(wrapped, 0)
+  const property = object?.properties[0]
 
   if (
     object === undefined ||
     object.properties.length !== 1 ||
-    object.properties[0]?.name !== key ||
+    property?.name !== key ||
     wrapped.slice(object.close + 1).trim() !== ''
   )
     return false
 
-  return isDeepStrictEqual(parse(wrapped, 'JSON'), { [key]: insertedValue })
+  // The document parser validates whether the selected host allows a trailing comma.
+  const comma = property.commaAfter
+
+  const fragment =
+    comma === undefined
+      ? wrapped
+      : wrapped.slice(0, comma) + wrapped.slice(comma + 1)
+
+  return isDeepStrictEqual(parse(fragment, 'strict-json'), {
+    [key]: insertedValue,
+  })
 }
 
 function validRemoveSplices(

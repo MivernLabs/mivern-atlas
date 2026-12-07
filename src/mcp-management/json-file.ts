@@ -6,13 +6,34 @@ import {
 } from '../files/index.ts'
 import { stripJsonComments } from '../json/index.ts'
 
-export type JsonFormat = 'JSON' | 'JSON with comments'
+export type JsonFormat =
+  'strict-json' | 'json-comments-no-trailing-commas' | 'jsonc'
 
 export function parseJsonText(
   text: string,
-  format: JsonFormat = 'JSON',
+  format: JsonFormat = 'strict-json',
 ): unknown {
-  const json = format === 'JSON' ? text : stripJsonComments(text)
+  const withoutComments =
+    format === 'strict-json' ? text : stripJsonComments(text)
+
+  const json =
+    format === 'jsonc'
+      ? withoutComments.replace(
+          /"(?:[^"\\]|\\[\s\S])*"|,(?=[ \t\r\n]*[}\]])/g,
+          (token, offset: number) => {
+            if (token !== ',') return token
+
+            let previous = offset - 1
+            while (
+              previous >= 0 &&
+              /[ \t\r\n]/.test(withoutComments.charAt(previous))
+            )
+              previous--
+
+            return /[{[]/.test(withoutComments.charAt(previous)) ? token : ' '
+          },
+        )
+      : withoutComments
 
   return JSON.parse(json) as unknown
 }
@@ -42,13 +63,20 @@ export function readStandaloneBytes(
 
 export function readJsonFileWithText(
   path: string,
-  format: JsonFormat = 'JSON',
+  format: JsonFormat = 'strict-json',
 ): { readonly text: string; readonly parsed: unknown } | undefined {
   const label = portablePath(path)
 
+  const syntax =
+    format === 'jsonc'
+      ? 'JSONC'
+      : format === 'json-comments-no-trailing-commas'
+        ? 'JSON with comments and without trailing commas'
+        : 'JSON'
+
   const invalid = (cause: unknown) =>
     new Error(
-      `Cannot read ${label}. Save it as valid ${format} and rerun Atlas.`,
+      `Cannot read ${label}. Save it as valid ${syntax} and rerun Atlas.`,
       {
         cause,
       },
@@ -67,7 +95,7 @@ export function readJsonFileWithText(
 
 export function readJsonFile(
   path: string,
-  format: JsonFormat = 'JSON',
+  format: JsonFormat = 'strict-json',
 ): unknown {
   return readJsonFileWithText(path, format)?.parsed
 }

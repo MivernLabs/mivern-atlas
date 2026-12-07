@@ -41,7 +41,7 @@ test('verifyEditedJson rejects invalid UTF-8 bytes even when lenient decoding ma
       servers: { tools: { command: 'node', args: ['a'] } },
       name: 'tools',
       expectedEntry: { command: 'node', args: ['\uFFFD'] },
-      format: 'JSON with comments',
+      format: 'json-comments-no-trailing-commas',
       rejectDuplicates: true,
     }),
   ).toThrow('The entry changed during sync.')
@@ -77,7 +77,7 @@ test('utf8ByteRange, applyByteSplices, and verifyEditedJson preserve boundaries 
       servers: { tools: { command: 'old' } },
       name: 'tools',
       expectedEntry: { command: 'new' },
-      format: 'JSON with comments',
+      format: 'json-comments-no-trailing-commas',
       rejectDuplicates: true,
     }),
   ).not.toThrow()
@@ -96,7 +96,7 @@ test('utf8ByteRange, applyByteSplices, and verifyEditedJson preserve boundaries 
       servers: { tools: { command: 'old' } },
       name: 'tools',
       expectedEntry: { command: 'new' },
-      format: 'JSON with comments',
+      format: 'json-comments-no-trailing-commas',
       rejectDuplicates: true,
     }),
   ).toThrow('The entry changed during sync.')
@@ -156,7 +156,7 @@ test('verifyEditedJson rejects a single remove splice that swallows a standalone
       servers: { first: { command: 'a' }, second: { command: 'b' } },
       name: 'first',
       expectedEntry: undefined,
-      format: 'JSON with comments',
+      format: 'json-comments-no-trailing-commas',
       rejectDuplicates: true,
     }),
   ).toThrow('The entry changed during sync.')

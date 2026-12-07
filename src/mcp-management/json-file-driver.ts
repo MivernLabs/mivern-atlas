@@ -4,23 +4,29 @@ import { type HostId } from '../hosts/index.ts'
 import { record } from '../json/index.ts'
 import { type McpServerSelection } from '../manifest/index.ts'
 import {
+  type DriverTarget,
   type HostConfigSnapshot,
   type HostEntries,
   type McpDriver,
 } from './driver.ts'
-import { configDirectory } from './host-config.ts'
+import { configDirectory, otherEntryRefusal } from './host-config.ts'
 import {
   addJsonMcpEntry,
   removeJsonMcpEntry,
   replaceJsonMcpEntry,
 } from './json-config.ts'
+import { firstDuplicateJsonPath } from './json-duplicates.ts'
 import {
-  entryAmbiguityMessage,
-  inspectJsonAmbiguity,
-  repeatedMcpServersMessage,
-} from './json-duplicates.ts'
-import { assertStandaloneFile, readJsonFileWithText } from './json-file.ts'
+  type JsonFormat,
+  assertStandaloneFile,
+  readJsonFileWithText,
+} from './json-file.ts'
 import { commentedReplaceMemberRefusal } from './json-members.ts'
+import {
+  mcpServersTables,
+  readJsonTables,
+  type JsonTableSelection,
+} from './json-tables.ts'
 
 type EnvRefusal = {
   readonly reason: string
@@ -80,100 +86,131 @@ function jsonFileDriver({
         }
       }
 
-      const readSnapshot = (): HostConfigSnapshot => {
-        writePath(base, file, user)
-        assertStandaloneFile(file)
-
-        const loaded = readJsonFileWithText(file, 'JSON with comments')
-
-        if (loaded === undefined) return { entries: {} }
-
-        const { text, parsed } = loaded
-
-        if (!record(parsed))
-          throw new Error(
-            `Expected an object with an optional mcpServers object in ${portablePath(file)}.`,
-          )
-
-        const ambiguity = inspectJsonAmbiguity(text)
-
-        if (ambiguity.repeatedMcpServers)
-          throw new Error(repeatedMcpServersMessage(file))
-
-        const ambiguous = (name: string) =>
-          entryAmbiguityMessage(ambiguity, file, name)
-
-        if (!Object.hasOwn(parsed, 'mcpServers'))
-          return { entries: {}, text, ambiguous }
-
-        if (!record(parsed.mcpServers))
-          throw new Error(
-            `Expected an object with an optional mcpServers object in ${portablePath(file)}.`,
-          )
-
-        return { entries: parsed.mcpServers, text, ambiguous }
-      }
-
       return {
-        kind: 'supported',
-        file,
-        unsupportedSelection(_name: string, selection: McpServerSelection) {
+        ...jsonFileTarget({ base, user, file, expectedEntry }),
+        unsupportedSelection(_name, selection) {
           if (selection.env?.length) return envRefusal
-        },
-        expectedEntry,
-        read() {
-          return readSnapshot().entries
-        },
-        readSnapshot,
-        writeRefusal(name, entries, selection, text) {
-          if (selection === undefined || !Object.hasOwn(entries, name)) return
-
-          return commentedReplaceMemberRefusal(
-            text,
-            file,
-            name,
-            entries[name],
-            expectedEntry(selection),
-          )
-        },
-        add(name, selection, { signal }) {
-          addJsonMcpEntry({
-            base,
-            user,
-            file,
-            name,
-            value: expectedEntry(selection),
-            signal,
-          })
-
-          return Promise.resolve()
-        },
-        replace(name, selection, { signal, installedSha256 }) {
-          replaceJsonMcpEntry({
-            base,
-            user,
-            file,
-            name,
-            value: expectedEntry(selection),
-            installedSha256,
-            signal,
-          })
-        },
-        remove(name, signal, installedSha256) {
-          removeJsonMcpEntry({
-            base,
-            user,
-            file,
-            name,
-            installedSha256,
-            signal,
-          })
-
-          return Promise.resolve()
         },
       }
     },
   }
+}
+
+type JsonConfig = {
+  readonly base: string
+  readonly file: string
+  readonly user: boolean
+  readonly format?: JsonFormat
+  readonly tables?: JsonTableSelection | undefined
+}
+
+export function readMcpJson({
+  base,
+  file,
+  user,
+  format,
+  tables,
+}: JsonConfig): HostConfigSnapshot {
+  const path = writePath(base, file, user)
+  assertStandaloneFile(path, file)
+  const loaded = readJsonFileWithText(path, format)
+
+  if (loaded === undefined) return { entries: {} }
+
+  const { parsed, text } = loaded
+
+  if (!record(parsed))
+    throw new Error(`Expected an object in ${portablePath(file)}.`)
+
+  return { ...readJsonTables(parsed, text, file, tables), text }
+}
+
+export function jsonFileTarget({
+  expectedEntry,
+  format = 'json-comments-no-trailing-commas',
+  tables = mcpServersTables,
+  ...location
+}: JsonConfig & {
+  readonly expectedEntry: DriverTarget['expectedEntry']
+}): DriverTarget {
+  const { file } = location
+
+  const config = { ...location, format, tables }
+  const readSnapshot = () => readMcpJson(config)
+
+  return {
+    kind: 'supported',
+    file,
+    writer: { method: 'atlas', format, tables },
+    expectedEntry,
+    read() {
+      return readSnapshot().entries
+    },
+    readSnapshot,
+    writeRefusal(name, entries, selection, text, table) {
+      if (selection === undefined || !Object.hasOwn(entries, name)) return
+
+      return commentedReplaceMemberRefusal(
+        text,
+        file,
+        name,
+        entries[name],
+        expectedEntry(selection),
+        table,
+      )
+    },
+    add(name, selection, { signal }) {
+      addJsonMcpEntry({
+        ...config,
+        name,
+        value: expectedEntry(selection),
+        signal,
+      })
+
+      return Promise.resolve()
+    },
+    replace(name, selection, { signal, installedSha256 }) {
+      replaceJsonMcpEntry({
+        ...config,
+        name,
+        value: expectedEntry(selection),
+        signal,
+        installedSha256,
+      })
+    },
+    remove(name, signal, installedSha256) {
+      removeJsonMcpEntry({ ...config, name, signal, installedSha256 })
+
+      return Promise.resolve()
+    },
+  }
+}
+
+export function jsonRewriteRefusal({
+  entries,
+  name,
+  host,
+  text,
+}: {
+  readonly entries: HostEntries
+  readonly name: string
+  readonly host: string
+  readonly text?: string | undefined
+}): string | undefined {
+  const duplicate =
+    text === undefined ? undefined : firstDuplicateJsonPath(text)
+
+  if (duplicate !== undefined)
+    return `${host} could collapse duplicate key "${duplicate}". Remove the duplicate key before rerunning Atlas.`
+
+  return otherEntryRefusal({
+    entries,
+    name,
+    host,
+    unsafeFields() {
+      return []
+    },
+  })
 }
 
 export const cursorDriver = jsonFileDriver({

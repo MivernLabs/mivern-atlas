@@ -7,10 +7,6 @@ import {
 import { record } from '../json/index.ts'
 import { entryChangedDuringSync, type HostEntries } from './driver.ts'
 import {
-  entryAmbiguityMessage,
-  inspectJsonAmbiguity,
-} from './json-duplicates.ts'
-import {
   applyByteSplices,
   insertPropertySplices,
   type JsonSplice,
@@ -25,13 +21,14 @@ import {
   readOwnedJsonConfig,
   verifyAndPublishJson,
 } from './json-publish.ts'
-import {
-  jsonObjectProperties,
-  jsonRootObjectStart,
-  lastProperty,
-} from './json-scan.ts'
+import { lastProperty } from './json-scan.ts'
 import { jsonPropertySpan } from './json-span.ts'
 import { copySplices } from './json-splice-verify.ts'
+import {
+  jsonTableValue,
+  locateJsonTable,
+  readJsonTables,
+} from './json-tables.ts'
 
 export function addJsonMcpEntry({
   base,
@@ -40,7 +37,8 @@ export function addJsonMcpEntry({
   name,
   value,
   signal,
-  format = 'JSON with comments',
+  format = 'json-comments-no-trailing-commas',
+  tables,
 }: JsonLocation & {
   readonly name: string
   readonly value: HostEntries
@@ -51,10 +49,14 @@ export function addJsonMcpEntry({
   const before = readStandaloneBytes(path, file)
 
   if (before === undefined) {
-    const next = Buffer.from(
-      JSON.stringify({ mcpServers: { [name]: value } }, null, 2) + '\n',
-      'utf8',
+    const table = readJsonTables({}, '{}', file, tables).table(name)
+
+    const doc = table.reduceRight<HostEntries>(
+      (child, key) => ({ [key]: child }),
+      { [name]: value },
     )
+
+    const next = Buffer.from(JSON.stringify(doc, null, 2) + '\n', 'utf8')
 
     signal.throwIfAborted()
 
@@ -68,59 +70,52 @@ export function addJsonMcpEntry({
 
   if (!record(doc)) throw entryChangedDuringSync()
 
-  const ambiguity = entryAmbiguityMessage(
-    inspectJsonAmbiguity(text),
-    file,
-    name,
-  )
+  const layout = readJsonTables(doc, text, file, tables)
+  const ambiguity = layout.ambiguous(name)
 
   if (ambiguity !== undefined) throw new Error(ambiguity)
 
-  const existingServers = Object.hasOwn(doc, 'mcpServers')
-    ? doc.mcpServers
-    : undefined
-
-  if (existingServers !== undefined && !record(existingServers))
-    throw entryChangedDuringSync()
-
-  if (existingServers !== undefined && Object.hasOwn(existingServers, name))
+  if (Object.hasOwn(layout.entries, name))
     throw new Error(
       'An entry appeared before Atlas could add it. Rerun Atlas to inspect it.',
     )
 
-  const rootStart = jsonRootObjectStart(text)
+  const table = layout.table(name)
+  const located = locateJsonTable(text, table)
 
-  const rootObj =
-    rootStart === undefined ? undefined : jsonObjectProperties(text, rootStart)
+  if (located === undefined) throw entryChangedDuringSync()
 
-  if (rootStart === undefined || rootObj === undefined)
-    throw entryChangedDuringSync()
+  const { start: containerStart, object, missing } = located
+  const containerClose = object.close
+  const key = missing[0] ?? name
 
-  const eol = lineEnding(text)
-  const serversProp = lastProperty(rootObj.properties, 'mcpServers')
+  const insertedValue =
+    missing.length === 0
+      ? value
+      : missing
+          .slice(1)
+          .reduceRight<HostEntries>((child, part) => ({ [part]: child }), {
+            [name]: value,
+          })
 
-  const serversObj =
-    serversProp && jsonObjectProperties(text, serversProp.valueStart)
-
-  if (serversProp !== undefined && serversObj === undefined)
-    throw entryChangedDuringSync()
-
-  const containerStart = serversProp ? serversProp.valueStart : rootStart
-  const containerClose = serversObj ? serversObj.close : rootObj.close
-  const key = serversProp ? name : 'mcpServers'
-  const insertedValue = serversProp ? value : { [name]: value }
+  const depth = table.length - missing.length
+  const parentIndent = '  '.repeat(depth)
 
   const splices = insertPropertySplices(
     text,
     containerStart,
     key,
     insertedValue,
-    eol,
-    serversProp ? '    ' : '  ',
-    serversProp ? '  ' : '',
+    lineEnding(text),
+    parentIndent + '  ',
+    parentIndent,
   )
 
   if (splices === undefined) throw entryChangedDuringSync()
+
+  const servers = jsonTableValue(doc, table)
+
+  if (servers === undefined) throw entryChangedDuringSync()
 
   const next = applyByteSplices(before, text, copySplices(splices))
 
@@ -131,7 +126,7 @@ export function addJsonMcpEntry({
     next,
     edited: {
       kind: 'add',
-      creatingMcpServers: serversProp === undefined,
+      creatingMcpServers: missing.length > 0,
       containerStart,
       containerClose,
       splices,
@@ -139,7 +134,8 @@ export function addJsonMcpEntry({
       insertedValue,
     },
     doc,
-    servers: existingServers ?? {},
+    servers,
+    table,
     name,
     expectedEntry: value,
     format,
@@ -161,27 +157,22 @@ export function replaceJsonMcpEntry(
     name,
     value,
     signal,
-    format = 'JSON with comments',
+    format = 'json-comments-no-trailing-commas',
     preserveMembers = true,
     rejectDuplicates = true,
   } = options
 
-  const { path, before, text, doc, servers } = readOwnedJsonConfig({
+  const { path, before, text, doc, servers, table } = readOwnedJsonConfig({
     ...options,
     format,
     rejectDuplicates,
   })
 
-  const rootStart = jsonRootObjectStart(text)
+  const located = locateJsonTable(text, table)
+  const entry = located && jsonPropertySpan(text, located.start, name)
 
-  const serversSpan =
-    rootStart !== undefined
-      ? jsonPropertySpan(text, rootStart, 'mcpServers')
-      : undefined
-
-  const entry = serversSpan && jsonPropertySpan(text, serversSpan.start, name)
-
-  if (!entry || entry.end <= entry.start) throw entryChangedDuringSync()
+  if (entry === undefined || entry.end <= entry.start)
+    throw entryChangedDuringSync()
 
   const eol = lineEnding(text)
   const oldEntry = servers[name]
@@ -231,6 +222,7 @@ export function replaceJsonMcpEntry(
     edited: { kind: 'replace', start: entry.start, end: entry.end, steps },
     doc,
     servers,
+    table,
     name,
     expectedEntry: value,
     format,
@@ -245,34 +237,22 @@ export function removeJsonMcpEntry(
     readonly installedSha256: string
   },
 ): void {
-  const { name, signal, format = 'JSON with comments' } = options
+  const { name, signal, format = 'json-comments-no-trailing-commas' } = options
 
-  const { path, before, text, doc, servers } = readOwnedJsonConfig({
+  const { path, before, text, doc, servers, table } = readOwnedJsonConfig({
     ...options,
     format,
     rejectDuplicates: true,
   })
 
-  const rootStart = jsonRootObjectStart(text)
+  const located = locateJsonTable(text, table)
+  const target = located && lastProperty(located.object.properties, name)
 
-  const rootObj =
-    rootStart !== undefined ? jsonObjectProperties(text, rootStart) : undefined
+  if (located === undefined || target === undefined)
+    throw entryChangedDuringSync()
 
-  const serversProp = rootObj && lastProperty(rootObj.properties, 'mcpServers')
-
-  const serversObj =
-    serversProp && jsonObjectProperties(text, serversProp.valueStart)
-
-  const target = serversObj && lastProperty(serversObj.properties, name)
-
-  if (!serversProp || !serversObj || !target) throw entryChangedDuringSync()
-
-  const splices = removePropertySplices(
-    text,
-    serversProp.valueStart,
-    serversObj.close,
-    target,
-  )
+  const { start, object } = located
+  const splices = removePropertySplices(text, start, object.close, target)
 
   const next = applyByteSplices(before, text, copySplices(splices))
 
@@ -283,14 +263,15 @@ export function removeJsonMcpEntry(
     next,
     edited: {
       kind: 'remove',
-      containerStart: serversProp.valueStart,
-      containerClose: serversObj.close,
-      soleProperty: serversObj.properties.length === 1,
+      containerStart: start,
+      containerClose: object.close,
+      soleProperty: object.properties.length === 1,
       target,
       splices,
     },
     doc,
     servers,
+    table,
     name,
     expectedEntry: undefined,
     format,

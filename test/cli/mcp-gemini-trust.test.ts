@@ -37,7 +37,7 @@ test('planning skips an untrusted Gemini default for add, sync, previews and doc
 
   expect(existsSync(join(cwd, '.gemini', 'settings.json'))).toBe(false)
   expect(read(file)).toBe(original)
-  expect(calls()).toHaveLength(1)
+  expect(calls()).toEqual([])
 })
 
 test('named Gemini writes require project trust and retain the runtime check', () => {

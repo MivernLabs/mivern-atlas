@@ -1,22 +1,13 @@
 import { join } from 'node:path'
-import { type McpServerSelection } from '../manifest/index.ts'
-import { type HostEntries, type McpDriver } from './driver.ts'
+import { mcpServersTables } from './json-tables.ts'
+import { type McpDriver } from './driver.ts'
 import { hostCommand, hostEnvironment, references } from './host-command.ts'
 import { configDirectory, readHostEntries } from './host-config.ts'
-import { replaceClaudeProjectEntry } from './claude-project.ts'
-
-function expectedEntry({
-  command,
-  args = [],
-  env = [],
-}: McpServerSelection): HostEntries {
-  return {
-    type: 'stdio',
-    command,
-    args,
-    env: Object.fromEntries(references(env)),
-  }
-}
+import {
+  normalizeSharedStdioEntry,
+  replaceClaudeProjectEntry,
+  sharedStdioEntry,
+} from './claude-project.ts'
 
 export const claudeDriver: McpDriver = {
   host: 'claude',
@@ -47,8 +38,13 @@ export const claudeDriver: McpDriver = {
     return {
       kind: 'supported',
       file,
+      writer: {
+        method: 'claude',
+        format: 'strict-json',
+        tables: mcpServersTables,
+      },
       unavailable,
-      expectedEntry,
+      expectedEntry: sharedStdioEntry,
       read() {
         return readHostEntries(file, 'mcpServers')
       },
@@ -68,12 +64,13 @@ export const claudeDriver: McpDriver = {
         return run(['mcp', 'remove', '-s', scope, '--', name], signal)
       },
       ...(scope === 'project' && {
+        normalizeEntry: normalizeSharedStdioEntry,
         replace(name, selection, { signal, installedSha256 }) {
           replaceClaudeProjectEntry({
             root,
             file,
             name,
-            value: expectedEntry(selection),
+            value: sharedStdioEntry(selection),
             installedSha256,
             signal,
           })

@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { copilotHome } from '../hosts/index.ts'
+import { mcpServersTables } from './json-tables.ts'
 import { type HostEntries, type McpDriver } from './driver.ts'
 import { hostCommand, hostEnvironment, references } from './host-command.ts'
 import {
@@ -97,6 +98,11 @@ export const copilotDriver: McpDriver = {
     return {
       kind: 'supported',
       file,
+      writer: {
+        method: 'copilot',
+        format: 'strict-json',
+        tables: mcpServersTables,
+      },
       unavailable,
       expectedEntry({ command, args = [], env = [] }) {
         return {

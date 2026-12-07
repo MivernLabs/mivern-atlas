@@ -7,6 +7,8 @@ import {
 } from './json-duplicates.ts'
 import { type JsonSplice, utf8ByteRange } from './json-edit.ts'
 import { type JsonFormat, parseJsonText } from './json-file.ts'
+import { jsonRootObjectStart } from './json-scan.ts'
+import { jsonTableValue, mcpServersTable } from './json-tables.ts'
 import { type EditedJson, validEditedRegion } from './json-splice-verify.ts'
 
 export { type EditedJson }
@@ -30,6 +32,7 @@ export function verifyEditedJson({
   edited,
   doc,
   servers,
+  table = mcpServersTable,
   name,
   expectedEntry,
   format,
@@ -41,6 +44,7 @@ export function verifyEditedJson({
   readonly edited: EditedJson
   readonly doc: Readonly<Record<string, unknown>>
   readonly servers: Readonly<Record<string, unknown>>
+  readonly table?: readonly string[]
   readonly name: string
   readonly expectedEntry: HostEntries | undefined
   readonly format: JsonFormat
@@ -55,13 +59,22 @@ export function verifyEditedJson({
   )
     throw entryChangedDuringSync()
 
-  const beforeAmbiguity = inspectJsonAmbiguity(text)
-  const afterAmbiguity = inspectJsonAmbiguity(nextText)
+  const beforeAmbiguity = inspectJsonAmbiguity(text, table)
+  const afterAmbiguity = inspectJsonAmbiguity(nextText, table)
+
+  const addedRootKey =
+    edited.kind === 'add' &&
+    edited.creatingMcpServers &&
+    edited.containerStart === jsonRootObjectStart(text)
+      ? edited.key
+      : undefined
 
   if (
-    !expectedRootCounts(beforeAmbiguity.rootCounts, afterAmbiguity.rootCounts, {
-      addingMcpServers: edited.kind === 'add' && edited.creatingMcpServers,
-    }) ||
+    !expectedRootCounts(
+      beforeAmbiguity.rootCounts,
+      afterAmbiguity.rootCounts,
+      addedRootKey,
+    ) ||
     !expectedServerCounts(
       beforeAmbiguity.serverCounts,
       afterAmbiguity.serverCounts,
@@ -79,33 +92,36 @@ export function verifyEditedJson({
 
   const parsed = parseJsonConfig(nextText, format)
 
-  const expectedRootKeys =
-    expectedEntry === undefined
-      ? new Set(Object.keys(doc))
-      : new Set([...Object.keys(doc), 'mcpServers'])
+  const expectedRootKeys = new Set(Object.keys(doc))
+
+  if (addedRootKey !== undefined) expectedRootKeys.add(addedRootKey)
 
   const expectedServerKeys =
     expectedEntry === undefined
       ? new Set(Object.keys(servers).filter((key) => key !== name))
       : new Set([...Object.keys(servers), name])
 
+  const actualServers = record(parsed)
+    ? jsonTableValue(parsed, table)
+    : undefined
+
   if (
     !record(parsed) ||
     !sameKeySet(parsed, expectedRootKeys) ||
-    !record(parsed.mcpServers) ||
-    !sameKeySet(parsed.mcpServers, expectedServerKeys)
+    actualServers === undefined ||
+    !sameKeySet(actualServers, expectedServerKeys)
   )
     throw entryChangedDuringSync()
 
   if (expectedEntry === undefined) {
-    if (Object.hasOwn(parsed.mcpServers, name)) throw entryChangedDuringSync()
+    if (Object.hasOwn(actualServers, name)) throw entryChangedDuringSync()
 
     return
   }
 
   if (
-    !Object.hasOwn(parsed.mcpServers, name) ||
-    !isDeepStrictEqual(parsed.mcpServers[name], expectedEntry)
+    !Object.hasOwn(actualServers, name) ||
+    !isDeepStrictEqual(actualServers[name], expectedEntry)
   )
     throw entryChangedDuringSync()
 }
@@ -121,14 +137,12 @@ function decodeStrictUtf8(bytes: Buffer): string {
 function expectedRootCounts(
   before: ReadonlyMap<string, number>,
   after: ReadonlyMap<string, number>,
-  { addingMcpServers }: { readonly addingMcpServers: boolean },
+  addedRootKey: string | undefined,
 ): boolean {
   const keys = new Set([...before.keys(), ...after.keys()])
 
   for (const key of keys) {
-    const expected =
-      (before.get(key) ?? 0) +
-      (addingMcpServers && key === 'mcpServers' ? 1 : 0)
+    const expected = (before.get(key) ?? 0) + (key === addedRootKey ? 1 : 0)
 
     if ((after.get(key) ?? 0) !== expected) return false
   }

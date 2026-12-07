@@ -1,7 +1,7 @@
 import { portablePath } from '../files/index.ts'
 import { type Manifest, type McpServerSelection } from '../manifest/index.ts'
 import { type DriverContext } from './driver.ts'
-import { entryHash, entryKey, readInstalls } from './installs.ts'
+import { entryKey, readInstalls } from './installs.ts'
 import {
   type Change,
   type Entry,
@@ -12,6 +12,12 @@ import {
   inspectSelected,
 } from './inspection.ts'
 import { selectedHosts, targetLookup } from './targets.ts'
+import {
+  type ActiveTarget,
+  type SharedCandidate,
+  analyzeSharedTargets,
+  writersFirst,
+} from './shared-file.ts'
 
 export type Plan = {
   readonly entries: readonly PlanEntry[]
@@ -39,16 +45,9 @@ export function planMcp(
   const targetFor = targetLookup(context)
   const read = configReader()
 
-  const active: {
-    location: Entry
-    selection: McpServerSelection
-    explicit: boolean
-    target: ReturnType<typeof targetFor>
-  }[] = []
+  const active: ActiveTarget[] = []
 
   for (const [name, selection] of selections) {
-    if (only !== undefined && name !== only) continue
-
     for (const host of hostsFor(selection)) {
       const target = targetFor(host)
 
@@ -60,6 +59,10 @@ export function planMcp(
         selection,
         explicit: selection.hosts !== undefined,
         target,
+        limitation:
+          target.kind === 'supported'
+            ? target.unsupportedSelection?.(name, selection)
+            : undefined,
       })
     }
   }
@@ -77,22 +80,50 @@ export function planMcp(
     readers.set(key, hosts)
   }
 
-  const shared = analyzeSharedTargets(active)
+  const retired: SharedCandidate[] = []
+
+  for (const [key, { host, file, name }] of installs.entries) {
+    if (readers.has(key) || (only !== undefined && name !== only)) continue
+
+    const target = targetFor(host)
+
+    if (target.kind === 'supported' && target.file === file)
+      retired.push({ location: { host, file, name }, target })
+  }
+
+  const retiringSelection =
+    edit !== undefined && !selections.has(edit.name) ? edit.previous : undefined
+
+  const retiringHosts =
+    context.scope === 'project' &&
+    (edit === undefined || retiringSelection !== undefined)
+      ? hostsFor(retiringSelection)
+      : []
+
+  const shared = analyzeSharedTargets({
+    context,
+    active,
+    retired,
+    targetFor,
+    retiringHosts,
+  })
+
   const entries: PlanEntry[] = []
   const planned = new Map<string, PlanEntry>()
   const failedTargets = new Set<string>()
 
-  for (const { location, target, selection, explicit } of active) {
+  for (const candidate of writersFirst(active, shared.writers)) {
+    const { location, selection, explicit, target, limitation } = candidate
+
+    if (only !== undefined && location.name !== only) continue
+
     if (target.kind === 'failed') {
       entries.push({ ...location, kind: 'failed', reason: target.reason })
       failedTargets.add(JSON.stringify([location.host, location.name]))
       continue
     }
 
-    const limited =
-      target.kind === 'unsupported'
-        ? target
-        : target.unsupportedSelection?.(location.name, selection)
+    const limited = target.kind === 'unsupported' ? target : limitation
 
     if (limited !== undefined) {
       const { reason, shortReason } = limited
@@ -113,34 +144,35 @@ export function planMcp(
 
     if (target.kind !== 'supported') continue
 
-    const entry = { ...location, file: target.file, target }
-    const key = entryKey(entry)
-    const conflict = shared.conflicts.get(key)
+    const entry = {
+      ...location,
+      file: target.file,
+      target: shared.effectiveTarget(location.host, target),
+    }
+
+    const sharedKey = entryKey(entry)
+
+    const conflict =
+      shared.conflictForFile(entry.file) ?? shared.entryConflicts.get(sharedKey)
 
     if (conflict !== undefined) {
-      entries.push({
-        ...location,
-        file: target.file,
-        kind: 'failed',
-        reason: conflict,
-      })
-
+      entries.push({ ...location, kind: 'failed', reason: conflict })
       continue
     }
 
-    const existing = planned.get(key)
+    const existing = planned.get(sharedKey)
 
     const result =
       existing ??
-      inspectSelected(entry, selection, read(target), {
-        install: installs.entries.get(key),
+      inspectSelected(entry, selection, read(entry.target, entry.name), {
+        install: installs.entries.get(sharedKey),
         machine: installs.machine,
         explicit,
         intent: edit === undefined ? 'sync' : 'add',
-        selectedHosts: shared.hosts.get(key),
+        selectedHosts: shared.hosts.get(sharedKey),
       })
 
-    planned.set(key, result)
+    planned.set(sharedKey, result)
     entries.push({ ...result, host: entry.host })
   }
 
@@ -152,11 +184,18 @@ export function planMcp(
     // A rejected selection does not retire that host's existing entry.
     if (
       planned.has(key) ||
-      shared.conflicts.has(key) ||
+      shared.entryConflicts.has(key) ||
       hosts?.has(host) ||
       (only !== undefined && name !== only)
     )
       continue
+
+    const conflict = shared.conflictForFile(file)
+
+    if (conflict !== undefined) {
+      entries.push({ host, file, name, kind: 'failed', reason: conflict })
+      continue
+    }
 
     const target = targetFor(host)
 
@@ -192,8 +231,10 @@ export function planMcp(
         ? false
         : selection?.hosts?.includes(host) || install.defaultHost !== true
 
+    const writer = shared.effectiveTarget(host, target)
+
     entries.push(
-      inspectRetired({ host, file, name, target }, read(target), {
+      inspectRetired({ host, file, name, target: writer }, read(writer, name), {
         install,
         shared: hosts !== undefined,
         explicit,
@@ -212,61 +253,4 @@ export function isIssue(
 
 export function isChange(entry: PlanEntry): entry is Change {
   return 'target' in entry
-}
-
-function analyzeSharedTargets(
-  active: readonly {
-    readonly location: Entry
-    readonly selection: McpServerSelection
-    readonly target: ReturnType<ReturnType<typeof targetLookup>>
-  }[],
-): {
-  readonly conflicts: ReadonlyMap<string, string>
-  readonly hosts: ReadonlyMap<string, ReadonlySet<Entry['host']>>
-} {
-  const groups = new Map<
-    string,
-    {
-      readonly name: string
-      readonly hosts: Set<Entry['host']>
-      readonly formats: Set<string>
-    }
-  >()
-
-  for (const { location, selection, target } of active) {
-    if (target.kind !== 'supported') continue
-    if (target.unsupportedSelection?.(location.name, selection) !== undefined)
-      continue
-
-    const key = entryKey({ file: target.file, name: location.name })
-
-    const group = groups.get(key) ?? {
-      name: location.name,
-      hosts: new Set(),
-      formats: new Set(),
-    }
-
-    group.hosts.add(location.host)
-    group.formats.add(entryHash(target.expectedEntry(selection)))
-    groups.set(key, group)
-  }
-
-  const conflicts = new Map<string, string>()
-  const hosts = new Map<string, ReadonlySet<Entry['host']>>()
-
-  for (const [key, group] of groups) {
-    if (group.formats.size <= 1) {
-      hosts.set(key, group.hosts)
-      continue
-    }
-
-    const list = [...group.hosts].sort().join(', ')
-
-    conflicts.set(
-      key,
-      `These hosts share one config file but expect different entry formats for "${group.name}": ${list}. Give each host its own config directory.`,
-    )
-  }
-
-  return { conflicts, hosts }
 }

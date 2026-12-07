@@ -1,6 +1,7 @@
 import { join, resolve } from 'node:path'
 import { writePath } from '../files/index.ts'
 import { record } from '../json/index.ts'
+import { mcpServersTables } from './json-tables.ts'
 import {
   HostCommandError,
   UntrustedWorkspaceError,
@@ -73,6 +74,11 @@ export const geminiDriver: McpDriver = {
     return {
       kind: 'supported',
       file,
+      writer: {
+        method: 'gemini',
+        format: 'json-comments-no-trailing-commas',
+        tables: mcpServersTables,
+      },
       unavailable,
       unsupportedSelection(name, { command, args = [], env = [] }) {
         if (
@@ -125,7 +131,11 @@ export const geminiDriver: McpDriver = {
       read() {
         if (scope === 'project') writePath(root, file, false)
 
-        return readHostEntries(file, 'mcpServers', 'JSON with comments')
+        return readHostEntries(
+          file,
+          'mcpServers',
+          'json-comments-no-trailing-commas',
+        )
       },
       workspaceTrust(intent) {
         if (scope !== 'project') return

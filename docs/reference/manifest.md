@@ -81,4 +81,6 @@ For projects with a legacy `.atlas/atlas.json`, move it to root `atlas.json` and
 | `env` | Optional array of environment variable names. Each name starts with a letter or underscore and contains only ASCII letters, digits and underscores. |
 | `hosts` | Optional array of Atlas host IDs. If omitted, a project uses its top-level `hosts` list when present and all registered hosts otherwise. A personal profile uses its top-level `hosts` list or detects hosts. An empty array selects no hosts. |
 
+Claude Code, Copilot CLI, Factory Droid and Muse Code support `env` in the scopes Atlas manages. Amp, Antigravity, Cline CLI, Codex, Cursor, Gemini CLI, Junie, Kiro and OpenCode require selections without `env`. See the [MCP command reference](cli/mcp.md) for each host's supported scopes and configuration paths.
+
 Server names start with an ASCII letter or digit. The remaining characters can include ASCII letters, digits, hyphens and underscores. Atlas rejects unknown fields. See [manage MCP servers](https://docs.mivern.ai/atlas/guides/mcp-servers) for supported hosts and examples.
