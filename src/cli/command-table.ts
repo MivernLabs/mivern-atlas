@@ -208,7 +208,10 @@ export const commands = [
         operands: 1,
         description: 'Select a stdio MCP server and apply it to hosts',
         options: [
-          host,
+          [
+            '--host <id|all>',
+            'Target one host or all hosts that support MCP management in this scope. Repeat to select more hosts',
+          ],
           [
             '--env <NAME>',
             'Pass an environment variable by name. Repeat for more names',
@@ -243,10 +246,30 @@ export const commands = [
       },
     ],
     notes: [
-      'Pass the stdio command and each argument after --. Pass environment variable names with --env.',
-      'Run project management commands in the Atlas project root.',
-      'Start atlas mcp serve in the Atlas project or one of its subdirectories.',
-      'The server exposes explain, rules, doctor and propose_rule over standard input and output.',
+      [
+        {
+          actions: ['add'],
+          text: 'Pass the stdio command and each argument after --. Pass environment variable names with --env.',
+        },
+      ],
+      [
+        {
+          actions: ['add', 'remove', 'list'],
+          text: 'Run project management commands in the Atlas project root.',
+        },
+      ],
+      [
+        {
+          actions: ['serve'],
+          text: 'Start atlas mcp serve in the Atlas project or one of its subdirectories.',
+        },
+      ],
+      [
+        {
+          actions: ['serve'],
+          text: 'The server exposes explain, rules, doctor and propose_rule over standard input and output.',
+        },
+      ],
     ],
     examples: [
       'atlas mcp add tools --host claude --env TOOLS_TOKEN -- node tools.js',

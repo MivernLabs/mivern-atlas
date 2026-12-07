@@ -18,15 +18,15 @@ All tools accept an optional `scope`, either `project` (the default) or `user` f
 
 ## Propose a rule
 
-`propose_rule` stages one new or revised authored rule. Pass the complete Markdown file in `content` (up to 32,768 characters, no NUL character and at least one non-whitespace character). Atlas adds a final line ending when `content` lacks one. Pass a `reason` of 1 to 500 characters for the owner. Set `file` to a filename of up to 100 characters matching `^[A-Za-z0-9][A-Za-z0-9._-]*\.md$`. The optional `path` selects a configured project scope, as in `rules`. Atlas rejects unknown fields.
+`propose_rule` stages one new or revised authored rule. Pass the complete Markdown file in `content` (up to 32,768 characters including the final line ending, no NUL character and at least one non-whitespace character). Atlas adds a final line ending when `content` lacks one. Pass a `reason` of 1 to 500 characters for the owner. Set `file` to a filename of up to 100 characters matching `^[A-Za-z0-9][A-Za-z0-9._-]*\.md$`. The optional `path` selects a configured project scope, as in `rules`. Atlas rejects unknown fields.
 
-Atlas stores proposals in `.atlas/proposals/` for the selected project or profile. If a pending proposal already exists for the same target, base and content, Atlas reuses its ID. The host can show an approval form with the target, reason and up to 8,000 characters of the diff. When the diff is longer, Atlas reports how many lines it omitted and includes the `--dry-run` command for the full diff. See [Register the MCP server](https://docs.mivern.ai/atlas/guides/mcp-server) for host support and CLI approval.
+Atlas stores proposals in `.atlas/proposals/` for the selected project or profile and can update `.atlas/.gitignore` to keep proposals local. If a pending proposal already exists for the same target, base and content, Atlas reuses its ID. The host can show an approval form with the target, reason and up to 8,000 characters of the diff. When the diff is longer, the form reports how many lines it omitted and gives the `--dry-run` command for the full diff. Approval then requires the CLI. See [Register the MCP server](https://docs.mivern.ai/atlas/guides/mcp-server) for host support and CLI approval.
 
 Results include `schema: 1`, `id`, `file` and the full unified `diff` with hidden characters escaped. The `status` field tells the agent what happened:
 
 - `approved` means Atlas wrote the authored rule and removed the proposal. The `message` field gives the sync command to render guidance.
 - `declined` means Atlas discarded the proposal after the owner submitted the form with `approve: false`.
-- `pending` means Atlas kept the proposal. `next.approve` and `next.decline` give the CLI commands. Atlas returns `pending` when the host lacks form elicitation, cancels the form, declines the form or returns an answer Atlas cannot parse. A host decline also includes a `message`. If the host stops the request before Atlas replies, the host may report a cancellation or error.
+- `pending` means Atlas kept the proposal. `next.approve` and `next.decline` give the CLI commands. The `message` tells the agent to ask the owner to preview and decide the proposal in the CLI. Atlas returns `pending` when the diff exceeds the form limit, the host lacks form elicitation, the host cancels or declines the form, or the host returns an answer Atlas cannot parse. If the host stops the request before Atlas replies, the host may report a cancellation or error.
 
 The approval form expires after 10 minutes. Use the CLI commands after that. On `2025-11-25`, Atlas returns `pending` when its elicitation request times out. On `2026-07-28`, the SDK rejects expired approval state with `InvalidParams` before the tool runs. The proposal stays pending.
 
@@ -38,6 +38,7 @@ The approval form expires after 10 minutes. Use the CLI commands after that. On 
 | `write-lock-held` | Another Atlas operation holds the write lock. |
 | `proposal-target` | The target is disallowed, its scope is uninitialized, or its existing contents cannot be read as UTF-8. |
 | `proposal-empty` | The proposed content is empty or contains only whitespace. |
+| `proposal-content` | The proposed content exceeds the character limit after Atlas appends the final line ending. |
 | `proposal-unchanged` | The target already contains the proposed content. |
 | `proposal-stale` | The target changed after staging. Decline the proposal and ask for a fresh one. |
 | `proposal-not-found` | The proposal is no longer pending. |

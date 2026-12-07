@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import {
@@ -120,6 +120,10 @@ for (const version of versions) {
       expect(asked).toBe(true)
       expect(pending).toMatchObject({ status: 'pending' })
 
+      expect(pending.message).toBe(
+        `Ask the owner to review the proposal with atlas rules approve ${pending.id} --dry-run and run atlas rules approve ${pending.id} if they approve it.`,
+      )
+
       expect(pending.next).toEqual({
         approve: `atlas rules approve ${pending.id}`,
         decline: `atlas rules decline ${pending.id}`,
@@ -218,53 +222,138 @@ test('retains the same pending proposal when the client lacks form support', asy
   }
 })
 
-test('caps the form diff at complete lines and preserves the full tool diff', async () => {
-  const { cwd, home } = mcpFixture()
-  const line = 'Every line must remain intact.'
-  const content = `${line}\n`.repeat(450)
-  let message = ''
-
-  const pair = proposalClient({
-    cwd,
-    home,
-    version: versions[1],
-    capabilities,
-    answer(params) {
-      message = params.message
-
-      return { action: 'cancel' }
-    },
-  })
+test('checks the proposal length after adding a final newline', async () => {
+  const { cwd, home, invoke } = mcpFixture()
+  const pair = proposalClient({ cwd, home, version: versions[1] })
+  const maximum = 'a'.repeat(32_768)
 
   try {
     await pair.connect()
 
-    const result = await pair.client.callTool({
+    const tooLong = await pair.client.callTool({
+      name,
+      arguments: { ...arguments_, content: maximum },
+    })
+
+    expect(tooLong).toMatchObject({
+      isError: true,
+      content: [{ text: expect.stringContaining('[proposal-content]') }],
+    })
+
+    expect(existsSync(join(cwd, proposals))).toBe(false)
+
+    const content = maximum.slice(1) + '\n'
+
+    const accepted = await pair.client.callTool({
       name,
       arguments: { ...arguments_, content },
     })
 
-    const proposal = proposalContent(result)
-    const diffStart = message.indexOf('--- ')
-    const diffEnd = message.indexOf('\n\nAtlas omitted')
-    expect(diffStart).toBeGreaterThan(0)
-    expect(diffEnd).toBeGreaterThan(diffStart)
-    const visible = message.slice(diffStart, diffEnd)
-    const visibleLines = visible.split('\n')
-    const fullLines = proposal.diff.split('\n')
-    expect(visible.length).toBeLessThanOrEqual(8_000)
-    expect(proposal.diff.length).toBeGreaterThan(8_000)
-    expect(visibleLines).toEqual(fullLines.slice(0, visibleLines.length))
+    const { id } = proposalContent(accepted)
+    const listed = invoke(cwd, ['rules', 'proposals', '--json'])
+    expect(listed.code).toBe(0)
+    expect(JSON.parse(listed.stdout)).toMatchObject({ proposals: [{ id }] })
 
-    expect(message).toContain(
-      `Atlas omitted ${fullLines.length - visibleLines.length} diff lines.`,
-    )
-
-    expect(message).toContain(`atlas rules approve ${proposal.id} --dry-run`)
+    const approved = invoke(cwd, ['rules', 'approve', id, '--json'])
+    expect(approved.code).toBe(0)
+    expect(readFileSync(join(cwd, rules, 'project.md'), 'utf8')).toBe(content)
+    expect(readdirSync(join(cwd, proposals))).toEqual([])
   } finally {
     await pair.close()
   }
 })
+
+for (const version of versions) {
+  const unchanged = 'Unchanged line.\n'.repeat(10)
+
+  test.each([
+    {
+      description: 'one long line',
+      before: 'Project rule.\n',
+      content: 'long '.repeat(2_000) + '\n',
+      omitted: 'long long',
+      hunks: 1,
+    },
+    {
+      description: 'a later hunk',
+      before: `Old line.\n${unchanged}Old ending.\n`,
+      content: `${'Every line must remain intact.\n'.repeat(450)}${unchanged}New ending.\n`,
+      omitted: 'New ending.',
+      hunks: 2,
+    },
+  ])(
+    `${version} leaves a proposal with $description beyond the form cap pending`,
+    async ({ before, content, omitted, hunks }) => {
+      const { cwd, home } = mcpFixture()
+      const path = join(cwd, rules, 'project.md')
+      writeFileSync(path, before)
+      let message = ''
+
+      const pair = proposalClient({
+        cwd,
+        home,
+        version,
+        capabilities,
+        answer(params) {
+          expect(params).toMatchObject({
+            mode: 'form',
+            requestedSchema: { type: 'object', properties: {} },
+          })
+
+          if (params.mode !== 'form')
+            throw new Error('Expected form elicitation.')
+
+          expect(Object.keys(params.requestedSchema.properties)).toEqual([])
+          expect(params.requestedSchema).not.toHaveProperty('required')
+          message = params.message
+
+          return accept
+        },
+      })
+
+      try {
+        await pair.connect()
+
+        const result = await pair.client.callTool({
+          name,
+          arguments: { ...arguments_, content },
+        })
+
+        const proposal = proposalContent(result)
+        const diffStart = message.indexOf('--- ')
+        const diffEnd = message.indexOf('\n\nAtlas omitted')
+        expect(diffStart).toBeGreaterThan(0)
+        expect(diffEnd).toBeGreaterThan(diffStart)
+        const visible = message.slice(diffStart, diffEnd)
+        const visibleLines = visible.split('\n')
+        const fullLines = proposal.diff.split('\n')
+        expect(result.structuredContent).toMatchObject({ status: 'pending' })
+
+        expect(readdirSync(join(cwd, proposals))).toEqual([
+          `${proposal.id}.json`,
+        ])
+
+        expect(readFileSync(path, 'utf8')).toBe(before)
+        expect(visible.length).toBeLessThanOrEqual(8_000)
+        expect(proposal.diff.length).toBeGreaterThan(8_000)
+        expect(proposal.diff.match(/^@@ /gm)).toHaveLength(hunks)
+        expect(proposal.diff).toContain(omitted)
+        expect(visible).not.toContain(omitted)
+        expect(visibleLines).toEqual(fullLines.slice(0, visibleLines.length))
+
+        const omittedCount = fullLines.length - visibleLines.length
+        const unit = omittedCount === 1 ? 'line' : 'lines'
+        expect(message).toContain(`Atlas omitted ${omittedCount} diff ${unit}.`)
+
+        expect(message).toContain(
+          `atlas rules approve ${proposal.id} --dry-run`,
+        )
+      } finally {
+        await pair.close()
+      }
+    },
+  )
+}
 
 function expectForm(params: ElicitRequestParams): void {
   expect(params).toMatchObject({

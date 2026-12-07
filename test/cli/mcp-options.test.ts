@@ -20,7 +20,7 @@ const add = [
 
 const remove = ['mcp', 'remove', 'tools']
 
-test('reports a missing CLI without writing and continues after failures on other hosts', () => {
+test('reports a missing CLI without writing', () => {
   const { run, calls, snapshot } = workspace()
   const before = snapshot()
   const missing = run(add, unavailable)
@@ -28,32 +28,111 @@ test('reports a missing CLI without writing and continues after failures on othe
   expect(missing.err).toContain('Host unavailable.')
   expect(snapshot()).toEqual(before)
   expect(calls()).toEqual([])
+})
 
-  const mixed = run([
-    'mcp',
-    'add',
-    'tools',
-    '--host',
-    'codex',
-    '--host',
-    'claude',
-    '--',
-    'node',
-  ])
+test.each([
+  { scope: 'project', unsupported: 'codex', includeAll: false },
+  { scope: 'project', unsupported: 'cursor', includeAll: true },
+  { scope: 'user', unsupported: 'cursor', includeAll: false },
+])(
+  'rejects $unsupported in $scope scope before writing (all: $includeAll)',
+  ({ scope, unsupported, includeAll }) => {
+    const { run, calls, snapshot } = workspace()
+    const flags = ['--scope', scope]
 
-  expect(mixed.code).toBe(1)
+    if (scope === 'user') expect(run(['init', ...flags]).code).toBe(0)
 
-  expect(mixed.err).toContain(
-    'Atlas manages Codex MCP servers only in user scope',
-  )
+    const before = snapshot()
 
-  expect(mixed.out).toContain('MCP tools (claude)')
-  expect(calls().map((argv) => argv[1])).toEqual(['add'])
+    const result = run([
+      'mcp',
+      'add',
+      'tools',
+      ...flags,
+      ...(includeAll ? ['--host', 'all'] : []),
+      '--host',
+      unsupported,
+      '--host',
+      'claude',
+      '--',
+      'node',
+    ])
 
-  const diagnostics = run(['doctor', '--json'], unavailable)
-  expect(diagnostics.code).toBe(1)
-  expect(diagnostics.out).toContain('Host unavailable.')
-  expect(diagnostics.out).toContain('Unsupported host or scope.')
+    expect(result.code).toBe(2)
+
+    expect(result.err).toContain(
+      unsupported === 'codex'
+        ? 'Atlas manages Codex MCP servers only in user scope'
+        : `MCP management is unsupported for cursor in ${scope} scope.`,
+    )
+
+    expect(snapshot()).toEqual(before)
+    expect(calls()).toEqual([])
+  },
+)
+
+test.each([
+  { scope: 'project', hosts: ['claude', 'gemini'] },
+  { scope: 'user', hosts: ['codex', 'claude', 'gemini', 'copilot'] },
+])(
+  'selects all MCP management hosts in $scope scope with --host all',
+  ({ scope, hosts }) => {
+    const { home, manifest, run, calls } = workspace()
+    const flags = ['--scope', scope]
+    const user = scope === 'user'
+
+    if (user) expect(run(['init', ...flags]).code).toBe(0)
+
+    const path = user ? join(home, '.atlas', 'atlas.json') : manifest
+    save(path, { ...json(path), hosts: ['claude'] })
+
+    const result = run([
+      'mcp',
+      'add',
+      'tools',
+      ...flags,
+      '--host',
+      'all',
+      '--',
+      'node',
+    ])
+
+    expect(result.code).toBe(0)
+    expect(result.err).toBe('')
+    expect(json(path).mcp.servers.tools).toEqual({ command: 'node', hosts })
+    expect(calls()).toHaveLength(hosts.length)
+    expect(run(['sync', ...flags, '--check']).code).toBe(0)
+  },
+)
+
+test('keeps MCP help notes scoped to each action', () => {
+  const { run } = workspace()
+  const addNote = 'Pass the stdio command and each argument after --.'
+
+  const manageNote =
+    'Run project management commands in the Atlas project root.'
+
+  const serveNote =
+    'Start atlas mcp serve in the Atlas project or one of its subdirectories.'
+
+  const toolsNote = 'The server exposes explain, rules, doctor and propose_rule'
+
+  for (const [action, expected] of [
+    ['add', [addNote, manageNote]],
+    ['remove', [manageNote]],
+    ['list', [manageNote]],
+    ['serve', [serveNote, toolsNote]],
+  ] as const) {
+    const result = run(['mcp', action, '--help'])
+
+    expect(result.code).toBe(0)
+
+    expect(
+      [addNote, manageNote, serveNote, toolsNote].filter((note) =>
+        result.out.includes(note),
+      ),
+    ).toEqual([...expected])
+  }
 })
 
 test('a failed host write leaves its selection for a retry and claims no entry', () => {

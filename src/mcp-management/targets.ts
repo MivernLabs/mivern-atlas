@@ -29,10 +29,10 @@ export function selectedHosts(
     if (hosts !== undefined) return [...new Set(hosts)]
 
     defaults ??=
-      context.scope === 'project'
+      manifest.hosts ??
+      (context.scope === 'project'
         ? allHosts
-        : (manifest.hosts ??
-          detectHosts(
+        : detectHosts(
             context.home,
             process.env.PATH ?? '',
             context.root,
@@ -44,6 +44,26 @@ export function selectedHosts(
 }
 
 type Target = DriverTarget | UnsupportedTarget | FailedTarget
+
+export function resolveMcpHosts(
+  context: DriverContext,
+  requested: readonly HostId[],
+  all: boolean,
+): { hosts: HostId[] } | { unsupported: string } {
+  const targetFor = targetLookup(context)
+
+  for (const host of requested) {
+    const target = targetFor(host)
+
+    if (target.kind === 'unsupported') return { unsupported: target.reason }
+  }
+
+  return {
+    hosts: all
+      ? allHosts.filter((host) => targetFor(host).kind !== 'unsupported')
+      : [...new Set(requested)],
+  }
+}
 
 export function targetLookup(context: DriverContext): (host: HostId) => Target {
   const targets = new Map<HostId, Target>()

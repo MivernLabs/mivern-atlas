@@ -3,13 +3,18 @@ import { unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { AtlasError } from '../errors/index.ts'
 import { createFile, planStateIgnore, replaceFile } from '../files/index.ts'
+import { guidanceLimits } from '../hosts/index.ts'
 import { scopedCommand } from '../output/index.ts'
 import {
   scopeFlags,
   type ProjectContext,
   withWriteLock,
 } from '../project/index.ts'
-import { type ProposalDraft, type ProposalRecord } from './record.ts'
+import {
+  proposalFields,
+  type ProposalDraft,
+  type ProposalRecord,
+} from './record.ts'
 import {
   proposalDirectory,
   proposalEntry,
@@ -38,6 +43,12 @@ export function stageProposal(
   draft: ProposalDraft,
 ): Promise<StagedProposal> {
   checkContent(draft)
+
+  if (!proposalFields.content.safeParse(draft.content).success)
+    throw new AtlasError(
+      'proposal-content',
+      `Provide at most ${guidanceLimits.codex} characters including the final line ending, with no NUL characters.`,
+    )
 
   return withWriteLock(context, async () => {
     const target = readTarget(context, draft)

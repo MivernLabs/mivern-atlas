@@ -7,7 +7,7 @@ import { usageError } from './usage.ts'
 export function parseHosts(
   requested: readonly string[] | undefined,
   command: Command,
-): { hosts: 'all' | HostId[] | undefined } | undefined {
+): { hosts: 'all' | HostId[] | undefined; named: HostId[] } | undefined {
   const invalid = requested?.find((id) => id !== 'all' && !isHostId(id))
 
   if (invalid !== undefined) {
@@ -19,7 +19,10 @@ export function parseHosts(
     })
   }
 
+  const named = requested?.filter(isHostId)
+
   return {
-    hosts: requested?.includes('all') ? 'all' : requested?.filter(isHostId),
+    hosts: requested?.includes('all') ? 'all' : named,
+    named: named ?? [],
   }
 }

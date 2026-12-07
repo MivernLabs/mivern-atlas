@@ -111,6 +111,11 @@ test('matches rules sections and budgets after sync and labels human-readable fi
   const plain = invoke(['explain', '--host', 'codex', '--host', 'gemini'])
 
   expect(plain.code).toBe(0)
+
+  expect(plain.stdout).toMatch(
+    /Budget \d+ \/ 32768 bytes \(default\) over limit/,
+  )
+
   for (const fragment of [
     '(bundled)',
     '(local source team at ./catalog)',

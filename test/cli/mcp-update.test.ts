@@ -26,7 +26,7 @@ test('updates a project MCP entry even when the Claude CLI would reject the add'
   expect(run(['sync', '--check']).code).toBe(0)
 })
 
-test('replaces only the effective entry value and leaves the original bytes around it', () => {
+test('preserves CRLF and changes only the effective project entry value', () => {
   const { run, calls, config } = workspace()
   expect(run([...projectAdd, 'old.js']).code).toBe(0)
 
@@ -56,9 +56,9 @@ test('replaces only the effective entry value and leaves the original bytes arou
 
   expect(read(config)).toBe(
     prefix +
-      '{\n      "type": "stdio",\n      "command": "node",\n' +
-      '      "args": [\n        "new.js"\n      ],\n' +
-      '      "env": {\n        "TOOLS_TOKEN": "${TOOLS_TOKEN}"\n      }\n    }' +
+      '{\r\n      "type": "stdio",\r\n      "command": "node",\r\n' +
+      '      "args": [\r\n        "new.js"\r\n      ],\r\n' +
+      '      "env": {\r\n        "TOOLS_TOKEN": "${TOOLS_TOKEN}"\r\n      }\r\n    }' +
       suffix,
   )
 

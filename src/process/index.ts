@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { delimiter, join, resolve } from 'node:path'
+import { isProgrammingError } from '../errors/index.ts'
 import { inside, tryPhysicalPath } from '../files/index.ts'
 
 export function executable(
@@ -64,19 +65,28 @@ export async function runExecutable(options: {
 
   const windows = process.platform === 'win32'
 
-  const child = spawn(command, args, {
-    cwd,
-    env,
-    detached: !windows,
-    stdio: ['ignore', 'pipe', stderrTail === undefined ? 'ignore' : 'pipe'],
-    windowsHide: true,
-  })
+  let child: ReturnType<typeof spawn>
+
+  try {
+    child = spawn(command, args, {
+      cwd,
+      env,
+      detached: !windows,
+      stdio: ['ignore', 'pipe', stderrTail === undefined ? 'ignore' : 'pipe'],
+      windowsHide: true,
+    })
+  } catch (error) {
+    if (isProgrammingError(error)) throw error
+
+    return { kind: 'failed' }
+  }
 
   return new Promise((resolveResult) => {
     const chunks: Buffer[] = []
     let size = 0
     let stderr: Buffer | undefined
     let failure: 'failed' | 'timeout' | undefined
+    let settled = false
 
     const stop = (reason: 'failed' | 'timeout') => {
       if (failure) return
@@ -135,11 +145,10 @@ export async function runExecutable(options: {
       })
     }
 
-    child.on('error', () => {
-      failure ??= 'failed'
-    })
+    const finish = (code: number | null) => {
+      if (settled) return
 
-    child.on('close', (code) => {
+      settled = true
       signal.removeEventListener('abort', abort)
 
       if (failure || code !== 0)
@@ -148,7 +157,14 @@ export async function runExecutable(options: {
           ...(stderr === undefined ? {} : { stderr }),
         })
       else resolveResult({ kind: 'ok', stdout: Buffer.concat(chunks, size) })
+    }
+
+    child.on('error', () => {
+      stop('failed')
+      finish(null)
     })
+
+    child.once('close', finish)
   })
 }
 

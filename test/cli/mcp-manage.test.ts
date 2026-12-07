@@ -204,7 +204,7 @@ test('refuses conflicting and edited entries without changing the project or hom
 })
 
 test('keeps an owned project entry while Copilot still selects it', () => {
-  const { config, installs, manifest, run, calls } = workspace()
+  const { config, installs, manifest, run, calls, snapshot } = workspace()
   expect(run(add).code).toBe(0)
   const selected = json(manifest)
   selected.mcp.servers.tools.hosts = ['copilot']
@@ -231,11 +231,15 @@ test('keeps an owned project entry while Copilot still selects it', () => {
     'new.js',
   ]
 
+  const before = snapshot()
   const replacement = run(edit)
-  expect(replacement.code).toBe(1)
-  expect(replacement.err).toContain('Unsupported host or scope.')
-  expect(replacement.out).toContain('Updated.')
-  expect(json(config).mcpServers.tools.args).toEqual(['new.js'])
+  expect(replacement.code).toBe(2)
+
+  expect(replacement.err).toContain(
+    'Copilot CLI writes MCP entries only in user scope.',
+  )
+
+  expect(snapshot()).toEqual(before)
   expect(calls().map((argv) => argv[1])).toEqual(['add'])
 
   expect(run(remove).code).toBe(0)

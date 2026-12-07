@@ -30,6 +30,7 @@ import {
   mcpSkippedGroups,
   planMcp,
   rememberDeferredRemovals,
+  resolveMcpHosts,
   selectedHosts,
 } from '../mcp-management/index.ts'
 import { type ProjectContext, destination } from './context.ts'
@@ -49,6 +50,14 @@ function driverContext(context: ProjectContext): DriverContext {
     home: context.scope === 'user' ? root : userHome(context.homeOverride),
     homeOverride: context.homeOverride,
   }
+}
+
+export function mcpAddHosts(
+  context: ProjectContext,
+  requested: readonly HostId[],
+  all: boolean,
+): ReturnType<typeof resolveMcpHosts> {
+  return resolveMcpHosts(driverContext(context), requested, all)
 }
 
 type McpRow = {
