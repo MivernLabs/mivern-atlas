@@ -112,7 +112,14 @@ export async function runSync(
 
     writeStdoutLine(
       JSON.stringify(
-        { status, changes, budgets, ...(report.mcp && { mcp: report.mcp }) },
+        {
+          status,
+          changes,
+          budgets: budgets.map(
+            ({ rulesRecovery: _rulesRecovery, ...budget }) => budget,
+          ),
+          ...(report.mcp && { mcp: report.mcp }),
+        },
         null,
         2,
       ),

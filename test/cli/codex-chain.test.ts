@@ -62,13 +62,15 @@ test('explain, rules and doctor measure the same Codex chain through a custom ma
 
   const formatted = (bytes: number) => bytes.toLocaleString('en-US')
 
-  const measuredFiles = codex.files.map(
-    ({ path, bytes }: { path: string; bytes: number }) =>
-      `${path} (${formatted(bytes)} bytes)`,
+  const measuredFiles = new Intl.ListFormat('en-US').format(
+    codex.files.map(
+      ({ path, bytes }: { path: string; bytes: number }) =>
+        `${path} (${formatted(bytes)} bytes)`,
+    ),
   )
 
   expect(doctor.stdout).toContain(
-    `Codex guidance chain uses ${formatted(codex.bytes)} of 32,768 bytes (default) and exceeds the limit. Atlas measured ${measuredFiles.join(', ')}.`,
+    `Codex guidance chain uses ${formatted(codex.bytes)} of 32,768 bytes (default) and exceeds the limit. Atlas measured ${measuredFiles}.`,
   )
 })
 

@@ -43,7 +43,7 @@ import {
   type ProjectReport,
 } from './report.ts'
 import { writePlan } from './write-plan.ts'
-import { type HostBudget } from './budgets/index.ts'
+import { type HostBudgetReport } from './budgets/index.ts'
 import { stateIgnoreChange } from './preview-writes.ts'
 import {
   type RemovedPack,
@@ -52,7 +52,7 @@ import {
 } from './skill-failure.ts'
 
 type SyncReport = ProjectReport & {
-  readonly budgets?: readonly HostBudget[]
+  readonly budgets?: readonly HostBudgetReport[]
   readonly mcp?: readonly McpSummary[]
   readonly mcpLines?: readonly OutputLine[]
   readonly notice?: OutputLine | undefined
@@ -137,7 +137,7 @@ export async function reconcileProject(
     let guidance: readonly OutputLine[]
     let counts: ProjectCounts
     let previewGuidance: (() => FileChange[]) | undefined
-    let measureBudgets: (() => HostBudget[]) | undefined
+    let measureBudgets: (() => HostBudgetReport[]) | undefined
     let applyGuidance: (() => void) | undefined
     let removed: RemovedPack | undefined
     let mcp: ReturnType<typeof prepareMcp> | undefined

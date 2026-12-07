@@ -10,6 +10,7 @@ export {
   readCodexBudgetSettings,
   type CodexBudgetSettings,
   type HostBudget,
+  type HostBudgetReport,
 } from './measure.ts'
 export {
   hostBudgetDiagnosticSteps,

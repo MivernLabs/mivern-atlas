@@ -32,7 +32,7 @@ import {
   hostBudgetSteps,
   readCodexBudgetSettings,
   type CodexBudgetSettings,
-  type HostBudget,
+  type HostBudgetReport,
 } from '../budgets/index.ts'
 import { checkPackOverlap, checkRemovedScopes, checkScopes } from './scopes.ts'
 import { checkSkills } from './skills.ts'
@@ -59,7 +59,7 @@ type GuidanceCheck = {
   diagnostics: Diagnostic[]
   selected: RegisteredHost['id'][]
   plan: SkillSyncPlan
-  budgets?: readonly HostBudget[]
+  budgets?: readonly HostBudgetReport[]
   projectSection?: string
   manifest?: Manifest
 }

@@ -57,7 +57,7 @@ import { planGuidanceWrites } from './plan-guidance-writes.ts'
 import {
   measureHostBudgets,
   type CodexBudgetSettings,
-  type HostBudget,
+  type HostBudgetReport,
 } from './budgets/index.ts'
 import { hasAbsoluteSources } from './sources.ts'
 import { publishWrites } from './publish/index.ts'
@@ -298,7 +298,7 @@ export function writePlan(
     budgets(
       mode: 'current' | 'projected',
       codexSettings?: () => CodexBudgetSettings,
-    ): HostBudget[] {
+    ): HostBudgetReport[] {
       return measureHostBudgets(context, manifest, {
         measured,
         groups,

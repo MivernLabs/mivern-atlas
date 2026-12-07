@@ -5,7 +5,7 @@ import {
   type RegisteredHost,
 } from '../../hosts/index.ts'
 import { tryPhysicalPath } from '../../files/index.ts'
-import { packToggles } from '../../guidance/index.ts'
+import { packToggles, rulesLabel } from '../../guidance/index.ts'
 import { type Manifest } from '../../manifest/index.ts'
 import { homePathLabel, label, type ProjectContext } from '../context.ts'
 import { codexDiscovery, type CodexDiscovery } from '../guidance-discovery.ts'
@@ -47,6 +47,14 @@ export type HostBudget = {
   diagnostics: readonly GuidanceDiagnostic[]
 }
 
+type RulesRecovery =
+  | { kind: 'rules-folders'; paths: readonly string[] }
+  | { kind: 'other-files'; paths: readonly string[] }
+
+export type HostBudgetReport = HostBudget & {
+  rulesRecovery?: RulesRecovery
+}
+
 export type CodexBudgetSettings = {
   config: CodexDiscovery
   read: GuidanceReader
@@ -81,14 +89,14 @@ export function measureHostBudgets(
     personalHosts: RegisteredHost[]
     codexSettings?: (() => CodexBudgetSettings) | undefined
   },
-): HostBudget[] {
+): HostBudgetReport[] {
   const { measured, groups, mode, personalHosts } = options
 
   const selected =
     context.scope === 'project' ? projectBudgetHosts(manifest) : personalHosts
 
   const byLabel = new Map(measured.map((entry) => [entry.target.file, entry]))
-  const budgets: HostBudget[] = []
+  const budgets: HostBudgetReport[] = []
   const ranked = new Map<string, SectionSize[]>()
 
   const codex = selected.find(({ id }) => id === 'codex')
@@ -182,6 +190,7 @@ export function measureHostBudgets(
         inheritedOverage,
         largestSections: over ? largestSections(local) : [],
         diagnostics: [...sharedDiagnostics, ...diagnostics],
+        ...(over && { rulesRecovery: rulesRecovery(files, limit) }),
       })
 
       reportedSettings = settingsReader.diagnostics.length
@@ -221,11 +230,32 @@ export function measureHostBudgets(
         inheritedOverage: [],
         largestSections: over ? largestSections(files) : [],
         diagnostics: [],
+        ...(over && { rulesRecovery: rulesRecovery(files, limit) }),
       })
     }
   }
 
   return budgets
+
+  function rulesRecovery(
+    files: readonly GuidanceFileSize[],
+    limit: number,
+  ): RulesRecovery {
+    const folders = new Set<string>()
+    const otherFiles: GuidanceFileSize[] = []
+
+    for (const file of files) {
+      const entry = byLabel.get(file.path)
+
+      if (entry && (mode === 'projected' || entry.currentManaged))
+        folders.add(rulesLabel(context.scope, entry.target.folder) + '/')
+      else if (file.bytes > 0) otherFiles.push(file)
+    }
+
+    return totalGuidanceBytes(otherFiles) >= limit
+      ? { kind: 'other-files', paths: otherFiles.map(({ path }) => path) }
+      : { kind: 'rules-folders', paths: [...folders] }
+  }
 
   function largestSections(files: readonly GuidanceFileSize[]): SectionSize[] {
     return files

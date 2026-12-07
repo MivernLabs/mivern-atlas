@@ -1,13 +1,13 @@
 import { dirname } from 'node:path'
-import { rulesLabel, visiblePath } from '../../guidance/index.ts'
+import { visiblePath } from '../../guidance/index.ts'
 import {
   mark,
   scopedCommandParts,
   type OutputPart,
 } from '../../output/index.ts'
-import { scopedStep, scopeFlags, type ProjectContext } from '../context.ts'
+import { pathFlag, scopeFlags, type ProjectContext } from '../context.ts'
 import { type GuidanceDiagnostic } from '../guidance-read.ts'
-import { type HostBudget } from './measure.ts'
+import { type HostBudget, type HostBudgetReport } from './measure.ts'
 
 export const unreadableCodexMessage =
   'Atlas could not measure the Codex guidance chain.'
@@ -46,17 +46,17 @@ export function hostBudgetMessage(
       ...ending,
     ]
 
+  const sizesByPath = new Map(
+    budget.files.map(({ path, bytes }) => [path, bytes]),
+  )
+
   return [
     `Codex guidance chain uses ${sizes}`,
     ...ending,
-    ...(budget.files.length
+    ...(sizesByPath.size
       ? [
           ' Atlas measured ',
-          ...budget.files.flatMap(({ path, bytes }, index) => [
-            ...(index === 0 ? [] : [', ']),
-            mark('path', visiblePath(path)),
-            ` (${formatBytes(bytes)} bytes)`,
-          ]),
+          ...formatPathList([...sizesByPath.keys()], sizesByPath),
           '.',
         ]
       : []),
@@ -78,11 +78,18 @@ export function hostBudgetDiagnosticSteps(
 
 export function hostBudgetSteps(
   context: ProjectContext,
-  budget: HostBudget,
+  budget: HostBudgetReport,
 ): OutputPart[][] {
   const steps = hostBudgetDiagnosticSteps(budget.diagnostics)
+  const { rulesRecovery } = budget
 
-  if (budget.inheritedOverage.length > 0)
+  if (rulesRecovery?.kind === 'other-files')
+    steps.push([
+      'The chain reaches its limit with ',
+      ...formatPathList(rulesRecovery.paths),
+      ' alone.',
+    ])
+  else if (budget.inheritedOverage.length > 0)
     steps.push([
       'The chain exceeds the limit because it includes ',
       ...formatPathList(budget.inheritedOverage),
@@ -121,28 +128,31 @@ export function hostBudgetSteps(
     steps.push(step)
   }
 
-  if (budget.over && budget.largestSections.length === 0) {
-    const folder = scopeFolder(context, budget.path)
-    const directories = [rulesLabel(context.scope, folder) + '/']
-
-    if (folder !== undefined && budget.host === 'codex')
-      directories.unshift(rulesLabel(context.scope) + '/')
-
+  if (
+    rulesRecovery?.kind === 'rules-folders' &&
+    budget.largestSections.length === 0
+  )
     steps.push([
       'Shorten the authored rules in ',
-      ...formatPathList(directories),
+      ...formatPathList(rulesRecovery.paths),
       '.',
     ])
-  }
 
   return steps
 }
 
 function pickerStep(context: ProjectContext, path: string): OutputPart[] {
   const command = 'atlas rules -i'
+  const folder = dirname(path)
 
-  if (context.scope === 'project')
-    return scopedStep(context, command, scopeFolder(context, path))
+  if (context.scope === 'project' && folder !== '.') {
+    const flags = pathFlag(folder)?.replace(/^ --path /, ' --path=')
+
+    if (flags === undefined)
+      return [mark('command', command), ' with the same scope options']
+
+    return scopedCommandParts(command, flags)
+  }
 
   const flags = scopeFlags(context)?.replace(
     /^ --scope user --home /,
@@ -152,21 +162,20 @@ function pickerStep(context: ProjectContext, path: string): OutputPart[] {
   return scopedCommandParts(command, flags)
 }
 
-function scopeFolder(
-  context: ProjectContext,
-  path: string,
-): string | undefined {
-  const folder = dirname(path)
+function formatPathList(
+  paths: readonly string[],
+  sizes?: ReadonlyMap<string, number>,
+): OutputPart[] {
+  return pathList.formatToParts(paths).flatMap(({ type, value }) => {
+    if (type !== 'element') return [value]
 
-  return context.scope === 'project' && folder !== '.' ? folder : undefined
-}
+    const path = mark('path', visiblePath(value))
+    const bytes = sizes?.get(value)
 
-function formatPathList(paths: readonly string[]): OutputPart[] {
-  return pathList
-    .formatToParts(paths)
-    .map(({ type, value }) =>
-      type === 'element' ? mark('path', visiblePath(value)) : value,
-    )
+    return bytes === undefined
+      ? [path]
+      : [path, ` (${formatBytes(bytes)} bytes)`]
+  })
 }
 
 function formatBytes(bytes: number): string {

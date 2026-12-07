@@ -103,11 +103,14 @@ test('counts inherited guidance and names the files that push the chain over', (
   expect(result.code).toBe(0)
 
   expect(result.stderr).toContain(
-    'The chain exceeds the limit because it includes ../../AGENTS.md and ../AGENTS.md.',
+    'The chain reaches its limit with ../../AGENTS.md and ../AGENTS.md alone.',
   )
+
+  expect(result.stderr).not.toContain('Shorten the authored rules')
 
   expect(existsSync(join(cwd, 'app', 'AGENTS.md'))).toBe(true)
   const budgets = preview(invoke(['sync', '--check', '--json']))
+  expect(budgets[0]).not.toHaveProperty('rulesRecovery')
 
   expect(budgets.find(({ path }) => path === 'app/AGENTS.md')).toMatchObject({
     over: true,
@@ -129,8 +132,7 @@ test('counts inherited guidance and names the files that push the chain over', (
       file: 'app/AGENTS.md',
       level: 'fail',
       next: [
-        'The chain exceeds the limit because it includes ../../AGENTS.md and ../AGENTS.md.',
-        'Shorten the authored rules in .atlas/rules/ and .atlas/scopes/app/.',
+        'The chain reaches its limit with ../../AGENTS.md and ../AGENTS.md alone.',
       ],
     }),
   )
@@ -256,7 +258,12 @@ test('checks the personal file that Antigravity loads', () => {
     }),
   ])
 
-  expect(invoke(['doctor', ...scope]).code).toBe(1)
+  const doctor = invoke(['doctor', ...scope])
+  expect(doctor.code).toBe(1)
+
+  expect(doctor.stdout).toContain(
+    'Shorten the authored rules in ~/.atlas/rules/.',
+  )
 })
 
 test('a personal budget suggests the rules picker with the same home for an unquotable heading', () => {

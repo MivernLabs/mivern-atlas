@@ -124,6 +124,7 @@ export type MeasuredGuidance = {
   target: GuidanceTarget
   newline: string
   current: number | undefined
+  currentManaged: boolean
   projected: number
 }
 
@@ -174,6 +175,7 @@ export function planGuidanceWrites(
       target,
       newline,
       current: current?.length,
+      currentManaged: value === undefined || owned?.before !== undefined,
       projected: (value ?? current)?.length ?? 0,
     })
 
