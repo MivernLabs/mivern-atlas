@@ -173,6 +173,7 @@ export function stageFile(
 
     try {
       entry[1] = fileIdentity(file)
+      // Atlas verifies the buffer before staging and trusts a successful write to have written that buffer.
       writeFileSync(handle, bytes)
 
       // Creation applies the umask. Set the exact mode on POSIX replacements

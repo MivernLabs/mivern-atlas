@@ -1,11 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { type HostEntries } from './driver.ts'
-import { firstDuplicateEntryMember } from './json-duplicates.ts'
-import { type JsonSplice, utf8ByteRange } from './json-edit.ts'
+import { type JsonSplice } from './json-edit.ts'
 import { type JsonFormat } from './json-file.ts'
 import {
   jsonObjectProperties,
-  jsonRootObjectStart,
   sameLineCommentEnd,
   type JsonProperty,
 } from './json-scan.ts'
@@ -24,6 +22,7 @@ export type EditedJson =
       readonly kind: 'replace'
       readonly start: number
       readonly end: number
+      readonly steps: readonly (readonly JsonSplice[])[]
     }
   | {
       readonly kind: 'remove'
@@ -35,48 +34,42 @@ export type EditedJson =
     }
 
 export function validEditedRegion({
-  before,
   text,
-  next,
   edited,
-  expectedEntry,
-  format,
-  decode,
   parse,
 }: {
-  readonly before: Buffer
   readonly text: string
-  readonly next: Buffer
   readonly edited: EditedJson
-  readonly expectedEntry: HostEntries | undefined
-  readonly format: JsonFormat
-  readonly decode: (bytes: Buffer) => string
   readonly parse: (text: string, format: JsonFormat) => unknown
 }): boolean {
-  if (edited.kind === 'replace') {
-    if (expectedEntry === undefined) return false
-
-    const range = utf8ByteRange(text, edited.start, edited.end)
-    const suffixLength = before.length - range.end
-
-    const replaced = decode(
-      next.subarray(range.start, next.length - suffixLength),
-    )
-
-    const replacedStart = jsonRootObjectStart(replaced)
-
-    if (
-      replacedStart !== undefined &&
-      firstDuplicateEntryMember(replaced, replacedStart) !== undefined
-    )
-      return false
-
-    return isDeepStrictEqual(parse(replaced, format), expectedEntry)
-  }
-
+  if (edited.kind === 'replace') return validReplaceSteps(edited)
   if (edited.kind === 'add') return validAddSplices(edited, parse)
 
   return validRemoveSplices(text, edited)
+}
+
+function validReplaceSteps({
+  start: entryStart,
+  end: entryEnd,
+  steps,
+}: Extract<EditedJson, { kind: 'replace' }>): boolean {
+  let currentEnd = entryEnd
+
+  for (const splices of steps) {
+    let cursor = entryStart
+    let delta = 0
+
+    for (const { start, end, replacement } of splices) {
+      if (start < cursor || end < start || end > currentEnd) return false
+
+      cursor = end
+      delta += replacement.length - (end - start)
+    }
+
+    currentEnd += delta
+  }
+
+  return true
 }
 
 function validAddSplices(
@@ -138,12 +131,12 @@ function validRemoveSplices(
   if (splices.length < 1 || splices.length > 2) return false
 
   let propertySplice: JsonSplice | undefined
-  let cursor = containerStart
+  let cursor = containerStart + 1
 
   for (const splice of splices) {
     if (
       splice.replacement !== '' ||
-      splice.start <= cursor ||
+      splice.start < cursor ||
       splice.end < splice.start ||
       splice.end > containerClose
     )

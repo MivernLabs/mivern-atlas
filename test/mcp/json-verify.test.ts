@@ -29,7 +29,14 @@ test('verifyEditedJson rejects invalid UTF-8 bytes even when lenient decoding ma
       before,
       text,
       next,
-      edited: { kind: 'replace', start, end },
+      edited: {
+        kind: 'replace',
+        start,
+        end,
+        steps: [
+          [{ start, end, replacement: '{"command":"node","args":["\uFFFD"]}' }],
+        ],
+      },
       doc: { mcpServers: { tools: { command: 'node', args: ['a'] } } },
       servers: { tools: { command: 'node', args: ['a'] } },
       name: 'tools',
@@ -53,7 +60,8 @@ test('utf8ByteRange, applyByteSplices, and verifyEditedJson preserve boundaries 
   )
 
   const replacement = '{"command":"new"}'
-  const next = applyByteSplices(before, text, [{ start, end, replacement }])
+  const splices = [{ start, end, replacement }]
+  const next = applyByteSplices(before, text, splices)
 
   expect(next.toString('utf8')).toBe(
     '{"note":"é 😀","mcpServers":{"tools":{"command":"new"}}}\n',
@@ -64,7 +72,7 @@ test('utf8ByteRange, applyByteSplices, and verifyEditedJson preserve boundaries 
       before,
       text,
       next,
-      edited: { kind: 'replace', start, end },
+      edited: { kind: 'replace', start, end, steps: [splices] },
       doc: { note: 'é 😀', mcpServers: { tools: { command: 'old' } } },
       servers: { tools: { command: 'old' } },
       name: 'tools',
@@ -83,7 +91,7 @@ test('utf8ByteRange, applyByteSplices, and verifyEditedJson preserve boundaries 
       before,
       text,
       next: corrupted,
-      edited: { kind: 'replace', start, end },
+      edited: { kind: 'replace', start, end, steps: [splices] },
       doc: { note: 'é 😀', mcpServers: { tools: { command: 'old' } } },
       servers: { tools: { command: 'old' } },
       name: 'tools',

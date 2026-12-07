@@ -13,6 +13,7 @@ import {
 import {
   applyByteSplices,
   insertPropertySplices,
+  type JsonSplice,
   lineIndent,
   removePropertySplices,
 } from './json-edit.ts'
@@ -188,6 +189,7 @@ export function replaceJsonMcpEntry({
   const eol = lineEnding(text)
   const oldEntry = servers[name]
   let next: Buffer
+  let steps: readonly (readonly JsonSplice[])[]
 
   if (preserveMembers && record(oldEntry) && text[entry.start] === '{') {
     const closeIndent = lineIndent(text, entry.end - 1) ?? '    '
@@ -208,6 +210,7 @@ export function replaceJsonMcpEntry({
     if (updated === undefined) throw entryChangedDuringSync()
 
     next = updated.bytes
+    steps = updated.steps
   } else {
     // Claude indents each level by two spaces. This value is two levels deep.
     const replacement = JSON.stringify(value, null, 2).replaceAll(
@@ -215,9 +218,9 @@ export function replaceJsonMcpEntry({
       `${eol}    `,
     )
 
-    next = applyByteSplices(before, text, [
-      { start: entry.start, end: entry.end, replacement },
-    ])
+    const splices = [{ start: entry.start, end: entry.end, replacement }]
+    next = applyByteSplices(before, text, splices)
+    steps = [splices]
   }
 
   verifyAndPublishJson({
@@ -225,7 +228,7 @@ export function replaceJsonMcpEntry({
     before,
     text,
     next,
-    edited: { kind: 'replace', start: entry.start, end: entry.end },
+    edited: { kind: 'replace', start: entry.start, end: entry.end, steps },
     doc,
     servers,
     name,

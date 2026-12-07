@@ -47,24 +47,11 @@ export function verifyEditedJson({
   readonly rejectDuplicates: boolean
 }): void {
   const nextText = decodeStrictUtf8(next)
-
-  const bytesMatch =
-    edited.kind === 'replace'
-      ? sameBytesOutsideRange(before, text, next, edited.start, edited.end)
-      : matchesRebuiltSplices(before, text, next, edited.splices)
+  const steps = edited.kind === 'replace' ? edited.steps : [edited.splices]
 
   if (
-    !bytesMatch ||
-    !validEditedRegion({
-      before,
-      text,
-      next,
-      edited,
-      expectedEntry,
-      format,
-      decode: decodeStrictUtf8,
-      parse: parseJsonConfig,
-    })
+    !matchesRebuiltSteps(before, text, next, steps) ||
+    !validEditedRegion({ text, edited, parse: parseJsonConfig })
   )
     throw entryChangedDuringSync()
 
@@ -176,41 +163,41 @@ function sameKeySet(
   return keys.length === expected.size && keys.every((key) => expected.has(key))
 }
 
-function sameBytesOutsideRange(
+function matchesRebuiltSteps(
   before: Buffer,
   text: string,
   next: Buffer,
-  start: number,
-  end: number,
+  steps: readonly (readonly JsonSplice[])[],
 ): boolean {
-  if (start < 0 || end < start || end > text.length) return false
+  let current = before
+  let currentText = text
 
-  const range = utf8ByteRange(text, start, end)
-  const suffixLength = before.length - range.end
+  for (const splices of steps) {
+    const rebuilt = rebuildSplices(current, currentText, splices)
 
-  return (
-    suffixLength >= 0 &&
-    next.length >= range.start + suffixLength &&
-    before.subarray(0, range.start).equals(next.subarray(0, range.start)) &&
-    before.subarray(range.end).equals(next.subarray(next.length - suffixLength))
-  )
+    if (rebuilt === undefined) return false
+
+    current = rebuilt
+    currentText = decodeStrictUtf8(rebuilt)
+  }
+
+  return next.equals(current)
 }
 
-function matchesRebuiltSplices(
+function rebuildSplices(
   before: Buffer,
   text: string,
-  next: Buffer,
   splices: readonly JsonSplice[],
-): boolean {
+): Buffer | undefined {
   const chunks: Buffer[] = []
   let cursor = 0
 
   for (const { start, end, replacement } of splices) {
-    if (start < 0 || end < start || end > text.length) return false
+    if (start < 0 || end < start || end > text.length) return
 
     const range = utf8ByteRange(text, start, end)
 
-    if (range.start < cursor || range.end > before.length) return false
+    if (range.start < cursor || range.end > before.length) return
 
     chunks.push(
       before.subarray(cursor, range.start),
@@ -222,5 +209,5 @@ function matchesRebuiltSplices(
 
   chunks.push(before.subarray(cursor))
 
-  return next.equals(Buffer.concat(chunks))
+  return Buffer.concat(chunks)
 }

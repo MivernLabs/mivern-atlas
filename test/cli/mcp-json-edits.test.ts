@@ -406,6 +406,64 @@ test('remove keeps a standalone comment on its own line between an entry closing
   })
 })
 
+for (const [label, eol] of [
+  ['LF', '\n'],
+  ['CRLF', '\r\n'],
+] as const) {
+  test(`remove handles a comma on the next line (${label}) and preserves comments`, () => {
+    const { cwd, run } = workspace()
+    const file = join(cwd, '.cursor', 'mcp.json')
+
+    expect(
+      run(['mcp', 'add', 'first', '--host', 'cursor', '--', 'node', '1.js'])
+        .code,
+    ).toBe(0)
+
+    expect(
+      run(['mcp', 'add', 'second', '--host', 'cursor', '--', 'node', '2.js'])
+        .code,
+    ).toBe(0)
+
+    writeFileSync(
+      file,
+      [
+        '{',
+        '  // keep top comment',
+        '  "mcpServers": {',
+        '    "first": {',
+        '      "type": "stdio",',
+        '      "command": "node",',
+        '      "args": ["1.js"]',
+        '    }',
+        '    ,',
+        '    // keep second comment',
+        '    "second": {',
+        '      "type": "stdio",',
+        '      "command": "node",',
+        '      "args": ["2.js"]',
+        '    }',
+        '  }',
+        '}',
+        '',
+      ].join(eol),
+    )
+
+    const removed = run(['mcp', 'remove', 'first'])
+    expect(removed.code).toBe(0)
+    expect(removed.out).toContain('Removed.')
+
+    const after = read(file)
+    expect(after).toContain('// keep top comment')
+    expect(after).toContain('// keep second comment')
+
+    if (eol === '\r\n') expect(after).toContain('\r\n')
+
+    expect(parseJsonc(file).mcpServers).toEqual({
+      second: { type: 'stdio', command: 'node', args: ['2.js'] },
+    })
+  })
+}
+
 test('adds mcpServers into an existing JSON file without mcpServers, preserves CRLF, and handles removing first/middle/last/only entries', () => {
   const { cwd, run } = workspace()
   const file = join(cwd, '.cursor', 'mcp.json')

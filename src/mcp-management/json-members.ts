@@ -18,7 +18,12 @@ import {
 } from './json-scan.ts'
 
 type ReplacePlan =
-  | { readonly kind: 'ok'; readonly bytes: Buffer; readonly text: string }
+  | {
+      readonly kind: 'ok'
+      readonly bytes: Buffer
+      readonly text: string
+      readonly steps: readonly (readonly JsonSplice[])[]
+    }
   | { readonly kind: 'refused'; readonly reason: string }
   | { readonly kind: 'invalid' }
 
@@ -87,15 +92,19 @@ export function commentedReplaceMemberRefusal(
   if (planned.kind === 'refused') return planned.reason
 }
 
-export function replaceObjectMembers(
-  options: ReplaceOptions,
-): { readonly bytes: Buffer; readonly text: string } | undefined {
+export function replaceObjectMembers(options: ReplaceOptions):
+  | {
+      readonly bytes: Buffer
+      readonly text: string
+      readonly steps: readonly (readonly JsonSplice[])[]
+    }
+  | undefined {
   const planned = planMemberReplace(options)
 
   if (planned.kind === 'refused') throw new Error(planned.reason)
   if (planned.kind === 'invalid') return
 
-  return { bytes: planned.bytes, text: planned.text }
+  return { bytes: planned.bytes, text: planned.text, steps: planned.steps }
 }
 
 function planMemberReplace({
@@ -128,6 +137,7 @@ function planMemberReplace({
 
   let currentBytes = bytes
   let currentText = text
+  const steps: (readonly JsonSplice[])[] = []
 
   const applyChecked = (
     splices: readonly JsonSplice[],
@@ -142,6 +152,7 @@ function planMemberReplace({
       }
     }
 
+    steps.push(splices)
     currentBytes = applyByteSplices(currentBytes, currentText, splices)
     currentText = currentBytes.toString('utf8')
   }
@@ -205,6 +216,7 @@ function planMemberReplace({
 
       if (updated.kind !== 'ok') return updated
 
+      steps.push(...updated.steps)
       currentBytes = updated.bytes
       currentText = updated.text
       continue
@@ -244,5 +256,5 @@ function planMemberReplace({
     if (refused !== undefined) return refused
   }
 
-  return { kind: 'ok', bytes: currentBytes, text: currentText }
+  return { kind: 'ok', bytes: currentBytes, text: currentText, steps }
 }
