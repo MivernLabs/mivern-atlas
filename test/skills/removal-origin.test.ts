@@ -196,7 +196,7 @@ test.skipIf(!Bun.which('git'))(
           'commit.gpgsign=false',
           ...args,
         ],
-        { cwd: copied },
+        { env: childEnvironment({}), cwd: copied },
       )
 
       expect(result.stderr.toString(), args.join(' ')).not.toContain('fatal:')
@@ -631,7 +631,14 @@ test.each(['recorded', 'unrecorded'])(
     if (process.platform === 'win32') return
 
     const command = removed.stderr.match(/run:\n {2}(rm [^\n]+)/)![1]!
-    expect(Bun.spawnSync(['/bin/sh', '-c', command], { cwd }).exitCode).toBe(0)
+
+    expect(
+      Bun.spawnSync(['/bin/sh', '-c', command], {
+        env: childEnvironment({}),
+        cwd,
+      }).exitCode,
+    ).toBe(0)
+
     expect(existsSync(folder)).toBe(false)
     expect(readFileSync(join(mine, 'notes.md'), 'utf8')).toBe('Mine.\n')
   },

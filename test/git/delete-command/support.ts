@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../../support/child-environment.ts'
 import { homesSupport } from '../../support/index.ts'
 
 const { directory } = homesSupport
@@ -21,7 +22,10 @@ export function repository(name = '') {
   const search = { path: dirname(git!) }
 
   const run = (...args: string[]) =>
-    expect(Bun.spawnSync([git!, ...args], { cwd: root }).exitCode).toBe(0)
+    expect(
+      Bun.spawnSync([git!, ...args], { env: childEnvironment({}), cwd: root })
+        .exitCode,
+    ).toBe(0)
 
   run('init', '--quiet')
 

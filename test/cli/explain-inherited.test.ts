@@ -236,7 +236,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
 
       expect(host?.diagnostics).toContainEqual({
         path: '../AGENTS.override.md',
-        message: 'Could not read the guidance file.',
+        message: 'Atlas could not read the guidance file.',
       })
 
       expect(host?.inheritedGuidance).toEqual({ files: [], bytes: 0 })

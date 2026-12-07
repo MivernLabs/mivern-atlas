@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { parse } from 'node:path'
+import { childEnvironment } from './child-environment.ts'
 import { test } from './homes.ts'
 
 // Windows drive setups that tests build without a disk image: a subst drive,
@@ -18,7 +19,7 @@ export const windowsOnly = windows ? undefined : 'Windows only'
 
 function spawn(args: string[]) {
   try {
-    return Bun.spawnSync(args)
+    return Bun.spawnSync(args, { env: childEnvironment({}) })
   } catch {
     return undefined
   }

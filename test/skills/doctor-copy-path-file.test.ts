@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import {
   homesSupport,
   shellArgument,
@@ -152,7 +153,11 @@ test.skipIf(process.platform === 'win32' || !Bun.which('mkfifo'))(
     const { cwd, root, copy } = installedCopy('project')
     selectProjectHosts(cwd, ['codex'])
     renameSync(copy, join(root, 'copy-aside'))
-    expect(Bun.spawnSync(['mkfifo', copy]).exitCode).toBe(0)
+
+    expect(
+      Bun.spawnSync(['mkfifo', copy], { env: childEnvironment({}) }).exitCode,
+    ).toBe(0)
+
     expect(lstatSync(copy).isFIFO()).toBe(true)
 
     const target = join(root, '.agents/skills/review-check')

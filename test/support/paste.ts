@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os'
 import { expect } from 'bun:test'
 import { type DeleteCommand } from '../../src/git/index.ts'
+import { childEnvironment } from './child-environment.ts'
 
 // The one command Atlas prints for a folder or a link.
 export function single(result: DeleteCommand): string {
@@ -13,7 +14,12 @@ export function single(result: DeleteCommand): string {
 // Runs a printed POSIX command in cwd, as a user pastes it into a shell.
 export function paste(printed: DeleteCommand | string, cwd: string) {
   const command = typeof printed === 'string' ? printed : single(printed)
-  const result = Bun.spawnSync(['/bin/sh', '-c', command], { cwd })
+
+  const result = Bun.spawnSync(['/bin/sh', '-c', command], {
+    env: childEnvironment({}),
+    cwd,
+  })
+
   expect(result.stderr.toString()).toBe('')
   expect(result.exitCode).toBe(0)
 }
@@ -46,7 +52,7 @@ export function pastePowerShell(printed: DeleteCommand | string, cwd: string) {
       '-EncodedCommand',
       encoded,
     ],
-    { cwd: tmpdir() },
+    { env: childEnvironment({}), cwd: tmpdir() },
   )
 
   expect(result.stderr.toString()).toBe('')

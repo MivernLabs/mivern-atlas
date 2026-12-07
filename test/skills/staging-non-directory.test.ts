@@ -7,6 +7,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import {
   homesSupport,
   shellArgument,
@@ -75,7 +76,9 @@ test.skipIf(!posix)(
   'a FIFO replacing the staging folder stops install recovery',
   () => {
     expectBlockedRecovery('staging', (path) => {
-      expect(Bun.spawnSync(['mkfifo', path]).exitCode).toBe(0)
+      expect(
+        Bun.spawnSync(['mkfifo', path], { env: childEnvironment({}) }).exitCode,
+      ).toBe(0)
     })
   },
 )

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { expect, test } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import { latestBundledPacks } from '../../src/catalog/index.ts'
 
 const packs = join(import.meta.dir, '../../packs')
@@ -56,16 +57,19 @@ test('Python examples in the latest pack versions pass ruff format', () => {
   const offending = latestPackMarkdown()
     .filter((file) => readFileSync(file, 'utf8').includes('```python'))
     .flatMap((file) => {
-      const result = Bun.spawnSync([
-        'uvx',
-        '--from',
-        'ruff==0.17.2',
-        'ruff',
-        'format',
-        '--check',
-        '--diff',
-        file,
-      ])
+      const result = Bun.spawnSync(
+        [
+          'uvx',
+          '--from',
+          'ruff==0.17.2',
+          'ruff',
+          'format',
+          '--check',
+          '--diff',
+          file,
+        ],
+        { env: childEnvironment({}) },
+      )
 
       if (result.exitCode === 0) return []
 

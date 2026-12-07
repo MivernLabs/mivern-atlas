@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, test } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import {
   commandWord,
   powerShellString,
@@ -73,12 +74,15 @@ const readable = [...special, ...plain].filter(
 test.skipIf(shell === null).each(readable.map((value) => [value]))(
   'PowerShell reads powerShellWord(%p) back as the value',
   (value) => {
-    const result = Bun.spawnSync([
-      shell!,
-      '-NoProfile',
-      '-Command',
-      `Write-Output ${powerShellWord(value)}`,
-    ])
+    const result = Bun.spawnSync(
+      [
+        shell!,
+        '-NoProfile',
+        '-Command',
+        `Write-Output ${powerShellWord(value)}`,
+      ],
+      { env: childEnvironment({}) },
+    )
 
     expect(result.stdout.toString().trimEnd()).toBe(value)
   },
@@ -100,12 +104,10 @@ afterAll(() => rmSync(scripts, { recursive: true, force: true }))
 function nativeArguments(words: string): string[] {
   const program = `${powerShellString(process.execPath)} ${powerShellString(script)}`
 
-  const result = Bun.spawnSync([
-    pwsh!,
-    '-NoProfile',
-    '-Command',
-    `& ${program} ${words}`,
-  ])
+  const result = Bun.spawnSync(
+    [pwsh!, '-NoProfile', '-Command', `& ${program} ${words}`],
+    { env: childEnvironment({}) },
+  )
 
   return JSON.parse(result.stdout.toString()) as string[]
 }

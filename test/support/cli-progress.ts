@@ -134,7 +134,8 @@ export async function runPty(
   let interrupted = false
 
   const child = Bun.spawn(args, {
-    ...fixture,
+    cwd: fixture.cwd,
+    env: fixture.env,
     timeout: 4000,
     killSignal: 'SIGKILL',
     terminal: {

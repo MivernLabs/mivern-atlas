@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import { homesSupport, skillsSupport } from '../support/index.ts'
 import {
   type Change,
@@ -165,7 +166,11 @@ test('sync checks an interrupted skill journal, missing cache and a skill copy',
 test('sync checks a stale write lock and abandoned claims', async () => {
   const cwd = fixture()
   success(cwd, 'init')
-  const processThatExited = Bun.spawn([process.execPath, '-e', ''])
+
+  const processThatExited = Bun.spawn([process.execPath, '-e', ''], {
+    env: childEnvironment({}),
+  })
+
   expect(await processThatExited.exited).toBe(0)
 
   const owner = JSON.stringify({

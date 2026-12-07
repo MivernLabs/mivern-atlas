@@ -9,12 +9,16 @@ export function childEnvironment(overrides: Environment): Environment {
   const key = (name: string) =>
     process.platform === 'win32' ? name.toUpperCase() : name
 
-  const home = overrides.HOME ?? overrides.USERPROFILE ?? process.env.HOME
+  const home =
+    overrides.HOME ??
+    overrides.USERPROFILE ??
+    process.env.HOME ??
+    process.env.USERPROFILE
 
   const env = {
+    HOME: home,
+    USERPROFILE: home,
     ...overrides,
-    HOME: overrides.HOME ?? home,
-    USERPROFILE: overrides.USERPROFILE ?? home,
   }
 
   const overridden = new Set(Object.keys(env).map(key))

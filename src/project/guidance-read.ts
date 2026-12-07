@@ -49,7 +49,7 @@ export function guidanceReader(label: (path: string) => string): {
     if (!isUnresolvable(error)) throw error
 
     unreadable.add(path)
-    report(path, 'Could not read the guidance file.')
+    report(path, 'Atlas could not read the guidance file.')
 
     return undefined
   }

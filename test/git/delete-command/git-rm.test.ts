@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../../support/child-environment.ts'
 import { folderCase } from '../../../src/files/index.ts'
 import { deleteCommand } from '../../../src/git/index.ts'
 import {
@@ -166,7 +167,10 @@ test('deleteCommand names the work tree from a nested repository', () => {
   mkdirSync(nested)
 
   expect(
-    Bun.spawnSync([git, 'init', '--quiet'], { cwd: nested }).exitCode,
+    Bun.spawnSync([git, 'init', '--quiet'], {
+      env: childEnvironment({}),
+      cwd: nested,
+    }).exitCode,
   ).toBe(0)
 
   const result = deleteCommand(path, {
@@ -240,8 +244,10 @@ test('deleteCommand gives rm for a tracked folder that holds a nested repository
   commit()
 
   expect(
-    Bun.spawnSync([git, 'init', '--quiet'], { cwd: join(path, 'reference') })
-      .exitCode,
+    Bun.spawnSync([git, 'init', '--quiet'], {
+      env: childEnvironment({}),
+      cwd: join(path, 'reference'),
+    }).exitCode,
   ).toBe(0)
 
   const result = deleteCommand(path, {

@@ -1,7 +1,7 @@
 import { rmSync, realpathSync, mkdtempSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { inside } from '../../src/files/index.ts'
 import { commandStderr } from './command-stderr.ts'
 import { childEnvironment } from './child-environment.ts'
@@ -17,11 +17,12 @@ export function fixture(base = tmpdir()) {
   return cwd
 }
 
-// Claude inspects ancestors of the project, even outside HOME. Windows commonly
-// locates TMP in the real user home, so choose a writable location outside it.
+// Claude checks project ancestors. Windows can place TMP inside the real
+// account home, so use the account path even with the test home mock active.
 export function fixtureOutsideHome(): string {
-  const home = realpathSync(homedir())
-  const publicHome = process.env.PUBLIC ?? join(dirname(home), 'Public')
+  const accountHome = userInfo().homedir
+  const home = realpathSync(accountHome)
+  const publicHome = process.env.PUBLIC ?? join(dirname(accountHome), 'Public')
 
   const candidates =
     process.platform === 'win32'

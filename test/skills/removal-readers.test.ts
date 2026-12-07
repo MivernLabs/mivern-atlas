@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import {
   diagnosticRow,
   homesSupport,
@@ -155,7 +156,7 @@ test('skill remove --host reads the remaining hosts right before it deletes a co
 import { renameSync, symlinkSync } from 'node:fs';
 console.log(await skills.${removeCodex(`afterWrite: () => { renameSync('.claude/skills', 'saved-claude-skills'); symlinkSync(${JSON.stringify(join(cwd, '.agents/skills'))}, '.claude/skills', 'dir') }`)})`,
     ],
-    { cwd },
+    { env: childEnvironment({}), cwd },
   )
 
   expect(removed.stderr.toString()).toBe('')

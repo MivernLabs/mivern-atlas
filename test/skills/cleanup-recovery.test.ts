@@ -13,6 +13,7 @@ import {
   symlinkSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import { prepareSkillSync } from '../../src/skills/index.ts'
 import { homesSupport, shownPath, skillsSupport } from '../support/index.ts'
 import { interruptedRecovery } from '../support/staging-recovery.ts'
@@ -62,7 +63,7 @@ function interruptCleanup(hook: string) {
     });
   `,
     ],
-    { cwd },
+    { env: childEnvironment({}), cwd },
   )
 
   expect(child.exitCode).toBe(75)
@@ -216,9 +217,11 @@ for (const { kind, replacement } of [
         writeFileSync(userFile, 'Keep this file.')
       }
 
-      expect(Bun.spawnSync(['/usr/bin/chflags', 'uchg', entry]).exitCode).toBe(
-        0,
-      )
+      expect(
+        Bun.spawnSync(['/usr/bin/chflags', 'uchg', entry], {
+          env: childEnvironment({}),
+        }).exitCode,
+      ).toBe(0)
 
       try {
         const preview = run(cwd, 'sync', '--dry-run')
@@ -248,7 +251,9 @@ for (const { kind, replacement } of [
       } finally {
         if (existsSync(entry)) {
           expect(
-            Bun.spawnSync(['/usr/bin/chflags', 'nouchg', entry]).exitCode,
+            Bun.spawnSync(['/usr/bin/chflags', 'nouchg', entry], {
+              env: childEnvironment({}),
+            }).exitCode,
           ).toBe(0)
         }
       }
@@ -276,7 +281,11 @@ test.skipIf(process.platform !== 'darwin')(
     renameSync(host, moved)
     symlinkSync(moved, host, 'dir')
 
-    expect(Bun.spawnSync(['/usr/bin/chflags', 'uchg', stage]).exitCode).toBe(0)
+    expect(
+      Bun.spawnSync(['/usr/bin/chflags', 'uchg', stage], {
+        env: childEnvironment({}),
+      }).exitCode,
+    ).toBe(0)
 
     try {
       const preview = run(cwd, 'sync', '--dry-run')
@@ -304,7 +313,9 @@ test.skipIf(process.platform !== 'darwin')(
     } finally {
       if (existsSync(stage)) {
         expect(
-          Bun.spawnSync(['/usr/bin/chflags', 'nouchg', stage]).exitCode,
+          Bun.spawnSync(['/usr/bin/chflags', 'nouchg', stage], {
+            env: childEnvironment({}),
+          }).exitCode,
         ).toBe(0)
       }
     }

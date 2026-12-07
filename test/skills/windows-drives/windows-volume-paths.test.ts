@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../../support/child-environment.ts'
 import { skillsSupport } from '../../support/index.ts'
 import {
   adminShare,
@@ -35,7 +36,10 @@ const { fixture, homeFixture, localSkill, run } = skillsSupport
 // the path is spelled.
 
 function windows(...args: string[]) {
-  const result = Bun.spawnSync(['cmd', '/c', ...args])
+  const result = Bun.spawnSync(['cmd', '/c', ...args], {
+    env: childEnvironment({}),
+  })
+
   expect(result.stderr.toString()).toBe('')
   expect(result.exitCode).toBe(0)
 }
@@ -92,7 +96,10 @@ function withMount(volume: string, body: (mount: string) => void) {
   const holder = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-mount-')))
   const mount = join(holder, 'm')
   mkdirSync(mount)
-  const mounted = Bun.spawnSync(['mountvol', mount, volume])
+
+  const mounted = Bun.spawnSync(['mountvol', mount, volume], {
+    env: childEnvironment({}),
+  })
 
   if (mounted.exitCode !== 0) {
     rmdirSync(mount)
@@ -106,7 +113,9 @@ function withMount(volume: string, body: (mount: string) => void) {
   try {
     body(mount)
   } finally {
-    const removed = Bun.spawnSync(['mountvol', mount, '/D'])
+    const removed = Bun.spawnSync(['mountvol', mount, '/D'], {
+      env: childEnvironment({}),
+    })
 
     if (removed.exitCode !== 0)
       throw new Error(
@@ -140,7 +149,7 @@ windowsTest(
       refused(run(cwd, 'add', 'agent-workflow', ...scope))
       expect(existsSync(join(real, '.claude/CLAUDE.md'))).toBe(false)
     } finally {
-      Bun.spawnSync(['subst', drive, '/d'])
+      Bun.spawnSync(['subst', drive, '/d'], { env: childEnvironment({}) })
     }
   },
 )
@@ -165,7 +174,7 @@ windowsTest(
       refused(run(cwd, 'add', 'agent-workflow', ...scope))
       expect(existsSync(join(real, '.claude/CLAUDE.md'))).toBe(false)
     } finally {
-      Bun.spawnSync(['subst', drive, '/d'])
+      Bun.spawnSync(['subst', drive, '/d'], { env: childEnvironment({}) })
     }
   },
 )
@@ -186,7 +195,7 @@ windowsTest(
       rmSync(copy, { recursive: true })
       windows('mklink', '/D', copy, `${drive}\\review-check`)
     } finally {
-      Bun.spawnSync(['subst', drive, '/d'])
+      Bun.spawnSync(['subst', drive, '/d'], { env: childEnvironment({}) })
     }
 
     expect(existsSync(`${drive}\\`)).toBe(false)
@@ -352,7 +361,9 @@ windowsTest(
       expect(result.code).toBe(1)
       expect(readFileSync(skill, 'utf8')).toBe(before)
     } finally {
-      Bun.spawnSync(['net', 'use', drive, '/delete', '/y'])
+      Bun.spawnSync(['net', 'use', drive, '/delete', '/y'], {
+        env: childEnvironment({}),
+      })
     }
   },
 )

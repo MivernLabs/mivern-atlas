@@ -9,6 +9,7 @@ import {
   readFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import {
   diagnosticRow,
   homesSupport,
@@ -57,7 +58,7 @@ test('sync restores a recorded interrupted backup and doctor reports unrecorded 
     });
   `,
     ],
-    { cwd },
+    { env: childEnvironment({}), cwd },
   )
 
   expect(child.exitCode).toBe(75)
@@ -153,7 +154,7 @@ function interruptUpdate(
     });
   `,
     ],
-    { cwd },
+    { env: childEnvironment({}), cwd },
   )
 
   expect(child.exitCode).toBe(75)

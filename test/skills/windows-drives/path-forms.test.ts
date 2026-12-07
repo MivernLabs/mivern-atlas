@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../../support/child-environment.ts'
 import { homesSupport, shownPath } from '../../support/index.ts'
 import {
   substProbe,
@@ -477,12 +478,19 @@ windowsTest(rootedName, substSkip, () => {
   const missing = join(root, 'missing')
   const rooted = missing.slice(parse(root).root.length - 1)
 
-  const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', copy, rooted])
+  const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', copy, rooted], {
+    env: childEnvironment({}),
+  })
+
   expect(made.exitCode).toBe(0)
   expect(readlinkSync(copy)).toBe(rooted)
 
   const { drive } = substProbe() as { drive: string }
-  const mapped = Bun.spawnSync(['subst', drive, directory('atlas-subst-')])
+
+  const mapped = Bun.spawnSync(['subst', drive, directory('atlas-subst-')], {
+    env: childEnvironment({}),
+  })
+
   expect(mapped.exitCode).toBe(0)
   const cwd = process.cwd()
 
@@ -499,7 +507,7 @@ windowsTest(rootedName, substSkip, () => {
     rmdirSync(missing)
   } finally {
     process.chdir(cwd)
-    Bun.spawnSync(['subst', drive, '/d'])
+    Bun.spawnSync(['subst', drive, '/d'], { env: childEnvironment({}) })
   }
 })
 
@@ -515,14 +523,21 @@ windowsTest(substLinkName, substSkip, () => {
   const rooted = missing.slice(parse(root).root.length - 1)
   const substFolder = directory('atlas-subst-')
   const { drive } = substProbe() as { drive: string }
-  const mapped = Bun.spawnSync(['subst', drive, substFolder])
+
+  const mapped = Bun.spawnSync(['subst', drive, substFolder], {
+    env: childEnvironment({}),
+  })
+
   expect(mapped.exitCode).toBe(0)
 
   try {
     const link = `${drive}\\links\\review-check`
     mkdirSync(`${drive}\\links`)
 
-    const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', link, rooted])
+    const made = Bun.spawnSync(['cmd', '/c', 'mklink', '/D', link, rooted], {
+      env: childEnvironment({}),
+    })
+
     expect(made.exitCode).toBe(0)
 
     // The set also keeps the spelling on the subst letter.
@@ -539,7 +554,7 @@ windowsTest(substLinkName, substSkip, () => {
     expect(realpathSync.native(link)).toBe(realpathSync.native(missing))
     rmdirSync(missing)
   } finally {
-    Bun.spawnSync(['subst', drive, '/d'])
+    Bun.spawnSync(['subst', drive, '/d'], { env: childEnvironment({}) })
   }
 })
 
@@ -558,27 +573,26 @@ windowsTest(
     const copy = join(root, 'skills/review-check')
     const unknown = join(root, 'skills/unknown')
 
-    const made = Bun.spawnSync([
-      'cmd',
-      '/c',
-      'mklink',
-      '/D',
-      copy,
-      `${volume}${below}`,
-    ])
+    const made = Bun.spawnSync(
+      ['cmd', '/c', 'mklink', '/D', copy, `${volume}${below}`],
+      { env: childEnvironment({}) },
+    )
 
     expect(made.exitCode).toBe(0)
     expect(pathForms(copy)).toContain(missing)
 
     // A volume that no drive or folder mounts names no single path.
-    const madeUnknown = Bun.spawnSync([
-      'cmd',
-      '/c',
-      'mklink',
-      '/D',
-      unknown,
-      '\\\\?\\Volume{00000000-0000-0000-0000-000000000000}\\x',
-    ])
+    const madeUnknown = Bun.spawnSync(
+      [
+        'cmd',
+        '/c',
+        'mklink',
+        '/D',
+        unknown,
+        '\\\\?\\Volume{00000000-0000-0000-0000-000000000000}\\x',
+      ],
+      { env: childEnvironment({}) },
+    )
 
     expect(madeUnknown.exitCode).toBe(0)
     expectForms(pathForms(unknown), [unknown])

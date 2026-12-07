@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { expect } from 'bun:test'
+import { childEnvironment } from '../support/child-environment.ts'
 import { fileIdentity } from '../../src/files/index.ts'
 import { snapshot } from '../../src/skills/transactions/index.ts'
 import { checkInPlace } from '../../src/skills/install/index.ts'
@@ -71,7 +72,7 @@ function adopted(cwd: string, files: Record<string, string>) {
 
   const folder = join(cwd, '.agents/skills/review-check')
   mkdirSync(join(cwd, '.agents/skills'), { recursive: true })
-  Bun.spawnSync(['cp', '-R', source, folder])
+  Bun.spawnSync(['cp', '-R', source, folder], { env: childEnvironment({}) })
   success(cwd, 'init')
   expect(success(cwd, ...add)).toContain('adopt:')
 
