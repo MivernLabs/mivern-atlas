@@ -119,54 +119,6 @@ test('different writers conflict at file level even when hosts select different 
   expect([read(file), read(manifest)]).toEqual(before)
 })
 
-function expectSharedConflict(
-  run: ReturnType<typeof workspace>['run'],
-  snapshot: ReturnType<typeof workspace>['snapshot'],
-  [one, two]: readonly [string, string],
-  env: Record<string, string>,
-  { home, file }: { readonly home: string; readonly file: string },
-): void {
-  let diagnostics: string[] | undefined
-
-  for (const [first, second] of [
-    [one, two],
-    [two, one],
-  ] as const) {
-    const before = snapshot()
-    const config = read(file)
-
-    const result = run(
-      [
-        'mcp',
-        'add',
-        'tools',
-        ...user,
-        '--host',
-        first,
-        '--host',
-        second,
-        '--',
-        'node',
-      ],
-      env,
-    )
-
-    expect(result.code).toBe(1)
-    expect(result.err.match(/share one config file/g)).toHaveLength(2)
-
-    expect(result.err).toContain(
-      `share one config file at ~/${portablePath(relative(home, file))} but use different MCP writers`,
-    )
-
-    expect(result.err).not.toContain(portablePath(file))
-    const lines = result.err.trim().split('\n').sort()
-    expect(lines).toEqual(diagnostics ?? lines)
-    diagnostics = lines
-    expect(snapshot()).toEqual(before)
-    expect(read(file)).toBe(config)
-  }
-}
-
 test.each([
   {
     hosts: ['cursor', 'kiro', 'factory'],
@@ -259,3 +211,51 @@ test('reports explicit linked Cursor and Kiro selections as unsupported', () => 
   expect(result.err).not.toContain('share one config file')
   expect(snapshot()).toEqual(before)
 })
+
+function expectSharedConflict(
+  run: ReturnType<typeof workspace>['run'],
+  snapshot: ReturnType<typeof workspace>['snapshot'],
+  [one, two]: readonly [string, string],
+  env: Record<string, string>,
+  { home, file }: { readonly home: string; readonly file: string },
+): void {
+  let diagnostics: string[] | undefined
+
+  for (const [first, second] of [
+    [one, two],
+    [two, one],
+  ] as const) {
+    const before = snapshot()
+    const config = read(file)
+
+    const result = run(
+      [
+        'mcp',
+        'add',
+        'tools',
+        ...user,
+        '--host',
+        first,
+        '--host',
+        second,
+        '--',
+        'node',
+      ],
+      env,
+    )
+
+    expect(result.code).toBe(1)
+    expect(result.err.match(/share one config file/g)).toHaveLength(2)
+
+    expect(result.err).toContain(
+      `share one config file at ~/${portablePath(relative(home, file))} but use different MCP writers`,
+    )
+
+    expect(result.err).not.toContain(portablePath(file))
+    const lines = result.err.trim().split('\n').sort()
+    expect(lines).toEqual(diagnostics ?? lines)
+    diagnostics = lines
+    expect(snapshot()).toEqual(before)
+    expect(read(file)).toBe(config)
+  }
+}

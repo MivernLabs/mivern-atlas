@@ -91,13 +91,12 @@ export function planMcp(
       retired.push({ location: { host, file, name }, target })
   }
 
-  const retiringSelection =
-    edit !== undefined && !selections.has(edit.name) ? edit.previous : undefined
-
+  // Records retire under the hosts that selected them before this edit, or
+  // under the project hosts during sync.
   const retiringHosts =
     context.scope === 'project' &&
-    (edit === undefined || retiringSelection !== undefined)
-      ? hostsFor(retiringSelection)
+    (edit === undefined || edit.previous !== undefined)
+      ? hostsFor(edit?.previous)
       : []
 
   const shared = analyzeSharedTargets({

@@ -116,6 +116,45 @@ test.each([
   },
 )
 
+test.each([
+  { name: 'without', env: { PATH: '' } },
+  { name: 'with', env: undefined },
+])(
+  'moving a shared Claude and Muse entry to another host retires it $name the Claude CLI',
+  ({ env }) => {
+    const { run, config, installs, calls } = workspace()
+
+    expect(
+      run([
+        'mcp',
+        'add',
+        'tools',
+        '--host',
+        'claude',
+        '--host',
+        'muse',
+        '--',
+        'node',
+      ]).code,
+    ).toBe(0)
+
+    const moved = run(
+      ['mcp', 'add', 'tools', '--host', 'factory', '--', 'node'],
+      env,
+    )
+
+    expect(moved.code).toBe(0)
+    expect(moved.out).toContain('MCP tools (claude)  .mcp.json  Removed.')
+    expect(json(config).mcpServers).toEqual({})
+
+    expect(json(installs).installs).toEqual([
+      expect.objectContaining({ host: 'factory' }),
+    ])
+
+    expect(calls()).toEqual([])
+  },
+)
+
 test('Claude and Muse recognize the shared stdio defaults in existing entries', () => {
   const { config, installs, run, calls } = workspace()
   const existing = { mcpServers: { tools: { command: 'node' } } }
