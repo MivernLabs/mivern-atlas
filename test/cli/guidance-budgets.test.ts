@@ -32,11 +32,11 @@ test('sync writes guidance and doctor fails only budgets that are over the limit
   expect(passed.filter(({ message }) => message.includes(' bytes'))).toEqual([
     expect.objectContaining({
       level: 'ok',
-      message: expect.stringContaining('/ 32,768 bytes (default)'),
+      message: expect.stringContaining('of 32,768 bytes (default)'),
     }),
     expect.objectContaining({
       level: 'ok',
-      message: expect.stringContaining('/ 24,000 bytes'),
+      message: expect.stringContaining('of 24,000 bytes'),
     }),
   ])
 
@@ -55,7 +55,8 @@ test('sync writes guidance and doctor fails only budgets that are over the limit
   expect(checks.filter(({ level }) => level === 'fail')).toEqual([
     expect.objectContaining({
       file: 'AGENTS.md',
-      message: expect.stringContaining('/ 24,000 bytes and exceeds the limit'),
+      message: expect.stringContaining('of 24,000 bytes and exceeds the limit'),
+      next: ['Shorten the authored rules in .atlas/rules/.'],
     }),
   ])
 
@@ -67,16 +68,19 @@ test('sync writes guidance and doctor fails only budgets that are over the limit
 
   expect(rejected.filter(({ level }) => level === 'fail')).toEqual([
     expect.objectContaining({
-      message: expect.stringContaining('/ 32,768 bytes (default) and exceeds'),
+      message: expect.stringContaining('of 32,768 bytes (default) and exceeds'),
     }),
     expect.objectContaining({
-      message: expect.stringContaining('/ 24,000 bytes and exceeds'),
+      message: expect.stringContaining('of 24,000 bytes and exceeds'),
     }),
   ])
 })
 
 test('counts inherited guidance and names the files that push the chain over', () => {
-  const { cwd, home, invoke } = explainFixture()
+  const { cwd: workspace, home, invoke: run } = explainFixture()
+  const cwd = join(workspace, 'nested')
+  mkdirSync(cwd)
+  const invoke = (args: string[]) => run(args, cwd)
   expect(invoke(['init']).code).toBe(0)
   mkdirSync(join(home, '.git'))
 
@@ -93,12 +97,13 @@ test('counts inherited guidance and names the files that push the chain over', (
 
   put(cwd, 'app/index.ts', '')
   put(home, 'AGENTS.md', 'a'.repeat(32_768))
+  put(workspace, 'AGENTS.md', 'Parent guidance.\n')
 
   const result = invoke(['sync'])
   expect(result.code).toBe(0)
 
   expect(result.stderr).toContain(
-    'The chain exceeds the limit because it includes ../AGENTS.md.',
+    'The chain exceeds the limit because it includes ../../AGENTS.md and ../AGENTS.md.',
   )
 
   expect(existsSync(join(cwd, 'app', 'AGENTS.md'))).toBe(true)
@@ -106,9 +111,10 @@ test('counts inherited guidance and names the files that push the chain over', (
 
   expect(budgets.find(({ path }) => path === 'app/AGENTS.md')).toMatchObject({
     over: true,
-    inheritedOverage: ['../AGENTS.md'],
+    inheritedOverage: ['../../AGENTS.md', '../AGENTS.md'],
     files: [
-      { path: '../AGENTS.md', bytes: 32_768 },
+      { path: '../../AGENTS.md', bytes: 32_768 },
+      { path: '../AGENTS.md', bytes: 17 },
       { path: 'AGENTS.md', bytes: expect.any(Number) },
       { path: 'app/AGENTS.md', bytes: expect.any(Number) },
     ],
@@ -122,7 +128,10 @@ test('counts inherited guidance and names the files that push the chain over', (
     expect.objectContaining({
       file: 'app/AGENTS.md',
       level: 'fail',
-      next: ['The chain exceeds the limit because it includes ../AGENTS.md.'],
+      next: [
+        'The chain exceeds the limit because it includes ../../AGENTS.md and ../AGENTS.md.',
+        'Shorten the authored rules in .atlas/rules/ and .atlas/scopes/app/.',
+      ],
     }),
   )
 })
@@ -289,6 +298,6 @@ test('a personal budget suggests the rules picker with the same home for an unqu
     message.includes('Antigravity'),
   )
 
-  expect(budget?.next?.[0]).toContain('atlas rules -i --scope user --home ')
+  expect(budget?.next?.[0]).toContain('atlas rules -i --scope user --home=')
   expect(budget?.next?.[0]).toContain(home.replaceAll('\\', '/'))
 })

@@ -11,4 +11,9 @@ export {
   type CodexBudgetSettings,
   type HostBudget,
 } from './measure.ts'
-export { hostBudgetMessage, hostBudgetSteps } from './output.ts'
+export {
+  hostBudgetDiagnosticSteps,
+  hostBudgetMessage,
+  hostBudgetSteps,
+  unreadableCodexMessage,
+} from './output.ts'

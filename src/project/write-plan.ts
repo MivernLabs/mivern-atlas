@@ -126,7 +126,7 @@ export function writePlan(
     toggles: groups.root.toggles,
   })
 
-  const hosts = context.scope === 'user' ? targetHosts(context, manifest) : []
+  const hosts = targetHosts(context, manifest)
 
   const messages = [
     ...unsupported(context, hosts),

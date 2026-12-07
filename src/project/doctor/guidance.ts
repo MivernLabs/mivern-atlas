@@ -25,6 +25,8 @@ import {
 import {
   codexGuidanceChain,
   type CodexBudgetSettings,
+  hostBudgetDiagnosticSteps,
+  unreadableCodexMessage,
 } from '../budgets/index.ts'
 import { guidanceReader } from '../guidance-read.ts'
 import { type SyncStops } from './sync-stops.ts'
@@ -153,19 +155,10 @@ function checkTarget(
 
         if (read.codexUnavailable)
           diagnostics.push({
-            ...diagnostic(
-              'warn',
-              target.file,
-              'Codex guidance chain could not be measured.',
-            ),
+            ...diagnostic('warn', target.file, unreadableCodexMessage),
             recovery: {
               why: undefined,
-              next: chain.diagnostics.map(({ path, message }) => [
-                'Atlas checked ',
-                mark('path', escapeHidden(path)),
-                '. ',
-                message,
-              ]),
+              next: hostBudgetDiagnosticSteps(chain.diagnostics),
             },
           })
       }

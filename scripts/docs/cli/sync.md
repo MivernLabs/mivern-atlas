@@ -1,7 +1,7 @@
 Reconcile generated guidance, locks, installed skills and MCP servers against saved selections. Project sync includes the root and all configured subdirectories. Personal sync uses the profile's `hosts` or detects hosts when the field is absent. Sync preserves pack versions.
 
 - `--scope project|user` selects the current project by default or the personal profile.
-- `--home <dir>` selects the personal profile and host configuration when used with `--scope user`.
+- `--home <dir>` overrides the home. It requires `--scope user`.
 - `--offline` uses verified cached GitHub resources. The cache must already contain the content. By default Atlas can fetch missing GitHub content.
 - `--dry-run` previews sync steps without applying them.
 - `--check` exits with 3 when sync would change files. It exits with 0 when the plan is clean.
@@ -19,7 +19,7 @@ The file list includes generated guidance, locks, local records, caches, host MC
 
 Without `--diff-text`, Atlas prints paths and actions. With it, Atlas shows available UTF-8 changes to text it owns. Guidance diffs cover the managed section, including its markers. In files that Atlas edits in part, such as `config.toml` and `.atlas/.gitignore`, the diff shows only the lines Atlas adds or removes, with no surrounding context. Binary files, text that is not valid UTF-8 and records whose contents depend on publication still appear in the file list. The output can include private rules that Atlas generated, so keep this flag out of shared CI logs.
 
-Sync warns on stderr when guidance exceeds a targeted host's byte budget. It still writes the guidance and keeps its usual exit status. The warning names the measured files and up to the three largest enabled pack sections with commands to disable them. It names inherited files when they put Codex over its limit. Like doctor, sync reads the user's Codex config for the per-machine limit and warns if Codex disables project instructions. Use [doctor](https://docs.mivern.ai/atlas/reference/cli/doctor) to make an overage fail a check.
+Sync warns on stderr when guidance exceeds a targeted host's byte budget. It still writes the guidance and keeps its usual exit status. The warning names the measured files and up to the three largest enabled pack sections with commands to disable them. If there are no enabled pack sections to list, sync points to the authored rules. It names inherited files when they put Codex over its limit. Like doctor, sync reads the user's Codex config for the per-machine limit and warns if Codex disables project instructions. Use [doctor](https://docs.mivern.ai/atlas/reference/cli/doctor) to make an overage fail a check.
 
 JSON previews include a `budgets` array for targeted hosts. Each entry has `host`, `path`, `bytes`, `limit`, `limitSource` (`default`, `user-config` or `host-limit`), `status` (`measured`, `disabled` or `unreadable`), `over`, `files`, `inheritedOverage`, `largestSections` and `diagnostics`. The `disabled` and `unreadable` statuses mean Codex loads no project instructions. In those cases `bytes` is zero, `over` is false, and `files` and `largestSections` are empty.
 

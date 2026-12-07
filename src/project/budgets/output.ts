@@ -1,8 +1,18 @@
 import { dirname } from 'node:path'
-import { visiblePath } from '../../guidance/index.ts'
-import { mark, type OutputPart } from '../../output/index.ts'
-import { scopedStep, type ProjectContext } from '../context.ts'
+import { rulesLabel, visiblePath } from '../../guidance/index.ts'
+import {
+  mark,
+  scopedCommandParts,
+  type OutputPart,
+} from '../../output/index.ts'
+import { scopedStep, scopeFlags, type ProjectContext } from '../context.ts'
+import { type GuidanceDiagnostic } from '../guidance-read.ts'
 import { type HostBudget } from './measure.ts'
+
+export const unreadableCodexMessage =
+  'Atlas could not measure the Codex guidance chain.'
+
+const pathList = new Intl.ListFormat('en-US', { type: 'conjunction' })
 
 export function hostBudgetMessage(
   budget: HostBudget,
@@ -10,8 +20,7 @@ export function hostBudgetMessage(
 ): OutputPart[] {
   if (budget.status === 'disabled')
     return ['Codex loads no project instructions with a 0-byte budget.']
-  if (budget.status === 'unreadable')
-    return ['Codex guidance chain could not be measured.']
+  if (budget.status === 'unreadable') return [unreadableCodexMessage]
 
   const source =
     budget.limitSource === 'default'
@@ -20,7 +29,7 @@ export function hostBudgetMessage(
         ? ' (user config)'
         : ''
 
-  const sizes = `${formatBytes(budget.bytes)} / ${formatBytes(budget.limit)} bytes${source}`
+  const sizes = `${formatBytes(budget.bytes)} of ${formatBytes(budget.limit)} bytes${source}`
 
   const ending: OutputPart[] = [
     ...(budget.over ? [mark('verb', ' and exceeds the limit')] : []),
@@ -54,24 +63,29 @@ export function hostBudgetMessage(
   ]
 }
 
+export function hostBudgetDiagnosticSteps(
+  diagnostics: readonly GuidanceDiagnostic[],
+): OutputPart[][] {
+  const byPath = Map.groupBy(diagnostics, ({ path }) => path)
+
+  return [...byPath].map(([path, entries]) => [
+    'Atlas checked ',
+    mark('path', visiblePath(path)),
+    '. ',
+    entries.map(({ message }) => message).join(' '),
+  ])
+}
+
 export function hostBudgetSteps(
   context: ProjectContext,
   budget: HostBudget,
 ): OutputPart[][] {
-  const steps: OutputPart[][] = budget.diagnostics.map(({ path, message }) => [
-    'Atlas checked ',
-    mark('path', visiblePath(path)),
-    '. ',
-    message,
-  ])
+  const steps = hostBudgetDiagnosticSteps(budget.diagnostics)
 
   if (budget.inheritedOverage.length > 0)
     steps.push([
       'The chain exceeds the limit because it includes ',
-      ...budget.inheritedOverage.flatMap((path, index) => [
-        ...(index === 0 ? [] : [', ']),
-        mark('path', visiblePath(path)),
-      ]),
+      ...formatPathList(budget.inheritedOverage),
       '.',
     ])
 
@@ -97,23 +111,62 @@ export function hostBudgetSteps(
     ]
 
     if (command) step.push('Run ', mark('command', command), '.')
-    else {
-      const folder = dirname(path)
-
-      const scope =
-        context.scope === 'project' && folder !== '.' ? folder : undefined
-
+    else
       step.push(
         'Run ',
-        ...scopedStep(context, 'atlas rules -i', scope),
+        ...pickerStep(context, path),
         ' to disable this section.',
       )
-    }
 
     steps.push(step)
   }
 
+  if (budget.over && budget.largestSections.length === 0) {
+    const folder = scopeFolder(context, budget.path)
+    const directories = [rulesLabel(context.scope, folder) + '/']
+
+    if (folder !== undefined && budget.host === 'codex')
+      directories.unshift(rulesLabel(context.scope) + '/')
+
+    steps.push([
+      'Shorten the authored rules in ',
+      ...formatPathList(directories),
+      '.',
+    ])
+  }
+
   return steps
+}
+
+function pickerStep(context: ProjectContext, path: string): OutputPart[] {
+  const command = 'atlas rules -i'
+
+  if (context.scope === 'project')
+    return scopedStep(context, command, scopeFolder(context, path))
+
+  const flags = scopeFlags(context)?.replace(
+    /^ --scope user --home /,
+    ' --scope user --home=',
+  )
+
+  return scopedCommandParts(command, flags)
+}
+
+function scopeFolder(
+  context: ProjectContext,
+  path: string,
+): string | undefined {
+  const folder = dirname(path)
+
+  return context.scope === 'project' && folder !== '.' ? folder : undefined
+}
+
+function formatPathList(paths: readonly string[]): OutputPart[] {
+  return pathList
+    .formatToParts(paths)
+    .map(({ type, value }) =>
+      type === 'element' ? mark('path', visiblePath(value)) : value,
+    )
 }
 
 function formatBytes(bytes: number): string {

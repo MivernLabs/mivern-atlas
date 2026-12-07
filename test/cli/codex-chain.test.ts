@@ -68,7 +68,7 @@ test('explain, rules and doctor measure the same Codex chain through a custom ma
   )
 
   expect(doctor.stdout).toContain(
-    `Codex guidance chain uses ${formatted(codex.bytes)} / 32,768 bytes (default) and exceeds the limit. Atlas measured ${measuredFiles.join(', ')}.`,
+    `Codex guidance chain uses ${formatted(codex.bytes)} of 32,768 bytes (default) and exceeds the limit. Atlas measured ${measuredFiles.join(', ')}.`,
   )
 })
 

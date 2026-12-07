@@ -1,6 +1,6 @@
 Check pins, generated instructions, host configuration, size budgets and recorded skill destinations. Doctor reports missing, edited and duplicate skill copies and a missing or stale skill lock. An edit to a managed `SKILL.md` or supporting file, or a moved skill lock, fails with the next step sync gives.
 
-Doctor fails when checked guidance exceeds a targeted host's byte budget. It reports the measured bytes, limit and files. Each overage lists up to three enabled pack sections with the largest byte counts and commands to disable them. When inherited files put Codex over its limit, doctor names those files.
+Doctor fails when checked guidance exceeds a targeted host's byte budget. It reports the measured bytes, limit and files. Doctor lists up to three of the largest enabled pack sections and gives commands to disable them. If there are no enabled pack sections to list, it points to the authored rules in `.atlas/rules/` or the configured scope's rules directory. When inherited files put Codex over its limit, doctor names those files.
 
 In a project, `hosts` in `atlas.json` narrows the budget checks at the root and in each configured scope. When the field is absent, Atlas checks every registered host with a supported budget. Atlas checks each rendered Antigravity file against 24,000 bytes. The [Antigravity rules reference](https://antigravity.google/docs/rules/#size-limits-and-token-budgets) explains that the host applies its limit after expanding includes. Atlas measures the rendered file.
 
@@ -17,7 +17,7 @@ In a project, doctor also fails when a folder's `AGENTS.md` still holds the Atla
 Git mode does not see three kinds of folders. It skips ignored folders. It does not list the files of a nested repository that is not a submodule, or the files inside a submodule. Doctor also skips a path that Git lists through a link or outside the project, such as a folder replaced by a link after Git recorded it.
 
 - `--scope project|user` checks the current project by default or the personal profile.
-- `--home <dir>` selects the personal profile and host configuration when used with `--scope user`.
+- `--home <dir>` overrides the home. It requires `--scope user`.
 - `--json` writes the diagnostic array to stdout. Text output aligns the check labels, shows suggested actions below their checks and ends with separate counts of failed checks, warnings and passed checks. A diagnostic may include an `action` string in JSON.
 
 Doctor already uses the verified cache for pinned GitHub guidance. `--offline` and `--dry-run` apply to `sync`.

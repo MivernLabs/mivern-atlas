@@ -15,8 +15,8 @@ test('doctor aligns its rows and actions and appends a summary in both color mod
   const { ok, fail, info, next } = terminalSymbols()
   const guidance = join(cwd, 'AGENTS.md')
   const bytes = readFileSync(guidance).length.toLocaleString('en-US')
-  const codex = `Codex guidance chain uses ${bytes} / 32,768 bytes (default). Atlas measured AGENTS.md (${bytes} bytes).`
-  const antigravity = `Antigravity guidance file uses ${bytes} / 24,000 bytes.`
+  const codex = `Codex guidance chain uses ${bytes} of 32,768 bytes (default). Atlas measured AGENTS.md (${bytes} bytes).`
+  const antigravity = `Antigravity guidance file uses ${bytes} of 24,000 bytes.`
 
   function doctor(color: boolean, ...args: string[]) {
     const result = Bun.spawnSync([process.execPath, cli, 'doctor', ...args], {

@@ -264,7 +264,7 @@ async function checkGuidanceSteps(
   const lock = readDoctorLock(context, lockReadable, stops)
   diagnostics.push(...lock.diagnostics)
 
-  const hosts = context.scope === 'user' ? targetHosts(context, manifest) : []
+  const hosts = targetHosts(context, manifest)
 
   if (context.scope === 'user') check.selected = hosts.map(({ id }) => id)
 

@@ -261,7 +261,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
         expect.objectContaining({
           level: 'warn',
           message: expect.stringContaining(
-            'Codex guidance chain could not be measured',
+            'Atlas could not measure the Codex guidance chain',
           ),
           next: expect.arrayContaining([
             'Atlas checked ../AGENTS.override.md. The guidance link has no target.',
@@ -299,10 +299,10 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
           file: 'AGENTS.md',
           level: 'warn',
           message: expect.stringContaining(
-            'Codex guidance chain could not be measured.',
+            'Atlas could not measure the Codex guidance chain.',
           ),
           next: expect.arrayContaining([
-            'Atlas checked AGENTS.md. Codex loads no project instructions when it cannot read a selected file.',
+            'Atlas checked AGENTS.md. Atlas could not read the guidance file. Codex loads no project instructions when it cannot read a selected file.',
           ]),
         }),
       )
@@ -335,3 +335,52 @@ test('labels a Codex config under a linked user home with a tilde', () => {
     message: 'project_doc_max_bytes is set to 0.',
   })
 })
+
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'doctor escapes control characters and reports an unreadable Codex path once',
+  () => {
+    const { cwd, home, invoke } = explainFixture()
+    const name = 'ARCHIVE\u0007.md'
+    const inherited = join(home, name)
+    const local = join(cwd, 'AGENTS.md')
+
+    put(
+      cwd,
+      'atlas.json',
+      JSON.stringify({ schema: 2, packs: {}, hosts: ['codex'] }),
+    )
+
+    put(home, '.git/HEAD', 'ref: refs/heads/main\n')
+    put(home, name, 'Inherited guidance.\n')
+
+    put(
+      home,
+      '.codex/config.toml',
+      `project_doc_fallback_filenames = [${JSON.stringify(name)}]\n`,
+    )
+
+    expect(invoke(['init']).code).toBe(0)
+    expect(invoke(['sync']).code).toBe(0)
+    chmodSync(inherited, 0o000)
+    chmodSync(local, 0o000)
+
+    try {
+      const doctor = invoke(['doctor', '--json'])
+      expect(doctor.code).toBe(1)
+
+      expect(JSON.parse(doctor.stdout)).toContainEqual(
+        expect.objectContaining({
+          file: 'AGENTS.md',
+          level: 'warn',
+          message: 'Atlas could not measure the Codex guidance chain.',
+          next: [
+            'Atlas checked ../ARCHIVE\\u0007.md. Atlas could not read the guidance file. Codex loads no project instructions when it cannot read a selected file.',
+          ],
+        }),
+      )
+    } finally {
+      chmodSync(inherited, 0o600)
+      chmodSync(local, 0o600)
+    }
+  },
+)
