@@ -80,7 +80,7 @@ test('refuses the replacement when unrelated bytes change after the snapshot', (
     import { mock } from 'bun:test'
     const write = fs.writeFileSync
     mock.module('node:fs', () => ({ ...fs, writeFileSync(path, value, options) {
-      if (typeof path === 'number' && typeof value === 'string' &&
+      if (typeof path === 'number' && Buffer.isBuffer(value) &&
           value.includes('"mcpServers"') && value.includes('"new.js"'))
         write(${JSON.stringify(config)}, ${JSON.stringify(external)})
       write(path, value, options)
