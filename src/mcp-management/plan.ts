@@ -135,7 +135,7 @@ export function planMcp(
               ...location,
               kind: 'skipped',
               reason,
-              ...(shortReason === undefined ? {} : { shortReason }),
+              shortReason,
             },
       )
 

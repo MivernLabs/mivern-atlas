@@ -9,10 +9,14 @@ import {
   readHostEntries,
 } from './host-config.ts'
 
-const unsupported = {
-  reason:
-    'Atlas manages Codex MCP servers only in user scope and without environment references. Codex CLI stores literal environment values.',
-  shortReason: 'Codex needs user scope and no environment references.',
+const reason =
+  'Atlas manages Codex MCP servers only in user scope and without environment references. Codex CLI stores literal environment values.'
+
+const projectScope = { reason, shortReason: 'Codex needs user scope.' }
+
+const unsupportedEnv = {
+  reason,
+  shortReason: 'Codex needs a selection without environment references.',
 }
 
 // Codex 0.170 rewrites the whole table and drops fields its CLI cannot deserialize.
@@ -52,7 +56,7 @@ export const codexDriver: McpDriver = {
   target(context) {
     const { scope, home, homeOverride } = context
 
-    if (scope === 'project') return { kind: 'unsupported', ...unsupported }
+    if (scope === 'project') return { kind: 'unsupported', ...projectScope }
 
     const env = hostEnvironment(context)
     const fallback = join(home, '.codex')
@@ -91,7 +95,7 @@ export const codexDriver: McpDriver = {
       },
       unavailable,
       unsupportedSelection(_name, selection) {
-        if (selection.env?.length) return unsupported
+        if (selection.env?.length) return unsupportedEnv
       },
       expectedEntry({ command, args = [] }) {
         return { command, ...(args.length > 0 && { args }) }

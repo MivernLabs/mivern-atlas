@@ -34,7 +34,7 @@ export type DriverContext = {
 
 export type UnsupportedSelection = {
   readonly reason: string
-  readonly shortReason?: string | undefined
+  readonly shortReason: string
 }
 
 export type ConfigWriter = {

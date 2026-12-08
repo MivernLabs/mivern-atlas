@@ -113,8 +113,7 @@ function unsupported(
   host: HostId,
   { scope }: DriverContext,
 ): UnsupportedTarget {
-  return {
-    kind: 'unsupported',
-    reason: `MCP management is unsupported for ${host} in ${scope} scope.`,
-  }
+  const reason = `MCP management is unsupported for ${host} in ${scope} scope.`
+
+  return { kind: 'unsupported', reason, shortReason: reason }
 }

@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'bun:test'
-import { allHosts } from '../../src/hosts/index.ts'
+import { allHosts, hosts } from '../../src/hosts/index.ts'
 import { portablePath } from '../../src/files/index.ts'
 import { childEnvironment } from '../support/child-environment.ts'
 import { json, read, save, mcpFixtures } from '../support/mcp-management.ts'
@@ -41,7 +41,7 @@ test('groups skipped default hosts in human reports and preserves per-host JSON'
 
   const skippedHosts = allHosts.filter((id) => !supportedProjectHosts.has(id))
 
-  const group = `Skipped ${skippedHosts.length} default hosts in project scope: ${skippedHosts.join(', ')}. Codex needs user scope and no environment references.`
+  const group = `Skipped ${skippedHosts.length} default hosts in project scope: ${skippedHosts.join(', ')}. Codex needs user scope. Copilot CLI needs user scope. Goose needs user scope. Cline needs user scope.`
   const added = run(['mcp', 'add', 'tools', '--', 'node', 'tools.js'])
   expect(added.code).toBe(0)
   expect(added.err).toBe('')
@@ -155,6 +155,55 @@ test.each([{ hosts: ['claude'] }, { hosts: [] }])(
   },
 )
 
+// Each reason starts with the host's name, such as "Copilot CLI needs user
+// scope." or "Gemini CLI is unavailable.", so the first word identifies it.
+function expectReasonForEachHost(output: string): void {
+  const line = output.split('\n').find((text) => text.includes('Skipped '))
+
+  const match = /Skipped \d+ default hosts? in \w+ scope: ([^.]+)\. (.*)$/.exec(
+    line ?? '',
+  )
+
+  expect(match).not.toBeNull()
+
+  const [, named = '', reasons = ''] = match ?? []
+  const sentences = reasons.split(/(?<=\.) /)
+
+  for (const id of named.split(', ')) {
+    const label = hosts.find((host) => host.id === id)?.name.split(' ')[0]
+
+    expect({
+      id,
+      reason: sentences.some((s) => s.startsWith(`${label} `)),
+    }).toEqual({
+      id,
+      reason: true,
+    })
+  }
+}
+
+test('names a reason for every skipped default host', () => {
+  const { run } = workspace()
+  const withoutEnv = run(['mcp', 'add', 'tools', '--dry-run', '--', 'node'])
+  expect(withoutEnv.code).toBe(0)
+  expectReasonForEachHost(withoutEnv.out)
+
+  const withEnv = run([
+    'mcp',
+    'add',
+    'tools',
+    '--dry-run',
+    '--env',
+    'TOKEN',
+    '--',
+    'node',
+  ])
+
+  expect(withEnv.code).toBe(0)
+  expectReasonForEachHost(withEnv.out)
+  expect(withEnv.out).toContain('OpenCode needs a selection without')
+})
+
 test('groups two servers separately and keeps the profile host order', () => {
   const { home, run } = workspace()
   const scope = ['--scope', 'user']
@@ -181,7 +230,7 @@ test('groups two servers separately and keeps the profile host order', () => {
   expect(synced.code).toBe(0)
 
   const suffix =
-    'Skipped 2 default hosts in user scope: gemini, codex. Gemini needs a selection without environment references. Codex needs user scope and no environment references.'
+    'Skipped 2 default hosts in user scope: gemini, codex. Gemini needs a selection without environment references. Codex needs a selection without environment references.'
 
   expect(
     synced.out.split('\n').filter((line) => line.includes('Skipped ')),

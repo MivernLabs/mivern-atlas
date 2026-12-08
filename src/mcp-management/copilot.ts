@@ -65,6 +65,7 @@ export const copilotDriver: McpDriver = {
         kind: 'unsupported',
         reason:
           'Copilot CLI writes MCP entries only in user scope. Copilot CLI reads the project .mcp.json shared with Claude Code.',
+        shortReason: 'Copilot CLI needs user scope.',
         sharedFile: join(root, '.mcp.json'),
       }
 

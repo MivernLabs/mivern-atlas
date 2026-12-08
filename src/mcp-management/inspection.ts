@@ -67,7 +67,7 @@ export type Observation =
   | (Entry & {
       readonly kind: 'skipped'
       readonly reason: string
-      readonly shortReason?: string
+      readonly shortReason: string
       readonly deferredDefaultRemoval?: Install
     })
 
