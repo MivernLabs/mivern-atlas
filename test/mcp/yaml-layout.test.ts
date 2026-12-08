@@ -105,6 +105,30 @@ test('refuses an add that would drop a comment inside empty braces', () => {
     )
 })
 
+// A remove takes deeper comments after the entry, so an add into an empty
+// map puts the entry below them.
+test('keeps deeper comments after an empty map through an add and a remove', () => {
+  for (const text of [
+    '{}\n\n      # deep\n',
+    '{}\n      # deep\n',
+    'extensions: {}\n      # deep\nGOOSE_MODEL: gpt\n',
+  ]) {
+    const added = write(text, tools)
+    expect(added).toContain('# deep')
+    expect(write(added, undefined, tools)).toBe(text)
+  }
+
+  for (const text of [
+    'extensions:\n  {}\n      # deep\nGOOSE_MODEL: gpt\n',
+    'extensions:\n  {} # note\n      # deep\nGOOSE_MODEL: gpt\n',
+    'extensions:\n      # deep\nGOOSE_MODEL: gpt\n',
+  ]) {
+    const removed = write(write(text, tools), undefined, tools)
+    expect(removed).toContain('      # deep\n')
+    expect(parse(removed)).toEqual({ extensions: {}, GOOSE_MODEL: 'gpt' })
+  }
+})
+
 test('removes a deeper comment after a blank line with the entry', () => {
   const text = `extensions:
   other:

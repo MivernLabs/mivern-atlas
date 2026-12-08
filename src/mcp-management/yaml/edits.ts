@@ -4,6 +4,7 @@ import { record } from '../../json/index.ts'
 import { type HostEntries } from '../driver.ts'
 import {
   afterEntry,
+  pastDeeperComments,
   type BlockMap,
   columnOf,
   commentWithin,
@@ -64,14 +65,14 @@ export function planYamlEdits(
     if (line === undefined || commentWithin(parsed.comments, start, end)) return
 
     const entry = block({ [name]: value }, '  ', true)
+    const at = pastDeeperComments(text, line, 2) ?? line
 
     return edits([
       { start, end, text: `${key}:` },
       {
-        start: line.at,
-        end: line.at,
-        text:
-          line.lead === '' ? entry : line.lead + entry.slice(0, -eol.length),
+        start: at.at,
+        end: at.at,
+        text: at.lead === '' ? entry : at.lead + entry.slice(0, -eol.length),
       },
     ])
   }
@@ -108,8 +109,12 @@ export function planYamlEdits(
     const range = yaml.isMap(entries) ? entries.range : undefined
 
     if (line === undefined) return
-    if (range === undefined || range === null)
-      return edits([{ start: line.at, end: line.at, text: line.lead + entry }])
+
+    if (range === undefined || range === null) {
+      const at = pastDeeperComments(text, line, indent.length) ?? line
+
+      return edits([{ start: at.at, end: at.at, text: at.lead + entry }])
+    }
 
     // A comment inside the braces would be lost.
     if (commentWithin(parsed.comments, range[0], range[1])) return
@@ -121,25 +126,32 @@ export function planYamlEdits(
       if (own === undefined || text.slice(line.at, range[0]).trim() !== '')
         return
 
-      if (!commentWithin(parsed.comments, range[1], own.at))
-        return edits([{ start: line.at, end: own.at, text: own.lead + entry }])
+      const at = pastDeeperComments(text, own, indent.length) ?? own
+      const insert = { start: at.at, end: at.at, text: at.lead + entry }
+
+      if (!commentWithin(parsed.comments, range[1], own.at)) {
+        if (at.at === own.at)
+          return edits([
+            { start: line.at, end: own.at, text: own.lead + entry },
+          ])
+
+        return edits([{ start: line.at, end: own.at, text: '' }, insert])
+      }
 
       // Keep a comment after `{}`: drop `{}` and the spaces after it.
       const end =
         range[1] + (/^[ \t]*/.exec(text.slice(range[1]))?.[0].length ?? 0)
 
-      return edits([
-        { start: range[0], end, text: '' },
-        { start: own.at, end: own.at, text: own.lead + entry },
-      ])
+      return edits([{ start: range[0], end, text: '' }, insert])
     }
 
     // `extensions: {}`: drop `{}` and the spaces before it.
     const start = text.slice(0, range[0]).replace(/[ \t]+$/, '').length
+    const at = pastDeeperComments(text, line, indent.length) ?? line
 
     return edits([
       { start, end: range[1], text: '' },
-      { start: line.at, end: line.at, text: line.lead + entry },
+      { start: at.at, end: at.at, text: at.lead + entry },
     ])
   }
 

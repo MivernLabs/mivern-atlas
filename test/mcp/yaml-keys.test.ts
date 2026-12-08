@@ -90,6 +90,15 @@ test('returns undefined when a plain integer fits only 128 bits', () => {
     ),
   ).toBeUndefined()
 
+  // A plain key with a local tag reads as its untagged value, so only a
+  // string value names an entry.
+  expect(
+    yamlStringKeys(
+      'extensions:\n  !foo 123:\n    timeout: 1\n  ! true:\n    timeout: 1\n  !foo bar:\n    timeout: 1\n',
+      'extensions',
+    ),
+  ).toEqual(new Set(['bar']))
+
   // serde_yaml reads a local tag on a plain scalar as untagged, and reads
   // !!int in any style as an integer that must fit 64 bits.
   for (const tagged of [
