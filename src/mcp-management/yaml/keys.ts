@@ -50,13 +50,15 @@ function stringKey(yaml: typeof Yaml, key: unknown): string | undefined {
 // (value/de.rs:20-60) lacks visit_u128 and visit_i128, so serde's default
 // rejects a plain integer that fits only u128 or i128 (de.rs:1109-1114),
 // and the whole document fails to load. Goose then skips that config file
-// (goose base.rs:308-310 and 529-552).
+// (goose base.rs:308-310 and 529-552). serde_yaml also reads a plain
+// scalar tagged !!int or with a custom tag as an integer (de.rs:877-881,
+// 895-896 and 1224-1232), so only other core tags such as !!str skip it.
 function hasWideInteger(yaml: typeof Yaml, doc: Yaml.Document.Parsed): boolean {
   let found = false
 
   yaml.visit(doc, {
     Scalar(_key, node) {
-      const plain = node.type === 'PLAIN' && node.tag === undefined
+      const plain = node.type === 'PLAIN' && readsAsInteger(node.tag)
 
       const value =
         plain && typeof node.source === 'string'
@@ -72,6 +74,12 @@ function hasWideInteger(yaml: typeof Yaml, doc: Yaml.Document.Parsed): boolean {
   })
 
   return found
+}
+
+function readsAsInteger(tag: string | undefined): boolean {
+  if (tag === undefined || tag === 'tag:yaml.org,2002:int') return true
+
+  return !tag.startsWith('tag:yaml.org,2002:')
 }
 
 // serde_yaml `visit_untagged_scalar` (de.rs:1118-1146 at 0.9.34): null,

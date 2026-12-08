@@ -90,6 +90,25 @@ test('returns undefined when a plain integer fits only 128 bits', () => {
     ),
   ).toBeUndefined()
 
+  // serde_yaml reads !!int and custom tags on a plain scalar as integers too.
+  for (const tagged of [
+    '!!int 18446744073709551616',
+    '!custom 18446744073709551616',
+  ])
+    expect(
+      yamlStringKeys(
+        `extensions:\n  tools:\n    timeout: ${tagged}\n`,
+        'extensions',
+      ),
+    ).toBeUndefined()
+
+  expect(
+    yamlStringKeys(
+      'extensions:\n  tools:\n    timeout: !!str 18446744073709551616\n',
+      'extensions',
+    ),
+  ).toEqual(new Set(['tools']))
+
   // A number past i128 and u128 loads as a float, and a quoted one as a string.
   expect(
     yamlStringKeys(
