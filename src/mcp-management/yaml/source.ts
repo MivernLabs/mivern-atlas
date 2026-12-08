@@ -153,7 +153,18 @@ export function afterEntry(
   last: Pair | undefined,
   indent: number,
 ): ReturnType<typeof nextLine> {
-  let end = last && nextLine(text, pairEnd(last))
+  return pastDeeperComments(text, last && nextLine(text, pairEnd(last)), indent)
+}
+
+// Past the comment lines from `start` that are indented deeper than
+// `indent`, which a remove takes with the entry above them. An add into an
+// empty map goes here, so those comments stay above the new entry.
+export function pastDeeperComments(
+  text: string,
+  start: ReturnType<typeof nextLine>,
+  indent: number,
+): ReturnType<typeof nextLine> {
+  let end = start
   let line = end
 
   while (line !== undefined && line.lead === '' && line.at < text.length) {

@@ -38,7 +38,10 @@ function stringKeys(
 function stringKey(yaml: typeof Yaml, key: unknown): string | undefined {
   if (!yaml.isScalar(key)) return
 
-  const plain = key.type === 'PLAIN' && key.tag === undefined
+  // serde_yaml reads a plain key with a local `!` tag as its untagged value
+  // (de.rs:892-896), so `!foo 123` is a number, not a string.
+  const plain =
+    key.type === 'PLAIN' && (key.tag === undefined || key.tag.startsWith('!'))
 
   if (plain && typeof key.source === 'string')
     return plainResolvesToString(key.source) ? key.source : undefined
