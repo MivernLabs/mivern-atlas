@@ -18,6 +18,7 @@ export const clineDriver: McpDriver = {
         kind: 'unsupported',
         reason:
           'Cline CLI stores MCP servers in user scope. Use --scope user with Atlas.',
+        shortReason: 'Cline needs user scope.',
       }
 
     const env = hostEnvironment(context)
@@ -85,6 +86,8 @@ export const clineDriver: McpDriver = {
           return {
             reason:
               'Cline CLI does not document runtime expansion of ${VAR} in stdio environment values. Omit --env for Cline.',
+            shortReason:
+              'Cline needs a selection without environment references.',
           }
       },
       expectedEntry({ command, args = [] }) {

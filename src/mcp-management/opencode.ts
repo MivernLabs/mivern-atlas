@@ -99,6 +99,8 @@ export const openCodeDriver: McpDriver = {
           return {
             reason:
               'OpenCode expands {env:NAME} in configuration. It does not expand ${VAR} for stdio servers. Omit --env for OpenCode.',
+            shortReason:
+              'OpenCode needs a selection without environment references.',
           }
       },
     }
