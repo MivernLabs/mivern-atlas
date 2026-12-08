@@ -90,10 +90,14 @@ test('returns undefined when a plain integer fits only 128 bits', () => {
     ),
   ).toBeUndefined()
 
-  // serde_yaml reads !!int and custom tags on a plain scalar as integers too.
+  // serde_yaml reads a local tag on a plain scalar as untagged, and reads
+  // !!int in any style as an integer that must fit 64 bits.
   for (const tagged of [
     '!!int 18446744073709551616',
     '!custom 18446744073709551616',
+    '!!int "18446744073709551616"',
+    "!!int '-9223372036854775809'",
+    '!!int 340282366920938463463374607431768211456',
   ])
     expect(
       yamlStringKeys(
@@ -102,12 +106,18 @@ test('returns undefined when a plain integer fits only 128 bits', () => {
       ),
     ).toBeUndefined()
 
-  expect(
-    yamlStringKeys(
-      'extensions:\n  tools:\n    timeout: !!str 18446744073709551616\n',
-      'extensions',
-    ),
-  ).toEqual(new Set(['tools']))
+  // Other tags, quoted local tags and URI tags load as strings.
+  for (const tagged of [
+    '!!str 18446744073709551616',
+    '!custom "18446744073709551616"',
+    '!<tag:example.com,2024:custom> 18446744073709551616',
+  ])
+    expect(
+      yamlStringKeys(
+        `extensions:\n  tools:\n    timeout: ${tagged}\n`,
+        'extensions',
+      ),
+    ).toEqual(new Set(['tools']))
 
   // A number past i128 and u128 loads as a float, and a quoted one as a string.
   expect(
