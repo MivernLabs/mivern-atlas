@@ -31,10 +31,13 @@ export function insertPropertySplices(
     (last === undefined ? undefined : lineIndent(text, last.keyStart)) ??
     fallbackIndent
 
+  const trailingComma = last?.commaAfter !== undefined
+
   const formatted =
     JSON.stringify(key) +
     ': ' +
-    JSON.stringify(value, null, 2).replaceAll('\n', eol + entryIndent)
+    JSON.stringify(value, null, 2).replaceAll('\n', eol + entryIndent) +
+    (trailingComma ? ',' : '')
 
   if (last === undefined) {
     if (closeIndent !== undefined) {
@@ -62,7 +65,9 @@ export function insertPropertySplices(
     const insertAt = object.close - closeIndent.length
 
     return [
-      { start: last.valueEnd, end: last.valueEnd, replacement: ',' },
+      ...(trailingComma
+        ? []
+        : [{ start: last.valueEnd, end: last.valueEnd, replacement: ',' }]),
       {
         start: insertAt,
         end: insertAt,
@@ -82,7 +87,9 @@ export function insertPropertySplices(
   }
 
   return [
-    { start: last.valueEnd, end: last.valueEnd, replacement: ',' },
+    ...(trailingComma
+      ? []
+      : [{ start: last.valueEnd, end: last.valueEnd, replacement: ',' }]),
     {
       start: object.close,
       end: object.close,

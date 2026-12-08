@@ -10,10 +10,10 @@ import {
   lineIndent,
   removePropertySplices,
 } from './json-edit.ts'
+import { locateJsonTable, mcpServersTable } from './json-tables.ts'
 import {
   hasJsonComment,
   jsonObjectProperties,
-  jsonRootObjectStart,
   lastProperty,
 } from './json-scan.ts'
 import { copySplices } from './json-splice-verify.ts'
@@ -56,22 +56,12 @@ export function commentedReplaceMemberRefusal(
   name: string,
   oldEntry: unknown,
   newEntry: HostEntries,
+  table: readonly string[] = mcpServersTable,
 ): string | undefined {
   if (text === undefined || !record(oldEntry)) return
 
-  const rootStart = jsonRootObjectStart(text)
-
-  const root =
-    rootStart === undefined ? undefined : jsonObjectProperties(text, rootStart)
-
-  const servers = root && lastProperty(root.properties, 'mcpServers')
-
-  const serversObj =
-    servers === undefined
-      ? undefined
-      : jsonObjectProperties(text, servers.valueStart)
-
-  const entry = serversObj && lastProperty(serversObj.properties, name)
+  const located = locateJsonTable(text, table)
+  const entry = located && lastProperty(located.object.properties, name)
 
   if (entry === undefined || text[entry.valueStart] !== '{') return
 

@@ -55,6 +55,7 @@ test('hosts linked to one file fail together in any order when formats differ, a
     expect(result.err).toContain('MCP tools (cursor)')
     expect(result.err).toContain('MCP tools (kiro)')
     expect(result.err).toContain(expectedReason)
+    expect(result.err).not.toContain(portablePath(sharedFile))
     expect(existsSync(sharedFile)).toBe(false)
   }
 

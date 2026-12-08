@@ -79,11 +79,16 @@ export const codexDriver: McpDriver = {
       npm: '@openai/codex',
     })
 
-    const read = () => readHostEntries(file, 'mcp_servers', 'TOML')
+    const read = () => readHostEntries(file, 'mcp_servers', 'toml')
 
     return {
       kind: 'supported',
       file,
+      writer: {
+        method: 'codex',
+        format: 'toml',
+        tables: [{ keys: ['mcp_servers'] }],
+      },
       unavailable,
       unsupportedSelection(_name, selection) {
         if (selection.env?.length) return unsupported

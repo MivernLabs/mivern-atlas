@@ -7,6 +7,7 @@ import {
 
 export type JsonAmbiguity = {
   readonly text: string
+  readonly table: readonly string[]
   readonly rootCounts: ReadonlyMap<string, number>
   readonly serverCounts: ReadonlyMap<string, number>
   readonly repeatedMcpServers: boolean
@@ -14,12 +15,24 @@ export type JsonAmbiguity = {
   readonly serverStarts: ReadonlyMap<string, number>
 }
 
-export function repeatedMcpServersMessage(file: string): string {
-  return `The root key "mcpServers" appears more than once in ${portablePath(file)}. Remove the duplicate key before rerunning Atlas.`
+export function repeatedMcpServersMessage(
+  file: string,
+  table: readonly string[] = ['mcpServers'],
+): string {
+  const key =
+    table.length === 1
+      ? `root key "${table[0]}"`
+      : `table path "${table.join('.')}"`
+
+  return `The ${key} appears more than once in ${portablePath(file)}. Remove the duplicate key before rerunning Atlas.`
 }
 
-export function duplicateServerMessage(file: string, name: string): string {
-  return `Server "${name}" appears more than once in mcpServers in ${portablePath(file)}. Remove the duplicate entry before rerunning Atlas.`
+export function duplicateServerMessage(
+  file: string,
+  name: string,
+  table: readonly string[] = ['mcpServers'],
+): string {
+  return `Server "${name}" appears more than once in ${table.join('.')} in ${portablePath(file)}. Remove the duplicate entry before rerunning Atlas.`
 }
 
 export function duplicateMemberMessage(
@@ -30,56 +43,60 @@ export function duplicateMemberMessage(
   return `Member "${member}" appears more than once in entry "${server}" in ${portablePath(file)}. Remove the duplicate field before rerunning Atlas.`
 }
 
-export function inspectJsonAmbiguity(text: string): JsonAmbiguity {
+export function inspectJsonAmbiguity(
+  text: string,
+  table: readonly string[] = ['mcpServers'],
+): JsonAmbiguity {
   const rootStart = jsonRootObjectStart(text)
 
-  const rootObj =
+  const root =
     rootStart === undefined ? undefined : jsonObjectProperties(text, rootStart)
-
-  if (rootObj === undefined) {
-    return {
-      text,
-      rootCounts: new Map(),
-      serverCounts: new Map(),
-      repeatedMcpServers: false,
-      duplicateServers: new Set(),
-      serverStarts: new Map(),
-    }
-  }
 
   const rootCounts = new Map<string, number>()
   const serverCounts = new Map<string, number>()
   const serverStarts = new Map<string, number>()
+  const duplicateServers = new Set<string>()
+  let repeatedMcpServers = false
 
-  for (const property of rootObj.properties) {
-    rootCounts.set(property.name, (rootCounts.get(property.name) ?? 0) + 1)
+  for (const { name } of root?.properties ?? [])
+    rootCounts.set(name, (rootCounts.get(name) ?? 0) + 1)
 
-    if (property.name !== 'mcpServers') continue
+  let objects = root === undefined ? [] : [root]
 
-    const serversObj = jsonObjectProperties(text, property.valueStart)
+  for (const key of table) {
+    const properties = objects.flatMap(({ properties }) =>
+      properties.filter((property) => property.name === key),
+    )
 
-    if (serversObj === undefined) continue
+    if (properties.length > 1) repeatedMcpServers = true
 
-    for (const server of serversObj.properties) {
+    objects = properties.flatMap(({ valueStart }) => {
+      const object = jsonObjectProperties(text, valueStart)
+
+      return object === undefined ? [] : [object]
+    })
+  }
+
+  for (const { properties } of objects) {
+    for (const server of properties) {
       serverCounts.set(server.name, (serverCounts.get(server.name) ?? 0) + 1)
       serverStarts.set(server.name, server.valueStart)
     }
   }
 
-  const duplicateServers = new Set<string>()
-
   for (const [name, count] of serverCounts) {
-    if (count > 1) {
-      duplicateServers.add(name)
-      serverStarts.delete(name)
-    }
+    if (count <= 1) continue
+
+    duplicateServers.add(name)
+    serverStarts.delete(name)
   }
 
   return {
     text,
+    table,
     rootCounts,
     serverCounts,
-    repeatedMcpServers: (rootCounts.get('mcpServers') ?? 0) > 1,
+    repeatedMcpServers,
     duplicateServers,
     serverStarts,
   }
@@ -90,9 +107,10 @@ export function entryAmbiguityMessage(
   file: string,
   name: string,
 ): string | undefined {
-  if (ambiguity.repeatedMcpServers) return repeatedMcpServersMessage(file)
+  if (ambiguity.repeatedMcpServers)
+    return repeatedMcpServersMessage(file, ambiguity.table)
   if (ambiguity.duplicateServers.has(name))
-    return duplicateServerMessage(file, name)
+    return duplicateServerMessage(file, name, ambiguity.table)
 
   const start = ambiguity.serverStarts.get(name)
 
@@ -140,4 +158,65 @@ export function firstDuplicateEntryMember(
 
     if (child !== undefined) return `${property.name}.${child}`
   }
+}
+
+type JsonPathPart = string | number
+
+type Container =
+  | {
+      readonly kind: 'object'
+      readonly path: JsonPathPart | undefined
+      readonly keys: Set<string>
+      key: string | undefined
+    }
+  | {
+      readonly kind: 'array'
+      readonly path: JsonPathPart | undefined
+      index: number
+    }
+
+// The CLI drivers have already parsed this as strict JSON. Scan its tokens once
+// without recursion so duplicates in arrays and deep objects are also visible.
+export function firstDuplicateJsonPath(text: string): string | undefined {
+  const stack: Container[] = []
+  const tokens = /"(?:[^"\\]|\\[\s\S])*"|[{}\[\]]|[^{}\[\]",:\s]+/g
+
+  for (const [token] of text.matchAll(tokens)) {
+    if (token === '}' || token === ']') {
+      stack.pop()
+      continue
+    }
+
+    const parent = stack.at(-1)
+
+    if (parent?.kind === 'object' && parent.key === undefined) {
+      const key = JSON.parse(token) as string
+
+      if (parent.keys.has(key)) {
+        const path = stack.flatMap(({ path }) =>
+          path === undefined ? [] : [path],
+        )
+
+        return '$' + [...path, key].map(jsonPathPart).join('')
+      }
+
+      parent.keys.add(key)
+      parent.key = key
+      continue
+    }
+
+    const path = parent?.kind === 'array' ? parent.index++ : parent?.key
+
+    if (parent?.kind === 'object') parent.key = undefined
+
+    if (token === '{')
+      stack.push({ kind: 'object', path, keys: new Set(), key: undefined })
+    if (token === '[') stack.push({ kind: 'array', path, index: 0 })
+  }
+}
+
+function jsonPathPart(part: JsonPathPart): string {
+  return typeof part === 'string' && /^[A-Za-z_$][\w$]*$/.test(part)
+    ? '.' + part
+    : '[' + JSON.stringify(part) + ']'
 }

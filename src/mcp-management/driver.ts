@@ -1,5 +1,7 @@
 import { type HostId, type Scope } from '../hosts/index.ts'
 import { type McpServerSelection } from '../manifest/index.ts'
+import { type JsonFormat } from './json-file.ts'
+import { type JsonTableSelection } from './json-tables.ts'
 
 export type HostEntries = Readonly<Record<string, unknown>>
 
@@ -7,6 +9,7 @@ export type HostConfigSnapshot = {
   readonly entries: HostEntries
   readonly text?: string | undefined
   readonly ambiguous?: ((name: string) => string | undefined) | undefined
+  readonly table?: ((name: string) => readonly string[]) | undefined
 }
 
 export type DriverContext = {
@@ -16,15 +19,22 @@ export type DriverContext = {
   readonly homeOverride: string | undefined
 }
 
-type UnsupportedSelection = {
+export type UnsupportedSelection = {
   readonly reason: string
   readonly shortReason?: string | undefined
+}
+
+export type ConfigWriter = {
+  readonly method: 'atlas' | HostId
+  readonly format: JsonFormat | 'toml'
+  readonly tables: JsonTableSelection
 }
 
 export type DriverTarget = {
   readonly kind: 'supported'
   readonly file: string
   readonly unavailable?: string | undefined
+  readonly writer: ConfigWriter
   unsupportedSelection?(
     name: string,
     selection: McpServerSelection,
@@ -43,6 +53,7 @@ export type DriverTarget = {
     entries: HostEntries,
     selection?: McpServerSelection,
     text?: string,
+    table?: readonly string[],
   ): string | undefined
   add(
     name: string,

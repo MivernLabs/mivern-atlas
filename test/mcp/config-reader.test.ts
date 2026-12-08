@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { type DriverTarget } from '../../src/mcp-management/driver.ts'
 import { configReader } from '../../src/mcp-management/inspection.ts'
+import { mcpServersTables } from '../../src/mcp-management/json-tables.ts'
 
 function stubTarget(
   file: string,
@@ -9,6 +10,11 @@ function stubTarget(
   return {
     kind: 'supported',
     file,
+    writer: {
+      method: 'atlas',
+      format: 'json-comments-no-trailing-commas',
+      tables: mcpServersTables,
+    },
     expectedEntry: ({ command }) => ({ command }),
     read: () => readSnapshot().entries,
     readSnapshot,

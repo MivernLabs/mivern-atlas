@@ -57,6 +57,13 @@ function npmLayout(prefix: string, host: string, pkg: string) {
       : `process.env.ATLAS_TEST_MCP_HOST = '${host}'\n` + read(fake)
 
   writeFileSync(script, source)
+
+  if (host !== 'codex')
+    copyFileSync(
+      join(dirname(fake), 'fake-mcp-invocation.mjs'),
+      join(dirname(script), 'fake-mcp-invocation.mjs'),
+    )
+
   setBin('bundle/cli.mjs')
 
   return { packageDir, script, setBin }

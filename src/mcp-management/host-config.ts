@@ -1,4 +1,4 @@
-import { resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { isProgrammingError } from '../errors/index.ts'
 import {
   checkStateReadAccess,
@@ -6,6 +6,8 @@ import {
   pathValue,
   portablePath,
   readStateText,
+  stat,
+  writePath,
 } from '../files/index.ts'
 import { record } from '../json/index.ts'
 import {
@@ -13,7 +15,70 @@ import {
   type FailedTarget,
   type HostEntries,
 } from './driver.ts'
-import { assertStandaloneFile, readJsonFile } from './json-file.ts'
+import {
+  assertStandaloneFile,
+  type JsonFormat,
+  readJsonFile,
+} from './json-file.ts'
+
+export function xdgConfigHome({ home, homeOverride }: DriverContext): {
+  readonly directory: string
+  readonly base: string
+  readonly setting?: 'XDG_CONFIG_HOME'
+} {
+  const xdg =
+    homeOverride === undefined ? process.env.XDG_CONFIG_HOME : undefined
+
+  if (xdg === undefined || !isAbsolute(xdg))
+    return { directory: join(home, '.config'), base: home }
+
+  const base = inside(pathValue(home).resolved, pathValue(xdg).resolved)
+    ? home
+    : xdg
+
+  return { directory: xdg, base, setting: 'XDG_CONFIG_HOME' }
+}
+
+export function selectConfigFile({
+  base,
+  user,
+  candidates,
+  fallback,
+  host,
+}: {
+  readonly base: string
+  readonly user: boolean
+  readonly candidates: readonly string[]
+  readonly fallback: string
+  readonly host: string
+}): string | FailedTarget {
+  let file = fallback
+  const existing: string[] = []
+
+  try {
+    for (const candidate of candidates) {
+      file = candidate
+      const path = writePath(base, candidate, user)
+
+      if (stat(path) !== undefined) existing.push(path)
+    }
+
+    const first = existing[0]
+
+    if (first === undefined) return writePath(base, fallback, user)
+    if (existing.length === 1) return first
+
+    return {
+      kind: 'failed',
+      file: first,
+      reason: `${host} has multiple MCP configuration candidates (${existing.map(portablePath).join(', ')}). Consolidate the scope's configuration in one file before running Atlas.`,
+    }
+  } catch (error) {
+    if (isProgrammingError(error) || !(error instanceof Error)) throw error
+
+    return { kind: 'failed', file, reason: error.message }
+  }
+}
 
 export function configDirectory(
   context: DriverContext,
@@ -49,13 +114,13 @@ export function configDirectory(
 export function readHostEntries(
   file: string,
   key: string,
-  format: 'JSON' | 'JSON with comments' | 'TOML' = 'JSON',
+  format: JsonFormat | 'toml' = 'strict-json',
 ): HostEntries {
   const label = portablePath(file)
   assertStandaloneFile(file)
 
   const config =
-    format === 'TOML' ? readTomlFile(file) : readJsonFile(file, format)
+    format === 'toml' ? readTomlFile(file) : readJsonFile(file, format)
 
   if (config === undefined) return {}
 
@@ -100,14 +165,16 @@ export function otherEntryRefusal({
   entries: HostEntries
   name: string
   host: string
-  unsafeFields: (entry: HostEntries) => string[]
+  unsafeFields: (entry: HostEntries, name: string) => readonly string[]
 }): string | undefined {
   const affected: string[] = []
 
   for (const [other, entry] of Object.entries(entries)) {
     if (other === name) continue
 
-    const fields = record(entry) ? unsafeFields(entry) : ['(entire entry)']
+    const fields = record(entry)
+      ? unsafeFields(entry, other)
+      : ['(entire entry)']
 
     if (fields.length > 0) affected.push(`"${other}" (${fields.join(', ')})`)
   }

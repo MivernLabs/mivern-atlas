@@ -1,5 +1,10 @@
 import { allHosts, detectHosts, type HostId } from '../hosts/index.ts'
 import { type Manifest, type McpServerSelection } from '../manifest/index.ts'
+import { openCodeDriver } from './opencode.ts'
+import { museDriver } from './muse.ts'
+import { factoryDriver } from './factory.ts'
+import { clineDriver } from './cline.ts'
+import { ampDriver } from './amp.ts'
 import { claudeDriver } from './claude.ts'
 import { codexDriver } from './codex.ts'
 import { copilotDriver } from './copilot.ts'
@@ -27,15 +32,22 @@ const drivers: readonly McpDriver[] = [
   kiroDriver,
   junieDriver,
   antigravityDriver,
+  ampDriver,
+  clineDriver,
+  factoryDriver,
+  museDriver,
+  openCodeDriver,
 ]
 
 export function selectedHosts(
   context: DriverContext,
   manifest: Manifest,
-): (server: McpServerSelection) => readonly HostId[] {
+): (server?: McpServerSelection) => readonly HostId[] {
   let defaults: readonly HostId[] | undefined
 
-  return ({ hosts }) => {
+  return (server) => {
+    const hosts = server?.hosts
+
     if (hosts !== undefined) return [...new Set(hosts)]
 
     defaults ??=

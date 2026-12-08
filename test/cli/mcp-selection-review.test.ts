@@ -115,6 +115,7 @@ test('an unavailable default host still reports conflicts and edited entries', (
   save(manifest, {
     ...next,
     schema: 3,
+    hosts: ['claude', 'gemini'],
     mcp: { servers: { tools: { command: 'node' } } },
   })
 

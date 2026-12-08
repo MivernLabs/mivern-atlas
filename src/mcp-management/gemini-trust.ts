@@ -41,7 +41,10 @@ export function geminiProjectTrust(
       env.GEMINI_CLI_TRUSTED_FOLDERS_PATH || join(state, 'trustedFolders.json'),
     )
 
-    const config = readJsonFile(physicalPath(file), 'JSON with comments')
+    const config = readJsonFile(
+      physicalPath(file),
+      'json-comments-no-trailing-commas',
+    )
 
     if (config === undefined) return 'untrusted'
     if (!record(config)) return 'unknown'
@@ -83,7 +86,10 @@ function* trustLayers(
       if (!secureGeminiSystemFile(file)) continue
     }
 
-    const config = readJsonFile(physicalPath(file), 'JSON with comments')
+    const config = readJsonFile(
+      physicalPath(file),
+      'json-comments-no-trailing-commas',
+    )
 
     if (config === undefined) continue
 

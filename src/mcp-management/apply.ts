@@ -95,7 +95,7 @@ async function applyEntry(
     }
 
     if (kind === 'replace' || kind === 'remove') {
-      const { entries, text, ambiguous } = readTargetConfig(target)
+      const { entries, text, ambiguous, table } = readTargetConfig(target)
       const ambiguousReason = ambiguous?.(name)
 
       if (ambiguousReason !== undefined) throw new Error(ambiguousReason)
@@ -111,6 +111,7 @@ async function applyEntry(
         entries,
         kind === 'replace' ? change.selection : undefined,
         text,
+        table?.(name),
       )
 
       if (refusal !== undefined) throw new Error(refusal)
@@ -137,7 +138,13 @@ async function applyEntry(
     }
 
     if (kind === 'add' || target.replace === undefined) {
-      const { entries: before, text, ambiguous } = readTargetConfig(target)
+      const {
+        entries: before,
+        text,
+        ambiguous,
+        table,
+      } = readTargetConfig(target)
+
       const ambiguousReason = ambiguous?.(name)
 
       if (ambiguousReason !== undefined) throw new Error(ambiguousReason)
@@ -147,7 +154,13 @@ async function applyEntry(
           'An entry appeared before Atlas could add it. Rerun Atlas to inspect it.',
         )
 
-      const refusal = target.writeRefusal?.(name, before, undefined, text)
+      const refusal = target.writeRefusal?.(
+        name,
+        before,
+        undefined,
+        text,
+        table?.(name),
+      )
 
       if (refusal !== undefined) throw new Error(refusal)
 

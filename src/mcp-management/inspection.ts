@@ -75,40 +75,48 @@ export type Config =
   | ({ readonly kind: 'read' } & HostConfigSnapshot)
   | { readonly kind: 'failed'; readonly reason: string }
 
-export function configReader(): (target: DriverTarget) => Config {
+export function configReader(): (
+  target: DriverTarget,
+  name?: string,
+) => Config {
   const cache = new Map<
     string,
     { readonly config: Config; readonly snapshot: boolean }
   >()
 
-  return (target) => {
-    const previous = cache.get(target.file)
-
-    if (
-      previous &&
-      (previous.config.kind === 'failed' ||
-        previous.snapshot ||
-        target.readSnapshot === undefined ||
-        Object.keys(previous.config.entries).length === 0)
-    )
-      return previous.config
-
-    let config: Config
-
+  return (target, name) => {
     try {
-      config = { kind: 'read', ...readTargetConfig(target) }
+      const previous = cache.get(target.file)
+
+      const cached =
+        previous &&
+        (previous.config.kind === 'failed' ||
+          previous.snapshot ||
+          target.readSnapshot === undefined ||
+          Object.keys(previous.config.entries).length === 0)
+          ? previous.config
+          : undefined
+
+      const config: Config = cached ?? {
+        kind: 'read',
+        ...readTargetConfig(target),
+      }
+
+      if (cached === undefined)
+        cache.set(target.file, {
+          config,
+          snapshot: target.readSnapshot !== undefined,
+        })
+      if (config.kind === 'failed' || name === undefined) return config
+
+      const reason = config.ambiguous?.(name)
+
+      return reason === undefined ? config : { kind: 'failed', reason }
     } catch (error) {
       if (isProgrammingError(error)) throw error
 
-      config = { kind: 'failed', reason: errorMessage(error) }
+      return { kind: 'failed', reason: errorMessage(error) }
     }
-
-    cache.set(target.file, {
-      config,
-      snapshot: target.readSnapshot !== undefined,
-    })
-
-    return config
   }
 }
 
@@ -134,11 +142,6 @@ export function inspectSelected(
   const location = { host, name, file }
 
   if (config.kind === 'failed') return { ...location, ...config }
-
-  const ambiguous = config.ambiguous?.(name)
-
-  if (ambiguous !== undefined)
-    return { ...location, kind: 'failed', reason: ambiguous }
 
   if (Object.hasOwn(config.entries, name)) {
     const actual = entryHash(config.entries[name])
@@ -215,11 +218,6 @@ export function inspectRetired(
 
   if (config.kind === 'failed') return { ...location, ...config }
 
-  const ambiguous = config.ambiguous?.(name)
-
-  if (ambiguous !== undefined)
-    return { ...location, kind: 'failed', reason: ambiguous }
-
   if (!Object.hasOwn(config.entries, name)) return { ...entry, kind: 'forget' }
 
   if (entryHash(config.entries[name]) !== install.sha256)
@@ -267,6 +265,7 @@ function inspectWrite(
     config.entries,
     change.kind === 'remove' ? undefined : change.selection,
     config.text,
+    config.table?.(name),
   )
 
   return reason === undefined ? change : { ...location, kind: 'failed', reason }

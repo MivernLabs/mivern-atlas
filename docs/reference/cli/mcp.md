@@ -20,7 +20,17 @@ Run `atlas mcp add`, `atlas mcp remove` and `atlas mcp list` in the Atlas projec
 - `--dry-run` on `add` or `remove` shows the plan and leaves the manifest and host configs untouched.
 - Start each server name with an ASCII letter or digit. The remaining characters can include ASCII letters, digits, hyphens and underscores.
 
-Atlas manages Claude Code, Gemini CLI, Cursor, Kiro, Junie and Antigravity in project and user scope. Atlas manages Codex and Copilot CLI in user scope. Omit environment references for Codex, Gemini CLI, Cursor, Kiro, Junie and Antigravity. Gemini CLI requires a trusted folder for project writes.
+Atlas manages Amp, Antigravity, Claude Code, Cursor, Factory Droid, Gemini CLI, Junie, Kiro, Muse Code and OpenCode in project and user scope. Atlas manages Cline CLI, Codex and Copilot CLI in user scope. Omit `--env` for Amp, Antigravity, Cline CLI, Codex, Cursor, Gemini CLI, Junie, Kiro and OpenCode. Factory Droid and Muse Code expand the references when starting the server.
+
+| Host | Project configuration | User configuration |
+| --- | --- | --- |
+| Amp | `.amp/settings.json` or `.amp/settings.jsonc` | `~/.config/amp/settings.json` or `settings.jsonc` |
+| Factory Droid | `.factory/mcp.json` | `~/.factory/mcp.json` |
+| Muse Code | `.mcp.json`, shared with Claude Code and Copilot CLI | `~/.config/muse/settings.json` |
+| OpenCode | `opencode.json` or `opencode.jsonc` in the root or in `.opencode/` | `~/.config/opencode/opencode.json` or `opencode.jsonc` |
+| Cline CLI | | `~/.cline/data/settings/cline_mcp_settings.json`, or `CLINE_MCP_SETTINGS_PATH` |
+
+OpenCode and Muse Code use an absolute `XDG_CONFIG_HOME` when set. OpenCode writes the V1 MCP layout in new files and follows the layout of existing files. Amp and OpenCode require one configuration file per scope for Atlas writes. Cline CLI and Muse Code user adds and removals require the corresponding executable. Gemini CLI requires a trusted folder for project writes. Muse Code loads project entries after you trust the workspace. Amp asks you to approve workspace MCP servers before running them.
 
 When you omit `--host`, Atlas uses the `hosts` list in the project manifest or personal profile if it exists. Otherwise, Atlas considers all registered hosts in project scope and detected hosts in user scope. Atlas then skips unsupported targets, writes that need an unavailable CLI and Gemini project writes when Atlas cannot confirm folder trust. Atlas still reports config conflicts and edits. Atlas reports those skipped conditions as failures for explicitly selected hosts, including hosts selected with `--host all`. A matching entry without a local record stays unowned. Removing a selection leaves any edited entry in place and clears its local record. Atlas exits with 1 if any host fails. See [manage MCP servers](https://docs.mivern.ai/atlas/guides/mcp-servers) for supported hosts and ownership rules.
 
