@@ -24,6 +24,7 @@ const hostBins = [
   'copilot',
   'muse',
   'cline',
+  'devin',
 ] as const
 
 export function mcpFixtures(): () => ReturnType<typeof workspace> {

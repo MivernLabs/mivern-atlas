@@ -69,4 +69,5 @@ export {
   inheritedGuidance,
   type InheritedGuidance,
 } from './inherited-guidance.ts'
-export { editMcp, listMcp, mcpAddHosts } from './mcp.ts'
+export { editMcp, mcpAddHosts } from './mcp.ts'
+export { listMcp } from './mcp-list.ts'

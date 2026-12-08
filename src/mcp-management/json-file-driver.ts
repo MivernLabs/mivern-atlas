@@ -102,6 +102,9 @@ type JsonConfig = {
   readonly user: boolean
   readonly format?: JsonFormat
   readonly tables?: JsonTableSelection | undefined
+  // Host settings in the same file that take the place of a managed entry.
+  readonly warnings?:
+    ((doc: HostEntries) => HostConfigSnapshot['warnings']) | undefined
 }
 
 export function readMcpJson({
@@ -110,25 +113,32 @@ export function readMcpJson({
   user,
   format,
   tables,
+  warnings,
 }: JsonConfig): HostConfigSnapshot {
   const path = writePath(base, file, user)
   assertStandaloneFile(path, file)
   const loaded = readJsonFileWithText(path, format)
 
-  if (loaded === undefined) return { entries: {} }
+  // A missing file can still have overrides elsewhere, as Devin's local file.
+  if (loaded === undefined) return { entries: {}, warnings: warnings?.({}) }
 
   const { parsed, text } = loaded
 
   if (!record(parsed))
     throw new Error(`Expected an object in ${portablePath(file)}.`)
 
-  return { ...readJsonTables(parsed, text, file, tables), text }
+  return {
+    ...readJsonTables(parsed, text, file, tables),
+    text,
+    warnings: warnings?.(parsed),
+  }
 }
 
 export function jsonFileTarget({
   expectedEntry,
   format = 'json-comments-no-trailing-commas',
   tables = mcpServersTables,
+  warnings,
   ...location
 }: JsonConfig & {
   readonly expectedEntry: DriverTarget['expectedEntry']
@@ -136,7 +146,7 @@ export function jsonFileTarget({
   const { file } = location
 
   const config = { ...location, format, tables }
-  const readSnapshot = () => readMcpJson(config)
+  const readSnapshot = () => readMcpJson({ ...config, warnings })
 
   return {
     kind: 'supported',

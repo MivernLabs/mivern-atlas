@@ -10,6 +10,7 @@ import {
   configReader,
   inspectRetired,
   inspectSelected,
+  withWarnings,
 } from './inspection.ts'
 import { selectedHosts, targetLookup } from './targets.ts'
 import {
@@ -161,9 +162,11 @@ export function planMcp(
 
     const existing = planned.get(sharedKey)
 
+    const config = read(entry.target, entry.name)
+
     const result =
       existing ??
-      inspectSelected(entry, selection, read(entry.target, entry.name), {
+      inspectSelected(entry, selection, config, {
         install: installs.entries.get(sharedKey),
         machine: installs.machine,
         explicit,
@@ -172,7 +175,7 @@ export function planMcp(
       })
 
     planned.set(sharedKey, result)
-    entries.push({ ...result, host: entry.host })
+    entries.push(withWarnings({ ...result, host: entry.host }, config))
   }
 
   for (const [key, install] of installs.entries) {

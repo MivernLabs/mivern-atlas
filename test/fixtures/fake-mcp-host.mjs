@@ -59,7 +59,9 @@ const doc = toml
     ? Bun.TOML.parse(contents)
     : {}
   : contents
-    ? JSON.parse(contents)
+    ? host === 'devin'
+      ? Bun.JSONC.parse(contents)
+      : JSON.parse(contents)
     : host === 'muse' ? { schema_version: 1 } : {}
 
 const key = toml ? 'mcp_servers' : 'mcpServers'

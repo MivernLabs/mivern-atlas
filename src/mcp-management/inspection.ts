@@ -5,6 +5,7 @@ import {
   readTargetConfig,
   type DriverTarget,
   type HostConfigSnapshot,
+  type McpWarning,
 } from './driver.ts'
 import { differingField } from './entry-match.ts'
 import { type Install, entryHash, selectionHash } from './installs.ts'
@@ -13,6 +14,7 @@ export type Entry = {
   readonly host: HostId
   readonly name: string
   readonly file?: string | undefined
+  readonly warnings?: readonly McpWarning[] | undefined
 }
 
 export type Issue = Entry & {
@@ -118,6 +120,23 @@ export function configReader(): (
       return { kind: 'failed', reason: errorMessage(error) }
     }
   }
+}
+
+// Only entries Atlas installs, replaces, records or keeps carry warnings,
+// because the warning text speaks of the entry Atlas manages.
+const warnedKinds: ReadonlySet<PlanEntry['kind']> = new Set([
+  'add',
+  'replace',
+  'record',
+  'current',
+])
+
+export function withWarnings<T extends PlanEntry>(entry: T, config: Config): T {
+  if (config.kind !== 'read' || !warnedKinds.has(entry.kind)) return entry
+
+  const warnings = config.warnings?.(entry.name) ?? []
+
+  return warnings.length === 0 ? entry : { ...entry, warnings }
 }
 
 export function inspectSelected(

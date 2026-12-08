@@ -41,6 +41,13 @@ export function checkMcp(
       )
     })
 
+    for (const { name, host, warnings = [] } of summary) {
+      for (const { file, message } of warnings)
+        diagnostics.push(
+          diagnostic('warn', file, `MCP ${name} (${host}). ${message}`),
+        )
+    }
+
     if (groupDefaultHosts) {
       for (const { name, message } of skipped)
         diagnostics.push(diagnostic('info', 'MCP', [name, '  ', message]))

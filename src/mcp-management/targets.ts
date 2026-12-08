@@ -8,7 +8,10 @@ import { ampDriver } from './amp.ts'
 import { claudeDriver } from './claude.ts'
 import { codexDriver } from './codex.ts'
 import { copilotDriver } from './copilot.ts'
+import { devinDriver } from './devin.ts'
 import { geminiDriver } from './gemini.ts'
+import { gooseDriver } from './goose.ts'
+import { zedDriver } from './zed.ts'
 import {
   antigravityDriver,
   cursorDriver,
@@ -37,6 +40,9 @@ const drivers: readonly McpDriver[] = [
   factoryDriver,
   museDriver,
   openCodeDriver,
+  zedDriver,
+  devinDriver,
+  gooseDriver,
 ]
 
 export function selectedHosts(
