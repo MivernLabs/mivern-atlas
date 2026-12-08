@@ -36,7 +36,7 @@ Without a `hosts` list in `atlas.json`, running `atlas mcp add` without `--host`
 - `.agents/mcp_config.json` for Antigravity
 - `.mcp.json` for Claude Code and Muse Code
 - `.cursor/mcp.json` for Cursor
-- `.devin/mcp_config.json` for Devin Desktop, when the project sits at the repository root and `devin` is on `PATH`
+- `.devin/mcp_config.json` for Devin Desktop, when `devin` is on `PATH`, unless the project sits inside a parent Git or Jujutsu repository
 - `.factory/mcp.json` for Factory Droid
 - `.gemini/settings.json` for Gemini CLI, when Gemini CLI trusts the project and `gemini` is on `PATH`
 - `.junie/mcp/mcp.json` for Junie
@@ -77,7 +77,7 @@ Atlas still checks host config files for conflicts and edits when a default host
 | Codex | Unsupported | Supported | `~/.codex/config.toml` | `codex` CLI | Unsupported |
 | Copilot CLI | Unsupported | Supported | `~/.copilot/mcp-config.json` | `copilot` CLI | Supported |
 | Cursor | Supported | Supported | `.cursor/mcp.json`; `~/.cursor/mcp.json` | Atlas edits the file | Unsupported |
-| Devin Desktop | Repository root | Supported | `.devin/mcp_config.json`; `~/.config/devin/mcp_config.json` or `%APPDATA%\devin\mcp_config.json` | `devin` CLI | Unsupported |
+| Devin Desktop | Supported outside a parent repository | Supported | `.devin/mcp_config.json`; `~/.config/devin/mcp_config.json` or `%APPDATA%\devin\mcp_config.json` | `devin` CLI | Unsupported |
 | Factory Droid | Supported | Supported | `.factory/mcp.json`; `~/.factory/mcp.json` | Atlas edits the file | Supported |
 | Gemini CLI | Trusted projects | Supported | `.gemini/settings.json`; `~/.gemini/settings.json` | `gemini` CLI | Unsupported |
 | Goose | Unsupported | Supported | `~/.config/goose/config.yaml` or `%APPDATA%\Block\goose\config\config.yaml` | Atlas edits the file | `env_keys` |
@@ -96,7 +96,7 @@ The table above lists default config paths. Environment variables override user 
 - Codex uses `CODEX_HOME` to override its config directory. Codex can read `.codex/config.toml` in trusted projects, while its MCP CLI writes only the user config.
 - Copilot CLI uses `COPILOT_HOME` to override its config directory. Copilot CLI reads `.mcp.json` and `.github/mcp.json` in trusted repositories.
 - Gemini CLI uses `GEMINI_CLI_HOME` to replace the home directory in the user config path. Atlas ignores it when `--home` is passed.
-- Muse Code, OpenCode, Devin Desktop and Goose follow an absolute `XDG_CONFIG_HOME` on macOS and Linux. Zed follows an absolute `XDG_CONFIG_HOME` on Linux and ignores it on macOS. Atlas ignores `XDG_CONFIG_HOME` when `--home` is passed.
+- Muse Code and OpenCode follow an absolute `XDG_CONFIG_HOME` on every platform. Devin Desktop and Goose follow it on macOS and Linux. Zed follows it on Linux and ignores it on macOS. Atlas ignores `XDG_CONFIG_HOME` when `--home` is passed.
 - Zed, Devin Desktop and Goose follow an absolute `APPDATA` on Windows. Atlas ignores `APPDATA` when `--home` is passed.
 - Goose uses an absolute `GOOSE_PATH_ROOT` to move its file to `<root>/config/config.yaml`. Atlas ignores `GOOSE_PATH_ROOT` when `--home` is passed.
 
@@ -104,7 +104,7 @@ The table above lists default config paths. Environment variables override user 
 
 - Copilot CLI does not write project MCP entries through Atlas. It reads the project `.mcp.json` shared with Claude Code and Muse Code.
 - Claude Code and Muse Code share project `.mcp.json`. When both hosts are selected for a server, including when Muse Code is selected by default because `hosts` is unset, Atlas adds, updates and removes the entry in `.mcp.json` itself even when the `claude` CLI is available. When only Claude Code is selected, Atlas runs the `claude` CLI for adds and removals and edits `.mcp.json` directly for updates.
-- When two or more selected hosts resolve to one config file through links or environment overrides, they must use the same writer and expect the same entry format. Otherwise Atlas fails every participating host and writes nothing.
+- When two or more selected hosts resolve to one config file through links or environment overrides, they must use the same writer and expect the same entry format. Otherwise Atlas fails every host that shares the file and leaves that file unchanged.
 - In user scope for Muse Code, Atlas runs `muse mcp add-json` and `muse mcp remove`, and edits `~/.config/muse/settings.json` directly to update owned entries in place.
 - Devin Desktop project scope is unsupported when the Atlas project sits inside a parent Git or Jujutsu repository (`.git` or `.jj`), because the `devin` CLI edits the parent repository's `.devin/mcp_config.json` instead. Run Atlas from the repository root to manage Devin Desktop in project scope.
 - Devin Desktop user scope with `--home` is unsupported on Windows, because Devin may ignore the overridden `APPDATA` and edit the real user config.
