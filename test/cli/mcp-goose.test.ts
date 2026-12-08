@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { expect, test } from 'bun:test'
 import { parse } from 'yaml'
-import { portablePath } from '../../src/files/index.ts'
 import { mcpFixtures, read } from '../support/mcp-management.ts'
 
 const workspace = mcpFixtures()
@@ -311,21 +310,17 @@ test('Goose refuses upper-case server names and blocked environment names', () =
 })
 
 test('Goose warns about other config sources without failing', () => {
-  const { root, home, cwd, file, run, write } = userWorkspace()
+  const { root, cwd, file, run, write } = userWorkspace()
   write(config)
   const outside = join(root, 'team.yaml')
   const team = 'extensions:\n  tools:\n    timeout: 60\n'
   writeFileSync(outside, team)
-  writeFileSync(join(home, 'team.yaml'), team)
   writeFileSync(join(cwd, 'relative.yaml'), team)
 
-  // Goose reads a relative path against its working folder, as Atlas does.
+  // Goose reads each path as given, so a relative path starts at the
+  // working folder. Atlas shows the path the way it was given.
   const env = {
-    GOOSE_ADDITIONAL_CONFIG_FILES: [
-      outside,
-      join(home, 'team.yaml'),
-      'relative.yaml',
-    ].join(delimiter),
+    GOOSE_ADDITIONAL_CONFIG_FILES: [outside, 'relative.yaml'].join(delimiter),
   }
 
   const merged = (shown: string) =>
@@ -333,28 +328,31 @@ test('Goose warns about other config sources without failing', () => {
 
   const added = run(add, env)
   expect(added.code).toBe(0)
-  expect(added.err).toContain(merged(portablePath(outside)))
-  expect(added.err).toContain(merged('~/team.yaml'))
-  expect(added.err).toContain(merged(portablePath(join(cwd, 'relative.yaml'))))
+  expect(added.err).toContain(merged(outside))
+  expect(added.err).toContain(merged('relative.yaml'))
   expect(read(file)).toBe(installed)
 
   const listed = run(['mcp', 'list', ...userScope], env)
   expect(listed.code).toBe(0)
-  expect(listed.err).toContain(`! Warning  goose: ${merged('~/team.yaml')}`)
+  expect(listed.err).toContain(`! Warning  goose: ${merged('relative.yaml')}`)
 
   const rows = JSON.parse(run(['mcp', 'list', '--json', ...userScope], env).out)
 
   expect(rows).toContainEqual(
     expect.objectContaining({
       warnings: expect.arrayContaining([
-        { host: 'goose', file: '~/team.yaml', message: merged('~/team.yaml') },
+        {
+          host: 'goose',
+          file: 'relative.yaml',
+          message: merged('relative.yaml'),
+        },
       ]),
     }),
   )
 
   const checked = run(['sync', '--check', ...userScope], env)
   expect(checked.code).toBe(0)
-  expect(checked.err.split(merged('~/team.yaml'))).toHaveLength(2)
+  expect(checked.err.split(merged('relative.yaml'))).toHaveLength(2)
 
   const replaced = run(['sync', '--check', ...userScope], { EXTENSIONS: '{}' })
   expect(replaced.code).toBe(0)

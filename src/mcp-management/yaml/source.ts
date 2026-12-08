@@ -146,26 +146,34 @@ export function nextLine(
   return { at: newline + 1, lead: '' }
 }
 
-// After the last entry and any comment lines indented under it.
+// After the last entry and any comment lines indented under it, blank
+// lines between them included. Blank lines before a shallower line stay.
 export function afterEntry(
   text: string,
   last: Pair | undefined,
   indent: number,
 ): ReturnType<typeof nextLine> {
-  let line = last && nextLine(text, pairEnd(last))
+  let end = last && nextLine(text, pairEnd(last))
+  let line = end
 
   while (line !== undefined && line.lead === '' && line.at < text.length) {
-    const end = text.indexOf('\n', line.at)
-    const content = text.slice(line.at, end === -1 ? text.length : end)
+    const close = text.indexOf('\n', line.at)
+    const content = text.slice(line.at, close === -1 ? text.length : close)
     const trimmed = content.trimStart()
+    const blank = trimmed === ''
 
-    if (!trimmed.startsWith('#') || content.length - trimmed.length <= indent)
+    if (
+      !blank &&
+      (!trimmed.startsWith('#') || content.length - trimmed.length <= indent)
+    )
       break
 
     line = nextLine(text, line.at + 1)
+
+    if (!blank) end = line
   }
 
-  return line
+  return end
 }
 
 export function commentWithin(

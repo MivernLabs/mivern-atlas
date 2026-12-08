@@ -4,7 +4,8 @@ import { parseYamlConfig } from './entry.ts'
 
 // The names under `section` that serde_yaml 0.9.34 reads as strings. Goose
 // skips an extension whose key resolves to anything else, so only these
-// names can merge into an entry Atlas manages.
+// names can merge into an entry Atlas manages. serde_yaml follows aliases,
+// so Atlas reads an alias as the node its anchor marks.
 function stringKeys(
   yaml: typeof Yaml,
   doc: Yaml.Document.Parsed,
@@ -13,32 +14,71 @@ function stringKeys(
   const names = new Set<string>()
   const root = doc.contents
 
+  const resolved = (node: unknown) =>
+    yaml.isAlias(node) ? node.resolve(doc) : node
+
   if (!yaml.isMap(root)) return names
 
-  const entries = root.items.find(
-    (pair) => yaml.isScalar(pair.key) && pair.key.value === section,
-  )?.value
+  const entries = resolved(
+    root.items.find((pair) => stringKey(yaml, resolved(pair.key)) === section)
+      ?.value,
+  )
 
   if (!yaml.isMap(entries)) return names
 
   for (const { key } of entries.items) {
-    if (!yaml.isScalar(key)) continue
+    const name = stringKey(yaml, resolved(key))
 
-    const plain = key.type === 'PLAIN' && key.tag === undefined
-
-    if (plain && typeof key.source === 'string') {
-      if (plainResolvesToString(key.source)) names.add(key.source)
-    } else if (typeof key.value === 'string') names.add(key.value)
+    if (name !== undefined) names.add(name)
   }
 
   return names
+}
+
+function stringKey(yaml: typeof Yaml, key: unknown): string | undefined {
+  if (!yaml.isScalar(key)) return
+
+  const plain = key.type === 'PLAIN' && key.tag === undefined
+
+  if (plain && typeof key.source === 'string')
+    return plainResolvesToString(key.source) ? key.source : undefined
+
+  if (typeof key.value === 'string') return key.value
+}
+
+// serde_yaml::Value has no 128-bit numbers. Its ValueVisitor
+// (value/de.rs:20-60) lacks visit_u128 and visit_i128, so serde's default
+// rejects a plain integer that fits only u128 or i128 (de.rs:1109-1114),
+// and the whole document fails to load. Goose then skips that config file
+// (goose base.rs:308-310 and 529-552).
+function hasWideInteger(yaml: typeof Yaml, doc: Yaml.Document.Parsed): boolean {
+  let found = false
+
+  yaml.visit(doc, {
+    Scalar(_key, node) {
+      const plain = node.type === 'PLAIN' && node.tag === undefined
+
+      const value =
+        plain && typeof node.source === 'string'
+          ? integer(node.source)
+          : undefined
+
+      if (value !== undefined && (value > maxU64 || value < minI64)) {
+        found = true
+
+        return yaml.visit.BREAK
+      }
+    },
+  })
+
+  return found
 }
 
 // serde_yaml `visit_untagged_scalar` (de.rs:1118-1146 at 0.9.34): null,
 // then bool, then integer, then a finite float. Anything else is a string.
 function plainResolvesToString(value: string): boolean {
   if (nullWords.has(value) || boolWords.has(value)) return false
-  if (isInteger(value)) return false
+  if (integer(value) !== undefined) return false
 
   return digitsButNotNumber(value) || !isFloat(value)
 }
@@ -55,32 +95,26 @@ const radixDigits = {
 
 const maxUnsigned = 2n ** 128n - 1n
 const minNegative = -(2n ** 127n)
+const maxU64 = 2n ** 64n - 1n
+const minI64 = -(2n ** 63n)
 
 // parse_unsigned_int and parse_negative_int (de.rs:940-976 and
 // 1038-1064), with u128 and i128 as the widest types visit_int tries.
-function isInteger(value: string): boolean {
+function integer(value: string): bigint | undefined {
   const unpositive = value.startsWith('+') ? value.slice(1) : value
 
   for (const [prefix, radix] of radixPrefixes) {
-    const rest = unpositive.startsWith(prefix)
-      ? unpositive.slice(prefix.length)
-      : undefined
+    if (unpositive.startsWith(prefix))
+      return bounded(unpositive.slice(prefix.length), radix, 1n)
 
-    if (rest !== undefined && inRange(rest, radix, false)) return true
-
-    const negative = value.startsWith(`-${prefix}`)
-      ? value.slice(prefix.length + 1)
-      : undefined
-
-    if (negative !== undefined && inRange(negative, radix, true)) return true
+    if (value.startsWith(`-${prefix}`))
+      return bounded(value.slice(prefix.length + 1), radix, -1n)
   }
 
-  if (digitsButNotNumber(value)) return false
+  if (digitsButNotNumber(value)) return
 
-  return (
-    (!/^[+-]/.test(unpositive) && inRange(unpositive, 10, false)) ||
-    (value.startsWith('-') && inRange(value.slice(1), 10, true))
-  )
+  if (!/^[+-]/.test(unpositive)) return bounded(unpositive, 10, 1n)
+  if (value.startsWith('-')) return bounded(value.slice(1), 10, -1n)
 }
 
 const radixPrefixes = [
@@ -89,15 +123,18 @@ const radixPrefixes = [
   ['0b', 2],
 ] as const
 
-function inRange(digits: string, radix: 2 | 8 | 10 | 16, negative: boolean) {
-  if (!radixDigits[radix].test(digits)) return false
+const radixMarks = { 2: '0b', 8: '0o', 10: '', 16: '0x' }
 
-  const prefix =
-    radix === 16 ? '0x' : radix === 8 ? '0o' : radix === 2 ? '0b' : ''
+function bounded(
+  digits: string,
+  radix: 2 | 8 | 10 | 16,
+  sign: 1n | -1n,
+): bigint | undefined {
+  if (!radixDigits[radix].test(digits)) return
 
-  const magnitude = BigInt(prefix + digits)
+  const value = sign * BigInt(radixMarks[radix] + digits)
 
-  return negative ? -magnitude >= minNegative : magnitude <= maxUnsigned
+  return value <= maxUnsigned && value >= minNegative ? value : undefined
 }
 
 // digits_but_not_number (de.rs:1092-1097): leading zeros make a string.
@@ -138,6 +175,8 @@ export function yamlStringKeys(
       invalid: failed,
       unloadable: failed,
     })
+
+    if (hasWideInteger(parsed.yaml, parsed.doc)) return
 
     return stringKeys(parsed.yaml, parsed.doc, section)
   } catch (error) {

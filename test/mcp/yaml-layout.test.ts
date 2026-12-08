@@ -74,9 +74,55 @@ test('adds to a {} file as a block mapping and removes back to the same bytes', 
     expect(write(added, undefined, tools)).toBe(text)
   }
 
-  const commented = write('{} # settings\n', tools)
-  expect(commented).toBe(`# settings\n${block}`)
-  expect(write(commented, undefined, tools)).toBe('# settings\n{}\n')
+  // Atlas writes the key in place of `{}` and keeps the rest of the text.
+  for (const [text, added] of [
+    ['{} # settings\n', `extensions: # settings\n${block.slice(12)}`],
+    ['{}   \n\n', `extensions:   \n${block.slice(12)}\n`],
+    ['{}\n# later\n', `${block}# later\n`],
+    ['# head\n{}\n', `# head\n${block}`],
+  ] as const) {
+    expect(write(text, tools)).toBe(added)
+    expect(write(added, undefined, tools)).toBe(text)
+  }
+})
+
+// Atlas cannot tell `extensions: {}` from a file it filled from `{}`, so a
+// remove writes `{}`. The YAML still means no extensions.
+test('removes the only entry of an extensions: {} file as {}', () => {
+  const added = write('extensions: {}\n', tools)
+  expect(added).toBe(block)
+  expect(write(added, undefined, tools)).toBe('{}\n')
+})
+
+test('refuses an add that would drop a comment inside empty braces', () => {
+  for (const text of [
+    '{\n  # keep note\n}\n',
+    'extensions: { # keep note\n}\nGOOSE_MODEL: gpt\n',
+    'extensions:\n  {\n    # keep note\n  }\n',
+  ])
+    expect(() => write(text, tools)).toThrow(
+      'Atlas cannot edit the YAML file in place.',
+    )
+})
+
+test('removes a deeper comment after a blank line with the entry', () => {
+  const text = `extensions:
+  other:
+    cmd: other
+${block.slice(12)}
+      # deep after blank
+
+  # about the next entry
+GOOSE_MODEL: gpt
+`
+
+  expect(write(text, undefined, tools)).toBe(`extensions:
+  other:
+    cmd: other
+
+  # about the next entry
+GOOSE_MODEL: gpt
+`)
 })
 
 test('removes comments indented under the entry and keeps one at the section indent', () => {

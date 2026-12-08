@@ -15,6 +15,14 @@ type Completed = Entry & {
   readonly kind:
     'installed' | 'updated' | 'removed' | 'forgotten' | 'released' | 'recorded'
 }
+
+const warnedResults: ReadonlySet<(Observation | Completed)['kind']> = new Set([
+  'installed',
+  'updated',
+  'recorded',
+  'current',
+])
+
 type SelectedWrite = Extract<Change, { kind: 'add' | 'replace' | 'record' }>
 
 export function rememberDeferredRemovals(
@@ -67,10 +75,12 @@ export async function applyMcp(
 
     applied.set(key, result)
 
+    // A warning names a setting that takes the place of the entry Atlas
+    // manages, so it fits only an entry that is now in place.
     results.push({
       ...result,
       host: entry.host,
-      ...(entry.warnings !== undefined && { warnings: entry.warnings }),
+      warnings: warnedResults.has(result.kind) ? entry.warnings : undefined,
     })
   }
 

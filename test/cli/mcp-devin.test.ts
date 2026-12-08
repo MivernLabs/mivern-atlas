@@ -223,6 +223,12 @@ test('Devin warns only about entries Atlas manages', () => {
   expect(skipped.out + skipped.err).not.toContain('Devin reads')
   expect(run(['mcp', 'remove', 'tools']).code).toBe(0)
 
+  // The CLI fails, so the entry is not in place and gets no warning.
+  const failed = run(addWith(), { ATLAS_TEST_MCP_STOP: 'add' })
+  expect(failed.code).toBe(1)
+  expect(failed.err).toContain('MCP tools (devin)')
+  expect(failed.out + failed.err).not.toContain('Devin reads')
+
   const added = run(addWith())
   expect(added.err).toContain('Devin reads mcpServers.tools')
   const removed = run(['mcp', 'remove', 'tools'])

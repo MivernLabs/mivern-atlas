@@ -12,6 +12,7 @@ import { afterAll, expect, test } from 'bun:test'
 import {
   gooseSources,
   sourceWarnings,
+  splitPaths,
 } from '../../src/mcp-management/goose-sources.ts'
 import { type DriverContext } from '../../src/mcp-management/driver.ts'
 
@@ -32,7 +33,7 @@ test('warns for a system-style source the way it warns for any other', () => {
   writeFileSync(system, team)
 
   const warnings = sourceWarnings({
-    sources: [system, join(folder, 'missing.yaml')],
+    sources: [{ file: system }, { file: join(folder, 'missing.yaml') }],
     userFile: join(folder, 'config.yaml'),
     replaced: false,
   })
@@ -54,7 +55,7 @@ test.skipIf(process.platform === 'win32')(
     symlinkSync(real, link)
 
     const warnings = sourceWarnings({
-      sources: [link],
+      sources: [{ file: link }],
       userFile: join(folder, 'config.yaml'),
       replaced: true,
     })
@@ -71,7 +72,7 @@ test('skips a source Goose could not parse', () => {
   writeFileSync(broken, 'extensions: [\n')
 
   const warnings = sourceWarnings({
-    sources: [broken],
+    sources: [{ file: broken }],
     userFile: join(folder, 'config.yaml'),
     replaced: false,
   })
@@ -79,20 +80,16 @@ test('skips a source Goose could not parse', () => {
   expect(warnings('tools')).toEqual([])
 })
 
-test('resolves relative additional sources against the working folder and ignores them under --home', () => {
+test('keeps additional sources as given and ignores them under --home', () => {
   const context = { homeOverride: undefined } as DriverContext
   const saved = process.env.GOOSE_ADDITIONAL_CONFIG_FILES
-
-  process.env.GOOSE_ADDITIONAL_CONFIG_FILES = [
-    'team.yaml',
-    '',
-    join(folder, 'abs.yaml'),
-  ].join(delimiter)
+  const given = ['link/../team.yaml', '', join(folder, 'abs.yaml')]
+  process.env.GOOSE_ADDITIONAL_CONFIG_FILES = given.join(delimiter)
 
   try {
     expect(gooseSources(context).slice(1)).toEqual([
-      join(process.cwd(), 'team.yaml'),
-      join(folder, 'abs.yaml'),
+      { file: 'link/../team.yaml', asGiven: true },
+      { file: join(folder, 'abs.yaml'), asGiven: true },
     ])
 
     expect(gooseSources({ ...context, homeOverride: folder })).toEqual([])
@@ -101,3 +98,48 @@ test('resolves relative additional sources against the working folder and ignore
     else process.env.GOOSE_ADDITIONAL_CONFIG_FILES = saved
   }
 })
+
+test('splits paths the way Rust split_paths does on each platform', () => {
+  expect(splitPaths('a:b::"c;d"', 'linux')).toEqual(['a', 'b', '"c;d"'])
+  expect(splitPaths('/x/a.yaml', 'darwin')).toEqual(['/x/a.yaml'])
+
+  expect(
+    splitPaths('C:\\a.yaml;"C:\\b;c.yaml";;"D:\\d".yaml', 'win32'),
+  ).toEqual(['C:\\a.yaml', 'C:\\b;c.yaml', 'D:\\d.yaml'])
+
+  expect(splitPaths('', 'win32')).toEqual([])
+})
+
+// The OS follows `link` before `..`. A lexical resolve would read team.yaml
+// in the working folder instead.
+test.skipIf(process.platform === 'win32')(
+  'reads a source through a link before ..',
+  () => {
+    const work = join(folder, 'work')
+    mkdirSync(join(folder, 'group', 'sub'), { recursive: true })
+    mkdirSync(work)
+    writeFileSync(join(folder, 'group', 'team.yaml'), team)
+    writeFileSync(join(work, 'team.yaml'), 'extensions: {}\n')
+    symlinkSync(join(folder, 'group', 'sub'), join(work, 'link'))
+    const cwd = process.cwd()
+    process.chdir(work)
+
+    try {
+      const warnings = sourceWarnings({
+        sources: [{ file: 'link/../team.yaml', asGiven: true }],
+        userFile: join(folder, 'config.yaml'),
+        replaced: false,
+      })
+
+      expect(warnings('tools')).toEqual([
+        expect.objectContaining({ file: 'link/../team.yaml', asGiven: true }),
+      ])
+
+      expect(messages(warnings('tools'))).toEqual([
+        'Goose merges extensions.tools from link/../team.yaml into the entry Atlas manages.',
+      ])
+    } finally {
+      process.chdir(cwd)
+    }
+  },
+)

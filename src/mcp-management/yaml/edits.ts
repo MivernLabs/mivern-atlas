@@ -52,30 +52,27 @@ export function planYamlEdits(
 
   const root = doc.contents
 
-  // serde_yaml writes an empty config as `{}`.
+  // serde_yaml writes an empty config as `{}`. Atlas writes the key in its
+  // place and the entry on the next line, so a remove can put `{}` back and
+  // keep the rest of that line. A comment inside the braces would be lost.
   if (yaml.isMap(root) && root.flow === true && root.items.length === 0) {
     if (value === undefined) return
 
     const [start, end] = root.range
     const line = nextLine(text, end)
 
-    if (line === undefined) return
+    if (line === undefined || commentWithin(parsed.comments, start, end)) return
 
-    const created = `${key}:${eol}${block({ [name]: value }, '  ', true)}`
-
-    const replacement =
-      line.lead === '' ? created : created.slice(0, -eol.length)
-
-    if (!commentWithin(parsed.comments, start, line.at))
-      return edits([{ start, end: line.at, text: replacement }])
-
-    // Keep a comment after `{}`: drop `{}` and the spaces after it, and start
-    // the section on the next line.
-    const after = end + (/^[ \t]*/.exec(text.slice(end))?.[0].length ?? 0)
+    const entry = block({ [name]: value }, '  ', true)
 
     return edits([
-      { start, end: after, text: '' },
-      { start: line.at, end: line.at, text: line.lead + replacement },
+      { start, end, text: `${key}:` },
+      {
+        start: line.at,
+        end: line.at,
+        text:
+          line.lead === '' ? entry : line.lead + entry.slice(0, -eol.length),
+      },
     ])
   }
 
@@ -113,6 +110,9 @@ export function planYamlEdits(
     if (line === undefined) return
     if (range === undefined || range === null)
       return edits([{ start: line.at, end: line.at, text: line.lead + entry }])
+
+    // A comment inside the braces would be lost.
+    if (commentWithin(parsed.comments, range[0], range[1])) return
 
     // `{}` on its own line: replace that line with the entry.
     if (range[0] >= line.at) {
@@ -182,24 +182,22 @@ export function planYamlEdits(
 
     if (entries.items.length > 1) return edits([removal])
 
-    const keyStart = nodeStart(section.key)
-    const rest = text.slice(keyStart, removal.start) + text.slice(removal.end)
+    const colon = text.indexOf(':', nodeEnd(section.key))
 
-    // The file held only this entry: write `{}`, as serde_yaml does, so an
-    // add to a `{}` file and its remove restore the bytes.
-    if (map?.items.length === 1 && rest.trim() === `${key}:`) {
-      const collapse = {
-        start: keyStart,
-        end: text.length,
-        text: text.endsWith('\n') ? `{}${eol}` : '{}',
+    // The file held only this section: put `{}` back in place of the key, as
+    // serde_yaml writes an empty config, and keep the rest of the text.
+    if (map?.items.length === 1)
+      return {
+        kind: 'edits',
+        edits: [
+          { start: nodeStart(section.key), end: colon + 1, text: '{}' },
+          removal,
+        ],
+        dropsKey: true,
       }
-
-      return { kind: 'edits', edits: [collapse], dropsKey: true }
-    }
 
     // Removing the last entry would leave `extensions:` as null. Goose
     // reports that as a broken setting, so write an empty mapping.
-    const colon = text.indexOf(':', nodeEnd(section.key))
 
     return edits([removal, { start: colon + 1, end: colon + 1, text: ' {}' }])
   }

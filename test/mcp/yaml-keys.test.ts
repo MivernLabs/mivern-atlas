@@ -33,7 +33,8 @@ const others = [
   '.inf',
   '-.Inf',
   '.NaN',
-  '18446744073709551616',
+  '-9223372036854775808',
+  '18446744073709551615',
 ]
 
 test('matches only plain keys that serde_yaml reads as strings', () => {
@@ -69,4 +70,49 @@ test('reads quoted keys as strings and digits with a leading zero as strings', (
 test('returns undefined for invalid YAML and an empty set without the section', () => {
   expect(yamlStringKeys('extensions: [', 'extensions')).toBeUndefined()
   expect(yamlStringKeys('GOOSE_MODEL: gpt\n', 'extensions')).toEqual(new Set())
+})
+
+// serde_yaml::Value cannot hold an integer that fits only u128 or i128, so
+// Goose rejects the whole file and skips it.
+test('returns undefined when a plain integer fits only 128 bits', () => {
+  for (const wide of ['18446744073709551616', '-9223372036854775809', '0x1_0'])
+    expect(
+      yamlStringKeys(
+        `extensions:\n  tools:\n    timeout: ${wide}\n`,
+        'extensions',
+      ),
+    ).toEqual(wide === '0x1_0' ? new Set(['tools']) : undefined)
+
+  expect(
+    yamlStringKeys(
+      'extensions:\n  18446744073709551616:\n    timeout: 1\n  tools:\n    timeout: 1\n',
+      'extensions',
+    ),
+  ).toBeUndefined()
+
+  // A number past i128 and u128 loads as a float, and a quoted one as a string.
+  expect(
+    yamlStringKeys(
+      'big: 340282366920938463463374607431768211456\nq: "18446744073709551616"\nextensions:\n  tools: {}\n',
+      'extensions',
+    ),
+  ).toEqual(new Set(['tools']))
+})
+
+test('follows aliases in keys and in the extensions value', () => {
+  const keyAlias = `team:
+  name: &extension tools
+extensions:
+  *extension :
+    timeout: 60
+`
+
+  const mapAlias = `shared: &extensions
+  tools:
+    timeout: 60
+extensions: *extensions
+`
+
+  expect(yamlStringKeys(keyAlias, 'extensions')).toEqual(new Set(['tools']))
+  expect(yamlStringKeys(mapAlias, 'extensions')).toEqual(new Set(['tools']))
 })

@@ -20,6 +20,9 @@ export type HostConfigSnapshot = {
 export type McpWarning = {
   readonly file: string
   readonly message: (file: string) => string
+  // Show `file` exactly as the user wrote it, as a path from an environment
+  // variable that the host reads without normalizing.
+  readonly asGiven?: true | undefined
 }
 
 export type DriverContext = {

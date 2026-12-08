@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { expect, test } from 'bun:test'
 import { json, mcpFixtures, read } from '../support/mcp-management.ts'
 
@@ -89,6 +89,32 @@ test('Zed creates user settings in the platform config folder', () => {
 
   expect(run([...remove, ...userScope], env).code).toBe(0)
   expect(json(file)).toEqual({ context_servers: {} })
+})
+
+test('Zed shows a user settings warning path from the home', () => {
+  const { home, run } = workspace()
+  expect(run(['init', ...userScope]).code).toBe(0)
+
+  const base = join(
+    home,
+    ...(process.platform === 'win32' ? ['AppData', 'Roaming'] : ['.config']),
+  )
+
+  const file = userSettings(home, base)
+  mkdirSync(dirname(file), { recursive: true })
+
+  writeFileSync(
+    file,
+    '{ "macos": { "context_servers": { "tools": { "command": "mac" } } } }\n',
+  )
+
+  const shown = '~/' + relative(home, file).replaceAll('\\', '/')
+  const added = run(addWith(...userScope))
+  expect(added.code).toBe(0)
+
+  expect(added.err).toContain(
+    `Zed reads macos.context_servers.tools in ${shown} instead of the entry Atlas manages.`,
+  )
 })
 
 test('Zed ignores APPDATA and XDG_CONFIG_HOME under --home', () => {

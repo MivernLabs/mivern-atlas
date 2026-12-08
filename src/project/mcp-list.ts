@@ -74,7 +74,10 @@ function mcpWarnings(
 
   return entries.flatMap(({ name, host, warnings = [] }) =>
     warnings.map((warning) => {
-      const file = displayPath(root, warning.file, prefix)
+      const file =
+        warning.asGiven === true
+          ? warning.file
+          : displayPath(root, warning.file, prefix)
 
       return { name, host, file, message: warning.message(file) }
     }),

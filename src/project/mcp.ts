@@ -256,11 +256,14 @@ export function reportMcp(
     }
 
     const warnings = (result.warnings ?? []).map((warning) => {
-      const shown = displayPath(
-        (root ??= pathValue(context.root)),
-        warning.file,
-        prefix,
-      )
+      const shown =
+        warning.asGiven === true
+          ? warning.file
+          : displayPath(
+              (root ??= pathValue(context.root)),
+              warning.file,
+              prefix,
+            )
 
       return { file: shown, message: warning.message(shown) }
     })
