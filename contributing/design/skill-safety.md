@@ -34,7 +34,9 @@ When recovery cannot tell a user's change from its own unfinished work, it stops
 
 - Atlas removes an MCP entry only with local proof: this machine's `mcp-installs.json` records that Atlas wrote it, and the entry still matches the recorded hash. A manifest or lock entry is never proof.
 - Atlas never removes an MCP entry from a file that another selected host still reads.
-- To update an entry it owns in `~/.claude.json` or `~/.copilot/mcp-config.json`, Atlas runs the host CLI's remove and then its add, because Claude Code and Copilot CLI refuse to replace an existing entry. If the add fails, the entry is missing from that file until the next sync adds it back. Atlas reports the host failure and exits 1. Atlas replaces owned entries in the project `.mcp.json` and in Codex and Gemini CLI config in place.
+- To update an entry it owns in `~/.claude.json` or `~/.copilot/mcp-config.json`, Atlas runs the host CLI's remove and then its add, because Claude Code and Copilot CLI refuse to replace an existing entry. If the add fails, the entry is missing from that file until the next sync adds it back. Atlas reports the host failure and exits 1. Atlas replaces owned entries in place everywhere else. For Codex, Gemini CLI, Cline and Devin Desktop, it runs the host CLI's add over the entry. For the other hosts, including Muse Code, Atlas edits the file itself.
+- Muse Code and Cline save their whole settings file and keep one copy of a repeated JSON key. Before either CLI writes, Atlas checks the file for duplicate keys at every depth. If it finds one, Atlas refuses the write and names the key path.
+- If a host CLI's add fails during a replace, Atlas reads the file back. When the file holds the requested entry, Atlas updates its record. When the old entry is still there unchanged, the record stays. Otherwise Atlas drops the record. If Atlas cannot read the file, it reports a reconciliation error and keeps the previous record. Atlas exits 1 in every case.
 - When the user edits an entry Atlas wrote, Atlas reports the edit and neither updates nor removes it.
 
 ## Journals and recovery
