@@ -2,8 +2,8 @@
   "schema": 1,
   "packs": {
     "core": {
-      "version": "1.1.0",
-      "sha256": "ecbb237a75a09602cccd98fe2359419205342f3f4b70bf1e9b34cd8dcd8ceb62",
+      "version": "1.2.0",
+      "sha256": "fccc961e9005b4ee559c750916d415b0eb2a331ab6b91916d4eafe4d1e348b68",
       "source": "atlas"
     },
     "typescript": {
